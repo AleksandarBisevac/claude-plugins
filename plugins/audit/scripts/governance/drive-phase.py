@@ -305,7 +305,7 @@ cleared and the findings it was for are read off the journal's re-open row
 Usage:
   drive-phase.py next <phaseId|taskId> [manifest] [--project-dir DIR]
                  [--answer OPTION] [--reason TEXT] [--fix FINDING[,FINDING]]
-                 [--verbose] [--signal | --explain ID]
+                 [--verbose] [--signal | --explain ID] [--outcome-exit]
   drive-phase.py brief <id> --role executor|reviewer|phase [manifest]
                  [--project-dir DIR]
   drive-phase.py submit <taskId|phaseId> --role executor|reviewer [manifest]
@@ -316,10 +316,16 @@ Usage:
   drive-phase.py restore <taskId> [manifest] [--project-dir DIR]
 
 Exit codes:
-  `next` exits with the code `_decide.EXIT_CODES` gives the outcome it ended
-  on - the verb of the step it printed (`dispatch`, `wait`, `ask`, `judge`,
-  `review`, `done`, `stop`), or `usage` - so no two outcomes share one; `done`,
-  `stop` and `usage` are the 0, 1 and 2 below. `auto` exits with its own codes.
+  `next` exits 0 for every outcome the drive goes on from - the verb of the
+  step it printed (`dispatch`, `wait`, `ask`, `judge`, `review`, `done`) - and
+  1 for a stop, 2 for a usage refusal (`_decide.process_exit`): Claude Code
+  reads a non-zero Bash exit as a failed tool call and runs no PostToolUse
+  hook after it, and the model runs `next` after nearly every step. The verb
+  is in the printed line. With `--outcome-exit` it exits with the code
+  `_decide.EXIT_CODES` gives that outcome instead, no two outcomes sharing one,
+  for a script that branches on the code alone; `done`, `stop` and `usage` keep
+  the 0, 1 and 2 below either way. The plan's index lock held by a live run is
+  a wait, not a stop. `auto` exits with its own codes.
   0  for `submit`, the return was filed; for `brief` and `--explain`, the text
      was printed; for `restore`, the task tree's work was put back from its
      copy, or a copy holding nothing to put back was dropped and the tree is
@@ -839,8 +845,8 @@ BASE_HELD_LINE = ("not offered until the base is measured: %s - it spends, and "
 #   audit <phase> <verb> <subject> [what it did] | <basis> | next: <command or wait>
 # so the main loop reads a line where it read a block, and the block is printed by
 # `next <phase> --explain <subject>`. Every step maps to one verb of `VERBS`
-# (`_decide.SIGNAL_VERBS`, which also says what each verb is for and the exit
-# code it leaves); `signal_verb_gaps()` names a step that maps to none, and `sn1`
+# (`_decide.SIGNAL_VERBS`, which also says what each verb is for and the code
+# `--outcome-exit` leaves for it); `signal_verb_gaps()` names a step that maps to none, and `sn1`
 # in `test_drive_phase.py` fails on it, so a step cannot ship without a signal.
 SIGNAL_BYTES = 200
 EXPLAIN_BYTES = 2048
@@ -15376,11 +15382,16 @@ def step_of(ctx, said):
     return ctx.get("stop") or "stopped"
 
 
-def next_exit(ctx, code, said):
-    """The exit code of one `next`: `_decide`'s for the outcome it ended on -
-    a usage refusal, else the verb of the step it printed."""
-    return _decide.decide({"point": "exit", "step": step_of(ctx, said),
-                           "usage": code == E_USAGE})["exit"]
+def next_exit(ctx, code, said, outcome_exit=False):
+    """The exit code of one `next`, from the outcome `_decide` says it ended on
+    - a usage refusal, else the verb of the step it printed: that outcome's own
+    code under `--outcome-exit` (`outcome_exit`), else its `process_exit`, so a
+    step the model is meant to act on never reads as a failed Bash call."""
+    answer = _decide.decide({"point": "exit", "step": step_of(ctx, said),
+                             "usage": code == E_USAGE})
+    if outcome_exit:
+        return answer["exit"]
+    return _decide.process_exit(answer["arm"])
 
 
 def signal(ctx, code, said):
@@ -15896,6 +15907,11 @@ def build_parser():
     nxt.add_argument("--signal", action="store_true",
                      help="print the step as one line of at most %d bytes; "
                           "--explain prints the text it stands for" % (SIGNAL_BYTES,))
+    nxt.add_argument("--outcome-exit", action="store_true",
+                     help="exit with the code of the outcome the step ended on "
+                          "(_decide.EXIT_CODES) rather than 0 for every step "
+                          "the drive goes on from - for a script, never for a "
+                          "model's Bash call")
     nxt.add_argument("--explain", default=None, metavar="ID",
                      help="print, within %d bytes, the step the last signal "
                           "about ID stands for, or the decision waiting on it; "
@@ -16217,7 +16233,7 @@ def main(argv, out=print, stdin=None):
     ctx["owed"] = read_auto_owed(ctx)
     fixes = [f.strip() for given in args.fix for f in given.split(",") if f.strip()]
     code, said = one_next(ctx, answer=args.answer, reason=args.reason, fixes=fixes)
-    exit_code = next_exit(ctx, code, said)
+    exit_code = next_exit(ctx, code, said, args.outcome_exit)
     if not args.signal:
         out(render(ctx, code, said))
         settle_auto_owed(ctx)

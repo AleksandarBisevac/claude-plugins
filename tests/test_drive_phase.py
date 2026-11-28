@@ -76,13 +76,6 @@ import _locks                                      # noqa: E402  (STALE_MINUTES:
 import _tree_stamp                                 # noqa: E402  (the dirty digest a row records)
 import _filed_returns as _fr                       # noqa: E402  (return_path)
 import _machine_paths as _mpaths                   # noqa: E402  (machine_path_shape)
-import _decide                                     # noqa: E402  (EXIT_CODES: the code each outcome of next exits with)
-
-# The codes a `next` that printed an instruction - neither a stop nor a usage
-# refusal - exits with: what `== 0` read before each outcome had a code of its
-# own. Which code each verb takes is `nx1`/`nx2`'s, and `tests/test__decide.py`'s.
-GOING = frozenset(code for outcome, code in _decide.EXIT_CODES.items()
-                  if outcome not in ("stop", "usage"))
 
 DRIVER = "drive-phase.py"
 PHASE = "P1"
@@ -607,7 +600,7 @@ def drive(M, root, mpath, on_dispatch=None, cap=40, returns=None,
             prints.append((code, text))
             kind = instruction(text)
             steps.append(kind)
-            if code not in GOING or kind[0] in ("done", "none"):
+            if code != 0 or kind[0] in ("done", "none"):
                 break
             if kind[0] == "decide":
                 if answer is None:
@@ -721,7 +714,7 @@ def _drive_cases(check):
           and run["nexts"] == 2 * len(TASKS) + 2)
     sizes = [len(text.encode("utf-8")) for code, text in run["prints"]]
     check("dp3 every success print is at most %d bytes: %r" % (BOUND, sizes),
-          all(code in GOING for code, _t in run["prints"])
+          all(code == 0 for code, _t in run["prints"])
           and sizes and max(sizes) <= BOUND)
     check("dp4 the recorded gate stays before the reviewer: a green row for the "
           "task is in the ledger at each reviewer dispatch: %r" % (gate_before,),
@@ -760,7 +753,7 @@ def _decide_cases(check):
     code, text = run["prints"][-1]
     check("dd1 a red recorded gate is a named decision with its options, not a "
           "reviewer dispatch, and fits the bound: %r" % (text,),
-          code in GOING and run["steps"][-1] == ("decide", "gate-red", None)
+          code == 0 and run["steps"][-1] == ("decide", "gate-red", None)
           and "retry" in text and "block" in text
           and len(text.encode("utf-8")) <= BOUND)
     with _Env(root):
@@ -782,23 +775,24 @@ def _decide_cases(check):
           "offer and a block with no reason are refused, and a block with its "
           "reason blocks the task through the verb: %r"
           % ((again, bad, unreasoned, blocked, status),),
-          again in GOING and instruction("\n".join(said))[1] == "gate-red"
+          again == 0 and instruction("\n".join(said))[1] == "gate-red"
           and bad == M.E_USAGE and unreasoned == M.E_USAGE
-          and blocked in GOING and status == "blocked")
+          and blocked == 0 and status == "blocked")
     dirty = _harness.git(root, "status", "--porcelain", "--", "docs/audit",
                          prefix=("git",))
     check("dd4 a task blocked over its red gate keeps the record of that gate: the "
           "rows the gate wrote and the block are committed through the audit-state "
           "verb, since no task commit is coming to carry them: %r" % (dirty,),
-          blocked in GOING and dirty.strip() == ""
+          blocked == 0 and dirty.strip() == ""
           and "record committed" in "\n".join(said_b))
 
 
 def _exit_route_cases(check):
-    """`next`'s exit code is `_decide`'s: the drive asks it at the `exit` point
-    once per `next`, and returns what it answers - so a sentinel answered there
-    is the code the command exits with, and unpatched the code is the printed
-    verb's own."""
+    """`next`'s exit is `_decide`'s: the drive asks it at the `exit` point once
+    per `next`. Its process exit is `process_exit` of the outcome decide answers
+    - 0 for every outcome the drive goes on from, since Claude Code shows a
+    non-zero Bash exit as a failed call and runs no PostToolUse hook after it -
+    and `--outcome-exit` exits with the code decide gives that outcome."""
     M, why = _load("drive_phase_exit_route")
     if M is None:
         check("nx1 the driver loads", False, why)
@@ -815,29 +809,86 @@ def _exit_route_cases(check):
             return dict(got, exit=sentinel)
         return got
 
+    # The plain call gets a fixture of its own: a second `next` over the same
+    # one finds the dispatch out, and prints a decision instead.
+    plain_root, plain_mpath = _repo("exit-plain", task_ids=TASKS[:1])
+    plain, plain_text = _next(M, plain_root, plain_mpath)
     M._decide.decide = spy
     try:
-        code, text = _next(M, root, mpath)
+        code, text = _next(M, root, mpath, "--outcome-exit")
     finally:
         M._decide.decide = real
     first = asked[0][1] if asked else {}
-    check("nx1 next routes its exit through decide: the code it returns is the "
-          "one decide answers at the exit point (a sentinel %d here), asked once, "
-          "on the dispatch it printed, whose own code is the dispatch's and not "
-          "a decision's: %r" % (sentinel, (code, [f for f, _g in asked], first)),
-          code == sentinel and len(asked) == 1
+    check("nx1 a plain next that printed a dispatch exits 0 as a process; under "
+          "--outcome-exit the code it returns is the one decide answers at the "
+          "exit point (a sentinel %d here), asked once, on a dispatch whose own "
+          "code is the dispatch's and not a decision's: %r"
+          % (sentinel, ((plain, plain_text[:80]), code,
+                        [f for f, _g in asked], first)),
+          plain == 0 and instruction(plain_text)[0] == "dispatch"
+          and code == sentinel and len(asked) == 1
           and asked[0][0].get("step") == "dispatch-executor"
           and first.get("exit") == M._decide.EXIT_CODES["dispatch"]
           and first.get("exit") != M._decide.EXIT_CODES["judge"]
           and "dispatch" in text)
-    again, line = _next(M, root, mpath, "--signal")
+    again, line = _next(M, root, mpath, "--signal", "--outcome-exit")
     head = line.split(" ")
     verb = head[2] if len(head) > 2 and line.startswith("audit ") else None
-    check("nx2 unpatched, a --signal next exits with the code of the verb its "
-          "line prints, never the 0 a finished phase exits with: %r"
-          % ((again, line[:120]),),
+    quiet, quiet_line = _next(M, root, mpath, "--signal")
+    check("nx2 unpatched, a --signal --outcome-exit next exits with the code of "
+          "the verb its line prints, never the 0 a finished phase exits with; "
+          "the same next without the flag exits 0: %r"
+          % ((again, line[:120], quiet, quiet_line[:120]),),
           verb in M._decide.EXIT_CODES and verb != "done"
-          and again == M._decide.EXIT_CODES[verb] and again != 0)
+          and again == M._decide.EXIT_CODES[verb] and again != 0
+          and _signal_head(quiet_line) is not None
+          and _signal_head(quiet_line)[0] == verb and quiet == 0)
+    _process_exit_cases(check, M, root, mpath)
+
+
+# One step per outcome `next` can end on: which outcome each is comes from
+# `_decide.verb_of` in `px1`, so a step renamed in the table fails there rather
+# than forcing the wrong outcome here.
+PX_STEPS = (("dispatch", "dispatch-executor"), ("wait", "wait-gate"),
+            ("ask", "decide-high-risk"), ("judge", "decide-gate-red"),
+            ("review", "decide-triage"), ("done", "done"), ("stop", "stopped"))
+
+
+def _process_exit_cases(check, M, root, mpath):
+    """Every outcome, forced at the exit point over one real `next`: the
+    process exit with no flag, and decide's own code with `--outcome-exit`."""
+    real = M._decide.decide
+    named = [(outcome, M._decide.verb_of(step)) for outcome, step in PX_STEPS]
+    check("px1 each step the px cases force is the outcome it stands for, and "
+          "every outcome next can end on is forced once: %r" % (named,),
+          all(o == v for o, v in named)
+          and sorted(o for o, _s in PX_STEPS) == sorted(M._decide.VERBS))
+    got = {}
+    asked = []
+    for outcome, step in PX_STEPS:
+        def forced(facts, step=step):
+            if facts.get("point") == "exit":
+                asked.append(step)
+                return real(dict(facts, step=step))
+            return real(facts)
+        M._decide.decide = forced
+        try:
+            got[outcome] = (_next(M, root, mpath)[0],
+                            _next(M, root, mpath, "--outcome-exit")[0])
+        finally:
+            M._decide.decide = real
+    want = dict((o, (1 if o == "stop" else 0, M._decide.EXIT_CODES[o]))
+                for o, _s in PX_STEPS)
+    check("px2 a next ending on dispatch, wait, ask, judge, review or done exits "
+          "0 as a process and a stop exits 1; with --outcome-exit the same calls "
+          "exit decide's per-outcome code, no two of them alike: %r" % (got,),
+          got == want and len(asked) == 2 * len(PX_STEPS)
+          and len(set(c for _p, c in got.values())) == len(PX_STEPS))
+    usage = [_next(M, root, mpath, "--answer", "no-such-answer", *flag)[0]
+             for flag in ((), ("--outcome-exit",))]
+    check("px3 a refused --answer is a usage exit, 2, with or without "
+          "--outcome-exit: %r" % (usage,),
+          usage == [2, 2])
 
 
 def _attempts(mpath, task_id):
@@ -955,7 +1006,7 @@ def _signal_steps(M, root, mpath, *extra):
     blocks = []
     for _round in range(3):
         head = (line or "").split(" | ", 1)[0].split()
-        if code not in GOING or len(head) < 4 or head[2] != "dispatch" \
+        if code != 0 or len(head) < 4 or head[2] != "dispatch" \
                 or "run-test-gate.py" not in line:
             break
         _c, block = _explain_of(M, root, mpath, head[3])
@@ -1156,7 +1207,7 @@ def _writer_session_cases(check):
           "agent; the run line --explain prints runs that script on the prompt "
           "brief --role writer wrote, resuming nothing: %r"
           % ((code, line, head, argv),),
-          code in GOING and "run-agent-session.py --role writer" in line
+          code == 0 and "run-agent-session.py --role writer" in line
           and " P1.1 " in line and WRITER_MODEL in line
           and "audit-executor" not in line + block
           and head.startswith("dispatch run-agent-session.py --role writer "
@@ -1176,7 +1227,7 @@ def _writer_session_cases(check):
           "record relative to the project, never no-executor-return, and its "
           "explain still holds the run line; no attempt is spent: %r"
           % ((early, waiting, wait_block),),
-          early in GOING and " wait P1.1" in waiting
+          early == 0 and " wait P1.1" in waiting
           and "no-executor-return" not in waiting + wait_block
           and record_rel in wait_block
           and not [ln for ln in [waiting] + wait_block.splitlines()
@@ -1199,7 +1250,7 @@ def _writer_session_cases(check):
     check("ws3 a red task gate on a task with a recorded session is a decision "
           "whose first option is resume, with the rule saying it spends no "
           "attempt: %r" % ((code, line, block),),
-          code in GOING and "gate-red-writer" in line
+          code == 0 and "gate-red-writer" in line
           and "answer: next %s --answer resume|retry|rerun|block" % (PHASE,) in block
           and "no attempt" in block and _attempts(mpath, "P1.1") == before)
     rounds, waits = [], []
@@ -1222,7 +1273,7 @@ def _writer_session_cases(check):
           "recorded session with the gate's failing lines as its prompt, reaching "
           "claude as such, and spends no attempt: %r" % (rounds,),
           len(rounds) == 2 and all(
-              c in GOING and "run-agent-session.py --role writer" in ln
+              c == 0 and "run-agent-session.py --role writer" in ln
               and _flag(a, "--resume") == WRITER_SESSION
               and _flag(a, "--role") == "writer" and _flag(a, "--task") == "P1.1"
               and _flag(a, "--model") == WRITER_MODEL
@@ -1236,7 +1287,7 @@ def _writer_session_cases(check):
     check("ws11 a next while a resumed session has written no record is a wait, "
           "so the unfixed tree is not gated and no round is spent on it: %r"
           % (waits,),
-          len(waits) == 2 and all(c in GOING and " wait P1.1" in w
+          len(waits) == 2 and all(c == 0 and " wait P1.1" in w
                                   and "gate-red" not in w for _n, c, w in waits))
     _c, block = _explain_of(M, root, mpath, "P1.1")
     resumed = streams[1:]
@@ -1261,7 +1312,7 @@ def _writer_session_cases(check):
     fresh = _run_argv(block) or []
     check("ws7 THE TWIN: retry after the cap spends one attempt and dispatches a "
           "fresh writer session, resuming nothing: %r" % ((code, line, fresh),),
-          code in GOING and _attempts(mpath, "P1.1") == (before or 0) + 1
+          code == 0 and _attempts(mpath, "P1.1") == (before or 0) + 1
           and "run-agent-session.py --role writer" in line
           and _flag(fresh, "--role") == "writer" and "--resume" not in fresh)
 
@@ -1269,7 +1320,7 @@ def _writer_session_cases(check):
     code, line = _signal_next(M, off_root, off_mpath)
     check("ws8 THE ROLLBACK TWIN: with no executor.writerModel the dispatch is the "
           "executor Agent, as before, and names no session runner: %r" % ((code, line),),
-          code in GOING and M.EXECUTOR_AGENT in line
+          code == 0 and M.EXECUTOR_AGENT in line
           and "run-agent-session.py" not in line)
     bad_root, bad_mpath = _repo("writer-nobudget", task_ids=TASKS[:1],
                                 executor={"writerModel": WRITER_MODEL})
@@ -1603,7 +1654,7 @@ def _background_gate_cases(check):
           "run: line is run-test-gate.py --task P1.1 --record on this project, "
           "under the background rule once, and runs no gate inline: %r"
           % ((code, line, block, calls),),
-          code in GOING and _signal_head(line) == ("dispatch", "P1.1")
+          code == 0 and _signal_head(line) == ("dispatch", "P1.1")
           and "run-test-gate.py" in line and not calls
           and os.path.basename(argv[1] if len(argv) > 1 else "") == "run-test-gate.py"
           and _flag(argv, "--task") == "P1.1" and "--record" in argv
@@ -1616,7 +1667,7 @@ def _background_gate_cases(check):
     check("bg2 a next while the launched gate has recorded no row is a wait that "
           "prints the same run: line again, and measures nothing itself: %r"
           % ((code, line, wait_block, calls),),
-          code in GOING and _signal_head(line) == ("wait", "P1.1") and not calls
+          code == 0 and _signal_head(line) == ("wait", "P1.1") and not calls
           and argv and _run_argv(wait_block) == argv
           and not _measured_rows(root, mpath, "P1.1"))
     _handout_wait_case(check, M, root, wait_block)
@@ -1628,7 +1679,7 @@ def _background_gate_cases(check):
           "ledger holding the one measurement the background run made: %r"
           % ((ran, said[-300:], code, line, calls,
               len(_measured_rows(root, mpath, "P1.1"))),),
-          ran == 1 and code in GOING and "gate-red-writer" in line
+          ran == 1 and code == 0 and "gate-red-writer" in line
           and not [a for a, _o in _task_gate_runs(calls) if "--base-of" not in a]
           and len(_measured_rows(root, mpath, "P1.1")) == 1)
     green_root, green_mpath, green_calls = _bg_writer_exited(
@@ -1642,7 +1693,7 @@ def _background_gate_cases(check):
           "drive goes on past the gate with its green marked, repeating the "
           "verdict and measuring nothing: %r"
           % ((first, ran, code, line, green_calls, gated),),
-          _signal_head(first) == ("dispatch", "P1.1") and ran == 0 and code in GOING
+          _signal_head(first) == ("dispatch", "P1.1") and ran == 0 and code == 0
           and "run-test-gate.py" not in line
           and _signal_head(line) != ("wait", "P1.1")
           and bool(gated) and [("GATE VERDICT REUSED" in o)
@@ -1744,7 +1795,7 @@ def _launch_token_cases(check):
     check("lt2 SECOND DIRECTION: a recorded run of the task under another "
           "launch token is not the run the drive launched - the next call "
           "still waits on its own: %r" % ((code, waited),),
-          code in GOING and _signal_head(waited) == ("wait", "P1.1"))
+          code == 0 and _signal_head(waited) == ("wait", "P1.1"))
     head = _head_of(root)
     ran, said = _play_gate(root, argv + ["--json"])
     own = _lt_json(said)
@@ -1768,7 +1819,7 @@ def _launch_token_cases(check):
           % ((ran, own_run, own.get("status"), code, decided,
               sources.get(own_run), ledger_gate, before,
               _lt_gate_asks(calls)),),
-          ran == 1 and own.get("status") == "failed" and code in GOING
+          ran == 1 and own.get("status") == "failed" and code == 0
           and "gate-red-writer" in decided
           and own_run is not None
           and sources.get(own_run) == _evio.ROW_FROM_RECORD
@@ -1792,7 +1843,7 @@ def _launch_token_cases(check):
           "nothing, and no commit is made by the reading: %r"
           % ((gran, gown.get("status"), gcode, gdecided, gated,
               [o[-200:] for _a, o in asked]),),
-          gran == 0 and gown.get("status") == "passed" and gcode in GOING
+          gran == 0 and gown.get("status") == "passed" and gcode == 0
           and _signal_head(gdecided) != ("wait", "P1.1") and bool(gated)
           and [("GATE VERDICT REUSED" in o) for _a, o in asked] == [True]
           and _head_of(groot) == ghead)
@@ -1853,7 +1904,7 @@ def _launch_replaced_cases(check):
           "recorded after it and replacing its record: the next call does not "
           "wait for a run that has already ended - it launches the gate again: "
           "%r" % ((code, line),),
-          code in GOING and _signal_head(line) == ("dispatch", "P1.1"))
+          code == 0 and _signal_head(line) == ("dispatch", "P1.1"))
     groot, gmpath, gtoken, gown, gother, gcalls = _lr_launched_then_other(
         M, "lrp-records")
     _lt_drop_ledger(groot, gmpath)
@@ -1865,7 +1916,7 @@ def _launch_replaced_cases(check):
           "naming the run that replaced it, and dispatches the gate again "
           "under a new token rather than waiting: %r"
           % ((gown, gother, code, line, shown[-600:]),),
-          code in GOING and _signal_head(line) == ("dispatch", "P1.1")
+          code == 0 and _signal_head(line) == ("dispatch", "P1.1")
           and gother is not None and "replaced" in shown and gother in shown
           and _flag(again, "--launch") not in (None, gtoken))
 
@@ -2177,7 +2228,7 @@ def _readback_cases(check):
           "red was read back from run %s: %r"
           % (got["run"], (_rb_runs(root), got["code"], got["text"][-900:],
                           got["calls"]),),
-          got["code"] in GOING and instruction(got["text"])[:2] == ("decide", "gate-red")
+          got["code"] == 0 and instruction(got["text"])[:2] == ("decide", "gate-red")
           and _rb_runs(root) == (1, 1) and not _rb_task_calls(got["calls"])
           and [r.get("runId") for r in _rows_of(root, mpath, "P1.1")
                if r.get("scope") == "task"] == [got["run"]]
@@ -2467,7 +2518,7 @@ def _background_kill_case(check, M):
           "one cancelled run, no attempt spent and no gate measured inside the "
           "call: %r" % ((began, proc.returncode, killed[-300:], code, line,
                          calls, round(took, 1), _lt_mark(M, root).get(key)),),
-          began and code in GOING and _signal_head(line) == ("dispatch", "P1.1")
+          began and code == 0 and _signal_head(line) == ("dispatch", "P1.1")
           and not calls and took < 15
           and _sans_launch(again) == _sans_launch(argv)
           and _flag(again, "--launch") not in (None, _flag(argv, "--launch"))
@@ -2515,7 +2566,7 @@ def _cancel_bound_case(check, M, root, mpath, calls):
           "prints no run: line, and the launch mark is the one the cancelled "
           "run answered: %r" % ((relaunched, code, line, pending, shown[-400:]),),
           all(h == ("dispatch", "P1.1") for h in relaunched)
-          and code in GOING and _signal_head(line) == ("ask", "P1.1")
+          and code == 0 and _signal_head(line) == ("ask", "P1.1")
           and "gate-cancelled" in line
           and pending.get("decision") == "gate-cancelled"
           and pending.get(key) == bound
@@ -2526,14 +2577,14 @@ def _cancel_bound_case(check, M, root, mpath, calls):
     code2, line2 = _signal_raw(M, root, mpath)
     check("cb2 ...and asks again when called again, launching nothing while the "
           "ask is open: %r" % ((code2, line2, _lt_mark(M, root)),),
-          code2 in GOING and _signal_head(line2) == ("ask", "P1.1")
+          code2 == 0 and _signal_head(line2) == ("ask", "P1.1")
           and _lt_mark(M, root).get("launch") == before.get("launch"))
     code3, line3 = _signal_raw(M, root, mpath, "--answer", "rerun")
     rerun_mark = _lt_mark(M, root)
     check("cb3 `rerun` launches the gate once more with the count started again "
           "- a new token, a mark counting none - and no attempt spent: %r"
           % ((code3, line3, rerun_mark, _attempts_of(mpath, "P1.1")),),
-          code3 in GOING and _signal_head(line3) == ("dispatch", "P1.1")
+          code3 == 0 and _signal_head(line3) == ("dispatch", "P1.1")
           and rerun_mark.get(key) == 0
           and rerun_mark.get("launch") not in (None, before.get("launch"))
           and not (_drive_state(root).get("pending") or {})
@@ -2586,7 +2637,7 @@ def _cancel_reset_case(check, M):
           % ((relaunch, counted, ran, said[-200:], code, line,
               _lt_mark(M, root)),),
           _signal_head(relaunch) == ("dispatch", "P1.1") and counted == 1
-          and ran == 0 and code in GOING and _lt_mark(M, root).get(key) is None)
+          and ran == 0 and code == 0 and _lt_mark(M, root).get(key) is None)
 
 
 def _cancel_phase_case(check, M):
@@ -2727,7 +2778,7 @@ def _gate_choice_cases(check):
               "inside next: %r" % (label, "never measured" if ms is None
                                    else "measured past the bound",
                                    (code, line, calls),),
-              code in GOING and _signal_head(line) == ("dispatch", "P1.1")
+              code == 0 and _signal_head(line) == ("dispatch", "P1.1")
               and "run-test-gate.py" in line and not _task_gate_runs(calls)
               and _flag(argv, "--task") == "P1.1" and "--record" in argv)
         if label == "gc1":
@@ -2737,7 +2788,7 @@ def _gate_choice_cases(check):
             check("gc1b ...and the next call after it ran goes on to the reviewer, "
                   "the drive's one gate call repeating the verdict the background "
                   "run measured: %r" % ((ran, again_code, again, calls),),
-                  ran == 0 and again_code in GOING and "run-test-gate.py" not in again
+                  ran == 0 and again_code == 0 and "run-test-gate.py" not in again
                   and _signal_head(again) == ("dispatch", "P1.1")
                   and [("GATE VERDICT REUSED" in o)
                        for _a, o in _task_gate_runs(calls)] == [True]
@@ -2749,7 +2800,7 @@ def _gate_choice_cases(check):
     check("gc3 on the Agent path a task gate measured under the bound runs inline: "
           "the step after the filing is the reviewer's dispatch, and the drive "
           "measured the gate itself, once: %r" % ((code, line, calls),),
-          code in GOING and "run-test-gate.py" not in line
+          code == 0 and "run-test-gate.py" not in line
           and _signal_head(line) == ("dispatch", "P1.1")
           and [("GATE VERDICT REUSED" in o)
                for _a, o in _task_gate_runs(calls)] == [False]
@@ -2760,7 +2811,7 @@ def _gate_choice_cases(check):
     check("gc4 on the writer path a task gate measured under the bound runs inline "
           "with no extra turn: no gate dispatch and no wait, the drive measured "
           "the gate itself, once: %r" % ((code, line, calls),),
-          code in GOING and "run-test-gate.py" not in line
+          code == 0 and "run-test-gate.py" not in line
           and _signal_head(line) not in (("wait", "P1.1"),)
           and [("GATE VERDICT REUSED" in o)
                for _a, o in _task_gate_runs(calls)] == [False]
@@ -2770,7 +2821,7 @@ def _gate_choice_cases(check):
     code, line = _signal_raw(M, root, mpath)
     check("gc5 ...and one measured past the bound is still the gate dispatch, "
           "with no gate run inside next: %r" % ((code, line, calls),),
-          code in GOING and _signal_head(line) == ("dispatch", "P1.1")
+          code == 0 and _signal_head(line) == ("dispatch", "P1.1")
           and "run-test-gate.py" in line and not calls)
     _phase_gate_only_view_cases(check, M)
 
@@ -3021,7 +3072,7 @@ def _empty_row_cases(check, M):
     check("ge4 a task gate whose background row recorded empty-gate is read back "
           "green: the step after it names no red gate and the green is marked: "
           "%r" % ((first, code, line, gated),),
-          _signal_head(first) == ("dispatch", "P1.1") and code in GOING
+          _signal_head(first) == ("dispatch", "P1.1") and code == 0
           and "gate-red" not in line and "empty-gate" not in line
           and bool(gated))
     root, mpath = _repo("ge-row-signoff", task_ids=TASKS[:1],
@@ -3108,7 +3159,7 @@ def _gate_reach_cases(check):
           "affected suites may join, is a gate dispatch - no gate runs inside "
           "next - and its reason names the suites the run adds: %r"
           % ((code, line, block, calls),),
-          code in GOING and _signal_head(line) == ("dispatch", "P1.1")
+          code == 0 and _signal_head(line) == ("dispatch", "P1.1")
           and "run-test-gate.py" in line and not _task_gate_runs(calls)
           and "affected" in block)
     root, mpath = _repo("ga-borrowed", task_ids=TASKS[:1], gate=(),
@@ -3122,7 +3173,7 @@ def _gate_reach_cases(check):
     check("ga2 THE TWIN: a task measured by its phase's gate, measured fast, runs "
           "inline - no suite joins a gate that is the phase's own: %r"
           % ((code, line, calls),),
-          code in GOING and "run-test-gate.py" not in line
+          code == 0 and "run-test-gate.py" not in line
           and [("GATE VERDICT REUSED" in o)
                for _a, o in _task_gate_runs(calls)] == [False])
 
@@ -3208,7 +3259,7 @@ def _gate_status_cases(check):
               "row: the red decision names the status and the run, and no gate "
               "is measured inside next: %r"
               % (label, status, (first, code, line, block, calls),),
-              _signal_head(first) == ("dispatch", "P1.1") and code in GOING
+              _signal_head(first) == ("dispatch", "P1.1") and code == 0
               and "gate-red" in line and status in line + block
               and "gs-run-%s" % (label,) in line + block and not calls)
 
@@ -3271,7 +3322,7 @@ def _writer_files_cases(check):
           "file as the session left it, and keeps the session's last message as "
           "the writer's claim; the diff's paths and a stamp ride with it: %r"
           % ((code, line, body),),
-          code in GOING and red.get("status") == "proved"
+          code == 0 and red.get("status") == "proved"
           and red.get("source") == _fr.HELPER_SOURCE
           and files == {_WF_TEST: _sha_of(root, _WF_TEST)}
           and re.match(r"^sha256:[0-9a-f]{64}$", str(digest.get("sha256") or ""))
@@ -3619,7 +3670,7 @@ def _writer_commit_cases(check, M, bindir, log):
           "decision naming that commit, offering only what works with it there - "
           "block, or recheck once a human took it out - and files nothing: %r"
           % ((code_c, line_c, block_c, left[:12]),),
-          code_c in GOING and left != start_head
+          code_c == 0 and left != start_head
           and "writer-committed" in line_c and left[:12] in line_c + block_c
           and "--answer recheck|block" in block_c and "retry" not in block_c
           and _filed_body(mpath_c, "P1.1") is None)
@@ -3650,7 +3701,7 @@ def _writer_commit_cases(check, M, bindir, log):
     check("wf7 HEAD moved by a commit that touches none of the task's files is "
           "not called the writer's: the decision says HEAD moved past the "
           "dispatch, and files nothing yet: %r" % ((code_o, line_o, explain_o),),
-          code_o in GOING and "writer-committed" not in line_o + explain_o
+          code_o == 0 and "writer-committed" not in line_o + explain_o
           and "head-moved" in line_o and "HEAD moved past the dispatch" in explain_o
           and _filed_body(mpath_o, "P1.1") is None)
     file_code, filed_line = _signal_next(M, root_o, mpath_o, "--answer", "file")
@@ -3706,7 +3757,7 @@ def _writer_commit_declared_cases(check, M, bindir, log):
 
     def writer_committed(got):
         code, line, block, moved, unfiled = got
-        return (code in GOING and moved and unfiled
+        return (code == 0 and moved and unfiled
                 and "writer-committed" in line and "head-moved" not in line
                 and "--answer recheck|block" in block)
     check("wf10 a writer commit touching only a path the task declares by a "
@@ -3755,7 +3806,7 @@ def _writer_lock_cases(check):
     check("wl2 ...`reprove` is not an answer it takes, and `retry` starts the "
           "task again - a fresh writer session, an attempt spent, no commit made: "
           "%r" % ((refused_code, refused, retry_code, retried),),
-          refused_code == 2 and retry_code in GOING
+          refused_code == 2 and retry_code == 0
           and "run-agent-session.py --role writer" in retried
           and _attempts(mpath, "P1.1") == (spent or 0) + 1 and _head_of(root) == head)
 
@@ -3860,7 +3911,7 @@ def _writer_clause_cases(check, M, bindir, log):
     check("wk1 the gate is green, yet clause 2 has no answer: nothing is filed "
           "and the decision going back to the writer names clause 2 and no "
           "other: %r" % ((code, line, block),),
-          code in GOING and "clauses-uncovered-writer" in line
+          code == 0 and "clauses-uncovered-writer" in line
           and "clause 2" in line and "clause 1" not in line
           and "clause 3" not in line and "--answer resume|block" in block
           and _filed_body(mpath, "P1.1") is None)
@@ -3870,7 +3921,7 @@ def _writer_clause_cases(check, M, bindir, log):
     check("wk2 `resume` sends the uncovered clause's number and words to the "
           "session that wrote the task, in a prompt that does not repeat the "
           "answered ones: %r" % ((resumed_code, resumed, fed_text[:300]),),
-          resumed_code in GOING and _flag(argv, "--resume") == WRITER_SESSION
+          resumed_code == 0 and _flag(argv, "--resume") == WRITER_SESSION
           and "clause 2: v is two" in fed_text
           and "the suite proves it" not in fed_text
           and "test_mine.py: v is two" not in fed_text)
@@ -3882,7 +3933,7 @@ def _writer_clause_cases(check, M, bindir, log):
           "again over its fix, the return is filed with that message as the "
           "claim, and the reviewer is next: %r" % ((code_b, line_b, body.get(
               "writerClaim")),),
-          code_b in GOING and "reviewer" in line_b
+          code_b == 0 and "reviewer" in line_b
           and body.get("writerClaim") == _said("now all of it", (1, 2, 3)))
 
     # The resumed session leaves a file behind that a second gate command
@@ -3967,7 +4018,7 @@ def _writer_refused_cases(check, M, bindir, log):
           "(the new case crashes at HEAD) is a decision going back to the writer, "
           "naming what the re-proof found; the lock stays and nothing is filed: %r"
           % ((code, line, block),),
-          code in GOING and "red-refused-writer" in line and "could-not-prove" in block
+          code == 0 and "red-refused-writer" in line and "could-not-prove" in block
           and "--answer resume|block" in block
           and _filed_body(mpath, "P1.1") is None)
 
@@ -3987,7 +4038,7 @@ def _writer_refused_cases(check, M, bindir, log):
           "the writer path asks red-refused-writer rather than stopping, files "
           "nothing, and resume sends the helper's words to the session that "
           "wrote it: %r" % ((code_p, line_p, resumed_code, resumed, fed_text[:200]),),
-          code_p in GOING and "red-refused-writer" in line_p and " stop " not in line_p
+          code_p == 0 and "red-refused-writer" in line_p and " stop " not in line_p
           and _filed_body(mpath_p, "P1.1") is None
           and _flag(again, "--resume") == WRITER_SESSION
           and "red-first" in fed_text)
@@ -4144,7 +4195,7 @@ def _writer_invariant_cases(check):
     check("wi3 a resume round whose session produced no result files nothing - "
           "not round 0's proof over a test it no longer is - and dispatches no "
           "reviewer: %r" % ((code_b, line_b),),
-          code_b in GOING and _filed_body(mpath_b, "P1.1") is None
+          code_b == 0 and _filed_body(mpath_b, "P1.1") is None
           and "reviewer" not in line_b)
 
     # The same round with nothing the proof would refuse: the implementation
@@ -4157,7 +4208,7 @@ def _writer_invariant_cases(check):
     check("wi6 ...and a no-result round whose change a re-proof would prove "
           "files nothing either: the round, not the proof, is what is missing: %r"
           % ((code_n, line_n),),
-          code_n in GOING and _filed_body(mpath_n, "P1.1") is None
+          code_n == 0 and _filed_body(mpath_n, "P1.1") is None
           and "no-executor-return" in line_n)
 
 
@@ -4206,7 +4257,7 @@ def _writer_reading_cases(check):
     check("wj2 a HEAD git cannot name after the session is a decision saying so, "
           "never a pass of the commit check, and nothing is filed: %r"
           % ((code_u, line_u),),
-          code_u in GOING and "head-unknown" in line_u
+          code_u == 0 and "head-unknown" in line_u
           and _filed_body(mpath_u, "P1.1") is None)
     _c2, line_f = _signal_next(M, root_u, mpath_u, "--answer", "file")
     body_u = _filed_body(mpath_u, "P1.1") or {}
@@ -4245,7 +4296,7 @@ def _writer_no_result_cases(check, M, bindir, log):
     check("ws12 a session that ended with no result (could-not-run naming its "
           "stream) is noted with no machine path and no cost, and the drive goes "
           "on rather than stopping: %r" % ((ran, said[-160:], code, line, notes),),
-          ran == 3 and "could-not-run" in said and code in GOING
+          ran == 3 and "could-not-run" in said and code == 0
           and " stop " not in line and len(notes) == 1
           and "no result" in notes[0] and _no_machine_path(notes[0], root))
     blocker = os.path.join(root, ".claude", "state", "a-file")
@@ -4259,7 +4310,7 @@ def _writer_no_result_cases(check, M, bindir, log):
     notes = _notes(mpath, "P1.1")
     check("ws13 an io-error line is noted with no machine path either, and the "
           "drive goes on: %r" % ((ran2, said2[-160:], code2, line2, notes),),
-          ran2 == 5 and "io-error" in said2 and code2 in GOING
+          ran2 == 5 and "io-error" in said2 and code2 == 0
           and " stop " not in line2 and len(notes) == 2
           and all(_no_machine_path(n, root) for n in notes))
     # A note the verb refuses: recorded, the drive goes on, and the same
@@ -4286,7 +4337,7 @@ def _writer_no_result_cases(check, M, bindir, log):
     check("ws14 a note the verb refuses does not stop the drive: the step says it "
           "was not noted, goes on, and the record is not offered again: %r"
           % ((first, said_a, second, said_b, len(calls)),),
-          first in GOING and second in GOING and len(calls) == 1
+          first == 0 and second == 0 and len(calls) == 1
           and "not noted" in said_a and " stop " not in said_a + said_b)
     ctx = {"project": root, "stateDir": os.path.join(root, ".claude", "state")}
     record = os.path.join(ctx["stateDir"], "sessions", "drive", "P1.1.x.2.jsonl")
@@ -4418,7 +4469,7 @@ def _reviewer_session_cases(check):
           "cannot-tell on the task, files no return, and the reviewer is "
           "dispatched once more on a record of its own: %r"
           % ((code, line, notes, second),),
-          code in GOING and "run-agent-session.py --role reviewer" in line
+          code == 0 and "run-agent-session.py --role reviewer" in line
           and len(notes) >= 1 and any("cannot-tell" in n for n in notes)
           and _filed_path(mpath, "P1.1", "reviewer") is not None
           and not os.path.exists(_filed_path(mpath, "P1.1", "reviewer"))
@@ -4452,7 +4503,7 @@ def _reviewer_session_cases(check):
           "accepted as before - the drive files its last message as the "
           "reviewer's return and goes on, with no cannot-tell note: %r"
           % ((code2, line2, body.get("verdict"), task.get("status")),),
-          code2 in GOING and body.get("verdict") == "clean"
+          code2 == 0 and body.get("verdict") == "clean"
           and "run-agent-session.py --role reviewer" not in line2
           and not [n for n in _notes(mpath2, "P1.1") if "cannot-tell" in n])
     off_root, off_mpath = _repo("rv-off", task_ids=TASKS[:1])
@@ -4523,14 +4574,14 @@ def _reviewer_redispatch_gate_cases(check, M, bindir, log):
           "redispatch is measured again - one gate run - before the second "
           "reviewer is dispatched, and the drive says the stored green was "
           "measured again: %r" % ((code, line, len(calls), block[:400]),),
-          code in GOING and "run-agent-session.py --role reviewer" in line
+          code == 0 and "run-agent-session.py --role reviewer" in line
           and len(calls) == 1 and "measured again" in block)
     # THE TWIN for a redispatch that measures every time: an unchanged gate is
     # not run again, so the second reviewer is shown the green it stood on.
     code_t, line_t, calls_t, _b = _rv_unread_then_next(M, bindir, log)
     check("rv7b THE TWIN: with the gate unchanged the redispatch runs no gate - "
           "the stored green still answers it: %r" % ((code_t, line_t, calls_t),),
-          code_t in GOING and "run-agent-session.py --role reviewer" in line_t
+          code_t == 0 and "run-agent-session.py --role reviewer" in line_t
           and calls_t == [])
 
 
@@ -4577,7 +4628,7 @@ def _reviewer_stream_branch_cases(check, M, bindir, log):
     check("rv9 a reviewer session that read files and ended in prose holding no "
           "object is asked as no-reviewer-return, with nothing filed: %r"
           % ((code, line),),
-          code in GOING and "no-reviewer-return" in line
+          code == 0 and "no-reviewer-return" in line
           and not os.path.exists(_filed_path(mpath, "P1.1", "reviewer")))
     _c, waiting = _explain_of(M, root, mpath, "P1.1")
     rows = waiting.splitlines()
@@ -4724,7 +4775,7 @@ def _phase_validation_cases(check):
           "drive failing to place a finding is no evidence it does not block - "
           "and not the low one: %r"
           % ((filed_code, filed_text[-200:], code, line, ids, vargv),),
-          filed_code == 0 and code in GOING and len(ids) == 4
+          filed_code == 0 and code == 0 and len(ids) == 4
           and "run-agent-session.py --role reviewer" in line
           and _flag(vargv, "--role") == "reviewer"
           and _flag(vargv, "--task") == PHASE and "--resume" not in vargv
@@ -4755,7 +4806,7 @@ def _phase_validation_cases(check):
           "the confirmed finding and neither the withdrawn one nor the one "
           "outside the diff, and no fix task is added: %r"
           % ((code, line, wargv, sorted(tasks)),),
-          code in GOING and "run-agent-session.py --role writer" in line
+          code == 0 and "run-agent-session.py --role writer" in line
           and _flag(wargv, "--resume") == WRITER_SESSION
           and _flag(wargv, "--task") == "P1.1"
           and "pv-confirmed" in wprompt and "pv-withdrawn" not in wprompt
@@ -4884,7 +4935,7 @@ def _phase_cold_cases(check):
           "hour ago starts a fresh writer session for that task, resuming "
           "nothing, given the task text and the finding, and no fix task is "
           "added: %r" % ((stream, code, line, wargv, wprompt[:300]),),
-          stream is not None and code in GOING
+          stream is not None and code == 0
           and "run-agent-session.py --role writer" in line
           and "--resume" not in wargv and _flag(wargv, "--task") == "P1.1"
           and described in wprompt and "pv-confirmed" in wprompt
@@ -5255,7 +5306,7 @@ def _reopened_clause_steps(check, M, root, mpath, bindir, log, held):
           "that commit nor the fix touched is still a gap naming the file - the "
           "first commit's paths are added, not every path in the tree: %r"
           % ((handed, first, untouched, untouched_block[-300:]),),
-          handed[0] in GOING and "run-agent-session.py --role writer" in handed[1]
+          handed[0] == 0 and "run-agent-session.py --role writer" in handed[1]
           and fid and first
           and "clauses-uncovered-writer" in untouched
           and "src/f2.txt" in untouched + untouched_block
@@ -5347,7 +5398,7 @@ def _reopened_retry_cases(check, M, bindir, log):
           % ((handed_r, red, retried_code, retried, argv, prompt[-400:]),),
           fid_r and _flag(first_argv, "--resume") == WRITER_SESSION
           and fid_r in first_prompt
-          and "gate-red-writer" in red and retried_code in GOING
+          and "gate-red-writer" in red and retried_code == 0
           and "run-agent-session.py --role writer" in retried
           and _attempts(mpath_r, "P1.1") == (spent or 0) + 1
           and "--resume" not in argv
@@ -5697,10 +5748,11 @@ def _lock_stop_cases(check):
         root, "audit-lock.py", ["status", "--project", root])[1]
     check("dl2 a drive that took the phase lock and then stops on a verb refusal "
           "(the index lock held during start, exit 3) releases phase-%s and leaves "
-          "no taken lock in its state; next exits with the code of the step it "
-          "printed, a wait on the index lock, not a stop's: %r"
+          "no taken lock in its state; the step it printed is a wait on the "
+          "index lock, not a stop, so next exits 0: %r"
           % (PHASE, (code, text, held_now)),
-          code == _decide.EXIT_CODES["wait"] and "audit-task.py" in text
+          code == 0 and M._decide.verb_of("stop-index-lock") == "wait"
+          and "audit-task.py" in text
           and not held_now
           and not os.path.exists(state_file))
     rule = list((M.STEPS.get("stop-index-lock") or {}).get("rule") or ())
@@ -5795,7 +5847,7 @@ def _lock_stop_cases(check):
         root, "audit-lock.py", ["status", "--project", root])[1]
     check("dl10 a refused --answer while an executor dispatch is out exits 2 and "
           "keeps phase-%s taken: %r" % (PHASE, (code0, code, text, held_now)),
-          code0 in GOING and "dispatch" in text0 and code == 2 and "answers nothing" in text
+          code0 == 0 and "dispatch" in text0 and code == 2 and "answers nothing" in text
           and held_now and _drive_state(root).get("lock") == "taken")
 
     # The dispatch check reads the plan a second time; when that read fails the
@@ -6801,7 +6853,7 @@ def _fix_batch_cases(check):
           "adds a fix task for each in ONE add call, each finding naming its "
           "task back, and the drive goes on to dispatch: %r"
           % ((code, seen.get(("audit-task.py", "add")), fixes, found, text[-300:]),),
-          code in GOING and seen.get(("audit-task.py", "add")) == 1
+          code == 0 and seen.get(("audit-task.py", "add")) == 1
           and fixes == [("P1-R1",), ("P1-R2",)]
           and all(found.get(f) for f in ("P1-R1", "P1-R2"))
           and instruction(text)[0] == "dispatch")
@@ -7169,7 +7221,7 @@ def _lint_probe_cases(check):
           "most %d bytes: %r" % (BOUND, (sizes_green, sizes_none, sizes_nf)),
           sizes_green and sizes_none and len(calls_nf) == 1
           and run_nf["steps"][-1] == ("decide", "not-fast-forward", None)
-          and all(c in GOING for c, _t in run_nf["prints"])
+          and all(c == 0 for c, _t in run_nf["prints"])
           and max(sizes_green + sizes_none + sizes_nf) <= BOUND)
 
     run, calls, root, mpath, seen = _probe_drive(M, "probe-survive",
@@ -7455,7 +7507,7 @@ def _stale_reaccept_cases(check):
           "none of the work: the accept given over the old run's banners does "
           "not cover the new run's, so gate-coverage is asked again and nothing "
           "is signed off: %r" % ((moved[0], before, seen["runs"], code, text),),
-          moved[0] == 0 and code in GOING and seen["runs"] == before + 1
+          moved[0] == 0 and code == 0 and seen["runs"] == before + 1
           and instruction(text) == ("decide", "gate-coverage", None)
           and not _signed(mpath) and len(text.encode("utf-8")) <= BOUND)
     M, seen, root, mpath, run = to_coverage("stale-related-summary")
@@ -8593,7 +8645,7 @@ def _kept_restart_run(M, check, root, mpath, log, unmark=False):
             text = "\n".join(said)
             prints.append(text)
             kind = instruction(text)
-            if code not in GOING or kind[0] != "dispatch" or kind[2] != "P1.1":
+            if code != 0 or kind[0] != "dispatch" or kind[2] != "P1.1":
                 break
             briefs.append(_brief_of(root, text, "P1.1"))
             # The executor changes nothing: its work is already in the kept
@@ -8671,7 +8723,7 @@ def _wave_review_discard_cases(check):
           "dispatched with a brief naming its task tree and base, whose diff "
           "holds that task's own change and not its sibling's: %r %r"
           % (second, dict((t, b[-600:]) for t, b in briefs.items())),
-          code in GOING and _dispatched(second, "reviewer") == ["P1.1", "P1.2"]
+          code == 0 and _dispatched(second, "reviewer") == ["P1.1", "P1.2"]
           and all(trees.values()) and base
           and all(("tree: %s" % (trees[t],)) in briefs[t]
                   and ("base: %s" % (base,)) in briefs[t]
@@ -8863,7 +8915,7 @@ def _wave_redo_cases(check):
           "a new base - dispatches no executor, spends no attempt, and carries "
           "the work over so the task closes: %r %r"
           % (after, (state.get("wave") or {}).get("bases")),
-          code in GOING and not _dispatched(after)
+          code == 0 and not _dispatched(after)
           and (state.get("wave") or {}).get("bases", {}).get("P1.1") == head
           and len([a for a in _actions(root) if a == "task.worktree"]) == made + 1
           and _attempts(mpath, "P1.1") == 1
@@ -8885,7 +8937,7 @@ def _wave_redo_cases(check):
     code, last = _answer_wave(M, root, mpath, "--answer", "redo")
     check("wd4 the sibling the same stray refused is redone the same way and the "
           "wave ends with both closed and no attempt past the first: %r" % (last,),
-          code in GOING and all(tasks_of(mpath)[t].get("status") == "done"
+          code == 0 and all(tasks_of(mpath)[t].get("status") == "done"
                             for t in ("P1.1", "P1.2"))
           and _attempts(mpath, "P1.2") == 1)
 
@@ -9363,7 +9415,7 @@ def _recut_refused_move_cases(check):
           "member closes on both edits: %r"
           % ((code, (state.get("wave") or {}).get("bases"), row.get("status"),
               _attempts(mpath, "P1.1"), after[-600:]),),
-          code in GOING
+          code == 0
           and len([a for a in _actions(root) if a == "task.worktree"]) == made + 1
           and _evio.same_head((row.get("testedState") or {}).get("head"), head)
           and row.get("status") == "passed"
@@ -9423,7 +9475,7 @@ def _recut_refused_move_cases(check):
           "the old tree the redo still applies the work alone and the member "
           "closes on both edits: %r"
           % ((refreshed[0], dirty, code_r, recut, after_r[-600:]),),
-          refreshed[0] == 0 and dirty and code_r in GOING
+          refreshed[0] == 0 and dirty and code_r == 0
           and "merged three-way (src/f1.txt)" in after_r
           and "docs/audit" not in after_r.split("merged three-way", 1)[-1]
           .split(")", 1)[0]
@@ -9517,7 +9569,7 @@ def _recut_setup_cases(check, M):
     check("ar3t ...and with a setup that writes nothing the redo recuts at the "
           "head, gates green there and the member closes on both edits: %r"
           % ((code_q, row_q.get("status"), after_q[-600:]),),
-          code_q in GOING
+          code_q == 0
           and _evio.same_head((row_q.get("testedState") or {}).get("head"), head_q)
           and row_q.get("status") == "passed"
           and tasks_of(mpath_q)["P1.1"].get("status") == "done"
@@ -9724,7 +9776,7 @@ def _recut_precondition_cases(check, M):
           "the recut tree holds it as the old tree did, the did-line names it "
           "among what was carried, and the carry ref moved to the recut tree "
           "holds it: %r" % ((code_f, held_f, carried_f, said_f[-500:]),),
-          "redo" in _offers(text_f) and code_f in GOING
+          "redo" in _offers(text_f) and code_f == 0
           and _AR_FORCED in said_f.split("its work carried over", 1)[-1]
           and held_f == _AR_FORCED_TEXT.encode()
           and carried_f == _AR_FORCED_TEXT)
@@ -10041,7 +10093,7 @@ def _recut_describes_cases(check, M):
     check("ar18b a tree holding a submodule whose dirt git is told to ignore is "
           "recut, its old tree kept where it stands for the submodule, the "
           "edit inside it as it was: %r" % ((code_d, aside_d, said_d[-500:]),),
-          "redo" in _offers(text_d) and code_d in GOING and aside_d == tree_d
+          "redo" in _offers(text_d) and code_d == 0 and aside_d == tree_d
           and "old tree at %s kept (%s" % (aside_d, _AR_MODULE) in said_d
           and os.path.isfile(edited_d)
           and _read(edited_d) == b"edited by P1.1, never committed\n")
@@ -10090,7 +10142,7 @@ def _recut_describes_cases(check, M):
     recut_o = _tree_of(root_o, "P1.1")
     check("ar18e a tree whose work adds files named like .gitkeep is recut, those "
           "files carried: %r" % ((code_o, said_o[-500:]),),
-          code_o in GOING and recut_o
+          code_o == 0 and recut_o
           and "src/.gitkeep" in _carried_part(said_o)
           and _read(os.path.join(recut_o, "src", ".git-notes.txt")) == b"a note\n")
 
@@ -10104,7 +10156,7 @@ def _recut_describes_cases(check, M):
     code_l, said_l = _next(M, root_l, mpath_l, "--answer", "redo")
     check("ar19 a tracked file the task untracked and git ignores is carried as "
           "the deletion it is, and the redo recuts: %r" % ((code_l, said_l[-500:]),),
-          code_l in GOING and "could not be read" not in said_l
+          code_l == 0 and "could not be read" not in said_l
           and "build.log" in _carried_part(said_l))
 
     # A file the index marks assume-unchanged is one git status does not look
@@ -10173,7 +10225,7 @@ def _recut_describes_cases(check, M):
     code_s, said_s = _next(M, root_s, mpath_s, "--answer", "redo")
     check("ar20c a staged edit the file still shows is carried and the redo "
           "recuts: %r" % ((code_s, said_s[-500:]),),
-          code_s in GOING and "merged three-way (src/f1.txt)" in said_s
+          code_s == 0 and "merged three-way (src/f1.txt)" in said_s
           and tasks_of(mpath_s)["P1.1"].get("status") == "done"
           and _read(os.path.join(root_s, "src", "f1.txt")) == _AR_MERGED)
 
@@ -10190,7 +10242,7 @@ def _recut_describes_cases(check, M):
     code_p, said_p = _next(M, root_p, mpath_p, "--answer", "redo")
     check("ar20d a record path staged in the tree's index does not refuse the "
           "redo, and is not carried: %r" % ((staged_p, code_p, said_p[-500:]),),
-          staged_p == [plan_p] and code_p in GOING
+          staged_p == [plan_p] and code_p == 0
           and "merged three-way (src/f1.txt)" in said_p
           and plan_p not in _carried_part(said_p))
 
@@ -10207,7 +10259,7 @@ def _recut_describes_cases(check, M):
           "deletion: the recut carries the work alone and the member closes with "
           "the file as the base held it: %r"
           % ((code_k, _carried_part(said_k), held_k, closed_k, said_k[-500:]),),
-          code_k in GOING and "merged three-way (src/f1.txt)" in said_k
+          code_k == 0 and "merged three-way (src/f1.txt)" in said_k
           and _AR_IDLE not in _carried_part(said_k)
           and tasks_of(mpath_k)["P1.1"].get("status") == "done"
           and closed_k == held_k)
@@ -10528,7 +10580,7 @@ def _set_aside_cases(check):
           "marker now names, its index and file as they were, and the member "
           "closes on the settled work merged: %r"
           % ((code, aside, kept, marker, said[-700:]),),
-          "redo" in _offers(text) and code in GOING and "redo refused" not in said
+          "redo" in _offers(text) and code == 0 and "redo refused" not in said
           and aside == tree and os.path.isdir(tree) and len(key) == 1
           and marker.get("taskId") == key[0]
           and _git_out(tree, "show", ":src/f1.txt") == _AR_WORK
@@ -10575,7 +10627,7 @@ def _set_aside_cases(check):
     check("ta2 a tree whose base holds a submodule it never checked out is "
           "recut, and its old tree, kept at its own path, is removed once the "
           "recut holds its work: %r" % ((bare_u, code_u, aside_u, said_u[-600:]),),
-          "redo" in _offers(text_u) and bare_u and code_u in GOING
+          "redo" in _offers(text_u) and bare_u and code_u == 0
           and "redo refused" not in said_u and aside_u == tree_u
           and "old tree at %s removed" % (aside_u,) in said_u
           and not os.path.lexists(aside_u)
@@ -10779,7 +10831,7 @@ def _kept_tree_cases(M, check):
           "repository has keeps the tree where it stands: no prune names its "
           "record, its git directory is the one it had, and the commit reads in "
           "its submodule: %r" % ((code, code_p, pruned, said[-500:]),),
-          "redo" in _offers(text) and code in GOING and _aside_said(said) == tree
+          "redo" in _offers(text) and code == 0 and _aside_said(said) == tree
           and code_p == 0 and not pruned.strip()
           and os.path.realpath(M._worktrees.admin_dir(tree)) == admin
           and os.path.isdir(os.path.join(admin, "modules"))
@@ -10919,7 +10971,7 @@ def _kept_tree_cases(M, check):
     check("ta21b ...and with the remedy followed the drive goes on in the recut "
           "tree and the member closes on the work merged: %r"
           % ((applied, code_k2, said_k2[-500:]),),
-          applied == 0 and code_k2 in GOING
+          applied == 0 and code_k2 == 0
           and tasks_of(mpath_k)["P1.1"].get("status") == "done"
           and _read(os.path.join(root_k, "src", "f1.txt")) == _AR_MERGED)
 
@@ -12492,7 +12544,7 @@ def _signal_drive_cases(check):
                 text = "\n".join(said)
                 printed.append(text)
                 hit = _SIGNAL.match(text)
-                if code not in GOING or not hit or hit.group(2) == "done":
+                if code != 0 or not hit or hit.group(2) == "done":
                     break
                 verb, subject = hit.group(2), hit.group(3)
                 explain = []
@@ -12999,7 +13051,7 @@ def _redispatch_wave_cases(check):
           "member's own tree and records the HEAD that tree is at - not the "
           "phase tree's, which a commit has moved on: %r"
           % ((asked, redispatched, said, tree, last.get("head"), member_head),),
-          redispatched in GOING and tree and member_head and member_head != _head_of(root)
+          redispatched == 0 and tree and member_head and member_head != _head_of(root)
           and last.get("head") == member_head
           and _flag(last.get("argv"), "--tree") == tree
           and _flag(last.get("argv"), "--role") == "reviewer"
@@ -13415,9 +13467,9 @@ def _auto_real_cases(check):
           "the filed return moves the drive to the next step: %r"
           % ((code, out, err[-400:], next_code, line, filed_code, after_code, after),),
           code == AUTO_NEEDS_MODEL and out.startswith("audit P1 dispatch P1.1")
-          and next_code in GOING and " P1.1 " in line
+          and next_code == 0 and " P1.1 " in line
           and _attempts(agent_mpath, "P1.1") == before
-          and filed_code == 0 and after_code in GOING and after != line)
+          and filed_code == 0 and after_code == 0 and after != line)
 
     red, red_mpath = _repo("auto-red", task_ids=TASKS[:1], gate=("false",),
                            executor=WRITER_EXECUTOR)
@@ -13433,7 +13485,7 @@ def _auto_real_cases(check):
           code == AUTO_NEEDS_MODEL and "gate-red-writer" in out
           and _attempts(red_mpath, "P1.1") == before
           and len(_stub_runs(log)) == runs
-          and answered_code in GOING and "run-agent-session.py --role writer" in answered)
+          and answered_code == 0 and "run-agent-session.py --role writer" in answered)
 
     crash, crash_mpath = _repo("auto-noresult", task_ids=TASKS[:1],
                                executor=WRITER_EXECUTOR)
@@ -13498,7 +13550,7 @@ def _auto_interrupt_holds(said, name):
     return (len(said["held"]) == 2 and said["gone"] and said["code"] == AUTO_STOP
             and "auto-interrupted" in said["out"] and name in said["out"]
             and said["status"] == "in_progress"
-            and said["next"] in GOING and " stop " not in said["line"])
+            and said["next"] == 0 and " stop " not in said["line"])
 
 
 def _auto_sigterm_case(check, M, bindir, log):
@@ -13752,7 +13804,7 @@ def _auto_wave_real_cases(check):
           and len(_stub_runs(board_log)) == 2)
     check("au33b the owed echo reaches the next next's signal and --explain, the "
           "one reading a model has after this answer: %r" % ((code_n, line_n, whole_n),),
-          code_n in GOING and "ado echo owed: P1.1" in line_n
+          code_n == 0 and "ado echo owed: P1.1" in line_n
           and "ado echo owed: P1.1" in whole_n)
     code_m, line_m = _signal_raw(M, boarded, board_mpath)
     check("au33c THE TWIN: that echo is said once - a later next no longer owes "
@@ -14418,7 +14470,7 @@ def _e2e_findings_round(check, M):
     check("sq8 the advance sent over a review holding an open finding prints "
           "the triage under a did-line saying it was not applied for the "
           "triage's other answers, and runs no sign-off: %r" % (sent,),
-          sent[0] in GOING and instruction(sent[1]) == TRIAGE
+          sent[0] == 0 and instruction(sent[1]) == TRIAGE
           and "%s: the triage below has more than one answer" % (NOT_APPLIED,)
           in sent[1].splitlines()[0]
           and sent[2] == 0 and sent[3] is False)
@@ -14575,7 +14627,7 @@ def _e2e_boot(check, M):
           "and the next `next` asks the boot question again: %r"
           % ((code_n, text_n, text_r),),
           code_n == 1 and "not signed off" in text_n and not _signed(mpath)
-          and code_r in GOING and instruction(text_r)[1] == "runtime-boot")
+          and code_r == 0 and instruction(text_r)[1] == "runtime-boot")
     bare, _t = _next(M, root, mpath, "--answer", "booted")
     seen = "booted on the simulator; home renders, settings and back"
     code, text = _next(M, root, mpath, "--answer", "booted", "--reason", seen)
@@ -19454,7 +19506,7 @@ def _e2e_wave_pair(check, M):
     check("wv1 at waveWidth 2 two ready tasks with disjoint files are dispatched "
           "in ONE next, one dispatch line each, in id order, under the rule that "
           "sends them together: %r" % (first,),
-          code in GOING and sent == ["P1.1", "P1.2"]
+          code == 0 and sent == ["P1.1", "P1.2"]
           and "dispatch these together in one message; then next" in first)
     lines = [ln for ln in first.splitlines() if ln.startswith("dispatch ")]
     check("wv2 every dispatch line of a wave stays inside %d bytes: %r"
@@ -21381,7 +21433,7 @@ def _rf_triage_dispatch(check):
                            code, _rf_signal_verb(after)),),
           run["steps"][-1:] == [TRIAGE]
           and _rf_signal_verb(before) == ("review", PHASE)
-          and code in GOING and _rf_signal_verb(after) == ("dispatch", added))
+          and code == 0 and _rf_signal_verb(after) == ("dispatch", added))
     # THE TWIN, for the mutation that drops a sign-off decision whenever any
     # task is open: a task the drive cannot run - blocked here - leaves the
     # triage standing, printed again.
@@ -21397,7 +21449,7 @@ def _rf_triage_dispatch(check):
           "ready, leaves the triage printed again rather than dispatched or "
           "stalled: %r" % ((held, bcode, bout[-200:], code,
                             _rf_signal_verb(again)),),
-          bcode == 0 and code in GOING
+          bcode == 0 and code == 0
           and _rf_signal_verb(again) == ("review", PHASE))
 
 
@@ -21458,7 +21510,7 @@ def _rf_set_aside_answers(check):
           "human's words, drops the decision and the held gate, and the drive "
           "goes on to the task they added: %r"
           % ((code, said[-400:], state.get("declined"), sorted(state)),),
-          code in GOING and instruction(said) == ("dispatch", "executor", added)
+          code == 0 and instruction(said) == ("dispatch", "executor", added)
           and state.get("declined") == ["runtime-boot: %s" % (_RF_DECLINE_WHY,)]
           and "pending" not in state and "phaseGate" not in state)
     _file_executor(root, mpath, added)
@@ -21505,7 +21557,7 @@ def _rf_leave(check):
           "task is added, and the triage printed again no longer offers that "
           "finding a word while it still offers the other: %r"
           % ((ids, code, said[-600:], len(tasks_of(mpath))),),
-          len(ids) == 2 and code in GOING and len(tasks_of(mpath)) == count
+          len(ids) == 2 and code == 0 and len(tasks_of(mpath)) == count
           and instruction(said)[:2] == ("decide", "triage") and not offered
           and any(ln.startswith("  %s " % (other,)) for ln in said.splitlines()))
     code, done = _next(M, root, mpath, "--answer", "sign-off", "--reason", SUMMARY)
@@ -21947,8 +21999,8 @@ def _timing_wave_cases(check, M):
           "tree's shard once it is integrated and closed - its gate stage the "
           "run measured in its own tree - and no member tree's shard holds a "
           "stage: %r" % ((sent, [c for c, _t in filed], code2, seen, in_trees),),
-          code in GOING and sent == ["P1.1", "P1.2"]
-          and [c for c, _t in filed] == [0, 0] and code2 in GOING
+          code == 0 and sent == ["P1.1", "P1.2"]
+          and [c for c, _t in filed] == [0, 0] and code2 == 0
           and all(v["status"] == "done" and v["writer"] == 1 and v["commit"] == 1
                   and v["gates"] and all(a and b for a, b in v["gates"])
                   for v in seen.values())
@@ -22217,7 +22269,7 @@ def _timing_close_cases(check):
           % ((code, line[-300:], lengths, commits, [(g.get("runId"), g["ms"])
                                                     for g in gates], runs,
               summary),),
-          code in GOING and task.get("status") == "done" and len(lengths) >= 2
+          code == 0 and task.get("status") == "done" and len(lengths) >= 2
           and len(commits) == 1
           and verb_ms - len(lengths) <= commits[0]["ms"] <= verb_ms + 250
           and "commit-task-work.py" in commits[0]["basis"]
@@ -22268,7 +22320,7 @@ def _timing_close_cases(check):
               task_n.get("status"), task_n.get("timing"),
               (_drive_state(root_n).get(M.TIMING_KEY) or {}).get("P1.1")),),
           instruction(text_a) == ("decide", "no-change", None)
-          and code_b in GOING and task_n.get("status") == "done"
+          and code_b == 0 and task_n.get("status") == "done"
           and not task_n.get("commit")
           and set(s.get("kind") for s in queued) >= {"writer", "reviewer"}
           and drive_n == queued
@@ -22340,7 +22392,7 @@ def _timing_close_cases(check):
           "those notes would have: one writer, one reviewer, every gate run once, "
           "none written twice: %r"
           % ((code_r, line_r[-300:], len(refused), stages_r),),
-          code_r in GOING and _tm_task(mpath_r).get("status") == "done"
+          code_r == 0 and _tm_task(mpath_r).get("status") == "done"
           and len(refused) >= 2
           and [s["ms"] for s in stages_r if s.get("kind") == "writer"]
           == [TM_WRITER_MS]
@@ -22364,7 +22416,7 @@ def _timing_close_cases(check):
     check("tm15 a close refused once and then taken writes each queued stage "
           "once - the writer's, the reviewer's and the commit's: %r"
           % ((code_c1, code_c2, text_c2[-300:], refused_c, stages_c),),
-          code_c1 != 0 and code_c2 in GOING and len(refused_c) == 1
+          code_c1 != 0 and code_c2 == 0 and len(refused_c) == 1
           and _tm_task(mpath_c).get("status") == "done"
           and [k for k in ("writer", "reviewer", "commit")
                if len(_tm_stages(mpath_c, k)) == 1] == ["writer", "reviewer", "commit"]
@@ -22448,7 +22500,7 @@ def _timing_unread_cases(check):
           "the drive, no wait stage, and the step says so once, naming the wait "
           "stage - the one the drive owes - and the reason: %r"
           % ((code, text[-600:], said, _tm_task(mpath).get("timing")),),
-          code in GOING and len(gates) == 1 and len(picks) == 1
+          code == 0 and len(gates) == 1 and len(picks) == 1
           and all("--record" in s["basis"] for s in gates + picks)
           and not _tm_stages(mpath, "wait")
           and len(said) == 1 and "wait stage" in said[0] and _TM_UNREAD in said[0]
@@ -23840,7 +23892,7 @@ def _slice_cases(check):
                        out=said.append)
     check(clause("the next `next` reads the aggregated return and prints the "
                  "triage over its findings: %r" % ("\n".join(said)[:200],)),
-          again in GOING and instruction("\n".join(said)) == TRIAGE
+          again == 0 and instruction("\n".join(said)) == TRIAGE
           and "slice 1 finding" in "\n".join(said) + json.dumps(
               _phase_of(mpath).get("review")))
 
@@ -24102,7 +24154,7 @@ def _base_measure_cases(check):
           "gate-red-base" in line and "gate-red-writer" not in line
           and "answer: next %s --answer block|rerun" % (PHASE,) in block
           and "resume" not in block.split("answer:", 1)[-1].splitlines()[0]
-          and again_code in GOING and "gate-red-base" in again
+          and again_code == 0 and "gate-red-base" in again
           and "run-agent-session.py" not in line + again
           and len(_stub_runs(log)) == 1 and len(base_after) == 1)
     measured = _base_mark(root)
@@ -24516,12 +24568,12 @@ def _base_wait_cases(check):
           % ((line, held, pending, r_code, resumed[-300:], rounds,
               len(_stub_runs(log)), played[0], after, record.get("status")),),
           bool(argv) and " dispatch P1.1" in (line or "")
-          and h_code in GOING and " wait P1.1" in (held or "")
+          and h_code == 0 and " wait P1.1" in (held or "")
           and " decide " not in (held or "") and pending is None
           and r_code != 0 and "run-agent-session" not in (resumed or "")
           and "--resume" not in (resumed or "") and rounds == 0
           and len(_stub_runs(log)) == runs0
-          and played[0] == 0 and a_code in GOING
+          and played[0] == 0 and a_code == 0
           and "gate-red-base" in (after or "")
           and "gate-red-base-unknown" not in (after or "")
           and "reviewer" not in (after or "")
@@ -24572,7 +24624,7 @@ def _base_wait_cases(check):
           " wait P1.1" in (k_held or "") and " wait P1.1" in (k_running or "")
           and bool(holder) and not os.path.exists(holder)
           and _base_trees(k_root) == [] and claims == []
-          and k_code in GOING and "gate-red-base-unknown" in (k_after or "")
+          and k_code == 0 and "gate-red-base-unknown" in (k_after or "")
           and "gate-red-writer" not in (k_after or "")
           and k_mark.get("unknowable") is True and k_mark.get("done") is True
           and _bx_offered(k_after) == ["rerun", "measure-base", "block"]
@@ -24803,9 +24855,9 @@ def _base_held_cases(check):
               % (label, (line, held, pending, played, after, att0,
                          _attempts(mpath, "P1.1"))),
               bool(argv) and " dispatch P1.1" in (line or "")
-              and h_code in GOING and " wait P1.1" in (held or "")
+              and h_code == 0 and " wait P1.1" in (held or "")
               and "gate-red" not in (held or "") and pending is None
-              and played[0] == 0 and a_code in GOING
+              and played[0] == 0 and a_code == 0
               and "gate-red-base" in (after or "")
               and "gate-red-base-unknown" not in (after or "")
               and att0 is not None and _attempts(mpath, "P1.1") == att0)
@@ -25304,7 +25356,7 @@ def _base_answer_cases(check):
           % ([(c, (h or "")[-120:], p) for c, h, p in first],
              [(s, len(w)) for s, w in walks], wrong[:12], refused, priced),
           len(first) == (2 if hasattr(os, "killpg") else 1)
-          and all(c in GOING and " wait P1.1" in (h or "") and " decide " not in
+          and all(c == 0 and " wait P1.1" in (h or "") and " decide " not in
                   (h or "") and p is None for c, h, p in first)
           and len(walks) == states_owed and wrong == []
           and priced == ["resume", "retry"] and refused == priced
@@ -25401,7 +25453,7 @@ def _base_answer_cases(check):
               _attempts(m_mpath, "P1.1")),),
           m_played[0] == 0 and "gate-red-writer" in (m_decided or "")
           and "retry" in (_bx_offered(m_decided) or [])
-          and m_code in GOING and m_att is not None
+          and m_code == 0 and m_att is not None
           and _attempts(m_mpath, "P1.1") == m_att + 1)
 
 
@@ -25947,9 +25999,9 @@ def _base_background_cases(check):
           and "gate-red-writer" not in line + waiting + after
           and inline == [] and before == []
           and launched.get("background") is True and not launched.get("done")
-          and wait_code in GOING and " wait P1.1" in waiting
+          and wait_code == 0 and " wait P1.1" in waiting
           and played[0] == 0
-          and after_code in GOING and "gate-red-base" in after
+          and after_code == 0 and "gate-red-base" in after
           and "gate-red-base-unknown" not in after
           and measured.get("verdict") == "base-only" and measured.get("done")
           and len(base_rows) == 1 and measured.get("run") == base_rows[0].get("runId")
@@ -26372,11 +26424,11 @@ def _bz_wait_cases(check, M, k02, slow_ms):
           % ((line, waiting, in_x[-400:], seen["in_pending"], seen["out"],
               seen["out_mark"].get("said"), seen["out_claims"],
               seen["out_trees"], holder),),
-          " dispatch P1.1" in (line or "") and in_code in GOING
+          " dispatch P1.1" in (line or "") and in_code == 0
           and " wait P1.1" in waiting and "waited 1m" in waiting
           and "cut short at" in in_x and "step timeout" in in_x
           and seen["in_pending"] is None
-          and seen["out"][0] in GOING
+          and seen["out"][0] == 0
           and "gate-red-base-unknown" in seen["out"][1]
           and "step timeout" in (seen["out_mark"].get("said") or "")
           and seen["out_mark"].get("unknowable") is True
@@ -26390,7 +26442,7 @@ def _bz_wait_cases(check, M, k02, slow_ms):
           "taken by a later process, and the launch's claim given back though "
           "that process is present: %r"
           % ((reused, seen["reused_mark"].get("said"), seen["reused_claims"]),),
-          r_code in GOING and "gate-red-base-unknown" in reused
+          r_code == 0 and "gate-red-base-unknown" in reused
           and "started" in (seen["reused_mark"].get("said") or "")
           and seen["reused_mark"].get("unknowable") is True
           and seen["reused_claims"] == [])
@@ -26399,7 +26451,7 @@ def _bz_wait_cases(check, M, k02, slow_ms):
           "the launch recorded it and inside its bound, is waited on - wait-base "
           "and no decision, the wait saying only how long it has waited and when "
           "the bound falls: %r" % ((slow, seen["slow_pending"]),),
-          s_code in GOING and " wait P1.1" in slow and " decide " not in slow
+          s_code == 0 and " wait P1.1" in slow and " decide " not in slow
           and "gate-red-base-unknown" not in slow and "waited " in slow
           and seen["slow_pending"] is None)
     a_code, again = seen["again"]
@@ -26576,11 +26628,11 @@ def _bz_unread_gate_cases(check, k02, slow_ms):
           "and past the bound the drive asks gate-cancelled naming the record, "
           "no attempt spent: %r"
           % ((dispatched, lost, waiting, w_x[-400:], out, o_x[-400:]),),
-          d_code in GOING and " dispatch P1.1" in dispatched
+          d_code == 0 and " dispatch P1.1" in dispatched
           and bool(launched.get("at")) and len(lost) == 1
-          and w_code in GOING and " wait P1.1" in waiting
+          and w_code == 0 and " wait P1.1" in waiting
           and "could not be read" in w_x and "cut short at" in w_x
-          and o_code in GOING and "gate-cancelled" in out
+          and o_code == 0 and "gate-cancelled" in out
           and "could not be read" in o_x
           and _attempts(mpath, "P1.1") is not None)
 
@@ -28013,7 +28065,7 @@ def _committed_close_cases(check):
           "the commit that carries its row - not on no-change, not on retry: %r"
           % ((code3, text3[-400:], task3.get("status"), task3.get("commit"),
               carriers, head),),
-          code3 in GOING and "closed P1.1 at %s" % (carriers[0][:7],) in text3
+          code3 == 0 and "closed P1.1 at %s" % (carriers[0][:7],) in text3
           and "no-change" not in text3 and "retry" not in text3
           and task3.get("status") == "done"
           and bool(task3.get("commit")) and len(carriers) == 1

@@ -2,7 +2,8 @@
 """
 What the drive decides, as one table and one pure function: every decision the
 drive can wait on, the answers each offers and the ones that need `--reason`,
-the verb each printed step is, and the exit code each outcome of `next` leaves.
+the verb each printed step is, the code each outcome of `next` has, and the
+process exit it leaves.
 
 WHY A MODULE OF ITS OWN. `drive-phase.py` reads its facts lazily, and some of
 those reads act - a mark is spent, a journal row written, git asked - so it
@@ -14,12 +15,17 @@ so each row of the table is a case in `tests/test__decide.py` with no fixture
 behind it. The drive gathers the facts at each point, asks, and performs the
 arm it is given; the branch that answered inline is gone from it.
 
-ONE EXIT CODE PER OUTCOME. `next` used to exit 0 for a dispatch, a decision
-and a finished phase alike, so a caller reading the code alone could not tell
-an instruction to act from one to stop and ask. Each verb a step prints now
-leaves a code of its own (`EXIT_CODES`); `done`, `stop` and a usage refusal
-keep the codes the script's other verbs already exit with. These codes are
-not a compatibility promise.
+ONE CODE PER OUTCOME, AND A PROCESS EXIT THAT IS NOT IT. `next` used to exit 0
+for a dispatch, a decision and a finished phase alike, so a caller reading the
+code alone could not tell an instruction to act from one to stop and ask. Each
+verb a step prints now has a code of its own (`EXIT_CODES`); `done`, `stop` and
+a usage refusal keep the codes the script's other verbs already exit with.
+Those codes are what `next --outcome-exit` exits with, for a script. The exit
+`next` leaves by default is `process_exit` of the outcome instead - 0 for every
+outcome the drive goes on from, 1 a stop, 2 a usage refusal - because Claude
+Code shows a non-zero Bash exit as a failed tool call and runs no PostToolUse
+hook after it, and the model runs `next` after nearly every step. Neither set
+of codes is a compatibility promise.
 
 A FACT THE CALLER DID NOT GIVE RAISES `KeyError`, and a point the table does
 not know raises `ValueError`: neither is answered with a default, since a
@@ -202,10 +208,11 @@ SIGNAL_VERBS = {
     "handback-refused": "stop",
 }
 
-# The exit code `next` leaves for each outcome: every verb above, and a usage
-# refusal. `done`, `stop` and `usage` are the codes the script's other verbs exit
-# with (`drive-phase.py`'s `E_OK`, `E_STOPPED`, `E_USAGE`); every other verb is
-# an instruction to act and takes a code no other outcome shares.
+# The code each outcome of `next` has: every verb above, and a usage refusal.
+# `done`, `stop` and `usage` are the codes the script's other verbs exit with
+# (`drive-phase.py`'s `E_OK`, `E_STOPPED`, `E_USAGE`); every other verb is an
+# instruction to act and takes a code no other outcome shares. `next` exits with
+# it only under `--outcome-exit`; its default exit is `process_exit`.
 EXIT_CODES = {"done": 0, "stop": 1, "usage": 2, "dispatch": 3, "wait": 4,
               "ask": 5, "judge": 6, "review": 7}
 
@@ -230,6 +237,19 @@ def _exit_turn(facts):
     `usage` whatever step it printed, else the printed step's verb."""
     outcome = "usage" if facts["usage"] else verb_of(facts["step"])
     return {"arm": outcome, "exit": EXIT_CODES[outcome]}
+
+
+def process_exit(outcome):
+    """The exit `next` leaves by default for `outcome`: 1 a stop, 2 a usage
+    refusal, and 0 for every outcome the drive goes on from - an instruction
+    the model is meant to act on is not a failed call. An outcome the table
+    does not know raises `ValueError` rather than exiting 0."""
+    if outcome not in EXIT_CODES:
+        raise ValueError("no exit for outcome %r (the outcomes are %s)"
+                         % (outcome, ", ".join(sorted(EXIT_CODES))))
+    if outcome in ("stop", "usage"):
+        return EXIT_CODES[outcome]
+    return 0
 
 
 def _status_turn(facts):

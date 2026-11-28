@@ -2282,7 +2282,8 @@
       "P175.1",
       "P175.2",
       "P176.1",
-      "P177.1"
+      "P177.1",
+      "P177.2-5vo"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -11904,7 +11905,8 @@
       "P173.17-s6m",
       "P174.1",
       "P174.2",
-      "P177.1"
+      "P177.1",
+      "P177.2-5vo"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14361,7 +14363,8 @@
       "P173.17-s6m",
       "P174.1",
       "P174.2",
-      "P177.1"
+      "P177.1",
+      "P177.2-5vo"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -15300,13 +15303,19 @@
       "P176.2-ihj"
     ],
     "plugins/audit/scripts/governance/_decide.py": [
-      "P177.1"
+      "P177.1",
+      "P177.2-5vo"
     ],
     "tests/test__decide.py": [
-      "P177.1"
+      "P177.1",
+      "P177.2-5vo"
     ],
     "changelog.d/P177.1.changed.md": [
-      "P177.1"
+      "P177.1",
+      "P177.2-5vo"
+    ],
+    "changelog.d/P177.2-5vo.fixed.md": [
+      "P177.2-5vo"
     ]
   },
   "bugs": [

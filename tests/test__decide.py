@@ -11,7 +11,12 @@ WHAT IS PINNED, and why each one is here rather than trusted:
   red is the runner's refusal, never a red.
 - **No two outcomes share an exit code.** The drive's `next` used to exit 0 both
   when it handed out a dispatch and when it asked for a decision, so a caller
-  reading the code alone could not tell the two apart.
+  reading the code alone could not tell the two apart. That code is what
+  `--outcome-exit` exits with.
+- **The process exit is not that code.** Claude Code shows a non-zero Bash exit
+  as a failed call and runs no PostToolUse hook after it, so `next`'s own exit
+  is `process_exit`: 0 for every outcome the drive goes on from, 1 a stop, 2 a
+  usage refusal.
 - **decide opens no file and starts no process.** open and the process starters
   are patched to raise while every row of the table runs, and the patch is shown
   to bite first, so a decision that reached for the disk fails here.
@@ -54,6 +59,7 @@ def _rows():
         (lambda: _arm("gate", code=1), "red"),
         (lambda: _arm("no-verdict", cancelled=1, replaced=0), "rerun"),
         (lambda: _arm("no-verdict", cancelled=2, replaced=0), "ask"),
+        (lambda: M.process_exit("judge"), 0),
     ]
 
 
@@ -166,6 +172,23 @@ def _cases(check):
           "of its own: %r), each row answering the arm the table gives it: %r"
           % (bite, refused),
           bite is not None and refused is None and answers == wanted)
+
+    going = [o for o in M.VERBS if o != "stop"]
+    process = dict((o, M.process_exit(o)) for o in tuple(M.VERBS) + ("usage",))
+    try:
+        M.process_exit("no-such-outcome")
+        stray = None
+    except ValueError as exc:
+        stray = str(exc)
+    check("dc11 the process exit Claude Code's Bash reads is 0 for every outcome "
+          "the drive goes on from, 1 a stop and 2 a usage refusal - while the "
+          "per-outcome codes stay apart - and an outcome the table does not "
+          "know raises rather than exiting 0: %r / %r" % (process, stray),
+          "dispatch" in going and "judge" in going and len(going) > 4
+          and all(process[o] == 0 for o in going)
+          and process["stop"] == 1 and process["usage"] == 2
+          and len(set(M.EXIT_CODES.values())) == len(M.EXIT_CODES)
+          and stray is not None and "no-such-outcome" in stray)
 
     bad = [(name, needs) for name, (options, needs) in M.DECISIONS.items()
            if not set(needs) <= set(options)]
