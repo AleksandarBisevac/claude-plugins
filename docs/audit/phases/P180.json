@@ -1,7 +1,7 @@
 {
   "id": "P180",
   "title": "The help payload carries what an author reads, not the records the plugin writes for itself",
-  "status": "in_progress",
+  "status": "done",
   "description": "Structural fix for F941 (recurring: the help payload budget blocked P175.2 and P179.1, and P179.1 left drive.stop/drive.answer untyped to fit). Must land before S2b.9, which adds more task/phase records.",
   "desiredOutcome": "A record the plugin writes for itself (a drive stop and answer, and the other machine-written shapes) leaves the help drawer's payload, so adding such a record costs no help budget; the cap and headroom rule stays for what an author writes and reads; the drive record's fields are typed again.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "e2805a3fc205269666ced9d764a6ee9c9bb638bc",
   "branch": "audit/p180-the-help-payload-carries-what",
-  "mergedAt": null,
+  "mergedAt": "2026-11-28T23:57:42Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -1202,5 +1202,6 @@
     "runId": "2026-11-28T23:56:39Z.9096ce",
     "status": "passed",
     "at": "2026-11-28T23:56:39Z"
-  }
+  },
+  "mergedHead": "a7efc3c1c8e07157aac31b45ff0495cd0fa7b262"
 }
