@@ -1,7 +1,7 @@
 {
   "id": "P179",
   "title": "Every drive stop and answer is written on the phase in its shard",
-  "status": "in_progress",
+  "status": "done",
   "description": "S2b.7 (quality-gates-internal plans/2026-11-27-s2b-at-head.md section 3, chain B). Additive phase key: COMPATIBILITY section 1, minor.",
   "desiredOutcome": "Each drive stop and decision writes drive.stop {at, decision, subject, basis, options} on the phase in its shard, and --answer writes drive.answer {word, reason, at}, through the existing locked write; a deleted drive state file loses no parked decision.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "411b3595af84124c77b908d0df0fb17281dbede7",
   "branch": "audit/p179-every-drive-stop-and-answer-is",
-  "mergedAt": null,
+  "mergedAt": "2026-11-28T23:13:01Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -1754,5 +1754,6 @@
     "runId": "2026-11-28T22:58:49Z.4cc22d",
     "status": "passed",
     "at": "2026-11-28T22:58:49Z"
-  }
+  },
+  "mergedHead": "7e0d2920edacf7ce64d08d7a5b9a424d67d55507"
 }
