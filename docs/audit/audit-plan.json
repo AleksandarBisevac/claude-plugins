@@ -1131,7 +1131,7 @@
     {
       "id": "P177",
       "title": "The drive's decisions and exit codes live in one pure module",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P177.json"
     }
   ],

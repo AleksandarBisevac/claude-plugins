@@ -1,7 +1,7 @@
 {
   "id": "P177",
   "title": "The drive's decisions and exit codes live in one pure module",
-  "status": "in_progress",
+  "status": "done",
   "description": "S2b.5 (quality-gates-internal plans/2026-11-27-s2b-at-head.md section 3, chain B head). Chain B is serial: every task shares drive-phase.py and tests/test_drive_phase.py.",
   "desiredOutcome": "Every drive decision, the answers it offers, what needs --reason, and one exit code per outcome live in _decide.py; decide(facts) opens no file and starts no process; the drive gathers facts, calls decide and executes; the drive's branches decide covers are deleted, not wrapped.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "c5aa8dc35c9940f7c16ca31d9b539278c8999f39",
   "branch": "audit/p177-the-drive-s-decisions-and-exit",
-  "mergedAt": null,
+  "mergedAt": "2026-11-28T19:53:55Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -1657,5 +1657,6 @@
     "runId": "2026-11-28T19:40:13Z.bbd71b",
     "status": "passed",
     "at": "2026-11-28T19:40:13Z"
-  }
+  },
+  "mergedHead": "29935faaf897e6abfbf4f771e14de629d36d1694"
 }
