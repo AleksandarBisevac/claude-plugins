@@ -1,7 +1,7 @@
 {
   "id": "P178",
   "title": "A refused task commit is a decision, never a silent retry",
-  "status": "in_progress",
+  "status": "done",
   "description": "S2b.6 (quality-gates-internal plans/2026-11-27-s2b-at-head.md section 3, chain B); closes F718 (O5).",
   "desiredOutcome": "A refused task commit stops at a commit-refused decision offering rerun, override (reason required, carried as Audit-Override) and block; the drive never repeats the same commit without a changed input or an answer.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "68506f53225ac29df7ed0b753145e9c3aea2bd6c",
   "branch": "audit/p178-a-refused-task-commit-is-a-dec",
-  "mergedAt": null,
+  "mergedAt": "2026-11-28T21:13:30Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -1637,5 +1637,6 @@
     "runId": "2026-11-28T21:12:33Z.cca4e3",
     "status": "passed",
     "at": "2026-11-28T21:12:33Z"
-  }
+  },
+  "mergedHead": "1a3e54fc2594850b0a8f9985dbd03535096bd033"
 }

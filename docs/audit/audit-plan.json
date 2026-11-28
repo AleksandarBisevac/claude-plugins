@@ -1137,7 +1137,7 @@
     {
       "id": "P178",
       "title": "A refused task commit is a decision, never a silent retry",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P178.json"
     }
   ],
