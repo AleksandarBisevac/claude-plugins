@@ -1127,6 +1127,12 @@
       "title": "A writer session started by the runner gets the subagent's verdict from every hook",
       "status": "done",
       "shard": "phases/P176.json"
+    },
+    {
+      "id": "P177",
+      "title": "The drive's decisions and exit codes live in one pure module",
+      "status": "in_progress",
+      "shard": "phases/P177.json"
     }
   ],
   "fileIndex": {
@@ -2275,7 +2281,8 @@
       "P174.5-njh",
       "P175.1",
       "P175.2",
-      "P176.1"
+      "P176.1",
+      "P177.1"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -11896,7 +11903,8 @@
       "P173.14-s6m",
       "P173.17-s6m",
       "P174.1",
-      "P174.2"
+      "P174.2",
+      "P177.1"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -12953,7 +12961,8 @@
       "P172.7",
       "P173.9",
       "P173.3",
-      "P175.2"
+      "P175.2",
+      "P177.1"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -13341,7 +13350,8 @@
       "P170.3-yl6",
       "P170.4-yl6",
       "P172.9",
-      "P175.2"
+      "P175.2",
+      "P177.1"
     ],
     "tests/test__doctor_ado.py": [
       "P131.1"
@@ -14350,7 +14360,8 @@
       "P173.14-s6m",
       "P173.17-s6m",
       "P174.1",
-      "P174.2"
+      "P174.2",
+      "P177.1"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -15287,6 +15298,15 @@
     ],
     "changelog.d/P176.2-ihj.fixed.md": [
       "P176.2-ihj"
+    ],
+    "plugins/audit/scripts/governance/_decide.py": [
+      "P177.1"
+    ],
+    "tests/test__decide.py": [
+      "P177.1"
+    ],
+    "changelog.d/P177.1.changed.md": [
+      "P177.1"
     ]
   },
   "bugs": [

@@ -1,0 +1,287 @@
+#!/usr/bin/env python3
+"""
+What the drive decides, as one table and one pure function: every decision the
+drive can wait on, the answers each offers and the ones that need `--reason`,
+the verb each printed step is, and the exit code each outcome of `next` leaves.
+
+WHY A MODULE OF ITS OWN. `drive-phase.py` reads its facts lazily, and some of
+those reads act - a mark is spent, a journal row written, git asked - so it
+cannot hand everything to one gather-then-decide step (its own section
+`deciding a step on facts` says why). What it can hand over is every decision
+made on values it already holds, and that is what lives here: `decide(facts)`
+takes plain values and answers an arm, opening no file and starting no process,
+so each row of the table is a case in `tests/test__decide.py` with no fixture
+behind it. The drive gathers the facts at each point, asks, and performs the
+arm it is given; the branch that answered inline is gone from it.
+
+ONE EXIT CODE PER OUTCOME. `next` used to exit 0 for a dispatch, a decision
+and a finished phase alike, so a caller reading the code alone could not tell
+an instruction to act from one to stop and ask. Each verb a step prints now
+leaves a code of its own (`EXIT_CODES`); `done`, `stop` and a usage refusal
+keep the codes the script's other verbs already exit with. These codes are
+not a compatibility promise.
+
+A FACT THE CALLER DID NOT GIVE RAISES `KeyError`, and a point the table does
+not know raises `ValueError`: neither is answered with a default, since a
+default here is a decision nobody made.
+
+Stdlib only, Python 3.8 compatible.
+"""
+import os
+import sys
+
+# The path bootstrap: byte-identical in every `.py` under `scripts/`, counted by
+# `_output.path_preamble_violations()`. It walks UP to the directory holding
+# `_output.py` instead of counting `dirname()` calls, so it does not encode how deep
+# this file sits and keeps working if the file is moved into a subdirectory.
+# `install_path()` then adds that directory AND every subdirectory of it holding a
+# `.py`: the folders are LABELS, NOT NAMESPACES, and every sibling below is still
+# reached by a bare basename.
+_anchor_dir = os.path.dirname(os.path.abspath(__file__))
+while not os.path.isfile(os.path.join(_anchor_dir, "_output.py")):
+    _anchor_up = os.path.dirname(_anchor_dir)
+    if _anchor_up == _anchor_dir:
+        raise ImportError("audit plugin: walked to the filesystem root from %s "
+                          "without finding _output.py - the scripts/ anchor is "
+                          "gone and no sibling can be imported" % (__file__,))
+    _anchor_dir = _anchor_up
+if _anchor_dir not in sys.path:
+    sys.path.insert(0, _anchor_dir)
+
+import _output  # noqa: E402  (the anchor: install_path, py_files, safe_stdio)
+
+_output.install_path()
+
+# --- the decisions and their answers -------------------------------------------
+# Each decision's options, and the ones that need `--reason`. A decision with no
+# options is one only the plan can change; nothing here answers it.
+DECISIONS = {
+    "gate-red": (("retry", "rerun", "block"), ("block",)),
+    # A red gate on a task whose writer session is recorded, with a resume
+    # round left: `resume` sends the failing lines to that session.
+    "gate-red-writer": (("resume", "retry", "rerun", "block"), ("block",)),
+    # A red gate whose base commit fails every case it fails: no session can
+    # fix it, so none is offered; the owner's commit over it is their own act.
+    "gate-red-base": (("block", "rerun"), ("block",)),
+    # A red gate whose base could not be known - the base run left no reading,
+    # or one naming no base run: no session is sent unasked, since nothing
+    # says the task introduced it. `measure-base` drops the start's base mark
+    # so the base is measured again; `resume` and `retry` are the way past a
+    # base that can never be measured, offered and never recommended - both
+    # refused while the start's base mark says the base can still be measured
+    # (`base_refusal`) - and `resume` is refused where the red carries no
+    # writer session. Its signal
+    # is `ask` (`SIGNAL_VERBS`): two of its options spend a writer round or an
+    # attempt on a red nothing blames on the task, so the pipeline commands put
+    # it to the human; nothing here checks who answers.
+    "gate-red-base-unknown": (("rerun", "measure-base", "block", "resume",
+                               "retry"), ("block",)),
+    # A task's gate whose runs came back cancelled `CANCELLED_BOUND` times in a
+    # row (`cancelled_gate`), or were replaced by another run's record that many
+    # times (`replaced_gate`): `rerun` launches it once more with the counts
+    # started again, `block` stops the task with the reason. No attempt is
+    # spent either way: a cancel is not the work's fault.
+    "gate-cancelled": (("rerun", "block"), ("block",)),
+    # The same count reached by the phase's gate: `rerun` launches it once
+    # more, `decline` is the human's no to signing the phase off over a gate
+    # that never reached a verdict, as for sign-off's other decisions.
+    "phase-gate-cancelled": (("rerun", "decline"), ("decline",)),
+    "no-executor-return": (("resume", "retry", "block"), ("block",)),
+    # A writer session that committed the task's files past its dispatch:
+    # nothing is filed until a human takes the commit out (`recheck`).
+    "writer-committed": (("recheck", "block"), ("block",)),
+    # HEAD moved past the dispatch by commits that are not the session's:
+    # `file` proves and files the work against the new HEAD.
+    "head-moved": (("file", "block"), ("block",)),
+    # git named no HEAD before or after the session: the commit check could not
+    # be made, so nothing is filed until `file` reads HEAD again.
+    "head-unknown": (("file", "block"), ("block",)),
+    # The red-first proof of a writer's work did not hold: back to its session.
+    "red-refused-writer": (("resume", "block"), ("block",)),
+    "red-refused": (("retry", "block"), ("block",)),
+    # A green gate over a writer's work whose last message leaves a clause
+    # unanswered: back to the session while a round is left, else a fresh retry.
+    "clauses-uncovered-writer": (("resume", "block"), ("block",)),
+    "clauses-uncovered": (("retry", "block"), ("block",)),
+    # A test file changed after the filed proof the commit is bound to.
+    "tests-moved": (("retry", "block"), ("block",)),
+    "no-reviewer-return": (("redispatch", "not-asked"), ("not-asked",)),
+    # A filed executor return whose stamp holds a file list other than the one
+    # the task declares now: `retry` dispatches again under the new scope (an
+    # attempt spent), `close` goes on with the reason recorded.
+    "scope-changed": (("retry", "close", "block"), ("close", "block")),
+    "high-risk": (("confirm", "block"), ("block",)),
+    "no-change": (("no-change", "retry"), ("no-change",)),
+    # A wave member's integration onto the phase tree: refused by name (a
+    # conflict, a lockfile, a dirty phase tree), or owed a word on paths the
+    # task changed and never declared.
+    "integration-refused": (("redo", "block"), ("block",)),
+    # A member's tree the mover would not bring to the phase head - its work
+    # changes a file that moved there. Measured at the base the phase has left,
+    # its gate would charge the task with reds the phase has since fixed, so no
+    # gate runs there: `redo` is the same recut integration-refused offers.
+    "tree-behind": (("redo", "block"), ("block",)),
+    # Every other way the mover declines - a tree not at its recorded base, one
+    # with no marker or gone, a nested repository, an ignored file in the head's
+    # way, a git that could not say. No gate runs there either, and a recut is
+    # no remedy: it would take down what it cannot carry. A human settles it.
+    "tree-not-moved": (("block",), ("block",)),
+    "undeclared-change": (("widen", "discard", "block"), ("block",)),
+    # Before the start: a test the task declares and its runner will never
+    # collect (`scope_gap`).
+    "scope-gap": (("widen", "block"), ("block",)),
+    "review-answer": (("continue",), ("continue",)),
+    "stalled": ((), ()),
+    # `accept` settles the reviewer answers a human decides and `decline` is
+    # their no, and `re-review` dispatches the phase review again over fix
+    # tasks it never saw; the triage refuses each where it has nothing to act
+    # on (`answer_refusal`). Every decision a human can say no to takes
+    # `decline`, which hands back to the work (`decline_answer`). `carry` hands
+    # the open low findings to the task or bug `--to` names, recorded at
+    # sign-off: the answer the triage recommends for a low. `leave` keeps the
+    # findings `--fix` names open with the human's reason, which sign-off
+    # records as each one's disposition - no fix task made to be cancelled.
+    "triage": (("sign-off", "fix", "carry", "leave", "accept", "decline",
+                "re-review"),
+               ("sign-off", "leave", "accept", "decline")),
+    # At `review.maxRounds` with a round still wanted: `carry` hands every open
+    # finding to `--to` and signs off with `--reason` as the summary;
+    # `one-more-round` raises this phase's cap by one; `sign-off` accepts the
+    # open findings open, as the triage's does.
+    "round-cap": (("carry", "one-more-round", "sign-off"), ("carry", "sign-off")),
+    "no-phase-review-return": (("redispatch",), ()),
+    "invariant-breach": (("accept", "decline"), ("accept", "decline")),
+    "gate-coverage": (("accept", "decline"), ("accept", "decline")),
+    "runtime-boot": (("booted", "not-reachable", "decline"),
+                     ("booted", "not-reachable", "decline")),
+    "not-fast-forward": (("no-ff", "leave"), ("leave",)),
+}
+# The decisions sign-off owns, answered by `apply_phase_answer`.
+PHASE_DECISIONS = ("triage", "round-cap", "no-phase-review-return",
+                   "invariant-breach", "gate-coverage", "runtime-boot",
+                   "not-fast-forward", "phase-gate-cancelled")
+
+# --- the verbs and their exit codes --------------------------------------------
+# Every step the drive prints maps to one verb (`signal_verb_gaps()` in the drive
+# names a step that maps to none). `judge` is a decision the orchestrator answers
+# itself, `ask` one it puts to the human first, `review` the phase review's
+# triage, `wait` a step something outside the drive must finish before the next
+# `next`.
+VERBS = ("dispatch", "wait", "ask", "judge", "review", "done", "stop")
+SIGNAL_VERBS = {
+    "dispatch-executor": "dispatch", "dispatch-reviewer": "dispatch",
+    "dispatch-wave": "dispatch", "dispatch-phase-review": "dispatch",
+    "resume-executor": "dispatch", "dispatch-writer": "dispatch",
+    "resume-writer": "dispatch", "decide-gate-red-writer": "judge",
+    "decide-gate-red-base": "ask", "decide-gate-red-base-unknown": "ask",
+    "decide-gate-cancelled": "ask", "decide-phase-gate-cancelled": "ask",
+    "wait-writer": "wait", "decide-writer-committed": "ask",
+    "dispatch-gate": "dispatch", "wait-gate": "wait",
+    "dispatch-base": "dispatch", "wait-base": "wait",
+    "dispatch-reviewer-session": "dispatch", "wait-reviewer-session": "wait",
+    "dispatch-validation": "dispatch", "wait-validation": "wait",
+    "decide-head-moved": "judge", "decide-head-unknown": "judge",
+    "decide-red-refused-writer": "judge",
+    "decide-red-refused": "judge", "decide-tests-moved": "judge",
+    "decide-clauses-uncovered-writer": "judge", "decide-clauses-uncovered": "judge",
+    "decide-integration-refused": "judge", "decide-undeclared-change": "judge",
+    "decide-tree-behind": "judge", "decide-tree-not-moved": "ask",
+    "decide-scope-gap": "judge", "decide-gate-red": "judge",
+    "decide-no-executor-return": "judge", "decide-scope-changed": "judge",
+    "decide-no-reviewer-return": "judge", "decide-no-change": "judge",
+    "decide-no-phase-review-return": "judge", "decide-runtime-boot": "judge",
+    "decide-high-risk": "ask", "decide-review-answer": "ask",
+    "decide-stalled": "ask", "decide-round-cap": "ask",
+    "decide-invariant-breach": "ask", "decide-not-fast-forward": "ask",
+    "decide-gate-coverage": "ask",
+    "decide-triage": "review",
+    "follow-browser": "wait", "stop-index-lock": "wait",
+    "done": "done", "done-chain-next": "done", "done-task": "done",
+    "ado-echo": "done", "handback-filed": "done",
+    "stop-blocked": "stop", "stop-lock": "stop", "stopped": "stop",
+    "handback-refused": "stop",
+}
+
+# The exit code `next` leaves for each outcome: every verb above, and a usage
+# refusal. `done`, `stop` and `usage` are the codes the script's other verbs exit
+# with (`drive-phase.py`'s `E_OK`, `E_STOPPED`, `E_USAGE`); every other verb is
+# an instruction to act and takes a code no other outcome shares.
+EXIT_CODES = {"done": 0, "stop": 1, "usage": 2, "dispatch": 3, "wait": 4,
+              "ask": 5, "judge": 6, "review": 7}
+
+# --- the gate's runs ------------------------------------------------------------
+# How many cancelled runs in a row one gate takes before the drive asks instead
+# of launching it again - and, counted the same way, how many replaced ones: the
+# drive's `UNMEASURED_BOUND`'s count, for its reason - the first cancel is
+# relaunched, since a session cut off once or a Bash bound met once says nothing
+# about the work, and a second in a row is a cause outside it that another
+# launch would only meet again. No attempt is spent below it, since a cancel is
+# not the work's fault.
+CANCELLED_BOUND = 2
+
+# --- deciding ------------------------------------------------------------------
+def verb_of(step):
+    """The verb `step` is printed as; a step no verb names is a stop."""
+    return SIGNAL_VERBS.get(step, "stop")
+
+
+def _exit_turn(facts):
+    """The outcome one `next` ends on and its exit code: a usage refusal is
+    `usage` whatever step it printed, else the printed step's verb."""
+    outcome = "usage" if facts["usage"] else verb_of(facts["step"])
+    return {"arm": outcome, "exit": EXIT_CODES[outcome]}
+
+
+def _status_turn(facts):
+    """What the drive of one task does with its status: a terminal one is
+    finished, a blocked one stops, one in progress is advanced, any other the
+    plan's vocabulary (`known`) holds is started - and one it does not hold
+    stops the drive, since starting a task whose state nobody can read is a
+    write made on a guess."""
+    status = facts["status"]
+    if status not in facts["known"]:
+        return {"arm": "stop-unknown"}
+    if status in facts["terminal"]:
+        return {"arm": "finish"}
+    if status == "blocked":
+        return {"arm": "stop-blocked"}
+    if status == "in_progress":
+        return {"arm": "advance"}
+    return {"arm": "start"}
+
+
+def _gate_turn(facts):
+    """A gate run's exit: 0 is green, 1 is red, and any other is the runner's
+    refusal, relayed as a stop - never a red, which would send the work back
+    over a run that judged nothing."""
+    code = facts["code"]
+    if code == 0:
+        return {"arm": "green"}
+    if code == 1:
+        return {"arm": "red"}
+    return {"arm": "refused"}
+
+
+def _no_verdict_turn(facts):
+    """A gate run that reached no verdict - cancelled, or replaced before it
+    was read back - counted in a row with this one (`cancelled`, `replaced`):
+    run again below `CANCELLED_BOUND` of both, else ask, since the same
+    no-verdict again is a cause outside the work."""
+    if facts["cancelled"] < CANCELLED_BOUND and facts["replaced"] < CANCELLED_BOUND:
+        return {"arm": "rerun"}
+    return {"arm": "ask"}
+
+
+POINTS = {"exit": _exit_turn, "status": _status_turn, "gate": _gate_turn,
+          "no-verdict": _no_verdict_turn}
+
+
+def decide(facts):
+    """The decision at `facts["point"]`, made on `facts` alone: a dict holding
+    `arm` (and, at `exit`, the exit code). Opens no file, starts no process."""
+    point = facts.get("point")
+    turn = POINTS.get(point)
+    if turn is None:
+        raise ValueError("decide has no point %r (it knows %s)"
+                         % (point, ", ".join(sorted(POINTS))))
+    return dict(turn(facts), point=point)

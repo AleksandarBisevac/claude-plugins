@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""
+The cases for `_decide.py` - the drive's one pure decision table.
+
+WHAT IS PINNED, and why each one is here rather than trusted:
+
+- **A facts -> outcome table.** A task status outside the plan's vocabulary
+  stops the drive rather than being started; a gate run that reached no verdict
+  is run again rather than read as red, and the same no-verdict in a row at the
+  bound stops the relaunching and asks; a gate exit that is neither green nor
+  red is the runner's refusal, never a red.
+- **No two outcomes share an exit code.** The drive's `next` used to exit 0 both
+  when it handed out a dispatch and when it asked for a decision, so a caller
+  reading the code alone could not tell the two apart.
+- **decide opens no file and starts no process.** open and the process starters
+  are patched to raise while every row of the table runs, and the patch is shown
+  to bite first, so a decision that reached for the disk fails here.
+
+Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
+"""
+import builtins
+import io
+import os
+import subprocess
+import sys
+
+import _harness                                    # sets sys.path for scripts/ + hooks/
+from _output import safe_stdio                     # noqa: E402
+import _decide as M                                # noqa: E402
+
+
+def _arm(point, **facts):
+    return M.decide(dict(facts, point=point))["arm"]
+
+
+def _exit(step, usage=False):
+    return M.decide({"point": "exit", "step": step, "usage": usage})["exit"]
+
+
+def _status(status):
+    return _arm("status", status=status, terminal=("done", "cancelled"),
+                known=("pending", "in_progress", "blocked", "done",
+                       "cancelled", "held"))
+
+
+def _rows():
+    """Every row of the table the purity case runs, with what it must answer."""
+    return [
+        (lambda: _exit("dispatch-executor"), M.EXIT_CODES["dispatch"]),
+        (lambda: _exit("decide-gate-red"), M.EXIT_CODES["judge"]),
+        (lambda: _exit("done", usage=True), M.EXIT_CODES["usage"]),
+        (lambda: _status("no-such-status"), "stop-unknown"),
+        (lambda: _status("blocked"), "stop-blocked"),
+        (lambda: _arm("gate", code=1), "red"),
+        (lambda: _arm("no-verdict", cancelled=1, replaced=0), "rerun"),
+        (lambda: _arm("no-verdict", cancelled=2, replaced=0), "ask"),
+    ]
+
+
+class _Refused(Exception):
+    pass
+
+
+def _refuse(*_args, **_kwargs):
+    raise _Refused("decide reached for the disk or a process")
+
+
+def _sealed(body):
+    """`body()` with every file opener and process starter raising `_Refused`;
+    `(result, refused)` - `refused` is the `_Refused` it raised, else None."""
+    held = [(builtins, "open"), (io, "open"), (os, "open"), (os, "popen"),
+            (os, "system"), (subprocess, "Popen"), (subprocess, "run"),
+            (subprocess, "call"), (subprocess, "check_output")]
+    saved = [(mod, name, getattr(mod, name)) for mod, name in held]
+    for mod, name in held:
+        setattr(mod, name, _refuse)
+    try:
+        return body(), None
+    except _Refused as exc:
+        return None, exc
+    finally:
+        for mod, name, real in saved:
+            setattr(mod, name, real)
+
+
+def _cases(check):
+    outcomes = tuple(M.VERBS) + ("usage",)
+    codes = [M.EXIT_CODES.get(o) for o in outcomes]
+    check("dc1 every outcome - each verb `next` can print, and a usage refusal - "
+          "has an exit code, and no two share one: %r" % (M.EXIT_CODES,),
+          None not in codes and len(set(codes)) == len(codes)
+          and sorted(M.EXIT_CODES) == sorted(outcomes))
+
+    check("dc2 a dispatch and a decision exit apart - the pair `next` once "
+          "exited 0 for both: dispatch %r, judge %r, ask %r, review %r" % (
+              _exit("dispatch-executor"), _exit("decide-gate-red"),
+              _exit("decide-high-risk"), _exit("decide-triage")),
+          len({_exit("dispatch-executor"), _exit("decide-gate-red"),
+               _exit("decide-high-risk"), _exit("decide-triage"),
+               _exit("wait-gate"), _exit("done")}) == 6)
+
+    check("dc3 done, stop and a usage refusal keep the codes every other verb of "
+          "the script exits with - 0, 1 and 2 - and a usage refusal is usage "
+          "whatever step it printed",
+          (_exit("done"), _exit("stopped"), _exit("done", usage=True),
+           _exit("dispatch-executor", usage=True)) == (0, 1, 2, 2))
+
+    wrong = [(step, verb, _exit(step)) for step, verb in M.SIGNAL_VERBS.items()
+             if _exit(step) != M.EXIT_CODES[verb]]
+    check("dc4 every step exits with its own verb's code, and a step no verb "
+          "names is a stop, as the signal line reads it: %r" % (wrong,),
+          not wrong and len(M.SIGNAL_VERBS) > 0
+          and _exit("no-such-step") == M.EXIT_CODES["stop"]
+          and M.verb_of("no-such-step") == "stop")
+
+    got = dict((s, _status(s)) for s in ("no-such-status", "", None, "blocked",
+                                         "done", "cancelled", "in_progress",
+                                         "pending", "held"))
+    check("dc5 a status outside the plan's vocabulary stops the drive - it is "
+          "never started; blocked stops, terminal finishes, in_progress advances, "
+          "and pending and held are started: %r" % (got,),
+          got == {"no-such-status": "stop-unknown", "": "stop-unknown",
+                  None: "stop-unknown", "blocked": "stop-blocked",
+                  "done": "finish", "cancelled": "finish",
+                  "in_progress": "advance", "pending": "start",
+                  "held": "start"})
+
+    gate = dict((c, _arm("gate", code=c)) for c in (0, 1, 2, 3, -9))
+    check("dc6 a gate's exit: 0 is green, 1 is red, and any other is the runner's "
+          "refusal - never read as a red, never as a green: %r" % (gate,),
+          gate == {0: "green", 1: "red", 2: "refused", 3: "refused",
+                   -9: "refused"})
+
+    rows = dict(((c, r), _arm("no-verdict", cancelled=c, replaced=r))
+                for c, r in ((1, 0), (0, 1), (1, 1), (2, 0), (0, 2), (2, 2)))
+    check("dc7 a gate run that could not reach a verdict is run again; the same "
+          "no-verdict twice in a row - cancelled or replaced - is not launched a "
+          "third time, the drive asks: %r (bound %r)" % (rows, M.CANCELLED_BOUND),
+          M.CANCELLED_BOUND == 2
+          and rows == {(1, 0): "rerun", (0, 1): "rerun", (1, 1): "rerun",
+                       (2, 0): "ask", (0, 2): "ask", (2, 2): "ask"})
+
+    try:
+        M.decide({"point": "no-such-point"})
+        unknown = None
+    except ValueError as exc:
+        unknown = str(exc)
+    try:
+        M.decide({"point": "gate"})
+        missing = None
+    except KeyError as exc:
+        missing = str(exc)
+    check("dc8 a point the table does not know, and a fact the caller did not "
+          "give, raise - neither is answered with a default: %r / %r"
+          % (unknown, missing),
+          unknown is not None and "no-such-point" in unknown
+          and missing is not None and "code" in missing)
+
+    # The seal must bite before its silence means anything: a body that opens a
+    # file under it is refused.
+    _bitten, bite = _sealed(lambda: open(os.devnull))
+    answers, refused = _sealed(lambda: [row() for row, _want in _rows()])
+    wanted = [want for _row, want in _rows()]
+    check("dc9 decide opens no file and starts no process: every row answers "
+          "under a seal on open and the process starters (which refuses an open "
+          "of its own: %r), each row answering the arm the table gives it: %r"
+          % (bite, refused),
+          bite is not None and refused is None and answers == wanted)
+
+    bad = [(name, needs) for name, (options, needs) in M.DECISIONS.items()
+           if not set(needs) <= set(options)]
+    check("dc10 every decision's --reason answers are answers it offers: %r"
+          % (bad,),
+          not bad and "gate-red" in M.DECISIONS
+          and set(M.PHASE_DECISIONS) <= set(M.DECISIONS))
+
+
+def _selftest():
+    return _harness.run(_cases)
+
+
+if __name__ == "__main__":
+    safe_stdio()
+    if "--selftest" in sys.argv[1:]:
+        raise SystemExit(_selftest())
+    sys.stderr.write("usage: test__decide.py --selftest\n")
+    raise SystemExit(2)

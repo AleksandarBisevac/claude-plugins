@@ -181,7 +181,13 @@ LAYERS = (
      # `_impact` lists the tracked files that read a declared file, through
      # `git grep`. It reaches `_output` and nothing else; `audit-lookup`, which
      # puts its list in the briefs and the writer's prompt, is its one consumer.
-     "_impact"),
+     "_impact",
+     # `_decide` is the drive's decision table and the pure function that
+     # answers it: every decision with its answers, each step's verb, and the
+     # exit code of each outcome of `next`. It reaches `_output` and nothing
+     # else - what it decides on arrives as facts, the plan's status words
+     # among them - so it sits at the floor; `drive-phase` is its consumer.
+     "_decide"),
     # `_deps` (this module) and `_refs` are NOT here: they live under `tools/lints/`,
     # outside the plugin, and import only `_output`. A layer table orders what a user
     # installs, so development code has no row in it - `tests_import_violations()`

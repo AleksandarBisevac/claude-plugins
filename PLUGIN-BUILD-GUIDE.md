@@ -191,6 +191,7 @@ claude-plugins/                           # this repo (personal, public)
           propose-gates.py                # a plan proposal from what evidence history caught, not the tree alone - and says which it drew on
           record-risk-confirmation.py     # the high-risk gate answered BEFORE the run, bounded to named task ids and written to the trail
           drive-phase.py                  # the step driver: `next <phase>` runs every due step that needs no judgement through the existing verbs, as subprocesses, and prints one instruction - dispatch, decide or done; a refused verb stops it with the verb's own words. Sign-off is the phase review's dispatch, one triage decision, then gate, invariants, sign-off verb, commit, landing and lock release as one step. `submit` is an agent's last act: the stamp, the red-first helper and the filing in one call
+          _decide.py                      # what the drive decides, as one table and one pure function: every decision with its answers and the ones that need --reason, each step's verb, the exit code of each outcome of `next` - decide(facts) opens no file and starts no process
           full-gate.py                    # the one command of the third place: a pre-push hook's whole obligation - run-test-gate.py --full --record as a subprocess, then a coupling and a bug per named selection miss of a red run (the red still blocks), or the sentence and exit 0 when no runnable meta.fullGate entry is declared; --learn-from <runId> runs nothing and learns from a recorded run - the plan's full-run record or an older frozen row - through the same function
           _runner_output.py               # every reading of what a test runner printed: its summary line (how many checks ran) and the lines naming a failing check
           _runner_collects.py             # does the test runner collect this path: collected, not collected, or could not tell - from the runner's own file listing, else a literal include in its config text
@@ -5608,7 +5609,10 @@ followed by `CI_WAY_ON` - and nothing in the drive files a bug.
 [manifest] [--project-dir DIR] [--task] [--verbose]` — **the step driver.** One `next` reads the plan and the filed returns, performs
 every step of the phase's run that is due and needs no judgement, and prints exactly one
 instruction: `dispatch` (an agent type, the task, its model and the brief file `audit-lookup.py
-brief` wrote), `decide` (a named decision with its options), or `done`. The command body is the
+brief` wrote), `decide` (a named decision with its options), or `done`. Its exit code is the
+outcome's own - `_decide.EXIT_CODES` for the verb of the step it printed, or a usage refusal - so a
+dispatch and a decision no longer exit alike (`next_exit`); the decisions made on values alone are
+`_decide.decide`'s, below. The command body is the
 loop — run `next`, do what it prints, run `next` again — so a task costs the main loop four
 requests: dispatch the executor, `next`, dispatch the reviewer, `next`. `dp2` in
 `tests/test_drive_phase.py` counts them over a drive of a fixture plan. Under
@@ -5968,7 +5972,7 @@ brief it handed out for which start (so an agent that filed nothing becomes a de
 silent second dispatch), whether it took the phase lock, the findings it already filed, and the
 decision it waits on. A decision is printed again on every `next` until `--answer` gives one of
 its options; an option it does not offer, or one that records a reason given none, is exit 2.
-`DECISIONS` lists them: a red recorded gate, an agent that filed no return, a high-risk commit, a
+`_decide.DECISIONS` lists them: a red recorded gate, an agent that filed no return, a high-risk commit, a
 commit with nothing in it, a reviewer answer only a human settles, a phase with no ready task,
 and the decisions sign-off adds, below.
 
@@ -6544,6 +6548,25 @@ segments holding `*`, `?` or `[` are patterns. Two entries are asked segment by 
 segment against a literal through `output_covers`, and two wildcard segments are taken to meet, so
 the reading errs toward deferring a task rather than admitting two writers of one path. Its cases
 are `tests/test__wave.py`.
+
+### `plugins/audit/scripts/governance/_decide.py`
+What the drive decides, made on values alone.
+
+`DECISIONS` is every decision the drive can wait on, each with the answers it offers and the ones
+that need `--reason`; `PHASE_DECISIONS` the ones sign-off owns; `SIGNAL_VERBS` the verb each
+printed step is; `EXIT_CODES` the exit code each outcome of `next` leaves - every verb, and a usage
+refusal - **no two outcomes sharing one**, where `next` once exited 0 for a dispatch and a
+decision alike. `done`, `stop` and `usage` keep the codes `drive-phase.py`'s other verbs exit with;
+the codes are not a compatibility promise. `decide(facts)` answers the arm at one named point -
+`exit` (the outcome a `next` ended on), `status` (what the drive of one task does with its status:
+a status the plan's vocabulary does not hold stops the drive rather than being started), `gate` (a
+gate run's exit: green, red, or the runner's refusal, never read as a red) and `no-verdict` (a
+cancelled or replaced run is launched again below `CANCELLED_BOUND` in a row, and asked about at
+it). **It opens no file and starts no process**; the drive gathers the facts at each point and
+performs the arm, and the branch that answered inline is gone from it. A fact the caller did not
+give raises `KeyError` and an unknown point `ValueError`, so nothing is answered with a default.
+The drive's lazy planners (`_advance_plan` and its siblings) stay in `drive-phase.py`, because
+some of their reads act. Its cases are `tests/test__decide.py`.
 
 ### `plugins/audit/scripts/governance/_clause_coverage.py`
 Whether a writer answered every clause its task owes.

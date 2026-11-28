@@ -316,10 +316,14 @@ Usage:
   drive-phase.py restore <taskId> [manifest] [--project-dir DIR]
 
 Exit codes:
-  0  an instruction was printed - dispatch, decide or done; or, for `submit`,
-     the return was filed; for `brief` and `--explain`, the text was printed;
-     for `restore`, the task tree's work was put back from its copy, or a
-     copy holding nothing to put back was dropped and the tree is settled
+  `next` exits with the code `_decide.EXIT_CODES` gives the outcome it ended
+  on - the verb of the step it printed (`dispatch`, `wait`, `ask`, `judge`,
+  `review`, `done`, `stop`), or `usage` - so no two outcomes share one; `done`,
+  `stop` and `usage` are the 0, 1 and 2 below. `auto` exits with its own codes.
+  0  for `submit`, the return was filed; for `brief` and `--explain`, the text
+     was printed; for `restore`, the task tree's work was put back from its
+     copy, or a copy holding nothing to put back was dropped and the tree is
+     settled
   1  a verb refused, or a filed return will not read: the drive stopped and the
      words that stopped it are printed; for `submit`, the return was refused and
      nothing was written; for `restore`, the work was not put back and the copy
@@ -407,6 +411,9 @@ import _locks  # noqa: E402  (pid_alive: whether the run a base tree's mark name
 import _task_outputs  # noqa: E402  (covers: the one rule for whether a declared path covers a changed one)
 import _task_timing as _timing  # noqa: E402  (make_stage: the one shape of a timing stage)
 import _usage_core  # noqa: E402  (parse_ts: the one reading of an ISO stamp)
+import _decide  # noqa: E402  (decide: every decision made on values the drive holds, and next's exit code)
+from _decide import (  # noqa: E402  (the decision table, the verbs, the no-verdict bound)
+    CANCELLED_BOUND, DECISIONS, PHASE_DECISIONS, SIGNAL_VERBS, VERBS)
 
 E_OK, E_STOPPED, E_USAGE = 0, 1, 2
 PREFIX = "[drive-phase]"
@@ -817,113 +824,8 @@ RESUME_KINDS = {"gate-red-writer": "red gate",
 # base is unknown, which spends a red gate's round when the owner answers it.
 RESUME_ROUTES = dict(RESUME_KINDS, **{"gate-red-base-unknown": "red gate"})
 
-# Each decision's options, and the ones that need `--reason`. A decision with no
-# options is one only the plan can change; nothing here answers it.
-DECISIONS = {
-    "gate-red": (("retry", "rerun", "block"), ("block",)),
-    # A red gate on a task whose writer session is recorded, with a resume
-    # round left: `resume` sends the failing lines to that session.
-    "gate-red-writer": (("resume", "retry", "rerun", "block"), ("block",)),
-    # A red gate whose base commit fails every case it fails: no session can
-    # fix it, so none is offered; the owner's commit over it is their own act.
-    "gate-red-base": (("block", "rerun"), ("block",)),
-    # A red gate whose base could not be known - the base run left no reading,
-    # or one naming no base run: no session is sent unasked, since nothing
-    # says the task introduced it. `measure-base` drops the start's base mark
-    # so the base is measured again; `resume` and `retry` are the way past a
-    # base that can never be measured, offered and never recommended - both
-    # refused while the start's base mark says the base can still be measured
-    # (`base_refusal`) - and `resume` is refused where the red carries no
-    # writer session. Its signal
-    # is `ask` (`SIGNAL_VERBS`): two of its options spend a writer round or an
-    # attempt on a red nothing blames on the task, so the pipeline commands put
-    # it to the human; nothing here checks who answers.
-    "gate-red-base-unknown": (("rerun", "measure-base", "block", "resume",
-                               "retry"), ("block",)),
-    # A task's gate whose runs came back cancelled `CANCELLED_BOUND` times in a
-    # row (`cancelled_gate`), or were replaced by another run's record that many
-    # times (`replaced_gate`): `rerun` launches it once more with the counts
-    # started again, `block` stops the task with the reason. No attempt is
-    # spent either way: a cancel is not the work's fault.
-    "gate-cancelled": (("rerun", "block"), ("block",)),
-    # The same count reached by the phase's gate: `rerun` launches it once
-    # more, `decline` is the human's no to signing the phase off over a gate
-    # that never reached a verdict, as for sign-off's other decisions.
-    "phase-gate-cancelled": (("rerun", "decline"), ("decline",)),
-    "no-executor-return": (("resume", "retry", "block"), ("block",)),
-    # A writer session that committed the task's files past its dispatch:
-    # nothing is filed until a human takes the commit out (`recheck`).
-    "writer-committed": (("recheck", "block"), ("block",)),
-    # HEAD moved past the dispatch by commits that are not the session's:
-    # `file` proves and files the work against the new HEAD.
-    "head-moved": (("file", "block"), ("block",)),
-    # git named no HEAD before or after the session: the commit check could not
-    # be made, so nothing is filed until `file` reads HEAD again.
-    "head-unknown": (("file", "block"), ("block",)),
-    # The red-first proof of a writer's work did not hold: back to its session.
-    "red-refused-writer": (("resume", "block"), ("block",)),
-    "red-refused": (("retry", "block"), ("block",)),
-    # A green gate over a writer's work whose last message leaves a clause
-    # unanswered: back to the session while a round is left, else a fresh retry.
-    "clauses-uncovered-writer": (("resume", "block"), ("block",)),
-    "clauses-uncovered": (("retry", "block"), ("block",)),
-    # A test file changed after the filed proof the commit is bound to.
-    "tests-moved": (("retry", "block"), ("block",)),
-    "no-reviewer-return": (("redispatch", "not-asked"), ("not-asked",)),
-    # A filed executor return whose stamp holds a file list other than the one
-    # the task declares now: `retry` dispatches again under the new scope (an
-    # attempt spent), `close` goes on with the reason recorded.
-    "scope-changed": (("retry", "close", "block"), ("close", "block")),
-    "high-risk": (("confirm", "block"), ("block",)),
-    "no-change": (("no-change", "retry"), ("no-change",)),
-    # A wave member's integration onto the phase tree: refused by name (a
-    # conflict, a lockfile, a dirty phase tree), or owed a word on paths the
-    # task changed and never declared.
-    "integration-refused": (("redo", "block"), ("block",)),
-    # A member's tree the mover would not bring to the phase head - its work
-    # changes a file that moved there. Measured at the base the phase has left,
-    # its gate would charge the task with reds the phase has since fixed, so no
-    # gate runs there: `redo` is the same recut integration-refused offers.
-    "tree-behind": (("redo", "block"), ("block",)),
-    # Every other way the mover declines - a tree not at its recorded base, one
-    # with no marker or gone, a nested repository, an ignored file in the head's
-    # way, a git that could not say. No gate runs there either, and a recut is
-    # no remedy: it would take down what it cannot carry. A human settles it.
-    "tree-not-moved": (("block",), ("block",)),
-    "undeclared-change": (("widen", "discard", "block"), ("block",)),
-    # Before the start: a test the task declares and its runner will never
-    # collect (`scope_gap`).
-    "scope-gap": (("widen", "block"), ("block",)),
-    "review-answer": (("continue",), ("continue",)),
-    "stalled": ((), ()),
-    # `accept` settles the reviewer answers a human decides and `decline` is
-    # their no, and `re-review` dispatches the phase review again over fix
-    # tasks it never saw; the triage refuses each where it has nothing to act
-    # on (`answer_refusal`). Every decision a human can say no to takes
-    # `decline`, which hands back to the work (`decline_answer`). `carry` hands
-    # the open low findings to the task or bug `--to` names, recorded at
-    # sign-off: the answer the triage recommends for a low. `leave` keeps the
-    # findings `--fix` names open with the human's reason, which sign-off
-    # records as each one's disposition - no fix task made to be cancelled.
-    "triage": (("sign-off", "fix", "carry", "leave", "accept", "decline",
-                "re-review"),
-               ("sign-off", "leave", "accept", "decline")),
-    # At `review.maxRounds` with a round still wanted: `carry` hands every open
-    # finding to `--to` and signs off with `--reason` as the summary;
-    # `one-more-round` raises this phase's cap by one; `sign-off` accepts the
-    # open findings open, as the triage's does.
-    "round-cap": (("carry", "one-more-round", "sign-off"), ("carry", "sign-off")),
-    "no-phase-review-return": (("redispatch",), ()),
-    "invariant-breach": (("accept", "decline"), ("accept", "decline")),
-    "gate-coverage": (("accept", "decline"), ("accept", "decline")),
-    "runtime-boot": (("booted", "not-reachable", "decline"),
-                     ("booted", "not-reachable", "decline")),
-    "not-fast-forward": (("no-ff", "leave"), ("leave",)),
-}
-# The decisions sign-off owns, answered by `apply_phase_answer`.
-PHASE_DECISIONS = ("triage", "round-cap", "no-phase-review-return",
-                   "invariant-breach", "gate-coverage", "runtime-boot",
-                   "not-fast-forward", "phase-gate-cancelled")
+# Each decision's options, the ones that need `--reason`, and the decisions
+# sign-off owns are `_decide.DECISIONS` and `_decide.PHASE_DECISIONS`.
 # A decision's own answer line, printed under it: not a step, since it is never
 # printed alone.
 ANSWER_LINE = "answer: next %(phase)s --answer %(options)s%(reason)s"
@@ -936,48 +838,12 @@ BASE_HELD_LINE = ("not offered until the base is measured: %s - it spends, and "
 # `next --signal` prints each step as ONE line,
 #   audit <phase> <verb> <subject> [what it did] | <basis> | next: <command or wait>
 # so the main loop reads a line where it read a block, and the block is printed by
-# `next <phase> --explain <subject>`. Every step maps to one verb of `VERBS`;
-# `signal_verb_gaps()` names a step that maps to none, and `sn1` in
-# `test_drive_phase.py` fails on it, so a step cannot ship without a signal.
-# `judge` is a decision the orchestrator answers itself, `ask` one it puts to the
-# human first, `review` the phase review's triage, `wait` a step something outside
-# the drive must finish before the next `next`.
+# `next <phase> --explain <subject>`. Every step maps to one verb of `VERBS`
+# (`_decide.SIGNAL_VERBS`, which also says what each verb is for and the exit
+# code it leaves); `signal_verb_gaps()` names a step that maps to none, and `sn1`
+# in `test_drive_phase.py` fails on it, so a step cannot ship without a signal.
 SIGNAL_BYTES = 200
 EXPLAIN_BYTES = 2048
-VERBS = ("dispatch", "wait", "ask", "judge", "review", "done", "stop")
-SIGNAL_VERBS = {
-    "dispatch-executor": "dispatch", "dispatch-reviewer": "dispatch",
-    "dispatch-wave": "dispatch", "dispatch-phase-review": "dispatch",
-    "resume-executor": "dispatch", "dispatch-writer": "dispatch",
-    "resume-writer": "dispatch", "decide-gate-red-writer": "judge",
-    "decide-gate-red-base": "ask", "decide-gate-red-base-unknown": "ask",
-    "decide-gate-cancelled": "ask", "decide-phase-gate-cancelled": "ask",
-    "wait-writer": "wait", "decide-writer-committed": "ask",
-    "dispatch-gate": "dispatch", "wait-gate": "wait",
-    "dispatch-base": "dispatch", "wait-base": "wait",
-    "dispatch-reviewer-session": "dispatch", "wait-reviewer-session": "wait",
-    "dispatch-validation": "dispatch", "wait-validation": "wait",
-    "decide-head-moved": "judge", "decide-head-unknown": "judge",
-    "decide-red-refused-writer": "judge",
-    "decide-red-refused": "judge", "decide-tests-moved": "judge",
-    "decide-clauses-uncovered-writer": "judge", "decide-clauses-uncovered": "judge",
-    "decide-integration-refused": "judge", "decide-undeclared-change": "judge",
-    "decide-tree-behind": "judge", "decide-tree-not-moved": "ask",
-    "decide-scope-gap": "judge", "decide-gate-red": "judge",
-    "decide-no-executor-return": "judge", "decide-scope-changed": "judge",
-    "decide-no-reviewer-return": "judge", "decide-no-change": "judge",
-    "decide-no-phase-review-return": "judge", "decide-runtime-boot": "judge",
-    "decide-high-risk": "ask", "decide-review-answer": "ask",
-    "decide-stalled": "ask", "decide-round-cap": "ask",
-    "decide-invariant-breach": "ask", "decide-not-fast-forward": "ask",
-    "decide-gate-coverage": "ask",
-    "decide-triage": "review",
-    "follow-browser": "wait", "stop-index-lock": "wait",
-    "done": "done", "done-chain-next": "done", "done-task": "done",
-    "ado-echo": "done", "handback-filed": "done",
-    "stop-blocked": "stop", "stop-lock": "stop", "stopped": "stop",
-    "handback-refused": "stop",
-}
 SIGNAL_HEAD = "audit "
 # The prompt every dispatch sends: one fixed sentence, the role and the id last,
 # so two prompts differ by nothing but the id. It names the manifest absolutely
@@ -8283,17 +8149,19 @@ def gate_step(ctx, state, manifest, phase, task, tree=None):
     # The run that measured the verdict, a repeat's included (`gate_row`
     # reads through to it), queued once per run whatever reads it again.
     queue_row(ctx, state, task, gate_row_read(ctx, out + err))
-    if code == 1:
+    arm = _decide.decide({"point": "gate", "code": code})["arm"]
+    if arm == "red":
         followed, again = follow_red_gate(ctx, state, phase, task, out + err, tree)
         if followed is not None:
             return followed
         if again is not None:
             code, out, err = again
             queue_row(ctx, state, task, gate_row_read(ctx, out + err))
-    if code == 1:
+            arm = _decide.decide({"point": "gate", "code": code})["arm"]
+    if arm == "red":
         return gate_red_decision(ctx, state, manifest, phase, task, out + err,
                                  tree)
-    if code != 0:
+    if arm == "refused":
         return relay_refusal(ctx, "run-test-gate.py", code, out + err)
     # The scope the run was measured under rides with it: a `close` at
     # scope-changed is accepted only over a run of the list the task holds.
@@ -8339,15 +8207,10 @@ GATE_EMPTY = "empty-gate"
 GATE_CANCELLED = "cancelled"
 # A gate's launch mark counts the cancelled runs of that gate in a row before
 # it; a mark built with no count (a first launch, or one after a verdict, which
-# spends the mark) starts at zero.
+# spends the mark) starts at zero. How many in a row one gate takes before the
+# drive asks instead of launching it again is `_decide.CANCELLED_BOUND`, and
+# `_decide.decide` makes that choice.
 CANCELLED_BEFORE = "cancelledBefore"
-# How many cancelled runs in a row one gate takes before the drive asks instead
-# of launching it again: `UNMEASURED_BOUND`'s count, for its reason - the first
-# cancel is relaunched, since a session cut off once or a Bash bound met once
-# says nothing about the work, and a second in a row is a cause outside it that
-# another launch would only meet again. No attempt is spent below it, since a
-# cancel is not the work's fault.
-CANCELLED_BOUND = 2
 # ...and the launches of that gate in a row whose run another run's record
 # replaced before its verdict was read back (`replaced_gate`), counted on the
 # mark the same way and asked at the same bound: a gate whose every run is
@@ -8669,7 +8532,8 @@ def replaced_gate(ctx, state, task, launched, replacement, relaunch):
                    row.get(_evio.LAUNCH_KEY) or "none"))
     counts = ("%d replaced and %d cancelled in a row, asked at %d of either"
               % (replaced, cancelled, CANCELLED_BOUND))
-    if replaced < CANCELLED_BOUND and cancelled < CANCELLED_BOUND:
+    if _decide.decide({"point": "no-verdict", "cancelled": cancelled,
+                       "replaced": replaced})["arm"] == "rerun":
         warn(ctx, "gate of %s: %s (%s) - launched again"
              % (subject, said, counts))
         return relaunch(cancelled, replaced)
@@ -8904,7 +8768,8 @@ def cancelled_gate(ctx, state, task, launched, run_id, relaunch):
     with it."""
     count = int((launched or {}).get(CANCELLED_BEFORE) or 0) + 1
     subject = task["id"] if task else "the phase"
-    if count < CANCELLED_BOUND:
+    if _decide.decide({"point": "no-verdict", "cancelled": count,
+                       "replaced": 0})["arm"] == "rerun":
         warn(ctx, "gate of %s: run %s was cancelled before a verdict (%d in a "
                   "row, asked at %d); launched again"
                   % (subject, run_id, count, CANCELLED_BOUND))
@@ -14340,14 +14205,21 @@ def drive_task(ctx, state):
     for _ in range(8):
         manifest, phase = load_phase(ctx)
         task = _mio.tasks_by_id(manifest).get(ctx["only"]) or {}
-        if task.get("status") in _mio.TERMINAL:
+        arm = _decide.decide({"point": "status", "status": task.get("status"),
+                              "terminal": _mio.TERMINAL,
+                              "known": _phases.STATUS})["arm"]
+        if arm == "finish":
             return _as_result(finish_task(ctx, state, task))
-        if task.get("status") == "blocked":
+        if arm == "stop-unknown":
+            return _stopped(ctx, "%s has status %r, which the plan's vocabulary "
+                                 "does not hold, so the drive will not start it"
+                            % (ctx["only"], task.get("status")))
+        if arm == "stop-blocked":
             ctx["stop"] = "stop-blocked"
             return E_STOPPED, "\n".join(blocked_stop(
                 "stop-blocked", [task], phase=ctx["phase"], task=task["id"],
                 why=_clip(str(task.get("blockedReason") or "no reason recorded"), 120)))
-        if task.get("status") != "in_progress":
+        if arm == "start":
             stop = scope_gap(ctx, state, task) or start_task(ctx, task)
             if stop is not None:
                 return stop
@@ -15492,6 +15364,25 @@ def stop_basis(text):
     return " / ".join(lines[:2])
 
 
+def step_of(ctx, said):
+    """The step one `next` printed: its signal's own, else `stopped` for an
+    instruction that carries none, else the stop the drive named
+    (`ctx["stop"]`) or `stopped`."""
+    fields = said.get("signal") if isinstance(said, dict) else None
+    if fields is not None:
+        return fields["step"]
+    if isinstance(said, dict):
+        return "stopped"
+    return ctx.get("stop") or "stopped"
+
+
+def next_exit(ctx, code, said):
+    """The exit code of one `next`: `_decide`'s for the outcome it ended on -
+    a usage refusal, else the verb of the step it printed."""
+    return _decide.decide({"point": "exit", "step": step_of(ctx, said),
+                           "usage": code == E_USAGE})["exit"]
+
+
 def signal(ctx, code, said):
     """`{"line", "subjects", "explain", "step", "verb", "subject", "prompts",
     "runs"}` for one `next --signal`: the line, the ids `--explain` answers for
@@ -15499,17 +15390,18 @@ def signal(ctx, code, said):
     `auto` reads instead of parsing the line."""
     fields = said.get("signal") if isinstance(said, dict) else None
     target = drive_target(ctx)
+    step = step_of(ctx, said)
     if fields is not None:
-        step, subject = fields["step"], fields["subject"]
+        subject = fields["subject"]
         basis, nxt = fields["basis"], fields["next"]
     elif isinstance(said, dict):
-        step, subject, nxt = "stopped", target, explain_command(ctx, target)
+        subject, nxt = target, explain_command(ctx, target)
         basis = "the drive printed a %s step that carries no signal" % (
             said.get("kind"),)
     else:
-        step, subject = ctx.get("stop") or "stopped", target
+        subject = target
         basis = stop_basis(said)
-        nxt = ("wait" if SIGNAL_VERBS.get(step) == "wait"
+        nxt = ("wait" if _decide.verb_of(step) == "wait"
                else explain_command(ctx, target))
     full = render(ctx, code, said)
     echo = ado_echo_lines(ctx)
@@ -15520,7 +15412,7 @@ def signal(ctx, code, said):
         basis = "%s; warning: %s" % (basis, carried[0])
     prompts = list((fields or {}).get("prompts") or [])
     runs = list((fields or {}).get("runs") or [])
-    verb = SIGNAL_VERBS.get(step, "stop")
+    verb = _decide.verb_of(step)
     return {"line": signal_line(ctx, verb, subject, ctx["did"], basis, nxt),
             "step": step, "verb": verb, "subject": subject,
             "prompts": prompts, "runs": runs,
@@ -16325,17 +16217,18 @@ def main(argv, out=print, stdin=None):
     ctx["owed"] = read_auto_owed(ctx)
     fixes = [f.strip() for given in args.fix for f in given.split(",") if f.strip()]
     code, said = one_next(ctx, answer=args.answer, reason=args.reason, fixes=fixes)
+    exit_code = next_exit(ctx, code, said)
     if not args.signal:
         out(render(ctx, code, said))
         settle_auto_owed(ctx)
-        return code
+        return exit_code
     said = signal(ctx, code, said)
     problem = write_explain(ctx, said)
     if problem:
         sys.stderr.write("drive-phase.py: %s\n" % (problem,))
     out(said["line"])
     settle_auto_owed(ctx)
-    return code
+    return exit_code
 
 
 def success_line(lines):
