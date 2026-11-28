@@ -5617,7 +5617,9 @@ after nearly every step, so an instruction to act must not exit like a failure. 
 printed line. `--outcome-exit` is for a script that branches on the code alone: it exits with the
 outcome's own code - `_decide.EXIT_CODES` for the verb of the step it printed, or a usage refusal -
 so a dispatch and a decision exit apart. The plan's index lock held by a live run is a wait, not a
-stop. The decisions made on values alone are `_decide.decide`'s, below. The command body is the
+stop. A task commit the verb refused is not a stop either: `close_task` and the writer's
+`writer_commit` end it at the `commit-refused` decision (`commit_refused`), and an `override` answer
+is held for one ask (`COMMIT_OVERRIDE`) and passed to the verb by `commit_args`. The decisions made on values alone are `_decide.decide`'s, below. The command body is the
 loop — run `next`, do what it prints, run `next` again — so a task costs the main loop four
 requests: dispatch the executor, `next`, dispatch the reviewer, `next`. `dp2` in
 `tests/test_drive_phase.py` counts them over a drive of a fixture plan. Under
@@ -6575,6 +6577,15 @@ performs the arm, and the branch that answered inline is gone from it. A fact th
 give raises `KeyError` and an unknown point `ValueError`, so nothing is answered with a default.
 The drive's lazy planners (`_advance_plan` and its siblings) stay in `drive-phase.py`, because
 some of their reads act. Its cases are `tests/test__decide.py`.
+
+**A refused task commit is the decision `commit-refused`**, offering `rerun`, `override` and
+`block`, the last two needing `--reason`. It is a `judge` step, so it exits as every instruction
+does; the drive never asks the same commit again without an answer, because the pending decision is
+what the next `next` prints. `rerun` asks the commit once more, `override` carries the reason to
+`commit-task-work.py --override-verdict` (the `Audit-Override` trailer, over a refused gate verdict
+only - any other refusal stays refused), and `block` stops the task as every decision's `block`
+does. Its cases are `tests/test__decide.py` (the table) and `tests/test_drive_phase.py` (the
+`cf-block` stage: the stop, the answers, and the commit counter).
 
 ### `plugins/audit/scripts/governance/_clause_coverage.py`
 Whether a writer answered every clause its task owes.

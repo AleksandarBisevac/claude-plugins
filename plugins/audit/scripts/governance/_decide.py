@@ -111,6 +111,12 @@ DECISIONS = {
     "clauses-uncovered": (("retry", "block"), ("block",)),
     # A test file changed after the filed proof the commit is bound to.
     "tests-moved": (("retry", "block"), ("block",)),
+    # The task commit verb refused: the drive stops at the refusal instead of
+    # asking the same commit again. `rerun` asks it once more - the answer is
+    # the changed input, a tree or a plan the human settled meanwhile; `override`
+    # commits over a refused verdict with the human's reason, which the verb
+    # carries as `Audit-Override`; `block` stops the task with the reason.
+    "commit-refused": (("rerun", "override", "block"), ("override", "block")),
     "no-reviewer-return": (("redispatch", "not-asked"), ("not-asked",)),
     # A filed executor return whose stamp holds a file list other than the one
     # the task declares now: `retry` dispatches again under the new scope (an
@@ -189,6 +195,7 @@ SIGNAL_VERBS = {
     "decide-head-moved": "judge", "decide-head-unknown": "judge",
     "decide-red-refused-writer": "judge",
     "decide-red-refused": "judge", "decide-tests-moved": "judge",
+    "decide-commit-refused": "judge",
     "decide-clauses-uncovered-writer": "judge", "decide-clauses-uncovered": "judge",
     "decide-integration-refused": "judge", "decide-undeclared-change": "judge",
     "decide-tree-behind": "judge", "decide-tree-not-moved": "ask",

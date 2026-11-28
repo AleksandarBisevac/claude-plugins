@@ -3481,16 +3481,16 @@ def _writer_scope_cases(check):
                   result=_said("clause one is in the guide", (1,), _XS_ASIDE))
     _file_reviewer(root_c, mpath_c, "P1.1")
     code_c, line_c = _signal_next(M, root_c, mpath_c)
-    _c, block_c = _explain_of(M, root_c, mpath_c, PHASE)
+    _c, block_c = _explain_of(M, root_c, mpath_c, "P1.1")
     with open(os.path.join(root_c, _XS_ASIDE), encoding="utf-8") as fh:
         left_c = fh.read()
     # The red for a set-aside blind to the writer's own answer: a clause the
     # writer delivered in that file would become a gap nobody was told of.
     check("xs5 a file the writer's answer cites for a clause is not set aside: "
-          "the commit's refusal is relayed with why, the edit stays and no "
-          "patch is noted: %r" % ((code_c, line_c, block_c[-600:], left_c,
+          "the commit's refusal stops at commit-refused with its why, the edit "
+          "stays and no patch is noted: %r" % ((code_c, line_c, block_c[-600:], left_c,
                                    _xs_patch_notes(mpath_c, "P1.1")),),
-          code_c != 0
+          code_c == 0 and "commit-refused" in line_c
           and (tasks_of(mpath_c).get("P1.1") or {}).get("status") == "in_progress"
           and "not set aside" in line_c + block_c and "clause" in line_c + block_c
           and left_c == _XS_EDIT and _xs_patch_notes(mpath_c, "P1.1") == [])
@@ -3525,7 +3525,7 @@ def _writer_scope_cases(check):
                       result=_WF_CLAIM)
         _file_reviewer(root_g, mpath_g, "P1.1")
         code_g, line_g = _signal_next(M, root_g, mpath_g)
-        _c, block_g = _explain_of(M, root_g, mpath_g, PHASE)
+        _c, block_g = _explain_of(M, root_g, mpath_g, "P1.1")
     finally:
         M._scoped_commit.run_git = real_run_git
     with open(os.path.join(root_g, *config_rel.split("/")),
@@ -3534,11 +3534,12 @@ def _writer_scope_cases(check):
     check("xs6b where git cannot say whether the configuration file is tracked, "
           "the set-aside protects it - the placement names it plugin-owned, a "
           "writer's edit of it is neither reverted nor deleted, no patch is "
-          "noted, the refusal is relayed saying the file is plugin-owned state "
-          "no set-aside reverts, and the task stays in progress: %r"
+          "noted, the commit-refused decision says the file is plugin-owned "
+          "state no set-aside reverts, and the task stays in progress: %r"
           % ((unit_blind, code_g, line_g[-300:], block_g[-300:],
               _xs_patch_notes(mpath_g, "P1.1")),),
-          unit_blind == [config_rel] and code_g != 0
+          unit_blind == [config_rel] and code_g == 0
+          and "commit-refused" in line_g
           and (tasks_of(mpath_g).get("P1.1") or {}).get("status") == "in_progress"
           and config_after == config_edit and config_after != config_head
           and _xs_patch_notes(mpath_g, "P1.1") == []
@@ -3560,7 +3561,7 @@ def _writer_scope_cases(check):
                   result=_WF_CLAIM)
     _file_reviewer(root_d, mpath_d, "P1.1")
     code_d, line_d = _signal_next(M, root_d, mpath_d)
-    _c, block_d = _explain_of(M, root_d, mpath_d, PHASE)
+    _c, block_d = _explain_of(M, root_d, mpath_d, "P1.1")
     with open(os.path.join(root_d, _XS_ASIDE), encoding="utf-8") as fh:
         left_d = fh.read()
     noted_d = _xs_patch_notes(mpath_d, "P1.1")
@@ -3568,11 +3569,11 @@ def _writer_scope_cases(check):
     # The red for a set-aside that reverts to HEAD whatever the start held: the
     # owner's line would be gone and the note would call it the writer's.
     check("xs7 a file dirty before the start and touched by the writer too is "
-          "never put back: its bytes stay as the tree held them, the task is "
-          "refused naming it as dirty before the attempt, and a file clean at "
+          "never put back: its bytes stay as the tree held them, the task stops "
+          "at commit-refused naming it as dirty before the attempt, and a file clean at "
           "the start in the same run is still set aside, its patch noted: %r"
           % ((code_d, said_d[-700:], left_d, noted_d),),
-          code_d != 0
+          code_d == 0 and "commit-refused" in line_d
           and (tasks_of(mpath_d).get("P1.1") or {}).get("status") == "in_progress"
           and left_d == both
           and "%s %s not set aside: dirty before the attempt, or no start "
@@ -3644,10 +3645,11 @@ def _writer_scope_cases(check):
     # The twin for a revert that fires on every path: the subagent executor
     # path keeps refusing, the file untouched and no patch noted.
     check("xs3 THE TWIN: the same undeclared edit on the executor path still "
-          "refuses the close by name, leaves the edit in the tree and keeps no "
-          "patch: %r" % ((code_e, task_e.get("status"), text_e[-500:], left_e,
+          "refuses the close by name, at the decision commit-refused, leaves "
+          "the edit in the tree and keeps no patch: %r" % ((code_e, task_e.get("status"), text_e[-500:], left_e,
                           _xs_patch_notes(mpath_e, "P1.1")),),
-          code_e != 0 and task_e.get("status") == "in_progress"
+          code_e == 0 and task_e.get("status") == "in_progress"
+          and "decide commit-refused P1.1" in text_e
           and _XS_ASIDE in text_e and M.CLOSED not in text_e
           and left_e == _XS_EDIT and _xs_patch_notes(mpath_e, "P1.1") == [])
 
@@ -11157,10 +11159,11 @@ def _close_evidence_cases(check):
     code, text = _next(M, root, mpath)
     task = tasks_of(mpath).get("P1.1", {})
     check("ce1 a return filed `not-attempted` over an empty change is refused at "
-          "the close - the task stays in progress, nothing is printed closed, "
+          "the close, as the decision commit-refused - the task stays in progress, nothing is printed closed, "
           "and the refusal names the evidence and offers restart or cancel: %r"
           % ((code, task.get("status"), text[:600]),),
-          code != 0 and task.get("status") == "in_progress"
+          code == 0 and "decide commit-refused P1.1" in text
+          and task.get("status") == "in_progress"
           and not task.get("commit") and M.CLOSED not in text
           and "not-attempted" in text and "cancel" in text)
 
@@ -11174,7 +11177,8 @@ def _close_evidence_cases(check):
     check("ce2 a `tests.add` file absent at the close refuses it by name, with "
           "the source change made and the gate green: %r"
           % ((code, task.get("status"), text[:600]),),
-          code != 0 and task.get("status") == "in_progress"
+          code == 0 and "decide commit-refused P1.1" in text
+          and task.get("status") == "in_progress"
           and not task.get("commit") and TESTS_ADD_FILE in text
           and M.CLOSED not in text)
 
@@ -11241,7 +11245,8 @@ def _close_evidence_cases(check):
           "modified during the attempt, refuses the close by name and offers "
           "the scope widening - the drive never prints it closed: %r"
           % ((code, task.get("status"), text[:600]),),
-          code != 0 and task.get("status") == "in_progress"
+          code == 0 and "decide commit-refused P1.1" in text
+          and task.get("status") == "in_progress"
           and "notes.txt" in text and "/audit:task scope" in text
           and M.CLOSED not in text)
 
@@ -16256,28 +16261,31 @@ def _marked_value(M, state, kind, task_u):
 
 
 def _refusal_units(check):
-    """A verb that refuses stops the step with its own words."""
-    refusal = ("[commit-task-work] REFUSED: src/f1.txt changed after the "
-               "recorded gate ran\n  remedy: run the gate again, then commit\n")
+    """A verb that refuses stops the step with its own words. The task commit
+    is not one of them: its refusal is the decision commit-refused
+    (`_commit_refused_cases`), so the verb asked here is the one that closes."""
+    refusal = ("[audit-task] REFUSED: src/f1.txt changed after the "
+               "recorded gate ran\n  remedy: run the gate again, then close\n")
     task_u = _step_task()
     phase = _step_phase([task_u], key="phase")
     M, _w = _unit_driver("drive_phase_refusal")
     calls = _step_rig(M, phase, answers={
-        "commit-task-work.py": (1, refusal, "")})
+        "audit-task.py": (1, refusal, "")})
     said = _caught(M.close_task, _step_ctx(), {}, phase, task_u)
     check("dr1 a refused verb stops the step: a stop, exit 1, no instruction, "
-          "and the task is never closed - the done verb is not run: %r"
+          "and the task is never closed - the close is the verb that refused: %r"
           % ((said, _scripts(calls)),),
           isinstance(said, tuple) and said[0] == M.E_STOPPED == 1
-          and _scripts(calls) == [("commit-task-work.py", "audit-plan.json")])
+          and _scripts(calls) == [("commit-task-work.py", "audit-plan.json"),
+                                  ("audit-task.py", "done")])
     check("dr2 the stop prints the verb's own refusal, naming the verb: %r"
           % (said,),
           isinstance(said, tuple)
           and (said[1].splitlines() or [""])[0] == "[drive-phase] P1: stopped - "
-          "commit-task-work.py refused (exit 1); its own words follow"
+          "audit-task.py refused (exit 1); its own words follow"
           and refusal.rstrip("\n") in said[1])
     mutant, _w = _unit_driver("drive_phase_refusal_mute")
-    _step_rig(mutant, phase, answers={"commit-task-work.py": (1, refusal, "")})
+    _step_rig(mutant, phase, answers={"audit-task.py": (1, refusal, "")})
     mutant.relay_refusal = lambda ctx, script, code, text: (
         mutant.E_STOPPED, "%s %s: stopped" % (mutant.PREFIX, ctx["phase"]))
     said_mu = _caught(mutant.close_task, _step_ctx(), {}, phase, task_u)
@@ -22507,6 +22515,217 @@ def _timing_unread_cases(check):
           and text.count(_TM_UNREAD) == 1)
 
 
+def _commit_calls(calls):
+    """The args of each plain `commit-task-work.py` task commit in a rig's
+    calls: a `--json` re-ask of a refusal is the same question read again, and
+    a state commit (`--state`) is the record's."""
+    return [a for s, a, _i in calls if s == "commit-task-work.py"
+            and "--json" not in a and "--state" not in a]
+
+
+def _commit_refused_cases(check):
+    """A refused task commit is the decision commit-refused: it stops there, the
+    drive never asks the same commit again without an answer, and each answer
+    does what it says - rerun asks once more, override carries the human's
+    reason to the commit verb, block stops the task."""
+    refusal = ("[commit-task-work] REFUSED: the recorded gate is red\n"
+               "  `--override-verdict <reason>` commits anyway\n")
+    ok = (0, "[commit-task-work] committed abc1234def5\n", "")
+    task_u = _step_task()
+    phase = _step_phase([task_u], key="phase")
+    plan_u = _step_plan(phase)
+    mode = {"now": (1, refusal, "")}
+
+    def drive(label, writer=False):
+        M, why = _unit_driver(label)
+        if M is None:
+            return None, None, why
+        # The record commit a block makes (`--state`) is not the task's.
+        calls = _step_rig(M, phase, answers={
+            "commit-task-work.py": lambda args: (
+                (0, '{"commit": null}', "") if "--state" in args
+                else mode["now"])})
+        if writer:
+            M.writer_path_on = lambda ctx: True
+            M.recorded_session = lambda state, task_: "s-writer"
+        return M, calls, None
+
+    mode["now"] = (1, refusal, "")
+    M, calls, why = drive("drive_phase_commit_refused")
+    if M is None:
+        check("cf1 the driver loads", False, why)
+        return
+    state = {}
+    ctx = _step_ctx()
+    said = _caught(M.close_task, ctx, state, phase, task_u)
+    text = _text_of(said)
+    pending = state.get("pending") or {}
+    check("cf1 a refused task commit stops at the decision commit-refused: the "
+          "instruction names it and the task and carries the verb's own words "
+          "with the way past, an instruction (exit 0) and not a stop (exit 1); the decision is "
+          "recorded as pending for the task and its start; the commit ran once "
+          "and the task was not closed: %r"
+          % (((said or {}).get("kind") if isinstance(said, dict) else said,
+              text[:240], pending, _scripts(calls)),),
+          isinstance(said, dict) and said.get("kind") == "decide"
+          and text.startswith("decide commit-refused P1.1")
+          and "REFUSED: the recorded gate is red" in text
+          and "--answer rerun|override|block" in text
+          and "override/block needs --reason" in text
+          and pending.get("decision") == "commit-refused"
+          and pending.get("task") == "P1.1"
+          and pending.get("start") == M.start_key(task_u)
+          and len(_commit_calls(calls)) == 1
+          and not [s for s, _a, _i in calls if s == "audit-task.py"])
+
+    # THE SECOND `next`, with no answer: the route the drive takes with a
+    # decision that still applies is to print it, and printing asks no verb.
+    manifest = plan_u
+    holds = _caught(M.pending_still_applies, ctx, manifest, pending)
+    route = _caught(M._pending_turn, "route", {
+        "pending": pending, "answer": None, "reason": "", "only": None,
+        "fixes": [], "carryTo": None, "admissible": lambda: False})
+    before = len(calls)
+    again = _caught(M.render_decision, ctx, pending, state)
+    check("cf2 THE SAME COMMIT IS NOT ASKED AGAIN with no answer: the pending "
+          "decision still applies, the next `next` routes it to be printed, "
+          "printing it asks no verb - the commit counter stays at one - and "
+          "what prints is the decision again: %r"
+          % ((holds, route, len(calls) - before, _commit_calls(calls),
+              _text_of(again)[:60]),),
+          holds is True and route == ("render", None) and len(calls) == before
+          and len(_commit_calls(calls)) == 1
+          and _text_of(again).startswith("decide commit-refused P1.1"))
+
+    no_reason = _caught(M.answer_refusal, ctx, pending, "override", "")
+    with_reason = _caught(M.answer_refusal, ctx, pending, "override",
+                          "the owner reviewed the red")
+    rerun_free = _caught(M.answer_refusal, ctx, pending, "rerun", "")
+    stray = _caught(M.answer_refusal, ctx, pending, "retry", "")
+    check("cf3 override takes no answer without its reason - it is recorded "
+          "with the commit - and takes one with it; rerun needs none; retry is "
+          "not offered here: %r" % ((no_reason, with_reason, rerun_free, stray),),
+          isinstance(no_reason, str) and "--reason" in no_reason
+          and with_reason is None and rerun_free is None
+          and isinstance(stray, str) and "commit-refused offers" in stray)
+
+    # rerun: the answer is the changed input - the commit is asked once more,
+    # as it was asked the first time, with no override.
+    mode["now"] = ok
+    manifest, phase_now = M.load_phase(ctx)
+    stop = _caught(M.apply_answer, ctx, state, manifest, phase_now, pending,
+                   "rerun", "")
+    redone = _caught(M.close_task, ctx, state, phase, task_u)
+    ran = _commit_calls(calls)
+    check("cf4 rerun answers by asking the commit once more: the pending "
+          "decision is dropped, the drive goes on (no stop), the commit counter "
+          "reads two, the second ask carries no --override-verdict, and the "
+          "task is then closed on the commit it made: %r"
+          % ((stop, redone, len(ran), [a for a in ran[1:]],
+              _scripts(calls)[-2:]),),
+          stop is None and "pending" not in state and redone is None
+          and len(ran) == 2 and "--override-verdict" not in ran[1]
+          and _scripts(calls)[-1] == ("audit-task.py", "done"))
+
+    # override: the reason reaches the commit verb as --override-verdict, which
+    # is what becomes the Audit-Override trailer.
+    mode["now"] = (1, refusal, "")
+    M, calls, _w = drive("drive_phase_commit_override")
+    state = {}
+    ctx = _step_ctx()
+    _caught(M.close_task, ctx, state, phase, task_u)
+    pending = dict(state["pending"])
+    mode["now"] = ok
+    manifest, phase_now = M.load_phase(ctx)
+    stop = _caught(M.apply_answer, ctx, state, manifest, phase_now, pending,
+                   "override", "the red is the base's own")
+    _caught(M.close_task, ctx, state, phase, task_u)
+    ran = _commit_calls(calls)
+    at = ran[1].index("--override-verdict") if len(ran) > 1 \
+        and "--override-verdict" in ran[1] else -1
+    check("cf5 override answers with the human's reason carried to the commit "
+          "verb: the commit asked after it holds --override-verdict beside "
+          "exactly that reason, and the one asked before holds none; the task "
+          "is closed on it: %r" % ((stop, ran, _scripts(calls)[-1:]),),
+          stop is None and len(ran) == 2 and "--override-verdict" not in ran[0]
+          and at >= 0 and ran[1][at + 1] == "the red is the base's own"
+          and ran[1].count("--override-verdict") == 1
+          and _scripts(calls)[-1] == ("audit-task.py", "done"))
+
+    # THE TWIN: a driver that takes the answer and drops the reason on the way
+    # to the commit never gives the verb its override, and cf5 catches it.
+    mutant, calls_m, _w = drive("drive_phase_commit_override_dropped")
+    mutant.commit_args = lambda ctx_, task_, override=None: [
+        ctx_["manifest"], task_["id"], "--project", ctx_["project"],
+        "--subject", str(task_.get("title") or task_["id"])]
+    state_m = {}
+    mode["now"] = (1, refusal, "")
+    ctx_m = _step_ctx()
+    _caught(mutant.close_task, ctx_m, state_m, phase, task_u)
+    pending_m = dict(state_m["pending"])
+    mode["now"] = ok
+    manifest_m, phase_m = mutant.load_phase(ctx_m)
+    _caught(mutant.apply_answer, ctx_m, state_m, manifest_m, phase_m, pending_m,
+            "override", "the red is the base's own")
+    _caught(mutant.close_task, ctx_m, state_m, phase, task_u)
+    ran_m = _commit_calls(calls_m)
+    check("cf5m RED TWIN: a driver whose commit arguments drop the override "
+          "asks the second commit with no --override-verdict, which cf5 reads "
+          "as the reason never reaching the verb: %r" % (ran_m,),
+          len(ran_m) == 2 and "--override-verdict" not in ran_m[1])
+
+    # block: the task is stopped with the human's reason, nothing is committed.
+    mode["now"] = (1, refusal, "")
+    M, calls, _w = drive("drive_phase_commit_block")
+    state = {}
+    ctx = _step_ctx()
+    _caught(M.close_task, ctx, state, phase, task_u)
+    pending = dict(state["pending"])
+    manifest, phase_now = M.load_phase(ctx)
+    stop = _caught(M.apply_answer, ctx, state, manifest, phase_now, pending,
+                   "block", "the gate is red and stays red")
+    blocks = [(a, i) for s, a, i in calls if s == "audit-task.py"
+              and (a or [""])[0] == "block"]
+    check("cf6 block stops the task with the reason the human gave, on stdin "
+          "beside --reason, and asks the commit no more: %r"
+          % ((stop, blocks, len(_commit_calls(calls))),),
+          stop is None and len(blocks) == 1 and blocks[0][0][1] == "P1.1"
+          and blocks[0][1] == "the gate is red and stays red"
+          and "--reason" in blocks[0][0] and len(_commit_calls(calls)) == 1
+          and len([a for s_, a, _i in calls if s_ == "commit-task-work.py"
+                   and "--state" in a]) == 1)
+
+    # THE WRITER'S ROUTE refuses the same way: a refusal that is not paths to
+    # set aside is the decision too, and one close asks no commit twice.
+    mode["now"] = (1, refusal, "")
+    M, calls, _w = drive("drive_phase_commit_writer", writer=True)
+    state = {}
+    ctx = _step_ctx()
+    said = _caught(M.close_task, ctx, state, phase, task_u)
+    check("cf7 a writer's task commit that is refused stops at the same "
+          "decision, nothing relayed as a stop: %r"
+          % ((_text_of(said)[:80], (state.get("pending") or {}).get("decision"),
+              len(_commit_calls(calls))),),
+          isinstance(said, dict) and said.get("kind") == "decide"
+          and _text_of(said).startswith("decide commit-refused P1.1")
+          and (state.get("pending") or {}).get("decision") == "commit-refused"
+          and len(_commit_calls(calls)) == 1)
+
+    # THE ALLOW CASE, for a decision that fired on every close: a commit that
+    # is not refused raises no decision, records none and carries no override.
+    mode["now"] = ok
+    M, calls, _w = drive("drive_phase_commit_allowed")
+    state = {}
+    ctx = _step_ctx()
+    done = _caught(M.close_task, ctx, state, phase, task_u)
+    ran = _commit_calls(calls)
+    check("cf8 an accepted commit raises no decision: the close goes on, no "
+          "pending decision is recorded and the commit carries no override: "
+          "%r" % ((done, state.get("pending"), ran),),
+          done is None and "pending" not in state and len(ran) == 1
+          and "--override-verdict" not in ran[0])
+
+
 STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("ws-block", "_writer_session_cases"),
           ("bg-block", "_background_gate_cases"),
@@ -22611,7 +22830,8 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("sb-block", "_stage_cases"),
           ("tm-block", "_timing_cases"),
           ("tm10-block", "_timing_close_cases"),
-          ("ssg-block", "_settle_stale_gate_cases"))
+          ("ssg-block", "_settle_stale_gate_cases"),
+          ("cf-block", "_commit_refused_cases"))
 
 
 CI_CADENCE_CLAUSE = ("tests/test_drive_phase.py: with ci.cadence "
@@ -22718,6 +22938,14 @@ MACHINE_TEXT_CLAUSE = ("a scope widening whose note text holds a run of spaces a
 # what the drive builds into the other is a hex head prefix, which holds none
 # of those marks.
 ARGV_PROSE_EXEMPT = ("review_outcome",)
+# A flag read by NAME cannot tell which verb takes it, and `--override-verdict`
+# is also `commit-task-work.py`'s - a verb that reads its reason for emptiness
+# and a line break only, never for the marks of a shell - which the drive passes
+# in `commit_args`, from the human's own `--reason` as they typed it, not from
+# text it built. That one function is spared that one flag; the same flag built
+# into an argv anywhere else is still reported, and `audit-task.py`'s own is
+# the one the list above exists for.
+ARGV_PROSE_FUNCTION_EXEMPT = {"commit_args": ("--override-verdict",)}
 STDIN_TEXT_HELPER = "_verb_with_text"
 
 
@@ -22893,11 +23121,19 @@ def argv_prose_violations(source, flags=None):
                  if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                  and node.func.id == STDIN_TEXT_HELPER)
     found = []
+    # The flag a function is spared (`ARGV_PROSE_FUNCTION_EXEMPT`), by the lines
+    # of its own body: only in them, and only for that flag.
+    spared_at = set((n, flag) for node in ast.walk(tree)
+                    if isinstance(node, ast.FunctionDef)
+                    and node.name in ARGV_PROSE_FUNCTION_EXEMPT
+                    for n in range(node.lineno, node.end_lineno + 1)
+                    for flag in ARGV_PROSE_FUNCTION_EXEMPT[node.name])
 
     def read(seq, chain):
         for here, after in zip(seq, seq[1:]):
             flag = flag_of(here, chain)
-            if flag and not literal(after, chain):
+            if flag and not literal(after, chain) \
+                    and (here.lineno, flag) not in spared_at:
                 found.append("line %d: %s" % (here.lineno, flag))
 
     for node, chain in _in_scopes(tree, []):
@@ -22984,6 +23220,22 @@ def _machine_text_cases(check):
                  "and a non-prose flag beside a built value are not reported; "
                  "got %r" % (argv_prose_violations(fine),)),
           argv_prose_violations(fine) == [])
+    spared = ('def commit_args(ctx, task, override=None):\n'
+              '    return ["--override-verdict", override]\n'
+              '\n\n'
+              'def elsewhere(ctx, built):\n'
+              '    return ["--override-verdict", built]\n'
+              '\n\n'
+              'def commit_args_too(ctx, built):\n'
+              '    return ["--text", built]\n')
+    reported = argv_prose_violations(spared)
+    check(clause("mt4b", "THE SPARED FLAG IS SPARED IN ONE FUNCTION: a built "
+                 "value after `--override-verdict` inside `commit_args` is not "
+                 "reported, the same flag in another function is, and so is "
+                 "another flag in a function that only starts with the spared "
+                 "name; got %r" % (reported,)),
+          sorted(reported) == sorted(["line 6: --override-verdict",
+                                      "line 10: --text"]))
 
     # THE FLAG SET IS THE VERB'S, read from it: every dest `audit-task.py`
     # lists, less the one exemption, and the eight a hand-typed copy once left

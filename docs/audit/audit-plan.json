@@ -1133,6 +1133,12 @@
       "title": "The drive's decisions and exit codes live in one pure module",
       "status": "done",
       "shard": "phases/P177.json"
+    },
+    {
+      "id": "P178",
+      "title": "A refused task commit is a decision, never a silent retry",
+      "status": "in_progress",
+      "shard": "phases/P178.json"
     }
   ],
   "fileIndex": {
@@ -2283,7 +2289,8 @@
       "P175.2",
       "P176.1",
       "P177.1",
-      "P177.2-5vo"
+      "P177.2-5vo",
+      "P178.1"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -11906,7 +11913,8 @@
       "P174.1",
       "P174.2",
       "P177.1",
-      "P177.2-5vo"
+      "P177.2-5vo",
+      "P178.1"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14364,7 +14372,8 @@
       "P174.1",
       "P174.2",
       "P177.1",
-      "P177.2-5vo"
+      "P177.2-5vo",
+      "P178.1"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -15304,11 +15313,13 @@
     ],
     "plugins/audit/scripts/governance/_decide.py": [
       "P177.1",
-      "P177.2-5vo"
+      "P177.2-5vo",
+      "P178.1"
     ],
     "tests/test__decide.py": [
       "P177.1",
-      "P177.2-5vo"
+      "P177.2-5vo",
+      "P178.1"
     ],
     "changelog.d/P177.1.changed.md": [
       "P177.1",
@@ -15316,6 +15327,9 @@
     ],
     "changelog.d/P177.2-5vo.fixed.md": [
       "P177.2-5vo"
+    ],
+    "changelog.d/P178.1.fixed.md": [
+      "P178.1"
     ]
   },
   "bugs": [

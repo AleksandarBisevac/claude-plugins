@@ -197,6 +197,22 @@ def _cases(check):
           not bad and "gate-red" in M.DECISIONS
           and set(M.PHASE_DECISIONS) <= set(M.DECISIONS))
 
+    # A refused task commit is a decision the drive waits on, never a stop that
+    # the next `next` repeats: rerun asks the commit again, override commits
+    # over the refused verdict and needs the reason it is recorded with, block
+    # stops the task with its reason. It is the orchestrator's to answer, so
+    # its printed step is a `judge` and exits as every instruction does.
+    offered, needs = M.DECISIONS.get("commit-refused", ((), ()))
+    check("dc12 commit-refused is a decision: it offers rerun, override and "
+          "block, override and block need --reason (rerun does not), it prints "
+          "as a judge step, and its process exit is 0 beside a stop's 1: %r / "
+          "%r / %r" % (offered, needs, M.verb_of("decide-commit-refused")),
+          tuple(offered) == ("rerun", "override", "block")
+          and tuple(needs) == ("override", "block")
+          and M.verb_of("decide-commit-refused") == "judge"
+          and M.process_exit(M.verb_of("decide-commit-refused")) == 0
+          and M.process_exit("stop") == 1)
+
 
 def _selftest():
     return _harness.run(_cases)
