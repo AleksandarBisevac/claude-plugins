@@ -1,0 +1,39 @@
+{
+  "gates": {
+    "python3 tools/sweep-selftests.py tests/test__decide.py": "pass",
+    "python3 tools/sweep-selftests.py tests/test_drive_phase.py": "pass",
+    "python3 tools/lints/_deps.py --register-citations": "pass",
+    "python3 tools/sweep-selftests.py (whole tree, 197 files)": "pass",
+    "python3 tools/release.py changelog-check": "pass"
+  },
+  "redFirst": {
+    "at": "2026-11-28T20:48:04Z",
+    "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD exited 1 with 5 of 1197 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - cf5 (house FAIL), cf9 (house FAIL), cf9b (house FAIL), cf10 (house FAIL), cf11 (house FAIL): SELFTEST FAILED: 1192/1197 cases passed; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:be5590c425903caab7cc5da8433f4932a9bb176030f63c7ea177b92d4cd9c882; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+    "status": "proved",
+    "source": "red-first-helper"
+  },
+  "outcome": {
+    "technical": "Drive (drive-phase.py): commit_refused takes verdict and records it on the pending decision; new carries_verdict(answer) reads the verb's --json answer (verdict.state refused); new executor_commit mirrors writer_commit (re-asks --json on a refusal, takes a commit the re-ask made, else commit-refused with verdict); writer_commit passes verdict from the answer it already reads (and re-reads after a set-aside); answers_open and answer_refusal use new pure _decide.withheld(pending) so override is offered only when the refusal carried a refused verdict, and --answer override is refused otherwise (a record that does not say fails closed); commit_args passes --override-verdict=<reason> as one argument; dead commit_override deleted; module docstring, settle_aside docstring and the decide-commit-refused rule no longer say the refusal is relayed or that override covers any refusal. PLUGIN-BUILD-GUIDE.md: the non-zero-verb paragraph names the commit-refused exception, the drive and _decide sections describe the verdict-only offer and the = spelling. changelog.d/P178.2-z1z.fixed.md added (changelog-check ok). Tests: cf-block mock now answers --json separately; cf5/cf5m/cf4/cf8 read the = spelling; new cf9 (undeclared path, executor route), cf9b (close-evidence, writer route), cf10 (verdict refusal offers override, allow case), cf11 (leading-dash reason arrives as one --override-verdict=<reason> argument); sn3 gains a commit-refused-earlier case and a verdict-carrying commit-refused; the argv-prose lint's per-function spare now covers the joined flag=value spelling, pinned by new mt4c; test__decide dc13 pins withheld. Evidence: tests/test_drive_phase.py sweep exit 0 (1197 cases), test__decide 13/13, whole-tree sweep exit 0 (197/197 files, 20400 cases), --register-citations 0 found, ruff clean, vermin ok. Dependants: drive-without-model, _worktrees and the tests importing drive-phase are unaffected (full sweep green); commit-task-work.py is untouched and parses --override-verdict=<reason> as argparse does; tests/test_commit_task_work.py still green. The README/execute-task decision names are unchanged (commit-refused already listed in the decision table).",
+    "descriptive": "commit-refused offers override only when the refusal carried the gate verdict, passes the reason as one argument, and the guide and docstrings no longer call a refused commit a relayed stop."
+  },
+  "testsAdded": [
+    "cf9/cf9b: refusals from the attempt check (undeclared path) and the close-evidence check offer rerun|block, not override, and --answer override is refused",
+    "cf10: a refusal carrying the refused verdict offers and takes override (allow case)",
+    "cf11: a reason starting with a dash reaches the verb as --override-verdict=<reason>",
+    "dc13: _decide.withheld both directions",
+    "mt4c: the argv-prose spare holds for the joined spelling in commit_args only",
+    "sn3: commit-refused with and without a verdict in the explain corpus"
+  ],
+  "casesAdded": [
+    [
+      "cf9",
+      "cf9b",
+      "cf10",
+      "cf11"
+    ]
+  ],
+  "claims": "claims:\n1 drive-phase.py carries_verdict/executor_commit/commit_refused(verdict=) and _decide.withheld are the code the docstrings and PLUGIN-BUILD-GUIDE.md now describe; the old 'relayed with why' sentences were rewritten to the commit-refused decision\n2 cf-block run before the fix: cf5, cf9, cf9b, cf10, cf11 red (8/13); after: 13/13; allow case cf10 and dc13 (verdict carried -> not withheld) are the over-fire direction; mutant twin cf5m kept\n3 grep 'commit_refused(' drive-phase.py: 4 call sites (settle_aside x1 verdict default False because only the attempt arm sets paths aside, writer_commit x2, executor_commit x1) - each accounted for; grep commit_override: only the deleted def\n4 rule 'override only over a verdict' is enforced by _decide.withheld via answers_open and answer_refusal, named in the decision rule text and PLUGIN-BUILD-GUIDE.md\n5 n/a - no property measured\n6 n/a - the decision reads the verb's --json verdict.state, not command text\n7 n/a - no number written into prose",
+  "stamp": "audit-stamp: {\"content\":\"sha256:2860a925800053f825d9bc53493548153528d8f1c3c83743e1793761453719b4\",\"dirtyDigest\":\"sha256:c8e892e3300126f3713fde657d136a0f2a63fab320cf5a8ff81af5520af97b80\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"4b0a53cbaea59417\",\"changelog.d/P178.2-z1z.fixed.md\":\"726d77a49dba253d\",\"plugins/audit/scripts/governance/_decide.py\":\"4a4750a81c84cf00\",\"plugins/audit/scripts/governance/drive-phase.py\":\"96d372e339ae4022\",\"tests/test__decide.py\":\"fdd4aa1879a1111f\",\"tests/test_drive_phase.py\":\"7480868ed97683b0\"},\"head\":\"6dad22dd\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P178.2-z1z.fixed.md\",\"plugins/audit/scripts/governance/_decide.py\",\"plugins/audit/scripts/governance/drive-phase.py\",\"tests/test__decide.py\",\"tests/test_drive_phase.py\"],\"scopeDigest\":\"sha256:3c8142d7e10953b1c14838880ddf6b2036ec57a08e3158efe40b06a8a77a0272\",\"v\":2}",
+  "testsAddGaps": [],
+  "testsAddUnchecked": []
+}

@@ -12436,6 +12436,10 @@ def _explain_cases(check):
                        "task": None if phase_level else subject,
                        "start": None if phase_level else "20260101T000000Z"}
             offered = set(options)
+            if name == "commit-refused":
+                # A refusal at the verdict check, the one `override` is offered
+                # for (`_decide.withheld`).
+                pending["verdict"] = True
             if name in ("triage", "round-cap"):
                 pending.update(findings=_corpus_findings(30) + lows, answers=[],
                                fixesAfter=["P1.2"], head="abc1234",
@@ -12448,6 +12452,9 @@ def _explain_cases(check):
                 # a writer session for a resume.
                 offered -= {"resume", "retry"}
             cases.append((name, subject, pending, offered))
+        cases.append(("commit-refused-earlier", "P1.1", {
+            "decision": "commit-refused", "why": "w " * 200, "task": "P1.1",
+            "start": "20260101T000000Z", "verdict": False}, {"rerun", "block"}))
         cases.append(("triage+answers", PHASE, {
             "decision": "triage", "why": "w", "task": None, "start": None,
             "findings": _corpus_findings(30) + lows, "fixesAfter": ["P1.2"],
@@ -22534,7 +22541,16 @@ def _commit_refused_cases(check):
     task_u = _step_task()
     phase = _step_phase([task_u], key="phase")
     plan_u = _step_plan(phase)
-    mode = {"now": (1, refusal, "")}
+    # The verb's `--json` answer to the same refusal, which says WHICH check
+    # refused: the verdict check carries the verdict it refused over, every
+    # earlier check carries none.
+    def reply(verdict, attempt=None, why="the recorded gate is red"):
+        return (1, json.dumps({"committed": False, "refused": why,
+                               "verdict": verdict, "attempt": attempt}), "")
+
+    gate_red = {"state": "refused", "sentence": "the recorded gate is red",
+                "row": None, "notes": []}
+    mode = {"now": (1, refusal, ""), "json": reply(gate_red)}
 
     def drive(label, writer=False):
         M, why = _unit_driver(label)
@@ -22544,7 +22560,7 @@ def _commit_refused_cases(check):
         calls = _step_rig(M, phase, answers={
             "commit-task-work.py": lambda args: (
                 (0, '{"commit": null}', "") if "--state" in args
-                else mode["now"])})
+                else mode["json"] if "--json" in args else mode["now"])})
         if writer:
             M.writer_path_on = lambda ctx: True
             M.recorded_session = lambda state, task_: "s-writer"
@@ -22624,7 +22640,8 @@ def _commit_refused_cases(check):
           % ((stop, redone, len(ran), [a for a in ran[1:]],
               _scripts(calls)[-2:]),),
           stop is None and "pending" not in state and redone is None
-          and len(ran) == 2 and "--override-verdict" not in ran[1]
+          and len(ran) == 2
+          and not [a for a in ran[1] if a.startswith("--override-verdict")]
           and _scripts(calls)[-1] == ("audit-task.py", "done"))
 
     # override: the reason reaches the commit verb as --override-verdict, which
@@ -22641,15 +22658,16 @@ def _commit_refused_cases(check):
                    "override", "the red is the base's own")
     _caught(M.close_task, ctx, state, phase, task_u)
     ran = _commit_calls(calls)
-    at = ran[1].index("--override-verdict") if len(ran) > 1 \
-        and "--override-verdict" in ran[1] else -1
+    flagged = [a for a in (ran[1] if len(ran) > 1 else [])
+               if a.startswith("--override-verdict")]
     check("cf5 override answers with the human's reason carried to the commit "
-          "verb: the commit asked after it holds --override-verdict beside "
-          "exactly that reason, and the one asked before holds none; the task "
+          "verb, in the one-argument spelling a leading dash cannot break: the "
+          "commit asked after it holds exactly one --override-verdict=<reason> "
+          "with that reason, and the one asked before holds none; the task "
           "is closed on it: %r" % ((stop, ran, _scripts(calls)[-1:]),),
-          stop is None and len(ran) == 2 and "--override-verdict" not in ran[0]
-          and at >= 0 and ran[1][at + 1] == "the red is the base's own"
-          and ran[1].count("--override-verdict") == 1
+          stop is None and len(ran) == 2
+          and not [a for a in ran[0] if a.startswith("--override-verdict")]
+          and flagged == ["--override-verdict=the red is the base's own"]
           and _scripts(calls)[-1] == ("audit-task.py", "done"))
 
     # THE TWIN: a driver that takes the answer and drops the reason on the way
@@ -22672,7 +22690,8 @@ def _commit_refused_cases(check):
     check("cf5m RED TWIN: a driver whose commit arguments drop the override "
           "asks the second commit with no --override-verdict, which cf5 reads "
           "as the reason never reaching the verb: %r" % (ran_m,),
-          len(ran_m) == 2 and "--override-verdict" not in ran_m[1])
+          len(ran_m) == 2
+          and not [a for a in ran_m[1] if a.startswith("--override-verdict")])
 
     # block: the task is stopped with the human's reason, nothing is committed.
     mode["now"] = (1, refusal, "")
@@ -22723,7 +22742,91 @@ def _commit_refused_cases(check):
           "pending decision is recorded and the commit carries no override: "
           "%r" % ((done, state.get("pending"), ran),),
           done is None and "pending" not in state and len(ran) == 1
-          and "--override-verdict" not in ran[0])
+          and not [a for a in ran[0] if a.startswith("--override-verdict")])
+
+    # OVERRIDE GOES OVER THE VERDICT AND NOTHING ELSE: the verb reads
+    # --override-verdict at its verdict check alone, after every other check, so
+    # a reason written for a refusal from an earlier check would later override
+    # a verdict nobody saw. The decision offers it only when the verb's own
+    # answer to the refusal carries the verdict it refused over.
+    undeclared = {"during": ["docs/other.md"], "cleanAtStart": ["docs/other.md"]}
+    earlier = [("cf9 an undeclared path (the attempt check)",
+                reply(None, undeclared, "docs/other.md changed during the "
+                     "attempt and no task declares it"), False),
+               ("cf9b a close without evidence (the close-evidence check)",
+                reply(None, None, "P1.1 changed none of the files it declares"),
+                True)]
+    for label, answer_json, writer in earlier:
+        mode["now"], mode["json"] = (1, refusal, ""), answer_json
+        M, calls, _w = drive("drive_phase_commit_earlier_%s" % (label.split()[0],),
+                             writer=writer)
+        state = {}
+        ctx = _step_ctx()
+        said_e = _caught(M.close_task, ctx, state, phase, task_u)
+        text_e = _text_of(said_e)
+        pending_e = dict(state.get("pending") or {})
+        refused_e = _caught(M.answer_refusal, ctx, pending_e, "override",
+                            "a reason for the wrong refusal", state=state)
+        kept_e = [_caught(M.answer_refusal, ctx, pending_e, a, "r", state=state)
+                  for a in ("rerun", "block")]
+        check("%s: the refusal came before the verdict check, so the decision "
+              "offers rerun and block and not override - the answer line and "
+              "the reason line name no override, and --answer override is "
+              "refused whatever the reason - while rerun and block stay "
+              "answerable: %r" % (label, (text_e[-200:], refused_e, kept_e)),
+              isinstance(said_e, dict)
+              and text_e.startswith("decide commit-refused P1.1")
+              and "--answer rerun|block" in text_e
+              and "override" not in text_e.split("--answer", 1)[1]
+              and pending_e.get("decision") == "commit-refused"
+              and not pending_e.get("verdict")
+              and isinstance(refused_e, str) and "override" in refused_e
+              and kept_e == [None, None]
+              and len(_commit_calls(calls)) == 1)
+
+    # THE OTHER DIRECTION: a guard that withheld override everywhere would pass
+    # the two cases above. The verdict check's refusal carries the verdict, and
+    # there override is offered and a reason is taken.
+    mode["now"], mode["json"] = (1, refusal, ""), reply(gate_red)
+    M, calls, _w = drive("drive_phase_commit_verdict")
+    state = {}
+    ctx = _step_ctx()
+    said_v = _caught(M.close_task, ctx, state, phase, task_u)
+    text_v = _text_of(said_v)
+    pending_v = dict(state.get("pending") or {})
+    taken_v = _caught(M.answer_refusal, ctx, pending_v, "override",
+                      "the owner reviewed the red", state=state)
+    check("cf10 a refusal at the verdict check carries the verdict, so the "
+          "decision offers rerun, override and block, names the reason override "
+          "needs, and takes the override with one: %r"
+          % ((text_v[-200:], taken_v, pending_v.get("verdict")),),
+          isinstance(said_v, dict)
+          and "--answer rerun|override|block" in text_v
+          and "override/block needs --reason" in text_v
+          and bool(pending_v.get("verdict")) and taken_v is None)
+
+    # A reason starting with a dash is a value, never a flag: one argument.
+    dashed = "-the red is the base's own"
+    mode["now"], mode["json"] = (1, refusal, ""), reply(gate_red)
+    M, calls, _w = drive("drive_phase_commit_dashed")
+    state = {}
+    ctx = _step_ctx()
+    _caught(M.close_task, ctx, state, phase, task_u)
+    pending_d = dict(state["pending"])
+    mode["now"] = ok
+    manifest_d, phase_d = M.load_phase(ctx)
+    stop_d = _caught(M.apply_answer, ctx, state, manifest_d, phase_d, pending_d,
+                     "override", dashed)
+    _caught(M.close_task, ctx, state, phase, task_u)
+    ran_d = _commit_calls(calls)
+    check("cf11 a reason with a leading dash reaches the verb intact: the "
+          "commit asked after the answer holds the one argument "
+          "--override-verdict=<reason> and the reason is never an argument of "
+          "its own, which the verb's parser would read as a flag: %r"
+          % ((stop_d, ran_d[-1:]),),
+          stop_d is None and len(ran_d) == 2
+          and ("--override-verdict=" + dashed) in ran_d[1]
+          and dashed not in ran_d[1])
 
 
 STAGES = (("e2e-steps", "_e2e_steps_cases"),
@@ -23143,7 +23246,8 @@ def argv_prose_violations(source, flags=None):
             read(node.args, chain)
         head = _template_head(node)
         for flag in flags:
-            if head.startswith(flag + "="):
+            if head.startswith(flag + "=") \
+                    and (node.lineno, flag) not in spared_at:
                 found.append("line %d: %s" % (node.lineno, flag))
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             for items in _appended(node).values():
@@ -23236,6 +23340,24 @@ def _machine_text_cases(check):
                  "name; got %r" % (reported,)),
           sorted(reported) == sorted(["line 6: --override-verdict",
                                       "line 10: --text"]))
+    # The same spare in the joined spelling (`flag=value`, one argument), which
+    # `commit_args` uses so a reason with a leading dash stays a value.
+    joined = ('def commit_args(ctx, task, override=None):\n'
+              '    return ["--override-verdict=%s" % (override,)]\n'
+              '\n\n'
+              'def elsewhere(ctx, built):\n'
+              '    return ["--override-verdict=%s" % (built,)]\n'
+              '\n\n'
+              'def another_flag(ctx, built):\n'
+              '    return ["--text=%s" % (built,)]\n')
+    reported_joined = argv_prose_violations(joined)
+    check(clause("mt4c", "THE SPARE HOLDS FOR THE JOINED SPELLING TOO, in the "
+                 "one function and for the one flag: `--override-verdict=<built>` "
+                 "inside `commit_args` is not reported, the same joined flag "
+                 "in another function is, and so is another joined flag; got "
+                 "%r" % (reported_joined,)),
+          sorted(reported_joined) == sorted(["line 6: --override-verdict",
+                                             "line 10: --text"]))
 
     # THE FLAG SET IS THE VERB'S, read from it: every dest `audit-task.py`
     # lists, less the one exemption, and the eight a hand-typed copy once left

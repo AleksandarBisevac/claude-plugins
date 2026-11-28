@@ -248,8 +248,9 @@ Only a path the commit's own attribution shows clean at the start
 ones the attempt began from) is put back; one dirty before the attempt, or with
 no snapshot to tell, keeps the refusal, named with that reason. A plugin-owned
 path (`_manifest_io.PLUGIN_OWNED_IN_CLAUDE`), or one the writer's answer cites
-for a clause, is never set aside either: the refusal is relayed with why.
-The executor path keeps the refusal. A red the
+for a clause, is never set aside either: the refusal stops at the decision
+`commit-refused` with why. The executor path keeps the refusal, at the same
+decision. A red the
 helper will not grade (a test that passes without the fix, a test file gone),
 or a re-proof that no longer proves what the held proof did, is
 `red-refused-writer`, whose `resume` sends the helper's words to the session;
@@ -708,10 +709,10 @@ STEPS = {
         "rule": ("The commit is not asked again until an answer: the verb's "
                  "own words say which check refused. rerun asks it once more, "
                  "for when the tree or the plan was settled meanwhile; override "
-                 "commits over a refused gate verdict only, the reason "
-                 "recorded on the commit as Audit-Override and in the journal, "
-                 "and any other refusal stays; block stops the task with the "
-                 "reason.",)},
+                 "is offered only when the refusal is the gate verdict's, and "
+                 "commits over it with the reason recorded on the commit as "
+                 "Audit-Override and in the journal; block stops the task "
+                 "with the reason.",)},
     "decide-no-executor-return": {
         "line": "decide no-executor-return %(task)s: the executor was dispatched "
                 "and filed no return for this start",
@@ -3811,7 +3812,9 @@ def answers_open(held, pending):
     red that records no writer session to send it to - the one list the
     printed decision, the base's refusal and the session refusal name."""
     options, _needs = DECISIONS[pending["decision"]]
+    gone = _decide.withheld(pending)
     return tuple(o for o in options if not base_refused(held, pending, o)
+                 and o not in gone
                  and not (o == "resume" and pending["decision"]
                           == "gate-red-base-unknown"
                           and not pending.get("session")))
@@ -7186,29 +7189,40 @@ def commit_args(ctx, task, override=None):
     """The arguments every `commit-task-work.py` run of `task` takes;
     `override`, the reason a human gave to commit over a refused gate verdict,
     adds `--override-verdict` with it - the verb's own flag, which becomes the
-    commit's `Audit-Override` trailer."""
+    commit's `Audit-Override` trailer. The reason is joined to the flag in one
+    argument (`--override-verdict=<reason>`): a reason a human typed with a
+    leading dash is a value there, where as an argument of its own the verb's
+    parser would read it as an option."""
     args = [ctx["manifest"], task["id"], "--project", ctx["project"],
             "--subject", str(task.get("title") or task["id"])]
-    return args + ["--override-verdict", override] if override else args
+    return args + ["--override-verdict=%s" % (override,)] if override else args
 
 
-def commit_override(state, task):
-    """The override reason a human answered the refused commit of `task`'s
-    current start with, or None - held until the commit is answered again, or
-    the task starts over."""
-    return _marked(state, COMMIT_OVERRIDE, task)
-
-
-def commit_refused(ctx, state, task, code, text):
+def commit_refused(ctx, state, task, code, text, verdict=False):
     """The decision a refused task commit stops at, `commit-refused`: the verb's
     own words, whole - the refusal and the remedy it names are what the human
     answers over - collapsed to one line, which the signal line bounds as it
     does every reason. The commit is asked again only on an answer - `rerun`,
     or `override` with a reason - so a refusal is never met by the next `next`
-    asking the same question of the same tree and printing the same stop."""
+    asking the same question of the same tree and printing the same stop.
+    `verdict` is whether the refusal carried the gate verdict it refused over
+    (`carries_verdict`), recorded on the pending decision: `override` is offered
+    only then (`_decide.withheld`)."""
     words = " ".join((text or "").split())
     return decision(ctx, state, "commit-refused", task,
-                    "exit %d: %s" % (code, words), extra={"code": code})
+                    "exit %d: %s" % (code, words),
+                    extra={"code": code, "verdict": bool(verdict)})
+
+
+def carries_verdict(answer):
+    """Whether a refused `commit-task-work.py --json` answer is the verdict
+    check's: it carries the verdict it refused over (`verdict.state` refused),
+    which the verb sets on that arm and on no check before it. False for an
+    answer that was not read (None), or one that committed."""
+    if not isinstance(answer, dict) or answer.get("committed"):
+        return False
+    verdict = answer.get("verdict")
+    return isinstance(verdict, dict) and verdict.get("state") == "refused"
 
 
 def committed_sha(out):
@@ -7456,8 +7470,9 @@ def settle_aside(ctx, state, phase, task, paths, code, text):
     moved (`prove_and_hold`), and measure the gate again, as the ledger records
     no list of what a gate run read and a reverted path may be one of them.
     None when the commit may be asked again, else the stop or the decision.
-    Nothing is reverted, and the refusal `text` is relayed with why, when one of
-    `paths` is plugin-owned or a clause the writer answered cites it."""
+    Nothing is reverted, and the refusal `text` stops at the decision
+    `commit-refused` with why, when one of `paths` is plugin-owned or a clause
+    the writer answered cites it."""
     owned = plugin_owned_paths(ctx, paths)
     plan_paths = aside_plan_paths(ctx, paths)
     why = (("%s %s plugin-owned state, which no set-aside reverts"
@@ -7515,7 +7530,8 @@ def writer_commit(ctx, state, phase, task, override=None):
         PREFIX, ", ".join(aside_plan_paths(ctx, held)), HELD_ASIDE)) if held else ""
     if not clean:
         return None, commit_refused(ctx, state, task, code,
-                                    (out + err).rstrip("\n") + said)
+                                    (out + err).rstrip("\n") + said,
+                                    verdict=carries_verdict(answer))
     stop = settle_aside(ctx, state, phase, task, clean, code,
                         (out + err).rstrip("\n") + said)
     if stop is not None:
@@ -7523,9 +7539,28 @@ def writer_commit(ctx, state, phase, task, override=None):
     # Asked again, so a refusal now names what the tree still holds.
     code, out, err = commit_verb(ctx, commit_args(ctx, task, override))
     if code != 0:
-        return None, commit_refused(ctx, state, task, code,
-                                    (out + err).rstrip("\n") + said)
+        return None, commit_refused(
+            ctx, state, task, code, (out + err).rstrip("\n") + said,
+            verdict=carries_verdict(refusal_answer(ctx, task, override)))
     return committed_sha(out), None
+
+
+def executor_commit(ctx, state, task, override=None):
+    """`(sha, None)` for a commit made, else `(None, decision)`: the executor
+    path's `commit-task-work.py`, asked with `override` (`commit_args`). A
+    refusal is read again through `--json` (`refusal_answer`) to learn which
+    check refused: a commit that refusal's re-ask made is the commit, and any
+    other stops at the decision `commit-refused`, offering override only for
+    the verdict check's (`carries_verdict`)."""
+    code, out, err = commit_verb(ctx, commit_args(ctx, task, override))
+    if code == 0:
+        return committed_sha(out), None
+    answer = refusal_answer(ctx, task, override)
+    if isinstance(answer, dict) and answer.get("committed") and answer.get("commit") \
+            and not answer.get("refused"):
+        return str(answer["commit"]), None
+    return None, commit_refused(ctx, state, task, code, out + err,
+                                verdict=carries_verdict(answer))
 
 
 def _attempt_start_moment(rows, task):
@@ -7995,9 +8030,7 @@ def close_task(ctx, state, phase, task, intent_basis=None):
     if route == "writer-commit":
         sha, stop = writer_commit(ctx, state, phase, task, override)
     else:
-        code, out, err = commit_verb(ctx, commit_args(ctx, task, override))
-        stop = commit_refused(ctx, state, task, code, out + err) if code else None
-        sha = committed_sha(out) if stop is None else None
+        sha, stop = executor_commit(ctx, state, task, override)
     runs = ctx.pop(COMMIT_MS)
     if stop is not None:
         return stop
@@ -11397,6 +11430,13 @@ def answer_refusal(ctx, pending, answer, reason, fixes=(), state=None):
     if answer not in options:
         return "decision %s offers %s, not %r" % (
             pending["decision"], "|".join(options) or "no option", answer)
+    if answer in _decide.withheld(pending):
+        return ("decision %s offers %s here, not %r: the verb's answer to its "
+                "refusal names no gate verdict, and its --override-verdict "
+                "goes over a refused verdict and over no other check"
+                % (pending["decision"], "|".join(
+                    o for o in options if o not in _decide.withheld(pending)),
+                   answer))
     if answer in needs and not (reason or "").strip():
         return "--answer %s needs --reason: it is recorded with the %s" % (
             answer, "phase" if pending.get("task") is None else "task")

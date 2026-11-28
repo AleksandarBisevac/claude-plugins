@@ -213,6 +213,19 @@ def _cases(check):
           and M.process_exit(M.verb_of("decide-commit-refused")) == 0
           and M.process_exit("stop") == 1)
 
+    # `override` goes over the gate verdict and no other refusal, so what the
+    # pending record says decides whether it is offered. The allow case (a
+    # verdict carried) is the one a guard that withheld it everywhere fails.
+    carried = {"decision": "commit-refused", "verdict": True}
+    earlier = {"decision": "commit-refused", "verdict": False}
+    unsaid = {"decision": "commit-refused"}
+    other = {"decision": "gate-red", "verdict": False}
+    got = [M.withheld(p) for p in (carried, earlier, unsaid, other, None)]
+    check("dc13 override is withheld from a commit-refused whose refusal "
+          "carried no gate verdict, or whose record does not say, and from no "
+          "other decision or a refusal that carried one: %r" % (got,),
+          got == [(), ("override",), ("override",), (), ()])
+
 
 def _selftest():
     return _harness.run(_cases)

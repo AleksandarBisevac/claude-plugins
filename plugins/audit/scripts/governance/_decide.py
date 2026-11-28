@@ -116,6 +116,10 @@ DECISIONS = {
     # the changed input, a tree or a plan the human settled meanwhile; `override`
     # commits over a refused verdict with the human's reason, which the verb
     # carries as `Audit-Override`; `block` stops the task with the reason.
+    # `override` is offered only when the refusal carried the verdict it went
+    # over (`withheld`): the verb reads `--override-verdict` at its verdict
+    # check alone, so a reason written for any earlier refusal would wait to
+    # override a verdict nobody had seen.
     "commit-refused": (("rerun", "override", "block"), ("override", "block")),
     "no-reviewer-return": (("redispatch", "not-asked"), ("not-asked",)),
     # A filed executor return whose stamp holds a file list other than the one
@@ -234,6 +238,19 @@ EXIT_CODES = {"done": 0, "stop": 1, "usage": 2, "dispatch": 3, "wait": 4,
 CANCELLED_BOUND = 2
 
 # --- deciding ------------------------------------------------------------------
+def withheld(pending):
+    """The answers `pending`'s own record says cannot be honoured, as a tuple:
+    `override` of a `commit-refused` whose refusal did not carry the gate
+    verdict (`pending["verdict"]` false or absent - a record that does not say
+    is read as not carried, so the answer fails closed), nothing otherwise.
+    Pure: the one reading both the printed offer and the refusal of an answer
+    ask."""
+    if (pending or {}).get("decision") == "commit-refused" \
+            and not pending.get("verdict"):
+        return ("override",)
+    return ()
+
+
 def verb_of(step):
     """The verb `step` is printed as; a step no verb names is a stop."""
     return SIGNAL_VERBS.get(step, "stop")

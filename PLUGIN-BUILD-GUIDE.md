@@ -5618,8 +5618,12 @@ printed line. `--outcome-exit` is for a script that branches on the code alone: 
 outcome's own code - `_decide.EXIT_CODES` for the verb of the step it printed, or a usage refusal -
 so a dispatch and a decision exit apart. The plan's index lock held by a live run is a wait, not a
 stop. A task commit the verb refused is not a stop either: `close_task` and the writer's
-`writer_commit` end it at the `commit-refused` decision (`commit_refused`), and an `override` answer
-is held for one ask (`COMMIT_OVERRIDE`) and passed to the verb by `commit_args`. The decisions made on values alone are `_decide.decide`'s, below. The command body is the
+`writer_commit` and `executor_commit` end it at the `commit-refused` decision (`commit_refused`). The
+verb is asked once more with `--json` to say which check refused (`refusal_answer`), and the decision
+records whether that answer carries the gate verdict (`carries_verdict`): `override` is offered only
+then (`_decide.withheld`), since the verb reads `--override-verdict` at its verdict check alone. An
+`override` answer is held for one ask (`COMMIT_OVERRIDE`) and passed to the verb by `commit_args` as
+the one argument `--override-verdict=<reason>`, so a reason with a leading dash is not read as a flag. The decisions made on values alone are `_decide.decide`'s, below. The command body is the
 loop — run `next`, do what it prints, run `next` again — so a task costs the main loop four
 requests: dispatch the executor, `next`, dispatch the reviewer, `next`. `dp2` in
 `tests/test_drive_phase.py` counts them over a drive of a fixture plan. Under
@@ -5659,8 +5663,10 @@ than being handed it), `audit-task.py start`, `audit-lookup.py brief --role`, `r
 --task --record`, `stamp-verification.py compare --json`, `audit-task.py finding --findings-file -`
 for a reviewer's findings, `commit-task-work.py`, and `audit-task.py done --from-return`. A verb
 that exits non-zero stops the drive: the driver names the verb and prints its own words whole —
-the refusal and the remedy it gives — and exits 1 (`relay_refusal`). Nothing here re-decides
-what a verb decides.
+the refusal and the remedy it gives — and exits 1 (`relay_refusal`). The one exception is the task
+commit `commit-task-work.py` refuses, which is the `commit-refused` decision above: an instruction
+that exits 0, offering rerun, override (only over a refused verdict) and block. Nothing here
+re-decides what a verb decides.
 
 **A task the plan calls stale is settled before it starts.** `start_task` calls
 `settle_stale_gate` first: when `_phases.stale_spelled_gates` names the task - a phase's wide gate
@@ -6582,9 +6588,12 @@ some of their reads act. Its cases are `tests/test__decide.py`.
 `block`, the last two needing `--reason`. It is a `judge` step, so it exits as every instruction
 does; the drive never asks the same commit again without an answer, because the pending decision is
 what the next `next` prints. `rerun` asks the commit once more, `override` carries the reason to
-`commit-task-work.py --override-verdict` (the `Audit-Override` trailer, over a refused gate verdict
-only - any other refusal stays refused), and `block` stops the task as every decision's `block`
-does. Its cases are `tests/test__decide.py` (the table) and `tests/test_drive_phase.py` (the
+`commit-task-work.py --override-verdict=<reason>` (the `Audit-Override` trailer), and `block` stops the
+task as every decision's `block` does. `override` is offered only when the verb's `--json` answer to
+the refusal carries a refused gate verdict, since the verb reads the flag at that check alone, after
+every other one; for any earlier refusal the offer is `rerun|block` and `--answer override` is
+refused (`_decide.withheld`, which also treats a refusal the verb's answer did not describe as not
+carrying the verdict). Its cases are `tests/test__decide.py` (the table) and `tests/test_drive_phase.py` (the
 `cf-block` stage: the stop, the answers, and the commit counter).
 
 ### `plugins/audit/scripts/governance/_clause_coverage.py`
