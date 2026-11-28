@@ -226,16 +226,46 @@ def _entry(node, defs, seen):
     return out
 
 
-def _walk_schema(doc, max_depth=12):
+def written_by_plugin(node, defs):
+    """Whether `node` is a record the plugin writes for itself: it, or a `$def` its
+    `$ref` chain reaches, carries `readOnly: true`.
+
+    The schema is the one place that says so, in a keyword JSON Schema defines for
+    exactly this - a value its owning authority manages - and that every validator
+    reading the schema treats as an annotation, so a mark changes what the help
+    drawer serves and nothing a plan may hold. The shape is where a mark belongs, so
+    every mount of it agrees; `tests/test__help_lints.py` (`pw1`-`pw7`) refuses a
+    mark on a mount, on an author's field, and a newest record left unmarked."""
+    seen = ()
+    while isinstance(node, dict):
+        if node.get("readOnly") is True:
+            return True
+        name = str(node.get("$ref", "")).rsplit("/", 1)[-1]
+        if "$ref" not in node or name in seen or name not in defs:
+            return False
+        seen = seen + (name,)
+        node = defs[name]
+    return False
+
+
+def _walk_schema(doc, max_depth=12, authored=False):
     """`{"fields": …, "sites": [(def name, path), …]}` — the table, and every path
     at which a `$def`'s body was expanded, in walk order.
 
     The sites are what `fold_repeats` needs: one `$def` reached from two places is
     expanded twice, and the second expansion is a byte-for-byte copy of the first
-    under a different prefix."""
+    under a different prefix.
+
+    `authored` leaves out every node `written_by_plugin` marks, whole: the help
+    drawer serves what an author writes and reads, and a record the plugin keeps
+    for itself would spend its budget on text no control asks for. The drift checks
+    read the whole walk, because a marked key is still a key the plan may hold."""
     out = {}
     sites = []
     defs = doc.get("$defs") if isinstance(doc.get("$defs"), dict) else {}
+
+    def kept(sub):
+        return not (authored and written_by_plugin(sub, defs))
 
     def walk(node, prefix, seen, depth):
         if depth > max_depth:
@@ -249,16 +279,18 @@ def _walk_schema(doc, max_depth=12):
         props = node.get("properties")
         if isinstance(props, dict):
             for key, sub in props.items():
+                if not kept(sub):
+                    continue
                 path = ("%s.%s" % (prefix, key)) if prefix else key
                 out[path] = _entry(sub, defs, seen)
                 walk(sub, path, seen, depth + 1)
         extra = node.get("additionalProperties")
-        if isinstance(extra, dict):
+        if isinstance(extra, dict) and kept(extra):
             path = ("%s.<name>" % prefix) if prefix else "<name>"
             out[path] = _entry(extra, defs, seen)
             walk(extra, path, seen, depth + 1)
         items = node.get("items")
-        if isinstance(items, dict):
+        if isinstance(items, dict) and kept(items):
             walk(items, prefix + "[]", seen, depth + 1)
 
     walk(doc, "", (), 0)
@@ -768,8 +800,9 @@ DOCS = ("config", "manifest")
 
 def _enriched(which, root, defaults):
     """One schema's table with each entry's default and concept page attached,
-    folded so a repeated shape is served once."""
-    walked = _walk_schema(load_schema(which, root))
+    less what the plugin writes for itself, folded so a repeated shape is served
+    once."""
+    walked = _walk_schema(load_schema(which, root), authored=True)
     table = {}
     for path, entry in walked["fields"].items():
         entry = dict(entry)

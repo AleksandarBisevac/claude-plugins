@@ -1145,6 +1145,12 @@
       "title": "Every drive stop and answer is written on the phase in its shard",
       "status": "done",
       "shard": "phases/P179.json"
+    },
+    {
+      "id": "P180",
+      "title": "The help payload carries what an author reads, not the records the plugin writes for itself",
+      "status": "in_progress",
+      "shard": "phases/P180.json"
     }
   ],
   "fileIndex": {
@@ -2300,7 +2306,8 @@
       "P178.1",
       "P178.2-z1z",
       "P179.1",
-      "P179.2-3s1"
+      "P179.2-3s1",
+      "P180.1"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -4220,7 +4227,8 @@
       "P173.1",
       "P175.2",
       "P175.5-i91",
-      "P179.1"
+      "P179.1",
+      "P180.1"
     ],
     "plugins/audit/scripts/_deps.py": [
       "P15.1",
@@ -4491,7 +4499,8 @@
       "P130.9",
       "P131.1",
       "P131.2",
-      "P169.9"
+      "P169.9",
+      "P180.1"
     ],
     "plugins/audit/scripts/config/validate-config.py": [
       "P15.4",
@@ -13537,7 +13546,8 @@
       "P131.1",
       "P131.2",
       "P169.9",
-      "P169.41-6l3"
+      "P169.41-6l3",
+      "P180.1"
     ],
     "tests/test__id_refs.py": [
       "P131.1"
@@ -14826,7 +14836,8 @@
       "P131.2"
     ],
     "tools/lints/_help_lints.py": [
-      "P131.2"
+      "P131.2",
+      "P180.1"
     ],
     "tools/lints/_output_lints.py": [
       "P131.2",
@@ -14891,7 +14902,8 @@
       "P131.2"
     ],
     "tests/test__help_lints.py": [
-      "P131.2"
+      "P131.2",
+      "P180.1"
     ],
     "tests/test__output_lints.py": [
       "P131.2",
@@ -15367,6 +15379,9 @@
     ],
     "changelog.d/P179.2-3s1.fixed.md": [
       "P179.2-3s1"
+    ],
+    "changelog.d/P180.1.changed.md": [
+      "P180.1"
     ]
   },
   "bugs": [

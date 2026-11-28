@@ -798,6 +798,7 @@
               }
             },
             "hierarchy": {
+              "readOnly": true,
               "type": [
                 "object",
                 "null"
@@ -829,6 +830,7 @@
               }
             },
             "parentCandidates": {
+              "readOnly": true,
               "type": [
                 "object",
                 "null"
@@ -896,6 +898,7 @@
               }
             },
             "connection": {
+              "readOnly": true,
               "type": [
                 "object",
                 "null"
@@ -958,6 +961,7 @@
           "description": "The newest measured full run, in a phase's `fullGateRun` shape; written with `lastFullRun` only when that run is measured, so the next selection miss keeps its basis."
         },
         "evidenceSince": {
+          "readOnly": true,
           "type": "object",
           "description": "WHEN THIS PLAN COULD FIRST HAVE RECORDED A TEST RUN AT ALL, so that work finished before it is read as impossible to evidence rather than as unevidenced. A plan adopted mid-flight carries tasks that were done before the recorder existed; without this the `no-test-evidence` gate condition fails every one of them and no setting helps. THE BOUNDARY IS NOT THIS BLOCK ALONE. It is the EARLIER of `at` and the earliest timestamp in the evidence ledger beside the manifest, because excused work is BEFORE the boundary and the earlier value is therefore the safer one: delete this block and the ledger still answers, archive the ledger and this block still answers, and only destroying both widens the excuse. ABSENT MEANS 'NOTHING HERE SAYS WHEN RECORDING BEGAN', never 'recording began at the epoch' and never 'nothing was recorded' - the ledger is asked separately and a reader must compare explicitly rather than testing this block for truthiness. WRITTEN ONCE, BY THE RECORDER, on the first `--record` that finds it missing, and never re-derived afterwards: a boundary that moved would move LATER, which widens an excuse in silence. additionalProperties stays permissive, which is this document's policy at every object level: the schema ships with the plugin, so an older copy of it must keep accepting a manifest a newer one wrote.",
           "additionalProperties": true,
@@ -1044,6 +1048,7 @@
       }
     },
     "adoLink": {
+      "readOnly": true,
       "type": [
         "object",
         "null"
@@ -1643,6 +1648,7 @@
       }
     },
     "timing": {
+      "readOnly": true,
       "type": "object",
       "additionalProperties": true,
       "description": "Where this task's wall time went. Optional and additive: a plan that never writes it validates and behaves exactly as before, and absent means 'nothing measured', never zero. `scripts/manifest/_task_timing.py` is the one builder and reader of it; its `summarize()` reports per-kind totals, the window from `firstStartedAt` to the task's `completedAt`, and the remainder no stage accounts for - and names the source it lacked instead of giving a total when any of those is missing. `/audit:task move`, `reopen` and `cancel` carry it unchanged.",
@@ -1729,6 +1735,7 @@
       ]
     },
     "claim": {
+      "readOnly": true,
       "type": "object",
       "description": "v3 optimistic parallel-run claim: which session/branch is running this phase. `host` stays an accepted key, but the plugin writes none: the shard a claim lives in is committed, so a machine name there would be published. Lives in the phase shard body so a same-phase double-claim across branches shows up as a shard merge conflict. Optional; released (removed) when the phase finishes.",
       "additionalProperties": true,
@@ -1997,6 +2004,7 @@
       }
     },
     "testEvidence": {
+      "readOnly": true,
       "type": "object",
       "required": [
         "runId",
@@ -2034,13 +2042,36 @@
       }
     },
     "drive": {
+      "readOnly": true,
       "type": "object",
+      "description": "The drive's newest stop at a decision on this phase and its newest answer, written only by `drive-phase.py` through the plan's locked write; each replaced whole, never appended to. Absent means the drive never stopped at a decision on the phase since the key existed.",
       "properties": {
-        "stop": {"type": "object", "required": ["at", "decision", "subject", "basis", "options"]},
-        "answer": {"type": "object", "required": ["word", "reason", "at"]}
+        "stop": {
+          "type": "object",
+          "required": ["at", "decision", "subject", "basis", "options"],
+          "description": "The decision the drive last stopped at. While it waits, the decision itself is held under `parked`, the drive's own account that no other reader may rely on, and an answer drops it.",
+          "properties": {
+            "at": {"type": "string", "minLength": 1, "description": "When the drive stopped, as the recorder stamps it."},
+            "decision": {"type": "string", "minLength": 1, "description": "Which decision it stopped at, in the drive's own vocabulary, which may gain members."},
+            "subject": {"type": "string", "minLength": 1, "description": "The task the decision is about, or the phase when it is about no one task."},
+            "basis": {"type": "string", "description": "The sentence the decision stands on, clipped and scrubbed of machine paths."},
+            "options": {"type": "array", "items": {"type": "string"}, "description": "The answers the decision takes."}
+          }
+        },
+        "answer": {
+          "type": "object",
+          "required": ["word", "reason", "at"],
+          "description": "The answer the drive last took.",
+          "properties": {
+            "word": {"type": "string", "minLength": 1, "description": "The answer given."},
+            "reason": {"type": "string", "description": "Why, as the answerer gave it; empty when none was given."},
+            "at": {"type": "string", "minLength": 1, "description": "When the answer was taken, as the recorder stamps it."}
+          }
+        }
       }
     },
     "ci": {
+      "readOnly": true,
       "type": "object",
       "required": [
         "sha",
@@ -2090,6 +2121,7 @@
       }
     },
     "fullGateRuns": {
+      "readOnly": true,
       "type": "array",
       "items": {
         "$ref": "#/$defs/fullGateRun"
@@ -2097,6 +2129,7 @@
       "description": "The full runs (`full-gate.py`) this phase's full-gate status is read from, git asked again on each read."
     },
     "fullGateRun": {
+      "readOnly": true,
       "type": "object",
       "required": [
         "runId",
@@ -2134,6 +2167,7 @@
       }
     },
     "lastRun": {
+      "readOnly": true,
       "type": "object",
       "required": [
         "runId",
@@ -2490,6 +2524,7 @@
       }
     },
     "redFirst": {
+      "readOnly": true,
       "type": "object",
       "required": [
         "status",
@@ -2517,6 +2552,7 @@
       }
     },
     "intentCheck": {
+      "readOnly": true,
       "type": "object",
       "required": [
         "answer",

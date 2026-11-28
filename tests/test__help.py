@@ -52,14 +52,21 @@ import _help_lints as L                          # noqa: E402
 # line: crossing it has to be a decision to spend the margin, made in this file,
 # not a paragraph that happened to land last.
 #
-# SPENT ONCE, on 2026-11-25, from 40000 to 38000: the plan's full-run record
-# (`meta.lastFullRun`, the lastRun shape, and `meta.lastMeasuredFullRun`, the
-# fullGateRun shape) and the record's selection miss are new documented fields,
-# not repeats the fold could take back. The payload stood at 159878 bytes before
-# them and 161449 after, as p5 prints. What stays free is still larger than the
-# whole config table, which is what keeps the rule above true.
+# WHAT THE BUDGET IS FOR: what an author writes and reads. A record the plugin
+# writes for itself - its schema node, or the `$def` it mounts, carrying
+# `readOnly: true` - leaves the payload whole (`_help._walk_schema`'s `authored`
+# reading), so adding one spends nothing here; wm1 and wm2 below hold that.
+#
+# SPENT ONCE, on 2026-11-25, from 40000 to 38000, for the plan's full-run records
+# and their selection miss. GIVEN BACK on 2026-11-29: marking the plan's machine
+# records took what is served from 161991 bytes to 116831 that day, so the
+# headroom is 40000 again; p5 prints what is served now.
+#
+# THIS IS THE ONE COPY. `test__help_lints.py` carried a second, with another
+# headroom and nothing reading it; `pc1` there fails on any module-level
+# assignment of either name outside this file.
 PAYLOAD_CAP = 200000
-PAYLOAD_HEADROOM = 38000
+PAYLOAD_HEADROOM = 40000
 
 
 def _payload_bytes(root=None):
@@ -68,6 +75,41 @@ def _payload_bytes(root=None):
     part a CRLF checkout or a backslash separator changes, so measuring the payload
     alone would stop watching the one thing the cap and the platform cases exist for."""
     return len(json.dumps([M.payload(root), M.tables(root)]))
+
+
+def _schema_root(phase_props=None, defs=None):
+    """A plugin root holding copies of the shipped schemas and agents - the sources
+    `payload()` reads - with `phase_props` added to the plan schema's phase shape and
+    `defs` to its `$defs`. Rewritten even when both are empty, so a fixture with
+    something added and one without differ by that addition and nothing else."""
+    import shutil
+    root = _harness.fixture_root("help-marked-")
+    src = M.plugin_root()
+    for sub in ("schema", "agents"):
+        shutil.copytree(os.path.join(src, sub), os.path.join(root, sub))
+    path = os.path.join(root, "schema", "audit-plan.schema.json")
+    with open(path, encoding="utf-8") as fh:
+        doc = json.load(fh)
+    doc["$defs"]["phase"]["properties"].update(phase_props or {})
+    doc["$defs"].update(defs or {})
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(doc, fh, indent=2)
+    return root
+
+
+def _authored_fields(which, root=None):
+    """The walk of one schema less what the plugin writes for itself, or None on
+    a build whose walk has no such reading - so a case naming it fails by name
+    rather than the suite dying on a keyword the walk does not take."""
+    try:
+        return M._walk_schema(M.load_schema(which, root), authored=True)["fields"]
+    except TypeError:
+        return None
+
+
+def _served_text(root=None):
+    """Everything `/api/help` can serve, as one string to search."""
+    return json.dumps([M.payload(root), M.tables(root)])
 
 
 def _crlf_root():
@@ -228,13 +270,17 @@ def _cases(check):
     _aliases = _built.get("aliases") or {}
     _fold = getattr(M, "fold_repeats", lambda *a: None)
     _unalias = getattr(M, "unalias", lambda *a: None)
+    _authored = dict((d, _authored_fields(d)) for d in ("config", "manifest"))
     _lost = ["this build serves no aliases"] if not _aliases else [
-        (d, p) for d, full in (("config", cfg), ("manifest", man))
+        "this build has no authored reading of the walk"] if None in \
+        _authored.values() else [
+        (d, p) for d, full in sorted(_authored.items())
         for p, e in full.items()
         if {k: v for k, v in (M.lookup(_fields.get(d) or {}, p,
                                        _aliases.get(d)) or {}).items()
             if k not in ("topic", "default")} != e]
-    check("fo1 folding loses nothing: every path the full extraction documents "
+    check("fo1 folding loses nothing: every path the authored extraction "
+          "documents - the walk less what the plugin writes for itself - "
           "resolves through the served table and its aliases to the same words "
           "and shape", not _lost and _aliases.get("manifest"), repr(_lost[:5]))
     _twin = {"a": {"description": "A"}, "a.x": {"description": "X", "default": 1},
@@ -602,8 +648,118 @@ def _cases(check):
           "backslash os.sep build one size, and at least PAYLOAD_HEADROOM bytes "
           "of PAYLOAD_CAP stay free)",
           len(set(_p5)) == 1 and _p5[0] <= PAYLOAD_CAP - PAYLOAD_HEADROOM,
-          "native/crlf/backslash %r, cap %d, headroom owed %d"
+          "native/crlf/backslash %r, cap %d, headroom owed %d - a record the "
+          "plugin writes for itself costs nothing here once its schema node "
+          "carries readOnly: true"
           % (_p5, PAYLOAD_CAP, PAYLOAD_HEADROOM))
+
+    # --- what the plugin writes for itself ------------------------------------
+    # A property marked `readOnly: true` in the plan schema is a record the plugin
+    # writes for itself; the drawer serves what an author writes and reads, so the
+    # marked node and everything under it leave payload() and tables(). wm1 holds
+    # both directions on one fixture: a build that never filters keeps the
+    # machine probe, and one that filters everything loses the authored probe.
+    _mroot = _schema_root(
+        {"zzAuthorProbe": {"type": "string",
+                           "description": "An authored probe field."},
+         "zzMachineProbe": {"readOnly": True, "type": "object",
+                            "description": "A machine probe record.",
+                            "properties": {"zzAt": {
+                                "type": "string",
+                                "description": "When the probe was written."}}},
+         "zzMountProbe": {"$ref": "#/$defs/zzMachineShape"}},
+        {"zzMachineShape": {"readOnly": True, "type": "object",
+                            "description": "A machine probe shape.",
+                            "properties": {"zzWhen": {
+                                "type": "string",
+                                "description": "When the shape was written."}}}})
+    _mfields = (M.tables(_mroot).get("fields") or {}).get("manifest") or {}
+    _mtext = _served_text(_mroot)
+    check("wm1 a schema property marked readOnly - a record the plugin writes for "
+          "itself - is absent from payload() and tables(), with everything under "
+          "it, and so is a mount of a $def marked readOnly; an unmarked sibling "
+          "beside them is present",
+          "phases[].zzAuthorProbe" in _mfields
+          and not [s for s in ("zzMachineProbe", "zzAt", "zzMountProbe",
+                               "zzWhen", "A machine probe")
+                   if s in _mtext],
+          "authored probe served %r; machine strings served %r"
+          % ("phases[].zzAuthorProbe" in _mfields,
+             [s for s in ("zzMachineProbe", "zzAt", "zzMountProbe", "zzWhen",
+                          "A machine probe") if s in _mtext]))
+    # The size half. `_big` unmarked is the control: it grows the served bytes
+    # by more than its description, so the fixture really reaches the payload
+    # and the equality below is not a comparison of two builds that both
+    # ignore the fixture.
+    _big = {"readOnly": True, "type": "object", "description": "x" * 60000,
+            "properties": dict(("zz%03d" % i, {"type": "string",
+                                               "description": "y" * 200})
+                               for i in range(50))}
+    _open = dict((k, v) for k, v in _big.items() if k != "readOnly")
+    _wm2 = (_payload_bytes(),
+            _payload_bytes(_schema_root()),
+            _payload_bytes(_schema_root({"zzMachineProbe": {
+                "readOnly": True, "type": "string", "description": "z"}})),
+            _payload_bytes(_schema_root({"zzMachineProbe": _big})),
+            _payload_bytes(_schema_root({"zzMachineProbe": _open})))
+    check("wm2 adding a marked property of any size leaves the served bytes "
+          "unchanged (the tree, a faithful copy, a one-byte and a sixty-kilobyte "
+          "marked record measure one size), while the same record unmarked "
+          "grows them by more than its description",
+          len(set(_wm2[:4])) == 1 and _wm2[4] > _wm2[0] + 60000,
+          "tree/copy/small/big/unmarked %r" % (_wm2,))
+    # The drive's record is typed again: every field a stop or an answer
+    # requires carries its type, `options` is a list of words, and the reader
+    # that validates the plan refuses a wrong type rather than passing it.
+    import _json_schema
+    with open(os.path.join(M.plugin_root(), "schema", "audit-plan.schema.json"),
+              encoding="utf-8") as _fh:
+        _plan = json.load(_fh)
+    _drive = (_plan.get("$defs") or {}).get("drive") or {}
+    _dp = _drive.get("properties") or {}
+    _need = {"stop": ("at", "decision", "subject", "basis", "options"),
+             "answer": ("word", "reason", "at")}
+    _untyped = ["%s.%s" % (r, n) for r, names in sorted(_need.items())
+                for n in names
+                if not (((_dp.get(r) or {}).get("properties") or {}).get(n)
+                        or {}).get("type")]
+    _opts = (((_dp.get("stop") or {}).get("properties") or {})
+             .get("options") or {})
+    _good = {"stop": {"at": "2026-11-29T00:00:00Z", "decision": "review",
+                      "subject": "P1.2", "basis": "why", "options": ["go"]},
+             "answer": {"word": "go", "reason": "", "at": "2026-11-29T00:01:00Z"}}
+    _bad = {"stop": dict(_good["stop"], options="go"),
+            "answer": dict(_good["answer"], word=7)}
+    _ok_found = _json_schema.check(_drive, _good, _plan, "drive")[0]
+    _bad_found = _json_schema.check(_drive, _bad, _plan, "drive")[0]
+    check("wm3 drive.stop (at, decision, subject, basis, options) and "
+          "drive.answer (word, reason, at) type every field they require, the "
+          "options as a list of strings; a well-formed record validates and a "
+          "word given as a number or options given as one string are refused",
+          not _untyped and (_opts.get("items") or {}).get("type") == "string"
+          and _drive.get("readOnly") is True
+          and not _ok_found and len(_bad_found) >= 2,
+          "untyped %r, options %r, readOnly %r, good %r, bad %r"
+          % (_untyped, _opts, _drive.get("readOnly"), _ok_found, _bad_found))
+    # The shapes this plugin marks, each a record a recorder writes and no
+    # author does. Their paths are gone from the served table, and an author's
+    # field beside them is not.
+    _served_man = M.tables()["fields"]["manifest"]
+    _machine_heads = ("phases[].drive", "phases[].lastRun",
+                      "phases[].fullGateRuns", "phases[].testEvidence",
+                      "phases[].ci", "meta.lastFullRun",
+                      "meta.lastMeasuredFullRun", "phases[].tasks[].lastRun",
+                      "phases[].tasks[].testEvidence")
+    _still = sorted(set(h for h in _machine_heads for k in _served_man
+                        if k == h or k.startswith(h + ".")
+                        or k.startswith(h + "[]")))
+    check("wm4 the plan's own machine records - the drive's record, a run's "
+          "record, a full gate run, the evidence pointer and the CI run - are "
+          "not in the served manifest table, and the phase's authored fields "
+          "still are",
+          not _still and "phases[].title" in _served_man
+          and "phases[].tasks[].tests.mode" in _served_man,
+          "still served %r" % (_still,))
     # p5 swaps `os` at call time, after every module-level constant was bound with
     # the real separator, so it cannot see a path built at import. This loads the
     # module afresh while `os.path.join` is Windows' own, so import-time constants

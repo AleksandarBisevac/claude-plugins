@@ -12,119 +12,172 @@ Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 
 import json
 import os
-import re
 import sys
 
 import _harness                                    # sets sys.path for scripts/ + hooks/
 from _output import safe_stdio                     # noqa: E402
+import _output                                     # noqa: E402  (the repo anchors)
+import _manifest_merge as _merge                   # noqa: E402  (the newest records)
 import _manifest_vocab as _vocab                   # noqa: E402  (as _help imports it)
 import _help as M                                  # noqa: E402
 import _help_lints as L                          # noqa: E402
 
 
-# --- the payload under another platform's conventions --------------------------
-# `GET /api/help` is fetched once per drawer session and parsed whole, and the
-# tables behind its per-path form are built from the same sources, so the size of
-# all of it is a serving cost that has a ceiling. The ceiling stays fixed; HEADROOM is the
-# margin that has to stay free under it at all times. It is larger than the whole
-# config table, so no single schema addition can be the byte that crosses the
-# line: crossing it has to be a decision to spend the margin, made in this file,
-# not a paragraph that happened to land last.
-PAYLOAD_CAP = 200000
-PAYLOAD_HEADROOM = 40000
+# --- what the plugin writes for itself ------------------------------------------
+# The one source is the schema: a node, or the `$def` it mounts, carrying
+# `readOnly: true` is a record the plugin writes for itself, and `_help` leaves it
+# out of what the help drawer serves. These helpers are the check on that mark in
+# both directions - an unmarked machine record is found, a marked author field is
+# refused - and `pw1`-`pw7` below are its cases. It is a case here rather than a
+# lint in `_help_lints` because a lint there is a gate `tools/prove-gates.py`
+# derives and owes rows to.
+def _authored(doc):
+    """The walk of `doc` less what the plugin writes for itself, or None on a
+    build whose walk has no such reading."""
+    try:
+        return M._walk_schema(doc, authored=True)["fields"]
+    except TypeError:
+        return None
 
 
-def _payload_bytes(root=None):
-    """Every byte `/api/help` can serve: the payload and the per-path tables that
-    `entry_for` answers from. The tables left the payload, but the field text is the
-    part a CRLF checkout or a backslash separator changes, so measuring the payload
-    alone would stop watching the one thing the cap and the platform cases exist for."""
-    return len(json.dumps([M.payload(root), M.tables(root)]))
+def _kind_path(kind):
+    """The help table's spelling of a `_manifest_merge` kind - `phase.drive` is
+    `phases[].drive` - read off `ELEMENT_KINDS`, or None for a kind it cannot
+    place."""
+    head, _, rest = kind.partition(".")
+    if head == "plan":
+        base = ""
+    else:
+        parent = next((lst for lst, el in sorted(_merge.ELEMENT_KINDS.items())
+                       if el == head), None)
+        if parent is None:
+            return None
+        owner, _, name = parent.rpartition(".")
+        above = _kind_path(owner)
+        if above is None:
+            return None
+        base = (above + "." if above else "") + name + "[]"
+    return ".".join(p for p in (base, rest) if p)
 
 
-def _crlf_root():
-    """A plugin root whose schemas and agent files end every line in CRLF - the
-    sources `payload()` reads, as a checkout that ignored `.gitattributes` would
-    write them."""
+def _mount_marks(node, where="#"):
+    """Every place in a schema document that marks a `$ref` mount rather than
+    the shape it mounts."""
+    out = []
+    if isinstance(node, dict):
+        if "$ref" in node and node.get("readOnly") is True:
+            out.append(where)
+        for key, val in sorted(node.items()):
+            out.extend(_mount_marks(val, "%s/%s" % (where, key)))
+    elif isinstance(node, list):
+        for i, val in enumerate(node):
+            out.extend(_mount_marks(val, "%s/%d" % (where, i)))
+    return out
+
+
+def _data_paths(value, prefix=""):
+    """Every path a plan document carries, in the help table's spelling: a list's
+    items are `[]`; a map's keys come out as written, and only a path the schema
+    walk also holds is ever compared."""
+    out = set([prefix]) if prefix else set()
+    if isinstance(value, dict):
+        for key, sub in value.items():
+            out |= _data_paths(sub, ("%s.%s" % (prefix, key)) if prefix else key)
+    elif isinstance(value, list):
+        for sub in value:
+            out |= _data_paths(sub, prefix + "[]")
+    return out
+
+
+def _starter_paths():
+    """The fields `templates/audit-plan.starter.json` - the plan an author starts
+    from - carries, sorted."""
+    with open(os.path.join(M.plugin_root(), "templates", "audit-plan.starter.json"),
+              encoding="utf-8") as fh:
+        return sorted(_data_paths(json.load(fh)))
+
+
+def _written_problems(root=None):
+    """Every way the `readOnly` marks in the shipped schemas disagree with who
+    writes the field, as sentences; [] when they agree. An author's field is
+    one the evidence says an author writes or reads: any config key, a panel
+    lever, a field that opens a concept page, a field the starter plan carries.
+    A machine record is one the merge replaces by the newer of two branches'
+    copies (`_manifest_merge`'s `newest` rows), which only a recorder stamps."""
+    cfg_doc = M.load_schema("config", root)
+    man_doc = M.load_schema("manifest", root)
+    cfg_auth, man_auth = _authored(cfg_doc), _authored(man_doc)
+    if cfg_auth is None or man_auth is None:
+        return ["this build's walk has no authored reading, so no mark is honoured"]
+    cfg_full, man_full = L.fields(cfg_doc), L.fields(man_doc)
+    out = ["config: %s is marked as the plugin's own, but every config key is "
+           "the author's" % p for p in sorted(set(cfg_full) - set(cfg_auth))]
+    out += ["manifest: %s is a panel lever (%s) and is marked as the plugin's own"
+            % (p, k) for k, p in sorted(M.COMPOSITION_PATHS.items())
+            if p in man_full and p not in man_auth]
+    out += ["manifest: %s opens a concept page and is marked as the plugin's own"
+            % p for p in sorted(man_full)
+            if M.topic_of(p) and p not in man_auth]
+    out += ["manifest: %s is a field the starter plan hands an author and is "
+            "marked as the plugin's own" % p for p in _starter_paths()
+            if p in man_full and p not in man_auth]
+    out += ["manifest: %s marks a mount - mark the shape it names, so every "
+            "mount of it agrees" % w for w in _mount_marks(man_doc)]
+    for kind, keys, verdict, _why in _merge.MERGE_UNITS:
+        if verdict != "newest":
+            continue
+        base = _kind_path(kind)
+        for key in keys:
+            path = None if base is None else ".".join(p for p in (base, key) if p)
+            if path is None or path not in man_full:
+                out.append("manifest: the newest record %s.%s names no schema "
+                           "path the walk reaches" % (kind, key))
+            elif path in man_auth:
+                out.append("manifest: %s is replaced by the newest of two "
+                           "branches' records, which only the plugin stamps, "
+                           "and is not marked readOnly" % path)
+    return out
+
+
+def _marked_root(change_cfg=None, change_man=None):
+    """A plugin root holding copies of the shipped schemas and agents, each
+    schema passed through its `change` callable (which edits it in place)."""
     import shutil
-    root = _harness.fixture_root("help-crlf-")
+    root = _harness.fixture_root("help-written-")
     src = M.plugin_root()
     for sub in ("schema", "agents"):
         shutil.copytree(os.path.join(src, sub), os.path.join(root, sub))
-        for dirpath, _dirs, names in os.walk(os.path.join(root, sub)):
-            for name in names:
-                path = os.path.join(dirpath, name)
-                with open(path, "rb") as fh:
-                    data = fh.read().replace(b"\r\n", b"\n")
-                with open(path, "wb") as fh:
-                    fh.write(data.replace(b"\n", b"\r\n"))
+    for which, change in (("config", change_cfg), ("manifest", change_man)):
+        if change is None:
+            continue
+        path = os.path.join(root, M.SCHEMAS[which])
+        with open(path, encoding="utf-8") as fh:
+            doc = json.load(fh)
+        change(doc)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, indent=2)
     return root
 
 
-def _backslash_payload_bytes():
-    """The payload as built where `os.sep` is a backslash and `os.path.join`
-    is Windows' own. Only the module under test sees the swap - its `os` and its
-    `open` are replaced for the call and put back - and every real file access is
-    handed a forward-slash path, which both platforms open, so the fixture
-    changes how a path is SPELLED and never which file is read."""
-    import ntpath
-    import types
-    real_os = M.os
-
-    def fwd(path):
-        return path.replace("\\", "/") if isinstance(path, str) else path
-
-    shim_path = types.ModuleType("shim_path")
-    shim_path.__dict__.update(real_os.path.__dict__)
-    shim_path.join = ntpath.join
-    shim_path.sep = "\\"
-    for name in ("isfile", "isdir", "exists", "lexists"):
-        shim_path.__dict__[name] = (lambda f: lambda p: f(fwd(p)))(
-            getattr(real_os.path, name))
-    shim_os = types.ModuleType("shim_os")
-    shim_os.__dict__.update(real_os.__dict__)
-    shim_os.path = shim_path
-    shim_os.sep = "\\"
-    shim_os.listdir = lambda p=".": real_os.listdir(fwd(p))
-    M.os = shim_os
-    M.open = lambda p, *a, **k: open(fwd(p), *a, **k)
-    try:
-        return _payload_bytes()
-    finally:
-        M.os = real_os
-        del M.open
-
-
-def _backslash_paths(node):
-    """Every served string that spells a file path with a backslash between two
-    path words. Walks the payload object itself, so the backslash is one
-    character, not the doubled form `json.dumps` writes."""
-    pat = re.compile(r"[\w.-]+\\[\w.-]+\.(?:json|md|py)\b")
-    if isinstance(node, str):
-        return [node] if pat.search(node) else []
-    if isinstance(node, dict):
-        return [h for v in node.values() for h in _backslash_paths(v)]
-    if isinstance(node, (list, tuple)):
-        return [h for v in node for h in _backslash_paths(v)]
-    return []
-
-
-def _run_with_nt_join(fn):
-    """Run `fn()` while `os.path.join` spells every relative join Windows-style.
-    The Windows join is bound BEFORE the swap: where `os.path` is `ntpath`,
-    `ntpath.join` is the very attribute being replaced, so a lambda that looked it
-    up at call time would call itself."""
-    import ntpath
-    _nt_join = ntpath.join
-    _real_join = os.path.join
-    os.path.join = lambda first, *rest: (
-        _real_join(first, *rest) if os.path.isabs(first)
-        else _nt_join(first, *rest))
-    try:
-        return fn()
-    finally:
-        os.path.join = _real_join
-
+def _budget_assigners():
+    """`[(file, name)]` for every module-level assignment of the help payload's
+    cap or headroom in a `.py` under `tests/` or `tools/`."""
+    import ast
+    names = ("PAYLOAD_CAP", "PAYLOAD_HEADROOM")
+    out = []
+    for top in (_output.TESTS_DIR, os.path.join(_output.REPO_ROOT, "tools")):
+        for dirpath, _dirs, files in os.walk(top):
+            for name in sorted(files):
+                if not name.endswith(".py"):
+                    continue
+                path = os.path.join(dirpath, name)
+                with open(path, encoding="utf-8") as fh:
+                    tree = ast.parse(fh.read())
+                rel = os.path.relpath(path, _output.REPO_ROOT).replace(os.sep, "/")
+                out += [(rel, t.id) for node in tree.body
+                        if isinstance(node, ast.Assign) for t in node.targets
+                        if isinstance(t, ast.Name) and t.id in names]
+    return sorted(out)
 
 # --- cases --------------------------------------------------------------------
 def _cases(check):
@@ -244,6 +297,76 @@ def _cases(check):
     check("ch7 ...and the real command surface agrees with its own parsers "
           "right now, in both directions: %r" % (_ch_live,),
           _ch_live == [])
+
+    # --- the help payload's budget has one home ----------------------------------
+    _pc = _budget_assigners()
+    check("pc1 the payload cap and headroom are read from one place: each is "
+          "assigned at module level once under tests/ and tools/, in the suite "
+          "whose p5 holds the payload to them - never two copies that disagree",
+          _pc == [("tests/test__help.py", "PAYLOAD_CAP"),
+                  ("tests/test__help.py", "PAYLOAD_HEADROOM")],
+          repr(_pc))
+
+    # --- what the plugin writes for itself, against who writes it -------------------
+    _pw_live = _written_problems()
+    _man_doc = M.load_schema("manifest")
+    _marked = sorted(set(L.fields(_man_doc)) - set(_authored(_man_doc) or {}))
+    check("pw1 the shipped marks agree with who writes each field - no config "
+          "key, panel lever or concept-page field is marked, every newest record "
+          "is, and no mount is marked apart from its shape - and the marks leave "
+          "something out (%d paths), so the agreement is not over an empty set: %r"
+          % (len(_marked), _pw_live[:6]),
+          _pw_live == [] and len(_marked) > 0)
+
+    def _unmark(doc, name):
+        doc["$defs"][name].pop("readOnly", None)
+
+    def _mark_lever(doc):
+        doc["$defs"]["meta"]["properties"]["branch"]["readOnly"] = True
+
+    def _mark_mount(doc):
+        doc["$defs"]["phase"]["properties"]["ci"]["readOnly"] = True
+
+    def _mark_title(doc):
+        doc["$defs"]["phase"]["properties"]["title"]["readOnly"] = True
+
+    _pw2 = _written_problems(_marked_root(change_man=_mark_lever))
+    check("pw2 a marked author field is refused: marking the branch-naming "
+          "settings, which the panel's levers edit, names each lever under it",
+          any("meta.branch.template is a panel lever" in p for p in _pw2)
+          and any("meta.branch is a panel lever" in p for p in _pw2), repr(_pw2))
+    _pw3 = _written_problems(_marked_root(change_cfg=lambda d: d["properties"][
+        "trivialLineThreshold"].__setitem__("readOnly", True)))
+    check("pw3 ...and so is a mark anywhere in the config schema, whose every "
+          "key the author writes",
+          _pw3 == ["config: trivialLineThreshold is marked as the plugin's own, "
+                   "but every config key is the author's"], repr(_pw3))
+    _pw4 = _written_problems(_marked_root(change_man=lambda d: (
+        _unmark(d, "drive"), _unmark(d, "lastRun"))))
+    check("pw4 an unmarked machine record is found: with the drive's shape and "
+          "a run's record unmarked, the drive's stop and answer and the plan's "
+          "newest full run are each named, and nothing else is",
+          sorted(p.split(" ")[1] for p in _pw4) ==
+          ["meta.lastFullRun", "phases[].drive.answer", "phases[].drive.stop"],
+          repr(_pw4))
+    _pw5 = _written_problems(_marked_root(change_man=_mark_mount))
+    check("pw5 a mark on a $ref mount is refused - the shape is where a mark "
+          "goes, so two mounts of one shape cannot disagree",
+          _pw5 == ["manifest: #/$defs/phase/properties/ci marks a mount - "
+                   "mark the shape it names, so every mount of it agrees"],
+          repr(_pw5))
+    _pw6 = _written_problems(_marked_root(change_man=_mark_title))
+    _pw7 = _written_problems(_marked_root(change_man=lambda d: d["$defs"]["meta"][
+        "properties"]["areas"].__setitem__("readOnly", True)))
+    check("pw7 ...and a mark on a field that opens a concept page - the plan's "
+          "areas - is refused, and only as that",
+          "manifest: meta.areas opens a concept page and is marked as the "
+          "plugin's own" in _pw7
+          and all(" opens a concept page " in p for p in _pw7), repr(_pw7))
+    check("pw6 ...and a mark on a field the starter plan hands an author - a "
+          "phase's title - is refused, and is not mistaken for a mount",
+          _pw6 == ["manifest: phases[].title is a field the starter plan hands "
+                   "an author and is marked as the plugin's own"], repr(_pw6))
 
 
 def _selftest():

@@ -8387,7 +8387,14 @@ The zero-token half of "what does this field mean" and "how does this actually w
 restated by hand — a second copy of that prose is a second thing to drift, which this repo has
 already shipped once. A field reaches the drawer one path at a time through `entry_for()`; `payload()`
 carries the topics, the guide's card and the two small maps and no field table, and
-`test__help.py` holds its keys to the ones `help-drawer.js` reads. Topics are derived from the executable rule where one exists (the plan
+`test__help.py` holds its keys to the ones `help-drawer.js` reads. What it serves is what an
+author writes and reads: a plan-schema node the plugin writes for itself carries
+`readOnly: true`, on the `$def` it mounts rather than on a mount, and `written_by_plugin()` is
+the one reading of that mark - `_walk_schema(..., authored=True)`, which `tables()` builds from,
+leaves the marked node out whole, so a record added under a marked shape costs the payload's
+budget (`PAYLOAD_CAP`/`PAYLOAD_HEADROOM`, in `tests/test__help.py` alone) nothing, while the
+drift checks read the whole walk. `tests/test__help_lints.py` holds the marks to who writes each
+field (`pw1`-`pw7`). Topics are derived from the executable rule where one exists (the plan
 gate's tiers from `_config.plan_gate_mode`, area resolution from `_areas`' own pinned sentences,
 policy precedence from a worked `_policy.resolve` example) and are pointers, not restatements,
 where the rule lives only in prose. `guide_card()` reads `agents/guide.md`'s frontmatter
@@ -8457,7 +8464,14 @@ meta fields (`signOffChecklist`, `autoMode`, `modelPolicy`, `testPolicy`, `revie
 `skillsPolicy`, `statusLegend`, `phase.signOff`) — legacy manifests still validate
 (`additionalProperties: true`; the structural validator accepts the legacy names silently).
 `phase.drive` (`$defs/drive`) is the drive's newest stop at a decision and its newest answer,
-written only by `drive-phase.py`; the validator knows the key through `_manifest_vocab.KNOWN_PHASE`.
+written only by `drive-phase.py`; the validator knows the key through `_manifest_vocab.KNOWN_PHASE`,
+and the schema types each field the stop and the answer require (`parked`, the drive's own account
+of a waiting decision, stays undeclared, as `COMPATIBILITY.md` promises nothing of it).
+A shape the plugin writes for itself carries `readOnly: true` - `lastRun`, `testEvidence`,
+`fullGateRun`, `fullGateRuns`, `ci`, `drive`, `timing`, `claim`, `adoLink`, `redFirst`,
+`intentCheck`, and inline `meta.evidenceSince` and `meta.ado`'s `connection`, `hierarchy` and
+`parentCandidates` caches - which validators read as an annotation and the help drawer as "not
+served" (`_help.written_by_plugin`).
 
 ### `plugins/audit/schema/audit-config.schema.json`
 JSON Schema for the per-repo `.claude/audit.config.json`. The control panel validates edits
