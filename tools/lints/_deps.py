@@ -2788,6 +2788,8 @@ PLAN_WRITERS = (
     (_PW_EV, "write_record", _PW_HELPER_VIA, _PW_CASE % ("pf1",), _PW_HELPER),
     ("scripts/governance/full-gate.py", "write_ci", _PW_HELPER_VIA,
      _PW_CASE % ("pf5",), _PW_HELPER),
+    ("scripts/governance/drive-phase.py", "write_drive_record", _PW_HELPER_VIA,
+     "tests/test_drive_phase.py dsr6", _PW_HELPER),
     ("scripts/governance/run-test-gate.py", "_record_run",
      ("_evidence_io.write_evidence_since", "_evidence_io.write_record"),
      _PW_CASE % ("pf7",), _PW_HELPER),

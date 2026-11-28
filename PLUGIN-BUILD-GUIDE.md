@@ -5634,6 +5634,27 @@ background - and the reviewer's session files nothing: its prompt ends with
 JSON object its last message ends with through `submit` itself (`reviewer_session_step`), once
 the saved stream shows the session opened something.
 
+**A decision the drive waits on lives on the phase, in its shard** (`phase.drive`, `$defs/drive`).
+Every stop at a decision writes `drive.stop` - `at`, `decision`, `subject`, `basis`, `options`,
+and the decision whole under `parked` (`park`, `stop_record`) - and every answer writes
+`drive.answer` - `word`, `reason`, `at` - and drops `parked` from the stop (`unpark`), as the drive
+setting a decision aside does. Both go through `write_drive_record`, which is
+`_evidence_io.write_plan_file` - the plan-file lock every recorder takes - with the plan
+revalidated with the record in place; a record that cannot be written raises, and `drive` stops
+on it rather than print a decision the answer could not find again. `--answer` and `--explain`
+read the waiting decision off the phase (`held_pending`), so a deleted
+`.claude/state/drive/<phase>.json` loses none: the `dsr-block` stage of
+`tests/test_drive_phase.py` deletes it between a stop and each answer, and `dsr6` is the
+plan-writer case `_deps.PLAN_WRITERS` cites for `write_drive_record`. A committed plan holds no
+machine path, so the record is written already scrubbed (`_manifest_io.scrubbed_plan`) and the
+save has nothing of it to redact or journal; the state file still mirrors the decision whole,
+and `held_pending` takes that copy while it is the same decision the phase holds open (`same_decision`).
+With the state file gone, a decision standing on a path outside the checkout - a task tree -
+reads as no longer standing and is measured again rather than answered. A phase holding no
+`drive.stop` at all falls back to the state, which is a drive parked before the record existed. A wave's parked members are not on the phase: parking one
+sets the phase's stop aside, and `walk_wave` writes it again when it brings the decision back.
+Two branches that each wrote a record merge to the later by `at` (`_manifest_merge`).
+
 **`auto` is that loop with no model in it** (`run_auto`). It reads the step result `next --signal`
 builds - never its printed line - and classifies it through `SIGNAL_VERBS` (`auto_answer`):
 `done` and a stop end it, `judge`/`ask`/`review` and an Agent dispatch end it as needs-model with
@@ -7811,9 +7832,11 @@ passed. `MERGE_UNITS` names every object value the schema declares on a kind the
 as `whole` (sibling keys grouped where they are one account together), `newest`, `container` or
 `map`, and `tests/test__manifest_merge.py` walks the schema and fails on one no row names. A
 `newest` value - `meta.lastFullRun`, `meta.lastMeasuredFullRun`, each meaning "the plan's newest
-one" - is whole and one key per row; changed on both sides it is the side whose `NEWEST_MOMENT`
-(`at`, in the recorder's stamp form) is later, never a blend, because a full run on every branch
-is ordinary work, and a conflict only when the moments tie or one is unreadable (`nw1`-`nw8`). A group of sibling
+one", and a phase's `drive.stop` and `drive.answer`, the drive's newest stop and answer - is
+whole and one key per row; changed on both sides it is the side whose `NEWEST_MOMENT`
+(`at`, in the recorder's stamp form) is later, never a blend, because a full run or a drive on
+every branch is ordinary work, and a conflict only when the moments tie or one is unreadable
+(`nw1`-`nw8`, and `nd1`-`nd3` for the drive's record). A group of sibling
 keys - a task's status with the start, block or close that moved it, a gate derivation with its
 basis, a finding's disposition - is no schema object, so the suite finds those by their WRITERS:
 an AST scan of every `.py` under `scripts/` for the constant keys one function writes to one
@@ -8427,6 +8450,8 @@ v0.3.0 sets the canonical `$id`, adds the `^BUG-\d+$` pattern, and REMOVES the n
 meta fields (`signOffChecklist`, `autoMode`, `modelPolicy`, `testPolicy`, `reviewPolicy`,
 `skillsPolicy`, `statusLegend`, `phase.signOff`) — legacy manifests still validate
 (`additionalProperties: true`; the structural validator accepts the legacy names silently).
+`phase.drive` (`$defs/drive`) is the drive's newest stop at a decision and its newest answer,
+written only by `drive-phase.py`; the validator knows the key through `_manifest_vocab.KNOWN_PHASE`.
 
 ### `plugins/audit/schema/audit-config.schema.json`
 JSON Schema for the per-repo `.claude/audit.config.json`. The control panel validates edits

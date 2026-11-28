@@ -1,0 +1,38 @@
+{
+  "gates": {
+    "python3 tools/sweep-selftests.py tests/test_gen_demo_manifest.py tests/test_drive_phase.py tests/test__help.py": "pass",
+    "python3 tools/lints/_deps.py --register-citations": "pass"
+  },
+  "redFirst": {
+    "at": "2026-11-28T22:05:32Z",
+    "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD exited 1 with 4 of 1202 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - dsr1 (house FAIL), dsr2 (house FAIL), dsr3 (house FAIL), dsr4 (house FAIL): SELFTEST FAILED: 1197/1202 cases passed; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:e74a7f94f16b5adf1577521ecc74a1f4a20340adc44b56b8625516a84e48bc1a; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+    "status": "proved",
+    "source": "red-first-helper"
+  },
+  "outcome": {
+    "technical": "Attempt 1's work kept whole (phase.drive.stop / drive.answer written through write_drive_record, schema, vocab, merge units newest, COMPATIBILITY, guide, changelog fragment). This attempt: tools/demo/gen-demo-manifest.py SCHEMA_EXEMPTIONS gained three reasoned rows - phase.drive, drive.stop, drive.answer - modelled on the phase.ci / ci.* rows: a drive record is written by the drive while a phase runs, the demo plan is a finished plan with no parked decision, and no rendered surface (status, report, panel) reads the key, so carrying it would be a stop nothing raised. Chose exemption over carrying it because the existing rows hold the same rule (no rendered surface reads it => exempt) and carrying a record would invent a parked decision in finished phases; carrying it would also move the rendered demo artifacts. No generator output changed, so no rendered demo page or committed artifact changed and nothing is follower-owed (git status shows no examples/ or html change). tests/test_gen_demo_manifest.py needed no edit: its schema-coverage case was the red and is green now. Evidence: `python3 tools/sweep-selftests.py tests/test_gen_demo_manifest.py tests/test_drive_phase.py tests/test__help.py` -> '3/3 files ok, 1430 cases' (test_gen_demo_manifest 146/146); `python3 tools/lints/_deps.py --register-citations` -> 0 citations, exit 0. Dependants of the files this attempt touched: tools/demo/gen-demo-manifest.py is read by tests/test_gen_demo_manifest.py and the demo regeneration (output unchanged); still correct. The earlier dependants answers stand: audit-status, report, panel ignore the key; check-example-ledgers exit 0.",
+    "descriptive": "The demo schema-coverage lint accepts the new phase.drive record by naming it, with reasons, as a field the finished demo plan does not carry."
+  },
+  "testsAdded": [
+    "dsr1-dsr6 in tests/test_drive_phase.py: stop writes drive.stop on the phase, deleting the state file loses no parked decision, --answer writes drive.answer, record is written under the plan lock (attempt 1)",
+    "nd1-nd3 in tests/test__manifest_merge.py: two branches writing phase.drive merge by newest (attempt 1)",
+    "dv1, dv2 in tests/test__manifest_rules.py: the validator accepts the key (attempt 1)"
+  ],
+  "casesAdded": [
+    [
+      "dsr1",
+      "dsr2",
+      "dsr3",
+      "dsr4",
+      "dsr5",
+      "dsr6",
+      "nd1",
+      "nd2",
+      "nd3"
+    ]
+  ],
+  "claims": "claims:\n1 n/a - the comment rows added to SCHEMA_EXEMPTIONS claim only that no rendered surface reads phase.drive; attempt 1 recorded status/report/panel passing with the key present\n2 test_gen_demo_manifest schema-coverage case was red before the rows (145/146) and is green after (146/146)\n3 n/a - not a fix of a reported defect\n4 n/a - no rule to an agent\n5 n/a - no property recorded\n6 n/a - no guard\n7 n/a - no number written",
+  "stamp": "audit-stamp: {\"content\":\"sha256:3ac65a182c1ca4653dec26b74a4903a0f0b0afb65939b0831fb56074dc2c902c\",\"dirtyDigest\":\"sha256:a7948605713bb83df58681d7d0698cabe3e09d37eb3e1661aa4dc7bda54b5ce7\",\"dirtyPaths\":{\"COMPATIBILITY.md\":\"b782046526800ea2\",\"PLUGIN-BUILD-GUIDE.md\":\"a13e904229aad044\",\"changelog.d/P179.1.added.md\":\"5441430863f6e145\",\"plugins/audit/schema/audit-plan.schema.json\":\"7a761b479db70f76\",\"plugins/audit/scripts/governance/drive-phase.py\":\"c2b6de0b487ef362\",\"plugins/audit/scripts/manifest/_manifest_merge.py\":\"f3355371dfbbb0d5\",\"plugins/audit/scripts/manifest/_manifest_vocab.py\":\"828b2996dc97d55b\",\"tests/test__manifest_merge.py\":\"2b5087157dc4c1b2\",\"tests/test__manifest_rules.py\":\"fc44dd7a374fde53\",\"tests/test_drive_phase.py\":\"747b6b9b57819f26\",\"tools/demo/gen-demo-manifest.py\":\"0a10a82efd709dc7\",\"tools/lints/_deps.py\":\"f3c1c0d80bc87a66\"},\"head\":\"411b3595\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"COMPATIBILITY.md\",\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P179.1.added.md\",\"plugins/audit/schema/audit-plan.schema.json\",\"plugins/audit/scripts/governance/drive-phase.py\",\"plugins/audit/scripts/manifest/_manifest_merge.py\",\"plugins/audit/scripts/manifest/_manifest_rules.py\",\"plugins/audit/scripts/manifest/_manifest_vocab.py\",\"tests/test__manifest_merge.py\",\"tests/test__manifest_rules.py\",\"tests/test_drive_phase.py\",\"tests/test_gen_demo_manifest.py\",\"tools/demo/gen-demo-manifest.py\",\"tools/lints/_deps.py\"],\"scopeDigest\":\"sha256:3aff21fbc8017deb010e96cecde9b3ee383703be08743c13faaef98779d3f876\",\"v\":2}",
+  "testsAddGaps": [],
+  "testsAddUnchecked": []
+}

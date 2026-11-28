@@ -1189,6 +1189,9 @@
         "ci": {
           "$ref": "#/$defs/ci"
         },
+        "drive": {
+          "$ref": "#/$defs/drive"
+        },
         "fullGateRuns": {
           "$ref": "#/$defs/fullGateRuns"
         },
@@ -2028,6 +2031,13 @@
           "type": "string",
           "description": "Set only on a phase that took ANOTHER phase's pointer at a group sign-off (`audit-task.py signoff P1,P2 --branch <name>`): the id of the member that carried the group's one gate run. The run this block names is that member's, owned every member's files (its ledger row's `groupWith`), and is rendered as that member's run - never as a sign-off run this phase made. Absent on every pointer the recorder writes for its own subject."
         }
+      }
+    },
+    "drive": {
+      "type": "object",
+      "properties": {
+        "stop": {"type": "object", "required": ["at", "decision", "subject", "basis", "options"]},
+        "answer": {"type": "object", "required": ["word", "reason", "at"]}
       }
     },
     "ci": {

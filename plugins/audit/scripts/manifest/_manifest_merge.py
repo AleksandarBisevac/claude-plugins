@@ -29,9 +29,9 @@ passed. So `MERGE_UNITS` says, for every object value the schema declares on a k
 the merge walks into, whether it is one account (`whole`: changed on both sides is
 ONE conflict on the whole value, sibling keys grouped where they are one account
 together) or a `container`/`map` merged by field or by key as before. A value that
-means "the newest one" - the plan's newest full run - is `newest`: whole, and changed
-on both sides it is the side with the later moment rather than a conflict, since
-both branches recording a full run is ordinary work. Changed on one side only is
+means "the newest one" - the plan's newest full run, a phase's newest drive stop -
+is `newest`: whole, and changed on both sides it is the side with the later moment
+rather than a conflict, since both branches recording one is ordinary work. Changed on one side only is
 that side's value whole either way. `tests/test__manifest_merge.py`
 walks the schema and fails on an object value no row names, so a value added later
 is asked the question by name. A group of SIBLING keys is no object, so the schema
@@ -114,7 +114,7 @@ _END = object()
 # it is one conflict on the whole value, and several keys in one row are one value
 # together. `container`: merged key by key. `map`: a container whose keys are names
 # a writer chooses, its entries of the kind `<kind>.*`. `newest`: a whole value
-# whose meaning is "the newest one of the plan", so changed on both sides it is the
+# whose meaning is "the newest one of its holder", so changed on both sides it is the
 # side whose `NEWEST_MOMENT` is later, whole - never a blend - and a conflict only
 # when the two moments do not order them (equal, or one unreadable). A key no row
 # names merges as a container, which is what the merge did for every value before
@@ -173,6 +173,12 @@ MERGE_UNITS = (
     ("phase", ("lastRun", "testEvidence"), "whole",
      "the newest run of the phase's gate and the pointer derived from it: one run"),
     ("phase", ("ci",), "whole", "one CI run: its id, the head it graded, its conclusion"),
+    ("phase", ("drive",), "container",
+     "the drive's newest stop and newest answer, each written at its own moment"),
+    ("phase.drive", ("stop",), "newest",
+     "the decision the drive last stopped at: the later of two branches' stops"),
+    ("phase.drive", ("answer",), "newest",
+     "the answer the drive last took: the later of two branches' answers"),
     ("phase", ("mergedAt", "mergedHead", "mergedHeadAt"), "whole",
      "one landing: its moment, the commit asked about, when that was recorded"),
     ("phase", ("baseRef", "branch"), "whole",
@@ -245,8 +251,9 @@ _WHOLE = dict((kind, tuple(row[1] for row in MERGE_UNITS
 _NEWEST = frozenset((row[0], row[1]) for row in MERGE_UNITS if row[2] == "newest")
 _MAPS = frozenset("%s.%s" % (row[0], row[1][0]) for row in MERGE_UNITS if row[2] == "map")
 
-# The field a `newest` value's moment is read from: the run's own stamp, which a
-# full run's record and a held run both carry, in the one form the recorder writes.
+# The field a `newest` value's moment is read from: the record's own stamp, which a
+# full run's record, a held run and a drive's stop and answer all carry, in the one
+# form the recorder writes.
 NEWEST_MOMENT = "at"
 _MOMENT_FORM = re.compile(r"\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\Z")
 

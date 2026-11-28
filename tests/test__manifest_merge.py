@@ -384,6 +384,7 @@ def _cases(check):
           == ["BUG-2", "BUG-12", "P9", "P10"])
     _whole_value_cases(check)
     _newest_cases(check)
+    _drive_record_cases(check)
     _schema_table_cases(check)
     _co_write_cases(check)
 
@@ -476,6 +477,68 @@ def _newest_cases(check):
           "delete-vs-change conflict, not the replacement taken as the newer",
           [c["path"] for c in r["conflicts"]] == ["meta.lastFullRun"]
           and "deleted" in r["conflicts"][0]["reason"], r["conflicts"])
+
+
+# --- a drive's stop and answer on the phase -----------------------------------------
+# Two branches driving one phase each write the decision they stopped at and the
+# answer they took. Each record is one account with its own moment, so the merge
+# keeps the later side's record whole, and a stop and an answer are ordered apart.
+def _drive_stop(at, decision, subject, basis, options):
+    return {"at": at, "decision": decision, "subject": subject, "basis": basis,
+            "options": list(options)}
+
+
+def _drive_answer(at, word, reason):
+    return {"at": at, "word": word, "reason": reason}
+
+
+def _with_drive(drive):
+    doc = _base()
+    if drive is not None:
+        _phase(doc, "P1")["drive"] = drive
+    return doc
+
+
+def _drive_record_cases(check):
+    s0 = _drive_stop("2026-11-20T09:00:00Z", "gate-red", "P1.1", "the gate is red",
+                     ["retry", "block"])
+    # Every field differs from the other side's, so a field-by-field merge would
+    # either conflict on each field or pair one side's decision with the other's
+    # subject - neither is the newer record whole.
+    s_early = _drive_stop("2026-11-20T10:00:00Z", "commit-refused", "P1.1",
+                          "the commit was refused", ["rerun", "override", "block"])
+    a_early = _drive_answer("2026-11-20T10:05:00Z", "rerun", "")
+    s_late = _drive_stop("2026-11-20T11:00:00Z", "triage", "P1",
+                         "the phase review is in", ["sign-off", "fix"])
+    b = _with_drive({"stop": s0})
+
+    def drive_of(r):
+        return _phase(r["doc"], "P1").get("drive")
+
+    o = _with_drive({"stop": s_early, "answer": a_early})
+    t = _with_drive({"stop": s_late})
+    r, rev = M.merge3(b, o, t), M.merge3(b, t, o)
+    check("nd1 two branches writing phase.drive merge by newest: the later stop "
+          "whole, the answer only one side wrote kept, no conflict, the same in "
+          "either direction",
+          r["conflicts"] == [] and rev["conflicts"] == []
+          and drive_of(r) == {"stop": s_late, "answer": a_early}
+          and _dump(r["doc"]) == _dump(rev["doc"]),
+          (r["conflicts"], drive_of(r)))
+    a_late = _drive_answer("2026-11-20T11:30:00Z", "sign-off", "as asked")
+    r = M.merge3(b, _with_drive({"stop": s_late, "answer": a_late}),
+                 _with_drive({"stop": s_early, "answer": a_early}))
+    check("nd2 ...and an answer on each branch is the later answer whole, beside "
+          "the later stop",
+          r["conflicts"] == [] and drive_of(r) == {"stop": s_late, "answer": a_late},
+          (r["conflicts"], drive_of(r)))
+    twin = _drive_stop(s_early["at"], "gate-red", "P1.2", "another red", ["retry"])
+    r = M.merge3(b, _with_drive({"stop": s_early}), _with_drive({"stop": twin}))
+    check("nd3 two different stops of the same moment are one conflict on the stop, "
+          "since neither is the newer",
+          len(r["conflicts"]) == 1
+          and r["conflicts"][0]["path"].endswith("drive.stop"),
+          r["conflicts"])
 
 
 # --- a value that is one account merges whole ------------------------------------
@@ -1085,6 +1148,10 @@ _CO_WRITES_APART = {
         "filling keys the shard omits, nothing written",
     ("phase", ("claim", "status", "summary")): _PHASE_STATUS,
     ("phase", ("openChoices", "request")): "authored fields of a phase being added",
+    ("phase.drive", ("answer", "stop")):
+        "an answer is written beside the stop it closes, and each is the newest of its "
+        "own by its own `at`: a later stop on the other branch stays open beside this "
+        "branch's answer to the earlier one, which is what each record says",
     ("phase", ("review", "summary")):
         "a correction rewriting the verdict (whole inside review) and the summary",
     ("phase", ("startedAt", "status")): _PHASE_STATUS,

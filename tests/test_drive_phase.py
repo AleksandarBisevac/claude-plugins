@@ -14745,10 +14745,14 @@ _HEAD_A, _HEAD_B = "a" * 40, "b" * 40
 
 def _unit_driver(modname):
     """A fresh copy of the driver whose state writes go nowhere - every case
-    here reads the state dict it handed in - or `(None, why)`."""
+    here reads the state dict it handed in - or `(None, why)`. Its record on
+    the phase goes nowhere too: the context names no plan on disk, and a phase
+    holding no `drive` record is read through the state dict the case handed
+    in (`held_pending`). The `dsr` cases write that record for real."""
     M, why = _load(modname)
     if M is not None:
         M.write_state = lambda ctx, state: None
+        M.write_drive_record = lambda ctx, change, what: None
     return M, why
 
 
@@ -16637,6 +16641,9 @@ def _retry_reason_units(check):
         restarted = dict(task_u, startedAt=_STEP_RESTART, attempts=2)
         M.load_phase = lambda ctx: (_step_plan(_step_phase([restarted])), phase)
         M.run_verb, calls = _verb_rig()
+        # The context names no plan on disk, so the answer's record on the
+        # phase goes nowhere; this case is about the state's reason.
+        M.write_drive_record = lambda ctx_, change, what: None
         ctx = _step_ctx(stateDir=where)
         reason = "flaky-infra-rr7 rerun as-is"
         said = _caught(M.apply_answer, ctx, {}, _step_plan(phase), phase,
@@ -22829,6 +22836,182 @@ def _commit_refused_cases(check):
           and dashed not in ran_d[1])
 
 
+# --- a stop and its answer, written on the phase -------------------------------
+_STAMP = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+
+
+def _shard_drive(mpath):
+    """The `drive` record of phase P1 as its shard holds it, read off the file
+    itself rather than through the loader, so a record held anywhere else (the
+    drive's state directory, the index) is not mistaken for it."""
+    stub = [p for p in _mio.read_json(mpath)["phases"] if p.get("id") == PHASE][0]
+    with open(os.path.join(os.path.dirname(mpath), stub["shard"]),
+              encoding="utf-8") as fh:
+        return json.load(fh).get("drive")
+
+
+def _sharded_red_repo(prefix):
+    """A one-task fixture whose gate is red, in the sharded layout and
+    committed, so the phase has a shard of its own."""
+    root, mpath = _repo(prefix, task_ids=TASKS[:1], gate=("false",))
+    plan = _mio.load_manifest(mpath)
+    os.remove(mpath)
+    _mio.save_sharded(mpath, plan)
+    for argv in (["add", "-A"], ["commit", "-qm", "sharded"]):
+        _harness.git(root, *argv)
+    return root, mpath
+
+
+def _drive_record_window_case(M, check):
+    """`write_drive_record` reads the plan behind the lock: a note another
+    writer lands in the phase's shard as the record asks for the plan-file lock
+    is kept beside the record, never overwritten by a copy read before it."""
+    root, mpath = _sharded_red_repo("dsr-window")
+    stub = [p for p in _mio.read_json(mpath)["phases"] if p.get("id") == PHASE][0]
+    spath = os.path.join(os.path.dirname(mpath), stub["shard"])
+    real = M._evio._locks.acquire
+    landed = []
+
+    def acquire(project, name, *a, **k):
+        if name == M._evio.SHARD_LOCK and not landed:
+            with open(spath, encoding="utf-8") as fh:
+                body = json.load(fh)
+            body["tasks"][0]["notes"] = [{"at": "2026-11-20T09:00:00Z",
+                                          "text": "landed in the window"}]
+            with open(spath, "w", encoding="utf-8") as fh:
+                json.dump(body, fh)
+            landed.append(True)
+        return real(project, name, *a, **k)
+    ctx = _drive_ctx(root, mpath)
+    record = {"word": "retry", "reason": "", "at": "2026-11-20T09:01:00Z"}
+    M._evio._locks.acquire = acquire
+    try:
+        with _Env(root):
+            got = _caught(M.write_drive_record, ctx,
+                          lambda held: dict(held, answer=record), "the answer")
+    finally:
+        M._evio._locks.acquire = real
+    with open(spath, encoding="utf-8") as fh:
+        body = json.load(fh)
+    notes = [n.get("text") for n in body["tasks"][0].get("notes") or []]
+    check("dsr6 `write_drive_record` reads the plan behind the lock: a note "
+          "landed in the shard as it asks for the lock is kept, and the record "
+          "is written: %r" % ((got, landed, notes, body.get("drive")),),
+          landed == [True] and notes == ["landed in the window"]
+          and (body.get("drive") or {}).get("answer") == record)
+
+
+def _drive_record_cases(check):
+    """Every stop writes its decision on the phase in its shard, and every
+    answer writes itself there; the answer path reads the parked decision off
+    the shard, so the drive's state file going missing between the stop and the
+    answer loses nothing."""
+    M, why = _load("drive_phase_record")
+    if M is None:
+        check("dsr1 the driver loads", False, why)
+        return
+    root, mpath = _sharded_red_repo("dsr")
+    state_file = os.path.join(root, ".claude", "state", "drive", "%s.json" % (PHASE,))
+    seen = []
+
+    def answer(kind, text):
+        """At each gate-red: read the shard's record, delete the drive's state
+        file, and answer - retry the first time, block (with a reason) the
+        second; stop at anything else."""
+        if kind[1] != "gate-red" or len(seen) >= 2:
+            return False
+        existed = os.path.exists(state_file)
+        if existed:
+            os.remove(state_file)
+        seen.append({"drive": _shard_drive(mpath), "existed": existed,
+                     "attempts": _attempts(mpath, "P1.1"),
+                     "explain": _explain_of(M, root, mpath, "P1.1")})
+        if len(seen) == 1:
+            return ["--answer", "retry"]
+        return ["--answer", "block", "--reason", "the gate is red"]
+
+    run = drive(M, root, mpath, cap=12, answer=answer)
+    first = (seen[0]["drive"] or {}) if seen else {}
+    stop = first.get("stop") or {}
+    check("dsr1 a gate-red stop writes drive.stop on the phase in its shard, "
+          "naming at (a recorder stamp), decision, subject, basis and options, "
+          "and next exits 0 on it: %r" % ((run["prints"][:4], first),),
+          len(seen) >= 1 and isinstance(stop, dict)
+          and set(["at", "decision", "subject", "basis", "options"]) <= set(stop)
+          and _STAMP.match(str(stop.get("at"))) is not None
+          and stop.get("decision") == "gate-red" and stop.get("subject") == "P1.1"
+          and isinstance(stop.get("basis"), str) and stop.get("basis").strip()
+          and isinstance(stop.get("options"), list)
+          and "retry" in stop["options"] and "block" in stop["options"]
+          and all(c == 0 for c, _t in run["prints"]))
+
+    # The print right after the retry answer: the drive must have taken it with
+    # its state file gone, spent the attempt and dispatched a fresh executor.
+    after = [i for i, s in enumerate(run["steps"]) if s == ("decide", "gate-red", None)]
+    nxt = run["steps"][after[0] + 1] if after and len(run["steps"]) > after[0] + 1 else None
+    nxt_code = run["prints"][after[0] + 1][0] if nxt is not None else None
+    check("dsr2 with the drive's state file deleted after the stop, next --answer "
+          "retry is accepted and applied: it exits 0, spends one attempt and "
+          "dispatches the executor again: %r"
+          % ((seen[:1], nxt, nxt_code, run["prints"][-2:]),),
+          len(seen) == 2 and seen[0]["existed"] is True
+          and nxt == ("dispatch", "executor", "P1.1") and nxt_code == 0
+          and seen[1]["attempts"] == (seen[0]["attempts"] or 0) + 1)
+
+    second = (seen[1]["drive"] or {}) if len(seen) == 2 else {}
+    retried = second.get("answer") or {}
+    restop = second.get("stop") or {}
+    check("dsr3 the retry answer writes drive.answer {word, reason, at} on the "
+          "phase in its shard, and the second gate-red's stop replaces the "
+          "first: %r" % (second,),
+          isinstance(retried, dict) and set(retried) == set(["word", "reason", "at"])
+          and retried.get("word") == "retry"
+          and _STAMP.match(str(retried.get("at"))) is not None
+          and restop.get("decision") == "gate-red"
+          and restop.get("subject") == "P1.1")
+
+    final = _shard_drive(mpath) or {}
+    blocked = final.get("answer") or {}
+    check("dsr4 the block answer, taken with the state file deleted again, "
+          "blocks the task and writes its word and the human's reason as "
+          "drive.answer: %r" % ((final, tasks_of(mpath).get("P1.1", {}).get("status")),),
+          len(seen) == 2 and seen[1]["existed"] is True
+          and blocked.get("word") == "block"
+          and blocked.get("reason") == "the gate is red"
+          and _STAMP.match(str(blocked.get("at"))) is not None
+          and tasks_of(mpath).get("P1.1", {}).get("status") == "blocked")
+
+    _drive_record_window_case(M, check)
+
+    explained = seen[0]["explain"] if seen else (None, "")
+    check("dsr5 --explain over the task, with the drive's state file gone, still "
+          "renders the decision waiting on it from the phase: %r" % (explained,),
+          explained[0] == 0
+          and "decide gate-red P1.1" in explained[1])
+
+    # THE RED TWIN: a driver that reads the waiting decision from its state
+    # file alone - the answer path before the record on the phase - finds
+    # nothing to answer once that file is gone, and refuses the retry.
+    mutant, why_m = _load("drive_phase_record_state_only")
+    if mutant is None:
+        check("dsr2m the mutant driver loads", False, why_m)
+        return
+    mutant.held_pending = lambda ctx, phase, state: state.get("pending")
+    root_m, mpath_m = _sharded_red_repo("dsr-m")
+    state_m = os.path.join(root_m, ".claude", "state", "drive", "%s.json" % (PHASE,))
+    def retry_without_state(kind, text):
+        if kind[1] != "gate-red" or not os.path.exists(state_m):
+            return False
+        os.remove(state_m)
+        return ["--answer", "retry"]
+    run_m = drive(mutant, root_m, mpath_m, cap=4, answer=retry_without_state)
+    last_m = run_m["prints"][-1]
+    check("dsr2m RED TWIN: a driver reading the waiting decision from its state "
+          "file alone refuses the same retry once that file is gone, which dsr2 "
+          "reads as the decision lost: %r" % (last_m,),
+          last_m[0] == mutant.E_USAGE and "no decision is pending" in last_m[1])
+
+
 STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("ws-block", "_writer_session_cases"),
           ("bg-block", "_background_gate_cases"),
@@ -22934,7 +23117,8 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("tm-block", "_timing_cases"),
           ("tm10-block", "_timing_close_cases"),
           ("ssg-block", "_settle_stale_gate_cases"),
-          ("cf-block", "_commit_refused_cases"))
+          ("cf-block", "_commit_refused_cases"),
+          ("dsr-block", "_drive_record_cases"))
 
 
 CI_CADENCE_CLAUSE = ("tests/test_drive_phase.py: with ci.cadence "
@@ -26650,7 +26834,8 @@ def _bz_at(M, now, fn, *args):
 
 def _bz_keep(M, root, keep, back=False):
     """Copy the fixture's drive state and lock directory to `keep`, or with
-    `back` put the copies back over them."""
+    `back` put the copies back over them - and the phase's `drive` record
+    with them, since a decision the drive waits on is held there."""
     for name, live in (("state", os.path.join(root, ".claude", "state")),
                        ("locks", M._locks.lock_dir(root))):
         src, dst = ((os.path.join(keep, name), live) if back
@@ -26659,6 +26844,23 @@ def _bz_keep(M, root, keep, back=False):
             _harness.remove_tree(dst)
         if os.path.isdir(src):
             shutil.copytree(src, dst)
+    mpath = os.path.join(root, "docs", "audit", "audit-plan.json")
+    held = os.path.join(keep, "drive.json")
+    with open(mpath, encoding="utf-8") as fh:
+        plan = json.load(fh)
+    phase = [p for p in plan["phases"] if p.get("id") == PHASE][0]
+    if not back:
+        with open(held, "w", encoding="utf-8") as fh:
+            json.dump(phase.get("drive"), fh)
+        return
+    with open(held, encoding="utf-8") as fh:
+        record = json.load(fh)
+    if record is None:
+        phase.pop("drive", None)
+    else:
+        phase["drive"] = record
+    with open(mpath, "w", encoding="utf-8") as fh:
+        json.dump(plan, fh, indent=2)
 
 
 def _base_exit_cases(check):
@@ -27356,14 +27558,18 @@ def _dead_pid():
 
 def _bi_world(M, prefix):
     """`(ctx, task, phase)` of a drive with no repository: a state directory of
-    its own, and one started task."""
+    its own, one started task, and a plan file holding the phase, which a
+    decision the drive stops at is written on."""
     where = os.path.realpath(_harness.fixture_root(prefix))
     ctx = {"stateDir": os.path.join(where, "state"), "phase": PHASE, "did": [],
            "gitRoot": where, "project": where, "config": {}, "log": [],
            "manifest": os.path.join(where, "plan.json")}
     task = {"id": "P1.1", "status": "in_progress",
             "startedAt": "2026-11-13T09:00:00Z"}
-    return ctx, task, {"id": PHASE, "tasks": [task]}
+    phase = {"id": PHASE, "tasks": [task]}
+    with open(ctx["manifest"], "w", encoding="utf-8") as fh:
+        json.dump({"meta": {"version": 2}, "phases": [phase]}, fh)
+    return ctx, task, phase
 
 
 def _bi_fold(M):

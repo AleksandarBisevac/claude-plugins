@@ -278,6 +278,27 @@ def _cases(record):
     ok = f5 == [] and noise == []
     record("w5 gitRoot/description/details/notes -> no findings, no warnings",
            ok, "clean" if ok else (f5 or noise))
+    # dv: the drive's record on a phase is a key the validator knows, and the
+    # published schema takes its shape - read with no schema and with it bound.
+    drive = {"stop": {"at": "2026-11-20T09:00:00Z", "decision": "gate-red",
+                      "subject": "P0.1", "basis": "GATE RED: false",
+                      "options": ["retry", "block"],
+                      "parked": {"decision": "gate-red", "task": "P0.1"}},
+             "answer": {"word": "retry", "reason": "", "at": "2026-11-20T09:01:00Z"}}
+    mdv = copy.deepcopy(_valid_manifest())
+    mdv["phases"][0]["drive"] = drive
+    plain = M.validate(mdv)
+    bound = M.bound_validator().validate(copy.deepcopy(mdv))
+    said = [x for x in plain[1] + bound[1] if "drive" in x]
+    record("dv1 a phase carrying the drive's stop and answer validates with no "
+           "finding and no warning naming it, schema bound or not",
+           plain[0] == [] and bound[0] == [] and said == [],
+           (plain, bound))
+    # The twin: the same record under a misspelled key warns, so dv1's silence
+    # is the key being known and not a phase key check that never runs.
+    check("dv2 ...and the record under a misspelled phase key warns", None,
+          lambda m: m["phases"][0].update(drvie=drive),
+          expect_warning="unknown key 'drvie'")
     check("w4 in_progress task in pending phase warns", None,
           lambda m: m["phases"][0]["tasks"][0].update(status="in_progress"),
           expect_warning="still 'pending'")

@@ -391,6 +391,7 @@ import _loader  # noqa: E402  (script_path: every verb resolved by basename, nev
 #                              for `stateDir`)
 import _manifest_io as _mio  # noqa: E402  (loader, phase resolver, TERMINAL)
 import _manifest_phases as _phases  # noqa: E402  (FINDING_FIELDS: what a finding is)
+import _manifest_rules as _rules  # noqa: E402  (bound_validator: the plan revalidated with the drive's record in place)
 import _evidence_io as _evio  # noqa: E402  (project_config_for, evidence_dir)
 import _excerpt  # noqa: E402  (a failing verb's output is quoted both ends, never head-cut)
 import _invariants  # noqa: E402  (is_record_path: which changed paths are records)
@@ -2187,12 +2188,172 @@ def stalled_said(ctx, tasks, why):
 
 def decision(ctx, state, name, task, why, extra=None):
     """Record `name` as the decision the drive waits on, and its instruction."""
-    state["pending"] = dict({"decision": name,
-                             "task": task["id"] if task else None,
-                             "start": start_key(task) if task else None,
-                             "why": why}, **(extra or {}))
+    return park(ctx, state, dict({"decision": name,
+                                  "task": task["id"] if task else None,
+                                  "start": start_key(task) if task else None,
+                                  "why": why}, **(extra or {})))
+
+
+# --- the drive's record on the phase ---------------------------------------------
+# Every stop at a decision and every answer is written on the phase, in its
+# shard, through `_evidence_io.write_plan_file` - the one locked save of a plan
+# file - with the plan revalidated with the record in place. The stop carries
+# the decision whole under `PARKED_FIELD` while it waits, and the answer path
+# reads it from there (`held_pending`), so a lost drive state file loses no
+# decision. An answer, or the drive setting the decision aside, drops that
+# field: an open stop is one that still holds it. A record that cannot be
+# written raises, and `drive` turns that into a stop, since a decision the
+# answer cannot find again must not be printed as if it could.
+#
+# A COMMITTED PLAN HOLDS NO MACHINE PATH, so the record is written already
+# scrubbed (`_manifest_io.scrubbed_plan`), and the save has nothing of it to
+# redact or journal. A decision standing on a path outside the checkout - a
+# task tree, a brief's command - is therefore whole only in the drive's state,
+# and `held_pending` takes that copy while it is the same decision the phase
+# holds open; with the state gone, such a decision reads as no longer standing
+# and is measured again rather than answered.
+DRIVE_KEY = "drive"
+PARKED_FIELD = "parked"
+# The basis is the decision's own sentence, cut so one stop stays a line.
+STOP_BASIS_BYTES = 300
+
+
+def _put_drive(body, sharded, phase_id, change):
+    """`write_plan_file`'s change: `(body | None, problem | None, record)` with
+    the phase's `drive` record replaced by what `change` makes of a copy of it;
+    no change is no save."""
+    phases = [body] if sharded else [
+        p for p in (body.get("phases") or [])
+        if isinstance(p, dict) and str(p.get("id")) == str(phase_id)]
+    if not phases or not isinstance(phases[0], dict):
+        return None, "no phase %s in this plan file" % (phase_id,), None
+    held = phases[0].get(DRIVE_KEY)
+    held = held if isinstance(held, dict) else {}
+    made = change(json.loads(json.dumps(held)))
+    if made == held:
+        return None, None, held
+    phases[0][DRIVE_KEY] = made
+    return body, None, made
+
+
+def write_drive_record(ctx, change, what):
+    """Put what `change(record)` makes of phase `ctx["phase"]`'s `drive` record
+    on the phase, in the file that holds it, under the plan-file lock and
+    revalidated; raise ValueError naming `what` when it was not written."""
+    try:
+        path, sharded = _evio._phase_file(ctx["manifest"], ctx["phase"])
+    except (OSError, ValueError) as exc:
+        raise ValueError("the plan %s could not be read, so %s was not written "
+                         "on phase %s (%s)" % (ctx["manifest"], what,
+                                               ctx["phase"], exc))
+    if not path or not os.path.exists(path):
+        raise ValueError("no file holds phase %s, so %s was not written on it"
+                         % (ctx["phase"], what))
+    validator = _rules.bound_validator()
+
+    def scrubbed(held):
+        return _mio.scrubbed_plan(path, {DRIVE_KEY: change(held)})[DRIVE_KEY]
+
+    def checked(body):
+        new, problem, record = _put_drive(body, sharded, ctx["phase"], scrubbed)
+        if new is None or problem:
+            return new, problem, record
+
+        def put(plan):
+            held = [p for p in plan.get("phases") or []
+                    if isinstance(p, dict) and str(p.get("id")) == str(ctx["phase"])]
+            if not held:
+                return "no phase %s in the assembled plan" % (ctx["phase"],)
+            held[0][DRIVE_KEY] = record
+            return None
+        refused = (_evio.added_findings(ctx["manifest"], put, validator,
+                                        _rules.SCHEMA_CODE_PREFIX)
+                   if not validator.unreadable else "; ".join(
+                       str(u) for u in validator.unreadable))
+        if refused:
+            return None, "the plan with it would not validate (%s)" % (refused,), None
+        return new, None, record
+    got = _evio.write_plan_file(
+        ctx["project"], path, checked,
+        "recording %s on phase %s" % (what, ctx["phase"]),
+        outcome="%s was not written on the phase" % (what,),
+        repair="run next again once the plan lock is free")
+    if got["reason"]:
+        raise ValueError("%s could not be written on phase %s: %s"
+                         % (what, ctx["phase"], got["reason"]))
+    if got["releaseRefused"]:
+        warn(ctx, "%s written on phase %s: %s" % (what, ctx["phase"],
+                                                   got["releaseRefused"]))
+    return got["answer"]
+
+
+def stop_record(ctx, state, pending, rendered):
+    """The `stop` a decision writes: when, which decision, about what, the
+    sentence it stands on - its `why`, else its own first line - the answers
+    it takes now, and the decision while it waits (the write scrubs it of
+    machine paths, `write_drive_record`)."""
+    basis = " ".join(str(pending.get("why") or "").split()) \
+        or " ".join(((rendered or {}).get("lines") or [""])[0].split())
+    return {"at": _utc_stamp(), "decision": pending["decision"],
+            "subject": pending.get("task") or ctx["phase"],
+            "basis": _clip(basis, STOP_BASIS_BYTES),
+            "options": list(answers_open(decision_mark(state, pending), pending)),
+            PARKED_FIELD: pending}
+
+
+def park(ctx, state, pending):
+    """Make `pending` the decision the drive waits on - written on the phase
+    first, then into the drive's state - and return its instruction."""
+    rendered = render_decision(ctx, pending, state)
+    stop = stop_record(ctx, state, pending, rendered)
+    write_drive_record(ctx, lambda held: dict(held, stop=stop),
+                       "the %s stop" % (pending["decision"],))
+    state["pending"] = pending
     write_state(ctx, state)
-    return render_decision(ctx, state["pending"], state)
+    return rendered
+
+
+def unpark(ctx, state, answer=None, reason=None):
+    """The waiting decision is over: answered with `answer` (and `reason`),
+    which is written on the phase beside the stop, or set aside when `answer`
+    is None. The stop keeps its account and loses the decision it held."""
+    def change(held):
+        stop = held.get("stop")
+        if isinstance(stop, dict) and PARKED_FIELD in stop:
+            held["stop"] = dict((k, v) for k, v in stop.items() if k != PARKED_FIELD)
+        if answer is not None:
+            held["answer"] = {"word": answer, "reason": (reason or "").strip(),
+                              "at": _utc_stamp()}
+        return held
+    write_drive_record(ctx, change, "the answer %s" % (answer,) if answer
+                       else "the decision set aside")
+    state.pop("pending", None)
+    write_state(ctx, state)
+
+
+def same_decision(one, other):
+    """Whether two parked decisions are one: the same decision, about the same
+    task, asked at the same start."""
+    return all(isinstance(d, dict) for d in (one, other)) and all(
+        one.get(k) == other.get(k) for k in ("decision", "task", "start"))
+
+
+def held_pending(ctx, phase, state):
+    """The decision the drive waits on, read off the phase's `drive.stop` -
+    None once that stop was answered or set aside - in the drive's state's
+    copy while that is the same decision, since only it keeps the machine
+    paths the committed record is written without. A phase that holds no stop
+    at all was parked before the record existed, and its decision is the one
+    the drive's state kept."""
+    stop = (phase.get(DRIVE_KEY) or {}).get("stop") \
+        if isinstance(phase.get(DRIVE_KEY), dict) else None
+    if not isinstance(stop, dict):
+        return state.get("pending")
+    parked = stop.get(PARKED_FIELD)
+    if not (isinstance(parked, dict) and parked.get("decision")):
+        return None
+    kept = state.get("pending")
+    return kept if same_decision(kept, parked) else parked
 
 
 def render_decision(ctx, pending, state=None):
@@ -11257,7 +11418,11 @@ def step_member(ctx, state, task_id):
         if isinstance(said, tuple):
             return "stop", said
         if said["kind"] == "decide":
-            state["wave"].setdefault("parked", {})[task_id] = state.pop("pending")
+            # Set aside on the phase too: a wave's parked decision is the
+            # wave's to bring back (`walk_wave`), never the answer path's.
+            held = state.get("pending")
+            unpark(ctx, state)
+            state["wave"].setdefault("parked", {})[task_id] = held
             write_state(ctx, state)
             return "parked", None
         return "dispatch", said
@@ -11288,9 +11453,7 @@ def walk_wave(ctx, state):
     parked = state["wave"].get("parked") or {}
     for task_id in sorted(parked, key=_id_key):
         if pending_still_applies(ctx, manifest, parked[task_id]):
-            state["pending"] = parked.pop(task_id)
-            write_state(ctx, state)
-            return render_decision(ctx, state["pending"], state)
+            return park(ctx, state, parked.pop(task_id))
     if all((by_id.get(t) or {}).get("status") in _mio.TERMINAL + ("blocked",)
            for t in state["wave"]["tasks"]):
         close_wave(ctx, state, manifest)
@@ -11604,8 +11767,7 @@ def apply_answer(ctx, state, manifest, phase, pending, answer, reason,
     if refused is not None:
         return E_USAGE, "%s %s: %s" % (PREFIX, ctx["phase"], refused)
     task = _mio.tasks_by_id(manifest).get(pending.get("task")) if pending.get("task") else None
-    state.pop("pending", None)
-    write_state(ctx, state)
+    unpark(ctx, state, answer, reason)
     if pending["decision"] in ("gate-cancelled", "phase-gate-cancelled") \
             and answer == "rerun":
         # The launch mark goes, and its count of cancelled runs with it: the
@@ -14145,8 +14307,7 @@ def apply_phase_answer(ctx, state, manifest, phase, pending, answer, reason,
     if answer == "not-reachable":
         # The question stays open: the next `next` asks it again, and nothing
         # signs the phase off until a human answers booted.
-        state["pending"] = pending
-        write_state(ctx, state)
+        park(ctx, state, pending)
         return _stopped(ctx, "the runtime boot was not confirmed (%s), so the "
                         "phase is not signed off; answer booted once a human "
                         "has booted it, or decline with what failed"
@@ -14431,8 +14592,7 @@ def refresh_triage(ctx, state, phase, pending):
     leave the offered list, so `--answer fix` is never offered for a finding
     the verb would refuse a second task."""
     if triage_handed_off(phase):
-        state.pop("pending", None)
-        write_state(ctx, state)
+        unpark(ctx, state)
         ctx["did"].append("triage satisfied: %s handed to fix task(s) to run" % (
             ", ".join(f.get("id") for f in triage_findings(phase)[1]),))
         return None
@@ -14444,8 +14604,7 @@ def refresh_triage(ctx, state, phase, pending):
                and f.get("id") not in noted and f.get("id") not in left]
     if offered != pending.get("findings") or handed != (pending.get("handed") or []):
         pending = dict(pending, findings=offered, handed=handed)
-        state["pending"] = pending
-        write_state(ctx, state)
+        park(ctx, state, pending)
     return pending
 
 
@@ -14453,7 +14612,7 @@ def drive_locked(ctx, state, answer, reason, fixes):
     """The body of `drive`, run with the phase lock held."""
     settle_kept_markers(ctx, state)
     manifest, phase = load_phase(ctx)
-    pending = state.get("pending")
+    pending = held_pending(ctx, phase, state)
     # `moved` reads the note `pending_still_applies` made, so it is asked only
     # once the decision was found not to apply. A rerun asks for the
     # measurement the moved verdict owes anyway, so it goes on as no answer.
@@ -14474,8 +14633,7 @@ def drive_locked(ctx, state, answer, reason, fixes):
                    if declining else None)
         if refused:
             return E_USAGE, "%s %s: %s" % (PREFIX, ctx["phase"], refused)
-        state.pop("pending", None)
-        write_state(ctx, state)
+        unpark(ctx, state, *((held, reason) if declining else ()))
         if stale == "usage-moved":
             return E_USAGE, ("%s %s: the %s decision on %s stood on a run that "
                              "no longer answers its gate (%s), so --answer %s "
@@ -15579,7 +15737,9 @@ def explain(ctx, subject):
     state = read_state(ctx)
     manifest = _mio.load_manifest(ctx["manifest"])
     parked = ((state.get("wave") or {}).get("parked") or {}).values()
-    for pending in [state.get("pending")] + list(parked):
+    phase = next((p for p in manifest.get("phases") or [] if isinstance(p, dict)
+                  and p.get("id") == ctx["phase"]), {})
+    for pending in [held_pending(ctx, phase, state)] + list(parked):
         if not (isinstance(pending, dict)
                 and subject == (pending.get("task") or ctx["phase"])):
             continue

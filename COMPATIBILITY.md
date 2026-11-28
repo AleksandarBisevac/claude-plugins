@@ -269,6 +269,16 @@ current. Neither is legacy, and a mutating command does not nudge you off either
   gain members**, so a reader switching on it needs a default arm. No reader of a phase -
   `/audit:status`, the report, the release guard - reads the key yet, so nothing a user sees
   moves with it.
+- **`phase.drive` is an additive key, so adding it was a minor release**: the drive's newest
+  stop at a decision and its newest answer, written only by `drive-phase.py` through the
+  plan's locked write. `stop` carries `at`, `decision`, `subject`, `basis` and `options`, and
+  holds the decision under `parked` while it waits, written without machine paths as every
+  committed plan value is; `answer` carries `word`, `reason` and `at`. A plan without it validates and reads exactly as before; absent means the drive
+  never stopped at a decision on that phase since the key existed. Each record is replaced,
+  never appended to, and two branches that each wrote one merge to the later of the two by
+  its `at` (`_manifest_merge.MERGE_UNITS`). What is promised is the key's name and those
+  fields; `decision` and `word` are the drive's own vocabulary and **may gain members**, and
+  `parked` is the drive's own account of the decision, which no other reader may rely on.
 - **A stored terminal phase status keeps winning, and `done` is also DERIVED.** A phase
   carrying `status: done` or `status: cancelled` reads exactly that. Otherwise it reads
   `done` once every task is terminal, `review.status` holds a sign-off verdict (`passed` or

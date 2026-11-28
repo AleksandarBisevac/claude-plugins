@@ -1076,6 +1076,18 @@ SCHEMA_EXEMPTIONS = {
         "which every surface reads through `read_rows` beside what the plan "
         "holds, so the phases already read from it and a held copy would be the "
         "same run twice.",
+    "phase.drive":
+        "the record a drive leaves on a phase while it runs - the decision it "
+        "parked (`stop`) and the operator's word that ended it (`answer`). The "
+        "demo's phases are all finished and none parked a decision, and no "
+        "rendered surface - status, the report, the panel - reads the key yet, "
+        "so a record carried here would be a stop nothing ever raised.",
+    "drive.stop":
+        "the decision a drive parked on a phase - a field of phase.drive, "
+        "exempt for its reason.",
+    "drive.answer":
+        "the word that answered a parked decision - a field of phase.drive, "
+        "exempt for its reason.",
     # `meta.fullGate` and `phase.mergedHead` WERE EXEMPT HERE, both on the same
     # reason: no rendered surface read either field yet. The report now does
     # (`_report_html._verified_line`), so both rows are gone and `generate()`
