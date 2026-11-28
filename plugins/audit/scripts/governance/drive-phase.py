@@ -389,6 +389,7 @@ import _loader  # noqa: E402  (script_path: every verb resolved by basename, nev
 #                              loaded - the subprocess boundary is why no edge to
 #                              any of them is counted by `_deps`; load_hooks_config
 #                              for `stateDir`)
+import _machine_paths  # noqa: E402  (OUTSIDE_TOKEN: the marker a scrubbed record carries)
 import _manifest_io as _mio  # noqa: E402  (loader, phase resolver, TERMINAL)
 import _manifest_phases as _phases  # noqa: E402  (FINDING_FIELDS: what a finding is)
 import _manifest_rules as _rules  # noqa: E402  (bound_validator: the plan revalidated with the drive's record in place)
@@ -2210,10 +2211,15 @@ def decision(ctx, state, name, task, why, extra=None):
 # redact or journal. A decision standing on a path outside the checkout - a
 # task tree, a brief's command - is therefore whole only in the drive's state,
 # and `held_pending` takes that copy while it is the same decision the phase
-# holds open; with the state gone, such a decision reads as no longer standing
-# and is measured again rather than answered.
+# holds open. With the state gone, the phase's copy is all there is, and one
+# carrying the scrub marker (`_machine_paths.OUTSIDE_TOKEN`) in any value is a
+# decision whose words were rewritten: `held_pending` hands it on marked
+# `SCRUBBED_FIELD`, and `pending_still_applies` reads that mark as no longer
+# standing, so the drive sets it aside and measures again rather than answer it
+# or send its scrubbed lines to a writer.
 DRIVE_KEY = "drive"
 PARKED_FIELD = "parked"
+SCRUBBED_FIELD = "scrubbed"
 # The basis is the decision's own sentence, cut so one stop stays a line.
 STOP_BASIS_BYTES = 300
 
@@ -2338,13 +2344,27 @@ def same_decision(one, other):
         one.get(k) == other.get(k) for k in ("decision", "task", "start"))
 
 
+def carries_scrub(value):
+    """Whether any string in `value` - a decision, however nested - holds the
+    marker a scrubbed write leaves where a machine path was."""
+    if isinstance(value, str):
+        return _machine_paths.OUTSIDE_TOKEN in value
+    if isinstance(value, dict):
+        return any(carries_scrub(v) for v in value.values())
+    if isinstance(value, (list, tuple)):
+        return any(carries_scrub(v) for v in value)
+    return False
+
+
 def held_pending(ctx, phase, state):
     """The decision the drive waits on, read off the phase's `drive.stop` -
     None once that stop was answered or set aside - in the drive's state's
     copy while that is the same decision, since only it keeps the machine
     paths the committed record is written without. A phase that holds no stop
     at all was parked before the record existed, and its decision is the one
-    the drive's state kept."""
+    the drive's state kept. The phase's own copy, taken because the state
+    holds no such decision, comes back marked `SCRUBBED_FIELD` when a value of
+    it carries the scrub marker: it is not the decision that was asked."""
     stop = (phase.get(DRIVE_KEY) or {}).get("stop") \
         if isinstance(phase.get(DRIVE_KEY), dict) else None
     if not isinstance(stop, dict):
@@ -2353,7 +2373,10 @@ def held_pending(ctx, phase, state):
     if not (isinstance(parked, dict) and parked.get("decision")):
         return None
     kept = state.get("pending")
-    return kept if same_decision(kept, parked) else parked
+    if same_decision(kept, parked):
+        return kept
+    return dict(parked, **{SCRUBBED_FIELD: True}) if carries_scrub(parked) \
+        else parked
 
 
 def render_decision(ctx, pending, state=None):
@@ -11998,7 +12021,14 @@ def pending_still_applies(ctx, manifest, pending):
     when every task of the phase is terminal: a task added or started since -
     one `runnable_tasks` names - is a phase sign-off no longer stands over, so
     the drive runs it and asks sign-off again after it. A task that cannot run
-    leaves the decision standing."""
+    leaves the decision standing.
+
+    A DECISION TAKEN OFF THE PHASE WITH ITS VALUES SCRUBBED STANDS ON NOTHING
+    (`held_pending` marks it): its words were rewritten when the record was
+    written, so what an answer would send on - a writer's failing lines, a
+    command - is not what was measured."""
+    if pending.get(SCRUBBED_FIELD):
+        return False
     if not pending.get("task"):
         if runnable_tasks(manifest, ctx["phase"]):
             return False

@@ -5636,9 +5636,12 @@ the saved stream shows the session opened something.
 
 **A decision the drive waits on lives on the phase, in its shard** (`phase.drive`, `$defs/drive`).
 Every stop at a decision writes `drive.stop` - `at`, `decision`, `subject`, `basis`, `options`,
-and the decision whole under `parked` (`park`, `stop_record`) - and every answer writes
-`drive.answer` - `word`, `reason`, `at` - and drops `parked` from the stop (`unpark`), as the drive
-setting a decision aside does. Both go through `write_drive_record`, which is
+and the decision whole under `parked` (`park`, `stop_record`) - and an answer to the decision
+waiting writes `drive.answer` - `word`, `reason`, `at` - and drops `parked` from the stop
+(`unpark`), as the drive setting a decision aside does. Two answers write none: `--answer sign-off`
+given in advance, which waits on no decision, and an answer to a decision the drive sets aside as
+no longer standing, which answers nothing - except a no to a sign-off set aside for a task added
+since, which is recorded as the answer it is. Both go through `write_drive_record`, which is
 `_evidence_io.write_plan_file` - the plan-file lock every recorder takes - with the plan
 revalidated with the record in place; a record that cannot be written raises, and `drive` stops
 on it rather than print a decision the answer could not find again. `--answer` and `--explain`
@@ -5649,8 +5652,11 @@ plan-writer case `_deps.PLAN_WRITERS` cites for `write_drive_record`. A committe
 machine path, so the record is written already scrubbed (`_manifest_io.scrubbed_plan`) and the
 save has nothing of it to redact or journal; the state file still mirrors the decision whole,
 and `held_pending` takes that copy while it is the same decision the phase holds open (`same_decision`).
-With the state file gone, a decision standing on a path outside the checkout - a task tree -
-reads as no longer standing and is measured again rather than answered. A phase holding no
+With the state file gone, the phase's copy is all there is, and one with the scrub marker
+(`_machine_paths.OUTSIDE_TOKEN`) in any value - a decision standing on a path outside the checkout,
+such as a task tree or a writer's failing lines - comes back from `held_pending` marked
+`SCRUBBED_FIELD`; `pending_still_applies` reads that as no longer standing, so the drive sets it
+aside and measures again rather than answering it or sending the scrubbed words on. A phase holding no
 `drive.stop` at all falls back to the state, which is a drive parked before the record existed. A wave's parked members are not on the phase: parking one
 sets the phase's stop aside, and `walk_wave` writes it again when it brings the decision back.
 Two branches that each wrote a record merge to the later by `at` (`_manifest_merge`).

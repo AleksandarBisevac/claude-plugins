@@ -22901,6 +22901,85 @@ def _drive_record_window_case(M, check):
           and (body.get("drive") or {}).get("answer") == record)
 
 
+def _drive_scrubbed_parked_cases(check):
+    """The copy of a parked decision on the phase is written without machine
+    paths, so with the drive's state file gone it is not the decision that was
+    asked: one whose values carry the scrub marker is measured again, never
+    answered, and no writer is sent its scrubbed lines."""
+    M, why = _unit_driver("drive_phase_scrubbed_parked")
+    if M is None:
+        check("dsr7 the driver loads", False, why)
+        return
+    marker = _mpaths.OUTSIDE_TOKEN
+    task_u = _step_task()
+    start = M.start_key(task_u)
+    raw_line = "red-first proof: /Users/someone/outside/tree/t.py did not fail"
+
+    def parked_with(line):
+        return {"decision": "red-refused-writer", "task": "P1.1", "start": start,
+                "why": "the proof did not hold", "session": "s-writer",
+                "failing": [line], "prompt": "the red-first proof did not hold"}
+
+    def phase_holding(parked):
+        return _step_phase([task_u], drive={"stop": {
+            "at": "2026-11-28T10:00:00Z", "decision": "red-refused-writer",
+            "subject": "P1.1", "basis": "the proof did not hold",
+            "options": ["resume", "retry", "block"], "parked": parked}})
+
+    def drive_once(parked, state):
+        """`(result, sent, writes)`: `--answer resume` over a phase holding
+        `parked` and the drive's state `state`; what `resume_writer` was sent
+        and the records the drive wrote."""
+        phase = phase_holding(parked)
+        _step_rig(M, phase)
+        sent, writes = [], []
+        M.resume_writer = lambda ctx, state_, task, pending, tree=None: (
+            sent.append(list(pending.get("failing") or [])) or None)
+        M.write_drive_record = lambda ctx, change, what: writes.append(what)
+        got = _caught(M.drive_locked, _step_ctx(), state, "resume", "", [])
+        return got, sent, writes
+
+    scrubbed = parked_with("red-first proof: %s did not fail" % (marker,))
+    got, sent, writes = drive_once(scrubbed, {})
+    check("dsr7 a parked red-refused-writer whose record carries the scrub "
+          "marker, its drive state file gone, is set aside and measured again: "
+          "--answer resume is refused with no decision pending, the writer is "
+          "sent no scrubbed line, and the set-aside is the one record written: %r"
+          % ((got, sent, writes),),
+          isinstance(got, tuple) and got[0] == M.E_USAGE
+          and "no decision is pending" in got[1]
+          and sent == [] and writes == ["the decision set aside"])
+
+    # THE ALLOW CASE, for the guard that fires on everything: the same
+    # decision with no scrubbed value is still the decision that was asked, so
+    # a gone state file still lets it be answered.
+    clean = parked_with("red-first proof: t.py did not fail")
+    got_c, sent_c, _w = drive_once(clean, {})
+    check("dsr8 the same decision with no marker in any value, its state file "
+          "gone, is still answered: resume reaches the writer with the line "
+          "the phase holds: %r" % ((got_c, sent_c),),
+          sent_c == [["red-first proof: t.py did not fail"]])
+
+    # THE STATE FILE PRESENT keeps the unscrubbed copy, which is the decision
+    # whole: it is answered as before, with the path the record cannot hold.
+    kept = parked_with(raw_line)
+    got_k, sent_k, _w = drive_once(scrubbed, {"pending": kept})
+    check("dsr9 with the drive's state file present the same scrubbed record is "
+          "answered from the state's whole copy: resume reaches the writer with "
+          "the line as measured, not the scrubbed one: %r" % ((got_k, sent_k),),
+          sent_k == [[raw_line]])
+
+    # AN ANSWER THE DRIVE NEVER TOOK would be written as given; the twin
+    # asks the helper straight, so a guard moved off the phase's copy to the
+    # state's own is caught here rather than by the drive alone.
+    standing = _caught(M.pending_still_applies, _step_ctx(),
+                       _step_plan(phase_holding(scrubbed)),
+                       M.held_pending(_step_ctx(), phase_holding(scrubbed), {}))
+    check("dsr10 the scrubbed copy taken off the phase no longer applies, asked "
+          "of `pending_still_applies` itself: %r" % (standing,),
+          standing is False)
+
+
 def _drive_record_cases(check):
     """Every stop writes its decision on the phase in its shard, and every
     answer writes itself there; the answer path reads the parked decision off
@@ -22982,6 +23061,7 @@ def _drive_record_cases(check):
           and tasks_of(mpath).get("P1.1", {}).get("status") == "blocked")
 
     _drive_record_window_case(M, check)
+    _drive_scrubbed_parked_cases(check)
 
     explained = seen[0]["explain"] if seen else (None, "")
     check("dsr5 --explain over the task, with the drive's state file gone, still "
