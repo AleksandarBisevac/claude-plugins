@@ -1,7 +1,7 @@
 {
   "id": "P191",
   "title": "The task gate runs the task's own files; affected suites go to the phase gate",
-  "status": "in_progress",
+  "status": "done",
   "description": "Owner decision OD7, 2026-11-29 (speed for 4.0.0).",
   "desiredOutcome": "Per-task gate time falls to the declared file plus the proof; other suites are run once at sign-off",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "22fc7b80d47d662e73951ac16828650b0b9f6b63",
   "branch": "audit/p191-the-task-gate-runs-the-task-s",
-  "mergedAt": null,
+  "mergedAt": "2026-11-29T22:29:38Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -2022,5 +2022,6 @@
     "runId": "2026-11-29T22:27:37Z.4abc6c",
     "status": "passed",
     "at": "2026-11-29T22:27:37Z"
-  }
+  },
+  "mergedHead": "d79955ad7b69fd431b742bba9b7bcbca2e66cbc7"
 }

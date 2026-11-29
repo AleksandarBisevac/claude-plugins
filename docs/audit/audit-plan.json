@@ -1215,7 +1215,7 @@
     {
       "id": "P191",
       "title": "The task gate runs the task's own files; affected suites go to the phase gate",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P191.json"
     }
   ],
