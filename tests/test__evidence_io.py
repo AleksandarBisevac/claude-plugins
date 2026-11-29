@@ -11392,6 +11392,9 @@ _BB_DRIVE_SITES = {
                      "(cases gu1 and gu2 of tests/test_drive_phase.py)",
     "held_green_moved": _BB_BY_ID + " (the `gated` mark's), then the run it "
                         "repeated; a row it cannot read binds nothing",
+    "red_outdated": _BB_BY_ID + " (the `storedRed` mark's), then the run it "
+                    "repeated (`measured_row`); a row it cannot read keeps "
+                    "the red",
     "held_and_measured": _BB_BY_ID + " (the `gated` mark's), then the run it "
                          "repeated (`measured_row`); a repeat whose source is "
                          "gone binds nothing",

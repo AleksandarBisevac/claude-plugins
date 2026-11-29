@@ -5951,11 +5951,62 @@ def member_base(state, task):
     return ((state.get("wave") or {}).get("bases") or {}).get(task["id"])
 
 
+# The writer's claim record the red stood on, kept beside it: its round and the
+# moment it was filed. A red is the verdict on the work that record claims, so a
+# record that is another one now (a newer round) leaves the red grading work
+# that is no longer the writer's current claim.
+RED_CLAIM_FIELD = "claim"
+
+
+def claim_identity(task):
+    """`{round, at}` of `task`'s writer record for its current start, or None
+    when it holds none - the identity a stored red is kept beside
+    (`RED_CLAIM_FIELD`). Compared for equality, never ordered by a clock: a
+    round filed in the same second as the run it follows is still another
+    round, and a clock comparison would spend a red filed in that second."""
+    record = _fr.writer_record(task)
+    if record is None:
+        return None
+    return {"round": record.get("round"), "at": record.get("at")}
+
+
+def red_outdated(ctx, manifest, task_id, held):
+    """Why the red run `held` names is not the verdict on the work now - or
+    None when it is, and when that cannot be established (a basis nobody can
+    read keeps the run, as `verdict_basis` does). Two questions, the ones a
+    stored green's filing asks (`held_green_moved`): the writer's claim record
+    is not the one the red was taken beside (a newer round was filed after the
+    run), and the declared files' bytes differ from the ones the run read
+    (`_verdict_binding.digest_binding`, the committer's own comparison)."""
+    task = _mio.tasks_by_id(manifest).get(task_id) or {}
+    if RED_CLAIM_FIELD in held and held[RED_CLAIM_FIELD] != claim_identity(task):
+        return ("the writer filed another round after run %s was measured"
+                % (held.get("runId"),))
+    try:
+        rows = recorded_runs(ctx)["rows"]
+    except Exception:                                          # noqa: BLE001
+        return None
+    measured = _evio.measured_row(rows, _evio.row_by_run(rows, held.get("runId")))
+    if not isinstance(measured, dict):
+        return None
+    answer = _vb.digest_binding(
+        ctx["project"], ctx["manifest"], task_id, list(task.get("files") or []),
+        ctx["config"], measured, "run %s" % (held.get("runId"),),
+        "the drive measures the gate again",
+        digest_root=member_project(ctx, held.get("tree")) or ctx["project"])
+    if answer.get("arm") == _vb.ARM_DIGEST_MOVED:
+        return ("the declared files read other than run %s read them - one "
+                "was edited after it" % (held.get("runId"),))
+    return None
+
+
 def stored_red(ctx, state, manifest, task):
     """The red run `task`'s current start stands on (`STORED_RED`) while its
-    basis holds (`verdict_basis`), else None: a run that no longer answers the
-    gate as it is now, or the tree it was measured in, is spent and said once,
-    and the gate is measured again - and so it is under a `rerun` mark. A basis
+    basis holds (`verdict_basis`) and it is still the verdict on the work
+    (`red_outdated`), else None: a run that no longer answers the gate as it is
+    now, or the tree it was measured in, or the work a newer writer round or an
+    edit has replaced, is spent and said once, and the gate is measured again -
+    and so it is under a `rerun` mark. A basis
     nobody can establish keeps the run, as a stored green's does. A wave
     member's tree moved to another base since - advanced, or recut - is
     another tree, whatever its key: the red is spent without asking."""
@@ -5968,6 +6019,10 @@ def stored_red(ctx, state, manifest, task):
         write_state(ctx, state)
         return None
     word, why = verdict_basis(ctx, manifest, task["id"], held)
+    if word != _evio.STORED_MOVED:
+        outdated = red_outdated(ctx, manifest, task["id"], held)
+        if outdated is not None:
+            word, why = _evio.STORED_MOVED, outdated
     if word == _evio.STORED_HOLDS:
         return held
     note_basis(ctx, task["id"], "stored red", held, word, why)
@@ -5999,7 +6054,10 @@ def gate_red_decision(ctx, state, manifest, phase, task, text, tree=None):
     verdict = {"verdict": verdict_taken(ctx, text, tree)}
     if verdict["verdict"].get("runId"):
         _mark(state, STORED_RED, task, dict(
-            verdict["verdict"], **{RED_BASE_FIELD: member_base(state, task)}))
+            verdict["verdict"], **{RED_BASE_FIELD: member_base(state, task),
+                                   RED_CLAIM_FIELD: claim_identity(
+                                       _mio.tasks_by_id(manifest).get(task["id"])
+                                       or task)}))
         write_state(ctx, state)
     # Read off the start's mark by `base_refusal` when the decision is
     # answered, and by the printed decision, which offers no answer that

@@ -5966,6 +5966,81 @@ def _sv_after_change(M, root, mpath, calls):
             tasks_of(mpath))
 
 
+def _rf_red_task(M, prefix):
+    """A one-task plan whose gate is red, its executor's return filed and its
+    gate measured: `(root, mpath, calls, first, line)`, `first` the print that
+    asked the gate-red decision and `line` its decision line."""
+    calls = _gate_calls(M)
+    root, mpath = _repo(prefix, task_ids=TASKS[:1], gate=(_SV_RED,))
+    _next(M, root, mpath)
+    _file_executor(root, mpath, "P1.1")
+    _code, first = _next(M, root, mpath)
+    line = next((ln for ln in first.splitlines() if ln.startswith("decide ")), "")
+    return root, mpath, calls, first, line
+
+
+def _rf_refile(root, mpath, text):
+    """The executor's next round over the task's file: the file written as
+    `text`, then the return filed again - the writer's record replaced."""
+    _edit(root, "P1.1", text)
+    return _verb(root, DRIVER, ["submit", "P1.1", "--role", "executor", mpath,
+                                "--project-dir", root],
+                 stdin=json.dumps(_executor_body("P1.1")))
+
+
+def _rf_gate_ran(calls, before):
+    return [a for a, _o in _sv_task_calls(calls[before:], "P1.1")]
+
+
+def _stored_red_refiled_cases(check):
+    """A stored red is the verdict on the work it graded: a writer round filed
+    after the run, or a declared file whose bytes differ from the ones the run
+    read, spends it, and the next call measures the gate again with no answer
+    asked - while a red over the same tree and the same record is asked again
+    from the ledger, no gate run."""
+    M, why = _load("drive_phase_stored_red_refiled")
+    if M is None:
+        check("sz0 the driver loads", False, why)
+        return
+    root, mpath, calls, first, line = _rf_red_task(M, "refiled-red")
+    before = len(calls)
+    _code, again = _next(M, root, mpath)
+    check("sz1 THE TWIN: the red gate over the tree and the writer's record it "
+          "was measured on is asked again from the ledger - the same gate-red "
+          "decision, no gate run: %r" % ((first[-300:], again[-300:], calls[before:]),),
+          instruction(first) == ("decide", "gate-red", None)
+          and instruction(again) == ("decide", "gate-red", None)
+          and len(calls) == before)
+    code_f, filed = _rf_refile(root, mpath, "round 2: the fix\n")
+    round_two = (tasks_of(mpath).get("P1.1") or {}).get("writerClaim") or {}
+    before = len(calls)
+    _code, after = _next(M, root, mpath)
+    ran = _rf_gate_ran(calls, before)
+    check("sz2 the executor filed round 2 over a fixed tree after the red: the "
+          "next call runs the task's gate again and prints no gate-red read "
+          "back from the earlier run, whichever way the new run comes out: %r"
+          % ((code_f, filed[-200:], round_two.get("round"), ran, after[-400:]),),
+          code_f == 0 and round_two.get("round") == 2 and len(ran) == 1
+          and "read back from run" not in after)
+    root, mpath, calls, first, line = _rf_red_task(M, "refiled-same")
+    code_s, filed_s = _rf_refile(root, mpath, "changed by P1.1\n")
+    before = len(calls)
+    _code, after_s = _next(M, root, mpath)
+    check("sz3 a writer round filed over the very bytes the red graded is still "
+          "a newer record than the run: the next call measures the gate again "
+          "(one run) rather than asking the older red: %r"
+          % ((code_s, filed_s[-200:], _rf_gate_ran(calls, before)),),
+          code_s == 0 and len(_rf_gate_ran(calls, before)) == 1)
+    root, mpath, calls, first, line = _rf_red_task(M, "refiled-edit")
+    _edit(root, "P1.1", "edited by hand after the red\n")
+    before = len(calls)
+    _code, after_e = _next(M, root, mpath)
+    check("sz4 a declared file whose bytes differ from the ones the red read, "
+          "with no new filing, spends the red as well: the gate is measured "
+          "again: %r" % ((_rf_gate_ran(calls, before), after_e[-300:]),),
+          len(_rf_gate_ran(calls, before)) == 1)
+
+
 # `integrate-task.py` run to refresh a tree's records only: not an integration.
 _REFRESH_ONLY = "--refresh-records"
 
@@ -20172,6 +20247,7 @@ def _e2e_steps_cases(check):
     _decide_cases(check)
     _exit_route_cases(check)
     _stored_red_cases(check)
+    _stored_red_refiled_cases(check)
     _fix_batch_cases(check)
     _key_cases(check)
     _scope_change_cases(check)

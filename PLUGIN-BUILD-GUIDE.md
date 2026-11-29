@@ -5820,7 +5820,10 @@ it is not applied once it no longer comes out.
 
 **A decision raised once by an act is computed from what that act recorded**, never from the
 decision: a red gate from the run it stands on (`STORED_RED`, `stored_red`, asked through
-`verdict_basis` as the green mark is, and read back by the gate step on every `next` - also once
+`verdict_basis` as the green mark is, and spent also when the writer's claim record is another
+round than the one it was taken beside or a declared file's bytes differ from the ones its run read
+(`RED_CLAIM_FIELD`, `claim_identity`, `red_outdated`), so the next call measures the gate again
+with no answer asked, while a red over the same tree and record is read back by the gate step on every `next` - also once
 a due reviewer has filed, where `_gate_turn` runs the step for a red that stands, since a spent
 green mark alone would skip it and leave the answer to the decision met by the next one), a refused commit from the verb's refusal (`COMMIT_REFUSAL`,
 `refused_commit`, spent by a green gate measured later on the same start), a refused integration

@@ -1199,6 +1199,12 @@
       "title": "Review findings and answers are a record in the shard, not returned files",
       "status": "done",
       "shard": "phases/P188.json"
+    },
+    {
+      "id": "P189",
+      "title": "A red gate measured before a newer writer round is not that round's verdict",
+      "status": "in_progress",
+      "shard": "phases/P189.json"
     }
   ],
   "fileIndex": {
@@ -2372,7 +2378,8 @@
       "P186.2",
       "P186.4-7kg",
       "P187.1",
-      "P188.1"
+      "P188.1",
+      "P189.1"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -12052,7 +12059,8 @@
       "P186.2",
       "P186.4-7kg",
       "P187.1",
-      "P188.1"
+      "P188.1",
+      "P189.1"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -13629,7 +13637,8 @@
       "P174.4",
       "P174.1",
       "P174.2",
-      "P175.3"
+      "P175.3",
+      "P189.1"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -14560,7 +14569,8 @@
       "P186.3-7kg",
       "P186.4-7kg",
       "P187.1",
-      "P188.1"
+      "P188.1",
+      "P189.1"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -15591,6 +15601,9 @@
     ],
     "changelog.d/P188.1.changed.md": [
       "P188.1"
+    ],
+    "changelog.d/P189.1.fixed.md": [
+      "P189.1"
     ]
   },
   "bugs": [
