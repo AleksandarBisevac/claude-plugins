@@ -1169,6 +1169,12 @@
       "title": "A task commit's co-author and the task's cost come from the sessions recorded on the task",
       "status": "done",
       "shard": "phases/P183.json"
+    },
+    {
+      "id": "P185",
+      "title": "The run-test-gate suite runs as blocks, so no Windows leg waits on it as one file",
+      "status": "in_progress",
+      "shard": "phases/P185.json"
     }
   ],
   "fileIndex": {
@@ -12697,7 +12703,8 @@
       "P155.5",
       "P169.33-6l3",
       "P169.37-6l3",
-      "P169.41-6l3"
+      "P169.41-6l3",
+      "P185.1"
     ],
     "docs/audit/phases/P127.json": [
       "P127.8-bgr"
@@ -14752,7 +14759,8 @@
       "P174.3",
       "P174.4",
       "P175.3",
-      "P175.5-i91"
+      "P175.5-i91",
+      "P185.1"
     ],
     "tests/test_set_priority.py": [
       "P131.1"

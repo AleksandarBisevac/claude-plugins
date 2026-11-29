@@ -5419,6 +5419,10 @@ def _cases(check):
           % (restored,),
           restored == signal.SIG_DFL)
 
+
+def _real_interrupt_cases(check):
+    """The real-interrupt block where a signal can be delivered, and the seven
+    cases that say why they did not run where one cannot."""
     # --- a REAL signal, through a real process tree -------------------------
     # THE MECHANISM, NOT THE PLATFORM'S NAME, IS WHAT DECIDES. These cases put
     # the one question the `runner` seam cannot: whether a signal SENT TO THIS
@@ -5434,28 +5438,8 @@ def _cases(check):
     #
     # So the cases skip, and say so. Weakening them into something that passes
     # on both would mean asserting a `cancelled` row nothing cancelled.
-    _harness.stage(check, "ru0 the verdict-reuse block", _reuse_cases)
-    _harness.stage(check, "pr0 the part-repeat block", _part_reuse_cases)
-    _harness.stage(check, "pgo0 the phase-gate-only block",
-                   _phase_gate_only_cases)
-    _harness.stage(check, "ur0 the unrecorded-run block", _unrecorded_cases)
-    _harness.stage(check, "nv0 the no-verdict block", _no_verdict_cases)
-    _harness.stage(check, "ce0 the empty-and-retry block",
-                   _empty_and_retry_cases)
-    _harness.stage(check, "sf0 the suite-files block", _suite_files_cases)
-    _harness.stage(check, "mu0 the muted-suite block", _muted_cases)
-    _harness.stage(check, "fc0 the failing-case block", _failing_case_cases)
-    _harness.stage(check, "pw0 the playwright-flaky block", _playwright_cases)
-    _harness.stage(check, "rv0 the remedy-line block", _remedy_cases)
-    _harness.stage(check, "dg0 the record-before-render block", _record_order_cases)
-    _harness.stage(check, "xg0 the excluded/no-suite block", _excluded_cases)
-    _harness.stage(check, "ow0 the --own block", _own_cases)
-    _harness.stage(check, "dgv0 the derived-gate block", _derived_gate_cases)
-    _harness.stage(check, "lv0 the killed-process liveness block", _liveness_cases)
-    _harness.stage(check, "ng0 the nested-project block", _nested_gate_cases)
-
     if SENDS_REAL_SIGNALS:
-        _harness.stage(check, "is0 the real-interrupt block", _interrupt_cases)
+        _interrupt_cases(check)
     else:
         for _id, _asserts in (
                 ("is1", "a real SIGINT mid-step lands a `cancelled` row"),
@@ -18098,68 +18082,84 @@ def _step_time_repeat_cases(check):
           and said[3000] == ["3.0"] and said[2100] == ["2.1"])
 
 
-def _selftest():
-    def body(check):
-        _harness.stage(check, "swc-block", _sweep_cases_cases)
-        _step_time_cases(check)
-        _harness.stage(check, "pgt-block", _pre_gate_cases)
-        _harness.stage(check, "rcp-block", _recorded_paths_cases)
-        _harness.stage(check, "tp-block", _plan_handed_cases)
-        _harness.stage(check, "cs-block", _counts_sample_cases)
-        _harness.stage(check, "bp-block", _both_places_cases)
-        _harness.stage(check, "lg-block", _ledger_gone_cases)
-        _harness.stage(check, "lr-block", _last_run_record_cases)
-        _harness.stage(check, "nrw-block", _no_row_cases)
-        _harness.stage(check, "frr-block", _full_record_cases)
-        _harness.stage(check, "rpt-block", _record_repeat_gate_cases)
-        _record_wording_cases(check)
-        _harness.stage(check, "rpr-block", _record_part_reuse_cases)
-        _harness.stage(check, "gte-block", _gate_task_env_cases)
-        _harness.stage(check, "gtf-block", _foreign_status_cases)
-        _harness.stage(check, "gtd-block", _task_bug_definition_cases)
-        _shared_facts_cases(check)
-        _shared_runner_cases(check)
-        _harness.stage(check, "sel-block", _selection_cache_cases)
-        _harness.stage(check, "grh-block", _gate_reach_cases)
-        _harness.stage(check, "fo-block", _follower_cases)
-        _harness.stage(check, "br-block", _base_red_cases)
-        _harness.stage(check, "brc-block", _base_red_case_cases)
-        _harness.stage(check, "bre-block", _base_red_evidence_cases)
-        _harness.stage(check, "rcw-block", _recorder_writes_cases)
-        _cases(check)
-        _harness.stage(check, "tr-block", _tree_cases)
-        _harness.stage(check, "wt-block", _wave_tree_cases)
-        _harness.stage(check, "sl-block", _success_line_cases)
-        _harness.stage(check, "ag-block", _affected_cases)
-        _harness.stage(check, "as-block", _affected_scope_cases)
-        _harness.stage(check, "bod-block", _base_of_derived_cases)
-        _harness.stage(check, "kbg-block", _kept_base_gate_cases)
-        _harness.stage(check, "bps-block", _base_per_suite_cases)
-        _harness.stage(check, "bpr-block", _per_suite_reading_cases)
-        _harness.stage(check, "rf-block", _red_first_cases)
-        _harness.stage(check, "rfu-block", _red_first_unit_cases)
-        _harness.stage(check, "rfb-block", _red_first_beside_cases)
-        _harness.stage(check, "rfa-block", _red_first_alongside_cases)
-        _harness.stage(check, "jn-block", _joined_run_cases)
-        _joined_repeat_cases(check)
-        _harness.stage(check, "jnb-block", _joined_base_cases)
-        _harness.stage(check, "sv-block", _silent_base_step_cases)
-        _harness.stage(check, "rp-block", _member_records_cases)
-        _harness.stage(check, "rs-block", _shared_records_cases)
-        _group_cases(check)
-        _crowd_cases(check)
-        _full_scope_cases(check)
-        _layout_project_cases(check)
-        _full_review_only_cases(check)
-        _hand_run_project_cases(check)
-        _selection_miss_cases(check)
-        _selection_code_cases(check)
-    return _harness.run(body)
+# One row per block, in the order a run in one process printed them; the sweep
+# runs each as a job of its own (the `blocks, not suites` model in
+# tools/sweep-selftests.py), so a block is the unit a Windows leg waits on.
+STAGES = (("swc-block", "_sweep_cases_cases"),
+          ("stt-block", "_step_time_cases"),
+          ("pgt-block", "_pre_gate_cases"),
+          ("rcp-block", "_recorded_paths_cases"),
+          ("tp-block", "_plan_handed_cases"),
+          ("cs-block", "_counts_sample_cases"),
+          ("bp-block", "_both_places_cases"),
+          ("lg-block", "_ledger_gone_cases"),
+          ("lr-block", "_last_run_record_cases"),
+          ("nrw-block", "_no_row_cases"),
+          ("frr-block", "_full_record_cases"),
+          ("rpt-block", "_record_repeat_gate_cases"),
+          ("rwd-block", "_record_wording_cases"),
+          ("rpr-block", "_record_part_reuse_cases"),
+          ("gte-block", "_gate_task_env_cases"),
+          ("gtf-block", "_foreign_status_cases"),
+          ("gtd-block", "_task_bug_definition_cases"),
+          ("sfc-block", "_shared_facts_cases"),
+          ("srn-block", "_shared_runner_cases"),
+          ("sel-block", "_selection_cache_cases"),
+          ("grh-block", "_gate_reach_cases"),
+          ("fo-block", "_follower_cases"),
+          ("br-block", "_base_red_cases"),
+          ("brc-block", "_base_red_case_cases"),
+          ("bre-block", "_base_red_evidence_cases"),
+          ("rcw-block", "_recorder_writes_cases"),
+          ("gc-block", "_cases"),
+          ("ru-block", "_reuse_cases"),
+          ("pr-block", "_part_reuse_cases"),
+          ("pgo-block", "_phase_gate_only_cases"),
+          ("ur-block", "_unrecorded_cases"),
+          ("nv-block", "_no_verdict_cases"),
+          ("ce-block", "_empty_and_retry_cases"),
+          ("sfi-block", "_suite_files_cases"),
+          ("mu-block", "_muted_cases"),
+          ("fc-block", "_failing_case_cases"),
+          ("pw-block", "_playwright_cases"),
+          ("rv-block", "_remedy_cases"),
+          ("dg-block", "_record_order_cases"),
+          ("xg-block", "_excluded_cases"),
+          ("ow-block", "_own_cases"),
+          ("dgv-block", "_derived_gate_cases"),
+          ("lv-block", "_liveness_cases"),
+          ("ng-block", "_nested_gate_cases"),
+          ("is-block", "_real_interrupt_cases"),
+          ("tr-block", "_tree_cases"),
+          ("wt-block", "_wave_tree_cases"),
+          ("sl-block", "_success_line_cases"),
+          ("ag-block", "_affected_cases"),
+          ("as-block", "_affected_scope_cases"),
+          ("bod-block", "_base_of_derived_cases"),
+          ("kbg-block", "_kept_base_gate_cases"),
+          ("bps-block", "_base_per_suite_cases"),
+          ("bpr-block", "_per_suite_reading_cases"),
+          ("rf-block", "_red_first_cases"),
+          ("rfu-block", "_red_first_unit_cases"),
+          ("rfb-block", "_red_first_beside_cases"),
+          ("rfa-block", "_red_first_alongside_cases"),
+          ("jn-block", "_joined_run_cases"),
+          ("jnr-block", "_joined_repeat_cases"),
+          ("jnb-block", "_joined_base_cases"),
+          ("sv-block", "_silent_base_step_cases"),
+          ("rp-block", "_member_records_cases"),
+          ("rs-block", "_shared_records_cases"),
+          ("grp-block", "_group_cases"),
+          ("crd-block", "_crowd_cases"),
+          ("fsc-block", "_full_scope_cases"),
+          ("lay-block", "_layout_project_cases"),
+          ("fro-block", "_full_review_only_cases"),
+          ("hrp-block", "_hand_run_project_cases"),
+          ("sm-block", "_selection_miss_cases"),
+          ("sc-block", "_selection_code_cases"))
 
 
 if __name__ == "__main__":
     safe_stdio()
-    if "--selftest" in sys.argv[1:]:
-        raise SystemExit(_selftest())
-    sys.stderr.write("usage: test_run_test_gate.py --selftest\n")
-    raise SystemExit(2)
+    raise SystemExit(_harness.staged_main(sys.argv[1:], STAGES, globals(),
+                                          "rtg-stages-"))
