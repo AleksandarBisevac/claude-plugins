@@ -1,7 +1,7 @@
 {
   "id": "P181",
   "title": "No drive decision is kept as truth; each is recomputed from current facts",
-  "status": "in_progress",
+  "status": "done",
   "description": "S2b.8 (quality-gates-internal plans/2026-11-27-s2b-at-head.md section 3, chain B); closes F728 and the class 'decision repeated after the state changed' (F683/F702/F725 family).",
   "desiredOutcome": "Every question the drive asks recomputes its decision from the current plan, git and records; a recorded answer is applied only if the same decision still comes out; state[pending] and pending_still_applies are gone - an invariant, not an enumeration of branches.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "f1dafb0ea80031def0f026b11760961871f5b1f9",
   "branch": "audit/p181-no-drive-decision-is-kept-as-t",
-  "mergedAt": null,
+  "mergedAt": "2026-11-29T02:09:51Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -1625,5 +1625,6 @@
     "runId": "2026-11-29T02:08:50Z.52f55f",
     "status": "passed",
     "at": "2026-11-29T02:08:50Z"
-  }
+  },
+  "mergedHead": "a1c31a067d8f594d9b77e78d48992eae65e41f5f"
 }
