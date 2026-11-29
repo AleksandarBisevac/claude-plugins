@@ -5704,7 +5704,9 @@ stop. A task commit the verb refused is not a stop either: `close_task` and the 
 `writer_commit` and `executor_commit` end it at the `commit-refused` decision (`commit_refused`). The
 verb is asked once more with `--json` to say which check refused (`refusal_answer`), and the decision
 records whether that answer carries the gate verdict (`carries_verdict`): `override` is offered only
-then (`_decide.withheld`), since the verb reads `--override-verdict` at its verdict check alone. An
+then (`_decide.withheld`), since the verb reads `--override-verdict` at its verdict check alone, and
+whether the task's review is of another record than the writer's it holds (`review_unbound`), for
+which `retry` is offered - the writer filed again after the review, which no `rerun` changes. An
 `override` answer is held for one ask (`COMMIT_OVERRIDE`) and passed to the verb by `commit_args` as
 the one argument `--override-verdict=<reason>`, so a reason with a leading dash is not read as a flag. The decisions made on values alone are `_decide.decide`'s, below. The command body is the
 loop — run `next`, do what it prints, run `next` again — so a task costs the main loop four
@@ -5783,7 +5785,9 @@ it is not applied once it no longer comes out.
 
 **A decision raised once by an act is computed from what that act recorded**, never from the
 decision: a red gate from the run it stands on (`STORED_RED`, `stored_red`, asked through
-`verdict_basis` as the green mark is), a refused commit from the verb's refusal (`COMMIT_REFUSAL`,
+`verdict_basis` as the green mark is, and read back by the gate step on every `next` - also once
+a due reviewer has filed, where `_gate_turn` runs the step for a red that stands, since a spent
+green mark alone would skip it and leave the answer to the decision met by the next one), a refused commit from the verb's refusal (`COMMIT_REFUSAL`,
 `refused_commit`, spent by a green gate measured later on the same start), a refused integration
 from the verb's refusal and the facts it read - both trees' HEAD and content, the member's base and
 its declared files, the drive's own record paths left out (`INTEGRATION_REFUSAL`,
@@ -5833,7 +5837,8 @@ for a reviewer's findings, `commit-task-work.py`, and `audit-task.py done --from
 that exits non-zero stops the drive: the driver names the verb and prints its own words whole —
 the refusal and the remedy it gives — and exits 1 (`relay_refusal`). The one exception is the task
 commit `commit-task-work.py` refuses, which is the `commit-refused` decision above: an instruction
-that exits 0, offering rerun, override (only over a refused verdict) and block. Nothing here
+that exits 0, offering rerun, override (only over a refused verdict), retry (only over a review of
+another record) and block. Nothing here
 re-decides what a verb decides.
 
 **A task the plan calls stale is settled before it starts.** `start_task` calls
@@ -6785,8 +6790,8 @@ give raises `KeyError` and an unknown point `ValueError`, so nothing is answered
 The drive's lazy planners (`_advance_plan` and its siblings) stay in `drive-phase.py`, because
 some of their reads act. Its cases are `tests/test__decide.py`.
 
-**A refused task commit is the decision `commit-refused`**, offering `rerun`, `override` and
-`block`, the last two needing `--reason`. It is a `judge` step, so it exits as every instruction
+**A refused task commit is the decision `commit-refused`**, offering `rerun`, `override`, `retry` and
+`block`, `override` and `block` needing `--reason`. It is a `judge` step, so it exits as every instruction
 does; the drive never asks the same commit again without an answer, because the verb's refusal is
 recorded for the task's start (`COMMIT_REFUSAL`) and the next `next` computes the decision from that
 record (`refused_commit`) rather than asking the verb. `rerun` asks the commit once more, `override` carries the reason to
@@ -6795,7 +6800,12 @@ task as every decision's `block` does. `override` is offered only when the verb'
 the refusal carries a refused gate verdict, since the verb reads the flag at that check alone, after
 every other one; for any earlier refusal the offer is `rerun|block` and `--answer override` is
 refused (`_decide.withheld`, which also treats a refusal the verb's answer did not describe as not
-carrying the verdict). Its cases are `tests/test__decide.py` (the table) and `tests/test_drive_phase.py` (the
+carrying the verdict). `retry` starts the task again and spends an attempt, and is offered only when
+the reviewer return filed for the start reviewed another record than the writer's the task holds
+(`_filed_returns.review_record_binding`, read by `review_unbound` when the refusal is recorded, whatever
+route refused): both records are fixed for a start, so no `rerun` clears that refusal and only a new
+start does. The decision's record says it (`unbound`), a record that does not say withholds `retry`,
+and `_decide.WITHHELD_WHY` carries the words each withheld answer is refused with. Its cases are `tests/test__decide.py` (the table) and `tests/test_drive_phase.py` (the
 `cf-block` stage: the stop, the answers, and the commit counter).
 
 ### `plugins/audit/scripts/governance/_clause_coverage.py`

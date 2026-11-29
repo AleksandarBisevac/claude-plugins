@@ -733,8 +733,11 @@ STEPS = {
                  "for when the tree or the plan was settled meanwhile; override "
                  "is offered only when the refusal is the gate verdict's, and "
                  "commits over it with the reason recorded on the commit as "
-                 "Audit-Override and in the journal; block stops the task "
-                 "with the reason.",)},
+                 "Audit-Override and in the journal; retry is offered only "
+                 "when the review is of another record than the writer's the "
+                 "task holds (the writer filed again after it), which no "
+                 "rerun changes: it starts the task again and spends an "
+                 "attempt; block stops the task with the reason.",)},
     "decide-no-writer-result": {
         "line": "decide no-writer-result %(task)s: %(why)s",
         "rule": ("Nothing is proved or filed: retry starts a fresh session "
@@ -7884,12 +7887,32 @@ def commit_refused(ctx, state, task, code, text, verdict=False):
     refusal is never met by the next `next` asking the same question of the
     same tree. `verdict` is whether the refusal carried the gate verdict it
     refused over (`carries_verdict`): `override` is offered only then
-    (`_decide.withheld`)."""
+    (`_decide.withheld`). `retry` is offered only when the task's review is of
+    another record than the one it holds (`review_unbound`), read here so every
+    route to a refusal records it."""
     _mark(state, COMMIT_REFUSAL, task, {
         "code": code, "words": " ".join((text or "").split()),
-        "verdict": bool(verdict)})
+        "verdict": bool(verdict), "unbound": review_unbound(ctx, task)})
     write_state(ctx, state)
     return refused_commit(ctx, state, task)
+
+
+def review_unbound(ctx, task):
+    """Whether the reviewer return filed for `task`'s current start reviewed
+    another record than the writer's the plan holds now
+    (`_filed_returns.review_record_binding`, the check the commit verb makes) -
+    the one refusal of a commit that only a new start clears, since the writer
+    filed again after the review and both stand for the start. False when no
+    return is filed, one will not read, or the task is not in the plan: nothing
+    then says the review is of another record."""
+    reviewer, problem = filed(ctx, task, "reviewer")
+    if problem or reviewer is None:
+        return False
+    fresh, why = current_task(ctx, task)
+    if why:
+        return False
+    refusal, _line = _fr.review_record_binding(fresh, reviewer)
+    return refusal is not None
 
 
 def refused_commit(ctx, state, task):
@@ -7900,7 +7923,8 @@ def refused_commit(ctx, state, task):
         return None
     return decision(ctx, state, "commit-refused", task,
                     "exit %d: %s" % (held["code"], held["words"]),
-                    extra={"code": held["code"], "verdict": held["verdict"]})
+                    extra={"code": held["code"], "verdict": held["verdict"],
+                           "unbound": bool(held.get("unbound"))})
 
 
 def carries_verdict(answer):
@@ -8443,12 +8467,15 @@ def _reviewer_turn(facts):
 
 def _gate_turn(facts):
     """Whether the recorded gate runs: never over a stored green that holds,
-    and past a filed due reviewer only when the green it stood on moved."""
+    and past a filed due reviewer only when the green it stood on moved or a
+    red verdict of this start stands (`red`, read only then) - the step reads
+    that verdict back with no run, so a decision it asked is asked again on
+    every `next` and an answer to it is never met by the next decision."""
     green = _fact(facts, "green")
     if green == _evio.STORED_HOLDS:
         return "go-on", None
     if (not _fact(facts, "reviewerFiled") or not _fact(facts, "due")
-            or green == _evio.STORED_MOVED):
+            or green == _evio.STORED_MOVED or _fact(facts, "red")):
         return "gate", None
     return "go-on", None
 
@@ -8902,6 +8929,7 @@ def advance(ctx, state, manifest, phase, task, tree=None):
     # `stored_green` spends a moved mark, so it is read here and nowhere else.
     turn, _none = _advance_plan("gate", {
         "green": lambda: stored_green(ctx, state, manifest, task, "gated"),
+        "red": lambda: stored_red(ctx, state, manifest, task) is not None,
         "due": due, "reviewerFiled": reviewer is not None})
     if turn == "gate":
         stop = gate_step(ctx, state, manifest, phase, task, tree)
@@ -12327,12 +12355,10 @@ def answer_refusal(ctx, pending, answer, reason, fixes=(), state=None):
         return "decision %s offers %s, not %r" % (
             pending["decision"], "|".join(options) or "no option", answer)
     if answer in _decide.withheld(pending):
-        return ("decision %s offers %s here, not %r: the verb's answer to its "
-                "refusal names no gate verdict, and its --override-verdict "
-                "goes over a refused verdict and over no other check"
+        return ("decision %s offers %s here, not %r: %s"
                 % (pending["decision"], "|".join(
                     o for o in options if o not in _decide.withheld(pending)),
-                   answer))
+                   answer, _decide.WITHHELD_WHY[answer]))
     if answer in needs and not (reason or "").strip():
         return "--answer %s needs --reason: it is recorded with the %s" % (
             answer, "phase" if pending.get("task") is None else "task")

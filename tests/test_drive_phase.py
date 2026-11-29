@@ -3980,6 +3980,96 @@ def _writer_lock_cases(check):
           == _said("the fix round"))
     _writer_refused_cases(check, M, bindir, log)
     _writer_clause_cases(check, M, bindir, log)
+    _writer_review_cases(check, M, bindir, log)
+
+
+def _writer_review_cases(check, M, bindir, log):
+    """A gate that went red AFTER the reviewer filed stays a decision that is
+    answered, and a writer re-filed over a review ends at a commit refusal that
+    offers the way past it. The shape is the re-filing case above with a review
+    due: the reviewer files after round 1, the bytes move under a high-risk
+    decision and the gate is declared again (re-spelled after its quoted
+    interpreter, so the first space inside a spaced path is never touched), so
+    the stored green no longer answers it and the step measures it red."""
+    root, mpath = _tdd_writer_repo("wl-review", (_wf_gate(),), per_task="always")
+    with open(mpath, encoding="utf-8") as fh:
+        plan = json.load(fh)
+    plan["phases"][0]["tasks"][0]["risk"] = "high"
+    with open(mpath, "w", encoding="utf-8") as fh:
+        json.dump(plan, fh, indent=2)
+    for argv in (["add", "-A"], ["commit", "-qm", "a high-risk task under review"]):
+        _harness.git(root, *argv)
+    _signal_next(M, root, mpath)
+    _writer_round(M, root, mpath, bindir, log, "0.46",
+                  edit={_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST},
+                  result=_said("first try"))
+    _file_reviewer(root, mpath, "P1.1")
+    ns = argparse.Namespace(project_dir=root, manifest=mpath, verbose=False,
+                            phase=PHASE, task_only=False)
+    with _Env(root):
+        ctx = M.context(ns)
+        # THE TWIN OF WHAT FOLLOWS: the review is of the record the task holds,
+        # so nothing about it is a reason to start again.
+        unbound_c = M.review_unbound(ctx, tasks_of(mpath)["P1.1"])
+    _code_c, line_c = _signal_next(M, root, mpath)
+    _write_lf(os.path.join(root, *_WF_SRC.split("/")), "v = 3  # moved\n")
+    regate = _wf_gate().replace('" ', '"  ', 1)
+    with open(mpath, encoding="utf-8") as fh:
+        plan = json.load(fh)
+    plan["phases"][0]["testGate"] = [regate]
+    plan["phases"][0]["tasks"][0]["tests"]["gate"] = [regate]
+    with open(mpath, "w", encoding="utf-8") as fh:
+        json.dump(plan, fh, indent=2)
+    _code_d, line_d = _signal_next(M, root, mpath, "--answer", "confirm")
+    # THE DECISION IS COMPUTED AGAIN ON EVERY `next`: asked twice with no
+    # answer it is the same decision, and the answer it was given to is met.
+    _code_e, line_e = _signal_next(M, root, mpath)
+    _code_f, line_f = _signal_next(M, root, mpath, "--answer", "resume")
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    check("wl8 a gate that went red AFTER the reviewer filed (its green moved "
+          "under a high-risk decision) is asked again by a next with no answer, "
+          "and the resume answer is applied to it - the writer's session is "
+          "dispatched with the failing lines - instead of going on to "
+          "high-risk with the red lost: %r" % ((line_c, line_d, line_e, line_f),),
+          "high-risk" in line_c and "gate-red-writer" in line_d
+          and "gate-red-writer" in line_e and "high-risk" not in line_e
+          and "run-agent-session.py" in line_f and "--resume" in line_f
+          and "gate-red-writer" not in line_f)
+    _play_session(root, _run_argv(block) or [], bindir, log, "0.47",
+                  edit={_WF_SRC: "v = 2  # the resume round's fix\n"},
+                  result=_said("the fix round"))
+    _signal_next(M, root, mpath)
+    _code_g, line_g = _signal_next(M, root, mpath, "--answer", "confirm")
+    _c, text_g = _explain_of(M, root, mpath, "P1.1")
+    task_g = tasks_of(mpath).get("P1.1") or {}
+    attempts_g = task_g.get("attempts")
+    with _Env(root):
+        unbound_g = M.review_unbound(ctx, task_g)
+    _code_h, line_h = _signal_next(M, root, mpath, "--answer", "retry",
+                                   "--reason", "the review is of round 1")
+    task_h = tasks_of(mpath).get("P1.1") or {}
+    check("wl9b the review is bound while it is of the record the task holds "
+          "(round 1) and unbound once the writer filed round 2 over it - the "
+          "fact the commit-refused decision's retry is offered on, read from "
+          "the plan's record and the filed return, not from the verb's words: "
+          "%r" % ((unbound_c, unbound_g),),
+          unbound_c is False and unbound_g is True)
+    check("wl9 the writer filed again after the review, so the commit refuses "
+          "the review bound to another record round: the decision it stops at "
+          "offers retry beside rerun and block (override stays withheld), and "
+          "retry starts the task again - an attempt spent, the writer "
+          "dispatched on a new start - where the refusal used to offer only "
+          "answers that repeat it: %r"
+          % ((line_g, attempts_g, line_h, task_h.get("status"),
+              task_h.get("attempts")),),
+          "commit-refused" in line_g and "writer filed again" in text_g
+          and "--answer rerun|retry|block" in line_g
+          and "override" not in line_g.split("next:")[-1]
+          and task_g.get("status") == "in_progress"
+          and "run-agent-session.py" in line_h and "--role writer" in line_h
+          and task_h.get("status") == "in_progress"
+          and task_h.get("startedAt") != task_g.get("startedAt")
+          and (task_h.get("attempts") or 0) == (attempts_g or 0) + 1)
 
 
 # Two Acceptance items beside the one `tests.add` entry: three clauses the
@@ -14473,15 +14563,29 @@ def _advance_plan_cases(check):
     check("up13 a stored green that holds runs no gate, reading nothing else; "
           "the twin whose green is not established runs it: %r" % (got,),
           got == (("go-on", None), ("gate", None)))
-    got = (plan("gate", {"green": "moved", "due": True, "reviewerFiled": True}),
-           plan("gate", {"green": "unknown", "due": True, "reviewerFiled": True}))
+    got = (plan("gate", {"green": "moved", "due": True, "reviewerFiled": True,
+                         "red": _never("red")}),
+           plan("gate", {"green": "unknown", "due": True, "reviewerFiled": True,
+                         "red": False}))
     check("up14 a green that moved is measured again past a filed reviewer; "
-          "the twin merely unknown past a filed reviewer is not: %r" % (got,),
+          "the twin merely unknown past a filed reviewer, with no red standing, "
+          "is not: %r" % (got,),
           got == (("gate", None), ("go-on", None)))
-    got = (plan("gate", {"green": "unknown", "due": False, "reviewerFiled": True}),
-           plan("gate", {"green": "unknown", "due": True, "reviewerFiled": True}))
+    got = (plan("gate", {"green": "unknown", "due": False, "reviewerFiled": True,
+                         "red": _never("red")}),
+           plan("gate", {"green": "unknown", "due": True, "reviewerFiled": True,
+                         "red": False}))
     check("up15 a gate not established with no review due is run; the twin "
           "with a due review filed is not: %r" % (got,),
+          got == (("gate", None), ("go-on", None)))
+    got = (plan("gate", {"green": None, "due": True, "reviewerFiled": True,
+                         "red": True}),
+           plan("gate", {"green": "holds", "due": True, "reviewerFiled": True,
+                         "red": _never("red")}))
+    check("up15r a red verdict of the start that stands past a filed reviewer "
+          "is read back by the gate step, so the decision it asked is asked "
+          "again; the twin whose green holds reads no red and runs nothing: %r"
+          % (got,),
           got == (("gate", None), ("go-on", None)))
 
     risk = {"risk": "high", "confirmed": None, "inAdvance": False,

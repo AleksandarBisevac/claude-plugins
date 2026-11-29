@@ -1586,6 +1586,10 @@ NOT_AN_EXEMPTION = {
     "FINDINGS": "what each release-publication finding means, printed with it",
     "REFUSALS": "what each question a release check could not put means, printed "
                 "with it so a refusal cannot read as a clean run",
+    "WITHHELD_WHY": "refusal wording, and the opposite of an exemption: each row is "
+                    "the clause printed to say why an answer of a refused commit "
+                    "is withheld - a row adds a refusal rather than excusing a "
+                    "check",
     "_ALWAYS": "a RULE table, and the opposite of an exemption: every row is a "
                "history rewrite this hook always refuses, with the why it prints",
     "LIST_ANCHORS": "a RULE table too, and the opposite of an exemption twice over: "

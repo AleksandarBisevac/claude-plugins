@@ -199,15 +199,18 @@ def _cases(check):
 
     # A refused task commit is a decision the drive waits on, never a stop that
     # the next `next` repeats: rerun asks the commit again, override commits
-    # over the refused verdict and needs the reason it is recorded with, block
+    # over the refused verdict and needs the reason it is recorded with, retry
+    # starts the task again (the one answer that changes what the commit reads
+    # when the refusal names the task's own records), block
     # stops the task with its reason. It is the orchestrator's to answer, so
     # its printed step is a `judge` and exits as every instruction does.
     offered, needs = M.DECISIONS.get("commit-refused", ((), ()))
-    check("dc12 commit-refused is a decision: it offers rerun, override and "
-          "block, override and block need --reason (rerun does not), it prints "
-          "as a judge step, and its process exit is 0 beside a stop's 1: %r / "
-          "%r / %r" % (offered, needs, M.verb_of("decide-commit-refused")),
-          tuple(offered) == ("rerun", "override", "block")
+    check("dc12 commit-refused is a decision: it offers rerun, override, "
+          "retry and block, override and block need --reason (rerun and retry "
+          "do not), it prints as a judge step, and its process exit is 0 beside "
+          "a stop's 1: %r / %r / %r"
+          % (offered, needs, M.verb_of("decide-commit-refused")),
+          tuple(offered) == ("rerun", "override", "retry", "block")
           and tuple(needs) == ("override", "block")
           and M.verb_of("decide-commit-refused") == "judge"
           and M.process_exit(M.verb_of("decide-commit-refused")) == 0
@@ -216,15 +219,29 @@ def _cases(check):
     # `override` goes over the gate verdict and no other refusal, so what the
     # pending record says decides whether it is offered. The allow case (a
     # verdict carried) is the one a guard that withheld it everywhere fails.
-    carried = {"decision": "commit-refused", "verdict": True}
-    earlier = {"decision": "commit-refused", "verdict": False}
+    carried = {"decision": "commit-refused", "verdict": True, "unbound": True}
+    earlier = {"decision": "commit-refused", "verdict": False, "unbound": False}
     unsaid = {"decision": "commit-refused"}
     other = {"decision": "gate-red", "verdict": False}
     got = [M.withheld(p) for p in (carried, earlier, unsaid, other, None)]
     check("dc13 override is withheld from a commit-refused whose refusal "
-          "carried no gate verdict, or whose record does not say, and from no "
-          "other decision or a refusal that carried one: %r" % (got,),
-          got == [(), ("override",), ("override",), (), ()])
+          "carried no gate verdict, and retry from one whose review is not of "
+          "another record than the task's, each also when the record does not "
+          "say, and neither from any other decision, or from a refusal that "
+          "carried the verdict and an unbound review: %r" % (got,),
+          got == [(), ("override", "retry"), ("override", "retry"), (), ()])
+
+    # THE TWINS: the unbound review alone offers retry, and the verdict alone
+    # offers override - a withhold that dropped both together, or kept either
+    # unconditionally, passes the cases above and fails one of these.
+    got = (M.withheld({"decision": "commit-refused", "verdict": False,
+                       "unbound": True}),
+           M.withheld({"decision": "commit-refused", "verdict": True,
+                       "unbound": False}))
+    check("dc13b a refusal over an unbound review withholds only override, one "
+          "that carried the verdict only retry: %r" % (got,),
+          got == (("override",), ("retry",))
+          and set(M.WITHHELD_WHY) == {"override", "retry"})
 
     _answer_cases(check)
 
