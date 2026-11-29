@@ -1185,7 +1185,7 @@
     {
       "id": "P186",
       "title": "Landing ends on the target with its record committed, and a red gate after review stays answerable",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P186.json"
     }
   ],

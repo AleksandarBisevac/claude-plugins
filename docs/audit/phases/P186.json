@@ -1,7 +1,7 @@
 {
   "id": "P186",
   "title": "Landing ends on the target with its record committed, and a red gate after review stays answerable",
-  "status": "in_progress",
+  "status": "done",
   "description": "Drive landing and post-review fixes found while landing P184/P185 (internal faults F950 recurred, F951). Comes before S2b.12. F950 recurred, so the fix is structural: landing ends on the target branch with every landing record committed, by invariant rather than per-call.",
   "desiredOutcome": "Landing a phase always leaves HEAD on the target at the landed SHA with every landing record committed or says why not; a red gate after the review is recomputed and answerable, and a review-binding commit refusal offers retry.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "3dfd770b2e5227885bebe7e6985331ff1b737b26",
   "branch": "audit/p186-landing-ends-on-the-target-wit",
-  "mergedAt": null,
+  "mergedAt": "2026-11-29T12:31:00Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -2803,5 +2803,6 @@
     "runId": "2026-11-29T12:15:15Z.3cfdd4",
     "status": "passed",
     "at": "2026-11-29T12:15:15Z"
-  }
+  },
+  "mergedHead": "fc38bd5a1a7b90c9b45e0b15cf800632f49515be"
 }
