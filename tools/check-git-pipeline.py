@@ -1602,6 +1602,8 @@ def check_close_phase_leaves_foreign_pending(fx):
     commit there would carry that edit under a subject saying the phase landed.
     The stamp is written and left uncommitted (`landingCommitSkipped`), the
     parent's HEAD does not move, and the other edit is still there, unchanged.
+    A landing record in no commit is NOT settled: the run exits 1 and says so,
+    naming this phase's stamp, so the phase that wrote it is the one that stops.
     """
     branch = "feature/wt/p9-foreign"
     wt = os.path.join(os.path.dirname(fx["root"]),
@@ -1626,12 +1628,14 @@ def check_close_phase_leaves_foreign_pending(fx):
         kept = (now.get("meta") or {}).get("foreignEdit") == "another session's"
         stamped = [p for p in now["phases"] if p["id"] == "P9"][0].get("mergedAt")
         skipped = answer.get("landingCommitSkipped") or ""
-        return (code == 0 and head.strip() == before and kept and bool(stamped)
-                and MANIFEST_REL in skipped), (
+        unsettled = [w for w in answer.get("landingUnsettled") or []
+                     if "the stamp of P9 is not committed" in w]
+        return (code == 1 and head.strip() == before and kept and bool(stamped)
+                and MANIFEST_REL in skipped and bool(unsettled)), (
             "exit %r; head moved=%r; foreign edit kept=%r; mergedAt=%r; "
-            "landingCommitSkipped=%r; landingCommits=%r"
+            "landingCommitSkipped=%r; landingCommits=%r; landingUnsettled=%r"
             % (code, head.strip() != before, kept, stamped, skipped[:120],
-               answer.get("landingCommits")))
+               answer.get("landingCommits"), answer.get("landingUnsettled")))
     finally:
         _wt_drop(fx, wt, branch)
         if orig:
@@ -2176,8 +2180,9 @@ CHECKS = (
      "with its worktree already gone - and the stamp is COMMITTED in the parent's "
      "tree, never left there as an edit", check_close_phase_stamps_already_contained),
     ("g17d a shared parent tree holding another session's pending plan edit "
-     "gets the stamp left uncommitted (landingCommitSkipped): HEAD does not move "
-     "and the edit is untouched", check_close_phase_leaves_foreign_pending),
+     "gets the stamp left uncommitted (landingCommitSkipped), the landing NOT "
+     "settled (exit 1): HEAD does not move and the edit is untouched",
+     check_close_phase_leaves_foreign_pending),
     ("g17c a merge into a parent checked out NOWHERE still deletes the branch - "
      "`git branch -d` grades from HEAD and refuses this one",
      check_close_phase_deletes_after_no_checkout_merge),

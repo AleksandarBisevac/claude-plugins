@@ -5908,6 +5908,27 @@ def _head_on_target_cases(check):
                                              ).stdout.decode())
     finally:
         _harness.remove_tree(root)
+    # THE SAME STATE WITH NO EARLIER STAMP: this phase's own stamp is the one
+    # left uncommitted, beside an edit no landing wrote. The landing's record is
+    # in no commit, so it is NOT settled and the exit says so - the over-fire
+    # twin above held only when an earlier stamp was also in the way.
+    root, mpath, git = _ho_repo("closephase-ho-own", foreign_meta=True)
+    try:
+        lines = []
+        code = M.main([mpath, "P2", "--project", root], out=lines.append)
+        text = "\n".join(lines)
+        head = git("branch", "--show-current").stdout.decode().strip()
+        check("ho8 this phase's OWN stamp left uncommitted beside an edit no "
+              "landing wrote is NOT settled - said with the phase and the file, "
+              "a non-zero exit, nothing of the plan committed: exit %r, head "
+              "%r, P2 %r, %s"
+              % (code, head, _ho_stamped(git, "P2"), text[-500:]),
+              code != M.E_OK and head == "main"
+              and _ho_stamped(git, "P2") is None
+              and "landing NOT settled: the stamp of P2 is not committed" in text
+              and "audit-plan.json" in text)
+    finally:
+        _harness.remove_tree(root)
     # THE ALLOW CASE for the switch: a clean checkout is switched at the start
     # as it always was (mt1), and an uncommitted edit to a phase this landing
     # does not own is no leftover - a phase edit that is no stamp stays put.

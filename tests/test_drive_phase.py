@@ -8018,6 +8018,101 @@ def _landing_word_cases(check):
           and not any(str(w).startswith("landed") for w in ctx["did"]))
 
 
+def _unsettled_again_cases(check):
+    """`next` after a landing that was NOT settled: the stamp is already in the
+    plan, so the phase reads as landed, and the question the first stop raised
+    must still be asked - the landing runs again, and only a settled one reads
+    as landed."""
+    M, why = _load("drive_phase_unsettled_again")
+    if M is None:
+        check("ua1 the driver loads", False, why)
+        return
+    M.release_lock = lambda ctx, state: None
+    M.drop_state = lambda ctx: None
+    M._next_chain_phase = lambda ctx: None
+    unsettled = ("[close-phase] audit/p1 -> main (no-checkout)\n"
+                 "  landing NOT settled: the stamp of P1 is not committed: "
+                 "docs/audit/audit-plan.json differs from HEAD beyond phase "
+                 "P1's stamp\n")
+    root, mpath = _repo("unsettled-again", task_ids=TASKS[:1])
+    try:
+        _harness.git(root, "branch", "-M", "main")
+        _commit_plan(root, mpath, lambda p: p["phases"][0].update(
+            branch="audit/p1", review={"status": "passed"}), "signed off")
+        with open(mpath, encoding="utf-8") as fh:
+            plan = json.load(fh)
+        plan["phases"][0]["mergedAt"] = "2026-01-01T00:00:00Z"
+        with open(mpath, "w", encoding="utf-8") as fh:
+            json.dump(plan, fh, indent=2)
+
+        def step(answer):
+            """`(text, calls)` of one sign-off step over the plan as it stands,
+            close-phase answering `answer`."""
+            M.run_verb, calls = _fake_verbs({"close-phase.py": answer})
+            ctx = _verb_ctx(root, mpath)
+            manifest, phase = M.load_phase(ctx)
+            return _text_of(M.sign_off(ctx, {}, manifest, phase)), calls
+        stopped, asked = step((1, unsettled, ""))
+        check("ua1 a phase whose landing stamp is in the plan but in no commit "
+              "runs the landing again instead of reading as landed, and the "
+              "stop carries close-phase's own words: %r" % ((stopped, asked),),
+              asked == ["close-phase.py"] and "landing NOT settled" in stopped
+              and "already signed off" not in stopped)
+        again, asked = step((1, unsettled, ""))
+        check("ua2 and it asks again on the next step, not once: %r"
+              % ((again, asked),),
+              asked == ["close-phase.py"] and "landing NOT settled" in again)
+        fixed, asked = step((0, "[close-phase] P1 landed: audit/p1 -> main\n",
+                             ""))
+        check("ua3 once the landing answers settled the step is done and says "
+              "landed: %r" % ((fixed, asked),),
+              asked == ["close-phase.py"]
+              and fixed.startswith("done P1: already signed off (passed)")
+              and "landed" in fixed)
+        _harness.git(root, "commit", "-qam", "the stamp, committed")
+        quiet, asked = step((1, unsettled, ""))
+        check("ua4 THE TWIN: with the stamp committed, no branch left and HEAD "
+              "on the parent the landing is settled - close-phase is not run "
+              "again and the phase reads as landed: %r" % ((quiet, asked),),
+              asked == [] and quiet.startswith(
+                  "done P1: already signed off (passed), and landed"))
+        _harness.git(root, "branch", "audit/p1")
+        kept, asked = step((0, "[close-phase] P1 landed: nothing left\n", ""))
+        check("ua5 a branch that still stands is the landing's to settle: the "
+              "step runs close-phase and reads its answer: %r" % ((kept, asked),),
+              asked == ["close-phase.py"]
+              and kept.startswith("done P1: already signed off (passed)"))
+        _harness.git(root, "branch", "-D", "audit/p1")
+        _harness.git(root, "checkout", "-q", "-b", "elsewhere")
+        off, asked = step((0, "[close-phase] P1 landed: nothing left\n", ""))
+        check("ua6 a checkout standing on a branch that is not the parent is the "
+              "landing's to settle too: %r" % ((off, asked),),
+              asked == ["close-phase.py"]
+              and off.startswith("done P1: already signed off (passed)"))
+        # A SHARDED PLAN holds the stamp in the phase's own file: the index
+        # stub carries no `mergedAt`, so reading only the index would call an
+        # uncommitted stamp committed (or a committed one missing).
+        stamp = "2026-01-01T00:00:00Z"
+        shard_dir = os.path.join(os.path.dirname(mpath), "phases")
+        os.makedirs(shard_dir)
+        shard = os.path.join(shard_dir, "P1.json")
+        with open(shard, "w", encoding="utf-8") as fh:
+            json.dump({"id": PHASE, "mergedAt": None}, fh)
+        _harness.git(root, "add", "-A")
+        _harness.git(root, "commit", "-qm", "the shard")
+        with open(shard, "w", encoding="utf-8") as fh:
+            json.dump({"id": PHASE, "mergedAt": stamp}, fh)
+        ctx = _verb_ctx(root, mpath)
+        left = M.stamp_committed(ctx, {"id": PHASE, "mergedAt": stamp})
+        _harness.git(root, "commit", "-qam", "the stamp")
+        made = M.stamp_committed(ctx, {"id": PHASE, "mergedAt": stamp})
+        check("ua7 in a sharded plan the stamp is read in the phase's own file: "
+              "uncommitted it is not committed, once committed it is: %r"
+              % ((left, made),), left is False and made is True)
+    finally:
+        _harness.remove_tree(root)
+
+
 def _chain_next_cases(check):
     """`finish`'s `done` print carries the chain's own fresh-context step
     exactly when the plan's own readiness names a phase beyond the one that
@@ -15452,6 +15547,7 @@ def _signoff_unit_cases(check):
     _same_moment_cases(check, M)
     _rereview_scope_cases(check)
     _landing_word_cases(check)
+    _unsettled_again_cases(check)
     _open_finding_cases(check)
     _chain_next_cases(check)
 

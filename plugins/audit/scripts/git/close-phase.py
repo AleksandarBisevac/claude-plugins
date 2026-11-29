@@ -1614,7 +1614,9 @@ def commit_landing(target, phase_id, project, git_root, parent, branch=None,
             "audit-state commit stages the whole of each file and directory they "
             "sit in - so committing the stamp there would carry them under a "
             "subject saying the phase landed. Commit it with that tree's own work"
-            % (where, "; ".join(others)))}
+            % (where, "; ".join(others))),
+            "landingHeldBack": stamp_held_by_plan_edit(
+                target, phase_id, where, also=earlier)}
         if earlier:
             skipped["earlierUncommitted"] = [
                 {"phase": pid, "why": "it shares those files with the changes "
@@ -1861,6 +1863,37 @@ def pending_beyond_stamp(target, phase_id, project, tree, also=()):
     return found
 
 
+def stamp_held_by_plan_edit(target, phase_id, tree, also=()):
+    """`[sentence, ...]` - the plan files in `tree` that differ from HEAD beyond
+    the stamps `phase_id` and `also` write, when this phase's own stamp is one of
+    the differences: the stamp that cannot be committed without a change no
+    landing wrote. Empty when the stamp is already in HEAD (nothing is owed), when
+    a plan file is not in HEAD at all (a plan git never versions has no commit to
+    settle), and when the only foreign change is not in a plan file."""
+    pid = str(phase_id)
+    pending, beyond = False, []
+    for path in sorted(set(p for p in (target, _phase_file(target, phase_id)) if p)):
+        rel = _tree_rel(tree, path)
+        code, head = _git_text(tree, ["show", "HEAD:%s" % (rel,)]) if rel else (1, "")
+        if code != 0:
+            continue
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                now = fh.read()
+        except OSError:
+            continue
+        mine_was = (_phases_by_id(head) or {}).get(pid) or {}
+        mine_now = (_phases_by_id(now) or {}).get(pid) or {}
+        if mine_now.get(MERGED_FIELD) and (
+                mine_was.get(MERGED_FIELD) != mine_now.get(MERGED_FIELD)):
+            pending = True
+        was, is_now = _unstamped(head, phase_id, also), _unstamped(now, phase_id, also)
+        if was is not None and is_now is not None and was != is_now:
+            beyond.append("%s differs from HEAD beyond phase %s's stamp"
+                          % (rel, phase_id))
+    return beyond if pending else []
+
+
 def ignored_stamp_refusal(manifest_path, project, git_root):
     """The refusal the stamp commit would earn for a record directory git
     ignores, or "" - asked BEFORE the merge, so a refusal never follows it.
@@ -2027,12 +2060,23 @@ def _settled(answer, late):
     answer["cleanupDone"] = list(answer["cleanupDone"]) + late["lateCleanup"]
 
 
-def unsettled_sentences(answer):
+def unsettled_sentences(answer, phase_id=None):
     """The sentences a finished landing owes because a landing record or the
     checkout was left as it was: empty when nothing is, which is the only answer
-    a landing may be reported as landed on."""
-    found = ["the stamp of %s is not committed: %s" % (row["phase"], row["why"])
-             for row in answer.get("earlierUncommitted") or []]
+    a landing may be reported as landed on.
+
+    THIS PHASE'S OWN STAMP COUNTS AS MUCH AS AN EARLIER ONE. A stamp held back
+    because it shares a file with a change no landing wrote (`landingHeldBack`) is
+    a landing record in no commit, and the landing that wrote it is the one that
+    stops - not the next phase's. A stamp left for another tree to commit
+    (`landingCommitSkipped` without that mark) is that tree's own work and is
+    said, not refused."""
+    found = []
+    if answer.get("landingHeldBack"):
+        found.append("the stamp of %s is not committed: %s"
+                     % (phase_id, "; ".join(answer["landingHeldBack"])))
+    found += ["the stamp of %s is not committed: %s" % (row["phase"], row["why"])
+              for row in answer.get("earlierUncommitted") or []]
     if answer.get("checkoutUnsettled"):
         found.append("the checkout was not left on %s: %s"
                      % (answer["parent"], answer["checkoutUnsettled"]))
@@ -3702,11 +3746,11 @@ def main(argv, out=print):
                    ", ".join(c[:12] for c in kept["landingCommits"])))
             _render_left(kept, out)
         _render_earlier(kept, out)
-        for sentence in unsettled_sentences(kept):
+        for sentence in unsettled_sentences(kept, args.phase):
             out("  landing NOT settled: %s" % (sentence,))
         return E_FAIL if (filled.get("planUnrestored")
                           or kept.get("landingCommitWhy")
-                          or unsettled_sentences(kept)) else E_OK
+                          or unsettled_sentences(kept, args.phase)) else E_OK
     # ...AND A COMPOSED NAME NOTHING HOLDS IS NOT AN ANCESTRY QUESTION. Asked of git,
     # it came back as "could not be established", which names the wrong gap: the
     # plan recorded no branch, and the one predicted from the template is not in
@@ -3916,7 +3960,7 @@ def main(argv, out=print):
         _settled(answer, settle_checkout(
             git_root, names["branch"], names["parent"],
             the_plan.get("cleanupInputs"), settlement(landed or phase, merged=True)))
-        answer["landingUnsettled"] = unsettled_sentences(answer)
+        answer["landingUnsettled"] = unsettled_sentences(answer, args.phase)
         if answer["landingUnsettled"] and code == E_OK:
             code = E_FAIL
     # A PREVIEW OWES THE BACKFILL TOO. `close()` never calls the stamp on a dry run,

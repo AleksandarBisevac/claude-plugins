@@ -417,6 +417,7 @@ import _affected_tests as _affected  # noqa: E402  (already_wide: whether the su
 import _tree_stamp  # noqa: E402  (parse_stamp, declared_scope: the scope a filing was made under)
 import _clause_coverage as _cc  # noqa: E402  (check: whether the writer answered every clause)
 import _scope_companions  # noqa: E402  (derive: the runner config a widen declares)
+import _branch  # noqa: E402  (parent_branch: the branch a landed phase's checkout stands on)
 import _worktrees  # noqa: E402  (read_provenance: whether a kept tree's marker names its task; advance_task_tree: a member's tree brought to the phase head)
 import _scoped_commit  # noqa: E402  (plugin_owned_rels: the one table of what the plugin owns under .claude/)
 import _proc_group  # noqa: E402  (shell_invocation, stop_and_drain: the lint probe and the base run as one stoppable tree)
@@ -15071,11 +15072,68 @@ def decline_answer(ctx, state, phase, name, reason):
                                                              phase["id"])))
 
 
+def stamp_committed(ctx, phase):
+    """Whether the `mergedAt` the working copy holds for `phase` is the one HEAD
+    holds - in the plan's own file or, in a sharded plan, the phase's shard. A
+    stamp HEAD does not hold, or one that cannot be read there, is not committed
+    - the first file of the two HEAD holds the phase in answers, so an index stub
+    carrying an older stamp never speaks for a shard that does not: this is asked so that the landing is run again, never so that it is skipped."""
+    base = os.path.dirname(os.path.abspath(ctx["manifest"]))
+    shard = os.path.join(base, *_mio.shard_rel_path(phase["id"]).split("/"))
+    for path in (shard, ctx["manifest"]):
+        if not os.path.isfile(path):
+            continue
+        code, out, _err = carry_git(os.path.dirname(os.path.abspath(path)), [
+            "show", "HEAD:./%s" % (os.path.basename(path),)])
+        try:
+            body = json.loads(out.decode("utf-8", "replace")) if code == 0 else {}
+        except ValueError:
+            continue
+        held = body if body.get("id") == phase["id"] else next(
+            (p for p in body.get("phases") or []
+             if isinstance(p, dict) and p.get("id") == phase["id"]), None)
+        if held:
+            return held.get("mergedAt") == phase.get("mergedAt")
+    return False
+
+
+def landing_open_why(ctx, manifest, phase):
+    """The sentence saying why a phase whose plan records it as landed may not
+    be settled, or None: its branch still stands (or git would not say), the
+    checkout is not on the parent, or the stamp is in the working copy only.
+    A trigger for asking `close-phase.py` again, never an answer: the landing
+    verb settles what it can and says the rest, so a repaired state costs one
+    run and an unrepairable one stops again with the verb's own words."""
+    branch = phase.get("branch")
+    parent = _branch.parent_branch(manifest.get("meta"), phase)["branch"]
+    if _worktrees.ref_exists(ctx["gitRoot"], branch)["exists"] is not False:
+        return "%s still stands or git would not say" % (branch,)
+    code, out, _err = carry_git(ctx["gitRoot"], [
+        "symbolic-ref", "--short", "-q", "HEAD"])
+    on = out.decode("utf-8", "replace").strip()
+    if code != 0 or on != parent:
+        return "the checkout is on %s, not %s" % (on or "no branch", parent)
+    if not stamp_committed(ctx, phase):
+        return "the landing stamp is in the working copy and in no commit"
+    return None
+
+
 def sign_off(ctx, state, manifest, phase):
     """Every task is terminal: the phase review, the triage, or - for a phase
-    already signed off - the rest of the one step."""
+    already signed off - the rest of the one step.
+
+    A PHASE THE PLAN RECORDS AS LANDED IS NOT THEREFORE SETTLED: a landing that
+    stopped unsettled has already written its stamp, so the step after the stop
+    would read `mergedAt` and report it landed without asking the landing again.
+    `landing_open_why` is the question; the answer is the landing's."""
     if signed_off(phase):
         if phase.get("mergedAt") or not phase.get("branch"):
+            if (phase.get("mergedAt") and phase.get("branch")
+                    and landing_open_why(ctx, manifest, phase)):
+                said, stop = land(ctx, state, phase)
+                if stop is not None:
+                    return stop
+                ctx["did"].append(said)
             return finish(ctx, state, "already signed off (%s)%s" % (
                 phase["review"]["status"], ", and landed"
                 if phase.get("mergedAt") else ""))

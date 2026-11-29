@@ -1134,10 +1134,18 @@ said the phase landed. The checkout is switched when that moves no file - HEAD a
 commit, as it is after the fast-forward - and otherwise only when it holds no uncommitted work;
 an earlier landing's stamp is committed by its own state commit, behind the same
 `pending_beyond_stamp` guard as this phase's (`_commit_earlier`), so a stamp that shares a file
-with a change no landing wrote is held back with it. What cannot be repaired is printed as
+with a change no landing wrote is held back with it - and **this phase's own stamp held back the
+same way is just as unsettled** (`landingHeldBack`, read by `unsettled_sentences`): it is the
+landing that wrote the record that stops, not the next phase's. A stamp left for another tree to
+commit is that tree's own work and is said, not refused. A held-back earlier stamp shares the
+index with this phase's mirrored stub in a sharded plan, so it stays held with it. An earlier
+phase's journal rows ride under its own stamp commit, whoever wrote them
+(`_foreign_rows`' `also`). What cannot be repaired is printed as
 `landing NOT settled: <why>` and exits 1, so the drive's stop carries it and no `landed` is
-printed over it; re-running the command repairs what the cause allows. `ho1`-`ho7` hold it, `ho3`
-and `ho7` being the twins that must not over-fire. Under `review.perTask: phase` the merge is refused while a task recording a commit
+printed over it; re-running the command repairs what the cause allows, which includes a re-run of a
+contained branch from a checkout standing on it with the parent moved on and uncommitted work
+(exit 1: the switch would carry that work onto a commit it never saw). `ho1`-`ho8` hold it, `ho3`,
+`ho7` and `ho8` being the cases that must not over-fire. Under `review.perTask: phase` the merge is refused while a task recording a commit
 lacks its answers, asked of the handed plan, of the worktree's copy on disk (`worktree_phase`) AND
 of the branch tip's copy (`landed_answers_refusal`): from the parent's checkout the handed copy is
 the plan as it stood at the fork, where no task records a commit yet, so it alone asks nothing.
@@ -6230,7 +6238,12 @@ records each as `--accept-open` with that reason - no fix task is made only to b
 first when `meta.phaseGate.mode` is set, then `run-test-gate.py --record`), `verify-invariants.py`,
 `audit-task.py signoff --verdict passed`, the commit (`commit-task-work.py --state`, which
 carries the index beside the shard in a sharded plan), the landing (`close-phase.py`, skipped for a phase
-that records no branch), and the lock release. **A red phase gate stops before the sign-off verb**
+that records no branch), and the lock release. **A phase whose plan records `mergedAt` is asked
+about again** (`landing_open_why`): a landing that stopped unsettled has already written its
+stamp, so the next step would otherwise read `landed` without the verb being asked - when the
+branch still stands or git would not say, the checkout is not on the parent, or the stamp is in
+the working copy and not in HEAD (`stamp_committed`, which reads the phase's own shard first),
+`land` runs the verb again and a refusal stops the step with the verb's own words (`ua1`-`ua7`). **A red phase gate stops before the sign-off verb**
 (`red_gate_stop`): the invariants still run and are printed beside it, with the fix-task command
 carrying the run's id for `--failing-from`, and the next `next` prints the triage again. Sign-off's other
 decisions are a phase reviewer that filed nothing (`redispatch`), a runtime boot owed when
