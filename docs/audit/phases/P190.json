@@ -30,7 +30,7 @@
     {
       "id": "P190.1",
       "title": "The bearer pattern requires a logger call, sharing one logger list with the token-variable pattern",
-      "status": "in_progress",
+      "status": "done",
       "description": "The token-logging ban in guard-edits has two patterns. _token_log_re requires a logger call (console.*, the listed Sentry calls, remoteLog). _bearer_re matches the word bearer followed by a template or shell variable of a listed name anywhere in the edit, so an ordinary header object, a fetch with headers, or a curl -H line built from a token variable is refused with \"Blocked: this logs a full auth token.\" although nothing logs. The name token is appended inside _bearer_re after guardEdits.tokenVars is read, so a project cannot remove it.\n\nProperty: the bearer pattern refuses only a logger call that carries the bearer value. One logger alternation is shared by both patterns (a single module-level definition both build from), so they cannot drift. A logger call spread over several lines with the bearer value on a later line is still refused. A log call with a nested call before the bearer text must stay refused too if _token_log_re's shape allows it - state in the docstring what the pattern cannot see rather than claiming coverage. The refusal message stays true for every refused input.\n\nRed-first cases in tests/test_guard_edits.py (build the literal bearer lines at runtime, e.g. by concatenation, because this hook refuses an edit holding them): header object with token allowed; fetch with headers and accessToken allowed; curl -H with $TOKEN allowed; console.log, console.error, each listed Sentry call and remoteLog carrying a bearer template refused; a multi-line logger call refused; a guardEdits.tokenVars name refused inside a logger call and allowed outside one; a Markdown file quoting a header line allowed. Update the module docstring and any document describing the rule (grep README, SECURITY.md, PLUGIN-BUILD-GUIDE.md, reference/) so no text claims the bearer rule fires without a logger.",
       "files": [
         "plugins/audit/hooks/guard-edits.py",
@@ -60,14 +60,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "3bfd63e18f94",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "plugins/audit/hooks/guard-edits.py: new module-level _LOGGER_CALL (console.*, the five listed Sentry calls, remoteLog, plus the opening parenthesis); _token_log_re and _bearer_re both build from it. _bearer_re now requires a logger call then [^)]*? then the bearer text (names plus the always-on token, case-insensitive), so a header object, fetch or curl line is allowed and a logger call carrying it, including one spread over several lines, is refused. The module docstring and both pattern docstrings state what neither pattern sees: it stops at the first closing parenthesis, so a nested call before the value, or a value logged via an intermediate variable, is not reached. The refusal message is unchanged and stays true for every refused input. I dropped re.DOTALL from the bearer pattern after finding it inert there: it has no dot, and [^)]*? and \\s* already cross newlines. PLUGIN-BUILD-GUIDE.md guard-edits section updated, changelog fragment changelog.d/P190.1.fixed.md added. tests/test_guard_edits.py gains cases b1-b12 (66 cases total), with every bearer literal built at runtime. Mutations run in a scratch copy under the scratchpad, never the shared tree: M1 drop logger requirement from the bearer pattern -> b1,b2,b3,b4,b7,b8,b10 red (59/66); M2 stop the bearer body at a newline -> b6 red (65/66); M3 drop DOTALL -> stays 66/66 (applied, confirmed by reading the mutated file; the flag is inert, hence removed); M4 drop the appended token name -> b5a-b5h,b6,b11,b12 red (55/66); M5 drop remoteLog from the shared list -> b5h red (65/66). Gates: 4 suites 1444 cases ok; register-citations 0 found; bench-hooks --gate, gate-parity, ruff and changelog-check all exit 0. Dependants: tests/test_guard_edits.py and PLUGIN-BUILD-GUIDE.md are edited here and consistent with the new behaviour. Other dependants of guard-edits.py (tests/test__doctor_setup.py, _config.py, hooks.json, audit-config.schema.json, tools/bench-hooks.py, tools/verify.sh) neither import nor depend on the bearer patterns, and the budget and sweep passed. Docs that claim the bearer rule: only the guide section (edited); README, SECURITY.md and reference/ carry no text about it. guard-secrets-read.py matches BEARER only as an environment-variable name and is unrelated. The b8 case pins a known false negative (a nested call before the bearer text) as allow, so any widening is a deliberate decision.",
+        "descriptive": "Building an Authorization header from a token variable is no longer refused; only a logger call carrying one is, and both token patterns share one logger list."
       },
       "startedAt": "2026-11-29T18:19:41Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-11-29T18:34:24Z",
+      "verifiedBy": [
+        "bearer header built without a logger is allowed (header object, fetch, curl, Markdown quote, a bearer line after a closed logger call); a logger call carrying a bearer template is refused for console.log, console.error, each listed Sentry call and remoteLog; a multi-line logger call is refused; a custom tokenVars name is refused inside a logger call and allowed outside; the always-on token name survives a tokenVars override; lower-case bearer refused in a logger; a nested-call known gap is pinned as allow"
+      ],
       "bugId": "BUG-37-pr3",
       "notes": [
         {
@@ -122,6 +124,24 @@
             "ms": 474140,
             "basis": "durationMs in run 2026-11-29T18:34:16Z.ab1290's record (run-test-gate --record)",
             "runId": "2026-11-29T18:34:16Z.ab1290"
+          },
+          {
+            "basis": "hand-out to the filed return (P190.1 `writerClaim` (round 1 of start 2026-11-29T18:19:41Z), recorded at 2026-11-29T18:25:42Z), less 11582 ms of 1 proof stage noted inside it (the proof is recorded as a stage of its own); the agent's own start is not recorded, so any wait before it is inside this length",
+            "kind": "writer",
+            "ms": 348418,
+            "startedAt": "2026-11-29T18:19:42Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-11-29T18:34:16Z.ab1290",
+            "kind": "wait",
+            "ms": 0,
+            "startedAt": "2026-11-29T18:25:59Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 3bfd63e18f94",
+            "kind": "commit",
+            "ms": 2006,
+            "startedAt": "2026-11-29T18:34:21Z"
           }
         ],
         "firstStartedAt": "2026-11-29T18:19:41Z"
@@ -513,6 +533,502 @@
         "runId": "2026-11-29T18:34:19Z.542733",
         "status": "passed",
         "at": "2026-11-29T18:34:19Z"
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "3bfd63e18f94",
+        "at": "2026-11-29T18:34:24Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-11-29T18:25:39Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_guard_edits.py` in a throwaway tree at HEAD exited 1 with 7 of 66 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - b1 (house FAIL), b2 (house FAIL), b3 (house FAIL), b4 (house FAIL), b7 (house FAIL), b8 (house FAIL), b10 (house FAIL): SELFTEST FAILED: 59/66 cases passed; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:9cd959f6299a47bcf4a3917c13081f70401de5933d466aa94838487732b440b6; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "status": "proved",
+        "source": "red-first-helper"
+      }
+    },
+    {
+      "id": "P190.2-9lx",
+      "title": "The bearer pattern refuses a printed bearer value - JS loggers, logger objects and shell print verbs - and allows one only built",
+      "status": "in_progress",
+      "description": "The phase review of the first task found that narrowing the bearer pattern to the JS logger list also let through leaks the old pattern refused: a shell echo / printf / logger line printing a bearer value from $TOKEN (e.g. in deploy.sh), a JS logger object outside the list (logger.info / log.debug with a bearer template), and the changelog both omits that and says a token after a nested call \"stays\" unseen, which is false for the bearer pattern (the old one saw it).\n\nProperty: the bearer pattern refuses a bearer value that is PRINTED - by the shared JS logger call list, by a common JS logger object call (logger.<m>( / log.<m>( with a word boundary so myconsole/catalog do not match), and by a shell print verb at a command position (echo, printf, logger after line start or ; & |) - and allows a bearer value that is only built (header object, fetch, curl -H, a Markdown quote). The bearer pattern's logger list is a superset built from the shared _LOGGER_CALL, not a second copy. The no-brace `$NAME` form belongs to the shell arm only; inside a JS logger only `${NAME}` counts (a JS string 'Bearer $token' logs literal text). Decide whether the tokenVars arm of the bearer pattern does work _token_log_re does not; if not, drop it and say so in the docstring, otherwise add a case only that arm satisfies. IGNORECASE is the one case mechanism (drop the redundant [Bb]) and an upper-case BEARER case pins it. Docstring and guide blind-spot sentences add: an Edit whose new text sits inside a logger call opened outside it is not reached. Changelog fragment P190.1 is corrected to state exactly what is newly allowed and what is still refused; drop the stale DOTALL on _token_log_re only if no case depends on it.\n\nRed-first cases (build bearer literals at runtime): shell echo/printf/logger with the bearer value from $TOKEN refused, a curl -H line still allowed; logger.info / log.debug with a bearer template refused, myconsole.log / catalog.info-like names not matched by the object arm unless they print; console.log('Bearer $token') (no brace, JS) allowed; BEARER upper case refused; b9 relabelled as end-to-end if the tokenVars arm is dropped.",
+      "files": [
+        "plugins/audit/hooks/guard-edits.py",
+        "tests/test_guard_edits.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "changelog.d/P190.1.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_guard_edits.py: shell echo/printf/logger and logger./log. objects printing a bearer value are refused; curl -H and a JS no-brace string stay allowed; upper-case BEARER refused"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_guard_edits.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-11-29T18:37:52Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-11-29T18:37:49Z",
+          "text": "only the guard-edits section of the guide changes; this file quotes other sections",
+          "waives": "tests/test__affected_tests.py"
+        },
+        {
+          "at": "2026-11-29T18:37:49Z",
+          "text": "only the guard-edits section of the guide changes; this file quotes other sections",
+          "waives": "tests/test__doctor_trail.py"
+        },
+        {
+          "at": "2026-11-29T18:37:49Z",
+          "text": "only the guard-edits section of the guide changes; this file quotes other sections",
+          "waives": "tests/test_drive_phase.py"
+        },
+        {
+          "at": "2026-11-29T18:37:49Z",
+          "text": "only the guard-edits section of the guide changes; this file quotes other sections",
+          "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-11-29T18:43:09Z",
+          "text": "the executor's red-first proof ran for 11.6 s"
+        }
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 0.66 s, task 0.58 s, fix 0.58 s (the helper's own seconds); run by the executor's submit, so on the Agent route it lies inside the writer's hand-out-to-filing window, which the writer stage leaves it out of",
+            "kind": "proof",
+            "ms": 11611,
+            "startedAt": "2026-11-29T18:42:57Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-11-29T18:43:26Z",
+            "ms": 20695,
+            "basis": "selectionMs in run 2026-11-29T18:51:31Z.d0517b's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-11-29T18:51:31Z.d0517b"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-11-29T18:43:47Z",
+            "ms": 463817,
+            "basis": "durationMs in run 2026-11-29T18:51:31Z.d0517b's record (run-test-gate --record)",
+            "runId": "2026-11-29T18:51:31Z.d0517b"
+          }
+        ],
+        "firstStartedAt": "2026-11-29T18:37:52Z"
+      },
+      "reviewPerTask": "signals",
+      "writerClaim": {
+        "start": "2026-11-29T18:37:52Z",
+        "round": 1,
+        "at": "2026-11-29T18:43:11Z",
+        "scopeDigest": "sha256:b2a5c72373e03170091607a4a1cf527b4d43f243c2d9cb118918037a9e9c8977",
+        "scope": [
+          "plugins/audit/hooks/guard-edits.py",
+          "tests/test_guard_edits.py",
+          "PLUGIN-BUILD-GUIDE.md",
+          "changelog.d/P190.1.fixed.md"
+        ],
+        "return": {
+          "gates": {
+            "python3 tools/sweep-selftests.py tests/test_guard_edits.py": "pass",
+            "sweep of test_guard_edits, test__config, test_guard_bash_writes, test_guard_secrets_read (4/4 files ok, exit 0)": "pass",
+            "python3 tools/bench-hooks.py --gate": "pass",
+            "python3 tools/gate-parity.py": "pass",
+            "ruff check on guard-edits.py and test_guard_edits.py": "pass",
+            "python3 tools/release.py changelog-check": "pass",
+            "python3 tools/lints/_deps.py --register-citations": "pass"
+          },
+          "redFirst": {
+            "at": "2026-11-29T18:43:08Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_guard_edits.py` in a throwaway tree at HEAD exited 1 with 10 of 84 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - b9c (house FAIL), b13a (house FAIL), b13b (house FAIL), b13c (house FAIL), b13d (house FAIL), b13e (house FAIL), b15a (house FAIL), b15b (house FAIL) and 2 more: SELFTEST FAILED: 74/84 cases passed; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:62caddb50777ec643f8d67ea4b4c29be3278fe84dc7130ca2e819f9ec80432a7; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "status": "proved",
+            "source": "red-first-helper"
+          },
+          "outcome": {
+            "technical": "guard-edits.py: split the shared list into _LOGGER_NAMES (one list) with _LOGGER_CALL built from it; added _PRINTING_CALL (names plus a logger/log object call with a word boundary, so catalog.info and mylogger.info do not match) and _SHELL_PRINT (the verbs for echo, printf and logger followed by whitespace, at line start or after a semicolon, ampersand or pipe). _bearer_re is now two arms under one IGNORECASE|MULTILINE: printing call + [^)]*? + bearer + braced name only (JS), or shell print verb + same-line + bearer + a dollar name with or without braces (shell). Dropped [Bb] and the no-op DOTALL on _token_log_re (the pattern has no unescaped dot; 84/84 pass without it). The tokenVars arm was KEPT: the token-log pattern needs a logger call and an unspaced brace, so a shell print of a configured name (b9c) and a spaced braced name in a logger call (b9d) are seen only by the bearer pattern; dropping the names turns b9c and b9d red. Docstring and PLUGIN-BUILD-GUIDE.md section add: an Edit whose new text sits inside a logger call opened outside it is not reached; also list the then/do/else/command-substitution shell blind spot. changelog.d/P190.1.fixed.md rewritten to say what is still refused, what is newly allowed, and what is not seen (the false 'stays unseen by both' sentence removed). Tests: 84 cases pass (the first draft run was 72/81 with nine reds b13a-e, b15a-c, b17). Mutations by in-process monkeypatch of _bearer_re (scratchpad mut-p190-2.py and mut-p190-2b.py), nothing written to the tree: drop shell arm -> b9c,b13a-e red; drop object arm -> b15a-c red; [Bb] without IGNORECASE -> b18 (and shell cases) red; allow no-brace in JS -> b17,b17c red; drop tokenVars names -> b9c,b9d red; object arm without word boundary -> b16a,b16b red; shell verb at any position -> b14b red. Probe: e2e.py now prints block for a deploy.sh print case and for a src/a.ts logger.info case; probe.py still lists as allowed the cases the phase intends (header object, later-line after close, variable-fed log, no-brace JS string, nested-call before value, python print) - the nested-call ones are the documented blind spot. Over-fire noted: the shell arm is text-based, so a Markdown code block holding a line-start print of a bearer value is refused, like a logged token already was. Dependants: tests/test__doctor_setup.py, hooks.json, _config.py, audit-config.schema.json, bench-hooks.py, verify.sh - still correct, no name, signature or config key changed (tokenVars read the same way; bench-hooks --gate exit 0; test__doctor_setup and test__config pass in sweep). tests/test_guard_edits.py and .github/sweep-costs.json - case count changed only; sweep green. PLUGIN-BUILD-GUIDE.md dependants - prose only, test__deps and test__output_lints sweep ok, doc_prose_numbers reports 0. One Bash call was refused by the secrets-read guard (nothing ran from it), so the doc edits went through Edit/Write.",
+            "descriptive": "The bearer pattern now refuses a bearer value that is printed (JS loggers, logger objects, shell print verbs) and allows one that is only built, with one logger list and one case mechanism."
+          },
+          "testsAdded": [
+            "shell print verbs (three, plus after a separator, plus a braced variable) with a bearer value from a token variable refused; curl -H after an unrelated print and a print verb inside an assigned string allowed",
+            "logger.info / log.debug / logger.error with a bearer template refused; catalog.info and mylogger.info allowed",
+            "JS no-brace dollar name allowed in console.log and logger.info, braced form refused; upper-case BEARER refused",
+            "tokenVars arm: shell print of the configured name and a spaced braced name in a logger call refused"
+          ],
+          "casesAdded": [
+            [
+              "b13a",
+              "b13b",
+              "b13c",
+              "b13d",
+              "b13e",
+              "b14",
+              "b14b",
+              "b15a",
+              "b15b",
+              "b15c",
+              "b16a",
+              "b16b",
+              "b17",
+              "b17b",
+              "b17c",
+              "b18",
+              "b9c",
+              "b9d"
+            ]
+          ],
+          "claims": "claims:\n1 guard-edits.py _bearer_re docstring describes the two arms built in the function below it; the shell blind spots (then/do/else, command substitution) and the Edit-fragment gap are stated as not reached; the changelog sentence 'stays unseen' is replaced by what b8 pins\n2 seven mutations in mut-p190-2.py and mut-p190-2b.py each turned named cases red (drop shell arm, drop object arm, [Bb] w/o IGNORECASE -> b18, no-brace in JS -> b17/b17c, drop names -> b9c/b9d, no word boundary -> b16a/b16b, shell verb anywhere -> b14b); allow cases b3,b14,b16,b17 are the over-fire side\n3 grep of the bare shape _bearer_re/_token_log_re/_LOGGER_CALL in guard-edits.py: one definition site each, one call site (decide); PLUGIN-BUILD-GUIDE.md section updated; no other doc names the bearer arm\n4 n/a - no rule addressed to an agent\n5 n/a - no property recorded\n6 decision reads the printing operation (a logger call or a shell print verb at a command position) and not the header text; allow cases (header object, fetch, curl, Markdown quote, assigned string, closed call) proven quiet before widening; over-fire on Markdown code blocks is stated\n7 n/a - no number written into prose",
+          "stamp": "audit-stamp: {\"content\":\"sha256:c3171f1aab44755fce0dc5b1eb64536d45a1016c130d42486964a85b723be9a5\",\"dirtyDigest\":\"sha256:adbf36f362d265143abb43296f05d050029aafbfe15cbbc8f44f668b57b26221\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"af25812849cad49f\",\"changelog.d/P190.1.fixed.md\":\"5341d66d2ca6fa75\",\"plugins/audit/hooks/guard-edits.py\":\"38632ea03ff78d9d\",\"tests/test_guard_edits.py\":\"43337aed8dec1310\"},\"head\":\"3bfd63e1\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P190.1.fixed.md\",\"plugins/audit/hooks/guard-edits.py\",\"tests/test_guard_edits.py\"],\"scopeDigest\":\"sha256:b2a5c72373e03170091607a4a1cf527b4d43f243c2d9cb118918037a9e9c8977\",\"v\":2}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P190.1.fixed.md",
+            "plugins/audit/hooks/guard-edits.py",
+            "tests/test_guard_edits.py"
+          ],
+          "testsAddGaps": [],
+          "testsAddUnchecked": []
+        }
+      },
+      "lastRun": {
+        "runId": "2026-11-29T18:51:34Z.16cd85",
+        "status": "passed",
+        "durationMs": 389,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:b3c24586e4e3dc7902b090e8cfca7bc7b45dc51a69b37984fc9465b2e4de5d85",
+        "reuseKey": "1:sha256:43deacd68a30c4493f11e9a52facba1cc11f2f8ca6eb3c0e169c4d359157b0b5",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-11-29T18:51:31Z.d0517b",
+          "ts": "2026-11-29T18:51:31Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 129,
+        "at": "2026-11-29T18:51:34Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-11-29T18:51:31Z.d0517b",
+          "startedAt": "2026-11-29T18:43:47Z",
+          "durationMs": 463817,
+          "selectionMs": 20695,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:43deacd68a30c4493f11e9a52facba1cc11f2f8ca6eb3c0e169c4d359157b0b5",
+          "gateDigest": "sha256:b3c24586e4e3dc7902b090e8cfca7bc7b45dc51a69b37984fc9465b2e4de5d85",
+          "gateSource": "task",
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-11-29T18:43:26Z-34749a9b",
+          "gateReach": {
+            "gaps": []
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 1 more), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test_guard_edits.py"
+            ],
+            "coverageBasis": "the runner named 208 path(s); the work under test declares 4 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 196/196 and 203 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P190.1.fixed.md, plugins/audit/hooks/guard-edits.py; breadth: the run named 176 suite path(s) and this task declares 4 file(s), and 175 of them are suites the task neither declares nor is named after (test__deps.py, test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_drive_phase.py and 168 more) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-11-29T18:51:31Z",
+          "testedState": {
+            "head": "3bfd63e1",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:b2a5c72373e03170091607a4a1cf527b4d43f243c2d9cb118918037a9e9c8977",
+            "scopeBasis": "4 declared file(s); 4 read, 0 missing",
+            "scopeListDigest": "sha256:5f890eb3821f6ea5a1fb011bb59725c326d60c697e3513dad66c3d118091c311",
+            "dirtyDigest": "sha256:1990e049bf9a44a5ac44237ded4c496193e0da7f4f5b5f1a159643d8fcf8ebbd",
+            "dirtyBasis": "git described the tree before the run; 8 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 8080,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test_guard_edits.py + affected/related: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, tests/test__ado_connect.py, tests/test__ado_conventions.py, tests/test__ado_drift.py, tests/test__ado_fetch.py, tests/test__ado_fields.py, tests/test__ado_parent.py, tests/test__ado_tracked.py, tests/test__affected_tests.py, tests/test__areas.py, tests/test__branch.py, tests/test__claude_home.py, tests/test__clause_coverage.py, tests/test__cli_fmt.py, tests/test__commit_trail.py, tests/test__config.py, tests/test__config_rules.py, tests/test__config_rules_lints.py, tests/test__decide.py, tests/test__demo_cast.py, tests/test__deps.py, tests/test__doctor_ado.py, tests/test__doctor_completions.py, tests/test__doctor_hygiene.py, tests/test__doctor_policy.py, tests/test__doctor_report.py, tests/test__doctor_setup.py, tests/test__doctor_trail.py, tests/test__evidence_io.py, tests/test__evidence_view.py, tests/test__excerpt.py, tests/test__filed_returns.py, tests/test__fmt.py, tests/test__gate_derive.py, tests/test__gate_feed.py, tests/test__help.py, tests/test__help_lints.py, tests/test__id_refs.py, tests/test__id_shape.py, tests/test__impact.py, tests/test__invariants.py, tests/test__journal_io.py, tests/test__json_schema.py, tests/test__live_copy.py, tests/test__loader.py, tests/test__locks.py, tests/test__machine_paths.py, tests/test__manifest_ado.py, tests/test__manifest_crossrefs.py, tests/test__manifest_io.py, tests/test__manifest_merge.py, tests/test__manifest_phases.py, tests/test__manifest_rules.py, tests/test__manifest_typos.py, tests/test__manifest_vocab.py, tests/test__merge_install.py, tests/test__output.py, tests/test__output_lints.py, tests/test__panel_composition.py, tests/test__panel_discovery.py, tests/test__panel_page.py, tests/test__panel_paths.py, tests/test__panel_policy.py, tests/test__panel_runstate.py, tests/test__panel_settings.py, tests/test__panel_state.py, tests/test__panel_ui.py, tests/test__panel_usage.py, tests/test__panel_viewer.py, tests/test__panel_write.py, tests/test__policy.py, tests/test__priority.py, tests/test__proc_group.py, tests/test__proposals.py, tests/test__refs.py, tests/test__report_html.py, tests/test__report_md.py, tests/test__report_page.py, tests/test__report_ui.py, tests/test__report_usage.py, tests/test__runner_collects.py, tests/test__runner_output.py, tests/test__scope_companions.py, tests/test__scoped_commit.py, tests/test__skill_places.py, tests/test__status_facts.py, tests/test__surface_digest.py, tests/test__task_outputs.py, tests/test__task_timing.py, tests/test__tree_stamp.py, tests/test__ui_theme.py, tests/test__ui_theme_lints.py, tests/test__usage_bench.py, tests/test__usage_core.py, tests/test__usage_coverage.py, tests/test__usage_detail.py, tests/test__usage_economics.py, tests/test__usage_load.py, tests/test__usage_markdown.py, tests/test__usage_overview.py, tests/test__usage_routing.py, tests/test__usage_spend.py, tests/test__usage_viz.py, tests/test__utc_stamp.py, tests/test__verdict_binding.py, tests/test__warning_groups.py, tests/test__wave.py, tests/test__worktrees.py, tests/test_ado_connect.py, tests/test_audit_doctor.py, tests/test_audit_journal.py, tests/test_audit_lock.py, tests/test_audit_logs.py, tests/test_audit_lookup.py, tests/test_audit_status.py, tests/test_audit_task.py, tests/test_audit_usage.py, tests/test_audit_version.py, tests/test_bench_report.py, tests/test_check_ado_item.py, tests/test_close_phase.py, tests/test_commit_task_work.py, tests/test_derive_phase_gate.py, tests/test_detect_plan_skip.py, tests/test_drive_phase.py, tests/test_drive_without_model.py, tests/test_explain_ado_drift.py, tests/test_fetch_ado_items.py, tests/test_full_gate.py, tests/test_gen_demo_manifest.py, tests/test_gen_demo_usage.py, tests/test_guard_bash_writes.py, tests/test_guard_capabilities.py, tests/test_guard_history_rewrite.py, tests/test_guard_secrets_read.py, tests/test_hooks.py, tests/test_integrate_task.py, tests/test_journal_writes.py, tests/test_manage_worktrees.py, tests/test_materialize_proposal.py, tests/test_merge_manifest.py, tests/test_meter_usage.py, tests/test_migrate_json_encoding.py, tests/test_migrate_manifest.py, tests/test_panel_server.py, tests/test_plan_window.py, tests/test_propose_gates.py, tests/test_py_launch.py, tests/test_read_ado_links.py, tests/test_record_risk_confirmation.py, tests/test_remind_tdd.py, tests/test_render_report.py, tests/test_repair_commits.py, tests/test_repair_tests_add.py, tests/test_require_plan.py, tests/test_resolve_ado_parent.py, tests/test_resolve_ado_tracked.py, tests/test_resolve_branch.py, tests/test_run_agent_session.py, tests/test_run_test_gate.py, tests/test_set_priority.py, tests/test_stamp_verification.py, tests/test_usage_ledger.py, tests/test_validate_config.py, tests/test_validate_manifest.py, tests/test_verify_invariants.py, tools/_suite.py, tools/affected.py, tools/bench-hooks.py, tools/capture-demo-gif.py, tools/check-browser-install.py, tools/check-committed-pii.py, tools/check-example-ledgers.py, tools/check-example-pins.py, tools/check-git-pipeline.py, tools/check-plan-gate-e2e.py, tools/check-prohibitions.py, tools/check-release-published.py, tools/check-rendered-artifacts.py, tools/ci-verified.py, tools/count-ui-pins.py, tools/gate-parity.py, tools/harvest-worktree.py, tools/measure-affected-miss.py, tools/measure-context.py, tools/orchestrator-state.py, tools/prove-gates.py, tools/reach-diff.py, tools/release.py, tools/stream-cost.py, tools/sweep-selftests.py, tools/where.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 455676,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 20510,
+                "files": [
+                  {
+                    "path": "tests/test_guard_edits.py",
+                    "cases": 84,
+                    "seconds": 0.2
+                  },
+                  {
+                    "path": ".claude/hooks/arm-release-bypass.py",
+                    "cases": 22,
+                    "seconds": 0.2
+                  },
+                  {
+                    "path": ".claude/hooks/guard-release.py",
+                    "cases": 113,
+                    "seconds": 0.7
+                  },
+                  {
+                    "path": ".claude/hooks/guard-uncommitted.py",
+                    "cases": 43,
+                    "seconds": 0.4
+                  },
+                  {
+                    "path": ".claude/hooks/require-claim-block.py",
+                    "cases": 34,
+                    "seconds": 0.4
+                  },
+                  {
+                    "path": "tests/test__ado_connect.py",
+                    "cases": 49,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__ado_conventions.py",
+                    "cases": 83,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__ado_drift.py",
+                    "cases": 30,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__ado_fetch.py",
+                    "cases": 40,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__ado_fields.py",
+                    "cases": 41,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__ado_parent.py",
+                    "cases": 85,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__ado_tracked.py",
+                    "cases": 46,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__affected_tests.py",
+                    "cases": 86,
+                    "seconds": 82.5
+                  },
+                  {
+                    "path": "tests/test__areas.py",
+                    "cases": 130,
+                    "seconds": 0.6
+                  },
+                  {
+                    "path": "tests/test__branch.py",
+                    "cases": 39,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__claude_home.py",
+                    "cases": 16,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__clause_coverage.py",
+                    "cases": 15,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__cli_fmt.py",
+                    "cases": 16,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__commit_trail.py",
+                    "cases": 57,
+                    "seconds": 2.1
+                  },
+                  {
+                    "path": "tests/test__config.py",
+                    "cases": 429,
+                    "seconds": 12.2
+                  },
+                  {
+                    "path": "tests/test__config_rules.py",
+                    "cases": 183,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__config_rules_lints.py",
+                    "cases": 20,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__decide.py",
+                    "cases": 18,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__demo_cast.py",
+                    "cases": 6,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__deps.py",
+                    "cases": 313,
+                    "seconds": 119.0
+                  },
+                  {
+                    "path": "tests/test__doctor_ado.py",
+                    "cases": 45,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__doctor_completions.py",
+                    "cases": 48,
+                    "seconds": 1.2
+                  },
+                  {
+                    "path": "tests/test__doctor_hygiene.py",
+                    "cases": 44,
+                    "seconds": 0.9
+                  },
+                  {
+                    "path": "tests/test__doctor_policy.py",
+                    "cases": 60,
+                    "seconds": 0.4
+                  },
+                  {
+                    "path": "tests/test__doctor_report.py",
+                    "cases": 24,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__doctor_setup.py",
+                    "cases": 119,
+                    "seconds": 1.7
+                  },
+                  {
+                    "path": "tests/test__doctor_trail.py",
+                    "cases": 175,
+                    "seconds": 4.7
+                  },
+                  {
+                    "path": "tests/test__evidence_io.py",
+                    "cases": 629,
+                    "seconds": 131.8
+                  },
+                  {
+                    "path": "tests/test__evidence_view.py",
+                    "cases": 89,
+                    "seconds": 0.3
+                  },
+                  {
+                    "path": "tests/test__excerpt.py",
+                    "cases": 9,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__filed_returns.py",
+                    "cases": 144,
+                    "seconds": 3.9
+                  },
+                  {
+                    "path": "tests/test__fmt.py",
+                    "cases": 83,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__gate_derive.py",
+                    "cases": 62,
+                    "seconds": 1.4
+                  },
+                  {
+                    "path": "tests/test__gate_feed.py",
+                    "cases": 40,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__help.py",
+                    "cases": 84,
+                    "seconds": 0.2
+                  }
+                ],
+                "filesDropped": 156
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (196 timed); tests/test_drive_phase.py 982.6s; tests/test_stamp_verification.py 232.6s; tests/test_audit_task.py 147.7s",
+              "commandBytes": 5422,
+              "commandSha256": "bf55839b0134e9ba7e23078695678ac73614d90f04fdee9779280d906ad81e3f",
+              "program": "python3"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-11-29T18:51:31Z.d0517b",
+            "launch": "2026-11-29T18:43:26Z-34749a9b",
+            "status": "passed",
+            "at": "2026-11-29T18:51:31Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-11-29T18:51:34Z.16cd85",
+        "status": "passed",
+        "at": "2026-11-29T18:51:34Z"
       }
     }
   ],
@@ -522,5 +1038,22 @@
     "branch": "audit/p190-guard-edits-refuses-only-a-bea",
     "at": "2026-11-29T18:19:41Z"
   },
-  "startedAt": "2026-11-29T18:19:41Z"
+  "startedAt": "2026-11-29T18:19:41Z",
+  "drive": {
+    "stop": {
+      "at": "2026-11-29T18:34:26Z",
+      "decision": "triage",
+      "subject": "P190",
+      "basis": "no phase review is due; no finding open",
+      "options": [
+        "sign-off",
+        "fix",
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
+      ]
+    }
+  }
 }

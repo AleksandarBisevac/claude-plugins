@@ -149,8 +149,19 @@ def _cases(check):
     cfg_sk = _config._deep_merge(_config.DEFAULTS, {
         "guardEdits": {"tokenVars": [sk]}})
     sk_hdr = "Authorization: %s %s" % (bw, "${" + sk + "}")
-    _expect("b9 a tokenVars name inside a logger call is blocked", "block", "Write",
+    # The configured-name arm of the bearer pattern does work the token-log pattern
+    # cannot (it needs a logger call and a brace with no space): b9c is a shell print
+    # of the configured name, b9d spaces inside the braces. Dropping the names from
+    # the bearer pattern turns both red.
+    _expect("b9 a tokenVars name inside a logger call is blocked (either pattern)",
+            "block", "Write",
             "src/api.ts", "console.warn(`%s`)" % sk_hdr, use_cfg=cfg_sk)
+    _expect("b9c a shell echo of a tokenVars name is blocked (only the bearer "
+            "pattern's name arm sees it)", "block", "Write", "deploy.sh",
+            'echo "Authorization: %s %s"' % (bw, "$" + sk.upper()), use_cfg=cfg_sk)
+    _expect("b9d a tokenVars name with spaces inside the braces, in a logger "
+            "call, is blocked", "block", "Write", "src/api.ts",
+            "console.warn(`%s %s`)" % (bw, "${ " + sk + " }"), use_cfg=cfg_sk)
     _expect("b10 the same tokenVars name outside a logger call is allowed", "allow",
             "Write", "src/api.ts", "const h = `%s`;" % sk_hdr, use_cfg=cfg_sk)
     _expect("b11 the always-on name token cannot be removed by tokenVars: blocked "
@@ -158,6 +169,43 @@ def _cases(check):
             "console.warn(`%s`)" % hdr, use_cfg=cfg_sk)
     _expect("b12 a lower-case bearer word inside a logger call is blocked", "block",
             "Write", "src/api.ts", "console.log(`%s`)" % hdr.lower())
+    # A bearer value that is PRINTED is refused whatever prints it: a shell print
+    # verb at a command position, or a logger object call; one that is only BUILT
+    # stays allowed. The shell form reads the variable without braces too.
+    shell_tok = "$" + "TOKEN"
+    for sfx, verb in (("a", "echo"), ("b", "printf"), ("c", "logger")):
+        _expect("b13%s a shell %s printing a bearer value from a token variable "
+                "is blocked" % (sfx, verb), "block", "Write", "deploy.sh",
+                '%s "Authorization: %s %s"' % (verb, bw, shell_tok))
+    _expect("b13d a shell print verb after a command separator is blocked", "block",
+            "Write", "deploy.sh",
+            'set -e; echo "Authorization: %s %s"' % (bw, shell_tok))
+    _expect("b13e a shell print of a braced variable is blocked", "block", "Write",
+            "deploy.sh", 'echo "%s %s"' % (bw, "${" + "TOKEN" + "}"))
+    _expect("b14 a curl -H line after an echo of something else is allowed", "allow",
+            "Write", "deploy.sh",
+            'echo "calling"\ncurl -H "Authorization: %s %s" https://example.test/x'
+            % (bw, shell_tok))
+    _expect("b14b a print verb inside a string that is only assigned is not at a "
+            "command position: allowed", "allow", "Write", "deploy.sh",
+            'HDR="echo Authorization: %s %s"' % (bw, shell_tok))
+    for sfx, obj in (("a", "logger.info"), ("b", "log.debug"), ("c", "logger.error")):
+        _expect("b15%s %s carrying a bearer template is blocked" % (sfx, obj),
+                "block", "Write", "src/a.ts", "%s(`%s`)" % (obj, hdr))
+    _expect("b16a an object whose name merely ends in `log` is not a logger "
+            "object", "allow", "Write", "src/a.ts", "catalog.info(`%s`)" % hdr)
+    _expect("b16b a name ending in `logger` is not the logger object", "allow",
+            "Write", "src/a.ts", "mylogger.info(`%s`)" % hdr)
+    _expect("b17 a JS string with a no-brace dollar name logs literal text: "
+            "allowed", "allow", "Write", "src/a.ts",
+            "console.log('%s %s')" % (bw, "$" + "token"))
+    _expect("b17c ...also through a logger OBJECT: the shell arm's logger verb is "
+            "not the JS logger.info", "allow", "Write", "src/a.ts",
+            "logger.info('%s %s')" % (bw, "$" + "token"))
+    _expect("b17b ...but the braced form in the same call is blocked", "block",
+            "Write", "src/a.ts", "console.log('%s %s')" % (bw, tmpl))
+    _expect("b18 an upper-case bearer word inside a logger call is blocked",
+            "block", "Write", "src/a.ts", "console.log(`%s`)" % hdr.upper())
 
     # self-edit protection: plugin dir is OUTSIDE the tmp "project" → block,
     # even with empty content

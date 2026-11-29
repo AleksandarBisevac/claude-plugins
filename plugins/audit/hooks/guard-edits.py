@@ -98,14 +98,25 @@ _PLUGIN_ROOT = os.path.dirname(_HOOKS_DIR)
 
 
 # --- secret detection ---------------------------------------------------------
-# One logger alternation, opened as a call, that both patterns below build from. The
-# two used to carry their own copies of the list, and the copy that listed nothing
-# (the bearer one) refused any bearer header at all, logged or not.
-_LOGGER_CALL = (
-    r"(?:console\.\w+"
+# One logger list, which both patterns below build from. The two used to carry their
+# own copies, and the copy that listed nothing (the bearer one) refused any bearer
+# header at all, logged or not. `_LOGGER_NAMES` is the list; `_LOGGER_CALL` opens a call
+# to one of them.
+_LOGGER_NAMES = (
+    r"console\.\w+"
     r"|Sentry\.(?:captureMessage|captureException|addBreadcrumb|setExtra|setContext)"
-    r"|remoteLog)\s*\(\s*"
+    r"|remoteLog"
 )
+_LOGGER_CALL = r"(?:" + _LOGGER_NAMES + r")\s*\(\s*"
+# What prints besides that list, for the bearer pattern only: a logger OBJECT's call
+# (`logger.info(`, `log.debug(`, `this.logger.warn(`) - the word boundary keeps
+# `catalog.info(` and `mylogger.info(` out - and a shell print verb at a command
+# position (line start, or after `;`, `&`, `|`, then whitespace - so `logger.info(` is
+# the object arm's, not a shell verb's).
+_PRINTING_CALL = (
+    r"(?:" + _LOGGER_NAMES + r"|\b(?:logger|log)\.\w+)\s*\(\s*"
+)
+_SHELL_PRINT = r"(?:^|[;&|])[ \t]*(?:echo|printf|logger)(?=[ \t])"
 
 
 def _token_log_re(token_vars):
@@ -123,25 +134,38 @@ def _token_log_re(token_vars):
         r"(?:[^)]*?(?:\$\{|,\s*|\+\s*|:\s*|\.\s*))?"
         r"(?:" + alt + r")\b"
         r"(?!\s*\.slice)",
-        re.IGNORECASE | re.DOTALL,
+        re.IGNORECASE,
     )
 
 
 def _bearer_re(token_vars):
-    """A logger call carrying a bearer header value built from a token variable: the
-    configured names plus `token`, which a project cannot remove. The header text on
-    its own - an object, a fetch, a curl line - logs nothing and is not matched, so
-    building the header is allowed; the call may span lines, the bearer text on a
-    later one.
+    """A bearer header value built from a token variable (the configured names plus
+    `token`, which a project cannot remove) that is PRINTED. Two arms:
 
-    Same blind spot as `_token_log_re`: `[^)]*?` ends at the first closing
-    parenthesis, so a bearer value after a nested call inside the logger call is not
-    reached, and a logger call whose arguments are built on a variable first
-    (`const h = ...; log(h)`) is invisible to both."""
+    - a logger call - the shared list or a logger object's call - carrying
+      `${NAME}`; the call may span lines, the bearer text on a later one. Only the
+      braced form counts here, because a JS string holding a dollar and a bare name
+      logs that text literally;
+    - a shell print verb (`echo`, `printf`, `logger`) at a command position, on the
+      same line, carrying `$NAME` or `${NAME}` - a shell expands both.
+
+    A bearer value that is only built (a header object, a fetch, a curl line, a
+    Markdown quote) is matched by neither arm and is allowed. The configured names
+    do work `_token_log_re` does not: it needs a logger call, so a shell print of the
+    configured name, or `${ NAME }` with spaces inside the braces, is seen only here.
+
+    What it cannot see: `[^)]*?` ends at the first closing parenthesis, so a value
+    after a nested call inside the logger call is not reached; a logger call whose
+    arguments are built on a variable first (`const h = ...; log(h)`) is invisible; an
+    Edit whose new text sits inside a logger call opened OUTSIDE it is not reached,
+    because the guard reads only the new text; and a shell print verb behind `then`,
+    `do`, `else` or `$(` is not at a command position this pattern reads."""
     alt = "|".join(re.escape(t) for t in token_vars + ["token"])
+    value = r"bearer\s+"
     return re.compile(
-        _LOGGER_CALL + r"[^)]*?[Bb]earer\s+\$\{?\s*(?:" + alt + r")\b",
-        re.IGNORECASE,
+        _PRINTING_CALL + r"[^)]*?" + value + r"\$\{\s*(?:" + alt + r")\b"
+        r"|" + _SHELL_PRINT + r"[^\n]*?" + value + r"\$(?:\{\s*)?(?:" + alt + r")\b",
+        re.IGNORECASE | re.MULTILINE,
     )
 
 

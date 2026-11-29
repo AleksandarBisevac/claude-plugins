@@ -2387,7 +2387,8 @@
       "P188.1",
       "P189.1",
       "P189.2-pr3",
-      "P190.1"
+      "P190.1",
+      "P190.2-9lx"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -3666,7 +3667,8 @@
       "P130.8",
       "P131.1",
       "P131.2",
-      "P190.1"
+      "P190.1",
+      "P190.2-9lx"
     ],
     "plugins/audit/hooks/guard-history-rewrite.py": [
       "P29.2",
@@ -14629,7 +14631,8 @@
     ],
     "tests/test_guard_edits.py": [
       "P131.1",
-      "P190.1"
+      "P190.1",
+      "P190.2-9lx"
     ],
     "tests/test_guard_history_rewrite.py": [
       "P131.1",
@@ -15624,7 +15627,8 @@
       "P189.2-pr3"
     ],
     "changelog.d/P190.1.fixed.md": [
-      "P190.1"
+      "P190.1",
+      "P190.2-9lx"
     ]
   },
   "bugs": [
@@ -16381,7 +16385,7 @@
     {
       "id": "BUG-37-pr3",
       "title": "guard-edits refuses code that builds a bearer Authorization header from a token variable, though nothing is logged",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "med",
       "reportedAt": "2026-11-29T18:00:45Z",
       "reportedBy": "owner (client repo report)",
@@ -16394,7 +16398,7 @@
         "tests/test_guard_edits.py"
       ],
       "taskId": "P190.1",
-      "fixedIn": null,
+      "fixedIn": "3bfd63e18f94",
       "notes": null
     }
   ],
