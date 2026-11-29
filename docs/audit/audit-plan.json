@@ -1171,16 +1171,16 @@
       "shard": "phases/P183.json"
     },
     {
-      "id": "P185",
-      "title": "The run-test-gate suite runs as blocks, so no Windows leg waits on it as one file",
-      "status": "in_progress",
-      "shard": "phases/P185.json"
-    },
-    {
       "id": "P184",
       "title": "A writer's claims and proof are a record on the task, replaced every round and bound to the tree the gate grades",
       "status": "in_progress",
       "shard": "phases/P184.json"
+    },
+    {
+      "id": "P185",
+      "title": "The run-test-gate suite runs as blocks, so no Windows leg waits on it as one file",
+      "status": "done",
+      "shard": "phases/P185.json"
     }
   ],
   "fileIndex": {

@@ -22,15 +22,16 @@
   "review": {
     "tool": null,
     "model": "sonnet",
-    "status": "pending",
-    "findings": []
+    "status": "passed",
+    "findings": [],
+    "readReturns": []
   },
-  "summary": null,
+  "summary": "P184.1 landed 050b2e86: writer claims and red-first proof are a per-round record on the task; commit and done bind it to the graded tree and to the round the review read. Independent opus review: 2 high + 3 med fixed with red-first cases; re-review confirms both high fixes hold. Remaining med F951 (pre-existing lost red-gate decision after review) and lows F952 recorded in PLAN.",
   "tasks": [
     {
       "id": "P184.1",
       "title": "The writer's claims and red-first proof are a per-round record on the task, and done and the commit read it",
-      "status": "in_progress",
+      "status": "done",
       "description": "S2b.11 (quality-gates-internal plans/2026-11-27-s2b-at-head.md, chain B). Today the writer's answers per claim, its red-first proof and its diff paths live in a filed executor return under docs/audit/evidence/returns/<task>/<stamp>.executor.json; a return is filed once per start, so a fix round after review (which changes the test from case A to case B) cannot re-file - the re-file is refused ('already filed for this start') and the commit carries round 1's claims and proof, bound to a tree that no longer exists. Make it a record on the task ('writerClaim', name per schema conventions): the writer's claims, red-first proof and diff paths, REPLACED on every round and bound to the digest of the tree the gate grades (the stamp the drive takes); 'done' and the commit read it. Delete the writer half of _filed_returns (the reviewer half stays - S2b.12 handles it); keep reading old filed returns for tasks that already have them (history), but a new start writes only the record. Mark the shape readOnly in the schema (plugin-written; P180 rule). Written through the locked plan write (write_drive_record / _evidence_io.write_plan_file) with the machine-path scrub. Red-first: round 1 proves case A, a fix round after review changes the test to case B -> the committed record carries B and the second tree's digest (today: A, and the re-file refused). Dependants to check and name in your return: audit-lookup.py compose_reviewer_brief (reads the executor return), _evidence_view.py, tools/check-example-ledgers.py, tools/demo/gen-demo-manifest.py, hooks/require-claim-block (reads claims?), the submit helper the executor brief calls (drive-phase.py submit), commit-task-work.py's claims paragraph, tests/test__deps.py PLAN_WRITERS / OTHER_WRITERS rows (a new write needs its row - widen scope first). COMPATIBILITY: the file-return / --from-return removal is S2b.17's; here, say what the record is (likely Not promised) and keep accepting old returns. Fragment kind changed.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -79,14 +80,20 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "050b2e86aaa7",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "The executor's return is now a record on the task, writerClaim {start, round, at, scopeDigest, scope, return}, replaced every round. audit-task.py file-return --role executor writes it via _record_writer_claim through _read_plan/_write_plan (locked, machine-path scrubbed, revalidated), lifting the drive's treeDigest/treeScope out of the return, and appends a task.writerClaim journal row whose to is _fr.record_tag (start, round, canonical sha256); a reviewer return stays a write-once file. _filed_returns: writer half deleted (filed_return_row gone); new WRITER_CLAIM_FIELD, TREE_DIGEST_FIELD, TREE_SCOPE_FIELD, RECORD_KEYS, WRITER_CLAIM_ACTION, writer_record, claim_record, record_tag/record_digest/record_row, executor_return (record checked against its row, else the history file through read_filed_return_checked), record_binding_problem, record_verdict_binding(task, verdict, digest_of) reading verdict.measured, the not-declared bound arm and a widened-scope arm (_widened_binding). drive-phase: submit no longer refuses an already-recorded return; put_claim_digest takes _tree_stamp.scope_digest of the task files with _evidence_io.recorded_paths excluded (member project in a wave) and the drive's diffPaths; filed/already_filed/filed_moment read the record from a fresh plan read (current_task); _journal_filed_return removed; file_writer_return sets the digest too; recorded_round names the round on the did-line; a recut marks rebindOwed in record_kept and re-files the record over the recut tree with a reboundByDrive block (rebind_owed/rebind_claim), at the recut's end or at the step that finds a stopped redo's patch taken away. commit-task-work: claims and executor_return go through _fr.executor_return; record_verdict_binding is asked before staging (record_digest_of for a widened scope), refusing with both digests and Nothing was staged; answer.claims plus a claims: line, and the one-line form carries claims: bound/not compared/no record for this start ahead of the verdict. audit-task done asks _record_binding_refusal and prints a claims: line (--json writerClaim key). audit-lookup: filed_return returns the record's return for the executor, previous_filed_return a record of an earlier start before scanning files. Schema: task.writerClaim readOnly, additionalProperties false; _manifest_vocab KNOWN_TASK gains writerClaim; _manifest_merge MERGE_UNITS row (task, writerClaim) newest; _deps PLAN_WRITERS row for cmd_file_return (door case pa0b) and the OTHER_WRITERS _locked_file_return reason reworded to the reviewer file. Docs: PLUGIN-BUILD-GUIDE (_filed_returns, submit, commit claims, file-return, brief, recut re-binding, filed_moment), verbs-in-full.md file-return and --from-return, execute-task.md reviewer brief and close, COMPATIBILITY.md not-promised writerClaim entry (old files still read, stdin form unchanged), changelog.d/P184.1.changed.md. Tests: drive wcr-block (wcr1-wcr4) plus ds2j/ds3/ds3m/dh2/tm8/tm13/w1/sc4/wv4a and the dp fixture rewritten to the record; filed_returns wc0-wc9; commit wcc1-wcc3, sl1, cl4/cl5 with a local history row; audit_task fr2/fr4/wcd1 and the hw/fj fixtures; audit_lookup bf5r. Scope widened through audit-task.py scope (+audit-lookup.py, tests/test_audit_lookup.py, tools/lints/_deps.py, verbs-in-full.md, execute-task.md, then +_manifest_merge.py), each printed scoped in P184. Runs: sweep tests/test_drive_phase.py exit 0, 1218 cases; beyond own-tests I also ran sweep over test_commit_task_work, test_audit_task, test__filed_returns (exit 0, 1706 cases), over test_audit_lookup, test__manifest_vocab, test__manifest_merge, test__deps, test__evidence_io, test__output_lints (exit 0, 1493 cases), a 13-file sweep of other readers (exit 0, 2416 cases), tools/check-git-pipeline.py OK, ruff exit 0, vermin 3.8, prose/house lints empty, pre-gate register-citations exit 0. Reader/writer map: WRITERS - audit-task.py file-return executor (record + task.writerClaim row; the only writer), reached by drive-phase submit and file_writer_return and rebind_claim; the old executor files under evidence/returns and their task.return.filed rows: no writer left. READERS - drive-phase filed/already_filed/filed_moment/role_return_filed (history); commit-task-work claims_from_return/executor_return/record_verdict_binding; audit-task _close_returns/_close_evidence_refusal/_vouching_return/_vouching_record/done binding; audit-lookup filed_return (reviewer brief, phase brief)/previous_filed_return (retry); _filed_returns phase_answers. Not readers (grep, no hits): _evidence_view.py, tools/check-example-ledgers.py, tools/demo/gen-demo-manifest.py, .claude/hooks/require-claim-block.py (reads the commit message's claims: block, which the commit still writes from the record); close-phase reads phase returns only. Left for the file-return/--from-return removal task: the history read path and the reviewer file. Not done: the drive does not re-dispatch the executor when its record goes stale between submit and gate - the commit refuses and names the resubmit remedy (dp fixture resubmits).",
+        "descriptive": "The writer's claims and red-first proof are a per-round record on the task; the commit and done read it and refuse one bound to another tree."
       },
       "startedAt": "2026-11-29T06:23:18Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-11-29T08:29:08Z",
+      "verifiedBy": [
+        "test_drive_phase wcr-block: round 1 recorded (claims A, digest, diffPaths, scope, no file); the commit refuses a record whose digest the gate did not grade; the fix round's submit in the same start is round 2 with claims B and the graded digest; the commit carries B and the committed record holds round 2",
+        "test__filed_returns wc0-wc9: the record's maker, reader, row check, earlier-start exclusion, claims, binding both ways, measured-row reading, not-declared arm, widened-scope arm",
+        "test_commit_task_work wcc1-wcc3 and sl1: the record's claims win over a same-start file, a moved digest and a missing digest refuse with nothing staged, and the one-line form says claims: no record for this start",
+        "test_audit_task fr2/fr4/wcd1: an executor filing is recorded on the task, a second is round 2, a restart is round 1, the reviewer stays write-once, and done binds the record to its verdict",
+        "test_audit_lookup bf5r: the reviewer brief carries the record's return, an earlier start's record is refused, and the retry brief quotes it"
+      ],
       "notes": [
         {
           "at": "2026-11-29T06:22:58Z",
@@ -158,6 +165,43 @@
             "ms": 459970,
             "basis": "durationMs in run 2026-11-29T08:28:17Z.d0990b's record (run-test-gate --record)",
             "runId": "2026-11-29T08:28:17Z.d0990b"
+          },
+          {
+            "basis": "hand-out to the filed return (journal row task.return.filed at 2026-11-29T07:43:23Z), less 477775 ms of 1 proof stage noted inside it (the proof is recorded as a stage of its own); the agent's own start is not recorded, so any wait before it is inside this length",
+            "kind": "writer",
+            "ms": 4322225,
+            "startedAt": "2026-11-29T06:23:23Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-11-29T07:51:59Z.8b7408",
+            "kind": "wait",
+            "ms": 6000,
+            "startedAt": "2026-11-29T07:43:51Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-11-29T07:52:46Z.9f6888",
+            "kind": "wait",
+            "ms": 21000,
+            "startedAt": "2026-11-29T07:52:06Z"
+          },
+          {
+            "basis": "durationMs in run 2026-11-29T07:52:46Z.9f6888",
+            "kind": "base",
+            "ms": 18917,
+            "runId": "2026-11-29T07:52:46Z.9f6888",
+            "startedAt": "2026-11-29T07:52:27Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-11-29T08:28:17Z.d0990b",
+            "kind": "wait",
+            "ms": 6000,
+            "startedAt": "2026-11-29T08:20:00Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 050b2e86aaa7",
+            "kind": "commit",
+            "ms": 2199,
+            "startedAt": "2026-11-29T08:29:05Z"
           }
         ],
         "firstStartedAt": "2026-11-29T06:23:18Z"
@@ -547,31 +591,730 @@
         "runId": "2026-11-29T08:28:47Z.937b36",
         "status": "passed",
         "at": "2026-11-29T08:28:47Z"
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "050b2e86aaa7",
+        "at": "2026-11-29T08:29:08Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-11-29T07:42:47Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD exited 1 with 39 of 1189 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - fb3 (house FAIL), sc4 (house FAIL), sc4b (house FAIL), rw6 (house FAIL), rw1 (house FAIL), wf1 (house FAIL), wf2 (house FAIL), wf4 (house FAIL) and 31 more: SELFTEST FAILED: 1148/1189 cases passed; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:381191c9a43bff92e139b0ac4f9bc769b94ca3e3d0f864cc6bf0502a1e3d64f6; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "status": "proved",
+        "source": "red-first-helper"
       }
     }
   ],
   "reviewPerTask": "signals",
-  "claim": {
-    "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
-    "branch": "audit/p184-a-writer-s-claims-and-proof-ar",
-    "at": "2026-11-29T06:23:18Z"
-  },
   "startedAt": "2026-11-29T06:23:18Z",
   "drive": {
     "stop": {
-      "at": "2026-11-29T08:28:56Z",
-      "decision": "high-risk",
-      "subject": "P184.1",
-      "basis": "decide high-risk P184.1: risk is high, so a human confirms before its commit",
+      "at": "2026-11-29T08:29:10Z",
+      "decision": "triage",
+      "subject": "P184",
+      "basis": "no phase review is due; no finding open",
       "options": [
-        "confirm",
-        "block"
+        "sign-off",
+        "fix",
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
       ]
     },
     "answer": {
-      "word": "confirm",
-      "reason": "standing high-risk approval (owner, 2026-10-14)",
-      "at": "2026-11-29T08:29:03Z"
+      "word": "sign-off",
+      "reason": "P184.1 landed 050b2e86: writer claims and red-first proof are a per-round record on the task; commit and done bind it to the graded tree and to the round the review read. Independent opus review: 2 high + 3 med fixed with red-first cases; re-review confirms both high fixes hold. Remaining med F951 (pre-existing lost red-gate decision after review) and lows F952 recorded in PLAN.",
+      "at": "2026-11-29T08:29:23Z"
     }
+  },
+  "lastRun": {
+    "runId": "2026-11-29T08:45:10Z.8a2c39",
+    "status": "passed",
+    "durationMs": 5301,
+    "failed": [],
+    "observations": {
+      "ranTotal": null,
+      "countsBasis": "no step printed a summary this reader can count (validate, gate, report), so the size of this gate is not knowable from its output; counted over the step(s) measured here only - the repeated step(s) selftests, plugin-validate, lint, shots, interactive, vitest ran no check in this run",
+      "treeMutated": [],
+      "treeBasis": "git described the tree before and after",
+      "coverageBasis": "the runner named 3 path(s); the work under test declares 22 file(s); among them: <outside-repo>, <outside-repo>, docs/audit/audit-plan.json; declared but not named by the run: COMPATIBILITY.md, PLUGIN-BUILD-GUIDE.md, changelog.d/P184.1.changed.md, plugins/audit/reference/execute-task.md, plugins/audit/reference/verbs-in-full.md and 17 more; joined with the paths run 2026-11-29T08:44:59Z.1056cc's repeated step(s) selftests, plugin-validate, lint, shots, interactive, vitest named"
+    },
+    "banners": [],
+    "recorderHeld": true,
+    "gateSource": "phase",
+    "gateDigest": "sha256:e8312fb8f9c94dbe9df9bce082512eec91a04ad94b9a2938a23f7d6bd7005252",
+    "reuseKey": "1:sha256:2d0e8109424210988b67a2f8ab4ff53e4bbbb9ff0b7244f7353022403d4cf177",
+    "verdictSource": "part-reused",
+    "reusedFrom": {
+      "runId": "2026-11-29T08:44:59Z.1056cc",
+      "ts": "2026-11-29T08:44:59Z",
+      "status": "passed"
+    },
+    "via": "cli",
+    "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+    "startedAt": "2026-11-29T08:45:05Z",
+    "selectionMs": 429,
+    "at": "2026-11-29T08:45:10Z",
+    "steps": [
+      {
+        "name": "selftests",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-11-29T08:44:59Z.1056cc",
+          "ts": "2026-11-29T08:44:59Z"
+        },
+        "sweepCases": {
+          "total": 20501,
+          "files": [
+            {
+              "path": ".claude/hooks/arm-release-bypass.py",
+              "cases": 22,
+              "seconds": 0.2
+            },
+            {
+              "path": ".claude/hooks/guard-release.py",
+              "cases": 113,
+              "seconds": 0.7
+            },
+            {
+              "path": ".claude/hooks/guard-uncommitted.py",
+              "cases": 43,
+              "seconds": 0.3
+            },
+            {
+              "path": ".claude/hooks/require-claim-block.py",
+              "cases": 34,
+              "seconds": 0.4
+            },
+            {
+              "path": "tests/_harness.py",
+              "cases": 110,
+              "seconds": 8.7
+            },
+            {
+              "path": "tests/test__ado_connect.py",
+              "cases": 49,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_conventions.py",
+              "cases": 83,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_drift.py",
+              "cases": 30,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_fetch.py",
+              "cases": 40,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_fields.py",
+              "cases": 41,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_parent.py",
+              "cases": 85,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_tracked.py",
+              "cases": 46,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__affected_tests.py",
+              "cases": 86,
+              "seconds": 80.4
+            },
+            {
+              "path": "tests/test__areas.py",
+              "cases": 130,
+              "seconds": 0.6
+            },
+            {
+              "path": "tests/test__branch.py",
+              "cases": 39,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__claude_home.py",
+              "cases": 16,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__clause_coverage.py",
+              "cases": 15,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__cli_fmt.py",
+              "cases": 16,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__commit_trail.py",
+              "cases": 57,
+              "seconds": 2.1
+            },
+            {
+              "path": "tests/test__config.py",
+              "cases": 429,
+              "seconds": 12.1
+            },
+            {
+              "path": "tests/test__config_rules.py",
+              "cases": 183,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__config_rules_lints.py",
+              "cases": 20,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__decide.py",
+              "cases": 17,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__demo_cast.py",
+              "cases": 6,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__deps.py",
+              "cases": 313,
+              "seconds": 114.6
+            },
+            {
+              "path": "tests/test__doctor_ado.py",
+              "cases": 45,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__doctor_completions.py",
+              "cases": 48,
+              "seconds": 1.2
+            },
+            {
+              "path": "tests/test__doctor_hygiene.py",
+              "cases": 44,
+              "seconds": 0.9
+            },
+            {
+              "path": "tests/test__doctor_policy.py",
+              "cases": 60,
+              "seconds": 0.3
+            },
+            {
+              "path": "tests/test__doctor_report.py",
+              "cases": 24,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__doctor_setup.py",
+              "cases": 119,
+              "seconds": 1.7
+            },
+            {
+              "path": "tests/test__doctor_trail.py",
+              "cases": 175,
+              "seconds": 4.7
+            },
+            {
+              "path": "tests/test__evidence_io.py",
+              "cases": 629,
+              "seconds": 131.8
+            },
+            {
+              "path": "tests/test__evidence_view.py",
+              "cases": 89,
+              "seconds": 0.3
+            },
+            {
+              "path": "tests/test__excerpt.py",
+              "cases": 9,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__filed_returns.py",
+              "cases": 136,
+              "seconds": 2.2
+            },
+            {
+              "path": "tests/test__fmt.py",
+              "cases": 83,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__gate_derive.py",
+              "cases": 62,
+              "seconds": 1.4
+            },
+            {
+              "path": "tests/test__gate_feed.py",
+              "cases": 40,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__help.py",
+              "cases": 84,
+              "seconds": 0.2
+            }
+          ],
+          "filesDropped": 157
+        },
+        "sweepBasis": "longest files by the seconds the sweep printed (197 timed); tests/test_drive_phase.py 937.9s; tests/test_stamp_verification.py 232.5s; tests/test_audit_task.py 142.5s",
+        "command": "python3 tools/sweep-selftests.py"
+      },
+      {
+        "name": "validate",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "durationMs": 887,
+        "suiteReader": "none",
+        "command": "python3 plugins/audit/scripts/manifest/validate-manifest.py docs/audit/audit-plan.json"
+      },
+      {
+        "name": "plugin-validate",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-11-29T08:44:59Z.1056cc",
+          "ts": "2026-11-29T08:44:59Z"
+        },
+        "command": "claude plugin validate . && claude plugin validate plugins/audit"
+      },
+      {
+        "name": "gate",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "durationMs": 1682,
+        "suiteReader": "none",
+        "command": "python3 plugins/audit/scripts/status/audit-status.py docs/audit/audit-plan.json --gate"
+      },
+      {
+        "name": "report",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "durationMs": 2694,
+        "suiteReader": "none",
+        "command": "python3 plugins/audit/scripts/report/render-report.py docs/audit/audit-plan.json --out-dir /tmp/audit-report"
+      },
+      {
+        "name": "lint",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-11-29T08:44:59Z.1056cc",
+          "ts": "2026-11-29T08:44:59Z"
+        },
+        "command": "ruff check plugins/audit tools tests .claude/hooks && vermin -t=3.8- --no-tips --violations plugins/audit/scripts plugins/audit/hooks tests tools/lints"
+      },
+      {
+        "name": "shots",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-11-29T08:44:59Z.1056cc",
+          "ts": "2026-11-29T08:44:59Z"
+        },
+        "command": "node tools/capture-screenshots.mjs --check"
+      },
+      {
+        "name": "interactive",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-11-29T08:44:59Z.1056cc",
+          "ts": "2026-11-29T08:44:59Z"
+        },
+        "command": "node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html"
+      },
+      {
+        "name": "vitest",
+        "exit": 0,
+        "ran": 870,
+        "measured": "checks",
+        "suiteReader": "vitest",
+        "reusedFrom": {
+          "runId": "2026-11-29T08:44:59Z.1056cc",
+          "ts": "2026-11-29T08:44:59Z"
+        },
+        "command": "npx vitest run"
+      }
+    ],
+    "machine": "this run had the machine to itself",
+    "repeatedRun": {
+      "runId": "2026-11-29T08:44:59Z.1056cc",
+      "startedAt": "2026-11-29T08:29:31Z",
+      "durationMs": 927381,
+      "selectionMs": 419,
+      "status": "passed",
+      "failed": [],
+      "reuseKey": "1:sha256:2d0e8109424210988b67a2f8ab4ff53e4bbbb9ff0b7244f7353022403d4cf177",
+      "gateDigest": "sha256:e8312fb8f9c94dbe9df9bce082512eec91a04ad94b9a2938a23f7d6bd7005252",
+      "gateSource": "phase",
+      "banners": [],
+      "machine": "this run had the machine to itself",
+      "launch": "2026-11-29T08:29:24Z-705fa62a",
+      "observations": {
+        "ranTotal": 870,
+        "countsBasis": "1 of 9 step(s) printed a summary this reader counted; selftests, validate, plugin-validate, gate, report, lint, shots, interactive did not, so this total is a floor and not a size",
+        "treeMutated": [],
+        "treeBasis": "git described the tree before and after",
+        "coverage": [
+          "tests/test__filed_returns.py",
+          "tests/test__manifest_vocab.py",
+          "tests/test_audit_lookup.py",
+          "tests/test_audit_task.py",
+          "tests/test_commit_task_work.py",
+          "tests/test_drive_phase.py"
+        ],
+        "coverageBasis": "the runner named 344 path(s); the work under test declares 22 file(s); 58 of them are test paths, matched to the files they are named after; among them: .claude-plugin/icon.png, .claude-plugin/plugin.json, .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py and 339 more; declared but not named by the run: COMPATIBILITY.md, PLUGIN-BUILD-GUIDE.md, changelog.d/P184.1.changed.md, plugins/audit/reference/execute-task.md, plugins/audit/reference/verbs-in-full.md and 11 more"
+      },
+      "recorderHeld": true,
+      "via": "cli",
+      "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+      "at": "2026-11-29T08:44:59Z",
+      "testedState": {
+        "head": "050b2e86",
+        "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+        "scopeDigest": "sha256:7cff3f4c0477610ce5247596155e3134c168a1516f78cff0da99ae78837c7126",
+        "scopeBasis": "22 declared file(s); 22 read, 0 missing",
+        "scopeListDigest": "sha256:12cff1e834c22e4eee13c4da50eb66da96981e887bdac6bd9974377b3a99ee0d",
+        "dirtyDigest": "sha256:4f1a6fcefab062c49cb5afb06bbce5d6718243fa5113c50188dc146c9bebf115",
+        "dirtyBasis": "git described the tree before the run; 4 dirty path(s)"
+      },
+      "steps": [
+        {
+          "name": "selftests",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 445603,
+          "suiteReader": "none",
+          "sweepCases": {
+            "total": 20501,
+            "files": [
+              {
+                "path": ".claude/hooks/arm-release-bypass.py",
+                "cases": 22,
+                "seconds": 0.2
+              },
+              {
+                "path": ".claude/hooks/guard-release.py",
+                "cases": 113,
+                "seconds": 0.7
+              },
+              {
+                "path": ".claude/hooks/guard-uncommitted.py",
+                "cases": 43,
+                "seconds": 0.3
+              },
+              {
+                "path": ".claude/hooks/require-claim-block.py",
+                "cases": 34,
+                "seconds": 0.4
+              },
+              {
+                "path": "tests/_harness.py",
+                "cases": 110,
+                "seconds": 8.7
+              },
+              {
+                "path": "tests/test__ado_connect.py",
+                "cases": 49,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_conventions.py",
+                "cases": 83,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_drift.py",
+                "cases": 30,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_fetch.py",
+                "cases": 40,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_fields.py",
+                "cases": 41,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_parent.py",
+                "cases": 85,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_tracked.py",
+                "cases": 46,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__affected_tests.py",
+                "cases": 86,
+                "seconds": 80.4
+              },
+              {
+                "path": "tests/test__areas.py",
+                "cases": 130,
+                "seconds": 0.6
+              },
+              {
+                "path": "tests/test__branch.py",
+                "cases": 39,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__claude_home.py",
+                "cases": 16,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__clause_coverage.py",
+                "cases": 15,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__cli_fmt.py",
+                "cases": 16,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__commit_trail.py",
+                "cases": 57,
+                "seconds": 2.1
+              },
+              {
+                "path": "tests/test__config.py",
+                "cases": 429,
+                "seconds": 12.1
+              },
+              {
+                "path": "tests/test__config_rules.py",
+                "cases": 183,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__config_rules_lints.py",
+                "cases": 20,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__decide.py",
+                "cases": 17,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__demo_cast.py",
+                "cases": 6,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__deps.py",
+                "cases": 313,
+                "seconds": 114.6
+              },
+              {
+                "path": "tests/test__doctor_ado.py",
+                "cases": 45,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__doctor_completions.py",
+                "cases": 48,
+                "seconds": 1.2
+              },
+              {
+                "path": "tests/test__doctor_hygiene.py",
+                "cases": 44,
+                "seconds": 0.9
+              },
+              {
+                "path": "tests/test__doctor_policy.py",
+                "cases": 60,
+                "seconds": 0.3
+              },
+              {
+                "path": "tests/test__doctor_report.py",
+                "cases": 24,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__doctor_setup.py",
+                "cases": 119,
+                "seconds": 1.7
+              },
+              {
+                "path": "tests/test__doctor_trail.py",
+                "cases": 175,
+                "seconds": 4.7
+              },
+              {
+                "path": "tests/test__evidence_io.py",
+                "cases": 629,
+                "seconds": 131.8
+              },
+              {
+                "path": "tests/test__evidence_view.py",
+                "cases": 89,
+                "seconds": 0.3
+              },
+              {
+                "path": "tests/test__excerpt.py",
+                "cases": 9,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__filed_returns.py",
+                "cases": 136,
+                "seconds": 2.2
+              },
+              {
+                "path": "tests/test__fmt.py",
+                "cases": 83,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__gate_derive.py",
+                "cases": 62,
+                "seconds": 1.4
+              },
+              {
+                "path": "tests/test__gate_feed.py",
+                "cases": 40,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__help.py",
+                "cases": 84,
+                "seconds": 0.2
+              }
+            ],
+            "filesDropped": 157
+          },
+          "sweepBasis": "longest files by the seconds the sweep printed (197 timed); tests/test_drive_phase.py 937.9s; tests/test_stamp_verification.py 232.5s; tests/test_audit_task.py 142.5s",
+          "command": "python3 tools/sweep-selftests.py"
+        },
+        {
+          "name": "validate",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 857,
+          "suiteReader": "none",
+          "command": "python3 plugins/audit/scripts/manifest/validate-manifest.py docs/audit/audit-plan.json"
+        },
+        {
+          "name": "plugin-validate",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 1207,
+          "suiteReader": "none",
+          "command": "claude plugin validate . && claude plugin validate plugins/audit"
+        },
+        {
+          "name": "gate",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 1661,
+          "suiteReader": "none",
+          "command": "python3 plugins/audit/scripts/status/audit-status.py docs/audit/audit-plan.json --gate"
+        },
+        {
+          "name": "report",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 2635,
+          "suiteReader": "none",
+          "command": "python3 plugins/audit/scripts/report/render-report.py docs/audit/audit-plan.json --out-dir /tmp/audit-report"
+        },
+        {
+          "name": "lint",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 3483,
+          "suiteReader": "none",
+          "command": "ruff check plugins/audit tools tests .claude/hooks && vermin -t=3.8- --no-tips --violations plugins/audit/scripts plugins/audit/hooks tests tools/lints"
+        },
+        {
+          "name": "shots",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 295902,
+          "suiteReader": "none",
+          "command": "node tools/capture-screenshots.mjs --check"
+        },
+        {
+          "name": "interactive",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 172236,
+          "suiteReader": "none",
+          "command": "node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html"
+        },
+        {
+          "name": "vitest",
+          "exit": 0,
+          "ran": 870,
+          "measured": "checks",
+          "durationMs": 3695,
+          "suiteReader": "vitest",
+          "command": "npx vitest run"
+        }
+      ]
+    },
+    "sharedWithRepeated": [
+      "observations.coverage",
+      "testedState"
+    ],
+    "replacedLaunches": [
+      {
+        "runId": "2026-11-29T08:44:59Z.1056cc",
+        "launch": "2026-11-29T08:29:24Z-705fa62a",
+        "status": "passed",
+        "at": "2026-11-29T08:44:59Z"
+      }
+    ]
+  },
+  "testEvidence": {
+    "runId": "2026-11-29T08:45:10Z.8a2c39",
+    "status": "passed",
+    "at": "2026-11-29T08:45:10Z"
   }
 }
