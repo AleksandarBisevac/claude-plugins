@@ -516,7 +516,7 @@ def _answered(root, mpath):
     """`{(task id, commit)}` some filed phase return already answers."""
     project, config = _evio.project_config_for(mpath, root)
     return set(_fr.answered_entries(_fr.phase_returns(
-        _evio.evidence_dir(project, config), PHASE)))
+        _evio.evidence_dir(project, config), PHASE, _phase_of(mpath))))
 
 
 def _file_phase_review(root, mpath, text, findings=(), entry_over=None,
@@ -4706,8 +4706,8 @@ def _reviewer_session_cases(check):
           % ((code, line, notes, second),),
           code == 0 and "run-agent-session.py --role reviewer" in line
           and len(notes) >= 1 and any("cannot-tell" in n for n in notes)
-          and _filed_path(mpath, "P1.1", "reviewer") is not None
-          and not os.path.exists(_filed_path(mpath, "P1.1", "reviewer"))
+          and (tasks_of(mpath).get("P1.1") or {}).get("startedAt")
+          and _reviewer_held(mpath, "P1.1") is None
           and _flag(second, "--record") not in (None, _flag(first, "--record")))
     _play_session(root, second, bindir, log, "0.22", session=RV_SESSIONS[1],
                   result=_review_json(mpath), tools=0)
@@ -4720,7 +4720,7 @@ def _reviewer_session_cases(check):
           and all(s in "\n".join(_notes(mpath, "P1.1")) for s in RV_SESSIONS[:2])
           and "no third dispatch" in full
           and all(s in full for s in RV_SESSIONS[:2])
-          and not os.path.exists(_filed_path(mpath, "P1.1", "reviewer")))
+          and _reviewer_held(mpath, "P1.1") is None)
     check("rv4 the stop is repeated, not dispatched past, by a later next: %r"
           % ((again, full[:200]),),
           again == 1 and "run-agent-session.py --role reviewer" not in full
@@ -4731,8 +4731,7 @@ def _reviewer_session_cases(check):
     _play_session(root2, _run_argv(block2) or [], bindir, log, "0.23",
                   session=RV_SESSIONS[2], result=_review_json(mpath2), tools=3)
     code2, line2 = _signal_next(M, root2, mpath2)
-    body = json.loads(_read(_filed_path(mpath2, "P1.1", "reviewer")).decode("utf-8")) \
-        if os.path.exists(_filed_path(mpath2, "P1.1", "reviewer")) else {}
+    body = (_reviewer_held(mpath2, "P1.1") or {}).get("return") or {}
     task = tasks_of(mpath2).get("P1.1") or {}
     check("rv5 THE TWIN: a reviewer session whose stream holds tool calls is "
           "accepted as before - the drive files its last message as the "
@@ -4851,7 +4850,7 @@ def _reviewer_stream_branch_cases(check, M, bindir, log):
           and "cannot count tool calls" in full
           and "run-agent-session.py --role reviewer" not in full
           and not [n for n in _notes(mpath, "P1.1") if "cannot-tell" in n]
-          and not os.path.exists(_filed_path(mpath, "P1.1", "reviewer")))
+          and _reviewer_held(mpath, "P1.1") is None)
     # PROSE WITH NO OBJECT: the session read files and ended with no return,
     # which is the plain no-reviewer-return.
     root, mpath, _line = _reviewer_dispatch(M, bindir, log)
@@ -4864,7 +4863,7 @@ def _reviewer_stream_branch_cases(check, M, bindir, log):
           "object is asked as no-reviewer-return, with nothing filed: %r"
           % ((code, line),),
           code == 0 and "no-reviewer-return" in line
-          and not os.path.exists(_filed_path(mpath, "P1.1", "reviewer")))
+          and _reviewer_held(mpath, "P1.1") is None)
     _c, waiting = _explain_of(M, root, mpath, "P1.1")
     rows = waiting.splitlines()
     command = [ln for ln in rows if " submit P1.1 --role reviewer " in ln]
@@ -4890,7 +4889,7 @@ def _reviewer_stream_branch_cases(check, M, bindir, log):
           % ((code, full[-400:]),),
           code != 0 and "verdict" in full
           and "no-reviewer-return" not in full
-          and not os.path.exists(_filed_path(mpath, "P1.1", "reviewer")))
+          and _reviewer_held(mpath, "P1.1") is None)
 
 
 # --- the phase review as a reviewer session ------------------------------------
@@ -6520,6 +6519,13 @@ def _key_cases(check):
           and all(tasks.get(t, {}).get("status") == "done" for t in TASKS))
 
 
+def _reviewer_held(mpath, task_id):
+    """The reviewer record `task_id` holds for its current start in the
+    plan's shard (`_fr.reviewer_record`), or None - where a reviewer's return
+    is recorded now; no file is written for one."""
+    return _fr.reviewer_record(tasks_of(mpath).get(task_id))
+
+
 def _filed_path(mpath, task_id, role="executor"):
     """Where `task_id`'s `role` return for its current start is filed, or None."""
     root = os.path.dirname(os.path.dirname(os.path.dirname(mpath)))
@@ -6737,7 +6743,6 @@ def _submit_cases(check):
           and filed.get("testsAdded") == clean["testsAdded"])
     root, mpath, _t = _started(M, "machinepath-rv")
     described = (tasks_of(mpath).get("P1.1") or {}).get("description") or ""
-    rpath = _filed_path(mpath, "P1.1", "reviewer")
     code, text = _submit(None, root, mpath, "P1.1", {
         "findings": [], "verdict": "clean",
         "intent": {"answer": "matches",
@@ -6746,7 +6751,7 @@ def _submit_cases(check):
     check("ds5t a reviewer's return is held to the same rule: a machine path "
           "in intent.note is refused by field and nothing is filed: %r" % (text,),
           code == 1 and "intent.note" in text and "zq7user" not in text
-          and (rpath is None or not os.path.exists(rpath)))
+          and _reviewer_held(mpath, "P1.1") is None)
 
     # A tdd task: the red-first block is the helper's.
     plan = _plan(TASKS[:1], ("true",))
@@ -6923,7 +6928,8 @@ def _submit_cases(check):
                                                     "--shown",
                                                     "P1.1@%s" % (recorded,)])
     project_p, config_p = _evio.project_config_for(mpath_p, root_p)
-    filed_p = _fr.phase_returns(_evio.evidence_dir(project_p, config_p), PHASE)
+    filed_p = _fr.phase_returns(_evio.evidence_dir(project_p, config_p), PHASE,
+                                _phase_of(mpath_p))
     check("ds8p a phase review whose entry names the whole commit the plan records "
           "in twelve characters, and whose --head is twelve characters of HEAD, "
           "files keyed on the whole head and records the plan's spelling: %r"
@@ -6955,7 +6961,8 @@ def _submit_cases(check):
                              tail=["--head", head_s, "--shown",
                                    "P1.1@%s" % (recorded_s,)])
     project_s, config_s = _evio.project_config_for(mpath_s, root_s)
-    filed_s = _fr.phase_returns(_evio.evidence_dir(project_s, config_s), PHASE)
+    filed_s = _fr.phase_returns(_evio.evidence_dir(project_s, config_s), PHASE,
+                                _phase_of(mpath_s))
     check("ds8s a phase review submitted with `--shown` files a return "
           "recording that set: %r"
           % ((code_s, text_s, [(body or {}).get("shown")
@@ -9421,12 +9428,14 @@ PINNED_320_DID = [
 # `task.writerClaim` row its verb appends for the record on the task, where the
 # 3.2.0 drive appended `task.return.filed` for a return file - one row in the
 # same place. Every other action stands as it was.
+# Each task's reviewer return is a record in the shard written under a
+# `review.return` row of its own, where the file it replaced wrote none.
 PINNED_320_ACTIONS = sorted([
     ("phase.merged",),
     ("task.start", "task.writerClaim",
-     "task.testEvidence", "meta.evidenceSince", "audit.task.committed",
-     "task.done", "task.start", "task.writerClaim",
-     "task.testEvidence", "audit.task.committed", "task.done",
+     "task.testEvidence", "meta.evidenceSince", "review.return",
+     "audit.task.committed", "task.done", "task.start", "task.writerClaim",
+     "task.testEvidence", "review.return", "audit.task.committed", "task.done",
      "phase.testEvidence", "phase.verdict",
      "audit.state.committed", "audit.state.committed"),
 ])
@@ -15172,6 +15181,67 @@ def _e2e_signoff_cases(check):
     _e2e_boot(check, M)
     _e2e_risk(check, M)
     _e2e_late_return(check, M)
+    _e2e_returns_gone(check, M)
+
+
+def _finding_lines(text):
+    """The lines of a triage print that list a phase finding - each opens on
+    its id - not the answer lines that name ids among their options."""
+    return [ln for ln in text.splitlines() if re.match(r"^\s+P1-R\d+ ", ln)]
+
+
+def _e2e_returns_gone(check, M):
+    """The reviewers' findings and answers are a record in the phase shard,
+    not a returned file: once the phase review is filed, deleting the returns
+    directory loses none of them. The triage the next `next` prints lists the
+    same findings, and the sign-off after it still carries the review's
+    answer to the task."""
+    root, mpath = _repo("returns-gone", task_ids=TASKS[:1], per_task="phase")
+    try:
+        run = drive(M, root, mpath, findings=FINDINGS, answer=None)
+        before = run["prints"][-1][1] if run["steps"][-1:] == [TRIAGE] else ""
+        project, config = _evio.project_config_for(mpath, root)
+        returns = os.path.join(_evio.evidence_dir(project, config),
+                               _fr.RETURNS_DIRNAME)
+        filed = sorted(_output.posix_rel(os.path.join(d, n), returns)
+                       for d, _s, names in os.walk(returns) for n in names
+                       if n.endswith(".reviewer.json"))
+        shutil.rmtree(returns, ignore_errors=True)
+        gone = not os.path.exists(returns)
+        code, after = _next(M, root, mpath)
+        code2, signed = _next(M, root, mpath, "--answer", "sign-off",
+                              "--reason", SUMMARY)
+        tasks = tasks_of(mpath)
+        phase = _phase_of(mpath)
+    finally:
+        _harness.remove_tree(root)
+    check("rg1 after the phase review the returns directory is deleted and "
+          "the triage the next `next` prints lists the same findings, read "
+          "from the shard - never the unfiled-review stop: %r"
+          % ((filed, gone, code, after[:400]),),
+          gone and code == 0 and instruction(after) == TRIAGE
+          and len(_finding_lines(before)) == len(FINDINGS)
+          and _finding_lines(after) == _finding_lines(before)
+          and "no-phase-review-return" not in after)
+    records = phase.get(_fr.PHASE_REVIEW_RECORDS_FIELD) or []
+    check("rg2 no reviewer return is filed as a file: the phase review left "
+          "no `.reviewer.json` under the returns directory, and the shard "
+          "holds the one review it recorded, findings and answers both: %r"
+          % ((filed, records),),
+          bool(before) and filed == [] and len(records) == 1
+          and len((records[0].get("return") or {}).get("findings") or [])
+          == len(FINDINGS)
+          and [e.get("id") for e in (records[0].get("return") or {})
+               .get("tasks") or []] == list(TASKS[:1]))
+    check("rg3 the sign-off after the deletion signs the phase off and still "
+          "carries the phase review's answer to the task, read from the "
+          "shard: %r" % ((code2, signed[:300], [
+              (t, (tasks[t].get("intentCheck") or {}).get("answer"))
+              for t in sorted(tasks)]),),
+          code2 == 0 and instruction(signed) == DONE
+          and (phase.get("review") or {}).get("status") == "passed"
+          and all((tasks[t].get("intentCheck") or {}).get("answer") == "matches"
+                  for t in TASKS[:1]))
 
 
 def _e2e_clean(check, M):
@@ -15328,7 +15398,7 @@ def _e2e_findings_round(check, M):
           len(rereview) == 1 and fix_id in rereview[0]
           and "unreviewed" in basis)
     returns = _fr.phase_returns(os.path.join(root, "docs", "audit", "evidence"),
-                                PHASE)
+                                PHASE, _phase_of(mpath))
     heads = [rel.rsplit("/", 1)[-1].split(".")[0] for rel, _b, _p in returns]
     fix_commit = fixes[0].get("commit") if fixes else None
     later = [subprocess.run(_GIT + ["merge-base", "--is-ancestor", fix_commit,
@@ -18090,8 +18160,11 @@ def _submit_rig(M, task_u, answers=None):
 
 
 def _filed_bodies(calls):
+    """Each return body `submit` handed a filing verb: `file-return` for an
+    executor's, `finding --role reviewer` for a reviewer's."""
     return [json.loads(i) for s, a, i in calls
-            if s == "audit-task.py" and a[:1] == ["file-return"]]
+            if s == "audit-task.py" and (a[:1] == ["file-return"] or (
+                a[:1] == ["finding"] and "--role" in a))]
 
 
 def _owed_task(expect):
@@ -23183,15 +23256,13 @@ def _timing_agent_cases(check, M):
         time.sleep(2)
         play(root, mpath, "P1.1")
     lines.append(_signal_raw(M, root, mpath))
-    # The executor's filing is the writer's record, which carries its own
-    # moment; a reviewer's writes no row, so its filing is the filed file's own
-    # modification time, to the second.
-    reviewed = _filed_path(mpath, "P1.1", "reviewer")
+    # Each filing is a record on the task carrying its own moment: the
+    # writer's claim record for the executor's, the reviewer's record for the
+    # reviewer's.
     record = _record_of(mpath) or {}
+    reviewed = _reviewer_held(mpath, "P1.1") or {}
     filed = {"executor": [record["at"]] if record.get("at") else [],
-             "reviewer": [time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(
-                 os.path.getmtime(reviewed)))] if reviewed
-             and os.path.isfile(reviewed) else []}
+             "reviewer": [reviewed["at"]] if reviewed.get("at") else []}
     got = {"executor": _tm_stages(mpath, "writer"),
            "reviewer": _tm_stages(mpath, "reviewer")}
 
@@ -23206,10 +23277,9 @@ def _timing_agent_cases(check, M):
                 and "own start is not recorded" in stages[0]["basis"])
     check("tm8 on the Agent route the writer and the reviewer stages run from "
           "the drive's hand-out stamp to the record of each filing - the writer's "
-          "claim record's moment for the executor's, the filed file's time for "
-          "the reviewer's, "
-          "which no row files - with a basis saying the agent's own start is not "
-          "recorded, and no wait stage is written: %r"
+          "claim record's moment for the executor's, the reviewer's record's "
+          "moment for the reviewer's - with a basis saying the agent's own start "
+          "is not recorded, and no wait stage is written: %r"
           % ((lines, windows, filed, _tm_task(mpath).get("timing")),),
           _tm_task(mpath).get("status") == "done"
           and M.REVIEWER_AGENT in lines[1][1]
@@ -23528,14 +23598,32 @@ def _timing_close_cases(check):
             rowless_exec = M.filed_moment(ctx_f, task_f, "executor")
         finally:
             M._journal_io.read_all = real_read
+        rev_record = M.filed_moment(ctx_f, task_f, "reviewer")
+        # A reviewer return FILE from before the record: the record taken off
+        # the plan, the file laid down where an older plugin filed it.
+        plan_f = json.loads(_read(mpath_f).decode("utf-8"))
+        held_rev = {}
+        for held in plan_f["phases"][0]["tasks"]:
+            held_rev = held.pop(_fr.REVIEWER_RECORD_FIELD, None) or held_rev
+        with open(mpath_f, "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(plan_f, fh, indent=2)
+        rev_file = _fr.return_path(ctx_f["evidence"], task_f, "reviewer")
+        with open(rev_file, "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(held_rev.get("return") or {}, fh)
         rev = M.filed_moment(ctx_f, task_f, "reviewer")
     check("tm13 each basis says what was read and why: the writer's record, its "
           "own moment, with the journal unreadable; a start's return FILE, read "
           "off its journal row; with the journal unreadable, the file's "
           "modification time and the reason the row was not read; with no row, "
-          "the modification time and that no row names the file; a reviewer's, "
+          "the modification time and that no row names the file; a reviewer's "
+          "record, its own moment; a reviewer's FILE from before the record, "
           "a modification time that moves later and never earlier: %r"
-          % ((record_exec, row_exec, unread_exec, rowless_exec, rev),),
+          % ((record_exec, row_exec, unread_exec, rowless_exec, rev_record,
+              rev),),
+          rev_record[0] is not None and held_rev.get("at") == rev_record[0]
+          and "`reviewerRecord`" in str(rev_record[1])
+          and "recorded at" in str(rev_record[1])
+          and
           record_exec[0] is not None and "`writerClaim`" in str(record_exec[1])
           and "recorded at" in str(record_exec[1])
           and "journal row" in str(row_exec[1]) and "modification" not in str(row_exec[1])
@@ -24540,14 +24628,11 @@ def _lost_state_cases(check):
 
 def _filed_body_role(mpath, task_id, role):
     """The return filed for `task_id`'s current start under `role`, or None:
-    the executor's is the writer's claim record's (`_held_return`)."""
+    the executor's is the writer's claim record's (`_held_return`), the
+    reviewer's the reviewer record's (`_reviewer_held`)."""
     if role == "executor":
         return _held_return(mpath, task_id)
-    path = _filed_path(mpath, task_id, role)
-    if not path or not os.path.isfile(path):
-        return None
-    with open(path, encoding="utf-8") as fh:
-        return json.load(fh)
+    return (_reviewer_held(mpath, task_id) or {}).get("return")
 
 
 STAGES = (("e2e-steps", "_e2e_steps_cases"),
@@ -25962,14 +26047,14 @@ def _slice_cases(check):
     check(clause("a slice return missing an entry its slice owes is refused, "
                  "naming the task: %r" % ((code, said[:300]),)),
           code != 0 and owed[0][0] in said
-          and _fr.phase_returns(evidence, PHASE) == [])
+          and _fr.phase_returns(evidence, PHASE, _phase_of(mpath)) == [])
     # ...then the slices file, in turn, and only the last one files the review.
     filed = []
     for brief in briefs[:-1]:
         _file_slice(root, mpath, brief)
-        filed.append(len(_fr.phase_returns(evidence, PHASE)))
+        filed.append(len(_fr.phase_returns(evidence, PHASE, _phase_of(mpath))))
     code, said = _file_slice(root, mpath, briefs[-1])
-    returns = _fr.phase_returns(evidence, PHASE)
+    returns = _fr.phase_returns(evidence, PHASE, _phase_of(mpath))
     body = returns[0][1] if len(returns) == 1 else {}
     answered = sorted(e.get("id") for e in (body.get("tasks") or []))
     ids = [f.get("id") for f in body.get("findings") or []]
@@ -25988,7 +26073,8 @@ def _slice_cases(check):
     # A slice filed twice is refused and the filed review stays as it was.
     code, said = _file_slice(root, mpath, briefs[0])
     check(clause("a second filing of a slice is refused: %r" % ((code, said[:200]),)),
-          code != 0 and len(_fr.phase_returns(evidence, PHASE)) == 1)
+          code != 0 and len(_fr.phase_returns(evidence, PHASE,
+                                              _phase_of(mpath))) == 1)
     with _Env(root):
         said = []
         again = M.main(["next", PHASE, mpath, "--project-dir", root],

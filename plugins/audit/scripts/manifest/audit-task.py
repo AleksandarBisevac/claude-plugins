@@ -48,7 +48,9 @@ Usage:
                 [--project-dir DIR] [--takeover] [--json]
   audit-task.py file-return <taskId> --role executor|reviewer [manifest]
                 [--project-dir DIR] [--takeover] [--json]  < return.json
-  audit-task.py file-return <phaseId> --role reviewer --head <sha> [manifest]
+  audit-task.py finding <taskId> --role reviewer [manifest]
+                [--project-dir DIR] [--takeover] [--json]  < return.json
+  audit-task.py finding <phaseId> --role reviewer --head <sha> [manifest]
                 [--shown ID@SHA,...]
                 [--project-dir DIR] [--takeover] [--json]  < return.json
   audit-task.py move <taskId> --to <phaseId> [manifest]
@@ -7004,15 +7006,20 @@ def _locked_start(args, project, config, mpath, tid, out):
 # AN AGENT'S RETURN USED TO BE PROSE THE MAIN LOOP READ AND RETYPED, so nothing
 # checked its shape and the close carried whatever the retyping kept. A return is
 # now FILED: the agent hands its JSON to this verb on stdin, the verb checks the
-# shape its role declares, and writes it once to a path it derives itself. `done`
-# and the reviewer's computed brief read the file, never a transcription.
+# shape its role declares, and records it in the plan - the executor's as the
+# task's `writerClaim`, replaced every round; the reviewer's, through `finding
+# --role reviewer` or this verb's same door, as the task's `reviewerRecord` or
+# one of the phase's `reviewerRecords`, once per start or head. `done`, the
+# triage and the reviewer's computed brief read the record, never a
+# transcription.
 #
 # NO PATH ARGUMENT, AND THAT IS THE GUARANTEE. The reviewer may make exactly this
-# one write, so the verb decides where it lands: `_filed_returns.return_path`
-# under the evidence directory, which travels in the close commit so a clone
-# receives the claim beside the gate row it can be compared with. The path, the
-# shape each role owes and the exclusive create are `_filed_returns`'s, shared
-# with `audit-lookup.py brief` and `commit-task-work.py`, which read the file.
+# one write, so the verb decides where it lands: the phase shard, which travels
+# in the close commit so a clone receives the claim beside the gate row it can
+# be compared with. The record's shape, the shape each role owes and the
+# once-only rule are `_filed_returns`'s, shared with `audit-lookup.py brief`
+# and `commit-task-work.py`, which read the record. A return FILE an older
+# plugin wrote under the evidence directory is still read; none is written.
 # WHAT NOTHING CHECKS: the task id and the role are the caller's word. A filing
 # under the wrong role, or for a task nobody has filed for yet, is not refused.
 #
@@ -7036,18 +7043,18 @@ def return_path(project, mpath, task, role):
     return _fr.return_path(_evidence_io.evidence_dir(proj, cfg), task, role)
 
 
-def _file_return_refusal(tid, role):
+def _file_return_refusal(tid, role, verb="file-return"):
     """The door's refusal for an argument that names a path, or None."""
     for label, value in (("task id", tid), ("role", role)):
         if _PATHLIKE.search(value or "") or os.path.isabs(value or ""):
-            return ("[audit-task] file-return takes no path: the %s %r reads as "
-                    "one. The verb derives the one file it writes from the task "
-                    "id, the role and the task's current start - pass the id "
-                    "and --role %s."
-                    % (label, value, "|".join(_fr.RETURN_ROLES)))
+            return ("[audit-task] %s takes no path: the %s %r reads as one. "
+                    "The verb derives where the return is recorded from the "
+                    "task id, the role and the task's current start - pass "
+                    "the id and --role %s."
+                    % (verb, label, value, "|".join(_fr.RETURN_ROLES)))
     if role not in _fr.RETURN_ROLES:
-        return ("[audit-task] file-return needs --role %s, got %r"
-                % ("|".join(_fr.RETURN_ROLES), role))
+        return ("[audit-task] %s needs --role %s, got %r"
+                % (verb, "|".join(_fr.RETURN_ROLES), role))
     return None
 
 
@@ -7060,11 +7067,26 @@ def cmd_file_return(args, out):
     if not tid:
         out("[audit-task] file-return needs a task id")
         return E_USAGE
+    taken = _return_intake(args, tid, out)
+    if isinstance(taken, int):
+        return taken
+    role, head, shown, body = taken
+    if role == "executor":
+        return _writer_claim_door(args, project, tid, head, body, out)
+    return _reviewer_record_door(args, project, tid, head, shown, body, out)
+
+
+def _return_intake(args, tid, out, verb="file-return"):
+    """`(role, head, shown, body)` of a return handed in on stdin - the role,
+    the head and the shown set graded as arguments that name no path, and the
+    body as JSON in the shape its role declares (a PHASE return's is judged
+    under the lock, against the phase it names) - or the exit code of the
+    refusal, said through `out`."""
     role = (args.role or "").strip()
     head = (args.head or "").strip() or None
-    refusal = _file_return_refusal(tid, role)
+    refusal = _file_return_refusal(tid, role, verb)
     if refusal is None and head is not None:
-        refusal = (_file_return_refusal(head, role)
+        refusal = (_file_return_refusal(head, role, verb)
                    or ("[audit-task] REFUSED: %s. Nothing written."
                        % (_fr.head_problem(head),) if _fr.head_problem(head)
                        else None))
@@ -7083,8 +7105,8 @@ def cmd_file_return(args, out):
     try:
         body = json.loads(text)
     except ValueError as exc:
-        out("[audit-task] file-return reads the return as JSON on stdin, and "
-            "what arrived does not parse (%s) -- nothing written" % (exc,))
+        out("[audit-task] %s reads the return as JSON on stdin, and what "
+            "arrived does not parse (%s) -- nothing written" % (verb, exc))
         return E_USAGE
     # A PHASE return's shape is judged under the lock, against the phase it
     # names: whether an entry is owed depends on the plan as it stands.
@@ -7095,22 +7117,15 @@ def cmd_file_return(args, out):
         for line in problems:
             out("  " + line)
         return E_USAGE
-    if role == "executor":
-        return _writer_claim_door(args, project, tid, head, body, out)
-    return _under_lock(args, project, out,
-                       lambda config, mpath: _locked_file_return(
-                           args, project, mpath, tid, role, text, out,
-                           config=config, head=head, body=body, shown=shown))
+    return role, head, shown, body
 
 
 def _writer_claim_door(args, project, tid, head, body, out):
-    """The executor's door of `file-return`, apart from the reviewer's. An
-    executor return is the writer's claim record on the task - a PLAN write,
-    through the plan's own locked save - while a reviewer return is a
-    write-once file under the returns directory, which no plan reader
-    assembles. One door holding both made every write the reviewer's branch
-    reaches part of a plan writer's chain; two doors keep each write under
-    the rule that governs it."""
+    """The executor's door of `file-return`, apart from the reviewer's
+    (`_reviewer_record_door`). Both are PLAN writes through the plan's own
+    locked save, but each record keeps the rule that governs it: the writer's
+    is replaced every round, the reviewer's is recorded once per start or
+    head."""
     return _under_lock(args, project, out,
                        lambda config, mpath: _locked_writer_claim(
                            args, project, mpath, tid, head, body, out,
@@ -7119,16 +7134,16 @@ def _writer_claim_door(args, project, tid, head, body, out):
 
 def _phase_return_refusal(project, config, mpath, phase, role, head, body,
                           manifest):
-    """`(path, body, None)` for a phase return that may be filed - the body
-    with each entry's mechanical answers filled (`_fr.complete_phase_return`)
-    - or `(None, None, refusal)`: the reviewer's role, a head, no sign-off
-    verdict recorded on the phase, a readable record of the returns already
-    filed, and every entry `_fr.phase_return_problems` asks for, judged on
-    the completed body."""
+    """`(body, None)` for a phase return that may be recorded - the body with
+    each entry's mechanical answers filled (`_fr.complete_phase_return`) - or
+    `(None, refusal)`: the reviewer's role, a head, no sign-off verdict
+    recorded on the phase, a readable record of the reviews already recorded,
+    none already at this head, and every entry `_fr.phase_return_problems`
+    asks for, judged on the completed body."""
     held, refusal = _phase_return_gate(project, config, mpath, phase, role,
                                        head)
     if refusal:
-        return None, None, refusal
+        return None, refusal
     evdir, live, filed = held
     pid = str(phase.get("id"))
     build = (manifest.get("meta") or {}).get("buildCommands") or {}
@@ -7140,11 +7155,17 @@ def _phase_return_refusal(project, config, mpath, phase, role, head, body,
     problems += _fr.phase_return_problems(body, phase, live,
                                           _fr.answered_entries(filed))
     if problems:
-        return None, None, ("[audit-task] REFUSED: the phase return for %s does "
-                            "not answer what it owes -- nothing written:\n%s"
-                            % (pid, "\n".join("  " + p for p in problems)))
-    return (os.path.join(evdir, *_fr.phase_return_rel(pid, head).split("/")),
-            body, None)
+        return None, ("[audit-task] REFUSED: the phase return for %s does not "
+                      "answer what it owes -- nothing written:\n%s"
+                      % (pid, "\n".join("  " + p for p in problems)))
+    # ONCE PER HEAD, a file an older plugin filed at the head included: the
+    # record's own refusal (`_fr.phase_reviewer_record`) sees the shard alone.
+    if _fr.phase_return_rel(pid, head) in set(rel for rel, _b, _p in filed):
+        return None, ("[audit-task] REFUSED: a phase review of %s is already "
+                      "recorded at head %s - it stays as recorded; a review "
+                      "after fix tasks records under the new head. Nothing "
+                      "written." % (pid, head))
+    return body, None
 
 
 def _phase_return_gate(project, config, mpath, phase, role, head):
@@ -7170,12 +7191,12 @@ def _phase_return_gate(project, config, mpath, phase, role, head):
         return None, "%s Nothing written." % (signed,)
     proj, cfg = _evidence_io.project_config_for(mpath, project)
     evdir = _evidence_io.evidence_dir(proj, cfg)
-    filed = _fr.phase_returns(evdir, pid)
+    filed = _fr.phase_returns(evdir, pid, phase)
     unread = [why for _rel, _body, why in filed if why]
     if unread:
-        return None, ("[audit-task] REFUSED: a phase return already filed for %s "
-                      "cannot be read, so which commits it answers is unknown: %s. "
-                      "Nothing written." % (pid, "; ".join(unread)))
+        return None, ("[audit-task] REFUSED: a phase review already recorded for "
+                      "%s cannot be read, so which commits it answers is "
+                      "unknown: %s. Nothing written." % (pid, "; ".join(unread)))
     live, problem = _config_rules.review_per_task_mode(config)
     if problem and any(_fr.review_key(t, phase, None)[1] == "config"
                        for t in phase.get("tasks") or [] if isinstance(t, dict)):
@@ -7237,60 +7258,155 @@ def _shown_brief_refusal(project, mpath, phase_id, head, shown):
         recorded, shown, _fr.shown_brief_path(state, phase_id, head), head)
 
 
-def _locked_file_return(args, project, mpath, tid, role, text, out, config=None,
-                        head=None, body=None, shown=None):
-    """Write one reviewer return, once. The manifest is read for the task's
-    current start, or for a phase return the tasks it owes, and never
-    written. A phase return given `shown` (`_fr.parse_shown`'s pairs) records
-    them as what its round reviewed. The executor's return is not filed here
-    (`_writer_claim_door`)."""
-    try:
-        assembled = _mio.load_manifest(mpath)
-    except Exception as exc:
-        out("[audit-task] cannot read/assemble manifest: %s" % exc)
-        return E_USAGE
-    kind, node, _phase = _find_target(assembled, tid)
+def _reviewer_record_door(args, project, tid, head, shown, body, out):
+    """The reviewer's door - `finding --role reviewer`, and `file-return
+    --role reviewer`, which reaches the same write - apart from the
+    executor's (`_writer_claim_door`): the reviewer's answer recorded in the
+    phase shard (`_locked_reviewer_record`), under the plan's lock."""
+    return _under_lock(args, project, out,
+                       lambda config, mpath: _locked_reviewer_record(
+                           args, project, mpath, tid, head, shown, body, out,
+                           config=config))
+
+
+def _locked_reviewer_record(args, project, mpath, tid, head, shown, body, out,
+                            config=None):
+    """Record `body`, a reviewer's return, in the phase shard ONCE, through the
+    plan's own write - read here with the lock held, scrubbed of machine paths
+    and revalidated (`_write_plan`) - then append the
+    `_fr.REVIEWER_RECORD_ACTION` row naming the record as written
+    (`_fr.reviewer_record_tag`), which a reader checks the record against.
+
+    A TASK's answer is its `_fr.REVIEWER_RECORD_FIELD`, keyed on the task's
+    current start and stamped with the writer's record it reviewed
+    (`_fr.reviewed_record`), so a close can tell a review of these claims from
+    one of a round the writer has since replaced. A PHASE's is one entry of
+    `_fr.PHASE_REVIEW_RECORDS_FIELD`, keyed on the head its brief was computed
+    at; given `shown` (`_fr.parse_shown`'s pairs) it records them as what that
+    round reviewed. A second filing for the same start or head is refused,
+    the first left as it was - and so is one where a return FILE an older
+    plugin filed already answers it."""
+    plan = _read_plan(mpath, out)
+    if isinstance(plan, int):
+        return plan
+    raw_index, assembled, vm = plan
+    kind, node, phase = _find_target(assembled, tid)
     if kind == "phase":
-        path, done, refusal = _phase_return_refusal(
-            project, config, mpath, node, role, head, body, assembled)
-        if refusal:
-            out(refusal)
-            return E_USAGE
-        outside = sorted(set(t for t, _c in shown or [])
-                         - set(str(t.get("id")) for t in node.get("tasks") or []
-                               if isinstance(t, dict)))
-        if outside:
-            out("[audit-task] REFUSED: `--shown` names %s, not a task of phase "
-                "%s. Nothing written." % (", ".join(outside), tid))
-            return E_USAGE
-        briefed = _shown_brief_refusal(project, mpath, tid, head, shown)
-        if briefed:
-            out("[audit-task] REFUSED: %s. Nothing written." % (briefed,))
-            return E_USAGE
-        # Filed as typed unless the verb filled an answer or records what the
-        # brief showed: such a return is written whole, its `computedAnswers`
-        # naming the fill and its `shown` the set.
-        if shown:
-            done = dict(done)
-            done[_fr.SHOWN_FIELD] = _fr.shown_record(shown)
-        if _fr.COMPUTED_FIELD in done or shown:
-            text = json.dumps(done, indent=2) + "\n"
-        return _file_once_report(args, project, path, tid, role, text, out,
-                                 {"head": head})
-    refusal = _task_return_refusal(kind, node, tid, mpath, role, head)
+        record, refusal = _phase_review_record(project, config, mpath, node,
+                                               head, shown, body, assembled)
+        owner_phase, field, key = node, _fr.PHASE_REVIEW_RECORDS_FIELD, "head"
+    else:
+        record, refusal = _task_review_record(project, mpath, kind, node, tid,
+                                              head, body)
+        owner_phase, field, key = phase, _fr.REVIEWER_RECORD_FIELD, "start"
     if refusal:
         out(refusal)
         return E_USAGE
+    if kind == "phase":
+        node[field] = _fr.phase_records(node) + [record]
+    else:
+        node[field] = record
+    phase_id = owner_phase.get("id")
+    wrote = _write_plan(project, mpath, raw_index, assembled, vm, [phase_id],
+                        "the reviewer's answer", out)
+    if isinstance(wrote, int):
+        return wrote
+    written, written_manifest, warnings = wrote
+    # THE RECORD AS WRITTEN - the save scrubs machine paths out of it - is
+    # what the row names and what a reader compares.
+    stored = _stored_reviewer_record(written_manifest, kind, tid, record)
+    tag = _fr.reviewer_record_tag(stored)
+    details = {"phaseId": phase_id, "changes": [
+        {"id": tid, "field": field, "from": None, "to": tag}]}
+    if kind != "phase":
+        details["taskId"] = tid
+    jres = _journal_row(
+        project, config, mpath, _fr.REVIEWER_RECORD_ACTION,
+        "%s reviewer's answer recorded in %s: %s %s"
+        % (tid, phase_id, key, str(stored.get(key))[:12 if key == "head"
+                                                    else None]),
+        details)
+    index_note = _index_dirty_note(written, mpath, project, phase_id)
+    if args.as_json:
+        result = {"ok": True, "id": tid, "role": "reviewer", "field": field,
+                  "record": {key: stored.get(key), "at": stored.get("at")},
+                  "written": written}
+        out(_json_tail(result, args, jres, warnings, written_manifest,
+                       index_note))
+        return 0
+    out("[audit-task] %s reviewer return recorded on the %s as `%s`, %s %s"
+        % (tid, "phase" if kind == "phase" else "task", field, key,
+           stored.get(key)))
+    _report_tail(out, jres, _fr.REVIEWER_RECORD_ACTION, warnings,
+                 written_manifest, written, index_note)
+    return 0
+
+
+def _stored_reviewer_record(manifest, kind, tid, record):
+    """The reviewer record as the written plan holds it, else `record`."""
+    if kind == "phase":
+        held = [p for p in manifest.get("phases") or []
+                if isinstance(p, dict) and str(p.get("id")) == str(tid)]
+        found = _fr.phase_record_at(held[0], record.get("head")) if held else None
+    else:
+        task = _mio.tasks_by_id(manifest).get(tid)
+        found = task.get(_fr.REVIEWER_RECORD_FIELD) if isinstance(task, dict) \
+            else None
+    return found if isinstance(found, dict) else record
+
+
+def _phase_review_record(project, config, mpath, phase, head, shown, body,
+                         manifest):
+    """`(record, None)` - the phase review record a filing at `head` makes,
+    `shown` beside its tasks - or `(None, refusal)`."""
+    tid = str(phase.get("id"))
+    done, refusal = _phase_return_refusal(project, config, mpath, phase,
+                                          "reviewer", head, body, manifest)
+    if refusal:
+        return None, refusal
+    outside = sorted(set(t for t, _c in shown or [])
+                     - set(str(t.get("id")) for t in phase.get("tasks") or []
+                           if isinstance(t, dict)))
+    if outside:
+        return None, ("[audit-task] REFUSED: `--shown` names %s, not a task of "
+                      "phase %s. Nothing written." % (", ".join(outside), tid))
+    briefed = _shown_brief_refusal(project, mpath, tid, head, shown)
+    if briefed:
+        return None, "[audit-task] REFUSED: %s. Nothing written." % (briefed,)
+    if shown:
+        done = dict(done)
+        done[_fr.SHOWN_FIELD] = _fr.shown_record(shown)
+    record, why = _fr.phase_reviewer_record(phase, head, done,
+                                            _utc_stamp.utc_stamp())
+    if why:
+        return None, "[audit-task] REFUSED: %s. Nothing written." % (why,)
+    return record, None
+
+
+def _task_review_record(project, mpath, kind, node, tid, head, body):
+    """`(record, None)` - the reviewer record a filing on task `tid` makes,
+    stamped with the writer's record the task holds now - or `(None,
+    refusal)`."""
+    refusal = _task_return_refusal(kind, node, tid, mpath, "reviewer", head)
+    if refusal:
+        return None, refusal
+    path = return_path(project, mpath, node, "reviewer")
+    if path and os.path.exists(path):
+        return None, ("[audit-task] REFUSED: the reviewer return for %s is "
+                      "already filed for this start, as a file an earlier "
+                      "plugin wrote (%s) -- it stays as filed. A re-spawn "
+                      "records after /audit:task start re-stamps the start."
+                      % (tid, _output.posix_rel(path, project)))
     # THE RECORD THIS REVIEW IS OF: the writer's record the task holds as the
     # review is filed, named on the return so a close can tell a review of
     # these claims from one of a round the writer has since replaced.
     reviewed = _fr.reviewed_record(_fr.writer_record(node))
     if reviewed is not None and isinstance(body, dict):
-        text = json.dumps(dict(body, **{_fr.REVIEWED_RECORD_FIELD: reviewed}),
-                          indent=2) + "\n"
-    path = return_path(project, mpath, node, role)
-    return _file_once_report(args, project, path, tid, role, text, out,
-                             {"startedAt": node.get("startedAt")})
+        body = dict(body, **{_fr.REVIEWED_RECORD_FIELD: reviewed})
+    record, why = _fr.task_reviewer_record(node, body, _utc_stamp.utc_stamp())
+    if why:
+        return None, "[audit-task] REFUSED: %s. Nothing written." % (why,)
+    return record, None
 
 
 def _locked_writer_claim(args, project, mpath, tid, head, body, out,
@@ -7387,34 +7503,6 @@ def _own_claim_digest(project, mpath, config, node, body):
                    "return carried none" if digest else
                    "the return carried none and this verb could not take one "
                    "(%s)" % (basis,))
-
-
-def _file_once_report(args, project, path, tid, role, text, out, keyed):
-    """The exclusive create and its report, for a task's return and a phase's
-    alike; `keyed` is what the path was keyed on, for `--json`."""
-    rel = _output.posix_rel(path, project)
-    try:
-        _fr.file_once(path, text)
-    except FileExistsError:
-        out("[audit-task] REFUSED: the %s return for %s is already filed for this "
-            "%s (%s) -- it stays as filed. A re-spawn files after "
-            "/audit:task start re-stamps the start, and a phase review after "
-            "fix tasks files under the new head." % (
-                role, tid, "head" if "head" in keyed else "start", rel))
-        return E_USAGE
-    except OSError as exc:
-        out("[audit-task] the return could not be written (%s) -- nothing "
-            "filed" % (exc,))
-        return E_INVALID
-    if args.as_json:
-        result = {"ok": True, "id": tid, "role": role, "written": [rel]}
-        result.update(keyed)
-        result.update(project_basis_key(args))
-        out(json.dumps(result, indent=2, sort_keys=True))
-        return 0
-    out("[audit-task] %s %s return filed" % (tid, role))
-    out("  written: %s" % (rel,))
-    return 0
 
 
 # --- done: the close the record is made of ---------------------------------------
@@ -8038,9 +8126,8 @@ def _close_returns(project, mpath, node, from_return, rows):
             where, body, problem, note = _executor_return(project, mpath, node,
                                                           rows)
         else:
-            where = return_path(project, mpath, node, role)
-            _text, body, problem, note = _fr.read_filed_return_checked(
-                where, rows, project)
+            where, body, problem, note = _reviewer_return(project, mpath, node,
+                                                          rows)
         if problem:
             return None, ("[audit-task] REFUSED: the %s return %s -- "
                           "nothing written" % (role, problem)), []
@@ -8057,6 +8144,15 @@ def _executor_return(project, mpath, node, rows):
     under it before the record existed."""
     proj, cfg = _evidence_io.project_config_for(mpath, project)
     return _fr.executor_return(_evidence_io.evidence_dir(proj, cfg), node, rows,
+                               project)
+
+
+def _reviewer_return(project, mpath, node, rows):
+    """`_fr.reviewer_return` under THIS manifest's evidence directory: the
+    reviewer's record for the task's current start, else a return file an
+    older plugin filed under it."""
+    proj, cfg = _evidence_io.project_config_for(mpath, project)
+    return _fr.reviewer_return(_evidence_io.evidence_dir(proj, cfg), node, rows,
                                project)
 
 
@@ -8162,9 +8258,10 @@ def _close_intent(args, tid, filed, no_change, held, fix_task):
         return args.intent, args.intent_basis, None, None
     return None, None, None, (
         "[audit-task] REFUSED: %s closes against a commit with no reviewer "
-        "return filed for its current start, so nothing on the record answers "
-        "whether the diff does what the task asked. File the reviewer's return "
-        "(audit-task.py file-return %s --role reviewer), or say the question was "
+        "answer recorded for its current start, so nothing on the record "
+        "answers whether the diff does what the task asked. Record the "
+        "reviewer's return on the task in its shard (audit-task.py finding %s "
+        "--role reviewer), or say the question was "
         "deliberately not put: --intent not-asked --intent-basis \"<why>\". "
         "Nothing written." % (tid, tid))
 
@@ -12761,21 +12858,87 @@ def _branch_prunable(listing, branch):
                and t.get("branch") == branch for t in listing["trees"])
 
 
-def _returns_read(proj, cfg, phase):
-    """`(filed, read)` - the phase returns this sign-off reads: `filed`, the
-    ones in this checkout's evidence, whose answers are carried; `read`, those
-    plus every return the phase branch's tip commits that differs from them,
-    each of which the human stop is asked of and the verdict records reading
-    (`_fr.READ_RETURNS_FIELD`). A tip git cannot read adds nothing here, and
-    the landing then refuses whatever it holds needing a human, unread."""
+def _returns_read(proj, cfg, mpath, phase):
+    """`(filed, read)` - the phase reviews this sign-off reads: `filed`, the
+    ones this checkout's plan records and its evidence holds as files, whose
+    answers are carried; `read`, those plus every review the phase branch's
+    tip commits - in its copy of the plan, or as a file - that differs from
+    them, each of which the human stop is asked of and the verdict records
+    reading (`_fr.READ_RETURNS_FIELD`). A tip git cannot read adds nothing
+    here, and the landing then refuses whatever it holds needing a human,
+    unread."""
     pid = str(phase.get("id"))
     evidence = _evidence_io.evidence_dir(proj, cfg)
-    filed = _fr.phase_returns(evidence, pid)
+    filed = _fr.phase_returns(evidence, pid, phase,
+                              _filing_rows(proj, cfg, mpath))
+    have = set(_fr.return_signature(e) for e in filed)
+    for entry in _sharing_records(proj, cfg, mpath, pid, evidence):
+        if _fr.return_signature(entry) not in have:
+            have.add(_fr.return_signature(entry))
+            filed.append(entry)
     tip = []
     if phase.get("branch"):
         tip, _why = _fr.tip_phase_returns(proj, evidence, phase["branch"], pid)
+        tip = tip + _tip_phase_records(proj, mpath, phase["branch"], pid)
     seen = set(_fr.return_signature(e) for e in filed)
-    return filed, filed + [e for e in tip if _fr.return_signature(e) not in seen]
+    fresh = []
+    for entry in tip:
+        sig = _fr.return_signature(entry)
+        if sig not in seen:
+            seen.add(sig)
+            fresh.append(entry)
+    return filed, filed + fresh
+
+
+def _sharing_records(proj, cfg, mpath, pid, evidence):
+    """The phase reviews recorded in the plan copy of every OTHER checkout git
+    lists whose evidence directory is this one's - an `evidence.dir` outside
+    the repository, which several checkouts share. A review filed there was a
+    file in that shared directory, which this sign-off read; it is a record in
+    that checkout's plan now, and is read from there. A copy that will not
+    parse is listed with its problem, never dropped. None for a plan outside
+    the project - one file, which this checkout's read already is."""
+    rel = _output.posix_rel(os.path.realpath(mpath), os.path.realpath(proj))
+    if rel == ".." or rel.startswith("../"):
+        return []
+    found = []
+    for other in _settlement_checkouts(proj, _worktree_listing(proj))[1:]:
+        where = _evidence_io.evidence_dir(other, cfg)
+        if os.path.realpath(where) != os.path.realpath(evidence):
+            continue
+        there = os.path.join(other, *rel.split("/"))
+        if not os.path.isfile(there):
+            continue
+        try:
+            plan = _mio.load_manifest(there)
+        except Exception as exc:                               # noqa: BLE001
+            found.append(("%s/%s/%s" % (_fr.RETURNS_DIRNAME, pid,
+                                        os.path.basename(other)), None,
+                          "the plan copy at %s could not be read, so the "
+                          "reviews it records are unknown (%s: %s)"
+                          % (there, type(exc).__name__, exc)))
+            continue
+        held = [p for p in (plan or {}).get("phases") or []
+                if isinstance(p, dict) and str(p.get("id")) == pid]
+        found += _fr.phase_record_returns(held[0]) if held else []
+    return found
+
+
+def _tip_phase_records(checkout, mpath, branch, pid):
+    """The phase reviews the copy of the plan branch `branch`'s tip commits
+    records for `pid` (`_fr.phase_record_returns`), `[]` when the plan is not
+    in the repository holding `checkout` or the tip holds no copy of it."""
+    code, out = _fr._git(checkout, ["rev-parse", "--show-toplevel"])
+    if code != 0:
+        return []
+    top = out.decode("utf-8", "replace").strip()
+    rel = _output.posix_rel(os.path.realpath(mpath), os.path.realpath(top))
+    if rel == ".." or rel.startswith("../"):
+        return []
+    plan = _mio.load_manifest_at(top, "refs/heads/%s" % (branch,), rel)
+    held = [p for p in (plan or {}).get("phases") or []
+            if isinstance(p, dict) and str(p.get("id")) == str(pid)]
+    return _fr.phase_record_returns(held[0]) if held else []
 
 
 def _carry_answers(project, mpath, config, phase, now, group=False):
@@ -12787,7 +12950,7 @@ def _carry_answers(project, mpath, config, phase, now, group=False):
     assembled `phase` only; nothing is written here."""
     pid = str(phase.get("id"))
     proj, cfg = _evidence_io.project_config_for(mpath, project)
-    filed, read = _returns_read(proj, cfg, phase)
+    filed, read = _returns_read(proj, cfg, mpath, phase)
     unread = [why for _rel, _body, why in read if why]
     if unread:
         return [], ("REFUSED: a phase return filed for %s cannot be read, so the "
@@ -12828,9 +12991,9 @@ def _carry_answers(project, mpath, config, phase, now, group=False):
         "REFUSED: review.perTask reads `phase` for task(s) of %s still owed their "
         "review answers, so the phase does not sign off - under --verdict passed "
         "or skipped alike. Nothing written:\n%s\n    Brief the phase reviewer "
-        "(audit-lookup.py <manifest> brief %s --role phase) and file its return "
-        "(audit-task.py file-return %s --role reviewer --head <the head its brief "
-        "names>), then sign off again."
+        "(audit-lookup.py <manifest> brief %s --role phase) and record its "
+        "return (audit-task.py finding %s --role reviewer --head <the head its "
+        "brief names>), then sign off again."
         % (pid, "\n".join("  %s: %s" % (tid, why) for tid, why in held), pid,
            pid)), None
 
@@ -13359,11 +13522,34 @@ def _landed_refusal(phase, pid):
 
 
 def cmd_finding(args, out):
+    """`finding`: one verb, two writes, each through a door of its own - a
+    reviewer's whole return under `--role` (`_reviewer_finding`), findings
+    typed by hand otherwise (`_hand_finding`). Routing here, outside either
+    door, keeps each door's pre-lock body to what that write needs."""
     project = _resolve_project(args)
     if not os.path.isdir(project):
         out("[audit-task] not a directory: %s" % project)
         return E_USAGE
     pid = (args.title or "").strip()          # positional: the phase reviewed
+    if args.role is not None:
+        return _reviewer_finding(args, project, pid, out)
+    return _hand_finding(args, project, pid, out)
+
+
+def _hand_finding(args, project, pid, out):
+    """`finding <phaseId>` with the finding flags or `--findings-file`: the
+    findings recorded on the phase review under the plan's lock. `--head` and
+    `--shown` name a reviewer's return and are refused here rather than
+    ignored - read as nothing, they would let a filing that forgot `--role`
+    record findings while its head said nothing."""
+    stray = [flag for flag, value in (("--head", args.head),
+                                      ("--shown", args.shown))
+             if value is not None]
+    if stray:
+        out("[audit-task] finding: %s belongs to a reviewer's whole return "
+            "(`finding <id> --role reviewer`) and is not read beside findings "
+            "typed by hand. Nothing written." % (" and ".join(stray),))
+        return E_USAGE
     if not pid:
         out("[audit-task] finding needs a phase id")
         return E_USAGE
@@ -13374,6 +13560,39 @@ def cmd_finding(args, out):
     return _under_lock(args, project, out,
                        lambda config, mpath: _locked_finding(
                            args, project, config, mpath, pid, findings, out))
+
+
+def _reviewer_finding(args, project, tid, out):
+    """`finding <id> --role reviewer`: a reviewer's whole return - its findings
+    and answers - recorded in the phase shard (`_reviewer_record_door`), the
+    return read as JSON on stdin. The four finding flags and `--findings-file`
+    record one finding by hand and are refused beside it: the return carries
+    its own findings, and a flag beside it would be a second account."""
+    flagged = [flag for flag, value in (("--severity", args.severity),
+                                        ("--file", args.file),
+                                        ("--issue", args.issue),
+                                        ("--resolution", args.resolution),
+                                        ("--findings-file", args.findings_file))
+               if value is not None]
+    if flagged:
+        out("[audit-task] finding --role reviewer records the reviewer's whole "
+            "return, read on stdin, so %s beside it would be a second account "
+            "of its findings. Nothing written." % (", ".join(flagged),))
+        return E_USAGE
+    if (args.role or "").strip() != "reviewer":
+        out("[audit-task] finding takes --role reviewer, the reviewer's return "
+            "on stdin; got --role %r. An executor's return is "
+            "`file-return --role executor`." % (args.role,))
+        return E_USAGE
+    if not tid:
+        out("[audit-task] finding --role reviewer needs the id of the task or "
+            "phase reviewed")
+        return E_USAGE
+    taken = _return_intake(args, tid, out, verb="finding")
+    if isinstance(taken, int):
+        return taken
+    _role, head, shown, body = taken
+    return _reviewer_record_door(args, project, tid, head, shown, body, out)
 
 
 def _locked_finding(args, project, config, mpath, pid, findings, out):
@@ -16588,7 +16807,11 @@ VERB_FLAGS = {
     "uncouple": ("test",),
     # `finding` takes a finding's four flagged fields, one flag per field and
     # spelled as the field; the id is allocated, never passed.
-    "finding": ("severity", "file", "issue", "resolution", "findings_file"),
+    "finding": ("severity", "file", "issue", "resolution", "findings_file",
+                # `--role reviewer`: the reviewer's whole return on stdin,
+                # recorded in the shard; a phase review adds the head its
+                # brief was computed at and the tasks that brief showed.
+                "role", "head", "shown"),
     # `resolve-finding` names the fix task and, when it has not recorded one,
     # the commit - `done`'s `--commit`, the same SHA in the same shape.
     "resolve-finding": ("fix_task", "commit"),
@@ -16888,7 +17111,8 @@ def build_parser():
     # No `choices`: argparse would refuse on stderr before `main` buffers
     # anything, so the door grades the word and says it takes no path.
     p.add_argument("--role", default=None,
-                   help="file-return: %s" % ("|".join(_fr.RETURN_ROLES),))
+                   help="file-return: %s; finding: reviewer" % (
+                       "|".join(_fr.RETURN_ROLES),))
     # `settle` only. One task id: settle that task's stale wide gate alone.
     p.add_argument("--task", default=None, metavar="ID",
                    help="settle: settle only this task's stale wide gate and "
@@ -16973,11 +17197,12 @@ def build_parser():
     # `file-return` only, for a PHASE return: the head the reviewer's brief was
     # computed at, which keys the file.
     p.add_argument("--head", default=None, metavar="SHA",
-                   help="file-return: a phase return's head, as its brief names it")
+                   help="file-return, finding: a phase return's head, as its "
+                        "brief names it")
     # `file-return` only, for a PHASE return: the tasks its brief showed, which
     # the verb records as what that round reviewed.
     p.add_argument("--shown", default=None, metavar="ID@SHA,...",
-                   help="file-return: the tasks a phase brief showed, as its "
+                   help="file-return, finding: the tasks a phase brief showed, as its "
                         "filing command names them")
     # `bug-add` only. The three sentences of a bug report beside its
     # `--description`, one flag per field and spelled as the field. The title

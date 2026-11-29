@@ -1355,6 +1355,12 @@ _REACH_BODY = {"findings": [], "preExisting": [], "verdict": "clean",
                                        "note": "the phase missed its outcome"}}
 
 
+# The plan these fixtures write is one the filing verb may write into: a
+# reviewer's return is recorded in the plan's shard now, through the plan's
+# own validated write, so the plan must carry the version that write asks for.
+_REACH_META = {"version": 2, "developmentBranch": "main"}
+
+
 def _reach_fixture(name, shared=False, versioned=True, outside=False):
     """`(root, wt, mpath, wpath, git, wgit, sha)` - P1 forked onto
     `audit/p1-demo` in a linked worktree `wt`, its one task closed under
@@ -1375,7 +1381,7 @@ def _reach_fixture(name, shared=False, versioned=True, outside=False):
     if outside:
         phase = _signed_phase("P1", "audit/p1-demo")
         phase.pop("review")
-        mpath = _write_plan(root + "-plan", {"developmentBranch": "main"},
+        mpath = _write_plan(root + "-plan", _REACH_META,
                             [phase])
         config = dict(config, manifestPath=mpath,
                       evidence={"dir": "docs/audit/evidence"})
@@ -1403,7 +1409,7 @@ def _reach_fixture(name, shared=False, versioned=True, outside=False):
     if not versioned:
         with open(os.path.join(root, ".git", "info", "exclude"), "a") as fh:
             fh.write("docs/\n")
-    mpath = _write_plan(root, {"developmentBranch": "main"}, [phase])
+    mpath = _write_plan(root, _REACH_META, [phase])
     git("add", "-A")
     git("commit", "-q", "-m", "base")
     wt = root + "-wt"
@@ -1783,6 +1789,43 @@ def _verdict_reach_layout_cases(check, fixture):
           % (code, text[-300:]),
           _reach_outcome(git, sha, code, text, True))
 
+    # THE SAME, THE REVIEW RECORDED BY THE REAL VERB FROM THE WORKTREE: it sits
+    # in the one plan file, not in either checkout's evidence, so it is every
+    # checkout's - the settlement where it was filed is a human's word on it.
+    import _filed_returns as _fr
+    for cid, where in (("vr16r", "wt"), ("vr16rb", "root")):
+        root, wt, mpath, wpath, git, wgit, sha = fixture(
+            "outside-record-%s" % (where,), outside=True)
+        filed = _reach_file(wt, wpath, sha)
+        key = [_fr.phase_return_rel("P1", sha) + "#phase"]
+        if where == "wt":
+            _reach_settle(wt, key)
+        else:
+            _reach_settle_parent(root, key)
+        _reach_sign(mpath, wgit, commit=False)
+        code, text = _reach_close(mpath, root)
+        check("%s a plan outside the repository and a `diverges` review the "
+              "real verb recorded in it from the worktree, settled in the %s's "
+              "record: it lands - the record is in the one file every checkout "
+              "reads, never in the parent's evidence, so any checkout's "
+              "settlement settles it: file %r, exit %r, %r"
+              % (cid, "worktree" if where == "wt" else "parent", filed[0], code,
+                 text[-360:]),
+              filed[0] == 0 and _reach_outcome(git, sha, code, text, True))
+
+    root, wt, mpath, wpath, git, wgit, sha = fixture("outside-record-unsettled",
+                                                      outside=True)
+    filed = _reach_file(wt, wpath, sha)
+    _reach_sign(mpath, wgit, commit=False)
+    code, text = _reach_close(mpath, root)
+    check("vr16rc THE TWIN: ...and with no settlement anywhere it is refused, "
+          "the remedy true for a record - settle it, never move it out of an "
+          "evidence directory it does not sit in: file %r, exit %r, %r"
+          % (filed[0], code, text[-500:]),
+          filed[0] == 0 and _reach_outcome(git, sha, code, text, False)
+          and "recorded in the plan at" in text
+          and "move it out of" not in text)
+
     root, wt, mpath, wpath, git, wgit, sha = fixture("parent-signed-versioned")
     _reach_put(wt, sha)
     _reach_sign(mpath, git, commit=False)
@@ -1832,6 +1875,57 @@ def _verdict_reach_layout_cases(check, fixture):
           % (code, text[-300:]),
           _reach_outcome(git, sha, code, text, True))
 
+    # A REVIEW IS A RECORD IN THE PLAN OF THE CHECKOUT THAT FILED IT NOW, not a
+    # file in the shared directory: a landing reading each evidence directory
+    # once - the worktree collapsed into the parent's entry - read the shared
+    # directory and never the worktree's plan, and merged over this answer.
+    root, wt, mpath, wpath, git, wgit, sha = fixture("shared-record-worktree",
+                                                      shared=True,
+                                                      versioned=False)
+    filed = _reach_file(wt, wpath, sha)
+    with open(wpath, "r", encoding="utf-8") as fh:
+        held = (json.load(fh)["phases"][0].get("reviewerRecords") or [])
+    _reach_sign(mpath, git, commit=False)
+    code, text = _reach_close(mpath, root, *_REACH_OVERRIDE)
+    check("vr23r a shared `evidence.dir` and the `diverges` review recorded by "
+          "the real verb in the WORKTREE's own plan copy, the verdict on the "
+          "parent's: the worktree's records are read though its evidence "
+          "directory is the parent's, and with no settlement naming it the "
+          "landing is refused: file %r, records %r, exit %r, %r"
+          % (filed[0], len(held), code, text[-360:]),
+          filed[0] == 0 and len(held) == 1
+          and _reach_outcome(git, sha, code, text, False))
+
+    root, wt, mpath, wpath, git, wgit, sha = fixture("shared-record-settled",
+                                                      shared=True,
+                                                      versioned=False)
+    filed = _reach_file(wt, wpath, sha)
+    import _filed_returns as _fr
+    # Signed where the review was recorded - the worktree holding the
+    # branch, whose copy on disk is the record - and settled there.
+    _reach_settle(wt, [_fr.phase_return_rel("P1", sha) + "#phase"])
+    with open(os.path.join(root, ".git", "info", "exclude"), "a") as fh:
+        fh.write(".claude/state/\n")
+    _reach_sign(wpath, wgit, commit=False)
+    code, text = _reach_close(mpath, root, *_REACH_OVERRIDE)
+    check("vr23rb THE TWIN: ...and the same recorded review, signed and "
+          "settled in the worktree that recorded it, lands - a reading that "
+          "refused every record in a checkout sharing the directory would stop "
+          "here: file %r, exit %r, %r" % (filed[0], code, text[-300:]),
+          filed[0] == 0 and _reach_outcome(git, sha, code, text, True))
+
+    root, wt, mpath, wpath, git, wgit, sha = fixture("shared-copy-broken",
+                                                      shared=True,
+                                                      versioned=False)
+    with open(wpath, "w", encoding="utf-8") as fh:
+        fh.write("{not json")
+    _reach_sign(mpath, git, commit=False)
+    code, text = _reach_close(mpath, root, *_REACH_OVERRIDE)
+    check("vr23c a worktree's plan copy that will not parse is a problem the "
+          "landing names - never read as a copy recording no review: exit %r, "
+          "%r" % (code, text[-360:]),
+          code != 0 and not _landed(git) and "could not be read" in text)
+
 
 def _same_root(name):
     """`(root, git, mpath, sha)` - P1 on `audit/p1-demo` in the repository's
@@ -1847,7 +1941,7 @@ def _same_root(name):
                    "review": {"perTask": "always"}}, fh)
     phase = _signed_phase("P1", "audit/p1-demo")
     phase.pop("review")
-    mpath = _write_plan(root, {"developmentBranch": "main"}, [phase])
+    mpath = _write_plan(root, _REACH_META, [phase])
     git("add", "-A")
     git("commit", "-q", "-m", "base")
     git("checkout", "-q", "-b", "audit/p1-demo")
@@ -2069,9 +2163,13 @@ def _rs_sign(path, git, commit, read_from):
     plan file alone committed when `commit`, so a return beside it stays as
     it was."""
     import _filed_returns as _fr
-    read = [r for d in read_from for r in _fr.phase_returns(d, "P1")]
     with open(path, "r", encoding="utf-8") as fh:
         plan = json.load(fh)
+    # What a sign-off over this plan reads: the reviews its copy records in
+    # the shard, once, and the return FILES each evidence directory holds -
+    # the history half a landing still reads.
+    read = _fr.phase_record_returns(plan["phases"][0]) + [
+        r for d in read_from for r in _fr.phase_returns(d, "P1", None)]
     plan["phases"][0]["review"] = {"status": "passed",
                                    _fr.READ_RETURNS_FIELD: _fr.read_record(read)}
     with open(path, "w", encoding="utf-8") as fh:
@@ -2094,7 +2192,7 @@ def _rs_outside_root(name):
     _init_fixture_repo(git)
     phase = _signed_phase("P1", "audit/p1-demo")
     phase.pop("review")
-    mpath = _write_plan(root + "-plan", {"developmentBranch": "main"}, [phase])
+    mpath = _write_plan(root + "-plan", _REACH_META, [phase])
     os.makedirs(os.path.join(root, ".claude"))
     with open(os.path.join(root, ".claude", "audit.config.json"), "w") as fh:
         json.dump({"manifestPath": mpath, "review": {"perTask": "always"},

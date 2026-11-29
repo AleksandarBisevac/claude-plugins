@@ -386,6 +386,7 @@ def _cases(check):
     _newest_cases(check)
     _drive_record_cases(check)
     _session_record_cases(check)
+    _review_record_cases(check)
     _schema_table_cases(check)
     _co_write_cases(check)
 
@@ -600,6 +601,54 @@ def _session_record_cases(check):
                                                                held(r)),),
           r["conflicts"] == [] and sorted(counted) == ["sess-a", "sess-b"]
           and _dump(r["doc"]) == _dump(rev["doc"]))
+
+
+# --- the phase reviews recorded, merged by head ------------------------------------
+# Each review is written once at the head its brief named and never rewritten, so
+# two branches recording reviews at two heads is ordinary work - the union - and
+# one head recorded twice differently is two accounts of one review, a conflict.
+def _review_record(head, at, verdict="clean"):
+    return {"head": head, "at": at, "return": {"verdict": verdict, "findings": [],
+                                               "tasks": []}}
+
+
+def _with_reviews(records):
+    doc = _base()
+    if records is not None:
+        _phase(doc, "P1")["reviewerRecords"] = records
+    return doc
+
+
+def _review_record_cases(check):
+    first = _review_record("a" * 40, "2026-11-20T09:00:00Z")
+    ours = _review_record("b" * 40, "2026-11-20T10:00:00Z")
+    theirs = _review_record("c" * 40, "2026-11-20T11:00:00Z")
+
+    def held(r):
+        got = _phase(r["doc"], "P1").get("reviewerRecords")
+        return got if isinstance(got, list) else []
+
+    base = _with_reviews([first])
+    r = M.merge3(base, _with_reviews([first, ours]), _with_reviews([first, theirs]))
+    rev = M.merge3(base, _with_reviews([first, theirs]), _with_reviews([first, ours]))
+    check("mh1 two branches each recording a phase review at another head merge "
+          "as every head once, the base's first and the additions by moment, "
+          "with no conflict and the same bytes in either direction: %r"
+          % ((r["conflicts"], [e["head"][:1] for e in held(r)]),),
+          r["conflicts"] == [] and rev["conflicts"] == []
+          and [e["head"] for e in held(r)] == ["a" * 40, "b" * 40, "c" * 40]
+          and _dump(r["doc"]) == _dump(rev["doc"]))
+    other = _review_record("b" * 40, "2026-11-20T10:00:05Z", verdict="findings")
+    r = M.merge3(base, _with_reviews([first, ours]), _with_reviews([first, other]))
+    check("mh2 THE TWIN: one head two branches recorded differently is a conflict, "
+          "never one review silently chosen: %r" % (r["conflicts"],),
+          len(r["conflicts"]) == 1
+          and "head %s" % ("b" * 40,) in r["conflicts"][0]["reason"])
+    r = M.merge3(base, _with_reviews([]), _with_reviews([first, theirs]))
+    check("mh3 a recorded review removed on one side while the other added one is "
+          "a conflict naming the head, never a union that resurrects or drops it: "
+          "%r" % (r["conflicts"],),
+          len(r["conflicts"]) == 1 and "a" * 40 in r["conflicts"][0]["reason"])
 
 
 # --- a value that is one account merges whole ------------------------------------
@@ -1516,7 +1565,8 @@ def _schema_table_cases(check):
     twice += sorted("%s %s" % (row[0], row[1]) for row in M.MERGE_UNITS
                     if len(set(row[1])) != len(row[1]))
     vocab = sorted(set(row[2] for row in M.MERGE_UNITS)
-                   - set(["whole", "newest", "container", "map", "by-start"]))
+                   - set(["whole", "newest", "container", "map", "by-start",
+                          "by-head"]))
     # A `newest` row is ONE key: its sides are ordered by that value's own moment,
     # and two keys in one row would make one key's moment decide the other's.
     groups = [row for row in M.MERGE_UNITS if len(row[1]) > 1 and row[2] != "whole"]

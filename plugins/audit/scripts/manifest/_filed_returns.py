@@ -21,8 +21,18 @@ tree the drive stamped (`TREE_DIGEST_FIELD` in, `scopeDigest` out), which a
 close holds to the digest the gate graded (`record_binding_problem`). An
 executor return FILE filed under a start before the record existed is still
 read as that start's return - the history half (`executor_return`) - and
-nothing writes one now. The reviewer's return is still a file, filed once:
+nothing writes one now.
 
+THE REVIEWER'S RETURN IS A RECORD TOO, written by `audit-task.py finding
+--role reviewer` into the shard: on the task (`REVIEWER_RECORD_FIELD`), once
+per start, and on the phase (`PHASE_REVIEW_RECORDS_FIELD`), once per head. A
+file in the evidence directory was one more place a landing had to find, and
+removing the directory removed the review with it while the plan still said
+it had happened. A phase record is read under the name its file would have
+had (`phase_record_returns`), so a signature, a read set and a settlement
+written over a file still name the same answer. A reviewer file filed before
+the record existed is still read - the history half, laid out as follows -
+and nothing writes one now:
 
   * the path - `<evidence dir>/returns/<taskId>/<start>.<role>.json`, where
     `<start>` is the task's current `startedAt`. A re-start re-stamps it
@@ -39,8 +49,8 @@ The evidence directory is the caller's to resolve and hand in: resolving it is
 `_evidence_io`'s, one layer up, and keeping it out leaves this module at the
 floor with nothing to import but `_output`.
 
-A PHASE-MODE REVIEW FILES TOO, under the phase id, keyed on the head its brief
-was computed at (`phase_return_rel`), and it carries one `tasks` entry per task
+A PHASE-MODE REVIEW IS RECORDED TOO, under the phase id, keyed on the head
+its brief was computed at (`phase_return_rel` names it), and it carries one `tasks` entry per task
 owed an answer. The property a landing asks of the record (`landing_refusals`)
 lives here because two entry points ask it, `audit-task.py signoff` and
 `close-phase.py`, and a rule held twice is two rules. Which of a phase return's
@@ -1113,6 +1123,251 @@ def record_binding_problem(record, graded, run=None):
     return None
 
 
+# --- the reviewer's answer: a record in the shard, never a returned file ---------
+# A REVIEWER RETURN WAS A FILE under the evidence directory's `returns/`, and the
+# triage, the close and the landing read the file. Deleting that directory lost
+# every answer and finding with no trace in the plan, and a drive that read it
+# back found a review dispatched and never filed. The answer is now a record in
+# the phase shard, written by `audit-task.py finding --role reviewer` under the
+# plan's lock, scrubbed of machine paths and revalidated, with a
+# `REVIEWER_RECORD_ACTION` journal row naming each record as written:
+#
+#   * a task reviewer's under the task (`REVIEWER_RECORD_FIELD`), one per start
+#     - a second filing for the start is refused, as the file's exclusive
+#     create refused it - carrying the `reviewedRecord` stamp that binds the
+#     review to the writer's record round it read;
+#   * a phase reviewer's under the phase (`PHASE_REVIEW_RECORDS_FIELD`), one per
+#     head its brief was computed at, refused again at the same head.
+#
+# A phase record is READ UNDER THE NAME ITS FILE WOULD HAVE HAD
+# (`phase_return_rel`), so a return's signature (`return_signature`) - what a
+# verdict's read set, a settlement and a landing compare - is the same answer
+# whether it sits in a shard or in a file an older plugin filed. Those files
+# are still read wherever the record is (`phase_returns`, `phase_return_at`,
+# `reviewer_return`); nothing writes one now.
+REVIEWER_RECORD_FIELD = "reviewerRecord"
+PHASE_REVIEW_RECORDS_FIELD = "reviewerRecords"
+# The keys of each, in the schema's order.
+REVIEWER_RECORD_KEYS = ("start", "at", "return")
+PHASE_RECORD_KEYS = ("head", "at", "return")
+# The journal row the verb appends for each record it writes: its `changes`
+# entry's `to` is `reviewer_record_tag` of the record as written.
+REVIEWER_RECORD_ACTION = "review.return"
+
+
+def reviewer_record(task):
+    """`task`'s reviewer record when it answers the task's CURRENT start, else
+    None - a record of an earlier start is never read as this one's."""
+    if not isinstance(task, dict) or not task.get("startedAt"):
+        return None
+    held = task.get(REVIEWER_RECORD_FIELD)
+    if not isinstance(held, dict) or held.get("start") != task.get("startedAt"):
+        return None
+    return held
+
+
+def task_reviewer_record(task, body, at):
+    """`(record, None)` - the record a reviewer filing of `body` makes on
+    `task` at `at` - or `(None, why)`: no start to key it on, or one already
+    recorded for that start, which stays as recorded."""
+    tid = (task or {}).get("id") if isinstance(task, dict) else task
+    start = (task or {}).get("startedAt") if isinstance(task, dict) else None
+    if not start:
+        return None, ("%s records no start (`startedAt`), so there is no "
+                      "current start to record a reviewer's answer under" % (tid,))
+    if reviewer_record(task) is not None:
+        return None, ("the reviewer's answer for %s is already recorded for its "
+                      "current start %s (`%s`, at %s) - it stays as recorded; a "
+                      "re-spawn records after /audit:task start re-stamps the "
+                      "start" % (tid, start, REVIEWER_RECORD_FIELD,
+                                 reviewer_record(task).get("at")))
+    return {"start": start, "at": at, "return": dict(body or {})}, None
+
+
+def phase_records(phase):
+    """The phase reviewer records `phase` holds, in the order they were
+    recorded; an entry that is not an object is left out here and reported by
+    `phase_record_returns`."""
+    held = (phase or {}).get(PHASE_REVIEW_RECORDS_FIELD) \
+        if isinstance(phase, dict) else None
+    return [r for r in (held if isinstance(held, list) else [])
+            if isinstance(r, dict)]
+
+
+def phase_record_at(phase, head):
+    """The record `phase` holds for the review at `head`, or None."""
+    for record in phase_records(phase):
+        if head and record.get("head") == head:
+            return record
+    return None
+
+
+def phase_reviewer_record(phase, head, body, at):
+    """`(record, None)` - the record a phase review at `head` makes - or
+    `(None, why)` when one is already recorded at that head."""
+    held = phase_record_at(phase, head)
+    if held is not None:
+        return None, ("a phase review of %s is already recorded at head %s "
+                      "(`%s`, at %s) - it stays as recorded; a review after fix "
+                      "tasks records under the new head"
+                      % ((phase or {}).get("id"), head,
+                         PHASE_REVIEW_RECORDS_FIELD, held.get("at")))
+    return {"head": head, "at": at, "return": dict(body or {})}, None
+
+
+def reviewer_record_tag(record):
+    """`<start or head> <digest>` - how the verb's journal row names the record
+    it wrote, and what a reader compares the record with."""
+    record = record or {}
+    return "%s %s" % (record.get("start") or record.get("head"),
+                      record_digest(record))
+
+
+def reviewer_record_where(owner, record):
+    """How a reader names a reviewer record: its owner, its field and its key."""
+    record = record or {}
+    if record.get("head"):
+        return "%s `%s` (head %s)" % (owner, PHASE_REVIEW_RECORDS_FIELD,
+                                      str(record.get("head"))[:12])
+    return "%s `%s` (start %s)" % (owner, REVIEWER_RECORD_FIELD,
+                                   record.get("start"))
+
+
+def reviewer_record_row(rows, owner, record):
+    """The digest the newest `REVIEWER_RECORD_ACTION` row among `rows` naming
+    `owner`'s `record` (by its start or head) recorded, else None."""
+    lead = "%s " % ((record or {}).get("start") or (record or {}).get("head"),)
+    found = None
+    for row in rows or []:
+        details = row.get("details") if isinstance(row, dict) else None
+        if not (isinstance(details, dict)
+                and row.get("action") == REVIEWER_RECORD_ACTION
+                and str(owner) in (str(details.get("taskId")),
+                                   str(details.get("phaseId")))):
+            continue
+        for change in details.get("changes") or []:
+            to = change.get("to") if isinstance(change, dict) else None
+            if (isinstance(change, dict) and str(change.get("id")) == str(owner)
+                    and isinstance(to, str) and to.startswith(lead)):
+                found = to[len(lead):]
+    return found
+
+
+def reviewer_record_check(owner, record, rows):
+    """`(problem, unchecked)` for a reviewer `record` against the row that
+    recorded it: one hashing otherwise than its row is a problem; one no row
+    names, or read with no journal (`rows` None), is read as it stands with
+    `unchecked` saying so."""
+    where = reviewer_record_where(owner, record)
+    if rows is None:
+        return None, ("%s - no journal was read to check it against, so it was "
+                      "read as it stands: %s" % (UNCHECKED_LEAD, where))
+    recorded = reviewer_record_row(rows, owner, record)
+    if recorded is None:
+        return None, ("%s - no %s journal row names it, so it was read as it "
+                      "stands: %s" % (UNCHECKED_LEAD, REVIEWER_RECORD_ACTION, where))
+    present = record_digest(record)
+    if present != recorded:
+        return ("%s has changed since the journal recorded it: the row carries "
+                "%s and it now hashes to %s" % (where, recorded, present)), None
+    return None, None
+
+
+def reviewer_return(evidence_dir, task, rows, checkout):
+    """`(where, body, problem, unchecked)` - `task`'s reviewer return for its
+    current start, the one read every reader of it makes: the record the task
+    holds (`where` names it), checked against its journal row with `rows`;
+    else a reviewer return FILE filed under that start before the record
+    existed, read through `read_filed_return_checked` (`where` is its path).
+    Four Nones when there is neither; a record whose `return` is not an object
+    is a problem, never an absence."""
+    record = reviewer_record(task)
+    tid = (task or {}).get("id") if isinstance(task, dict) else None
+    if record is not None:
+        where = reviewer_record_where(tid, record)
+        body = record.get("return")
+        if not isinstance(body, dict):
+            return where, None, "%s holds no return object" % (where,), None
+        problem, unchecked = reviewer_record_check(tid, record, rows)
+        if problem:
+            return where, None, problem, None
+        return where, body, None, unchecked
+    path = return_path(evidence_dir, task, "reviewer")
+    _text, body, problem, unchecked = read_filed_return_checked(path, rows,
+                                                                checkout)
+    if body is None and problem is None:
+        return None, None, None, None
+    return path, body, problem, unchecked
+
+
+def phase_record_returns(phase, rows=None):
+    """`[(rel, body, problem)]` - every phase review `phase` records, each
+    named as its file would have been (`phase_return_rel`), in `phase_returns`'
+    shape. A record with no readable head or no return object is listed with
+    its problem, never dropped. Given the journal's `rows` (a list), each is
+    held to the `REVIEWER_RECORD_ACTION` row that recorded it
+    (`reviewer_record_check`), as a task's record is: one hashing otherwise
+    than its row is listed with that problem and no body; one no row names
+    reads as it stands. `rows` None asks no row - a caller reading a copy of
+    the plan whose journal it does not hold."""
+    pid = str((phase or {}).get("id")) if isinstance(phase, dict) else ""
+    held = (phase or {}).get(PHASE_REVIEW_RECORDS_FIELD) \
+        if isinstance(phase, dict) else None
+    found = []
+    for n, record in enumerate(held if isinstance(held, list) else [], 1):
+        head = record.get("head") if isinstance(record, dict) else None
+        if head_problem(head):
+            found.append(("%s/%s/record-%d" % (RETURNS_DIRNAME, pid, n), None,
+                          "%s `%s` entry %d names no head it was recorded at"
+                          % (pid, PHASE_REVIEW_RECORDS_FIELD, n)))
+            continue
+        body = record.get("return")
+        if not isinstance(body, dict):
+            found.append((phase_return_rel(pid, head), None,
+                          "%s holds no return object"
+                          % (reviewer_record_where(pid, record),)))
+            continue
+        problem = (reviewer_record_check(pid, record, rows)[0]
+                   if rows is not None else None)
+        found.append((phase_return_rel(pid, head), None if problem else body,
+                      problem))
+    return found
+
+
+def records_over(records, files):
+    """`records` and every entry of `files` whose name no record holds, in
+    name order: a review recorded in the plan and a file an older plugin
+    filed under the same name are one review, and the record is the one
+    read - the rule every reader of the two halves applies, a ref's included."""
+    held = set(rel for rel, _body, _problem in records)
+    return sorted(list(records) + [e for e in files if e[0] not in held],
+                  key=lambda entry: entry[0])
+
+
+def phase_return_at(evidence_dir, phase, head, rows=None):
+    """`(body, problem)` - the phase review recorded at `head`: the record the
+    phase holds - held to its journal row given `rows`, as
+    `phase_record_returns` holds it - else a return file an older plugin
+    filed for that head. `(None, None)` when neither is there."""
+    record = phase_record_at(phase, head)
+    if record is not None:
+        body = record.get("return")
+        where = reviewer_record_where((phase or {}).get("id"), record)
+        if not isinstance(body, dict):
+            return None, "%s holds no return object" % (where,)
+        if rows is not None:
+            problem = reviewer_record_check((phase or {}).get("id"), record,
+                                            rows)[0]
+            if problem:
+                return None, problem
+        return body, None
+    if not evidence_dir or head_problem(head):
+        return None, None
+    _text, body, problem = read_filed_return(os.path.join(
+        evidence_dir, *phase_return_rel((phase or {}).get("id"), head).split("/")))
+    return body, problem
+
+
 # --- the filed-return journal row: the history half --------------------------------
 # AN EXECUTOR RETURN FILE'S "ONCE" USED TO REST ON THE FILE ALONE. `file_once`'s
 # exclusive create refuses a second write to a path that still exists, but an
@@ -1338,14 +1593,7 @@ def read_filed_return_checked(path, rows, checkout):
 # exemption is a claim that the read closes nothing.
 PLAIN_READ = "read_filed_return"
 PLAIN_READ_HOME = "manifest/_filed_returns.py"
-PLAIN_READ_EXEMPT = {
-    "governance/drive-phase.py::filed_at_head":
-        "a PHASE review's return, read for its findings and the mark the drive "
-        "keeps: it closes no task, and no filing row is written for one",
-    "governance/drive-phase.py::triage":
-        "a PHASE review's return, read to triage its findings: it closes no "
-        "task, and no filing row is written for one",
-}
+PLAIN_READ_EXEMPT = {}
 
 
 def _plain_read_sites(tree):
@@ -1543,22 +1791,31 @@ def head_problem(head):
         "the head %r is not a commit SHA in lower-case hex" % (head,))
 
 
-def phase_returns(evidence_dir, phase_id):
-    """`[(rel, body, problem), ...]` - every phase return filed for `phase_id`,
-    in file-name order. A file that will not parse is listed with its problem,
-    never dropped."""
-    folder = os.path.join(evidence_dir, RETURNS_DIRNAME, str(phase_id))
+def phase_returns(evidence_dir, phase_id, phase, rows=None):
+    """`[(rel, body, problem), ...]` - every phase review recorded for
+    `phase_id`, in name order: the records `phase` (the phase as the caller's
+    plan holds it) carries (`phase_record_returns`, held to their journal rows
+    given `rows`), and every return file an older plugin filed under
+    `evidence_dir`, a file under a record's name left out for the record
+    (`records_over`). A file that will not parse is listed with its problem,
+    never dropped. `phase` is REQUIRED so no caller reads the files alone by
+    leaving it out: one holding no plan passes None and reads the history
+    half alone, by its own word."""
+    records = (phase_record_returns(phase, rows) if isinstance(phase, dict)
+               else [])
+    folder = os.path.join(evidence_dir, RETURNS_DIRNAME, str(phase_id)) \
+        if evidence_dir else None
     try:
         names = sorted(n for n in os.listdir(folder)
-                       if n.endswith(".reviewer.json"))
+                       if n.endswith(".reviewer.json")) if folder else []
     except OSError:
-        return []
-    found = []
+        names = []
+    files = []
     for name in names:
         _text, body, problem = read_filed_return(os.path.join(folder, name))
-        found.append(("%s/%s/%s" % (RETURNS_DIRNAME, phase_id, name), body,
+        files.append(("%s/%s/%s" % (RETURNS_DIRNAME, phase_id, name), body,
                       problem))
-    return found
+    return records_over(records, files)
 
 
 def answered_entries(returns):

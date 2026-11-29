@@ -1047,15 +1047,19 @@ digest), and a reader refuses a record that no longer hashes to it. A start file
 record existed keeps its return file under `<evidence dir>/returns/`, and every reader still
 reads that file through the row that filed it.
 
-**A reviewer's return is a file**, derived from the task id, the role and the task's current
-`startedAt` — `<evidence dir>/returns/<taskId>/<start>.<role>.json`, the text kept verbatim
-but for one field the verb adds: `reviewedRecord`, naming the writer's record the task holds as
-the review is filed (its start, round and tag). `done` and the commit refuse a review of a
-round the writer has since replaced, naming both rounds - the answer was given about other
-claims - and pass one the drive re-bound after a recut with the same claims. The
-create is exclusive, so a **second reviewer filing for one task and start is refused** and the
-first stays byte-identical; a re-start re-stamps `startedAt`, so a retry files beside the
-earlier attempt's return rather than over it.
+**A reviewer's return is a record on the task, in its shard** (`reviewerRecord`) - the
+write `finding <taskId> --role reviewer` makes, which this verb reaches for the reviewer role
+and `drive-phase.py submit --role reviewer` calls by that name - keyed on the task's current
+`startedAt`, the text kept verbatim but for one field the verb adds: `reviewedRecord`, naming
+the writer's record the task holds as the review is filed (its start, round and tag). It goes
+through the plan's locked write, scrubbed of machine paths and revalidated, and appends one
+`review.return` journal row. `done` and the commit refuse a review of a round the writer has
+since replaced, naming both rounds - the answer was given about other claims - and pass one the
+drive re-bound after a recut with the same claims. A **second reviewer filing for one task and
+start is refused** and the first stays as recorded; a re-start re-stamps `startedAt`, so a retry
+records for the new start. A reviewer return FILE an older plugin wrote at
+`<evidence dir>/returns/<taskId>/<start>.<role>.json` is still read as that start's answer, and a
+record for that start is refused.
 
 The plan files and the filed returns' folder travel in the close commit, so a clone receives
 the claim beside the recorded run it can be compared with. The executor return's optional
@@ -1067,19 +1071,22 @@ stood on — the record bound, re-bound by the drive (naming the act), not compa
 file's claims filed before the record existed, or no record for the start. **What it cannot hold:** the task id and the role are the caller's
 word — a filing under the wrong role, or for a task nobody has filed for yet, is not refused.
 
-**A phase review files too:** `file-return <phaseId> --role reviewer --head <sha>`, the head
-the phase brief (`audit-lookup.py brief <phaseId> --role phase`) was computed at and prints.
-The brief names that filing whatever `review.perTask` reads - with `"tasks": []` when no task
-is owed its answers - because the step driver reads the review's findings from the filed
-return. It writes `<evidence dir>/returns/<phaseId>/<head>.reviewer.json`
-once per head, so a review after fix tasks files beside the earlier one. It refuses, writing
+**A phase review is recorded too:** `finding <phaseId> --role reviewer --head <sha>`
+(`file-return` with the same arguments records the same), the head the phase brief
+(`audit-lookup.py brief <phaseId> --role phase`) was computed at and prints. The brief names
+that filing whatever `review.perTask` reads - with `"tasks": []` when no task is owed its
+answers - because the step driver reads the review's findings from the recorded return. It is
+recorded on the phase in its shard (`reviewerRecords`) once per head, so a review after fix
+tasks records beside the earlier one; a phase return file an older plugin wrote at
+`<evidence dir>/returns/<phaseId>/<head>.reviewer.json` is still read, under that name, and a
+record is refused at a head it already answers. It refuses, writing
 nothing and naming each entry: a return with no `tasks` entry for a task owed its answers (a
 task with a commit whose key reads `phase`, not a recorded fix task, whose commit no filed
 return answers yet); an entry missing a key of the reviewer's return format or one of the
 three answers, or giving `not-asked` with no basis; an entry naming a task outside the phase,
 a commit other than the one its task records, or a commit an earlier filed return already
 answers. `--head` on a task's return is refused, and a phase return without it is too.
-`/audit:phase signoff` reads every return filed for the phase, writes each entry whose
+`/audit:phase signoff` reads every return recorded or filed for the phase, writes each entry whose
 `commit` is the one its task records now onto that task's `intentCheck`, and then refuses —
 under `--verdict passed` and `--verdict skipped` alike — while any task owed its answers lacks
 one; `close-phase.py` asks the same of the plan's record before it merges.
@@ -2184,6 +2191,10 @@ and is the form to use for more than one: the per-finding form takes the index l
 run those calls one at a time. `finding` refuses a phase that has already landed (`mergedAt` set);
 on a phase signed off but not landed it records the finding and says it came after the verdict.
 `reopen` on a fix task takes its commit back off every finding that recorded it.
+`finding <id> --role reviewer [--head <sha>] [--shown ...]` is the reviewer's whole return on
+stdin rather than one finding: recorded on the task or, under `--head`, on the phase in its shard
+(the `file-return` section above says what it checks), and refused beside any finding flag;
+`--head` or `--shown` given without `--role` is refused rather than ignored.
 `correct` rewrites the review's outcome or the phase's summary on a phase that already carries a
 verdict, and journals `review.correct`; it never touches the verdict or its `phase.verdict` row,
 and `correct --verdict` is refused as a flag the verb does not read.

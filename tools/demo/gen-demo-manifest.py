@@ -1097,6 +1097,22 @@ SCHEMA_EXEMPTIONS = {
         "no writer filed a return, and a record carried here would be a claim "
         "nobody made over a digest no gate computed; no rendered surface reads "
         "the key - `done` and the commit do, and the demo runs neither.",
+    "task.reviewerRecord":
+        "the reviewer's answer for a task's current start - its findings, "
+        "intent answer and the writer's record round it reviewed - which the "
+        "schema marks readOnly because only `finding --role reviewer` writes "
+        "it, through the plan's locked write. The demo's tasks were never "
+        "run, so no reviewer answered, and a record carried here would be a "
+        "review nobody made; the report reads intent off `intentCheck`, which "
+        "the demo already carries.",
+    "phase.reviewerRecords":
+        "the phase reviews recorded for a phase, one per head its brief was "
+        "computed at, which the schema marks readOnly because only `finding "
+        "--role reviewer --head` writes them, through the plan's locked "
+        "write. The demo's phases were never reviewed by a drive, so no head "
+        "was briefed, and a record carried here would be a review of a commit "
+        "no brief named; the report reads findings off `review.findings`, "
+        "which the demo already carries.",
     "drive.stop":
         "the decision a drive parked on a phase - a field of phase.drive, "
         "exempt for its reason.",

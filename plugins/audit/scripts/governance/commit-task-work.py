@@ -1070,16 +1070,16 @@ LEGACY_CLAIMS_LINE = (
 
 
 def review_binding(manifest_path, project, task, rows):
-    """`(line, refusal)` - whether the reviewer return filed for `task`'s
-    current start under THIS manifest's evidence directory reviewed the
-    writer's record the task holds (`_filed_returns.review_record_binding`).
-    No reviewer return is `(None, None)`: nothing to compare. One that will
-    not parse, or was edited after its row recorded it, is a refusal."""
+    """`(line, refusal)` - whether the reviewer return for `task`'s current
+    start reviewed the writer's record the task holds
+    (`_filed_returns.review_record_binding`): the reviewer's record on the
+    task, else a return file an older plugin filed under THIS manifest's
+    evidence directory (`_filed_returns.reviewer_return`). No reviewer return
+    is `(None, None)`: nothing to compare. One that will not parse, or was
+    edited after its row recorded it, is a refusal."""
     proj, cfg = _evidence_io.project_config_for(manifest_path, project)
-    path = _filed_returns.return_path(_evidence_io.evidence_dir(proj, cfg), task,
-                                      "reviewer")
-    _text, body, problem, _unchecked = _filed_returns.read_filed_return_checked(
-        path, rows, project)
+    _where, body, problem, _unchecked = _filed_returns.reviewer_return(
+        _evidence_io.evidence_dir(proj, cfg), task, rows, project)
     if problem:
         return None, "the reviewer's return %s" % (problem,)
     if body is None:

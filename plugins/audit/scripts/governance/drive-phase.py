@@ -1447,8 +1447,8 @@ def agent_handed_out(state, task, role):
 
 def filed_moment(ctx, task, role):
     """`(stamp, what)` - when `task`'s `role` return for its current start was
-    filed, and the record that says so: for the executor, the writer's record
-    on the task and the moment it was recorded; else the journal row that
+    filed, and the record that says so: the writer's record on the task, or
+    the reviewer's, and the moment it was recorded; else the journal row that
     filed a return file, or the filed file's own modification time, read to
     the whole second as every other stamp here. `what` says which, and for the
     file why: the journal could not be read, it holds no row for this file, or
@@ -1465,6 +1465,17 @@ def filed_moment(ctx, task, role):
                 return None, ("%s records no readable moment (%r)"
                               % (_fr.record_where(fresh, record), at))
             return at, "%s, recorded at %s" % (_fr.record_where(fresh, record), at)
+    if role == "reviewer":
+        fresh, why = current_task(ctx, task)
+        if why:
+            return None, why
+        record = _fr.reviewer_record(fresh)
+        if record is not None:
+            at = record.get("at")
+            where = _fr.reviewer_record_where(fresh.get("id"), record)
+            if _usage_core.parse_ts(at) is None:
+                return None, "%s records no readable moment (%r)" % (where, at)
+            return at, "%s, recorded at %s" % (where, at)
     path = _fr.return_path(ctx["evidence"], task, role)
     unread = None
     rows = None
@@ -1992,28 +2003,33 @@ def current_task(ctx, task):
     return held, None
 
 
+def journal_rows(ctx):
+    """The project's journal rows a filed return or a reviewer record is held
+    to, or None when the journal cannot be read - which a reader then says,
+    reading what it holds as it stands, rather than refusing it."""
+    try:
+        return _journal_io.read_all(ctx["project"], ctx.get("config"))
+    except Exception:                                          # noqa: BLE001
+        return None
+
+
 def filed(ctx, task, role):
     """`(body, problem)` of `task`'s `role` return for its current start: the
     executor's is the writer's record on the task as the plan holds it now
     (`current_task`), else a return file filed under the start before the
-    record existed (`_fr.executor_return`); the reviewer's is its filed file.
+    record existed (`_fr.executor_return`); the reviewer's is its record on
+    the task, else a return file an older plugin filed (`_fr.reviewer_return`).
     Each is read against the journal row its filing appended: the drive closes
     a task on what this hands back, so a return edited after it was recorded
     is a problem that stops it. One no row names reads as it stands; the close
     verb is what says so."""
-    try:
-        rows = _journal_io.read_all(ctx["project"], ctx.get("config"))
-    except Exception:                                          # noqa: BLE001
-        rows = None
-    if role == "executor":
-        fresh, why = current_task(ctx, task)
-        if why:
-            return None, why
-        _where, body, problem, _unchecked = _fr.executor_return(
-            ctx["evidence"], fresh, rows, ctx["project"])
-        return body, problem
-    _text, body, problem, _unchecked = _fr.read_filed_return_checked(
-        _fr.return_path(ctx["evidence"], task, role), rows, ctx["project"])
+    rows = journal_rows(ctx)
+    fresh, why = current_task(ctx, task)
+    if why:
+        return None, why
+    read = _fr.executor_return if role == "executor" else _fr.reviewer_return
+    _where, body, problem, _unchecked = read(ctx["evidence"], fresh, rows,
+                                             ctx["project"])
     return body, problem
 
 
@@ -12848,8 +12864,8 @@ def owed_tasks(ctx, phase):
         live, problem = _config_rules.review_per_task_mode(ctx["config"])
     if problem:
         return [], problem
-    answered = _fr.answered_entries(_fr.phase_returns(ctx["evidence"],
-                                                      phase["id"]))
+    answered = _fr.answered_entries(_fr.phase_returns(
+        ctx["evidence"], phase["id"], phase, journal_rows(ctx)))
     return [t["id"] for t in _tasks(phase)
             if _fr.owed_answer(t, phase, live, answered)], None
 
@@ -12871,7 +12887,8 @@ def human_answers(ctx, phase):
     run by hand cannot disagree about which answers wait on a human. Under
     `always` the per-task reviewer's `review_items` raise the same answers at
     each close; the triage is where every key meets them before the landing."""
-    return _fr.needs_human(_fr.phase_returns(ctx["evidence"], phase["id"]))
+    return _fr.needs_human(_fr.phase_returns(ctx["evidence"], phase["id"],
+                                             phase, journal_rows(ctx)))
 
 
 def is_ancestor(ctx, commit, head):
@@ -13433,8 +13450,8 @@ def filed_at_head(ctx, state, phase):
     the state, or {} when none is filed there.
 
     A STATE WITH NO MARK DOES NOT MEAN NO REVIEW: the state file can be lost,
-    or the sign-off verb run by hand, after the review filed. `file-return`
-    refuses a second return at the same head, so dispatching again would pay
+    or the sign-off verb run by hand, after the review filed. The filing verb
+    refuses a second review at the same head, so dispatching again would pay
     for a review whose return can never be filed, while the triage read the
     first one anyway.
 
@@ -13442,11 +13459,10 @@ def filed_at_head(ctx, state, phase):
     already holds each of them (`findings_held`): the lost state may have
     recorded them, and `finding` appends rather than deduplicates."""
     head = git_head(ctx)
-    path = (os.path.join(ctx["evidence"], *_fr.phase_return_rel(
-        phase["id"], head).split("/")) if head else None)
-    if not path or not os.path.isfile(path):
+    review, problem = (_fr.phase_return_at(ctx["evidence"], phase, head)
+                       if head else (None, None))
+    if review is None and problem is None:
         return {}
-    _text, review, _problem = _fr.read_filed_return(path)
     mark = {"head": head}
     if findings_held(phase, (review or {}).get("findings") or []):
         mark["findings"] = True
@@ -13647,7 +13663,7 @@ def render_round_cap(ctx, pending):
 def filed_review_rounds(ctx, phase):
     """How many phase reviews `phase` has filed: one return per round, keyed on
     the head its brief named, so the count survives the driver's state."""
-    return len(_fr.phase_returns(ctx["evidence"], phase["id"]))
+    return len(_fr.phase_returns(ctx["evidence"], phase["id"], phase))
 
 
 def review_rounds(ctx, state, phase):
@@ -13762,9 +13778,8 @@ def triage(ctx, state, manifest, phase):
             return dispatch_phase_review(ctx, state, phase)
     review = None
     if mark.get("head"):
-        _text, review, problem = _fr.read_filed_return(os.path.join(
-            ctx["evidence"], *_fr.phase_return_rel(phase["id"],
-                                                   mark["head"]).split("/")))
+        review, problem = _fr.phase_return_at(ctx["evidence"], phase,
+                                              mark["head"], journal_rows(ctx))
         if problem:
             return _stopped(ctx, problem)
         if review is None:
@@ -13773,9 +13788,9 @@ def triage(ctx, state, manifest, phase):
             if said is not None:
                 return said
             if took:
-                _text, review, problem = _fr.read_filed_return(os.path.join(
-                    ctx["evidence"], *_fr.phase_return_rel(
-                        phase["id"], mark["head"]).split("/")))
+                manifest, phase = load_phase(ctx)
+                review, problem = _fr.phase_return_at(
+                    ctx["evidence"], phase, mark["head"], journal_rows(ctx))
                 if problem:
                     return _stopped(ctx, problem)
         if review is None:
@@ -16500,8 +16515,12 @@ def submit(ctx, manifest, args, cmd, text):
     extra = ["--head", head] if head else []
     if args.shown is not None:
         extra += ["--shown", args.shown]
+    # The executor's return is the writer's record (`file-return`); the
+    # reviewer's - a task's or a phase's - is recorded in the shard by the
+    # finding verb, never written as a file.
+    verb = "file-return" if args.role == "executor" else "finding"
     out, stop = _verb_or_stop(ctx, "audit-task.py", [
-        "file-return", args.id, "--role", args.role, ctx["manifest"],
+        verb, args.id, "--role", args.role, ctx["manifest"],
         "--project-dir", ctx["project"]] + extra, stdin=text)
     if stop is not None:
         return stop
@@ -16511,10 +16530,10 @@ def submit(ctx, manifest, args, cmd, text):
         ctx["did"].insert(0, "%s executor return filed as the task's %s"
                              % (args.id, recorded_round(out)))
         return E_OK, instruction("filed", [])
-    written = re.search(r"written: (.+)$", out.strip())
+    recorded = re.search(r"as `(\w+)`", out or "")
     ctx["did"].insert(0, "%s %s return filed%s" % (
-        args.id, args.role, (" at %s" % (written.group(1).strip(),))
-        if written else ""))
+        args.id, args.role, (", recorded as `%s` in the shard"
+                             % (recorded.group(1),)) if recorded else ""))
     return E_OK, instruction("filed", [])
 
 

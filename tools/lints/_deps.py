@@ -2799,6 +2799,7 @@ PLAN_WRITERS = (
     (_PW_AT, "_cmd_batch_add", _PW_VERB_VIA, _PW_CASE % ("pm3",), _PW_VERB),
     (_PW_AT, "_group_door", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
     (_PW_AT, "_writer_claim_door", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
+    (_PW_AT, "_reviewer_record_door", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
     (_PW_AT, "cmd_add", _PW_VERB_VIA, "tests/test__evidence_io.py pa10",
      _PW_VERB),
     (_PW_AT, "cmd_block", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
@@ -2811,7 +2812,7 @@ PLAN_WRITERS = (
     (_PW_AT, "cmd_couple", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
     (_PW_AT, "cmd_default_skills", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
     (_PW_AT, "cmd_done", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
-    (_PW_AT, "cmd_finding", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
+    (_PW_AT, "_hand_finding", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
     (_PW_AT, "cmd_hold", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
     (_PW_AT, "cmd_move", _PW_VERB_VIA, _PW_CASE % ("pm1",), _PW_VERB),
     (_PW_AT, "cmd_mute", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
@@ -3133,13 +3134,6 @@ OTHER_WRITERS = (
     ("scripts/manifest/_manifest_io.py", "ensure_claude_ignored",
      "<write>",
      "one ignore line appended to the checkout's `.claude/.gitignore`"),
-    ("scripts/manifest/audit-task.py", "_locked_file_return",
-     ("audit-task._file_once_report", "audit-task._file_once_report"),
-     "a filed reviewer return, created once under the plan's returns directory "
-     "and never rewritten - not a document the plan is assembled from. The "
-     "executor's is the writer's claim record on the task, written through "
-     "a door of its own (`_writer_claim_door`'s PLAN_WRITERS row), so this "
-     "door reaches no plan write"),
     ("scripts/manifest/fetch-ado-items.py", "main",
      "_manifest_io.atomic_write_json",
      "the JSON of fetched work items at the `--out` path the caller names"),

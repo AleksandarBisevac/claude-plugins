@@ -119,7 +119,11 @@ _END = object()
 # when the two moments do not order them (equal, or one unreadable). `by-start`: a
 # list of records each naming the start it belongs to, replaced whole by a new
 # start, so changed on both sides it is the entries of the newer start the two
-# sides hold, each record once (`_merge_by_start`). A key no row
+# sides hold, each record once (`_merge_by_start`). `by-head`: a list of
+# records each naming the head it was recorded at, written once per head and
+# never rewritten, so changed on both sides it is every head either side holds,
+# each once, and a conflict only where the two sides hold one head differently
+# (`_merge_by_head`). A key no row
 # names merges as a container, which is what the merge did for every value before
 # this table - and what the schema case refuses for any object value the schema
 # declares.
@@ -197,6 +201,9 @@ MERGE_UNITS = (
      "one sign-off's verdict: what it decided, the outcome, the reason it gave, the "
      "returns it read and the commits it accepted, written together"),
     ("phase", ("reviewFindings",), "whole", "one legacy tally of found and resolved"),
+    ("phase", ("reviewerRecords",), "by-head",
+     "the phase reviews recorded, one per head and never rewritten: every head "
+     "either branch recorded, each once"),
     ("finding", ("status", "commit", "resolution", "acceptedReason", "carriedTo"),
      "whole", "one finding's disposition: fixed in a commit with what the resolution "
               "says, or accepted with its reason, or carried with where to"),
@@ -229,6 +236,9 @@ MERGE_UNITS = (
     ("task", ("writerClaim",), "newest",
      "the writer's claim record each round replaces: the later of two branches' "
      "records"),
+    ("task", ("reviewerRecord",), "newest",
+     "the reviewer's answer recorded once for a start: the later of two "
+     "branches' records"),
     ("bug", ("ado",), "whole", "one sync's link to the bug's work item"),
     ("bug", ("status", "taskId", "fixedIn"), "whole",
      "where the bug stands and what each move wrote with it: the task linked to fix "
@@ -261,6 +271,8 @@ _NEWEST = frozenset((row[0], row[1]) for row in MERGE_UNITS if row[2] == "newest
 _MAPS = frozenset("%s.%s" % (row[0], row[1][0]) for row in MERGE_UNITS if row[2] == "map")
 _BY_START = frozenset("%s.%s" % (row[0], row[1][0]) for row in MERGE_UNITS
                       if row[2] == "by-start")
+_BY_HEAD = frozenset("%s.%s" % (row[0], row[1][0]) for row in MERGE_UNITS
+                     if row[2] == "by-head")
 
 # The field a `newest` value's moment is read from: the record's own stamp, which a
 # full run's record, a held run and a drive's stop and answer all carry, in the one
@@ -445,6 +457,8 @@ def _merge(path, b, o, t, state, kind):
         return o
     if kind in _BY_START:
         return _merge_by_start(path, o, t, state)
+    if kind in _BY_HEAD:
+        return _merge_by_head(path, b, o, t, state)
     if b is _ABSENT:
         # A RECORD minted on both sides is an id collision, whatever its shape -
         # merging the two bodies would make one id name two things' fields.
@@ -508,6 +522,43 @@ def _merge_by_start(path, o, t, state):
     return sorted(kept.values(), key=lambda e: (
         e["seq"] if isinstance(e.get("seq"), int) and not isinstance(e.get("seq"), bool)
         else -1, str(e.get("role")), _canonical(e)))
+
+
+def _merge_by_head(path, b, o, t, state):
+    """A `by-head` list both sides changed: every record either side holds,
+    each head once - the base's in the base's order, then what the two sides
+    added ordered by their moment and head, so the bytes are the same
+    whichever side is ours. A head the two sides hold differently is a
+    conflict - a record is written once and never rewritten, so two accounts
+    of one head is not a merge question - and so is a side that is not a list
+    of records naming a head, or a record one side dropped."""
+    sides = [s for s in (b, o, t) if s is not _ABSENT]
+    if not all(isinstance(s, list) and all(isinstance(e, dict)
+                                           and isinstance(e.get("head"), str)
+                                           for e in s) for s in sides):
+        return _conflict(state, path, o, t, "changed on both sides, and one side "
+                         "is not a list of records naming their head")
+    base = [] if b is _ABSENT else b
+    ours = [] if o is _ABSENT else o
+    theirs = [] if t is _ABSENT else t
+    kept, order = {}, []
+    for e in base + ours + theirs:
+        head = e["head"]
+        if head in kept and kept[head] != e:
+            return _conflict(state, path, o, t, "the record of head %s differs "
+                             "between the two sides" % (head,))
+        if head not in kept:
+            kept[head] = e
+            order.append(head)
+    held = set(e["head"] for e in ours) & set(e["head"] for e in theirs)
+    dropped = sorted(e["head"] for e in base if e["head"] not in held)
+    if dropped:
+        return _conflict(state, path, o, t, "a recorded review was removed on "
+                         "one side (head %s)" % (", ".join(dropped),))
+    based = set(e["head"] for e in base)
+    added = sorted((h for h in order if h not in based),
+                   key=lambda h: (str(kept[h].get(NEWEST_MOMENT)), h))
+    return [kept[h] for h in order if h in based] + [kept[h] for h in added]
 
 
 def _moment(value):

@@ -8582,7 +8582,8 @@ def _group_cases(check):
             (p.get("id"), (p.get("review") or {}).get(_fr.READ_RETURNS_FIELD))
             for p in _gp_after["phases"] if p.get("id") in ("P1", "P2"))
         _gp_want = dict((pid, _fr.read_record(_fr.phase_returns(
-            os.path.join(gp_proj, "docs", "audit", "evidence"), pid)))
+            os.path.join(gp_proj, "docs", "audit", "evidence"), pid,
+            [p for p in _gp_after["phases"] if p.get("id") == pid][0])))
             for pid in ("P1", "P2"))
         check("gsp2 a GROUP sign-off records on each member's review the read "
               "set of that member's own filed returns, as the single-phase "
@@ -13955,21 +13956,26 @@ def _return_cases(check):
     c7, t7 = file_return(proj, "executor", _fr_executor(stamp="audit-stamp: v2 other"))
     second = task(mpath).get("writerClaim") or {}
     c8, _t8 = file_return(proj, "reviewer", _fr_reviewer())
-    reviewer_first = read(derived(proj, "reviewer"))
+    reviewer_first = task(mpath).get("reviewerRecord")
     c8b, t8b = file_return(proj, "reviewer", _fr_reviewer("diverges"))
+    reviewer_after = task(mpath).get("reviewerRecord")
     restart(mpath, "2026-01-02T00:00:00Z")
     c9, _t9 = file_return(proj, "executor", _fr_executor(stamp="audit-stamp: v2 retry"))
     third = task(mpath).get("writerClaim") or {}
     check("fr4 a second executor filing in one start REPLACES the record as "
           "round 2 - a fix round's claims are the ones that stand - while the "
-          "reviewer's return is still filed once per start, its second filing "
-          "refused and the first byte-identical; a re-start begins again at "
-          "round 1: %r" % ((c7, t7[:100], second, c8, c8b, t8b[:100], c9, third),),
+          "reviewer's return is still recorded once per start, in the shard "
+          "and never as a file, its second filing refused and the first "
+          "unchanged; a re-start begins again at round 1: %r"
+          % ((c7, t7[:100], second, c8, c8b, t8b[:100], c9, third),),
           c7 == 0 and second.get("round") == 2
           and (second.get("return") or {}).get("stamp") == "audit-stamp: v2 other"
-          and c8 == 0 and reviewer_first is not None
-          and c8b == M.E_USAGE and "already filed" in t8b
-          and read(derived(proj, "reviewer")) == reviewer_first
+          and c8 == 0 and isinstance(reviewer_first, dict)
+          and (reviewer_first.get("return") or {}).get("intent", {}).get(
+              "answer") == "matches"
+          and c8b == M.E_USAGE and "already recorded" in t8b
+          and reviewer_after == reviewer_first
+          and read(derived(proj, "reviewer")) is None
           and c9 == 0 and third.get("round") == 1
           and third.get("start") == "2026-01-02T00:00:00Z"
           and (third.get("return") or {}).get("stamp") == "audit-stamp: v2 retry")
@@ -14175,9 +14181,11 @@ def _return_cases(check):
     # not an unfiled one: the reviewer's recorded `diverges` must not be
     # deletable into a `matches` close.
     def deleted_close(name, role, *flags):
+        # Both returns as FILES an older plugin filed: no verb writes either
+        # now, and a file's read is still through the row that filed it.
         pr, mp = project(name)
         plant_executor(pr, _fr_executor())
-        file_return(pr, "reviewer", _fr_reviewer("diverges"))
+        _fr.file_once(derived(pr, "reviewer"), _fr_reviewer("diverges"))
         for each in ("executor", "reviewer"):
             _journal_io.append_from_cli(pr, dict(_history_filing_row(
                 derived(pr, each), pr, "P1.1"),
@@ -14202,6 +14210,32 @@ def _return_cases(check):
           all(res[0][0] == M.E_USAGE and "missing" in res[0][1]
               and res[1] in res[0][1] and res[2]
               for res in (dr_rev, dr_exe, dr_exe_plain)))
+
+    # THE RECORD IS READ THROUGH THE ROW THAT WROTE IT, as a file is: an
+    # answer edited in the shard after the verb recorded it - a `diverges`
+    # turned into `matches` by hand - is refused at the close, and the
+    # record as written closes.
+    proj, mpath = project("dr-rec-edited")
+    file_return(proj, "reviewer", _fr_reviewer("diverges"))
+    plan = _mio.read_json(mpath)
+    held_rec = plan["phases"][0]["tasks"][0]["reviewerRecord"]
+    held_rec["return"]["intent"]["answer"] = "matches"
+    _panel_write._atomic_write_json(mpath, plan)
+    before = read(mpath)
+    rj5 = close(proj, "--intent", "matches")
+    proj2, mpath2 = project("dr-rec-intact")
+    file_return(proj2, "reviewer", _fr_reviewer("matches"))
+    rj6 = close(proj2, "--intent", "matches")
+    check("fj5 the reviewer's answer recorded in the shard is read through the "
+          "journal row that recorded it: one edited in the plan afterwards is "
+          "refused naming the change, nothing written; the record as written "
+          "closes, and no reviewer file is written by either: %r"
+          % ((rj5[0], rj5[1][:300], rj6[0]),),
+          rj5[0] == M.E_USAGE and "changed since" in rj5[1]
+          and read(mpath) == before
+          and rj6[0] == 0 and task(mpath2).get("status") == "done"
+          and read(derived(proj, "reviewer")) is None
+          and read(derived(proj2, "reviewer")) is None)
 
     proj, mpath = project("dr-fr-mixed")
     file_return(proj, "executor", _fr_executor())
@@ -14249,7 +14283,7 @@ def _return_cases(check):
     proj, mpath = project("dr-wcd-review-round")
     file_return(proj, "executor", _fr_executor())
     file_return(proj, "reviewer", _fr_reviewer("matches"))
-    reviewed = json.loads((read(derived(proj, "reviewer")) or b"{}").decode("utf-8"))
+    reviewed = (task(mpath).get("reviewerRecord") or {}).get("return") or {}
     file_return(proj, "executor", _fr_executor(stamp="audit-stamp: v2 fix round"))
     before = read(mpath)
     rw1 = close(proj, "--from-return")
@@ -14429,8 +14463,39 @@ def _held_cases(check):
         return os.path.join(proj, "docs", "audit", "evidence", "returns", pid)
 
     def file_phase(proj, pid, head, entries):
-        return verb(proj, "file-return", pid, "--role", "reviewer",
+        return verb(proj, "finding", pid, "--role", "reviewer",
                     "--head", head, stdin=_hd_return(entries))
+
+    def reviews(mpath, pid):
+        """The phase reviews the plan records for `pid`, in the shard."""
+        return phase(mpath, pid).get(_fr.PHASE_REVIEW_RECORDS_FIELD) or []
+
+    def review_at(mpath, pid, head):
+        """The return the plan records for `pid`'s review at `head`, or None."""
+        return (_fr.phase_record_at(phase(mpath, pid), head) or {}).get("return")
+
+    def retag(proj, mpath, pid):
+        """A `review.return` row naming `pid`'s review records as the plan
+        holds them now - the row the verb writes, so a record edited here reads
+        as one the verb recorded, and a case asks what it holds rather than
+        meeting the edit refusal first (`_fr.reviewer_record_check`)."""
+        for record in reviews(mpath, pid):
+            M._journal_row(proj, None, mpath, _fr.REVIEWER_RECORD_ACTION,
+                           "%s reviewer's answer recorded" % (pid,),
+                           {"phaseId": pid, "changes": [
+                               {"id": pid,
+                                "field": _fr.PHASE_REVIEW_RECORDS_FIELD,
+                                "from": None,
+                                "to": _fr.reviewer_record_tag(record)}]})
+
+    def recorded(proj, pid):
+        """`_fr.phase_returns` for `pid` as `proj`'s plan and evidence hold it
+        - the evidence alone where the plan lies outside `proj` (a fixture
+        that commits its return as a file)."""
+        mp = os.path.join(proj, "docs", "audit", "audit-plan.json")
+        held = phase(mp, pid) if os.path.isfile(mp) else None
+        return _fr.phase_returns(os.path.join(proj, "docs", "audit", "evidence"),
+                                 pid, held)
 
     def signoff(proj, pid, verdict="skipped", *extra):
         return verb(proj, "signoff", pid, "--verdict", verdict, "--summary",
@@ -14681,17 +14746,75 @@ def _held_cases(check):
 
     proj, mpath = two_done("file-short")
     f1 = file_phase(proj, "P1", _HD_HEAD, [_hd_entry("P1.1", _FR_SHA)])
-    nothing = not os.path.exists(returns(proj, "P1"))
+    nothing = reviews(mpath, "P1") == []
     f2 = file_phase(proj, "P1", _HD_HEAD, [_hd_entry("P1.1", _FR_SHA),
                                            _hd_entry("P1.2", _HD_SHA2)])
     check("hd14 a phase return lacking the entry of one task owed an answer is "
-          "refused at filing, writing nothing and naming that task; with the "
-          "entry restored it files, keyed on the head: %r"
+          "refused at filing, recording nothing and naming that task; with the "
+          "entry restored it is recorded in the shard, keyed on the head, and "
+          "no return file is written: %r"
           % ((f1[0], f1[1][:160], f2[0], f2[1][:120]),),
           f1[0] == M.E_USAGE and "P1.2" in f1[1] and nothing
           and f2[0] == 0
-          and os.path.isfile(os.path.join(returns(proj, "P1"),
-                                          "%s.reviewer.json" % (_HD_HEAD,))))
+          and [r.get("head") for r in reviews(mpath, "P1")] == [_HD_HEAD]
+          and not os.path.exists(returns(proj, "P1")))
+
+    # ---- `finding --role reviewer`: the one door the record has ----------------
+    # The row is what a reader holds the record to, so a record written with no
+    # row, or a row naming the record before the save scrubbed it, is a record
+    # every reader refuses.
+    import _journal_io as _fv_journal
+    rows = [r for r in _fv_journal.read_all(proj)
+            if r.get("action") == _fr.REVIEWER_RECORD_ACTION]
+    held = reviews(mpath, "P1")
+    check("fv1 the record is written with ONE `review.return` row, whose `to` "
+          "is the tag of the record as the plan holds it: %r"
+          % ([(r.get("details") or {}).get("changes") for r in rows],),
+          len(rows) == 1 and len(held) == 1
+          and ((rows[0].get("details") or {}).get("changes") or [{}])[0].get("to")
+          == _fr.reviewer_record_tag(held[0]))
+    projf, mpathf = two_done("finding-flags")
+    before = read(mpathf)
+    flagged = verb(projf, "finding", "P1", "--role", "reviewer", "--head",
+                   _HD_HEAD, "--severity", "low", stdin=_hd_return([
+                       _hd_entry("P1.1", _FR_SHA), _hd_entry("P1.2", _HD_SHA2)]))
+    wrong = verb(projf, "finding", "P1", "--role", "executor", "--head",
+                 _HD_HEAD, stdin=_hd_return([]))
+    check("fv2 `finding --role reviewer` refuses a finding flag beside the "
+          "return, and any role but the reviewer's, writing nothing: %r"
+          % ((flagged[0], flagged[1][-160:], wrong[0], wrong[1][-160:]),),
+          flagged[0] == M.E_USAGE and "--severity" in flagged[1]
+          and wrong[0] == M.E_USAGE and "--role" in wrong[1]
+          and read(mpathf) == before and reviews(mpathf, "P1") == [])
+    headless = verb(projf, "finding", "P1", "--head", _HD_HEAD, "--severity",
+                    "low", "--file", "a.py", "--issue", "i", "--resolution", "r")
+    shownless = verb(projf, "finding", "P1", "--shown", "P1.1@%s" % (_FR_SHA,),
+                     "--severity", "low", "--file", "a.py", "--issue", "i",
+                     "--resolution", "r")
+    plain = verb(projf, "finding", "P1", "--severity", "low", "--file", "a.py",
+                 "--issue", "i", "--resolution", "r")
+    check("fv4 `--head` or `--shown` beside findings typed by hand, with no "
+          "`--role`, is refused writing nothing rather than ignored; the same "
+          "finding without them records: %r"
+          % ((headless[0], headless[1][-160:], shownless[0], plain[0]),),
+          headless[0] == M.E_USAGE and "--head" in headless[1]
+          and shownless[0] == M.E_USAGE and "--shown" in shownless[1]
+          and plain[0] == 0
+          and len((phase(mpathf, "P1").get("review") or {}).get("findings")
+                  or []) == 1)
+    projs, mpaths = two_done("finding-scrub")
+    leaky = json.loads(_hd_return([_hd_entry("P1.1", _FR_SHA),
+                                   _hd_entry("P1.2", _HD_SHA2)]))
+    leaky["intent"]["note"] = "read in %s" % (os.path.join(projs, "src", "a.py"),)
+    scrubbed = verb(projs, "finding", "P1", "--role", "reviewer", "--head",
+                    _HD_HEAD, stdin=json.dumps(leaky))
+    note = (review_at(mpaths, "P1", _HD_HEAD) or {}).get("intent", {}).get("note")
+    check("fv3 the record is scrubbed of machine paths as the plan's write "
+          "scrubs any field: the absolute path in a note is recorded as the "
+          "scrub's token, never kept: %r" % ((scrubbed[0], scrubbed[1][-200:], note),),
+          scrubbed[0] == 0 and isinstance(note, str) and note.startswith("read in ")
+          and projs not in note
+          and projs not in str(read(mpaths) or b"", "utf-8", "replace"))
     f3 = file_phase(proj, "P1", _HD_HEAD2, [_hd_entry("P1.1", _FR_SHA)])
     proj2, mpath2 = two_done("file-commit")
     f4 = file_phase(proj2, "P1", _HD_HEAD, [_hd_entry("P1.1", _HD_SHA3),
@@ -14701,10 +14824,9 @@ def _held_cases(check):
           "answers - each writing nothing: %r"
           % ((f3[0], f3[1][:160], f4[0], f4[1][:160]),),
           f3[0] == M.E_USAGE and "already answers" in f3[1]
-          and not os.path.exists(os.path.join(
-              returns(proj, "P1"), "%s.reviewer.json" % (_HD_HEAD2,)))
+          and review_at(mpath, "P1", _HD_HEAD2) is None
           and f4[0] == M.E_USAGE and "P1.1" in f4[1]
-          and not os.path.exists(returns(proj2, "P1")))
+          and reviews(mpath2, "P1") == [])
 
     # ---- the answers a script gives, filled at filing ---------------------------
     # The red-first block comes from stamp-verification's own `red_verdict`, so
@@ -14737,17 +14859,15 @@ def _held_cases(check):
             entry.pop(key)
         return entry
 
-    def filed_body(proj):
-        raw = read(os.path.join(returns(proj, "P1"),
-                                "%s.reviewer.json" % (_HD_HEAD,)))
-        return json.loads(raw.decode("utf-8")) if raw else {}
+    def filed_body(mpath):
+        return review_at(mpath, "P1", _HD_HEAD) or {}
 
     proj, mpath = two_done("mech-fill")
     put_exec(proj, "P1.1", helper)
     m1 = file_phase(proj, "P1", _HD_HEAD, [
         bare("P1.1", _FR_SHA, *mech),
         bare("P1.2", _HD_SHA2, "inheritedTests", "inheritedTestsBasis")])
-    body = filed_body(proj)
+    body = filed_body(mpath)
     first = (body.get("tasks") or [{}])[0]
     m1s = signoff(proj, "P1", "skipped")
     ic = task(mpath, "P1.1").get("intentCheck") or {}
@@ -14786,9 +14906,9 @@ def _held_cases(check):
           "without the reviewer's answer, naming the field and writing "
           "nothing: %r" % ((m2[0], m2[1][-200:], m3[0], m3[1][-200:]),),
           m2[0] == M.E_USAGE and "P1.1" in m2[1] and "`inheritedTests`" in m2[1]
-          and not os.path.exists(returns(proj, "P1"))
+          and reviews(mpath, "P1") == []
           and m3[0] == M.E_USAGE and "P1.1" in m3[1] and "`redFirst`" in m3[1]
-          and not os.path.exists(returns(proj2, "P1")))
+          and reviews(mpath2, "P1") == [])
     # The helper's block here grades `could-not-prove`, so a typed `proved`
     # lowers the work and a typed `not-proved` escalates it.
     proj3, mpath3 = two_done("mech-differ")
@@ -14801,7 +14921,7 @@ def _held_cases(check):
           "is never lowered in silence: %r" % ((m4[0], m4[1][-200:]),),
           helper["status"] != "proved"
           and m4[0] == M.E_USAGE and "'proved'" in m4[1]
-          and not os.path.exists(returns(proj3, "P1")))
+          and reviews(mpath3, "P1") == [])
     proj4, mpath4 = two_done("mech-escalate")
     put_exec(proj4, "P1.1", helper)
     m5 = file_phase(proj4, "P1", _HD_HEAD, [
@@ -14810,7 +14930,7 @@ def _held_cases(check):
                   inheritedTests="flagged",
                   inheritedTestsBasis="test_b passes with the branch deleted"),
         _hd_entry("P1.2", _HD_SHA2)])
-    esc = filed_body(proj4)
+    esc = filed_body(mpath4)
     esc_first = (esc.get("tasks") or [{}])[0]
     m5s = signoff(proj4, "P1", "skipped")
     check("hd34 a reviewer's `not-proved` over the helper's block and `flagged` "
@@ -14863,21 +14983,32 @@ def _held_cases(check):
         proj, mpath = two_done("signoff-drop-%s" % (field,))
         file_phase(proj, "P1", _HD_HEAD, [_hd_entry("P1.1", _FR_SHA),
                                           _hd_entry("P1.2", _HD_SHA2)])
-        path = os.path.join(returns(proj, "P1"), "%s.reviewer.json" % (_HD_HEAD,))
-        if read(path) is None:
-            missing.append("%s (no return was filed to edit)" % (field,))
+        # The answer removed by hand from the record in the shard, where the
+        # review is recorded now.
+        raw = _mio.read_json(mpath)
+        held = [p for p in raw["phases"] if p.get("id") == "P1"][0]
+        records = held.get(_fr.PHASE_REVIEW_RECORDS_FIELD) or []
+        if not records:
+            missing.append("%s (no review was recorded to edit)" % (field,))
             continue
-        body = json.loads(read(path).decode("utf-8"))
-        body["tasks"][0].pop(field)
-        with open(path, "w", encoding="utf-8") as fh:
-            json.dump(body, fh)
+        records[0]["return"]["tasks"][0].pop(field)
+        _panel_write._atomic_write_json(mpath, raw)
         before = read(mpath)
+        edited = signoff(proj, "P1", "skipped")
+        if field == "answer":
+            unrowed = edited
+        retag(proj, mpath, "P1")
         g5 = signoff(proj, "P1", "skipped")
         if not (g5[0] == M.E_USAGE and "P1.1" in g5[1] and read(mpath) == before):
             missing.append(field)
     check("hd19 a filed return with one task's intent answer, red-first grade or "
           "inherited-test answer removed by hand is refused at sign-off, naming "
           "the task: %r" % (missing,), missing == [])
+    check("hd19c ...and before any row names the edited record, the sign-off "
+          "refuses it as changed since the journal recorded it - a phase "
+          "record is held to its `review.return` row as a task's is: %r"
+          % ((unrowed[0], unrowed[1][-240:]),),
+          unrowed[0] == M.E_USAGE and "changed since" in unrowed[1])
 
     proj, mpath = two_done("recommitted")
     file_phase(proj, "P1", _HD_HEAD, [_hd_entry("P1.1", _FR_SHA),
@@ -14939,8 +15070,7 @@ def _held_cases(check):
         again = signoff(proj, "P1", "skipped")
         rec = (phase(mpath, "P1").get("review") or {}).get(
             _fr.READ_RETURNS_FIELD) or []
-        filed = _fr.phase_returns(os.path.join(proj, "docs", "audit",
-                                               "evidence"), "P1")
+        filed = recorded(proj, "P1")
         check("rr2 a sign-off over a review that already carries a read set "
               "rewrites it with what this sign-off read - a record merged with "
               "the earlier one would vouch for a return nobody read now: %r"
@@ -14994,6 +15124,37 @@ def _held_cases(check):
               and {"return": rel, "sha256": _fr.return_signature(
                   (rel, body, None))} in rec)
 
+        # THE SAME, WITH THE TIP HOLDING THE REVIEW AS A RECORD IN ITS COPY
+        # OF THE PLAN, which the copy on disk does not carry: where a review
+        # is recorded now.
+        proj, mpath, rel, body = tip_project("signoff-tip-record", "matches")
+        import subprocess
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+        on_disk = _mio.read_json(mpath)
+        tipped_plan = json.loads(json.dumps(on_disk))
+        tipped_plan["phases"][0][_fr.PHASE_REVIEW_RECORDS_FIELD] = [
+            {"head": _HD_HEAD, "at": "2026-01-01T00:00:00Z", "return": body}]
+        _panel_write._atomic_write_json(mpath, tipped_plan)
+        # The tip: the record in its plan, the file gone from its tree.
+        subprocess.run(["git", "-C", proj, "add", "-A"], env=env,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        subprocess.run(["git", "-C", proj, "commit", "-qm", "the record"],
+                       env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        _panel_write._atomic_write_json(mpath, on_disk)
+        file_phase(proj, "P1", _HD_HEAD2, [_hd_entry("P1.1", _FR_SHA),
+                                           _hd_entry("P1.2", _HD_SHA2)])
+        tipped = signoff(proj, "P1", "skipped")
+        rec = (phase(mpath, "P1").get("review") or {}).get(
+            _fr.READ_RETURNS_FIELD) or []
+        check("rr3r the read set covers a review the tip's copy of the plan "
+              "records in its shard and the copy on disk does not - read and "
+              "recorded under the name its file would have had, one signature "
+              "with the file's: %r" % ((tipped[0], tipped[1][-200:], rec),),
+              tipped[0] == 0 and len(rec) == 2
+              and {"return": rel, "sha256": _fr.return_signature(
+                  (rel, body, None))} in rec)
+
         proj, mpath, rel, body = tip_project("signoff-tip-human", "diverges")
         file_phase(proj, "P1", _HD_HEAD2, [_hd_entry("P1.1", _FR_SHA),
                                            _hd_entry("P1.2", _HD_SHA2)])
@@ -15020,8 +15181,7 @@ def _held_cases(check):
                                 "drive", "P1.json")
             if not os.path.isdir(os.path.dirname(path)):
                 os.makedirs(os.path.dirname(path))
-            filed = _fr.phase_returns(os.path.join(proj, "docs", "audit",
-                                                   "evidence"), "P1")
+            filed = recorded(proj, "P1")
             answers = [a for a in _fr.needs_human(filed) if a["key"] in keys]
             block = _fr.settlement_after({}, answers, "the owner read it: fine")
             block["keys"] = list(keys)
@@ -15053,8 +15213,7 @@ def _held_cases(check):
               "already filed at the current head" in h1[1]
               and "second paid review" not in h1[1] and "sign off again" in h1[1]
               and "group sign-off" not in h1[1])
-        filed_p1 = _fr.phase_returns(os.path.join(proj, "docs", "audit",
-                                                  "evidence"), "P1")
+        filed_p1 = recorded(proj, "P1")
         _lines, as_member = M._human_settlement(proj, {}, "P1", filed_p1,
                                                 group=True)
         check("hd29g a group member's refusal says to answer its triage only "
@@ -15095,8 +15254,7 @@ def _held_cases(check):
               "verb refusing every `diverges` would pass: %r" % ((h3[0], h3[1][-200:]),),
               h3[0] == 0 and answer(mpath, "P1.1") == "diverges"
               and "the owner read it: fine" in h3[1])
-        filed_h3 = _fr.phase_returns(os.path.join(proj, "docs", "audit",
-                                                  "evidence"), "P1")
+        filed_h3 = recorded(proj, "P1")
         rec_h3 = (phase(mpath, "P1").get("review") or {}).get(
             _fr.READ_RETURNS_FIELD)
         check("rr1 the verdict records what it read: the sign-off writes the "
@@ -15127,7 +15285,7 @@ def _held_cases(check):
             reviewPerTask="always")], "always")
         body = json.loads(_hd_return([]))
         body["intent"] = {"answer": "cannot-tell", "note": "unclear", "missing": []}
-        early = verb(proj, "file-return", "P1", "--role", "reviewer", "--head",
+        early = verb(proj, "finding", "P1", "--role", "reviewer", "--head",
                      _HD_HEAD, stdin=json.dumps(body))
         before = read(mpath)
         h5 = signoff(proj, "P1", "skipped")
@@ -15147,21 +15305,18 @@ def _held_cases(check):
         late_body["intent"] = {"answer": "diverges", "note": "late: missed it",
                                "missing": []}
         before = read(mpath)
-        late = verb(proj, "file-return", "P1", "--role", "reviewer", "--head",
+        late = verb(proj, "finding", "P1", "--role", "reviewer", "--head",
                     _HD_HEAD2, stdin=json.dumps(late_body))
-        late_path = os.path.join(returns(proj, "P1"),
-                                 "%s.reviewer.json" % (_HD_HEAD2,))
         check("hd30 a phase return filed once a sign-off verdict is recorded is "
-              "refused, naming the verdict, and writes no file and no plan "
+              "refused, naming the verdict, and records nothing - no plan "
               "byte: %r" % ((late[0], late[1][-240:]),),
               late[0] == M.E_USAGE and "signed off" in late[1]
-              and read(late_path) is None and read(mpath) == before)
+              and review_at(mpath, "P1", _HD_HEAD2) is None
+              and read(mpath) == before)
         check("hd30b THE TWIN: the same phase's return filed before the verdict "
               "was taken - a refusal keyed on the phase alone would refuse it "
               "too: %r" % ((early[0], early[1][-160:]),),
-              early[0] == 0 and read(os.path.join(
-                  returns(proj, "P1"), "%s.reviewer.json" % (_HD_HEAD,)))
-              is not None)
+              early[0] == 0 and review_at(mpath, "P1", _HD_HEAD) is not None)
     # ---- a settlement binds to the answer it settled ---------------------------
     # The read set a sign-off records vouches for content, so the settlement it
     # honours must be bound to content too: a name is shared by every answer
@@ -15193,13 +15348,23 @@ def _held_cases(check):
             _hd_entry("P1.1", _FR_SHA, answer="diverges", note="note A"),
             _hd_entry("P1.2", _HD_SHA2)])
         settle(proj, [key])
-        path = os.path.join(proj, "docs", "audit", "evidence", *hd_rel.split("/"))
-        with open(path, "r", encoding="utf-8") as fh:
-            settled_body = json.load(fh)
+
+        def recorded_body(body=None):
+            """The review recorded at the head, in the plan's shard: read, or
+            replaced with `body` - the answer swapped by hand."""
+            raw = _mio.read_json(mpath)
+            held = [p for p in raw["phases"] if p.get("id") == "P1"][0]
+            record = held[_fr.PHASE_REVIEW_RECORDS_FIELD][0]
+            if body is None:
+                return json.loads(json.dumps(record["return"]))
+            record["return"] = body
+            _panel_write._atomic_write_json(mpath, raw)
+            return body
+        settled_body = recorded_body()
         swapped = json.loads(json.dumps(settled_body))
         swapped["tasks"][0]["note"] = "note B: another answer"
-        with open(path, "w", encoding="utf-8") as fh:
-            json.dump(swapped, fh)
+        recorded_body(swapped)
+        retag(proj, mpath, "P1")
         before = read(mpath)
         other = signoff(proj, "P1", "skipped")
         check("hs2 a settlement bound to one answer's signature does not cover "
@@ -15208,8 +15373,8 @@ def _held_cases(check):
               % ((other[0], other[1][-300:]),),
               other[0] == M.E_USAGE and read(mpath) == before
               and "intent diverges" in other[1])
-        with open(path, "w", encoding="utf-8") as fh:
-            json.dump(settled_body, fh, indent=2)
+        recorded_body(settled_body)
+        retag(proj, mpath, "P1")
         same = signoff(proj, "P1", "skipped")
         check("hs2b THE ALLOW TWIN: ...and with the answer the human settled "
               "back, its bytes laid out anew, the same sign-off passes: %r"
@@ -15465,12 +15630,10 @@ def _held_cases(check):
             review={"findings": [finding("P1-R1", fixTask="P1.2")]})])
 
     def filed_body(proj):
-        try:
-            with open(os.path.join(returns(proj, "P1"), "%s.reviewer.json"
-                                   % (_HD_HEAD,)), encoding="utf-8") as fh:
-                return json.load(fh)
-        except (OSError, ValueError):
-            return None
+        """The return the plan in `proj` records for P1's review at the head,
+        in the shard - None when nothing was recorded there."""
+        return review_at(os.path.join(proj, "docs", "audit", "audit-plan.json"),
+                         "P1", _HD_HEAD)
 
     def file_shown(proj, *shown):
         return verb(proj, "file-return", "P1", "--role", "reviewer", "--head",
@@ -24450,7 +24613,80 @@ def _ci_schema_cases(check):
                   for w in wrong[1]))
 
 
-STAGES = (("at1-block", "_add_cases"), ("at2-block", "_reshape_cases"),
+def _sharing_record_cases(check):
+    """A sign-off reads the reviews recorded in the plan copy of every other
+    checkout sharing its evidence directory (`_sharing_records`): a review
+    filed there was a file in the shared directory once, which a sign-off
+    read, and is a record in that checkout's plan now."""
+    root = _harness.fixture_root("audit-task-sr-")
+    env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+
+    def git(where, *a):
+        return subprocess.run(["git", "-C", where] + list(a), env=env,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    def made(name, shared):
+        proj = os.path.join(root, name)
+        os.makedirs(os.path.join(proj, ".claude"))
+        cfg = {"manifestPath": "docs/audit/audit-plan.json"}
+        if shared:
+            cfg["evidence"] = {"dir": os.path.join(root, name + "-ev")}
+        _mio.raw_atomic_write_json(
+            os.path.join(proj, ".claude", "audit.config.json"), cfg)
+        mpath = os.path.join(proj, "docs", "audit", "audit-plan.json")
+        os.makedirs(os.path.dirname(mpath))
+        plan = {"meta": {"version": 2}, "fileIndex": {}, "bugs": [],
+                "phases": [{"id": "P1", "title": "One", "status": "in_progress",
+                            "branch": "audit/p1", "tasks": []}]}
+        _mio.raw_atomic_write_json(mpath, plan)
+        with open(os.path.join(proj, ".gitignore"), "w") as fh:
+            fh.write(".claude/state/\n")
+        git(proj, "init", "-q", "-b", "main")
+        git(proj, "add", "-A")
+        git(proj, "commit", "-q", "-m", "base")
+        wt = proj + "-wt"
+        git(proj, "worktree", "add", "-q", "-b", "audit/p1", wt)
+        wpath = os.path.join(wt, "docs", "audit", "audit-plan.json")
+        theirs = json.loads(json.dumps(plan))
+        theirs["phases"][0][_fr.PHASE_REVIEW_RECORDS_FIELD] = [{
+            "head": "a" * 40, "at": "2026-01-01T00:00:00Z",
+            "return": {"findings": [], "verdict": "clean", "tasks": [],
+                       "intent": {"answer": "diverges", "note": "n",
+                                  "missing": []}}}]
+        _mio.raw_atomic_write_json(wpath, theirs)
+        _proj, conf = _evidence_io.project_config_for(mpath, proj)
+        return proj, mpath, wpath, conf, _evidence_io.evidence_dir(proj, conf)
+
+    try:
+        proj, mpath, wpath, conf, ev = made("shared", True)
+        got = M._sharing_records(proj, conf, mpath, "P1", ev)
+        check("sr1 with an `evidence.dir` the worktree shares, the sign-off "
+              "reads the review the worktree's own plan copy records: %r"
+              % (got,),
+              [e[0] for e in got] == [_fr.phase_return_rel("P1", "a" * 40)]
+              and (got[0][1] or {}).get("intent", {}).get("answer") == "diverges")
+        with open(wpath, "w", encoding="utf-8") as fh:
+            fh.write("{not json")
+        broken = M._sharing_records(proj, conf, mpath, "P1", ev)
+        check("sr2 ...and a copy there that will not parse is listed with its "
+              "problem, never read as recording no review: %r" % (broken,),
+              len(broken) == 1 and broken[0][1] is None
+              and "could not be read" in (broken[0][2] or ""))
+        proj2, mpath2, _w2, conf2, ev2 = made("own", False)
+        own = M._sharing_records(proj2, conf2, mpath2, "P1", ev2)
+        check("sr3 THE TWIN: each checkout keeping its own evidence, the other "
+              "checkout's records are not this sign-off's to read - the "
+              "landing asks them (`close-phase.py`): %r" % (own,),
+              own == [])
+    finally:
+        _harness.remove_tree(root)
+        for name in ("shared", "own"):
+            _harness.remove_tree(os.path.join(root, name + "-wt"))
+            _harness.remove_tree(os.path.join(root, name + "-ev"))
+
+
+STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("at2-block", "_reshape_cases"),
           ("at3-block", "_flag_cases"), ("at4-block", "_start_cases"),
           ("at5-block", "_close_cases"), ("at6-block", "_group_cases"),
           ("at7-block", "_record_cases"), ("sl-block", "_success_line_cases"),

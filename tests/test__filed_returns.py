@@ -1053,7 +1053,147 @@ def _selftest():
         _harness.stage(check, "ds-block", _digest_site_cases)
         _harness.stage(check, "rm-block", _red_command_cases)
         _harness.stage(check, "tsp-block", _support_path_cases)
+        _harness.stage(check, "rw-block", _reviewer_record_cases)
     return _harness.run(body)
+
+
+def _reviewer_record_cases(check):
+    """The reviewer's answer as a record in the shard: a task's once per start,
+    a phase's once per head, read before any file an older plugin filed and
+    named as that file would be, so a signature is the same answer wherever
+    it sits; checked against its journal row like the writer's record."""
+    task = {"id": "P1.1", "startedAt": _START}
+    body = {"findings": [], "intent": {"answer": "matches", "note": "n"},
+            "verdict": "clean"}
+    record, why = M.task_reviewer_record(task, body, "2026-01-01T00:00:05Z")
+    held = dict(task, **{M.REVIEWER_RECORD_FIELD: record})
+    again = M.task_reviewer_record(held, body, "2026-01-01T00:00:09Z")
+    restarted = dict(held, startedAt="2026-01-02T00:00:00Z")
+    check("rw1 a task reviewer's record is keyed on the current start and "
+          "made once: a second for the start is refused naming the field, a "
+          "record of an earlier start is not read as the current one, and a "
+          "task with no start has nowhere to record: %r"
+          % ((record, again, M.reviewer_record(restarted)),),
+          why is None and record == {"start": _START, "at": "2026-01-01T00:00:05Z",
+                                     "return": body}
+          and M.reviewer_record(held) == record
+          and again[0] is None and M.REVIEWER_RECORD_FIELD in again[1]
+          and M.reviewer_record(restarted) is None
+          and M.task_reviewer_record({"id": "P1.1"}, body, "x")[0] is None)
+
+    head, other = "a" * 40, "b" * 40
+    phase_body = {"findings": [], "verdict": "clean", "tasks": [],
+                  "intent": {"answer": "matches", "note": "n"}}
+    first, _ = M.phase_reviewer_record({"id": "P1"}, head, phase_body, "t1")
+    phase = {"id": "P1", M.PHASE_REVIEW_RECORDS_FIELD: [first]}
+    twice = M.phase_reviewer_record(phase, head, phase_body, "t2")
+    later, _ = M.phase_reviewer_record(phase, other, phase_body, "t3")
+    check("rw2 a phase review is recorded once per head: a second at the same "
+          "head is refused, one at another head is made: %r" % ((twice, later),),
+          twice[0] is None and head in twice[1]
+          and later == {"head": other, "at": "t3", "return": phase_body})
+
+    root = _harness.fixture_root("filed-returns-records-")
+    try:
+        folder = os.path.join(root, M.RETURNS_DIRNAME, "P1")
+        os.makedirs(folder)
+        file_body = dict(phase_body, verdict="findings")
+        older = os.path.join(folder, "%s.reviewer.json" % (other,))
+        with open(older, "w", encoding="utf-8") as fh:
+            json.dump(file_body, fh)
+        shadowed = os.path.join(folder, "%s.reviewer.json" % (head,))
+        with open(shadowed, "w", encoding="utf-8") as fh:
+            json.dump({"verdict": "a file under the record's name"}, fh)
+        got = M.phase_returns(root, "P1", phase)
+        names = [rel for rel, _b, _p in got]
+        files_only = M.phase_returns(root, "P1", None)
+        gone = os.path.join(root, "nowhere")
+        check("rw3 `phase_returns` lists the records the phase holds and every "
+              "file an older plugin filed, a file under a record's name left "
+              "out for the record, in name order; with the returns directory "
+              "gone the records alone are still listed; given no phase it "
+              "reads the files alone: %r" % ((names, files_only),),
+              names == [M.phase_return_rel("P1", head),
+                        M.phase_return_rel("P1", other)]
+              and got[0][1] == phase_body and got[1][1] == file_body
+              and [rel for rel, _b, _p in M.phase_returns(gone, "P1", phase)]
+              == [M.phase_return_rel("P1", head)]
+              and len(files_only) == 2)
+        as_file = (M.phase_return_rel("P1", head), phase_body, None)
+        check("rw4 a record's signature is the signature of the same return "
+              "filed as a file under that name - a verdict's read set and a "
+              "settlement bind one answer wherever it sits: %r"
+              % (M.return_signature(got[0])[:12],),
+              M.return_signature(got[0]) == M.return_signature(as_file))
+        at_head = M.phase_return_at(root, phase, head)
+        at_file = M.phase_return_at(root, phase, other)
+        at_none = M.phase_return_at(root, phase, "c" * 40)
+        broken = M.phase_return_at(root, {"id": "P1", M.PHASE_REVIEW_RECORDS_FIELD:
+                                          [{"head": head, "at": "t",
+                                            "return": "not an object"}]}, head)
+        check("rw5 `phase_return_at` reads the record at the head first, a file "
+              "an older plugin filed where no record is, nothing where neither "
+              "is, and a record holding no return object as a problem - never "
+              "as no review: %r" % ((at_head, at_file, at_none, broken),),
+              at_head == (phase_body, None) and at_file == (file_body, None)
+              and at_none == (None, None)
+              and broken[0] is None and "no return object" in broken[1])
+    finally:
+        _harness.remove_tree(root)
+
+    tag = M.reviewer_record_tag(record)
+    row = {"action": M.REVIEWER_RECORD_ACTION,
+           "details": {"taskId": "P1.1", "phaseId": "P1", "changes": [
+               {"id": "P1.1", "field": M.REVIEWER_RECORD_FIELD, "from": None,
+                "to": tag}]}}
+    ok = M.reviewer_return("/nowhere", held, [row], None)
+    edited = dict(held, **{M.REVIEWER_RECORD_FIELD: dict(
+        record, **{"return": dict(body, verdict="findings")})})
+    bad = M.reviewer_return("/nowhere", edited, [row], None)
+    unrowed = M.reviewer_return("/nowhere", held, [], None)
+    none = M.reviewer_return("/nowhere", task, [], None)
+    check("rw6 `reviewer_return` reads the task's record checked against the "
+          "row that wrote it: the record as written passes, one edited since is "
+          "a problem naming both digests, one no row names is read and said "
+          "unchecked, and a task holding neither record nor file is four "
+          "Nones: %r" % ((ok[2:], bad[2], unrowed[3], none),),
+          ok[1] == body and ok[2] is None and ok[3] is None
+          and bad[1] is None and "changed since" in (bad[2] or "")
+          and unrowed[1] == body and M.UNCHECKED_LEAD in (unrowed[3] or "")
+          and none == (None, None, None, None))
+
+    # A PHASE RECORD IS HELD TO ITS ROW TOO: the same check, keyed on the head.
+    head = "d" * 40
+    precord = {"head": head, "at": "2026-01-01T00:00:00Z",
+               "return": {"findings": [], "verdict": "clean", "tasks": []}}
+    pphase = {"id": "P1", M.PHASE_REVIEW_RECORDS_FIELD: [precord]}
+    prow = {"action": M.REVIEWER_RECORD_ACTION,
+            "details": {"phaseId": "P1", "changes": [
+                {"id": "P1", "field": M.PHASE_REVIEW_RECORDS_FIELD,
+                 "from": None, "to": M.reviewer_record_tag(precord)}]}}
+    tampered = {"id": "P1", M.PHASE_REVIEW_RECORDS_FIELD: [dict(
+        precord, **{"return": dict(precord["return"], verdict="findings")})]}
+    p_ok = M.phase_record_returns(pphase, [prow])
+    p_bad = M.phase_record_returns(tampered, [prow])
+    p_unasked = M.phase_record_returns(tampered)
+    at_bad = M.phase_return_at(None, tampered, head, [prow])
+    check("rw7 a phase record is held to the `review.return` row that wrote "
+          "it, given the rows: as written it reads, edited since it is listed "
+          "with the problem and no body - in `phase_record_returns` and "
+          "`phase_return_at` alike - and with no rows asked it reads as it "
+          "stands: %r" % ((p_bad, at_bad),),
+          p_ok[0][1] == precord["return"] and p_ok[0][2] is None
+          and p_bad[0][1] is None and "changed since" in (p_bad[0][2] or "")
+          and at_bad[0] is None and "changed since" in (at_bad[1] or "")
+          and p_unasked[0][1] is not None)
+    rec_e = ("returns/P1/%s.reviewer.json" % (head,), {"from": "record"}, None)
+    file_same = ("returns/P1/%s.reviewer.json" % (head,), {"from": "file"}, None)
+    file_other = ("returns/P1/%s.reviewer.json" % ("e" * 40,), {"f": 1}, None)
+    over = M.records_over([rec_e], [file_other, file_same])
+    check("rw8 `records_over` - the rule a ref's reading shares with the disk's "
+          "- keeps the record over a file under its name and every other file, "
+          "in name order: %r" % (over,),
+          over == [rec_e, file_other])
 
 
 def _support_path_cases(check):
@@ -1201,9 +1341,14 @@ def _plain_read_cases(check):
               len(M.plain_read_violations(blind, exempt={})) == 1)
         reasons = [why for why in M.PLAIN_READ_EXEMPT.values()
                    if not (isinstance(why, str) and why.strip())]
-        check("pr5 every exemption of the real table carries a reason: %r"
-              % (sorted(M.PLAIN_READ_EXEMPT),),
-              M.PLAIN_READ_EXEMPT and reasons == [])
+        real = M.plain_read_violations()
+        check("pr5 every exemption of the real table carries a reason, and the "
+              "real tree makes no plain read the table does not name - the "
+              "phase review is read through `phase_return_at` now, so the table "
+              "may stand empty without the tree reading one: %r"
+              % ((sorted(M.PLAIN_READ_EXEMPT), real),),
+              isinstance(M.PLAIN_READ_EXEMPT, dict) and reasons == []
+              and real == [])
     finally:
         _harness.remove_tree(root)
 
@@ -1614,7 +1759,7 @@ def _human_cases(check):
                   encoding="utf-8") as fh:
             json.dump(mixed[0][1], fh)
         theirs = drive.human_answers({"evidence": ev}, {"id": "P1"})
-        ours = M.needs_human(M.phase_returns(ev, "P1"))
+        ours = M.needs_human(M.phase_returns(ev, "P1", {"id": "P1"}))
         state = drive.state_path({"stateDir": ev, "phase": "P1"})
         check("hn5 the driver's triage reads the same answers the sign-off verb "
               "does, and keeps its state at the path the verb reads the "

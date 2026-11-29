@@ -1168,6 +1168,35 @@
             "type": "string"
           }
         },
+        "reviewerRecords": {
+          "readOnly": true,
+          "type": "array",
+          "description": "The phase reviews recorded for this phase, one per head the phase brief was computed at, in the order they were recorded: `audit-task.py finding <phaseId> --role reviewer --head <sha>` appends one (the drive reaches that verb through `drive-phase.py submit` and through the phase reviewer session's filing) under the plan's lock, scrubbed of machine paths and revalidated, with a `review.return` journal row naming it as written (its head and digest); a second review at a recorded head is refused. The triage, `audit-task.py signoff` and `close-phase.py` read each record under the name its file would have had (`returns/<phaseId>/<head>.reviewer.json`), so a verdict's `readReturns` and a settlement bind it as they bind a file. Optional: a phase no review has filed for holds none, and a review filed before this record existed is a return file under the evidence directory's `returns/` instead, which is still read.",
+          "items": {
+            "type": "object",
+            "required": [
+              "head",
+              "at",
+              "return"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "head": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{7,40}$",
+                "description": "The commit the phase brief this review read was computed at."
+              },
+              "at": {
+                "type": "string",
+                "description": "ISO timestamp of the filing that wrote this record."
+              },
+              "return": {
+                "type": "object",
+                "description": "The phase reviewer's return as filed, in the shape `agents/audit-reviewer.md` declares for a phase review: its findings, its `tasks` answers with their mechanical answers filled (`computedAnswers`) and the tasks its brief showed (`shown`)."
+              }
+            }
+          }
+        },
         "reviewPerTask": {
           "description": "The config's `review.perTask` as it read when this phase's first task started, written by `audit-task.py start` (or by the first `done` or sign-off, for a phase none of whose tasks ran `start`). Each task copies it at its own first start and keeps it. Once written, the live config is no longer read for this phase, so a key switched partway through does not change how the rest of the phase is reviewed. Absent means nothing recorded it yet, and the live config is read - never `always` by default.",
           "enum": [
@@ -1720,6 +1749,31 @@
                 "minimum": 0,
                 "description": "The session's length in milliseconds, as its record says; absent when the record holds none."
               }
+            }
+          }
+        },
+        "reviewerRecord": {
+          "readOnly": true,
+          "type": "object",
+          "description": "The task reviewer's answer for the task's current start - its findings, intent answer and the writer's record round it reviewed - recorded ONCE per start: `audit-task.py finding <taskId> --role reviewer` writes it (the drive reaches that verb through `drive-phase.py submit`, and `file-return --role reviewer` is the same door) under the plan's lock, scrubbed of machine paths and revalidated, and appends a `review.return` journal row naming the record as written (its start and digest); a second filing for the start is refused. A record whose `start` is not the task's `startedAt` answers an earlier start and is never read as the current one. `audit-task.py done --commit`, `commit-task-work.py` and the drive read it, and a record that hashes otherwise than its journal row recorded is refused. Optional: a task no reviewer has answered holds none, and a start answered before this record existed has a reviewer return file under the evidence directory's `returns/` instead, which is still read.",
+          "required": [
+            "start",
+            "at",
+            "return"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "start": {
+              "type": "string",
+              "description": "The task's `startedAt` this record answers."
+            },
+            "at": {
+              "type": "string",
+              "description": "ISO timestamp of the filing that wrote this record."
+            },
+            "return": {
+              "type": "object",
+              "description": "The reviewer's return as submitted, in the shape `agents/audit-reviewer.md` declares, with `reviewedRecord` - the writer's record round the review read - added by the verb."
             }
           }
         },

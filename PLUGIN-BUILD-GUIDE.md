@@ -1158,6 +1158,15 @@ names restoring the record or reporting it, never filing and signing off again, 
 there (`ra16`, `ra17`). **Under every key**, the same verdict is asked
 for when a filed phase return the landing can reach (`every_filed_return`: the evidence of every
 worktree git lists, prunable ones skipped, the branch tip and the target branch's committed tree)
+- or a phase review recorded in any of those checkouts' plan copies, read even where the
+checkout's evidence directory is one another checkout already listed (`_place_checkout`: every
+checkout's plan, not every evidence directory - `vr23r`, `vr23rb`), a copy that will not parse
+listed with its problem (`vr23c`), and a record winning over a file under its name at the tip and
+the target as on disk (`_filed_returns.records_over`). A plan OUTSIDE the repository is one file
+every checkout reads, so the reviews it records are every checkout's (`_plan_records`): listed as a
+place of their own, settled by any known checkout's settlement, never grouped under the evidence
+directory of the checkout the landing runs from, and the refusal's remedy for one is a settlement,
+never moving a file (`vr16r`, `vr16rb`, `vr16rc`) -
 holds an answer only a human settles (`_filed_returns.needs_human`), or will not parse
 (`unsettled_sentence`): only the sign-off verb writes the verdict, and it refuses while such an
 answer is unsettled. `hl1`-`hl5` hold it. **A verdict covers what its sign-off read, wherever that
@@ -2395,7 +2404,8 @@ the schema gains is a red build before it is a warning at a user's site.
 
 ### `plugins/audit/scripts/manifest/_filed_returns.py`
 Where an agent's **filed return** lives, what shape it must have, and how it is read.
-`audit-task.py file-return` writes a return, `audit-task.py done` and
+`audit-task.py file-return` writes an executor's return and `audit-task.py finding --role
+reviewer` a reviewer's - each a record in the shard, never a file now - `audit-task.py done` and
 `audit-lookup.py brief` read it, and `commit-task-work.py` reads its `claims` — three entry
 points at one layer that may not import each other, so the facts they must agree on live
 here once. `return_rel`/`return_path` derive `<evidence dir>/returns/<taskId>/<start>.<role>.json`
@@ -2436,7 +2446,21 @@ drive's recut writes) is bound and says so in the line's short form, naming the 
 `review_record_binding` is the rule the close and the commit both ask of it: the record the task
 holds now, or the same return re-bound by the drive, passes; a record the writer replaced after
 the review is refused naming both rounds; a review naming none is said as not compared
-(`wc12`). The evidence
+(`wc12`). **The reviewer's return is a record in the shard too**: on the task
+(`REVIEWER_RECORD_FIELD`, `reviewerRecord`, once per start, `task_reviewer_record`) and on the
+phase (`PHASE_REVIEW_RECORDS_FIELD`, `reviewerRecords`, once per head,
+`phase_reviewer_record`), each carrying the moment it was recorded and tagged in its
+`review.return` journal row by `reviewer_record_tag`. `reviewer_return` reads the task's record
+first and falls back to the file an older plugin filed for the start, holding the record to its
+journal row (`reviewer_record_check`) as the writer's record is held; `phase_returns(evidence,
+phaseId, phase)` - the phase is required, so no caller can read the files alone by forgetting
+it - merges the phase's records with the files, a record named as its file would have been
+(`phase_record_returns`), so one return has one signature wherever it was read
+(`rw1`-`rw6`); given the journal's rows a phase record is held to its row as a task's is, an
+edited one listed with the problem and no body (`rw7`), and `records_over` is the one rule by
+which a record wins over a file under its name, on disk and in a ref alike (`rw8`). A sign-off
+also reads the records in the plan copy of every other checkout sharing its evidence directory
+(`audit-task.py` `_sharing_records`, `sr1`-`sr3`). The evidence
 directory is handed in rather than resolved — resolving it is `_evidence_io`'s, one layer up —
 so the module reaches nothing but `_output`. `needs_human` is the one reading of which phase-return
 answers only a human settles - a task entry's `diverges`/`cannot-tell`, `not-proved` or `flagged`,
@@ -3698,9 +3722,11 @@ about what the request left open, and per task its commit, files, description, f
 executor return, recorded run and `tests.gate` — an entry naming a `key:project` the plan
 cannot resolve is kept and said to be unresolved — and is refused while any task has no
 commit yet. It reads the executor's return off the task's writer's claim record
-(`filed_return`, `_filed_returns.writer_record`), and a reviewer's - or a start's executor file
-from before the record - at the path `audit-task.py file-return` writes, both asking
-`_filed_returns.return_rel` for it; a retry's brief quotes the record an earlier start left, or
+(`filed_return`, `_filed_returns.writer_record`), and a reviewer's off the task's reviewer
+record (`_filed_returns.reviewer_record`) - or a start's file from before either record - at
+the path `audit-task.py file-return` used to write, both asking `_filed_returns.return_rel`
+for it; the phase reviews a review-owed reading counts are the phase's records and its
+old files together (`_review_owed`, `_filed_returns.phase_returns`); a retry's brief quotes the record an earlier start left, or
 that start's file (`previous_filed_return`).
 Each returns a plain "no match" — never a
 nearest id or a similar path — when the manifest does not carry an answer; an id that exists but does not apply to
@@ -4969,7 +4995,8 @@ refusing). Still before staging, the record is held to the verdict
 record's own files when the task's scope grew since): a record stamped on a tree whose
 declared-work digest is not the one the bound run graded, or naming none, is refused with both
 digests named and nothing staged (`wcc2`, `wcc3`, `wcr2`), so a fix round's commit carries the fix
-round's claims and never the round before's (`wcr4`). A reviewer return filed for the start must
+round's claims and never the round before's (`wcr4`). A reviewer return recorded for the start
+(`_filed_returns.reviewer_return`: the task's record, or the file an older plugin filed) must
 name the record the task holds (`review_binding`, `_filed_returns.review_record_binding`): a
 review of a round the writer replaced since refuses the commit naming both rounds (`wcc4`).
 Every commit says what the paragraph stood on - the record bound, the record re-bound by the
@@ -6532,8 +6559,10 @@ file-return`. For an executor that verb writes the record on the task - replacin
 holds, round one more within the start and round 1 on a new start - through the plan's locked
 write, scrubbed and revalidated, lifting the digest and its files out of the return into the
 record's `scopeDigest` and `scope`, and appends the `task.writerClaim` row naming the record as
-written; a reviewer's return and a phase review's (`--head`) are still its write-once files. Exit
-0 filed, 1 refused with nothing written, 2 a usage error. The `ds` cases
+written; a reviewer's return and a phase review's (`--head`) go to `audit-task.py finding
+--role reviewer` instead, which records them in the shard once per start and once per head
+(the `rg1`-`rg3` cases delete the evidence directory after the phase review and read the same
+triage and sign-off back). Exit 0 filed, 1 refused with nothing written, 2 a usage error. The `ds` cases
 in `tests/test_drive_phase.py` hold each refusal beside the twin that files, and
 the drive's own cases play every agent through `submit`.
 
@@ -7676,15 +7705,20 @@ executor's filed return, and refuses when that return is not filed for the curre
 **`file-return <taskId> --role executor|reviewer` is the one write a returning agent
 makes**, reached through `drive-phase.py submit`. The return arrives as JSON on stdin; the verb checks the shape the role's agent
 definition declares (`_filed_returns.return_problems`) and takes no path argument, refusing
-one that reads as a path. **A reviewer's return** is written to
-`<evidence dir>/returns/<taskId>/<start>.<role>.json`, where `<start>` is the task's current
-`startedAt` - verbatim, but for the `reviewedRecord` the verb stamps on it naming the writer's
-record the task holds as the review is filed (`_filed_returns.reviewed_record`); the create is
-exclusive, so a second filing for one task, role and start is
-refused and the first stays byte-identical, and a re-start re-stamps `startedAt`, so a retry
-files beside it. **An executor's return is the writer's claim record on the task**
-(`writerClaim`, `_locked_writer_claim`, behind a door of its own, `_writer_claim_door`, so
-the reviewer's door reaches no plan write): written through the plan's own locked write -
+one that reads as a path. **A reviewer's return is a record in the shard**, the same write
+`finding <id> --role reviewer` makes (`_reviewer_record_door`, `_locked_reviewer_record`, a
+`PLAN_WRITERS` row of its own): on the task as `reviewerRecord` for its current `startedAt` -
+verbatim, but for the `reviewedRecord` the verb stamps on it naming the writer's record the
+task holds as the review is filed (`_filed_returns.reviewed_record`) - or, under `--head`, on
+the phase's `reviewerRecords` for that head, through the plan's locked write, scrubbed of
+machine paths and revalidated, with one `review.return` journal row per write. It is recorded
+once: a second filing for one task and start, or one phase and head, is refused and the first
+stays as recorded, and a re-start re-stamps `startedAt`, so a retry records for the new start.
+A reviewer return FILE an older plugin wrote under
+`<evidence dir>/returns/<taskId>/<start>.<role>.json` is still read, and a record is refused
+for a start that file already answers. `finding` with `--role` takes the return on stdin and
+refuses every finding flag beside it. **An executor's return is the writer's claim record on the task**
+(`writerClaim`, `_locked_writer_claim`, behind a door of its own, `_writer_claim_door`): written through the plan's own locked write -
 scrubbed of machine paths, revalidated, rolled back on a refusal - it REPLACES the record the
 task holds, as the next round of the same start or round 1 of a new one, and appends a
 `task.writerClaim` journal row whose `to` is `_filed_returns.record_tag` of the record as
@@ -8087,7 +8121,13 @@ object, and its row's verdict is `by-start`: each entry names the start it belon
 start replaces the list, so changed on both sides it is the entries of the newer start either
 side holds, each session record once - by role, sequence and session id, or whole for one with
 no session id - and where the sides hold one differently the same one is kept whichever side is
-ours (`_merge_by_start`, `ms1`-`ms3`); a side that is not a list of records is a conflict. A group of sibling
+ours (`_merge_by_start`, `ms1`-`ms3`); a side that is not a list of records is a conflict. A
+phase's `reviewerRecords` is a list too, with the verdict `by-head`: a review is recorded once per
+head, so changed on both sides it is the union by head, the base's records in the base's order
+and each side's additions after them sorted by moment and head, so the merge reads the same
+whichever side is ours; one head recorded differently on the two sides, or a head the base held
+that a side dropped, is a conflict (`_merge_by_head`, `mh1`-`mh3`). A task's `reviewerRecord` is
+`newest`. A group of sibling
 keys - a task's status with the start, block or close that moved it, a gate derivation with its
 basis, a finding's disposition - is no schema object, so the suite finds those by their WRITERS:
 an AST scan of every `.py` under `scripts/` for the constant keys one function writes to one

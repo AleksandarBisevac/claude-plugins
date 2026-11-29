@@ -831,10 +831,14 @@ def verdict_returns(git_root, manifest_path, places, phase_id):
     sides = [sha for line in text.splitlines() for sha in line.split()[2:]]
     held, unread = {}, []
     for rev in ([commit] + sides if code == 0 else []):
-        entries = _fr.ref_phase_returns(git_root, branch, places["returnsRel"],
-                                        phase_id, commit=rev)
+        entries = (_fr.ref_phase_returns(git_root, branch, places["returnsRel"],
+                                         phase_id, commit=rev)
+                   if places["returnsRel"] else [])
         unread += [why for name, _body, why in entries
                    if name == "%s:%s" % (branch, places["returnsRel"])]
+        entries = _fr.records_over(_fr.phase_record_returns(_phase_at(
+            git_root, rev, _plan_rel(git_root, manifest_path), phase_id)),
+            entries)
         held[rev] = set(_fr.return_signature(e) for e in entries)
     if code != 0 or unread:
         return dict(places, late=list(places["tip"]), signedAt=None,
@@ -2943,32 +2947,151 @@ def returns_by_place(project, manifest_path, git_root, branch, phase_tree,
         # the one several checkouts share.
         where = (evidence if index == 0
                  else _evidence_io.evidence_dir(checkout, config))
-        held = [d for d in dirs if _same_path(d["dir"], where)]
-        if held:
-            held[0]["trees"].append(checkout)
-            continue
-        dirs.append({"dir": where, "trees": [checkout],
-                     "returns": list(_fr.phase_returns(where, phase_id))})
+        _place_checkout(dirs, where, checkout, project, manifest_path,
+                        phase_id)
+    records = _plan_records(project, manifest_path, phase_id)
+    if records:
+        named = set(e[0] for e in records)
+        for d in dirs:
+            d["returns"] = [e for e in d["returns"] if e[0] not in named]
     places = {"dirs": dirs, "tip": [], "target": [], "project": project,
               "tree": tree, "home": home, "evidence": evidence,
-              "branch": branch, "parent": parent, "returnsRel": None}
-    folder = os.path.join(evidence, _fr.RETURNS_DIRNAME, str(phase_id))
-    rel = _tree_rel(git_root, folder) if git_root else None
-    if rel is None:
+              "branch": branch, "parent": parent, "returnsRel": None,
+              "records": records, "plan": manifest_path}
+    if not git_root:
         return places
+    folder = os.path.join(evidence, _fr.RETURNS_DIRNAME, str(phase_id))
+    rel = _tree_rel(git_root, folder)
     places["returnsRel"] = rel
+    plan_rel = _plan_rel(git_root, manifest_path)
     if branch:
-        places["tip"] = _fr.ref_phase_returns(git_root, branch, rel,
-                                                phase_id)
+        places["tip"] = _fr.records_over(
+            _ref_records(git_root, branch, plan_rel, phase_id),
+            _fr.ref_phase_returns(git_root, branch, rel, phase_id)
+            if rel else [])
     known = _fr.ref_known(git_root, parent) if parent else False
     if known is None:
-        places["target"] = [("%s:%s" % (parent, rel), None,
+        places["target"] = [("%s:%s" % (parent, rel or plan_rel), None,
                              "git could not say whether %s is a branch"
                              % (parent,))]
     elif known:
-        places["target"] = _fr.ref_phase_returns(git_root, parent, rel,
-                                                   phase_id)
+        places["target"] = _fr.records_over(
+            _ref_records(git_root, parent, plan_rel, phase_id),
+            _fr.ref_phase_returns(git_root, parent, rel, phase_id)
+            if rel else [])
     return places
+
+
+def _ref_records(git_root, ref, plan_rel, phase_id):
+    """The phase reviews the copy of the plan branch `ref`'s tip commits
+    records for the phase (`_fr.phase_record_returns`), each named as its
+    file would have been - so one review read here and on disk is one
+    signature. `[]` when the ref holds no copy of the phase."""
+    return _fr.phase_record_returns(_phase_at(
+        git_root, "refs/heads/%s" % (ref,), plan_rel, phase_id))
+
+
+def _plan_records(project, manifest_path, phase_id):
+    """The phase reviews a plan OUTSIDE the repository records, held to the
+    project's journal rows - `[]` for a plan inside it, whose copy in each
+    checkout is read with that checkout's evidence (`_checkout_returns`).
+
+    A RECORD IN THE ONE PLAN FILE IS EVERY CHECKOUT'S. Each checkout reads
+    and writes that file, so a review the verb recorded from any of them sits
+    in it, and nothing there says which: its journal row cannot, since the
+    journal sits beside the plan, outside every checkout too. So the record is
+    attributed to every checkout reading the file - any of their settlements
+    is a human's word on it - and never to the directory of the one the
+    landing runs from, which neither filed it nor holds it."""
+    if not _plan_outside(project, manifest_path):
+        return []
+    phase = _recorded_phase(manifest_path, phase_id) or None
+    try:
+        rows = _journal_io.read_all(project)
+    except Exception:                                          # noqa: BLE001
+        rows = None
+    return _fr.phase_record_returns(phase, rows) if phase else []
+
+
+def _checkout_phase(project, manifest_path, checkout, phase_id):
+    """`(phase, problem)` - the phase as the plan on disk in `checkout`
+    records it, the reviews it records included: the plan handed in for the
+    project's own checkout, the copy at the same place inside any other.
+    `(None, "")` when the plan sits outside the project (one file, read once,
+    as the project's) or that checkout holds no copy; a copy that will not
+    parse is `(None, why)` - listed with its problem, never read as holding
+    no review."""
+    if _same_path(checkout, project):
+        return _recorded_phase(manifest_path, phase_id) or None, ""
+    if _plan_outside(project, manifest_path):
+        return None, ""
+    there = os.path.join(checkout, *_tree_rel(project, manifest_path).split("/"))
+    if not os.path.isfile(there):
+        return None, ""
+    try:
+        plan = _mio.load_manifest(there)
+    except Exception as exc:                                   # noqa: BLE001
+        return None, ("the plan copy at %s could not be read, so the reviews "
+                      "it records are unknown (%s: %s)"
+                      % (there, type(exc).__name__, exc))
+    held = [p for p in (plan or {}).get("phases") or []
+            if isinstance(p, dict) and str(p.get("id")) == str(phase_id)]
+    return (held[0] if held else None), ""
+
+
+def _checkout_returns(where, checkout, project, manifest_path, phase_id):
+    """Every phase review `checkout` holds: the records its plan copy carries
+    and the return files under `where`, its evidence directory
+    (`_fr.phase_returns`), the project's own records held to its journal's
+    rows; a copy that will not parse is one problem entry naming it."""
+    phase, problem = _checkout_phase(project, manifest_path, checkout,
+                                     phase_id)
+    if _plan_outside(project, manifest_path):
+        # One plan file every checkout reads: its records are no checkout's,
+        # and `returns_by_place` lists them on their own (`_plan_records`).
+        phase = None
+    rows = None
+    if _same_path(checkout, project):
+        try:
+            rows = _journal_io.read_all(project)
+        except Exception:                                      # noqa: BLE001
+            rows = None
+    found = list(_fr.phase_returns(where, phase_id, phase, rows))
+    if problem:
+        found.append(("%s/%s/%s" % (_fr.RETURNS_DIRNAME, phase_id,
+                                    os.path.basename(checkout)),
+                      None, problem))
+    return found
+
+
+def _place_checkout(dirs, where, checkout, project, manifest_path, phase_id):
+    """Add `checkout`, whose evidence directory is `where`, to `dirs`.
+
+    EVERY CHECKOUT'S PLAN IS READ, NOT EVERY EVIDENCE DIRECTORY. A checkout
+    whose directory is already listed - an `evidence.dir` outside the
+    repository, shared - joins that entry's `trees`, and the reviews its own
+    plan copy records join the entry's returns: a review filed there was a
+    file in the shared directory once, and is a record in that checkout's
+    plan now, so reading the directory alone would miss it."""
+    held = [d for d in dirs if _same_path(d["dir"], where)]
+    if not held:
+        dirs.append({"dir": where, "trees": [checkout],
+                     "returns": _checkout_returns(where, checkout, project,
+                                                  manifest_path, phase_id)})
+        return
+    entry = held[0]
+    entry["trees"].append(checkout)
+    have = set(_fr.return_signature(e) for e in entry["returns"])
+    phase, problem = _checkout_phase(project, manifest_path, checkout,
+                                     phase_id)
+    more = _fr.phase_record_returns(phase) if phase else []
+    if problem:
+        more.append(("%s/%s/%s" % (_fr.RETURNS_DIRNAME, phase_id,
+                                   os.path.basename(checkout)), None, problem))
+    for e in more:
+        if _fr.return_signature(e) not in have:
+            have.add(_fr.return_signature(e))
+            entry["returns"].append(e)
 
 
 # Where the sign-off verdict a landing stands on was read from: the branch tip,
@@ -3059,6 +3182,12 @@ def unseen_returns(places, verdict_at):
     # A plan outside the repository cannot name the signer, and a ref is no
     # checkout's: any known checkout's settlement is a human's word on it.
     every = _known_checkouts(places) if either else []
+    if places.get("records"):
+        groups.append((places["records"], (
+            "recorded in the plan at %s - one file every checkout reads, so it "
+            "cannot say which checkout filed it or signed"
+            % (places.get("plan"),)), _record_place(places),
+            _known_checkouts(places)))
     if verdict_at != VERDICT_AT_TIP:
         groups.append((places["tip"], (
             "committed at the tip of %s, and the sign-off that wrote the verdict "
@@ -3116,7 +3245,8 @@ def every_filed_return(project, manifest_path, git_root, trees, places,
     evidence directory once, then the tip, then the target branch;
     `checkouts` every checkout whose settlement record can settle one."""
     _proj, config = _evidence_io.project_config_for(manifest_path, project)
-    dirs = [dict(d, trees=list(d["trees"])) for d in places["dirs"]]
+    dirs = [dict(d, trees=list(d["trees"]), returns=list(d["returns"]))
+            for d in places["dirs"]]
     for tree in trees or []:
         checkout = (_phase_project(git_root, project, tree)
                     if git_root else None)
@@ -3124,13 +3254,12 @@ def every_filed_return(project, manifest_path, git_root, trees, places,
                                for d in dirs for t in d["trees"]):
             continue
         where = _evidence_io.evidence_dir(checkout, config)
-        held = [d for d in dirs if _same_path(d["dir"], where)]
-        if held:
-            held[0]["trees"].append(checkout)
-            continue
-        dirs.append({"dir": where, "trees": [checkout],
-                     "returns": list(_fr.phase_returns(where, phase_id))})
+        _place_checkout(dirs, where, checkout, project, manifest_path,
+                        phase_id)
     groups = [(d["returns"], "in %s" % (d["dir"],), d["dir"]) for d in dirs]
+    if places.get("records"):
+        groups.append((places["records"], "recorded in the plan at %s"
+                       % (places.get("plan"),), _record_place(places)))
     groups.append((places["tip"], "committed at the tip of %s"
                    % (places["branch"],),
                    "the returns %s commits" % (places["branch"],)))
@@ -3228,12 +3357,38 @@ _VERDICT_WORDS = {
     VERDICT_AT_EITHER: "the one copy of the plan outside the repository"}
 
 
+# The `folder` a refusal names for reviews recorded in a plan rather than
+# filed as files: a record is moved out of nothing, so its remedy differs.
+_RECORD_PLACE = "the review records in the plan at "
+
+
+def _record_place(places):
+    return "%s%s" % (_RECORD_PLACE, places.get("plan"))
+
+
 def _reach_remedy(said, folders, branch):
+    """The refusal's remedy for the places in `folders` (joined by " and "):
+    a file is moved out of where it sits once a human judges it settled; a
+    review recorded in the plan is the plan's own record, which nothing moves,
+    so it is settled the way the sign-off verb asks - a human's word in a
+    settlement record of a checkout reading that plan."""
+    parts = [f for f in folders.split(" and ") if f]
+    files = [f for f in parts if not f.startswith(_RECORD_PLACE)]
+    records = [f[len(_RECORD_PLACE):] for f in parts
+               if f.startswith(_RECORD_PLACE)]
+    ways = []
+    if files:
+        ways.append("move it out of %s" % (" and ".join(files),))
+    if records:
+        ways.append("record their word as a settlement in the driver's state "
+                    "of a checkout reading the plan at %s (the record the "
+                    "triage's accept writes - a review recorded in the plan "
+                    "is not moved or edited by hand)" % (" and ".join(records),))
     return ("%s. That verdict is not re-decided and the filing verb refuses "
-            "after it, so no verb records a human's word on it now: put it to a "
-            "human, and where they judge it settled, move it out of %s and run "
-            "this again; where it stands, leave %s unmerged and report it "
-            "(/audit:bug add)." % (said, folders, branch))
+            "after it: put it to a human, and where they judge it settled, %s "
+            "and run this again; where it stands, leave %s unmerged and report "
+            "it (/audit:bug add)." % (said, "; or ".join(ways) or
+                                      "settle it", branch))
 
 
 def _state_in(tree, config):

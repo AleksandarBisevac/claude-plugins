@@ -32,7 +32,10 @@ Run only when **all** tasks in the phase are `done`. All review/test work runs o
    full model id and the writer's model otherwise; its prompt is the Agent's own (print the phase
    brief) and the rule that the session files nothing. The drive files the session's last
    message as the phase return (through `submit`, with the head and shown set the brief
-   recorded) only when the saved stream holds a tool call — `drive-phase.py`'s
+   recorded) - `submit` hands a reviewer's return to `audit-task.py finding <phaseId> --role
+   reviewer`, which records it in the phase's shard (`reviewerRecords`, once per head), so
+   triage, sign-off and the landing read it from the plan and a deleted evidence directory
+   takes no review with it; a return file an older plugin filed is still read - only when the saved stream holds a tool call — `drive-phase.py`'s
    `session_outcome`, the one reading every reviewer session goes through; a session that opened
    no file is dispatched once more, and a second such session is a stop naming both. The skills
    the return names are the runner's reading of the session's stream where the runner recorded
@@ -70,7 +73,7 @@ Run only when **all** tasks in the phase are `done`. All review/test work runs o
    `high`, or whose own recorded gate went red on the way. A fixed `low` closes on its green gate,
    and the triage recommends `--answer carry --to <task or bug id>` for an open `low` rather than a
    fix, recorded at sign-off as `carried`. Rounds are capped by `review.maxRounds` (the README's
-   config table gives its default), counted from the filed phase returns: at the cap, with a fix still unreviewed or a `med`+
+   config table gives its default), counted from the recorded phase returns: at the cap, with a fix still unreviewed or a `med`+
    finding open, the driver prints `decide round-cap` once - the open findings, the rounds' spend
    from the usage ledger with its rate basis, and one answer line (carry every open finding, one
    more round, or sign off accepting them open). What

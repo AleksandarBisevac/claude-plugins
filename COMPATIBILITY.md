@@ -514,8 +514,19 @@ current. Neither is legacy, and a mutating command does not nudge you off either
   executor` keeps taking the return on stdin as before - what changed is where it lands,
   and that a return carrying no declared-work digest has one taken by the verb, so a
   return typed straight into it is recorded bound as the drive's is. A reviewer's return
-  file gains a `reviewedRecord` field naming the record it reviewed, added by the verb; a
+  return gains a `reviewedRecord` field naming the record it reviewed, added by the verb; a
   reviewer return filed without it is still read, said as not compared.
+- **A task's `reviewerRecord` and a phase's `reviewerRecords`, keys and contents alike.**
+  They hold the reviewer's return - the task reviewer's for the task's current start, the
+  phase reviewer's once per head - with the moment it was recorded. Only `audit-task.py
+  finding --role reviewer` writes them (`file-return --role reviewer` reaches the same
+  write; `drive-phase.py submit` takes either role there), and triage, `done --commit`,
+  sign-off, `close-phase.py` and the drive read them back. They are listed here rather than
+  promised for the reason `writerClaim` is; the schema marks both `readOnly`. Adding them
+  was additive - a plan without them validates and reads as before. What IS kept: a
+  reviewer return FILE filed under `returns/` before the records existed is still read, by
+  every one of those readers, and a phase record is read under the name that file would
+  have had, so a read set or a settlement written over the file names the record too.
 
 ## 2. The config keys — `.claude/audit.config.json`
 
@@ -559,8 +570,9 @@ is still true of a nested key.
   written the key no longer has a reviewer run per task: `audit-task.py done --commit`
   records the task's intent as `deferred` and refuses every `--intent` word (a fix task
   `add --fixes` recorded closes only `not-asked` with its basis); the phase review
-  answers each task at sign-off, in a `tasks` array it files with `file-return <phaseId>
-  --role reviewer --head <sha>` (a brief now adds `--shown`, the tasks it showed, which the
+  answers each task at sign-off, in a `tasks` array it records with `finding <phaseId>
+  --role reviewer --head <sha>` (`file-return` with the same arguments records the same; a
+  brief now adds `--shown`, the tasks it showed, which the
   verb records beside `tasks` as a `shown` list so the next round leaves them out; the flag
   is optional, and a return filed without the list — by an older plugin — reads as its
   `tasks` entries alone, as before); and `/audit:phase signoff` — under `--verdict skipped`
@@ -599,7 +611,7 @@ is still true of a nested key.
   tip commits and the ones in the checkout holding the branch, a verdict on a copy on disk
   that checkout's own, and a return in a checkout that reading does not name, or filed in
   the signing checkout after a switch away and back, is not seen. The field is optional:
-  a plan without it validates and lands as before. `file-return <phaseId>`
+  a plan without it validates and lands as before. `finding <phaseId> --role reviewer`
   refuses a phase return only where the copy of the plan it reads records a sign-off
   verdict. A task that no longer records its commit, a merge made by hand
   or through a pull request, and who filed the phase return are outside that refusal;
@@ -894,13 +906,15 @@ depending on an implementation:
   --commit <sha>` used to close whether or not a reviewer had answered: with `--intent matches`
   typed by the caller, or with no `--intent` at all, recording no answer. Every close that
   passes `--commit` — with or without `--from-return` — now **exits 2**, writing nothing,
-  unless the reviewer's return is filed for the task's current start (`audit-task.py
-  file-return <taskId> --role reviewer`), whose answer is then the one recorded; a typed
-  `--intent` that differs from that filed answer is refused too, `not-asked` included. A
+  unless the reviewer's answer is recorded on the task in its shard (`audit-task.py
+  finding <taskId> --role reviewer`, which `file-return <taskId> --role reviewer` still
+  reaches) for the task's current start, whose answer is then the one recorded; a typed
+  `--intent` that differs from that recorded answer is refused too, `not-asked` included. A
   close typed by hand with no review behind it now has to say so: `--intent not-asked
-  --intent-basis "<why>"`. A `--no-change` close is unchanged. The filed return, its
-  directory under the evidence directory and its shape are a new record outside the contract;
-  `--from-return` and `file-return` are additive. A pipeline that closed with a typed or a
+  --intent-basis "<why>"`. A `--no-change` close is unchanged. A reviewer return FILE an
+  older plugin filed under the evidence directory is still read as that start's answer.
+  The record, the old file and their shape are outside the contract;
+  `--from-return`, `file-return` and `finding --role` are additive. A pipeline that closed with a typed or a
   missing intent is a pipeline that now stops, and the repair is the filed review or the
   stated `not-asked`,
 - **signing off a phase as `skipped`, under `review.perTask: phase` — and it changed.**

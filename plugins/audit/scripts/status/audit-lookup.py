@@ -452,12 +452,19 @@ def filed_return(ctx, task, role):
     `(rel, None)` when none is filed there. The executor's is the writer's
     record on the task (`_fr.writer_record`: `rel` names it, `text` is its
     return as JSON), else a return file filed under the start before the record
-    existed. A record or a file of an earlier start answers another start, so
-    it is never read as this one's."""
+    existed; the reviewer's is the reviewer record on the task
+    (`_fr.reviewer_record`), else a reviewer return file from before it. A
+    record or a file of an earlier start answers another start, so it is never
+    read as this one's."""
     if role == "executor":
         record = _fr.writer_record(task)
         if record is not None:
             return (_fr.record_where(task, record),
+                    json.dumps(record.get("return"), indent=2, sort_keys=True))
+    if role == "reviewer":
+        record = _fr.reviewer_record(task)
+        if record is not None:
+            return (_fr.reviewer_record_where(task.get("id"), record),
                     json.dumps(record.get("return"), indent=2, sort_keys=True))
     rel = _fr.return_rel(str(task.get("id")), task.get("startedAt"), role)
     path = os.path.join(ctx["evidence"], *rel.split("/"))
@@ -2205,14 +2212,15 @@ def existing_test_lines(ctx, phase, head):
 
 def _review_owed(ctx, phase):
     """`(live, answered, reviewed, problem)` - the config's `review.perTask` now
-    (read only where a task with a commit records no key), the commits filed
-    phase returns already answer, and every commit a filed round reviewed
+    (read only where a task with a commit records no key), the commits the
+    phase reviews already recorded answer - in the shard, or as a file an
+    older plugin filed - and every commit a recorded round reviewed
     (`_fr.reviewed_entries`)."""
     live, problem = None, None
     if any(t.get("commit") and _fr.review_key(t, phase, None)[1] == "config"
            for t in phase.get("tasks") or [] if isinstance(t, dict)):
         live, problem = _config_rules.review_per_task_mode(ctx["config"])
-    filed = _fr.phase_returns(ctx["evidence"], str(phase.get("id")))
+    filed = _fr.phase_returns(ctx["evidence"], str(phase.get("id")), phase)
     unread = [why for _rel, _body, why in filed if why]
     return (live, _fr.answered_entries(filed), _fr.reviewed_entries(filed),
             problem or ("; ".join(unread) if unread else None))

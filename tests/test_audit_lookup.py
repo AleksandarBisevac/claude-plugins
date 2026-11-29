@@ -3513,7 +3513,37 @@ def _selftest():
         _harness.stage(check, "gb-block", _cut_banner_cases)
         _harness.stage(check, "lu-block", _unreadable_latest_cases)
         _harness.stage(check, "pg-block", _pre_gate_cases)
+        _harness.stage(check, "fr-block", _reviewer_filed_return_cases)
     return _harness.run(body)
+
+
+def _reviewer_filed_return_cases(check):
+    """`filed_return` for the reviewer role reads the reviewer record the task
+    holds in its shard, and only for its current start; with none it falls
+    back to the file an older plugin filed."""
+    import _filed_returns as _fr
+    root = _harness.fixture_root("lookup-fr-")
+    try:
+        ctx = {"evidence": os.path.join(root, "evidence")}
+        body = {"findings": [], "verdict": "clean",
+                "intent": {"answer": "matches", "note": "as asked"}}
+        task = {"id": "P1.1", "startedAt": "2026-01-02T00:00:00Z",
+                _fr.REVIEWER_RECORD_FIELD: {
+                    "start": "2026-01-02T00:00:00Z",
+                    "at": "2026-01-02T00:05:00Z", "return": body}}
+        where, text = M.filed_return(ctx, task, "reviewer")
+        check("fr1 the reviewer's filed return is the record the task holds "
+              "for its current start, named as the record: %r" % ((where, text),),
+              "`reviewerRecord`" in str(where)
+              and json.loads(text or "null") == body)
+        older = dict(task, startedAt="2026-01-03T00:00:00Z")
+        where2, text2 = M.filed_return(ctx, older, "reviewer")
+        check("fr2 THE TWIN: a record of an earlier start is not read as the "
+              "current one - the read falls to the file path, which holds "
+              "nothing: %r" % ((where2, text2),),
+              text2 is None and str(where2).endswith(".reviewer.json"))
+    finally:
+        _harness.remove_tree(root)
 
 
 _LU_FILE = "docs/audit/phases/P1.json"

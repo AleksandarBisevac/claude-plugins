@@ -680,6 +680,11 @@ KNOWN_PHASE = {"id", "title", "status", "model", "blockedBy", "docs",
                # this phase; each task copies it. Its words are the schema
                # enum's.
                "reviewPerTask",
+               # The phase reviews recorded, one per head its brief was
+               # computed at, which `audit-task.py finding --role reviewer`
+               # writes; `_filed_returns` makes and reads them, and the schema
+               # alone states their shape.
+               "reviewerRecords",
                # v0.15 sharded layout: an index stub points at its shard file and
                # may carry an optimistic parallel-run claim (both surface on the
                # assembled phase via _manifest_io):
@@ -828,6 +833,10 @@ KNOWN_TASK = {"id", "title", "status", "model", "skills", "blockedBy",
               # start, one record each round replaces; `_filed_returns` makes
               # and reads it, and the schema alone states its shape.
               "writerClaim",
+              # The reviewer's answer for the current start, recorded once by
+              # `audit-task.py finding --role reviewer`; `_filed_returns` makes
+              # and reads it, and the schema alone states its shape.
+              "reviewerRecord",
               # not in the schema; reason in `OFF_SCHEMA` below:
               "details"}
 KNOWN_BUG = {"id", "title", "status", "severity", "reportedAt", "reportedBy",
