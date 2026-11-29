@@ -1,7 +1,7 @@
 {
   "id": "P185",
   "title": "The run-test-gate suite runs as blocks, so no Windows leg waits on it as one file",
-  "status": "in_progress",
+  "status": "done",
   "description": "CI 46229320285 on ci/P183 (0f9c2c52): test_run_test_gate.py 'did not finish within 345s' on both windows legs (plain 3, cp1252 2); it took 299.6s and 313.9s on the previous green run, linux ~75s, recorded cost 114.8 - the whole-file suite sat at the edge of its timeout and the P183 tree tipped it. Structural: stage it like test_drive_phase.py / test_commit_task_work.py, not raise a number. Blocks the push of P183 to main.",
   "desiredOutcome": "tests/test_run_test_gate.py is a staged suite (its main is _harness.staged_main over a STAGES table), so the sweep runs its blocks as jobs of their own, each under a timeout calibrated from its own cost, and CI's Windows legs no longer time the whole suite out.",
   "testGate": [
@@ -14,7 +14,7 @@
   "blockedBy": [],
   "baseRef": "0f9c2c52b991408483eac9d268c7f9961f480266",
   "branch": "audit/p185-the-run-test-gate-suite-runs-a",
-  "mergedAt": null,
+  "mergedAt": "2026-11-29T06:08:54Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -973,5 +973,6 @@
     "runId": "2026-11-29T06:08:38Z.e875f4",
     "status": "passed",
     "at": "2026-11-29T06:08:38Z"
-  }
+  },
+  "mergedHead": "599c334814ac9d631cd87616623607c45d5502f0"
 }
