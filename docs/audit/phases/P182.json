@@ -1,7 +1,7 @@
 {
   "id": "P182",
   "title": "A task's writer and reviewer sessions are recorded on the task, so a deleted drive state loses none of them",
-  "status": "in_progress",
+  "status": "done",
   "description": "S2b.9 (quality-gates-internal plans/2026-11-27-s2b-at-head.md, chain B); closes the rest of F725. Dependants: commit-task-work.py (S2b.10 reads the model here), audit-status --section timing, tools/stream-cost.py, the internal harness wall.py.",
   "desiredOutcome": "The sessions a task's start ran (role, session id, model, sequence, round, cost, record, stream) live on the task in its shard, replaced per start and compact; the drive reads them instead of its state file; a session that left no result is a no-writer-result decision naming the record and stream it read.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "e424af51729b000971fb5efd7180659bbc1d372c",
   "branch": "audit/p182-a-task-s-writer-and-reviewer-s",
-  "mergedAt": null,
+  "mergedAt": "2026-11-29T04:28:10Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -1736,5 +1736,6 @@
     "runId": "2026-11-29T04:14:06Z.c32eda",
     "status": "passed",
     "at": "2026-11-29T04:14:06Z"
-  }
+  },
+  "mergedHead": "673d63c0930db38812f1fb45959b203d9ffa2f85"
 }

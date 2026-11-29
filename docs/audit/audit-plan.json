@@ -1161,7 +1161,7 @@
     {
       "id": "P182",
       "title": "A task's writer and reviewer sessions are recorded on the task, so a deleted drive state loses none of them",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P182.json"
     }
   ],
