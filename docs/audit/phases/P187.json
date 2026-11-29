@@ -1,7 +1,7 @@
 {
   "id": "P187",
   "title": "The phase review is a reviewer session, like the task review",
-  "status": "in_progress",
+  "status": "done",
   "description": "S2b.12 (chain B, plans/2026-11-27-s2b-at-head.md); depends on S2b.2 and S2b.8.",
   "desiredOutcome": "Under a session writer, sign-off reviews the phase through a reviewer session at phase level carrying the review skill, its return taken from the session's last message with the tool check; no Agent dispatch for the phase review remains.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "ef1c27dcf00e0c8270e6a5388d1bf75e6ecb7a10",
   "branch": "audit/p187-the-phase-review-is-a-reviewer",
-  "mergedAt": null,
+  "mergedAt": "2026-11-29T14:13:32Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -1251,5 +1251,6 @@
     "runId": "2026-11-29T13:59:32Z.41ba20",
     "status": "passed",
     "at": "2026-11-29T13:59:32Z"
-  }
+  },
+  "mergedHead": "cbcce52c2568fd17337f372811cabbbba70ec648"
 }

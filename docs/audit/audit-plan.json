@@ -1191,7 +1191,7 @@
     {
       "id": "P187",
       "title": "The phase review is a reviewer session, like the task review",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P187.json"
     }
   ],
