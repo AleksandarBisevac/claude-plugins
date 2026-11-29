@@ -1,0 +1,77 @@
+{
+  "id": "P191",
+  "title": "The task gate runs the task's own files; affected suites go to the phase gate",
+  "status": "pending",
+  "description": "Owner decision OD7, 2026-11-29 (speed for 4.0.0).",
+  "desiredOutcome": "Per-task gate time falls to the declared file plus the proof; other suites are run once at sign-off",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P191.1-9lx",
+      "title": "The task gate selects the task's tests.add paths and the proof file and names the affected suites it defers to the phase gate",
+      "status": "pending",
+      "description": "Owner decision (2026-11-29): the task gate runs the task's own test files and the red-first proof's file; the suites the affected-tests selection adds (related listing, python import walk, e2e arms) are left to the phase gate, which already runs the whole declared gate at sign-off. Measured basis: on the last probe the task gate was 57% of the plugin's extra wall per task (~264 s, the joined sweep ~250 s), of which the task's declared file was ~88 s and the rest were affected suites (test_drive_phase ~128 s, test__deps ~121 s, test__output ~61 s, read from the gate rows' sweepCases.files[].seconds).\n\nProperty: a task gate's selection is the task's tests.add paths plus the proof's file; the affected arms are not run per task. The selection lines still NAME what the affected arms would have added and say they are deferred to the phase gate (a basis, not silence), so a reader sees what was not run. The phase gate's sign-off run is unchanged and remains the place a break in another suite turns red. A task declaring no tests.add (gate-only / regression mode) keeps today's behaviour - state which arm it uses and why. Default for every plan from 4.0.0 (a major change: add the COMPATIBILITY.md sentence describing it as a change in what the task gate runs); if a plan-level key restores the old selection, it is one key in the schema, the README config table and the panel settings, with the vocab lints green - decide whether such a key is warranted and say why in the description you return.\n\nRed-first: a task whose change is related to another suite runs only its own file at the task gate and names the deferred suite; the phase gate still runs it; a regression-mode task without tests.add keeps its arm. Keep the gate-reuse / binding (fix leg reads back the green task gate) and selection-key cases green - the selection key must change with the new selection so an older green does not bind. Find dependants first (run-test-gate.py selection, _affected_tests.py, drive-phase.py gate step, close-phase sign-off, tools/sweep-selftests, PLUGIN-BUILD-GUIDE sections, commands/run.md / execute-task reference) and widen this task's files with scope before editing them.",
+      "files": [
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "plugins/audit/scripts/governance/_affected_tests.py",
+        "tests/test_run_test_gate.py",
+        "tests/test__affected_tests.py",
+        "COMPATIBILITY.md",
+        "PLUGIN-BUILD-GUIDE.md",
+        "changelog.d/P191.1.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_run_test_gate.py: a task change related to another suite runs only its own file at the task gate and names the deferred suite; a task without tests.add keeps its arm; the selection key moves with the new selection"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__affected_tests.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim",
+        "choosing-what-to-optimize"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    }
+  ]
+}

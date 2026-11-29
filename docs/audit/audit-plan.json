@@ -1209,8 +1209,14 @@
     {
       "id": "P190",
       "title": "guard-edits refuses only a bearer token that is logged",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P190.json"
+    },
+    {
+      "id": "P191",
+      "title": "The task gate runs the task's own files; affected suites go to the phase gate",
+      "status": "pending",
+      "shard": "phases/P191.json"
     }
   ],
   "fileIndex": {
@@ -1724,7 +1730,8 @@
       "P183.1",
       "P183.2-7cu",
       "P184.1",
-      "P188.1"
+      "P188.1",
+      "P191.1-9lx"
     ],
     "CONTRIBUTING.md": [
       "P2.2",
@@ -2388,6 +2395,7 @@
       "P189.1",
       "P189.2-pr3",
       "P190.1",
+      "P191.1-9lx",
       "P190.2-9lx"
     ],
     "QUICKSTART.md": [
@@ -5468,7 +5476,8 @@
       "P174.3",
       "P174.4",
       "P175.3",
-      "P175.5-i91"
+      "P175.5-i91",
+      "P191.1-9lx"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
@@ -12821,7 +12830,8 @@
       "P172.4",
       "P172.7",
       "P172.10-mrj",
-      "P173.9"
+      "P173.9",
+      "P191.1-9lx"
     ],
     "plugins/audit/tests/test__affected_tests.py": [
       "P125.8",
@@ -13408,7 +13418,8 @@
       "P172.4",
       "P172.7",
       "P172.10-mrj",
-      "P173.9"
+      "P173.9",
+      "P191.1-9lx"
     ],
     "tests/test__areas.py": [
       "P131.1",
@@ -14877,7 +14888,8 @@
       "P174.4",
       "P175.3",
       "P175.5-i91",
-      "P185.1"
+      "P185.1",
+      "P191.1-9lx"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -15629,6 +15641,9 @@
     "changelog.d/P190.1.fixed.md": [
       "P190.1",
       "P190.2-9lx"
+    ],
+    "changelog.d/P191.1.changed.md": [
+      "P191.1-9lx"
     ]
   },
   "bugs": [

@@ -1,7 +1,7 @@
 {
   "id": "P190",
   "title": "guard-edits refuses only a bearer token that is logged",
-  "status": "in_progress",
+  "status": "done",
   "description": "Fix BUG-37-pr3 reported from a client repo.",
   "desiredOutcome": "Building a bearer header from a token variable is allowed; a logger call carrying it is refused, with one logger list for both patterns",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "eedbfdd84df51aa94299a0c6d66df5ced577b79f",
   "branch": "audit/p190-guard-edits-refuses-only-a-bea",
-  "mergedAt": null,
+  "mergedAt": "2026-11-29T19:08:54Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -1774,5 +1774,6 @@
     "runId": "2026-11-29T19:07:50Z.4fd0b8",
     "status": "passed",
     "at": "2026-11-29T19:07:50Z"
-  }
+  },
+  "mergedHead": "d663ed42ced05cf4eb9a47b418671b6c6009a6cd"
 }
