@@ -5634,31 +5634,44 @@ background - and the reviewer's session files nothing: its prompt ends with
 JSON object its last message ends with through `submit` itself (`reviewer_session_step`), once
 the saved stream shows the session opened something.
 
-**A decision the drive waits on lives on the phase, in its shard** (`phase.drive`, `$defs/drive`).
-Every stop at a decision writes `drive.stop` - `at`, `decision`, `subject`, `basis`, `options`,
-and the decision whole under `parked` (`park`, `stop_record`) - and an answer to the decision
-waiting writes `drive.answer` - `word`, `reason`, `at` - and drops `parked` from the stop
-(`unpark`), as the drive setting a decision aside does. Two answers write none: `--answer sign-off`
-given in advance, which waits on no decision, and an answer to a decision the drive sets aside as
-no longer standing, which answers nothing - except a no to a sign-off set aside for a task added
-since, which is recorded as the answer it is. Both go through `write_drive_record`, which is
-`_evidence_io.write_plan_file` - the plan-file lock every recorder takes - with the plan
-revalidated with the record in place; a record that cannot be written raises, and `drive` stops
-on it rather than print a decision the answer could not find again. `--answer` and `--explain`
-read the waiting decision off the phase (`held_pending`), so a deleted
-`.claude/state/drive/<phase>.json` loses none: the `dsr-block` stage of
-`tests/test_drive_phase.py` deletes it between a stop and each answer, and `dsr6` is the
-plan-writer case `_deps.PLAN_WRITERS` cites for `write_drive_record`. A committed plan holds no
-machine path, so the record is written already scrubbed (`_manifest_io.scrubbed_plan`) and the
-save has nothing of it to redact or journal; the state file still mirrors the decision whole,
-and `held_pending` takes that copy while it is the same decision the phase holds open (`same_decision`).
-With the state file gone, the phase's copy is all there is, and one with the scrub marker
-(`_machine_paths.OUTSIDE_TOKEN`) in any value - a decision standing on a path outside the checkout,
-such as a task tree or a writer's failing lines - comes back from `held_pending` marked
-`SCRUBBED_FIELD`; `pending_still_applies` reads that as no longer standing, so the drive sets it
-aside and measures again rather than answering it or sending the scrubbed words on. A phase holding no
-`drive.stop` at all falls back to the state, which is a drive parked before the record existed. A wave's parked members are not on the phase: parking one
-sets the phase's stop aside, and `walk_wave` writes it again when it brings the decision back.
+**No decision is kept as truth; every `next` computes it again.** The drive runs from the plan, git
+and the records as they are and prints the decision it comes to (`park`) - never one it stored. What
+it does record is history, on the phase in its shard (`phase.drive`, `$defs/drive`): every stop at a
+decision writes `drive.stop` - `at`, `decision`, `subject`, `basis`, `options`, and under `parked`
+the decision's identity alone, `_decide.IDENTITY` (decision, task, start), which is what an answer
+is given to (`stop_record`; a stop for the same identity keeps its first `at`, so the same decision
+computed again writes nothing, `kept_stop`). An `--answer` is carried to the open stop's identity
+(`open_stop`) and applied only where the drive computes that same decision again: `park` asks
+`answer_meets`, which asks `_decide.decide` at its `answer` point and raises `AnswerMet`, caught in
+`drive_locked`, where the answer is refused or applied over the decision computed now
+(`drive_answering`). An answer the drive does not meet - it computed another decision, or none - is
+not applied, and one did-line says so (`answer_not_applied`); the drive goes on and exits as its
+print does. An applied answer writes `drive.answer` - `word`, `reason`, `at` - and drops `parked`
+(`unpark`); a `next` that did not come to the open stop's decision again drops it too
+(`set_aside_unmet`), so the record holds no stop open past the facts that gave it. `--answer
+sign-off` given in advance waits on no decision and writes none. Both writes go through
+`write_drive_record`, which is `_evidence_io.write_plan_file` - the plan-file lock every recorder
+takes - with the plan revalidated with the record in place; a record that cannot be written raises,
+and `drive` stops on it. A deleted `.claude/state/drive/<phase>.json` loses no answer, since the
+identity is on the phase: the `dsr-block` stage of `tests/test_drive_phase.py` deletes it between a
+stop and each answer, and `dsr6` is the plan-writer case `_deps.PLAN_WRITERS` cites for
+`write_drive_record`. The record is written already scrubbed (`_manifest_io.scrubbed_plan`), which
+costs the drive nothing: nothing it sends on is ever taken off the record. `--explain` shows the
+text the last signal kept, else the open stop as history (`explain`). The `rcm-block` stage holds
+the invariant end to end: a scope-gap removed by `--gate-drop` is not asked again, and an answer to
+it is not applied once it no longer comes out.
+
+**A decision raised once by an act is computed from what that act recorded**, never from the
+decision: a red gate from the run it stands on (`STORED_RED`, `stored_red`, asked through
+`verdict_basis` as the green mark is), a refused commit from the verb's refusal (`COMMIT_REFUSAL`,
+`refused_commit`), a per-task reviewer answer from the close that asked it (`REVIEW_ASKED`,
+`review_answer_owed`), and sign-off's later decisions from the triage's `sign-off` bound to the head
+it was given at (`SIGNOFF_ANSWERED`). A base measurement taken for a red decides that red the same
+way each time it is decided (`decided_mark`). A wave member's decision is computed again on every
+walk and held only for the rest of it (`MEMBER_STEP`, `walk_wave`); the member an answer names is
+stepped first, so the answer is met or found not to be before any sibling is sent anything, and a
+`rerun` reaches a sibling red on a step it failed on too as that sibling's decision is computed
+(`rerun_along`).
 Two branches that each wrote a record merge to the later by `at` (`_manifest_merge`).
 
 **`auto` is that loop with no model in it** (`run_auto`). It reads the step result `next --signal`
@@ -6039,14 +6052,11 @@ that list is the task's now (`scope_run_current`) - the step then measures and a
 
 **A task the drive can run comes before any decision that stands on the phase's tasks.**
 `runnable_tasks` - the phase's tasks `_status_facts.ready_tasks` names, or already in progress -
-is asked in two places. A decision with no task is one of sign-off's, raised only once every task
-is terminal, so `pending_still_applies` says it no longer applies while a task is runnable: the
-next `next` sets it aside with a did-line naming the task, runs that task, and asks sign-off again
-after it (`rf1`); an `--answer` sent to the set-aside decision is refused as answering nothing, in
-the set-aside's own words naming the task (`rf12`), but for `decline`: a human's no is taken as
-`decline_answer` takes it - refused without words while the decision still stands, else the words
-kept for the summary and the drive gone on to the task they added (`rf13`-`rf15`). A task
-that cannot run - blocked, or waiting on a ref - leaves the decision printed as it was (`rf2`).
+decides what the drive runs. A decision with no task is one of sign-off's, computed only once every
+task is terminal, so while a task is runnable the drive runs it and computes no sign-off decision
+at all; an `--answer` given to one meanwhile is not applied, as any answer to a decision that does
+not come out again (`rf1`). A task that cannot run - blocked, or waiting on a ref - is not
+dispatched, and what is computed is the stall on it (`rf2`).
 A recorded wave's member that has not started is started only while it is ready
 (`step_member`, `not_ready_why`): one that gained a blocker after the wave opened is dropped from
 the wave with what it waits on, and the walk goes on with the rest (`rf8`, `rf9`). And `brief
@@ -6603,9 +6613,12 @@ raises `ValueError`. `done`, `stop` and `usage` keep the codes `drive-phase.py`'
 with; neither set of codes is a compatibility promise. `decide(facts)` answers the arm at one named point -
 `exit` (the outcome a `next` ended on), `status` (what the drive of one task does with its status:
 a status the plan's vocabulary does not hold stops the drive rather than being started), `gate` (a
-gate run's exit: green, red, or the runner's refusal, never read as a red) and `no-verdict` (a
+gate run's exit: green, red, or the runner's refusal, never read as a red), `no-verdict` (a
 cancelled or replaced run is launched again below `CANCELLED_BOUND` in a row, and asked about at
-it). **It opens no file and starts no process**; the drive gathers the facts at each point and
+it) and `answer` (the decision the drive just computed against the one a recorded answer was given
+to: `ask` it, `apply` the answer, or `not-applied` - the decision handed back is always the
+computed one, and two decisions are one by `IDENTITY`, the decision, its task and its start, read
+by `same_decision`). **It opens no file and starts no process**; the drive gathers the facts at each point and
 performs the arm, and the branch that answered inline is gone from it. A fact the caller did not
 give raises `KeyError` and an unknown point `ValueError`, so nothing is answered with a default.
 The drive's lazy planners (`_advance_plan` and its siblings) stay in `drive-phase.py`, because
@@ -6613,8 +6626,9 @@ some of their reads act. Its cases are `tests/test__decide.py`.
 
 **A refused task commit is the decision `commit-refused`**, offering `rerun`, `override` and
 `block`, the last two needing `--reason`. It is a `judge` step, so it exits as every instruction
-does; the drive never asks the same commit again without an answer, because the pending decision is
-what the next `next` prints. `rerun` asks the commit once more, `override` carries the reason to
+does; the drive never asks the same commit again without an answer, because the verb's refusal is
+recorded for the task's start (`COMMIT_REFUSAL`) and the next `next` computes the decision from that
+record (`refused_commit`) rather than asking the verb. `rerun` asks the commit once more, `override` carries the reason to
 `commit-task-work.py --override-verdict=<reason>` (the `Audit-Override` trailer), and `block` stops the
 task as every decision's `block` does. `override` is offered only when the verb's `--json` answer to
 the refusal carries a refused gate verdict, since the verb reads the flag at that check alone, after

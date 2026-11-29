@@ -316,8 +316,44 @@ def _no_verdict_turn(facts):
     return {"arm": "ask"}
 
 
+# --- an answer and the decision it was given to -----------------------------------
+# A DECISION IS NEVER KEPT AS TRUTH. Every `next` computes the decision from the
+# plan, git and the records as they are; what is recorded of an earlier one - the
+# phase's `drive.stop` - is history, and the one use of it is as the decision an
+# answer was given to. That answer is applied only when the decision computed
+# now is that one: the same decision, about the same subject, at the same start.
+# The words a decision is put in are not part of it, since they are recomputed
+# with it; a decision whose identity differs is another question, and the
+# answer is not applied to it.
+IDENTITY = ("decision", "task", "start")
+
+
+def same_decision(one, other):
+    """Whether two decisions are one: the same decision, about the same task,
+    asked at the same start (`IDENTITY`)."""
+    return all(isinstance(d, dict) for d in (one, other)) and all(
+        one.get(k) == other.get(k) for k in IDENTITY)
+
+
+def _answer_turn(facts):
+    """The decision the drive just computed (`computed`) against the one a
+    recorded answer was given to (`answered`, None when no answer was given):
+    `ask` it, `apply` the answer to it, or say the answer is `not-applied`.
+    The decision handed back is always the computed one; one that is not a
+    decision raises, since no decision computed is nothing to ask or answer."""
+    computed = facts["computed"]
+    if not (isinstance(computed, dict) and computed.get("decision")):
+        raise ValueError("the answer point needs the decision computed now, "
+                         "not %r" % (computed,))
+    answered = facts["answered"]
+    if answered is None:
+        return {"arm": "ask", "decision": computed}
+    arm = "apply" if same_decision(computed, answered) else "not-applied"
+    return {"arm": arm, "decision": computed}
+
+
 POINTS = {"exit": _exit_turn, "status": _status_turn, "gate": _gate_turn,
-          "no-verdict": _no_verdict_turn}
+          "no-verdict": _no_verdict_turn, "answer": _answer_turn}
 
 
 def decide(facts):

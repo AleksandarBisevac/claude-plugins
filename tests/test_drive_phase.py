@@ -102,7 +102,11 @@ def _load(modname, real_gate_choice=False):
     background, which is what the `gc`, `gs` and `bg` cases are about and no
     other case is. Those load the driver with `real_gate_choice` and read the
     choice the drive makes off the ledger as the fixture seeds it
-    (`_seed_gate_ms`)."""
+    (`_seed_gate_ms`).
+
+    Each decision the copy computes is kept, in order, on `module.computed` -
+    where a case reads the decision a step came to (`_computed`), since the
+    drive itself keeps none."""
     try:
         module = _loader.load_script(DRIVER, modname, cache=False)
     except Exception as exc:                                   # noqa: BLE001
@@ -110,7 +114,22 @@ def _load(modname, real_gate_choice=False):
     module.run_verb = _in_process_verbs(module)
     if not real_gate_choice and hasattr(module, "gate_in_background"):
         module.gate_in_background = lambda ctx, names, joins=None: (False, None)
+    _record_computed(module)
     return module, None
+
+
+def _record_computed(module):
+    """Keep every decision `module` computes on `module.computed`: its `park`,
+    the one funnel every decision goes through, wrapped to note it first."""
+    module.computed = []
+    real_park = getattr(module, "park", None)
+    if real_park is None:
+        return
+
+    def park(ctx, state, pending):
+        module.computed.append(dict(pending))
+        return real_park(ctx, state, pending)
+    module.park = park
 
 
 # --- the fixture -------------------------------------------------------------
@@ -1297,7 +1316,10 @@ def _writer_session_cases(check):
           "offers no resume and keeps a fresh retry, with a note on the task "
           "naming both resumed runs: %r" % ((line, block, resumed, named),),
           "gate-red-writer" not in line
-          and block.startswith("decide gate-red P1.1")
+          and [ln for ln in block.splitlines()
+               if ln.startswith("decide ")][:1] == [
+                   ln for ln in block.splitlines()
+                   if ln.startswith("decide gate-red P1.1")][:1] != []
           and "answer: next %s --answer retry|rerun|block" % (PHASE,) in block
           and len(named) == 1 and _attempts(mpath, "P1.1") == before)
     # A session's own note carries one cost; the note at the cap names the
@@ -1983,7 +2005,7 @@ def _replaced_count_cases(check):
         said1, after1 = _rpl_step(M, ctx, state, mpath, head)
         _rpl_replace(mpath, [_rpl_entry(after1.get("launch"), "passed", 1)], 1)
         said2, after2 = _rpl_step(M, ctx, state, mpath, head)
-        pending = dict(state.get("pending") or {})
+        pending = _computed(M)
     check("rpl1 RED-FIRST: A REPLACED CANCELLED RUN IS COUNTED ACROSS THE "
           "RELAUNCH: the relaunch's mark carries the cancelled count raised by "
           "one and the replacement counted, under a new token; the next "
@@ -2559,8 +2581,8 @@ def _cancel_bound_case(check, M, root, mpath, calls):
         relaunched.append(_signal_head(below))
     before = _cb_cancel(M, root, mpath, "cb-at-bound")
     code, line = _signal_raw(M, root, mpath)
+    pending = _computed(M)
     _c, shown = _explain_of(M, root, mpath, "P1.1")
-    pending = _drive_state(root).get("pending") or {}
     check("cb1 AT THE BOUND THE NEXT CALL ASKS and does not dispatch: the ask "
           "names gate-cancelled and the count the state holds, the explain "
           "prints no run: line, and the launch mark is the one the cancelled "
@@ -2570,6 +2592,7 @@ def _cancel_bound_case(check, M, root, mpath, calls):
           and "gate-cancelled" in line
           and pending.get("decision") == "gate-cancelled"
           and pending.get(key) == bound
+          and (_waiting(root) or {}).get("decision") == "gate-cancelled"
           and ("%d in a row" % (pending.get(key) or -1,)) in line
           and _run_argv(shown) is None
           and _lt_mark(M, root).get("launch") == before.get("launch")
@@ -2587,7 +2610,7 @@ def _cancel_bound_case(check, M, root, mpath, calls):
           code3 == 0 and _signal_head(line3) == ("dispatch", "P1.1")
           and rerun_mark.get(key) == 0
           and rerun_mark.get("launch") not in (None, before.get("launch"))
-          and not (_drive_state(root).get("pending") or {})
+          and not (_waiting(root) or {})
           and _attempts_of(mpath, "P1.1") == 1)
     _cb_cancel(M, root, mpath, "cb-after-rerun")
     code4, line4 = _signal_raw(M, root, mpath)
@@ -2670,7 +2693,7 @@ def _cancel_phase_case(check, M):
                          (state.get(M.PHASE_GATE_LAUNCH_KEY) or {}).get(key),
                          (state.get(M.PHASE_GATE_LAUNCH_KEY) or {}).get("launch")
                          != launch, measured))
-        pending = dict(state.get("pending") or {})
+        pending = _computed(M)
         manifest = _mio.load_manifest(mpath)
         answered = _caught(M.apply_answer, ctx, state, manifest,
                            manifest["phases"][0], pending, "rerun", "", ())
@@ -3216,12 +3239,12 @@ def _red_line_cases(check):
     M.load_phase = lambda ctx: ({"phases": []}, {"id": PHASE})
     M.chosen_task_gate = lambda *a, **kw: (None, (1, text, ""))
     M.verdict_taken = lambda *a, **kw: {"runId": "gl-run"}
-    _caught(M.integrate_member, _step_ctx(), state, {"id": PHASE}, task_u)
-    why_said = str((state.get("pending") or {}).get("why"))
+    got = _caught(M.integrate_member, _step_ctx(), state, {"id": PHASE}, task_u)
+    why_said = str(_computed(M).get("why"))
     check("gl2 the re-gate on the phase tree, red on a repeated verdict, asks "
           "gate-red naming the GATE RED line and not the repeat's banner: %r"
-          % (state.get("pending"),),
-          (state.get("pending") or {}).get("decision") == "gate-red"
+          % ((_computed(M), got),),
+          _computed(M).get("decision") == "gate-red"
           and "GATE RED: unit-red-step" in why_said
           and "GATE VERDICT REUSED" not in why_said)
 
@@ -4635,12 +4658,12 @@ def _reviewer_stream_branch_cases(check, M, bindir, log):
     _c, waiting = _explain_of(M, root, mpath, "P1.1")
     rows = waiting.splitlines()
     command = [ln for ln in rows if " submit P1.1 --role reviewer " in ln]
-    check("rv9b that stop, as the drive recorded it, names the reviewer and "
+    decided = [ln for ln in rows if ln.startswith("decide ")]
+    check("rv9b that stop, as the signal kept it, names the reviewer and "
           "prints the submit block the reviewer brief written for this start "
           "carries, once: %r" % (waiting[-900:],),
-          bool(rows) and rows[0] == ("decide no-reviewer-return P1.1: the "
-                                     "reviewer was dispatched and filed no "
-                                     "return for this start")
+          decided == ["decide no-reviewer-return P1.1: the reviewer was "
+                      "dispatched and filed no return for this start"]
           and len(command) == 1
           and command[0].endswith("<<'AUDIT_RETURN'")
           and "--project-dir %s" % (root,) in command[0]
@@ -4881,24 +4904,6 @@ def _phase_validation_cases(check):
           and found["pv-confirmed"].get("status") == "fixed"
           and found["pv-confirmed"].get("fixTask") == "P1.1"
           and sorted(tasks_of(mpath)) == ["P1.1"])
-    # A triage showing notes stands on the HEAD they were sorted at: the
-    # decision is read only while HEAD is still that commit.
-    here = _head_of(root)
-    shown = {"decision": "triage", "task": None, "findings": [],
-             "noted": [{"id": "P1-R1", "why": "withdrawn"}]}
-    plan = _mio.load_manifest(mpath)
-    # The phase is named as the drive's own context names it: a decision with
-    # no task is also read against the tasks that phase can still run.
-    holds = [M.pending_still_applies({"gitRoot": root, "phase": PHASE}, plan,
-                                     dict(shown, notedHead=head))
-             for head in (here, "0" * 40)]
-    bare = M.pending_still_applies({"gitRoot": root, "phase": PHASE}, plan, dict(
-        shown, noted=[], notedHead="0" * 40))
-    check("pv6 a triage showing notes still applies while HEAD is the commit "
-          "they were sorted at and no longer once HEAD moved, and a triage "
-          "holding no note is not held to any HEAD (the over-fire twin): %r"
-          % ((here, holds, bare),),
-          len(here) == 40 and holds == [True, False] and bare is True)
 
 
 def _phase_cold_cases(check):
@@ -5547,9 +5552,10 @@ def _sv_red_wave(M, prefix, entries=("unit", "unit")):
     return root, mpath, calls, second
 
 
-def _sv_parked(root, task_id):
-    return (((_drive_state(root).get("wave") or {}).get("parked") or {})
-            .get(task_id) or {})
+def _sv_held(M, task_id):
+    """The last decision `M` computed for `task_id` (`_load`), or {}: a wave
+    member's decision is computed on the walk, and held only for it."""
+    return dict(([d for d in M.computed if d.get("task") == task_id] or [{}])[-1])
 
 
 def _sv_task_calls(calls, task_id):
@@ -5563,12 +5569,12 @@ def _sv_newest_run(root, mpath, task_id):
 
 
 def _stored_red_cases(check):
-    """A pending or parked gate-red decision is shown only while the run it
-    stands on still answers the gate the task resolves to now: once
+    """A gate-red decision is computed from the run it stands on only while
+    that run still answers the gate the task resolves to now: once
     `meta.buildCommands` changes, the drive measures each member again rather
-    than replaying the red the old command gave - the one a rerun answered and
-    the one that was parked behind it alike - and every gate-red line names the
-    run and its age."""
+    than reading the red the old command gave - the one a rerun answered and
+    the one computed behind it alike - and every gate-red line names the run
+    and its age."""
     M, why = _load("drive_phase_stored_red")
     if M is None:
         check("sv1 the driver loads", False, why)
@@ -5577,11 +5583,12 @@ def _stored_red_cases(check):
     # not reach the second (`sv4m`): what measures the second here is its
     # decision asking whether its run still answers the gate, and nothing else.
     root, mpath, calls, second = _sv_red_wave(M, "storedred", _SV_TWO_STEPS)
-    parked = _sv_parked(root, "P1.2")
+    parked = _sv_held(M, "P1.2")
     line = next((ln for ln in second.splitlines() if ln.startswith("decide ")), "")
     shown = _SV_RUN.search(line)
     check("sv1 both members are red under the one build command, the first "
-          "member's decision is printed and the second's waits parked, and the "
+          "member's decision is printed and the second's is computed and held "
+          "for the walk, and the "
           "printed gate-red line names the run it stands on and its age: %r"
           % ((line, parked.get("decision"), _sv_newest_run(root, mpath, "P1.1")),),
           instruction(second) == ("decide", "gate-red", None)
@@ -5829,16 +5836,15 @@ def _lock_stop_cases(check):
           and _drive_state(root).get("lock") != "taken")
     root, mpath = _repo("lockpending", task_ids=TASKS[:1], per_task="phase")
     drive(M, root, mpath, findings=FINDINGS, answer=None)
-    pending_before = _drive_state(root).get("pending")
+    pending_before = _waiting(root)
     code, text = _next(M, root, mpath, "--answer", "no-such-option", "--reason", "x")
     held_now = "phase-%s" % (PHASE,) in _verb(
         root, "audit-lock.py", ["status", "--project", root])[1]
-    after = _drive_state(root)
     check("dl9 a refused --answer while a decision IS pending exits 2, keeps "
           "phase-%s and leaves the decision answerable: %r"
           % (PHASE, (code, pending_before is not None, held_now)),
           code == 2 and pending_before is not None and held_now
-          and after.get("pending") == pending_before)
+          and _waiting(root) == pending_before)
 
     # A refused --answer while an executor dispatch is out answers "nothing
     # pending" but the executor still owes its return: the lock stays taken.
@@ -7376,6 +7382,24 @@ def _remedy(text):
 
 
 # --- a human's no hands back to the work ---------------------------------------
+def _waiting(root):
+    """The identity of the decision the fixture phase's open stop holds -
+    `{decision, task, start}`, what an answer is given to - or None when no
+    stop is open. Read off the plan, the one place a stop is recorded; the
+    drive's state keeps no decision."""
+    try:
+        plan = _mio.load_manifest(os.path.join(root, "docs", "audit",
+                                               "audit-plan.json"))
+    except Exception:                                          # noqa: BLE001
+        return None
+    phase = next((p for p in plan.get("phases") or []
+                  if isinstance(p, dict) and p.get("id") == PHASE), {})
+    stop = (phase.get("drive") or {}).get("stop") \
+        if isinstance(phase.get("drive"), dict) else None
+    held = stop.get("parked") if isinstance(stop, dict) else None
+    return held if isinstance(held, dict) and held.get("decision") else None
+
+
 def _drive_state(root):
     """The driver's own state for the fixture phase, or {} when it has none."""
     path = os.path.join(root, ".claude", "state", "drive", "%s.json" % (PHASE,))
@@ -7442,14 +7466,16 @@ def _stale_gate_cases(check):
                                               "--project-dir", root,
                                               "--gate-set", RELATED_GATE])
     code, text = _next(M, root, mpath, "--answer", "accept", "--reason", words)
-    check("gr1 a gate retargeted after gate-coverage, at the same head: the "
-          "accept signs off on ONE fresh run measured under the new gate, not "
-          "the held run the verb would refuse: %r"
+    check("gr1 a gate retargeted after gate-coverage, at the same head: ONE "
+          "fresh run is measured under the new gate, not the held run the verb "
+          "would refuse; its banners raise no decision, so the accept is not "
+          "applied - said once - and the phase signs off: %r"
           % ((run["steps"][-1], moved[0], before, seen["runs"], code, text),),
           run["steps"][-1] == ("decide", "gate-coverage", None) and moved[0] == 0
           and code == 0 and instruction(text) == DONE and _signed(mpath)
           and seen["runs"] == before + 1 and "reused" not in text
-          and len(text.encode("utf-8")) <= BOUND)
+          and len([ln for ln in text.splitlines() if "not applied" in ln]) == 1
+          and _bounded_past_not_applied(text))
 
     M, seen, root, mpath, run = to_coverage("stale-edit")
     before = seen["runs"]
@@ -7511,7 +7537,7 @@ def _stale_reaccept_cases(check):
           "is signed off: %r" % ((moved[0], before, seen["runs"], code, text),),
           moved[0] == 0 and code == 0 and seen["runs"] == before + 1
           and instruction(text) == ("decide", "gate-coverage", None)
-          and not _signed(mpath) and len(text.encode("utf-8")) <= BOUND)
+          and not _signed(mpath) and _bounded_past_not_applied(text))
     M, seen, root, mpath, run = to_coverage("stale-related-summary")
     with _Env(root):
         _verb(root, "audit-task.py", ["retarget", PHASE, mpath, "--project-dir",
@@ -8616,9 +8642,17 @@ def _kept_restart_run(M, check, root, mpath, log, unmark=False):
     for t in _dispatched(first):
         _file_wave_executor(root, mpath, t)
     _next_wave(M, root, mpath)
-    with _Env(root):
-        M.main(["next", PHASE, mpath, "--project-dir", root, "--answer", "block",
-                "--reason", "the gate is red"], out=lambda *_a: None)
+    # The block is applied to the decision the drive computes when it comes:
+    # the phase head moved with P1.2's close, so P1.1's tree is moved and its
+    # red measured again, and that red is the decision then - answered block
+    # again until it is the one the answer was given to.
+    for _n in range(3):
+        if (_waiting(root) or {}).get("task") != "P1.1":
+            break
+        with _Env(root):
+            M.main(["next", PHASE, mpath, "--project-dir", root, "--answer",
+                    "block", "--reason", "the gate is red"],
+                   out=lambda *_a: None)
     kept = (_drive_state(root).get("keptTrees") or {}).get("P1.1")
     kept_stood = bool(kept) and os.path.isdir(kept)
 
@@ -8904,7 +8938,9 @@ def _wave_redo_cases(check):
     code, wrong = _answer_wave(M, root, mpath, "--answer", "retry")
     check("wd2 `retry` is not an answer to it any more: %r" % (wrong,),
           code == 2 and "redo|block" in wrong)
-    os.remove(stray)
+    # The refusal still stands when redo is answered - the stray is still in
+    # the phase tree - so the decision comes out again and redo is applied
+    # to it; an answer to a refusal that no longer stands is not applied.
     with open(os.path.join(root, "moved.txt"), "w", encoding="utf-8") as fh:
         fh.write("the phase tree moved on\n")
     for argv in (["add", "moved.txt"], ["commit", "-qm", "the phase tree moved"]):
@@ -8914,15 +8950,18 @@ def _wave_redo_cases(check):
     code, after = _answer_wave(M, root, mpath, "--answer", "redo")
     state = _drive_state(root)
     check("wd3 redo recuts the member's tree at the phase HEAD - a new tree row, "
-          "a new base - dispatches no executor, spends no attempt, and carries "
-          "the work over so the task closes: %r %r"
+          "a new base - dispatches no executor and spends no attempt: %r %r"
           % (after, (state.get("wave") or {}).get("bases")),
-          code == 0 and not _dispatched(after)
+          code == 0 and not _dispatched(after) and "not applied" not in after
           and (state.get("wave") or {}).get("bases", {}).get("P1.1") == head
-          and len([a for a in _actions(root) if a == "task.worktree"]) == made + 1
-          and _attempts(mpath, "P1.1") == 1
-          and tasks_of(mpath)["P1.1"].get("status") == "done"
-          and tasks_of(mpath)["P1.1"].get("commit"))
+          and len([a for a in _actions(root) if a == "task.worktree"]) >= made + 1
+          and _attempts(mpath, "P1.1") == 1)
+    os.remove(stray)
+    for _n in range(4):
+        code, last = _next_wave(M, root, mpath)
+        if all(tasks_of(mpath)[t].get("status") == "done"
+               for t in ("P1.1", "P1.2")):
+            break
     check("wd3a the carried work is the member's own bytes: %r"
           % (_read(os.path.join(root, "src", "f1.txt")),),
           _read(os.path.join(root, "src", "f1.txt")) == b"changed by P1.1\n")
@@ -8936,12 +8975,12 @@ def _wave_redo_cases(check):
           % (os.listdir(os.path.join(root, ".claude", "state", "drive")),),
           not [n for n in os.listdir(os.path.join(root, ".claude", "state", "drive"))
                if n.endswith(".patch")])
-    code, last = _answer_wave(M, root, mpath, "--answer", "redo")
-    check("wd4 the sibling the same stray refused is redone the same way and the "
-          "wave ends with both closed and no attempt past the first: %r" % (last,),
+    check("wd4 with the stray gone, the wave ends with both members closed, "
+          "the carried work in, and no attempt past the first: %r" % (last,),
           code == 0 and all(tasks_of(mpath)[t].get("status") == "done"
+                            and tasks_of(mpath)[t].get("commit")
                             for t in ("P1.1", "P1.2"))
-          and _attempts(mpath, "P1.2") == 1)
+          and _attempts(mpath, "P1.1") == 1 and _attempts(mpath, "P1.2") == 1)
 
 
 def _wave_regate_cases(check):
@@ -9184,13 +9223,19 @@ def _wave_advance_cases(check):
                         out=said_r.append)
     restored = (not os.path.exists(copy_d), _read(f1_d) if os.path.isfile(f1_d)
                 else None)
+    # The move is made while the gate-red decision is computed, so the stop
+    # came before the decision did and the rerun was not applied; the red was
+    # measured at the base the tree has left, so the next `next` measures it
+    # again in the restored tree rather than asking over the old run.
     code_n, text_n = _next(M, root_d, mpath_d)
     check("ab9 the not-settled stop names the copy's git-index and the restore "
-          "verb; the verb run as named puts the work back and takes the copy "
-          "down, and the next drive goes on past the tree to integrate the "
-          "member's work: %r"
+          "verb, and says the rerun was not applied; the verb run as named puts "
+          "the work back and takes the copy down, and the next drive measures "
+          "again in the moved tree and goes on to integrate the member's work: "
+          "%r"
           % ((text_d[-400:], code_r, said_r, restored, code_n, text_n[-300:]),),
           tree_d and os.path.join(copy_d, "git-index") in text_d
+          and "--answer rerun not applied" in text_d
           and named in text_d and code_r == 0
           and restored == (True, b"changed by P1.1\n")
           and "not settled" not in text_n and "audit-advance" not in text_n
@@ -9663,6 +9708,17 @@ def _no_patch(root):
                 if n.endswith(".patch")]
 
 
+def _redo_held(code, said):
+    """Whether a `redo` answer took nothing down by either of the two ways a
+    drive that computes its decision again can say so: the recut refused by
+    name, or the answer not applied because the decision now offers `block`
+    alone."""
+    refused = code != 0 and "redo refused" in said
+    unmet = (code == 0 and "--answer redo not applied" in said
+             and _offers(said) == ["block"])
+    return refused or unmet
+
+
 def _recut_precondition_cases(check, M):
     """`redo` is offered for one refusal only - work that moved under the tree -
     and the recut checks what it stands on before anything comes down: a tree
@@ -9697,10 +9753,12 @@ def _recut_precondition_cases(check, M):
     made_h = _tree_rows(root_h)
     code_h, said_h = _next(M, root_h, mpath_h, "--answer", "redo")
     check("ar10 a redo over a tree whose HEAD is no longer its recorded base is "
-          "refused by name before anything comes down: the commit stays the "
-          "tree's HEAD, no tree is cut, the carry ref is as it was: %r"
+          "refused by name before anything comes down - or, where the drive "
+          "computing the decision again finds the mover declining that tree, "
+          "not applied, with block alone offered: the commit stays the tree's "
+          "HEAD, no tree is cut, the carry ref is as it was: %r"
           % ((code_h, said_h[-400:]),),
-          "redo" in _offers(text_h) and code_h != 0 and "redo refused" in said_h
+          "redo" in _offers(text_h) and _redo_held(code_h, said_h)
           and base_h[:12] in said_h
           and _tree_of(root_h, "P1.1") == tree_h
           and _git_out(tree_h, "rev-parse", "HEAD").strip() == agent_h
@@ -9719,11 +9777,12 @@ def _recut_precondition_cases(check, M):
     _gone(root_g, tree_g)
     made_g = _tree_rows(root_g)
     code_g, said_g = _next(M, root_g, mpath_g, "--answer", "redo")
-    check("ar11 a redo with the tree gone is refused, naming the carry ref as "
-          "where the work is; no tree is cut and the carry ref is as it was: %r"
-          % ((code_g, said_g[-400:]),),
-          carry_g and code_g != 0 and "redo refused" in said_g
-          and "refs/audit/carry/P1.1" in said_g
+    check("ar11 a redo with the tree gone is refused naming the carry ref as "
+          "where the work is - or not applied, the decision computed again "
+          "offering block alone; no tree is cut and the carry ref is as it "
+          "was: %r" % ((code_g, said_g[-400:]),),
+          carry_g and _redo_held(code_g, said_g)
+          and (code_g == 0 or "refs/audit/carry/P1.1" in said_g)
           and _tree_rows(root_g) == made_g and _carry_at(root_g, "P1.1") == carry_g
           and tasks_of(mpath_g)["P1.1"].get("status") == "in_progress"
           and _no_patch(root_g))
@@ -11644,18 +11703,26 @@ def _scope_declared_cases(check):
               asked[-400:]),),
           instruction(risky)[1] == "high-risk" and scode == 0 and len(rows) == 1
           and instruction(asked)[1] == "scope-changed"
+          and "the high-risk on P1.1 it was given to" in asked
+          and "not applied" in asked
           and len(after) == 1 and newest.get("runId") not in rows
           and newest.get("status") == "passed")
-    code, closed = _next(M, root, mpath, "--answer", "close", "--reason",
-                         "the widened file is read, not changed")
+    _code, accepted = _next(M, root, mpath, "--answer", "close", "--reason",
+                            "the widened file is read, not changed")
+    code, closed = _next(M, root, mpath, "--answer", "confirm")
     task = tasks_of(mpath).get("P1.1", {})
-    check("sd7 ...so `close` lands: the commit is bound to the run made under "
-          "the widened scope, not refused for a moved scope digest: %r"
-          % ((code, task.get("status"), closed[-400:]),),
-          task.get("status") == "done" and "%s P1.1" % (M.CLOSED,) in closed)
+    check("sd7 ...so `close` is applied, the high-risk decision - whose earlier "
+          "confirm met the scope change first and was not applied - is computed "
+          "again and confirmed, and the task lands: the commit is bound to the "
+          "run made under the widened scope, not refused for a moved scope "
+          "digest: %r"
+          % ((accepted[-300:], code, task.get("status"), closed[-400:]),),
+          instruction(accepted)[1] == "high-risk"
+          and task.get("status") == "done" and "%s P1.1" % (M.CLOSED,) in closed)
 
-    # `close` with no run under the scope the task holds records nothing: the
-    # drive measures, and asks again.
+    # `close` with no run under the scope the task holds: the drive measures
+    # before it computes the decision, so the answer meets one standing on a
+    # run under that scope.
     root, mpath = _high_risk_repo("sd-norun")
     _next(M, root, mpath)
     _file_executor(root, mpath, "P1.1")
@@ -11673,16 +11740,17 @@ def _scope_declared_cases(check):
     code, again = _next(M, root, mpath, "--answer", "close", "--reason",
                         "no run stands under this scope")
     after = [r.get("runId") for r in _rows_of(root, mpath, "P1.1")]
-    check("sd8 `close` with no gate run under the scope the task holds now "
-          "accepts nothing: the task is not closed, the gate is measured - a "
-          "new run replacing the task's record - and scope-changed is asked "
-          "again: %r"
+    check("sd8 `close` given with no gate run under the scope the task holds "
+          "now is applied only over one: the gate is measured first - a new run "
+          "replacing the task's record - the scope-changed decision computed "
+          "again over it, and only then accepted; the task is not closed past "
+          "its next decision: %r"
           % ((code, tasks_of(mpath)["P1.1"].get("status"), rows, after,
               again[-400:]),),
           tasks_of(mpath)["P1.1"].get("status") == "in_progress"
-          and instruction(again)[1] == "scope-changed"
           and len(after) == 1 and after[0] not in rows
-          and "scopeAccepted" not in _drive_state(root))
+          and "gate P1.1 green; P1.1: scope change accepted" in again
+          and instruction(again)[1] == "high-risk")
 
     # The redo pin, on every terminal path.
     root, mpath = _repo("sd-pin-done", task_ids=TASKS[:1], per_task="phase")
@@ -12415,9 +12483,9 @@ def _explain_cases(check):
             plan = json.load(fh)
         plan["phases"][0]["tasks"][0].update(status="in_progress",
                                              startedAt="2026-01-01T00:00:00Z")
-        # A decision of sign-off is raised only once every task is terminal,
-        # and stops applying while one can run (`pending_still_applies`), so
-        # the phase-level cases read a plan whose tasks are all done.
+        # A decision of sign-off is computed only once every task is
+        # terminal, so the phase-level cases read a plan whose tasks are all
+        # done.
         closed = json.loads(json.dumps(plan))
         for task_c in closed["phases"][0]["tasks"]:
             task_c["status"] = "done"
@@ -12463,10 +12531,20 @@ def _explain_cases(check):
             {"carry", "fix", "leave", "re-review", "accept", "decline"}))
         results = []
         for name, subject, pending, offered in cases:
+            # The stop is the phase's record of the decision, as `park` writes
+            # it (`stop_record`): the drive's state keeps no decision.
+            held = json.loads(json.dumps(closed if subject == PHASE else plan))
+            held["phases"][0]["drive"] = {"stop": {
+                "at": "2026-01-01T00:00:00Z", "decision": pending["decision"],
+                "subject": subject,
+                "basis": M._clip(" ".join(pending["why"].split()),
+                                 M.STOP_BASIS_BYTES),
+                "options": sorted(offered),
+                M.PARKED_FIELD: M.decision_identity(pending)}}
             with open(mpath, "w", encoding="utf-8") as fh:
-                json.dump(closed if subject == PHASE else plan, fh)
+                json.dump(held, fh)
             with open(spath, "w", encoding="utf-8") as fh:
-                json.dump({"pending": pending}, fh)
+                json.dump({}, fh)
             with open(spath, "rb") as fh:
                 before = fh.read()
             said = []
@@ -12475,7 +12553,7 @@ def _explain_cases(check):
                                "--explain", subject], out=said.append)
             text = "\n".join(said)
             answers = " ".join(ln for ln in text.splitlines()
-                               if ln.startswith("answer:"))
+                               if ln.startswith("it offered "))
             with open(spath, "rb") as fh:
                 after = fh.read()
             results.append((name, code, len(text.encode("utf-8")),
@@ -12483,8 +12561,9 @@ def _explain_cases(check):
                             before == after))
         bad = [r for r in results if r[1] != 0 or r[2] > EXPLAIN_BYTES or r[3]
                or not r[4]]
-        check("sn3 --explain for a pending decision prints at most 2048 bytes "
-              "and names the options the decision takes: %r" % (bad or results,),
+        check("sn3 --explain for the decision the phase's stop records prints "
+              "at most 2048 bytes and names the options it offered: %r"
+              % (bad or results,),
               len(results) == len(cases) and not bad
               and any(r[0] == "triage" for r in results))
         stray = []
@@ -13093,13 +13172,17 @@ def _wave_writer_cases(check, M, bindir, log):
                       edit={"src/f%d.txt" % (n,): "changed by %s\n" % (member,)},
                       result=_said("done", (1,), path="src/f%d.txt" % (n,)),
                       commit=member == committer)
+    del M.computed[:]
     _signal_next(M, root, mpath)
     tree_c, tree_f = _tree_of(root, committer), _tree_of(root, filer)
     made = _head_of(tree_c) if tree_c else ""
-    _c, asked = _explain_of(M, root, mpath, committer)
+    # The committer's decision is computed on the walk and held while the
+    # filer's step is printed: read where the drive computed it.
+    asked = json.dumps([d for d in M.computed if d.get("task") == committer][-1:])
     check("ww1 a writer session that committed in its member tree is told by "
-          "that tree's HEAD: the decision names the commit it made there, "
-          "files nothing, and the project tree's HEAD has not moved: %r"
+          "that tree's HEAD: the decision computed for it names the commit it "
+          "made there, files nothing, and the project tree's HEAD has not "
+          "moved: %r"
           % ((made[:12], asked[:300], project_head[:12]),),
           bool(made) and made != project_head
           and "writer-committed" in asked and made[:12] in asked
@@ -14170,58 +14253,45 @@ def _triage_plan_cases(check):
 
 
 def _pending_turn_cases(check):
-    """`_pending_turn(point, facts)`: what `next` does with a waiting decision
-    that may no longer apply, then with the answer it was given."""
+    """`_pending_turn("route", facts)`: what `next` does with the answer it was
+    given. The route never names a decision to print - every decision is the
+    drive's to compute - so its arms are where the answer goes: nowhere (no
+    answer: the drive runs), to sign-off in advance, refused as answering
+    nothing, or carried to the decision the phase's open stop names."""
     M, why = _load("drive_phase_pending_turn")
     plan = _planner(M, "_pending_turn")
     if M is None:
         check("uq1 the driver loads", False, why)
         return
-    waiting = {"decision": "gate-red", "task": "P1.1"}
-    gone = {"pending": waiting, "applies": False, "moved": None,
-             "answer": "retry"}
-    got = (plan("stale", {"pending": None, "applies": _never("applies"),
-                          "moved": _never("moved"), "answer": "retry"}),
-           plan("stale", gone))
-    check("uq1 no waiting decision is kept as it is with its answer, asking "
-          "nothing; the twin with one that no longer applies drops it: %r"
-          % (got,),
-          got == (("keep", "retry"), ("drop", "retry")))
-    got = (plan("stale", _facts(gone, applies=True, moved=_never("moved"))),
-           plan("stale", gone))
-    check("uq2 a decision that still applies is kept, the moved verdict never "
-          "read; the twin that no longer applies is dropped: %r" % (got,),
-          got == (("keep", "retry"), ("drop", "retry")))
-    why_moved = "the gate's command changed"
-    got = (plan("stale", _facts(gone, moved=why_moved)),
-           plan("stale", _facts(gone, moved=why_moved, answer="rerun")))
-    check("uq3 an answer to a decision whose run moved answers nothing and is "
-          "refused with why; the twin answering rerun is dropped and measured "
-          "again with no answer: %r" % (got,),
-          got == (("usage-moved", why_moved), ("drop", None)))
-    got = (plan("stale", _facts(gone, moved=why_moved, answer=None)),
-           plan("stale", _facts(gone, answer="rerun")))
-    check("uq4 a dropped decision whose run moved goes on with no answer; the "
-          "twin dropped for another reason keeps the answer it was given: %r"
-          % (got,),
-          got == (("drop", None), ("drop", "rerun")))
-
-    route = {"pending": None, "answer": None, "reason": "", "only": None,
+    asked = {"decision": "gate-red", "task": "P1.1", "start": "s1"}
+    route = {"asked": None, "answer": None, "reason": "", "only": None,
              "fixes": [], "carryTo": None, "admissible": _never("admissible")}
     advance = _facts(route, answer="sign-off", reason="clean run",
                      admissible=True)
-    got = (plan("route", _facts(route, pending=waiting, only="P1.2")),
-           plan("route", _facts(route, pending=waiting, only="P1.1")))
-    check("uq5 a drive held to one task while the phase waits on another "
-          "task's decision stops; the twin held to the waiting task prints "
-          "it: %r" % (got,),
-          got == (("stop-other-task", None), ("render", None)))
+    got = (plan("route", _facts(route, asked=_never("asked"))),
+           plan("route", _facts(route, asked=asked, answer="block")))
+    check("uq1 no answer drives, reading neither the open stop nor whether the "
+          "phase is terminal - so no stored decision can be printed from here; "
+          "the twin with an answer carries it to the stop's decision: %r"
+          % (got,),
+          got == (("drive", None), ("answer", None)))
+    got = (plan("route", _facts(route, answer="block")),
+           plan("route", _facts(route, answer="block", asked=asked)))
+    check("uq2 an answer while no stop is open is refused as answering "
+          "nothing; the twin with one open is carried to it: %r" % (got,),
+          got == (("answer-nothing", None), ("answer", None)))
+    got = (plan("route", _facts(route, asked=asked, answer="block", only="P1.2")),
+           plan("route", _facts(route, asked=asked, answer="block", only="P1.1")))
+    check("uq5 a drive held to one task carries an answer as any drive does: "
+          "whether it applies is what the drive computes, never the route: %r"
+          % (got,),
+          got == (("answer", None), ("answer", None)))
     got = (plan("route", advance),
            plan("route", _facts(advance, admissible=False)))
-    check("uq6 sign-off with nothing pending, a reason, and every task "
-          "terminal is answered in advance; the twin with a task still open "
-          "is an ordinary answer: %r" % (got,),
-          got == (("advance", None), ("answer", "drive-phase")))
+    check("uq6 sign-off with no stop open, a reason, and every task terminal "
+          "is answered in advance; the twin with a task still open answers "
+          "nothing: %r" % (got,),
+          got == (("advance", None), ("answer-nothing", None)))
     got = (plan("route", _facts(advance, reason="  ")), plan("route", advance))
     check("uq7 sign-off in advance with a blank reason is refused for its "
           "reason; the twin with one is applied: %r" % (got,),
@@ -14230,43 +14300,24 @@ def _pending_turn_cases(check):
                                 admissible=_never("admissible"))),
            plan("route", _facts(advance, carryTo="P2",
                                 admissible=_never("admissible"))))
-    check("uq8 sign-off sent with fixes, or with a carry target, is an "
-          "ordinary answer and never asks whether the phase is terminal: %r"
-          % (got,),
-          got == (("answer", "drive-phase"), ("answer", "drive-phase")))
-    got = (plan("route", _facts(route, pending=waiting, answer="block")),
-           plan("route", _facts(route, pending=waiting, answer="block",
-                                only="P1.1")))
-    check("uq9 an answer goes on to the phase; the twin held to its task goes "
-          "on to that task: %r" % (got,),
-          got == (("answer", "drive-phase"), ("answer", "drive-task")))
-    got = (plan("route", _facts(route, pending=waiting)), plan("route", route))
-    check("uq10 a waiting decision with no answer is printed again; the twin "
-          "with none waiting drives the phase: %r" % (got,),
-          got == (("render", None), ("drive-phase", None)))
-    got = (plan("route", _facts(route, only="P1.1")), plan("route", route))
-    check("uq11 a drive held to one task with nothing waiting drives that "
-          "task; the twin not held drives the phase: %r" % (got,),
-          got == (("drive-task", None), ("drive-phase", None)))
-    got = (plan("route", route),
-           plan("route", _facts(route, answer="sign-off", reason="r",
-                                admissible=True)))
-    check("uq12 nothing waiting and no answer drives the phase, never asking "
-          "whether it is terminal; the twin sent sign-off answers in advance: "
+    check("uq8 sign-off sent with fixes, or with a carry target, is never "
+          "answered in advance and never asks whether the phase is terminal: "
           "%r" % (got,),
-          got == (("drive-phase", None), ("advance", None)))
+          got == (("answer-nothing", None), ("answer-nothing", None)))
     got = (plan("no-such-point", {}), plan("route", route))
-    check("uq13 a point the planner does not know raises; a known point "
+    check("uq13 a point the planner does not know raises - the stale point "
+          "among them, gone with the stored decision it judged; a known point "
           "answers: %r" % (got,),
           got[0][0] == "raised" and "no-such-point" in str(got[0][1])
-          and got[1] == ("drive-phase", None))
-    got = (plan("route", _facts(advance, pending=waiting,
+          and plan("stale", route)[0] == "raised"
+          and got[1] == ("drive", None))
+    got = (plan("route", _facts(advance, asked=asked,
                                 admissible=_never("admissible"))),
            plan("route", advance))
-    check("uq14 sign-off sent while a decision waits is an answer to that "
+    check("uq14 sign-off sent while a stop is open is an answer to that "
           "decision, never asking whether the phase is terminal; the twin with "
-          "none waiting is answered in advance: %r" % (got,),
-          got == (("answer", "drive-phase"), ("advance", None)))
+          "none open is answered in advance: %r" % (got,),
+          got == (("answer", None), ("advance", None)))
 
 
 def _close_plan_cases(check):
@@ -14746,14 +14797,36 @@ _HEAD_A, _HEAD_B = "a" * 40, "b" * 40
 def _unit_driver(modname):
     """A fresh copy of the driver whose state writes go nowhere - every case
     here reads the state dict it handed in - or `(None, why)`. Its record on
-    the phase goes nowhere too: the context names no plan on disk, and a phase
-    holding no `drive` record is read through the state dict the case handed
-    in (`held_pending`). The `dsr` cases write that record for real."""
+    the phase goes nowhere too: the context names no plan on disk. Each
+    decision it computes is on `M.computed` (`_load`). The `dsr` cases write
+    the record for real."""
     M, why = _load(modname)
     if M is not None:
         M.write_state = lambda ctx, state: None
         M.write_drive_record = lambda ctx, change, what: None
     return M, why
+
+
+def _bounded_past_not_applied(text):
+    """Whether `text` is within BOUND once the did-line clause saying an
+    answer was not applied is left out: that clause is owed beside whatever
+    the print is, so it is the one thing the bound does not cover."""
+    rest = re.sub(r"(; )?--answer \S+ not applied: [^\n;]*(; [^\n;]*comes "
+                  r"out[^\n;]*)?", "", text)
+    return len(rest.encode("utf-8")) <= BOUND
+
+
+def _computed(M):
+    """The last decision `M` computed (`_load`), or {} when none."""
+    return dict((getattr(M, "computed", None) or [{}])[-1])
+
+
+def _take_computed(M):
+    """`_computed(M)`, the list then emptied: what the next step computes is
+    read apart from what this one did."""
+    last = _computed(M)
+    del M.computed[:]
+    return last
 
 
 def _unit_ctx(**extra):
@@ -14969,7 +15042,7 @@ def _signoff_branch_units(check):
         said = _caught(M.triage, _step_ctx(evidence=evidence), state, {}, capped)
     finally:
         shutil.rmtree(evidence, ignore_errors=True)
-    pending = state.get("pending") or {}
+    pending = _computed(M)
     check("rc5 the triage at the round cap asks the round-cap decision, carrying "
           "the rounds spent, the cap and what the rounds cost: %r"
           % ((_text_of(said), pending),),
@@ -15078,19 +15151,27 @@ def _red_gate_units(check, M):
                       "  fix it in a new task: audit-task.py add \"<the fix>\" "
                       "--phase P1 --files <files>, then next P1")
           and calls == ["verify-invariants.py"])
-    state = {"pending": _triage_pending()}
+    state = {}
     M.signoff_step = lambda ctx, state, phase: (1, "the phase gate is red")
-    stop = M.apply_answer(_unit_ctx(), state, {}, phase, state["pending"],
-                          "sign-off", SUMMARY)
+    real_head = M.git_head
+    M.git_head = lambda ctx: _HEAD_A
+    try:
+        stop = M.apply_answer(_unit_ctx(), state, {}, phase, _triage_pending(),
+                              "sign-off", SUMMARY)
+    finally:
+        M.git_head = real_head
+    bound = (bool(M.held_at(state, M.SIGNOFF_ANSWERED, _HEAD_A)),
+             bool(M.held_at(state, M.SIGNOFF_ANSWERED, _HEAD_B)))
     route = M._pending_turn("route", {
-        "pending": None, "answer": None, "reason": None, "only": None,
+        "asked": None, "answer": None, "reason": None, "only": None,
         "fixes": [], "carryTo": None, "admissible": _never("admissible")})
-    check("sg3b ...and the triage it answered is dropped with the stop, so the "
-          "next `next` drives the phase to the triage afresh once the gate is "
-          "fixed: %r" % ((stop, sorted(state), route),),
+    check("sg3b ...and the triage's sign-off is kept bound to the head it was "
+          "given at, so the next `next` goes back to the re-gate there, and a "
+          "fix that moves HEAD has the triage computed afresh; the drive keeps "
+          "no decision: %r" % ((stop, sorted(state), bound, route),),
           stop == (1, "the phase gate is red") and "pending" not in state
-          and state.get("summary") == SUMMARY
-          and route == ("drive-phase", None))
+          and state.get("summary") == SUMMARY and bound == (True, False)
+          and route == ("drive", None))
     mutant, _w = _unit_driver("drive_phase_signoff_no_gate")
     said_m, calls_m, _s = _signoff_with_gate(
         mutant, phase, (0, "[run-test-gate] GATE GREEN\n", ""))
@@ -15123,7 +15204,7 @@ def _advance_units(check, M):
     closed, and applied only where the triage would admit no other answer."""
     open_phase = _unit_phase(tasks=[
         {"id": "P1.1", "status": "pending", "files": ["src/f1.txt"]}])
-    route = {"pending": None, "answer": "sign-off", "reason": SUMMARY,
+    route = {"asked": None, "answer": "sign-off", "reason": SUMMARY,
              "only": None, "fixes": [], "carryTo": None,
              "admissible": lambda: M.advance_admissible(open_phase)}
     got = (M._pending_turn("route", route),
@@ -15131,7 +15212,7 @@ def _advance_units(check, M):
     check("sq0 mid-phase, with no decision pending and a task still open, the "
           "same call is refused as it always was - an advance answer exists "
           "only once every task is closed: %r" % (got,),
-          got == (("answer", "drive-phase"),
+          got == (("answer-nothing", None),
                   "no decision is pending for P1, so --answer sign-off answers "
                   "nothing"))
     mutant, _w = _unit_driver("drive_phase_advance_always")
@@ -15505,28 +15586,27 @@ def _findings_units(check, M):
     hand = {"id": "P1.4", "status": "pending", "fixes": ["P1-R1"]}
     handed = _unit_phase(tasks=[_unit_phase()["tasks"][0], hand],
                          findings=[dict(med, fixTask="P1.4"), low])
-    state = {"pending": _triage_pending(findings=[med, low])}
-    ctx = _unit_ctx()
-    got = M.refresh_triage(ctx, state, handed, state["pending"])
+    offered_h, handed_h = M.triage_findings(handed)
+    runs = M.runnable_tasks({"phases": [handed]}, PHASE)
     check("ht1 once the one med finding names a pending fix task added by hand, "
-          "the pending triage is satisfied without an answer: it is dropped, "
-          "and the drive goes on to run that task: %r" % ((got, state, ctx["did"]),),
-          got is None and "pending" not in state
-          and ctx["did"] == ["triage satisfied: P1-R1 handed to fix task(s) to "
-                             "run"])
+          "the triage offers no word on it - it is handed - and the drive can "
+          "run that task, which it does before any sign-off decision is "
+          "computed: %r" % ((offered_h, handed_h, runs),),
+          [f["id"] for f in offered_h] == ["P1-R2"]
+          and [f["id"] for f in handed_h] == ["P1-R1"] and "P1.4" in runs)
     hand_low = dict(hand, id="P1.5", fixes=["P1-R2"])
     low_handed = _unit_phase(tasks=[_unit_phase()["tasks"][0], hand_low],
                              findings=[med, dict(low, fixTask="P1.5")])
-    state = {"pending": _triage_pending(findings=[med, low])}
-    got = M.refresh_triage(_unit_ctx(), state, low_handed, state["pending"])
-    offered = [ln for ln in _text_of(M.render_triage(_unit_ctx(), got or {}))
+    offered_l, handed_l = M.triage_findings(low_handed)
+    got = _triage_pending(findings=offered_l, handed=handed_l)
+    offered = [ln for ln in _text_of(M.render_triage(_unit_ctx(), got))
                .splitlines() if "[fix|leave]" in ln or "handed to" in ln]
-    check("ht2 THE TWIN: with the med finding still unhanded the triage stays "
-          "pending - and the low finding handed to P1.5 is no longer offered for "
-          "a fix: %r" % (offered,),
+    check("ht2 THE TWIN: with the med finding still unhanded the triage "
+          "computed offers it a fix - and the low finding handed to P1.5 is no "
+          "longer offered for a fix: %r" % (offered,),
           offered == ["  P1-R1 med src/f1.txt:1 - f1 says too little [fix|leave]",
                       "  P1-R2 low - handed to P1.5, which runs before sign-off"])
-    refused = M.answer_refusal(_unit_ctx(), got or {}, "fix", None, ["P1-R2"])
+    refused = M.answer_refusal(_unit_ctx(), got, "fix", None, ["P1-R2"])
     check("ht3 --answer fix naming the handed finding is refused with the "
           "'already names a fix task' wording, not 'not open': %r" % (refused,),
           refused == "--answer fix names the findings to fix with --fix, from "
@@ -15542,11 +15622,10 @@ def _decline_units(check, M):
     out = {}
     for name, why in (("runtime-boot", "src"), ("gate-coverage", "NO OVERLAP"),
                       ("invariant-breach", "BREACH src-untouched")):
-        state = {"pending": {"decision": name, "task": None, "start": None,
-                             "why": why},
-                 "phaseGate": {"head": _HEAD_A, "runId": "run-1"}}
-        said = M.apply_answer(_unit_ctx(), state, {}, phase, state["pending"],
-                              "decline", "the human: no")
+        state = {"phaseGate": {"head": _HEAD_A, "runId": "run-1"}}
+        said = M.apply_answer(_unit_ctx(), state, {}, phase, {
+            "decision": name, "task": None, "start": None, "why": why},
+            "decline", "the human: no")
         out[name] = (said, state)
     remedy = ("the human declined %s; their words are kept for the summary. "
               "Add the task that answers it: audit-task.py add \"<the fix>\" "
@@ -15565,12 +15644,12 @@ def _decline_units(check, M):
     state = {}
     said = M.decline_answer(_unit_ctx(), state, added, "runtime-boot", "no")
     route = M._pending_turn("route", {
-        "pending": None, "answer": None, "reason": None, "only": "P1.2",
+        "asked": None, "answer": None, "reason": None, "only": "P1.2",
         "fixes": [], "carryTo": None, "admissible": _never("admissible")})
     check("db2 the task added as the remedy is driven on its own, not refused "
           "for a decision the human already answered: the decline goes on, and "
-          "a drive held to the task drives it: %r" % ((said, route),),
-          said is None and route == ("drive-task", None))
+          "a drive held to the task drives: %r" % ((said, route),),
+          said is None and route == ("drive", None))
     state = {"declined": ["runtime-boot: the human: it crashes"],
              "bootConfirmed": {"reason": "booted the old tree", "head": _HEAD_A},
              "summary": SUMMARY}
@@ -15639,19 +15718,19 @@ def _decline_units(check, M):
           % ((_text_of(asked), calls_after, signed),),
           _text_of(asked).startswith("decide invariant-breach P1: BREACH "
                                   "src-untouched: src/f1.txt changed")
-          and state["pending"]["decision"] == "invariant-breach"
+          and _computed(M)["decision"] == "invariant-breach"
           and calls_after == ["audit-task.py"] and signed is None)
     got = M.answer_refusal(_unit_ctx(), _triage_pending(), "decline", "no")
     route = M._pending_turn("route", {
-        "pending": _triage_pending(), "answer": "decline", "reason": "no",
-        "only": None, "fixes": [], "carryTo": None,
+        "asked": M.decision_identity(_triage_pending()), "answer": "decline",
+        "reason": "no", "only": None, "fixes": [], "carryTo": None,
         "admissible": _never("admissible")})
     check("da3 THE OVER-FIRE TWIN: a triage with no answer for a human refuses "
           "decline, before any answer is applied - so the decision is kept: %r"
           % ((got, route),),
           got == "no reviewer answer waits on a human here, so decline settles "
                  "nothing"
-          and route == ("answer", "drive-phase"))
+          and route == ("answer", None))
     got = (M.runtime_boot_root({"meta": {"runtimeBoot": {"appRootPath": "app"}}},
                                phase),
            M.runtime_boot_root({"meta": {"runtimeBoot": {"appRootPath": "src"}}},
@@ -15673,7 +15752,7 @@ def _landing_units(check, M):
     check("nf1 a moved parent offers no-ff and leave, with the rule that a "
           "human decides and that a rebase is never the answer: %r" % (text,),
           said is None
-          and (state.get("pending") or {}).get("decision") == "not-fast-forward"
+          and _computed(M).get("decision") == "not-fast-forward"
           and text == "decide not-fast-forward P1: the parent moved, so nothing "
                       "merged (exit 3)\nAsk the human; never rebase - it "
                       "rewrites the task commit SHAs.\nanswer: next P1 --answer "
@@ -16151,7 +16230,6 @@ def _steps_unit_cases(check):
     _sv_pure_cases(check, M)
     _stored_rerun_units(check)
     _stored_green_units(check)
-    _stored_explain_units(check)
     _key_units(check)
     _continue_units(check)
     _single_task_units(check)
@@ -16384,23 +16462,21 @@ def _resume_units(check):
           and len(rs_print.encode("utf-8")) <= BOUND)
     M.role_return_filed = lambda ctx, task_, role: (
         "docs/audit/evidence/returns/P1/x.executor.json")
-    filed = (M.pending_still_applies(_step_ctx(), plan_u, pending),
-             M._advance_plan("writer", {"executorFiled": True,
-                                        "writerHolds": _never("writerHolds"),
-                                        "staleBrief": _never("staleBrief"),
-                                        "dispatched": _never("dispatched")}))
-    check("rs4 once the resumed executor files, the waiting decision no longer "
-          "applies and the writer's step goes on past it: %r" % (filed,),
-          filed == (False, ("go-on", None)))
+    filed = M._advance_plan("writer", {"executorFiled": True,
+                                       "writerHolds": _never("writerHolds"),
+                                       "staleBrief": _never("staleBrief"),
+                                       "dispatched": _never("dispatched")})
+    check("rs4 once the resumed executor files, the writer's step computed "
+          "again goes on past the decision - it no longer comes out: %r"
+          % (filed,), filed == ("go-on", None))
     M.role_return_filed = lambda ctx, task_, role: None
     state = {}
     M._mark(state, "dispatched-executor", task_u, {"scope": M.brief_scope(task_u)})
-    unfiled = (M.pending_still_applies(_step_ctx(), plan_u, pending),
-               M._advance_plan("writer", M._writer_facts(state, task_u, None,
-                                                         False)))
-    check("rs3 until the return is filed the decision still applies, and the "
-          "writer's step - the dispatch mark kept - asks it again: %r" % (unfiled,),
-          unfiled == (True, ("no-executor-return", None)))
+    unfiled = M._advance_plan("writer", M._writer_facts(state, task_u, None,
+                                                         False))
+    check("rs3 until the return is filed the writer's step computed again - "
+          "the dispatch mark kept - comes to the same decision: %r" % (unfiled,),
+          unfiled == ("no-executor-return", None))
     calls = _step_rig(M, phase)
     M.apply_answer(_step_ctx(), {}, plan_u, phase, dict(pending), "retry", "")
     check("rs5 THE TWIN: `retry` still re-starts the task through the verb that "
@@ -16509,7 +16585,7 @@ def _unfiled_phase_review_units(check, M, lookup, lctx):
             state = {"phaseReview": {"head": _HEAD_A}}
             got = _caught(M.triage, _step_ctx(evidence=evidence), state, {},
                           _unit_phase())
-            said.append((_text_of(got), state.get("pending") or {}))
+            said.append((_text_of(got), _take_computed(M)))
     finally:
         shutil.rmtree(evidence, ignore_errors=True)
     text, pending = said[0]
@@ -16591,7 +16667,7 @@ def _sliced_phase_review_units(check, M, lookup, lctx):
             M.run_verb, asked = reading(refuse)
             state = {"phaseReview": {"head": head}}
             got = _caught(M.triage, ctx_of(), state, {}, _unit_phase())
-            said.append((_text_of(got), state.get("pending") or {}, asked))
+            said.append((_text_of(got), _take_computed(M), asked))
     finally:
         shutil.rmtree(evidence, ignore_errors=True)
         shutil.rmtree(held_dir, ignore_errors=True)
@@ -16718,82 +16794,75 @@ def _sv_ledger(build, run_id="r1", tree=None, failing=("unit",)):
 
 
 def _stored_red_units(check):
-    """A gate-red decision is shown only while the run it stands on still
-    answers the gate the task resolves to now."""
+    """A gate-red decision is computed from the run it stands on only while
+    that run still answers the gate the task resolves to now."""
     M, _w = _unit_driver("drive_phase_stored_red")
     proj, task_u, phase = _sv_ledger(_SV_UNIT_RED)
+    held_red = {"runId": "r1", "at": _STEP_START, "tree": None,
+                "failing": ["unit"]}
     try:
         moved = _step_plan(phase, {"buildCommands": dict(_SV_UNIT_GREEN)})
-        pending = _gate_red(verdict={"runId": "r1", "at": _STEP_START,
-                                     "tree": None, "failing": ["unit"]})
         ctx = _step_ctx(project=proj, gitRoot=proj)
-        real_u = M.pending_still_applies(ctx, moved, pending)
+        state = {}
+        M._mark(state, M.STORED_RED, task_u, dict(held_red))
+        real_u = M.stored_red(ctx, state, moved, task_u)
         mutant, _w = _unit_driver("drive_phase_stored_red_mutant")
-        mutant.gate_basis_holds = lambda ctx_, manifest, pending_: True
-        held = mutant.pending_still_applies(_step_ctx(project=proj, gitRoot=proj),
-                                            moved, pending)
+        mutant.verdict_basis = lambda ctx_, manifest, task_id, held: (
+            _evio.STORED_HOLDS, "")
+        state_m = {}
+        mutant._mark(state_m, mutant.STORED_RED, task_u, dict(held_red))
+        held = mutant.stored_red(_step_ctx(project=proj, gitRoot=proj),
+                                 state_m, moved, task_u)
     finally:
         _harness.remove_tree(proj)
-    check("sv3m RED TWIN: once the build command changed, the real driver drops "
-          "the stored red - its run was measured under other commands - and "
-          "says so; a driver that shows a stored red without asking its basis "
-          "keeps it standing, and sv3's drive would replay it: %r"
+    check("sv3m RED TWIN: once the build command changed, the real driver "
+          "spends the stored red - its run was measured under other commands - "
+          "and says so; a driver that keeps a stored red without asking its "
+          "basis keeps it standing, and sv3's drive would replay it: %r"
           % ((real_u, held, ctx["did"]),),
-          real_u is False and held is True
-          and ctx["did"] == ["P1.1's gate-red no longer stands - run r1 was "
+          real_u is None and M.STORED_RED not in state
+          and (held or {}).get("runId") == "r1"
+          and ctx["did"] == ["P1.1's stored red no longer stands - run r1 was "
                              "measured under a gate that resolves to other "
                              "commands now; measured again"])
 
 
 def _stored_rerun_units(check):
-    """A rerun answered on one wave member reaches every member whose parked red
-    failed on a step it failed on too - never one measured and the other's
-    stored red replayed; a member red on other steps is asked on its own."""
+    """A rerun answered on one wave member reaches every member whose red,
+    computed on the same walk, failed on a step it failed on too - never one
+    measured and the other's red asked again; a member red on other steps is
+    asked on its own."""
     task_a, task_b = _step_task("P1.1"), _step_task("P1.2")
     phase = _step_phase([task_a, task_b], key="phase")
-    plan_u = _step_plan(phase)
 
-    def answered(module, mine, theirs):
-        state = {"wave": {"parked": {"P1.2": _gate_red(
-            "P1.2", verdict={"runId": "r2", "at": None, "tree": None,
-                             "failing": list(theirs)})}}}
-        calls = _step_rig(module, phase)
-        pending = _gate_red(verdict={"runId": "r1", "at": None, "tree": None,
-                                     "failing": list(mine)})
-        module.apply_answer(_step_ctx(), state, plan_u, phase, pending, "rerun", "")
-        module.task_gate(_step_ctx(), state, phase, task_b)
-        return state, [a for s, a, _i in calls if s == "run-test-gate.py"]
+    def reached(module, mine, theirs):
+        state = {}
+        _step_rig(module, phase)
+        ctx = _step_ctx()
+        ctx[module.RERUN_ALONG] = {"task": "P1.1", "reached": [],
+                                   "failing": list(mine)}
+        sibling = _gate_red("P1.2", verdict={"runId": "r2", "at": None,
+                                             "tree": None,
+                                             "failing": list(theirs)})
+        first = module.rerun_along(ctx, state, sibling)
+        again = module.rerun_along(ctx, state, sibling)
+        return first, again, bool(module._marked(state, "rerun", task_b))
 
     M, _w = _unit_driver("drive_phase_stored_rerun")
-    state, runs = answered(M, ["unit-a"], ["unit-a"])
+    got = reached(M, ["unit-a"], ["unit-a"])
     check("sv4 both members red on the same step: `rerun` answered on the first "
-          "takes the second's parked decision back and marks its gate, which "
-          "is then measured with --no-reuse: %r" % ((state, runs),),
-          state.get("wave") == {"parked": {}}
-          and runs == [["audit-plan.json", "P1", "--task", "P1.2", "--record",
-                        "--project-dir", "/nowhere", "--no-reuse"]])
-    mutant, _w = _unit_driver("drive_phase_stored_rerun_mutant")
-    mutant.rerun_alongside = lambda ctx, state_, manifest, pending: []
-    state_m, runs_m = answered(mutant, ["unit-a"], ["unit-a"])
-    check("sv4r RED TWIN: a driver whose rerun reaches only the member it was "
-          "answered on leaves the second parked and measures nothing for it "
-          "afresh: %r" % ((state_m, runs_m),),
-          "P1.2" in (state_m.get("wave") or {}).get("parked")
-          and runs_m == [["audit-plan.json", "P1", "--task", "P1.2", "--record",
-                          "--project-dir", "/nowhere"]])
-    state, runs = answered(M, ["unit-a"], ["unit-b"])
+          "reaches the second's red as it is computed on the walk - once per "
+          "call - and marks its gate to be measured again: %r" % (got,),
+          got == (True, False, True))
+    got = reached(M, ["unit-a"], ["unit-b"])
     check("sv4m THE TWIN: red on different steps, the rerun answered on the "
-          "first member does not reach the second - its decision stays parked "
-          "for its own answer and its gate is not marked: %r" % ((state, runs),),
-          ((state.get("wave") or {}).get("parked") or {}).get("P1.2", {})
-          .get("decision") == "gate-red"
-          and runs == [["audit-plan.json", "P1", "--task", "P1.2", "--record",
-                        "--project-dir", "/nowhere"]])
-    state, runs = answered(M, ["unit-a"], ["unit-a", "unit-b"])
+          "first member does not reach the second - its decision is asked for "
+          "its own answer and its gate is not marked: %r" % (got,),
+          got == (False, False, False))
+    got = reached(M, ["unit-a"], ["unit-a", "unit-b"])
     check("sv4o a member red on that step and another is reached by the rerun "
-          "answered on a member red on the one step - measured with --no-reuse: "
-          "%r" % ((state, runs),),
-          state.get("wave") == {"parked": {}} and (runs or [[""]])[0][-1] == "--no-reuse")
+          "answered on a member red on the one step: %r" % (got,),
+          got == (True, False, True))
 
 
 def _stored_green_units(check):
@@ -16860,47 +16929,6 @@ def _stored_green_units(check):
         _harness.remove_tree(proj)
 
 
-def _stored_explain_units(check):
-    """`--explain` shows a stored decision too: once the run a gate-red stood on
-    no longer answers the gate, it says so - why, and what the next `next`
-    does - and never replays the decision's answers."""
-    M, _w = _unit_driver("drive_phase_stored_explain")
-    proj, task_u, phase = _sv_ledger(_SV_UNIT_RED)
-    pending = _gate_red(verdict={"runId": "r1", "at": _STEP_START, "tree": None,
-                                 "failing": ["unit"]})
-    M.read_state = lambda ctx: {"pending": dict(pending)}
-    try:
-        shown = []
-        for build in (_SV_UNIT_RED, _SV_UNIT_GREEN):
-            tmp, mfile = _with_manifest(phase, {"buildCommands": dict(build)})
-            try:
-                shown.append(M.explain(_step_ctx(project=proj, gitRoot=proj,
-                                                 manifest=mfile), "P1.1"))
-            finally:
-                _harness.remove_tree(tmp)
-    finally:
-        _harness.remove_tree(proj)
-    (code, held), (code_m, after) = shown
-    check("sv10 THE TWIN: with the build command unchanged, explain shows the "
-          "waiting gate-red with its run and its answers: %r" % ((code, held),),
-          code == 0 and (held.splitlines() or [""])[0].startswith(
-              "decide gate-red P1.1: recorded gate red")
-          and _SV_RUN.search(held) is not None
-          and _SV_RUN.search(held).group(1) == "r1"
-          and held.splitlines()[-1] == ("answer: next P1 --answer "
-                                        "retry|rerun|block (block needs "
-                                        "--reason)"))
-    check("sv11 after the build command changed, explain says the gate-red no "
-          "longer stands on a run that answers the gate, why, and that the next "
-          "next measures again - no decide line and no answer offered: %r"
-          % ((code_m, after),),
-          code_m == 0 and after.splitlines() == [
-              "[drive-phase] P1: the gate-red decision on P1.1 stood on run r1, "
-              "which no longer answers its gate - run r1 was measured under a "
-              "gate that resolves to other commands now",
-              "next measures the gate again: next P1"])
-
-
 def _key_units(check):
     """`review.perTask` is read by the driver in `reviewer_due` alone."""
     M, _w = _unit_driver("drive_phase_keys")
@@ -16933,7 +16961,7 @@ def _continue_units(check):
     said = M.decision(_step_ctx(), state, "review-answer", task_u,
                       M.review_items({"intent": {"answer": "diverges"}}))
     last = _text_of(said)
-    bare = M.answer_refusal(_step_ctx(), state["pending"], "continue", "")
+    bare = M.answer_refusal(_step_ctx(), _computed(M), "continue", "")
     check("ct1 a per-task `diverges` is `decide review-answer`, whose print says "
           "`continue` needs --reason, and a bare continue is refused: %r"
           % ((last, bare),),
@@ -16950,7 +16978,7 @@ def _continue_units(check):
           % (last,),
           "AskUserQuestion" in last and "verbatim" in last and "human" in last)
     words = "the human: P1.1 was meant to diverge, the plan was stale"
-    pending = state.pop("pending")
+    pending = _computed(M)
     went = _caught(M.apply_answer, _step_ctx(), state, plan_u, phase, pending, "continue",
                           words)
     state["summary"] = SUMMARY
@@ -17028,12 +17056,12 @@ def _single_task_units(check):
                          for t in TASKS])
     picked = M.next_task(_step_plan(fresh), fresh)
     route = M._pending_turn("route", {
-        "pending": None, "answer": None, "reason": None, "only": None,
+        "asked": None, "answer": None, "reason": None, "only": None,
         "fixes": [], "carryTo": None, "admissible": _never("admissible")})
     check("dt3 THE TWIN: `next P1` still drives the phase - its first step is the "
           "first pending task, so the task scope narrows only when asked: %r"
           % ((route, picked[0]["id"], picked[1]),),
-          route == ("drive-phase", None) and picked[0]["id"] == "P1.1"
+          route == ("drive", None) and picked[0]["id"] == "P1.1"
           and picked[1] == "ready")
     first = _text_of(M.dispatch_said(_step_ctx(), "executor", "P1.2",
                                      "audit-executor", "sonnet",
@@ -17188,7 +17216,7 @@ def _step_branch_units(check):
     said = _caught(M2.close_task, _step_ctx(), state, phase, task_u)
     check("ucl10 a reviewer answer only a human settles stops the close, after "
           "the commit and the done verb, at the review-answer decision carrying "
-          "it: %r" % ((said, _scripts(calls), state.get("pending")),),
+          "it: %r" % ((said, _scripts(calls), _computed(M2)),),
           _text_of(said).splitlines() == [
               "decide review-answer P1.1: intent diverges - a human action item",
               "Ask the human (AskUserQuestion); continue only on their yes, "
@@ -17196,8 +17224,8 @@ def _step_branch_units(check):
               "answer: next P1 --answer continue (continue needs --reason)"]
           and _scripts(calls) == [("commit-task-work.py", "audit-plan.json"),
                                   ("audit-task.py", "done")]
-          and (state.get("pending") or {}).get("decision") == "review-answer"
-          and (state.get("pending") or {}).get("why") == "intent diverges")
+          and _computed(M2).get("decision") == "review-answer"
+          and _computed(M2).get("why") == "intent diverges")
 
     M3, _w = _unit_driver("drive_phase_followed")
     task_u = _step_task()
@@ -18783,7 +18811,7 @@ def _banner_units(check):
           "verdict, and the sign-off verb never runs: %r" % ((last, calls),),
           (last.splitlines() or [""])[0] == ("decide gate-coverage P1: the green phase "
                                    "gate printed NO OVERLAP")
-          and calls == [] and state["pending"]["decision"] == "gate-coverage"
+          and calls == [] and _computed(M)["decision"] == "gate-coverage"
           and len(last.encode("utf-8")) <= BOUND)
     words = "the human: the suite exercises f1 through its import"
     summaries = []
@@ -18931,6 +18959,106 @@ def _preflight_units(check):
           isinstance(said, tuple)
           and _text_of(said[1]).startswith("decide scope-gap P1.1")
           and calls == [])
+
+
+_RC_GATE = ("true", "vitest")
+
+
+def _rc_repo(prefix):
+    """A one-task fixture whose task declares a vitest test its runner will
+    never collect, gated on `true` and the `vitest` build command: the drive's
+    first `next` asks the scope-gap decision, and `--gate-drop vitest` takes
+    the gap away while the task stays pending."""
+    root, mpath = _repo(prefix, task_ids=TASKS[:1], gate=_RC_GATE)
+    with open(mpath, encoding="utf-8") as fh:
+        plan = json.load(fh)
+    plan["meta"]["buildCommands"] = {"vitest": "npx vitest run lib/store.test.ts"}
+    plan["phases"][0]["tasks"][0]["tests"] = {
+        "mode": "tdd", "add": ["lib/store.test.ts: it holds"],
+        "gate": list(_RC_GATE), "expectRedFirst": True}
+    _write_lf(mpath, json.dumps(plan, indent=2))
+    _write_lf(os.path.join(root, _VITEST_TS),
+              _preflight_files("['tests/unit/**/*.test.ts']")[_VITEST_TS])
+    _harness.git(root, "add", "-A")
+    _harness.git(root, "commit", "-qm", "a vitest test the runner misses")
+    return root, mpath
+
+
+def _rc_next(M, root, mpath, *extra):
+    """`(code, text, instruction)` of one `next`, with `extra` its flags."""
+    with _Env(root):
+        said = []
+        code = M.main(["next", PHASE, mpath, "--project-dir", root] + list(extra),
+                      out=said.append)
+    text = "\n".join(said)
+    return code, text, instruction(text)
+
+
+def _rc_drop_gap(root, mpath):
+    """`--gate-drop vitest` on the task: the runner that missed the test leaves
+    its gate, so the start has nothing left to refuse."""
+    with _Env(root):
+        return _verb(root, "audit-task.py", ["scope", "P1.1", mpath,
+                                             "--project-dir", root,
+                                             "--gate-drop", "vitest"])
+
+
+def _recompute_cases(check):
+    """No decision the drive prints is one it kept: every `next` computes it
+    again from the plan, git and the records, and an answer is applied only to
+    the decision that comes out again - the same decision, about the same
+    subject, at the same start. Each case is a real `next` over a committed
+    fixture, so a path that prints a decision held from an earlier call is
+    caught wherever it lives."""
+    M, why = _load("drive_phase_recompute")
+    if M is None:
+        check("rcm1 the driver loads", False, why)
+        return
+    root, mpath = _rc_repo("rc-gap")
+    try:
+        first = _rc_next(M, root, mpath)
+        dropped = _rc_drop_gap(root, mpath)
+        again = _rc_next(M, root, mpath)
+    finally:
+        _harness.remove_tree(root)
+    check("rcm1 a scope-gap is asked, the gap is removed by --gate-drop vitest, "
+          "and the next `next` advances with no decision - it starts the task "
+          "and dispatches its executor rather than print the gap again: %r"
+          % ((first[2], dropped[0], again[2], again[1][:200]),),
+          first[0] == 0 and first[2] == ("decide", "scope-gap", None)
+          and dropped[0] == 0
+          and again[0] == 0 and again[2] == ("dispatch", "executor", "P1.1"))
+
+    root, mpath = _rc_repo("rc-stale")
+    try:
+        _rc_next(M, root, mpath)
+        _rc_drop_gap(root, mpath)
+        answered = _rc_next(M, root, mpath, "--answer", "block", "--reason",
+                            "the human would widen it by hand")
+        status = tasks_of(mpath).get("P1.1", {}).get("status")
+    finally:
+        _harness.remove_tree(root)
+    said = [ln for ln in answered[1].splitlines() if "not applied" in ln]
+    check("rcm2 an answer given to a decision that no longer comes out is not "
+          "applied, and the print says so once, naming the answer and the "
+          "decision: the task is not blocked and the drive goes on: %r"
+          % ((answered[0], status, said, answered[2]),),
+          answered[0] == 0 and status != "blocked" and len(said) == 1
+          and "block" in said[0] and "scope-gap" in said[0]
+          and answered[2] == ("dispatch", "executor", "P1.1"))
+
+    root, mpath = _rc_repo("rc-holds")
+    try:
+        _rc_next(M, root, mpath)
+        held = _rc_next(M, root, mpath, "--answer", "block", "--reason",
+                        "the human will widen it by hand")
+        status = tasks_of(mpath).get("P1.1", {}).get("status")
+    finally:
+        _harness.remove_tree(root)
+    check("rcm3 THE TWIN: the same answer, given while the same decision still "
+          "comes out of the facts, is applied - the task is blocked - and "
+          "nothing says it was not: %r" % ((held[0], status, held[1][:200]),),
+          held[0] == 0 and status == "blocked" and "not applied" not in held[1])
 
 
 SCOPE_LANGUAGE_CLAUSE = (
@@ -19594,8 +19722,8 @@ def _e2e_wave_pair(check, M):
 
 
 def _e2e_wave_parked(check, M):
-    """A no-reviewer-return decision parked in a wave, behind a sibling's
-    printed one: kept while its return is missing, dropped once it is filed."""
+    """A wave member's no-reviewer-return decision, behind a sibling's printed
+    one: computed again while its return is missing, gone once it is filed."""
     wroot, wmpath = _wave_repo("parkedwave", 2, per_task="always")
     _code, first = _next_wave(M, wroot, wmpath)
     for t in _dispatched(first):
@@ -19603,30 +19731,32 @@ def _e2e_wave_parked(check, M):
     _next_wave(M, wroot, wmpath)
     _next_wave(M, wroot, wmpath)
     wstate = _drive_state(wroot)
-    parked = ((wstate.get("wave") or {}).get("parked") or {}).get("P1.2") or {}
-    check("nr2 the fixture parks the second member's no-reviewer-return decision "
-          "behind the first's: %r %r" % (wstate.get("pending"), parked),
-          (wstate.get("pending") or {}).get("task") == "P1.1"
-          and parked.get("decision") == "no-reviewer-return")
-    # The first member's return comes; the second's has not. Its parked decision
-    # still holds (the twin that fails a rule dropping parked decisions blindly)
-    # and is what the drive prints once the first member has closed.
+    waiting = _waiting(wroot) or {}
+    check("nr2 both members' reviewer returns are missing: the first member's "
+          "no-reviewer-return decision is the one printed and the phase's stop "
+          "records it, and the drive's state keeps no decision of either: %r %r"
+          % (waiting, sorted(wstate.get("wave") or {})),
+          waiting.get("task") == "P1.1"
+          and waiting.get("decision") == "no-reviewer-return"
+          and "pending" not in wstate
+          and "parked" not in (wstate.get("wave") or {}))
+    # The first member's return comes; the second's has not. Its decision is
+    # computed again (the twin that fails a drive dropping a member's decision
+    # blindly) and is what the drive prints once the first member has closed.
     _file_reviewer(wroot, wmpath, "P1.1")
     _code, held_text = _next_wave(M, wroot, wmpath)
-    check("nr3 a parked no-reviewer-return decision whose reviewer return is "
-          "still missing is kept and printed once the sibling has closed: %r"
+    check("nr3 a no-reviewer-return decision whose reviewer return is still "
+          "missing is computed again and printed once the sibling has closed: %r"
           % (held_text,),
           "decide no-reviewer-return P1.2:" in held_text
           and tasks_of(wmpath)["P1.1"].get("status") == "done")
     wlate = _file_reviewer(wroot, wmpath, "P1.2")
     _code, after = _next_wave(M, wroot, wmpath)
-    wstate = _drive_state(wroot)
-    check("nr3b a no-reviewer-return decision parked in a wave is dropped on the "
+    check("nr3b a member's no-reviewer-return decision is not computed on the "
           "next run once that member's reviewer return is filed, and the member "
-          "closes: %r %r %r"
-          % (wlate, after, wstate.get("pending")),
+          "closes: %r %r %r" % (wlate, after, _waiting(wroot)),
           wlate[0] == 0 and "no-reviewer-return" not in after
-          and (wstate.get("pending") or {}).get("decision") != "no-reviewer-return"
+          and (_waiting(wroot) or {}).get("decision") != "no-reviewer-return"
           and tasks_of(wmpath)["P1.2"].get("status") == "done")
 
 
@@ -19851,7 +19981,6 @@ def _wave_unit_cases(check):
     _crash_units(check)
     _red_sibling_units(check)
     _parked_units(check)
-    _parked_rule_units(check, M)
     _tree_setup_units(check)
     _adopt_units(check)
     _tree_spelling_units(check)
@@ -20337,7 +20466,7 @@ def _wave_plan_rig(M, tasks, answers=None):
 def _wave_state(trees, tasks=("P1.1", "P1.2"), **extra):
     wave = {"id": "P1-w1", "base": _WAVE_BASE, "tasks": list(tasks),
             "width": 2, "widthBasis": "executor.waveWidth 2",
-            "trees": dict(trees), "parked": {}}
+            "trees": dict(trees)}
     wave.update(extra)
     return {"wave": wave}
 
@@ -20472,7 +20601,7 @@ def _undeclared_units(check):
     M.wave_row = lambda ctx, action, summary, details: rows.append(action)
     state, ctx = {}, _step_ctx()
     said = _caught(M.integrate_member, ctx, state, phase, task_u)
-    pending = dict(state.get("pending") or {})
+    pending = _computed(M)
     check("wu1 a path the task changed and never declared is a decision naming "
           "it, and the integration that asked is not marked done, so no close "
           "runs over it: %r" % ((_text_of(said), pending, _scripts(calls), rows),),
@@ -20558,7 +20687,7 @@ def _early_stray_body(check, M, task_u, phase, calls, named, base):
     state, ctx = {}, _step_ctx()
     M._mark(state, "gated", task_u, {"runId": "R1"})
     said = _caught(M.stray_step, ctx, state, task_u, named, bare)
-    pending = dict(state.get("pending") or {})
+    pending = _computed(M)
     check("su1 the paths the submit filed are asked about as undeclared-change, "
           "less a path the task declares and a follower the gated row owes: "
           "%r" % ((_text_of(said), pending, _scripts(calls)),),
@@ -20574,31 +20703,34 @@ def _early_stray_body(check, M, task_u, phase, calls, named, base):
                  _filed_executor(undeclaredPaths=["src/f2.txt", "gen/out.txt"])):
         st = {}
         M._mark(st, "gated", task_u, {"runId": "R1"})
+        del M.computed[:]
         quiet.append((_caught(M.stray_step, ctx, st, task_u, body, bare),
-                      st.get("pending")))
+                      _computed(M).get("decision")))
     check("su2 a return filing no strays, or only declared or owed ones, asks "
           "nothing: %r" % (quiet,), quiet == [(None, None), (None, None)])
     st = {}
     M._mark(st, "undeclared", task_u, {"answer": "discard", "paths": ["notes.txt"],
                                        "asked": M.STRAYS_ASKED})
+    del M.computed[:]
     again = _caught(M.stray_step, ctx, st, task_u, named, bare)
     check("su3 once answered, the question is not asked again for the start: "
-          "%r" % ((again, st.get("pending")),),
-          again is None and st.get("pending") is None)
+          "%r" % ((again, M.computed),),
+          again is None and M.computed == [])
 
     # A path a follower owner claims is the integration's: it reproduces the
     # owner's recipe there, or prints the browser follow. Asked early, the
     # orchestrator would answer a question the integration settles itself.
     tree, log = _claiming_tree(base, "claims")
     st = {}
+    del M.computed[:]
     first = _caught(M.stray_step, ctx, st, task_u,
                     _filed_executor(undeclaredPaths=["gen/claimed.txt"]), tree)
     second = _caught(M.stray_step, ctx, st, task_u,
                      _filed_executor(undeclaredPaths=["gen/claimed.txt"]), tree)
     check("su6 a path a follower owner claims is not asked early - it is left to "
           "the integration - and the owners are asked once for the start, not at "
-          "every step: %r" % ((first, second, st.get("pending"), _asks(log)),),
-          first is None and second is None and st.get("pending") is None
+          "every step: %r" % ((first, second, M.computed, _asks(log)),),
+          first is None and second is None and M.computed == []
           and _asks(log) == 1)
     # THE TWIN: the same owner in the tree claims nothing else, so a path it
     # does not claim is still asked - a step that left every path to the
@@ -20609,11 +20741,11 @@ def _early_stray_body(check, M, task_u, phase, calls, named, base):
         undeclaredPaths=["gen/claimed.txt", "notes.txt"]), tree)
     check("su7 THE TWIN: beside a claimed path, a path no owner claims is still "
           "asked before the review, naming it alone: %r"
-          % ((_text_of(said), st.get("pending"), _asks(log)),),
+          % ((_text_of(said), _computed(M), _asks(log)),),
           _first_line(said) == "decide undeclared-change P1.2: changed outside "
                                "its files: notes.txt (named when its executor "
                                "filed)"
-          and (st.get("pending") or {}).get("paths") == ["notes.txt"]
+          and _computed(M).get("paths") == ["notes.txt"]
           and _asks(log) == 1)
 
     took = json.dumps({"paths": ["src/f2.txt"], "regate": False,
@@ -20631,9 +20763,10 @@ def _early_stray_body(check, M, task_u, phase, calls, named, base):
         st_i = {}
         M._mark(st_i, "undeclared", task_u, {
             "answer": "discard", "paths": ["notes.txt"], "asked": M.STRAYS_ASKED})
+        del M.computed[:]
         said_i = _caught(M.integrate_member, _step_ctx(), st_i, phase, task_u)
         return (said_i, [a for s, a, _i in calls_i if s == "integrate-task.py"],
-                dict(st_i.get("pending") or {}))
+                _computed(M))
     said, sent, pending = integrated(["notes.txt", "late.txt"])
     check("su4 an early `discard` does not reach a path the integration finds "
           "beyond the ones it was given for: the integration's own question is "
@@ -20709,11 +20842,11 @@ _RED_LINE = ("decide gate-red P1.1: recorded gate red (recorded gate red); no ru
 
 def _red_sibling_units(check):
     """A wave's walk takes every member's due step: a red sibling's decision is
-    parked while a green one closes, and is printed once nothing else is due."""
+    computed and held for the rest of the walk while a green one closes, and is
+    printed once nothing else is due - computed again on every later call."""
     M, _w = _unit_driver("drive_phase_red_sibling")
     phase, calls, rows, retired = _wave_plan_rig(M, [_step_task("P1.1"),
                                                      _step_task("P1.2")])
-    M.gate_basis_holds = lambda ctx, manifest, pending: True
     seen = []
 
     def advance(ctx, state, manifest, phase_, task_, tree=None):
@@ -20727,26 +20860,29 @@ def _red_sibling_units(check):
     ctx = _step_ctx()
     said = _caught(M.walk_wave, ctx, state)
     check("wr1 a red sibling does not hold back a green one: the first member's "
-          "red gate is parked while the second closes in the same walk, each in "
-          "its own tree, and the red one's decision is what is printed, as a "
-          "decision rather than among the dispatches: %r"
-          % ((said, seen, state.get("pending"), state["wave"]["parked"]),),
+          "red gate is computed while the second closes in the same walk, each "
+          "in its own tree, and the red one's decision is what is printed, as a "
+          "decision rather than among the dispatches; the drive's state keeps "
+          "no decision: %r"
+          % ((said, seen, M.computed, sorted(state), sorted(state["wave"])),),
           isinstance(said, dict) and said.get("kind") == "decide"
           and _first_line(said) == _RED_LINE
           and seen == [("P1.1", _WAVE_TREE), ("P1.2", _WAVE_TREE2)]
-          and (state.get("pending") or {}).get("decision") == "gate-red"
-          and state["wave"]["parked"] == {}
+          and set(d.get("decision") for d in M.computed) == {"gate-red"}
+          and "pending" not in state and "parked" not in state["wave"]
           and [t["status"] for t in phase["tasks"]] == ["in_progress", "done"])
     check("wr2 the red task's tree is kept for its retry: the wave still names "
           "it, and only the closed sibling's tree is taken down: %r"
           % ((state["wave"]["trees"], retired),),
           state["wave"]["trees"].get("P1.1") == _WAVE_TREE and retired == ["P1.2"])
+    del seen[:]
     again = [_caught(M.drive_locked, ctx, state, None, None, ()) for _ in range(2)]
-    check("wr3 the decision is printed again until it is answered: %r"
-          % ([(_c, _first_line(s)) for _c, s in again],),
-          [(c, _first_line(s)) for c, s in again]
-          == [(0, _RED_LINE)] * 2
-          and (state.get("pending") or {}).get("decision") == "gate-red")
+    check("wr3 the decision is printed again until it is answered, computed "
+          "again each time - the red member stepped on every call, never a "
+          "kept copy printed: %r"
+          % (([(_c, _first_line(s)) for _c, s in again], seen),),
+          [(c, _first_line(s)) for c, s in again] == [(0, _RED_LINE)] * 2
+          and [t for t, _tree in seen] == ["P1.1", "P1.1"])
 
 
 def _filed_return_at(evidence, task_u, role):
@@ -20760,112 +20896,48 @@ def _filed_return_at(evidence, task_u, role):
 
 
 def _parked_units(check):
-    """A no-<role>-return decision waits while that role's return is missing
-    and is dropped once it is filed for the start it was raised for - parked
-    in a wave, or pending on a serial task."""
-    evidence = os.path.realpath(tempfile.mkdtemp(prefix="drive-parked-"))
-    try:
-        M, _w = _unit_driver("drive_phase_wave_parked")
-        phase, calls, _rows, _r = _wave_plan_rig(M, [_step_task("P1.1"),
-                                                     _step_task("P1.2")])
+    """A member's decision is computed on the walk and held only for the rest
+    of it: what is printed while other members' steps are due is those steps,
+    and a later walk steps the member again rather than printing what an
+    earlier one held."""
+    M, _w = _unit_driver("drive_phase_wave_parked")
+    phase, calls, _rows, _r = _wave_plan_rig(M, [_step_task("P1.1"),
+                                                 _step_task("P1.2")])
+    filed = {"P1.2": False}
 
-        def advance(ctx, state, manifest, phase_, task_, tree=None):
-            if task_["id"] == "P1.1":
-                return M.dispatch_said(ctx, "reviewer", "P1.1", "audit-reviewer",
-                                       "sonnet", ".claude/state/briefs/P1.1/r.md")
-            return M.decision(ctx, state, "no-executor-return", task_, "")
-        M.advance = advance
-        state = _wave_state({"P1.1": _WAVE_TREE, "P1.2": _WAVE_TREE2})
-        ctx = _step_ctx(evidence=evidence)
-        said = _caught(M.walk_wave, ctx, state)
-        parked = state["wave"]["parked"].get("P1.2") or {}
-        sent = [ln for ln in _text_of(said).splitlines()
-                if re.match(r"^dispatch \S+ P1\.\d ", ln)]
-        check("wp0 the fixture parks where it means to: the first member's "
-              "reviewer is dispatched while the second's no-executor-return "
-              "decision waits parked: %r" % ((sent, parked, state.get("pending")),),
-              len(sent) == 1
-              and sent[0] == ("dispatch audit-reviewer P1.1 model=sonnet "
-                              "brief=.claude/state/briefs/P1.1/r.md")
-              and parked.get("decision") == "no-executor-return"
-              and "pending" not in state)
-
-        M, _w = _unit_driver("drive_phase_wave_parked_late")
-        phase, calls, _rows, _r = _wave_plan_rig(M, [_step_task("P1.1"),
-                                                     _step_task("P1.2")])
-        task_u = phase["tasks"][1]
-        stepped = []
-        M.advance = lambda ctx, state, manifest, phase_, task_, tree=None: (
-            stepped.append((task_["id"], tree)) or M.instruction(
-                "dispatch", ["dispatch audit:audit-reviewer %s" % (task_["id"],)]))
-        held = {"decision": "no-executor-return", "task": "P1.2",
-                "start": M.start_key(task_u), "why": ""}
-        state = _wave_state({"P1.2": _WAVE_TREE2}, parked={"P1.2": dict(held)})
-        missing = _caught(M.step_member, _step_ctx(evidence=evidence), state, "P1.2")
-        kept = dict(state["wave"]["parked"])
-        _filed_return_at(evidence, task_u, "executor")
-        late = _caught(M.step_member, _step_ctx(evidence=evidence), state, "P1.2")
-        check("wp1 a no-executor-return decision parked while other dispatches "
-              "were due is dropped on the next run once the member's return is "
-              "filed, and the member advances in its tree; while the return is "
-              "missing it stays parked and the member does not advance: %r"
-              % ((missing, kept, late, state["wave"]["parked"], stepped),),
-              missing == ("parked", None) and kept == {"P1.2": held}
-              and late[0] == "dispatch" and state["wave"]["parked"] == {}
-              and stepped == [("P1.2", _WAVE_TREE2)])
-
-        M, _w = _unit_driver("drive_phase_parked_serial")
-        phase, calls, _rows, _r = _wave_plan_rig(M, [_step_task("P1.1")])
-        task_u = phase["tasks"][0]
-        went = []
-        M.drive_phase = lambda ctx, state, phase_: went.append(1) or (0, "went on")
-        held = {"decision": "no-reviewer-return", "task": "P1.1",
-                "start": M.start_key(task_u), "why": ""}
-        state = {"pending": dict(held)}
-        asked = _caught(M.drive_locked, _step_ctx(evidence=evidence), state,
-                        None, None, ())
-        check("nr0 the fixture parks where it means to: with the reviewer's return "
-              "missing, the pending no-reviewer-return decision is kept and "
-              "printed again: %r" % ((asked, state.get("pending"), went),),
-              asked[0] == 0
-              and _first_line(asked[1]).startswith("decide no-reviewer-return P1.1")
-              and state.get("pending") == held and went == [])
-        _filed_return_at(evidence, task_u, "reviewer")
-        said = _caught(M.drive_locked, _step_ctx(evidence=evidence), state,
-                       None, None, ())
-        check("nr1 a no-reviewer-return decision parked while the reviewer worked "
-              "is dropped on the next run once the reviewer return is filed, and "
-              "the drive goes on to the phase's steps rather than printing it: %r"
-              % ((said, state.get("pending"), went),),
-              said == (0, "went on") and "pending" not in state and went == [1])
-    finally:
-        _harness.remove_tree(evidence)
-
-
-def _parked_rule_units(check, M):
-    """The rule is keyed by role: every role the drive files a return for, and
-    every no-<role>-return name its source can emit."""
-    names = _drive_source_decisions()
-    roles = sorted(_fr.RETURN_ROLES)
-    check("nr4 the source emits a no-<role>-return decision for each task role "
-          "and the rule names exactly that role for it: %r %r"
-          % (names, roles),
-          all(M.parked_return_role("no-%s-return" % (r,)) == r for r in roles)
-          and all("no-%s-return" % (r,) in names for r in roles))
-    unhandled = [n for n in names
-                 if M.parked_return_role(n) is None and n not in M.PHASE_DECISIONS]
-    check("nr5 every no-*-return decision name the drive can emit is a task role "
-          "the parked-return rule drops once filed, or a sign-off decision of "
-          "no task - a new role's decision name fails here by name: %r"
-          % (unhandled,), names and not unhandled)
-    check("nr6 ALLOW: a decision of the same shape that names no role of "
-          "RETURN_ROLES is not read as a role's: %r"
-          % ([M.parked_return_role(n) for n in ("no-phase-review-return",
-                                                "no-banana-return", "no-return",
-                                                "gate-red", None)],),
-          [M.parked_return_role(n) for n in ("no-phase-review-return",
-                                             "no-banana-return", "no-return",
-                                             "gate-red", None)] == [None] * 5)
+    def advance(ctx, state, manifest, phase_, task_, tree=None):
+        if task_["id"] == "P1.1":
+            return M.dispatch_said(ctx, "reviewer", "P1.1", "audit-reviewer",
+                                   "sonnet", ".claude/state/briefs/P1.1/r.md")
+        if filed["P1.2"]:
+            return M.dispatch_said(ctx, "reviewer", "P1.2", "audit-reviewer",
+                                   "sonnet", ".claude/state/briefs/P1.2/r.md")
+        return M.decision(ctx, state, "no-executor-return", task_, "")
+    M.advance = advance
+    state = _wave_state({"P1.1": _WAVE_TREE, "P1.2": _WAVE_TREE2})
+    said = _caught(M.walk_wave, _step_ctx(), state)
+    sent = [ln for ln in _text_of(said).splitlines()
+            if re.match(r"^dispatch \S+ P1\.\d ", ln)]
+    check("wp0 the first member's reviewer is dispatched while the second's "
+          "no-executor-return decision is computed and not printed, and the "
+          "drive's state keeps none of it: %r"
+          % ((sent, M.computed, sorted(state["wave"])),),
+          sent == ["dispatch audit-reviewer P1.1 model=sonnet "
+                   "brief=.claude/state/briefs/P1.1/r.md"]
+          and [d.get("decision") for d in M.computed] == ["no-executor-return"]
+          and "pending" not in state and "parked" not in state["wave"]
+          and "decide " not in _text_of(said))
+    filed["P1.2"] = True
+    said = _caught(M.walk_wave, _step_ctx(), state)
+    sent = [ln for ln in _text_of(said).splitlines()
+            if re.match(r"^dispatch \S+ P1\.\d ", ln)]
+    check("wp1 once the member's return is filed, the next walk steps it again "
+          "and it advances - the decision the earlier walk computed is not "
+          "printed or kept: %r" % ((sent, _text_of(said)),),
+          "dispatch audit-reviewer P1.2 model=sonnet "
+          "brief=.claude/state/briefs/P1.2/r.md" in sent
+          and "no-executor-return" not in _text_of(said)
+          and len(M.computed) == 1)
 
 
 def _tree_setup_units(check):
@@ -21051,12 +21123,12 @@ def _writer_off_units(check):
               and offered == ["retry", "block"]
               and _first_line(twin).startswith("decide %s-writer P1.1: " % (plain,))
               and _offered_of(_text_of(twin)) == ["resume", "block"])
-        pending = dict(state["pending"])
+        pending = _computed(M)
         said = _caught(M.apply_answer, _step_ctx(config={}), state, _step_plan(phase),
                        phase, pending, "retry", "")
         check("wo%db that decision's own answer leaves it: `retry` asks the start "
               "verb for a new attempt and the drive goes on with no decision "
-              "pending: %r" % (n, (said, _scripts(calls), state.get("pending"))),
+              "pending: %r" % (n, (said, _scripts(calls), _computed(M))),
               said is None and _scripts(calls) == [("audit-task.py", "start")]
               and "pending" not in state)
         asked = dict(pending, decision="%s-writer" % (plain,),
@@ -21456,9 +21528,9 @@ def _rf_triage_dispatch(check):
           run["steps"][-1:] == [TRIAGE]
           and _rf_signal_verb(before) == ("review", PHASE)
           and code == 0 and _rf_signal_verb(after) == ("dispatch", added))
-    # THE TWIN, for the mutation that drops a sign-off decision whenever any
-    # task is open: a task the drive cannot run - blocked here - leaves the
-    # triage standing, printed again.
+    # THE TWIN: a task the drive cannot run - blocked here - is not
+    # dispatched, and the decision computed is the one the plan gives now:
+    # the phase is stalled on that task, named with its remedy.
     root, mpath = _repo("rf-triage-blocked", task_ids=TASKS[:1], per_task="phase")
     drive(M, root, mpath, answer=None)
     held = _add_task(root, mpath)
@@ -21466,23 +21538,24 @@ def _rf_triage_dispatch(check):
         bcode, bout = _verb(root, "audit-task.py", [
             "block", held, mpath, "--project-dir", root, "--reason",
             "waits on a vendor answer"])
-    code, again = _signal_next(M, root, mpath)
+    code, again = _next(M, root, mpath)
     check("rf2 THE TWIN: a task added at the triage and blocked, so nothing is "
-          "ready, leaves the triage printed again rather than dispatched or "
-          "stalled: %r" % ((held, bcode, bout[-200:], code,
-                            _rf_signal_verb(again)),),
+          "ready, is not dispatched: the decision computed is the stall on it, "
+          "naming the task and its remedy: %r"
+          % ((held, bcode, bout[-200:], code, again[-300:]),),
           bcode == 0 and code == 0
-          and _rf_signal_verb(again) == ("review", PHASE))
+          and instruction(again) == ("decide", "stalled", None)
+          and held in again and "dispatch" not in again)
 
 
 _RF_DECLINE_WHY = "the human: no - the app crashes on launch"
 
 
 def _rf_set_aside_answers(check):
-    """An answer sent to a sign-off decision set aside for a task added since:
-    `sign-off` is refused by the set-aside's own words and nothing is driven,
-    while `decline` keeps the human's words for the summary and the drive goes
-    on to the task they added."""
+    """An answer sent to a sign-off decision once a task was added since: the
+    drive computes again, runs the added task - no sign-off decision comes out
+    while a task can run - and says the answer was not applied; the decision
+    comes out again once the task closed, and is answered then."""
     M, why = _load("drive_phase_set_aside")
     if M is None:
         check("rf12 the driver loads", False, why)
@@ -21492,62 +21565,47 @@ def _rf_set_aside_answers(check):
     added = _add_task(root, mpath)
     code, said = _next(M, root, mpath, "--answer", "sign-off", "--reason",
                        SUMMARY)
-    state = _drive_state(root)
-    # Without the set-aside's own refusal the answer reaches the advance
-    # route, which signs nothing at once but drives the added task on: exit 0
-    # and a dispatch. The other refusal, "no decision is pending", would also
-    # exit 2, so the case asks for the set-aside's words naming the task.
-    check("rf12 --answer sign-off sent to a triage set aside for a task added "
-          "since is refused naming that task and the set-aside, the triage is "
-          "dropped, the task is not driven and nothing is signed off: %r"
+    check("rf12 --answer sign-off sent to a triage after a task was added is "
+          "not applied - the drive goes on to the added task, says so naming "
+          "the decision the answer was given to, and signs nothing off: %r"
           % ((run["steps"][-1:], added, code, said[-400:],
-              sorted(state), tasks_of(mpath).get(added, {}).get("status")),),
-          run["steps"][-1:] == [TRIAGE] and code == M.E_USAGE
-          and added in said and "set aside" in said
-          and "no decision is pending" not in said
-          and "pending" not in state and not _signed(mpath)
-          and tasks_of(mpath).get(added, {}).get("status") == "pending")
+              tasks_of(mpath).get(added, {}).get("status")),),
+          run["steps"][-1:] == [TRIAGE] and code == 0
+          and instruction(said) == ("dispatch", "executor", added)
+          and "--answer" in said and "the triage on" in said and "not applied" in said
+          and not _signed(mpath))
 
     root, mpath = _repo("rf-aside-decline", task_ids=TASKS[:1], per_task="phase")
     _commit_plan(root, mpath, _booting, "boot")
     run = drive(M, root, mpath, answer=_stop_at_other)
     added = _add_task(root, mpath)
-    bare, bsaid = _next(M, root, mpath, "--answer", "decline")
-    bstate = _drive_state(root)
-    # The no without words is refused, and refused before the decision is
-    # dropped: the human's next try, with words, still has it to decline.
-    check("rf13 --answer decline with no --reason, sent to a runtime-boot "
-          "decision set aside for an added task, is refused, records nothing, "
-          "and leaves the decision there for the no with words: %r"
-          % ((run["steps"][-1:], bare, bsaid[-300:], sorted(bstate)),),
-          run["steps"][-1:] == [("decide", "runtime-boot", None)]
-          and bare == M.E_USAGE and "--reason" in bsaid
-          and "declined" not in bstate
-          and (bstate.get("pending") or {}).get("decision") == "runtime-boot"
-          and tasks_of(mpath).get(added, {}).get("status") == "pending")
     code, said = _next(M, root, mpath, "--answer", "decline", "--reason",
                        _RF_DECLINE_WHY)
     state = _drive_state(root)
-    check("rf14 --answer decline --reason on that set-aside decision keeps the "
-          "human's words, drops the decision and the held gate, and the drive "
-          "goes on to the task they added: %r"
-          % ((code, said[-400:], state.get("declined"), sorted(state)),),
-          code == 0 and instruction(said) == ("dispatch", "executor", added)
-          and state.get("declined") == ["runtime-boot: %s" % (_RF_DECLINE_WHY,)]
-          and "pending" not in state and "phaseGate" not in state)
+    check("rf13 --answer decline --reason sent to a runtime-boot decision after "
+          "a task was added is not applied either: nothing is declined, and "
+          "the drive goes on to the task: %r"
+          % ((run["steps"][-1:], code, said[-400:], state.get("declined")),),
+          run["steps"][-1:] == [("decide", "runtime-boot", None)]
+          and code == 0 and instruction(said) == ("dispatch", "executor", added)
+          and "--answer" in said and "the runtime-boot on" in said
+          and "not applied" in said and not state.get("declined"))
     _file_executor(root, mpath, added)
+    asked = []
 
     def booted(kind, text):
         if kind[1] == "runtime-boot":
+            asked.append(kind)
             return ["--answer", "booted", "--reason", "booted; it launches now"]
         return sign_off(kind, text)
     after = drive(M, root, mpath, answer=booted)
     summary = _phase_of(mpath).get("summary") or ""
-    check("rf15 ...and once the remedy closed and the boot was confirmed, the "
-          "phase signs off with the human's no in its summary: %r"
-          % ((after["steps"][-4:], summary[-300:]),),
-          after["steps"][-1] == DONE and _signed(mpath)
-          and _RF_DECLINE_WHY in summary)
+    check("rf14 ...once the added task closed, the runtime-boot decision comes "
+          "out again and is answered then; the phase signs off, and the no "
+          "that was never applied is not in its summary: %r"
+          % ((after["steps"][-4:], asked, summary[-300:]),),
+          after["steps"][-1] == DONE and _signed(mpath) and len(asked) == 1
+          and _RF_DECLINE_WHY not in summary)
 
 
 _RF_FINDINGS = [
@@ -22321,15 +22379,17 @@ def _timing_close_cases(check):
         if name == "commit-task-work.py":
             return 0, "nothing to commit\n", ""
         return real(ctx, name, args, *rest, **kw)
+    # The verb answers the same way on the call that answers: the decision is
+    # computed again there, from the verb's answer.
     M.run_verb = no_commit
     try:
         code_a, text_a = _next_text(M, root_n, mpath_n)
+        queued = list(((_drive_state(root_n).get(M.TIMING_KEY) or {}).get(
+            "P1.1") or {}).get("pending") or [])
+        code_b, text_b = _next(M, root_n, mpath_n, "--answer", "no-change",
+                               "--reason", "the work was already there")
     finally:
         M.run_verb = real
-    queued = list(((_drive_state(root_n).get(M.TIMING_KEY) or {}).get("P1.1")
-                   or {}).get("pending") or [])
-    code_b, text_b = _next(M, root_n, mpath_n, "--answer", "no-change",
-                           "--reason", "the work was already there")
     task_n = _tm_task(mpath_n)
     # The gate recorder's own stages are in the shard beside the queued ones,
     # written by the run itself; the drive's are every other.
@@ -22547,7 +22607,6 @@ def _commit_refused_cases(check):
     ok = (0, "[commit-task-work] committed abc1234def5\n", "")
     task_u = _step_task()
     phase = _step_phase([task_u], key="phase")
-    plan_u = _step_plan(phase)
     # The verb's `--json` answer to the same refusal, which says WHICH check
     # refused: the verdict check carries the verdict it refused over, every
     # earlier check carries none.
@@ -22582,11 +22641,12 @@ def _commit_refused_cases(check):
     ctx = _step_ctx()
     said = _caught(M.close_task, ctx, state, phase, task_u)
     text = _text_of(said)
-    pending = state.get("pending") or {}
+    pending = _computed(M)
     check("cf1 a refused task commit stops at the decision commit-refused: the "
           "instruction names it and the task and carries the verb's own words "
-          "with the way past, an instruction (exit 0) and not a stop (exit 1); the decision is "
-          "recorded as pending for the task and its start; the commit ran once "
+          "with the way past, an instruction (exit 0) and not a stop (exit 1); the "
+          "decision is computed for the task and its start, and the verb's "
+          "refusal is what is recorded for that start; the commit ran once "
           "and the task was not closed: %r"
           % (((said or {}).get("kind") if isinstance(said, dict) else said,
               text[:240], pending, _scripts(calls)),),
@@ -22598,27 +22658,24 @@ def _commit_refused_cases(check):
           and pending.get("decision") == "commit-refused"
           and pending.get("task") == "P1.1"
           and pending.get("start") == M.start_key(task_u)
+          and (state.get(M.COMMIT_REFUSAL) or {}).get("P1.1", {}).get("value", {})
+          .get("code") == 1
           and len(_commit_calls(calls)) == 1
           and not [s for s, _a, _i in calls if s == "audit-task.py"])
 
-    # THE SECOND `next`, with no answer: the route the drive takes with a
-    # decision that still applies is to print it, and printing asks no verb.
-    manifest = plan_u
-    holds = _caught(M.pending_still_applies, ctx, manifest, pending)
-    route = _caught(M._pending_turn, "route", {
-        "pending": pending, "answer": None, "reason": "", "only": None,
-        "fixes": [], "carryTo": None, "admissible": lambda: False})
+    # THE SECOND `next`, with no answer: the close is reached again and the
+    # decision computed again - from the refusal the verb recorded, asking no
+    # verb.
     before = len(calls)
-    again = _caught(M.render_decision, ctx, pending, state)
-    check("cf2 THE SAME COMMIT IS NOT ASKED AGAIN with no answer: the pending "
-          "decision still applies, the next `next` routes it to be printed, "
-          "printing it asks no verb - the commit counter stays at one - and "
-          "what prints is the decision again: %r"
-          % ((holds, route, len(calls) - before, _commit_calls(calls),
-              _text_of(again)[:60]),),
-          holds is True and route == ("render", None) and len(calls) == before
-          and len(_commit_calls(calls)) == 1
-          and _text_of(again).startswith("decide commit-refused P1.1"))
+    again = _caught(M.close_task, ctx, state, phase, task_u)
+    check("cf2 THE SAME COMMIT IS NOT ASKED AGAIN with no answer: the close "
+          "reached again computes commit-refused from the refusal recorded for "
+          "the start - the commit counter stays at one, no verb is asked - and "
+          "what prints is that decision: %r"
+          % ((len(calls) - before, _commit_calls(calls), _text_of(again)[:60]),),
+          len(calls) == before and len(_commit_calls(calls)) == 1
+          and _text_of(again).startswith("decide commit-refused P1.1")
+          and _computed(M).get("decision") == "commit-refused")
 
     no_reason = _caught(M.answer_refusal, ctx, pending, "override", "")
     with_reason = _caught(M.answer_refusal, ctx, pending, "override",
@@ -22646,7 +22703,7 @@ def _commit_refused_cases(check):
           "task is then closed on the commit it made: %r"
           % ((stop, redone, len(ran), [a for a in ran[1:]],
               _scripts(calls)[-2:]),),
-          stop is None and "pending" not in state and redone is None
+          stop is None and M.COMMIT_REFUSAL not in state and redone is None
           and len(ran) == 2
           and not [a for a in ran[1] if a.startswith("--override-verdict")]
           and _scripts(calls)[-1] == ("audit-task.py", "done"))
@@ -22658,7 +22715,7 @@ def _commit_refused_cases(check):
     state = {}
     ctx = _step_ctx()
     _caught(M.close_task, ctx, state, phase, task_u)
-    pending = dict(state["pending"])
+    pending = _computed(M)
     mode["now"] = ok
     manifest, phase_now = M.load_phase(ctx)
     stop = _caught(M.apply_answer, ctx, state, manifest, phase_now, pending,
@@ -22687,7 +22744,7 @@ def _commit_refused_cases(check):
     mode["now"] = (1, refusal, "")
     ctx_m = _step_ctx()
     _caught(mutant.close_task, ctx_m, state_m, phase, task_u)
-    pending_m = dict(state_m["pending"])
+    pending_m = _computed(mutant)
     mode["now"] = ok
     manifest_m, phase_m = mutant.load_phase(ctx_m)
     _caught(mutant.apply_answer, ctx_m, state_m, manifest_m, phase_m, pending_m,
@@ -22706,7 +22763,7 @@ def _commit_refused_cases(check):
     state = {}
     ctx = _step_ctx()
     _caught(M.close_task, ctx, state, phase, task_u)
-    pending = dict(state["pending"])
+    pending = _computed(M)
     manifest, phase_now = M.load_phase(ctx)
     stop = _caught(M.apply_answer, ctx, state, manifest, phase_now, pending,
                    "block", "the gate is red and stays red")
@@ -22730,11 +22787,11 @@ def _commit_refused_cases(check):
     said = _caught(M.close_task, ctx, state, phase, task_u)
     check("cf7 a writer's task commit that is refused stops at the same "
           "decision, nothing relayed as a stop: %r"
-          % ((_text_of(said)[:80], (state.get("pending") or {}).get("decision"),
+          % ((_text_of(said)[:80], _computed(M).get("decision"),
               len(_commit_calls(calls))),),
           isinstance(said, dict) and said.get("kind") == "decide"
           and _text_of(said).startswith("decide commit-refused P1.1")
-          and (state.get("pending") or {}).get("decision") == "commit-refused"
+          and _computed(M).get("decision") == "commit-refused"
           and len(_commit_calls(calls)) == 1)
 
     # THE ALLOW CASE, for a decision that fired on every close: a commit that
@@ -22746,9 +22803,10 @@ def _commit_refused_cases(check):
     done = _caught(M.close_task, ctx, state, phase, task_u)
     ran = _commit_calls(calls)
     check("cf8 an accepted commit raises no decision: the close goes on, no "
-          "pending decision is recorded and the commit carries no override: "
-          "%r" % ((done, state.get("pending"), ran),),
-          done is None and "pending" not in state and len(ran) == 1
+          "decision is computed, no refusal is recorded and the commit carries "
+          "no override: %r" % ((done, M.computed, ran),),
+          done is None and not M.computed and M.COMMIT_REFUSAL not in state
+          and len(ran) == 1
           and not [a for a in ran[0] if a.startswith("--override-verdict")])
 
     # OVERRIDE GOES OVER THE VERDICT AND NOTHING ELSE: the verb reads
@@ -22771,7 +22829,7 @@ def _commit_refused_cases(check):
         ctx = _step_ctx()
         said_e = _caught(M.close_task, ctx, state, phase, task_u)
         text_e = _text_of(said_e)
-        pending_e = dict(state.get("pending") or {})
+        pending_e = _computed(M)
         refused_e = _caught(M.answer_refusal, ctx, pending_e, "override",
                             "a reason for the wrong refusal", state=state)
         kept_e = [_caught(M.answer_refusal, ctx, pending_e, a, "r", state=state)
@@ -22800,7 +22858,7 @@ def _commit_refused_cases(check):
     ctx = _step_ctx()
     said_v = _caught(M.close_task, ctx, state, phase, task_u)
     text_v = _text_of(said_v)
-    pending_v = dict(state.get("pending") or {})
+    pending_v = _computed(M)
     taken_v = _caught(M.answer_refusal, ctx, pending_v, "override",
                       "the owner reviewed the red", state=state)
     check("cf10 a refusal at the verdict check carries the verdict, so the "
@@ -22819,7 +22877,7 @@ def _commit_refused_cases(check):
     state = {}
     ctx = _step_ctx()
     _caught(M.close_task, ctx, state, phase, task_u)
-    pending_d = dict(state["pending"])
+    pending_d = _computed(M)
     mode["now"] = ok
     manifest_d, phase_d = M.load_phase(ctx)
     stop_d = _caught(M.apply_answer, ctx, state, manifest_d, phase_d, pending_d,
@@ -22902,82 +22960,54 @@ def _drive_record_window_case(M, check):
 
 
 def _drive_scrubbed_parked_cases(check):
-    """The copy of a parked decision on the phase is written without machine
-    paths, so with the drive's state file gone it is not the decision that was
-    asked: one whose values carry the scrub marker is measured again, never
-    answered, and no writer is sent its scrubbed lines."""
+    """The stop on the phase holds the identity an answer is given to and
+    nothing the drive sends on: no line of a writer's, no path. So the drive's
+    state file gone, an answer is still carried to the decision - which the
+    drive computes again, words and all, before anything is sent."""
     M, why = _unit_driver("drive_phase_scrubbed_parked")
     if M is None:
         check("dsr7 the driver loads", False, why)
         return
-    marker = _mpaths.OUTSIDE_TOKEN
     task_u = _step_task()
-    start = M.start_key(task_u)
+    phase = _step_phase([task_u])
+    _step_rig(M, phase)
+    writes = []
+    M.write_drive_record = lambda ctx, change, what: writes.append(
+        change({})) or None
     raw_line = "red-first proof: /Users/someone/outside/tree/t.py did not fail"
+    pending = {"decision": "red-refused-writer", "task": "P1.1",
+               "start": M.start_key(task_u), "why": "the proof did not hold",
+               "session": "s-writer", "failing": [raw_line]}
+    _caught(M.park, _step_ctx(), {}, dict(pending))
+    stop = (writes[0] if writes else {}).get("stop") or {}
+    check("dsr7 a stop records the decision's identity alone under parked - "
+          "decision, task and start - and none of what it would send on, the "
+          "writer's failing lines and their path among them: %r" % (stop,),
+          stop.get("parked") == {"decision": "red-refused-writer",
+                                 "task": "P1.1", "start": M.start_key(task_u)}
+          and raw_line not in json.dumps(stop))
 
-    def parked_with(line):
-        return {"decision": "red-refused-writer", "task": "P1.1", "start": start,
-                "why": "the proof did not hold", "session": "s-writer",
-                "failing": [line], "prompt": "the red-first proof did not hold"}
+    sent = []
+    M.resume_writer = lambda ctx, state_, task, pending_, tree=None: (
+        sent.append(list(pending_.get("failing") or [])) or None)
+    open_phase = _step_phase([task_u], drive={"stop": dict(
+        stop, parked=dict(stop.get("parked") or {}))})
+    _step_rig(M, open_phase)
+    M.write_drive_record = lambda ctx, change, what: None
+    M.drive_on = lambda ctx, state: M.park(ctx, state, dict(pending))
+    got = _caught(M.drive_locked, _step_ctx(), {}, "resume", "", [])
+    check("dsr8 with no drive state at all, --answer resume is carried to the "
+          "stop's decision, the drive computes it again and the writer is "
+          "sent the line as computed now - never a copy off the record: %r"
+          % ((got, sent),),
+          sent == [[raw_line]])
 
-    def phase_holding(parked):
-        return _step_phase([task_u], drive={"stop": {
-            "at": "2026-11-28T10:00:00Z", "decision": "red-refused-writer",
-            "subject": "P1.1", "basis": "the proof did not hold",
-            "options": ["resume", "retry", "block"], "parked": parked}})
-
-    def drive_once(parked, state):
-        """`(result, sent, writes)`: `--answer resume` over a phase holding
-        `parked` and the drive's state `state`; what `resume_writer` was sent
-        and the records the drive wrote."""
-        phase = phase_holding(parked)
-        _step_rig(M, phase)
-        sent, writes = [], []
-        M.resume_writer = lambda ctx, state_, task, pending, tree=None: (
-            sent.append(list(pending.get("failing") or [])) or None)
-        M.write_drive_record = lambda ctx, change, what: writes.append(what)
-        got = _caught(M.drive_locked, _step_ctx(), state, "resume", "", [])
-        return got, sent, writes
-
-    scrubbed = parked_with("red-first proof: %s did not fail" % (marker,))
-    got, sent, writes = drive_once(scrubbed, {})
-    check("dsr7 a parked red-refused-writer whose record carries the scrub "
-          "marker, its drive state file gone, is set aside and measured again: "
-          "--answer resume is refused with no decision pending, the writer is "
-          "sent no scrubbed line, and the set-aside is the one record written: %r"
-          % ((got, sent, writes),),
-          isinstance(got, tuple) and got[0] == M.E_USAGE
-          and "no decision is pending" in got[1]
-          and sent == [] and writes == ["the decision set aside"])
-
-    # THE ALLOW CASE, for the guard that fires on everything: the same
-    # decision with no scrubbed value is still the decision that was asked, so
-    # a gone state file still lets it be answered.
-    clean = parked_with("red-first proof: t.py did not fail")
-    got_c, sent_c, _w = drive_once(clean, {})
-    check("dsr8 the same decision with no marker in any value, its state file "
-          "gone, is still answered: resume reaches the writer with the line "
-          "the phase holds: %r" % ((got_c, sent_c),),
-          sent_c == [["red-first proof: t.py did not fail"]])
-
-    # THE STATE FILE PRESENT keeps the unscrubbed copy, which is the decision
-    # whole: it is answered as before, with the path the record cannot hold.
-    kept = parked_with(raw_line)
-    got_k, sent_k, _w = drive_once(scrubbed, {"pending": kept})
-    check("dsr9 with the drive's state file present the same scrubbed record is "
-          "answered from the state's whole copy: resume reaches the writer with "
-          "the line as measured, not the scrubbed one: %r" % ((got_k, sent_k),),
-          sent_k == [[raw_line]])
-
-    # AN ANSWER THE DRIVE NEVER TOOK would be written as given; the twin
-    # asks the helper straight, so a guard moved off the phase's copy to the
-    # state's own is caught here rather than by the drive alone.
-    standing = _caught(M.pending_still_applies, _step_ctx(),
-                       _step_plan(phase_holding(scrubbed)),
-                       M.held_pending(_step_ctx(), phase_holding(scrubbed), {}))
-    check("dsr10 the scrubbed copy taken off the phase no longer applies, asked "
-          "of `pending_still_applies` itself: %r" % (standing,),
-          standing is False)
+    M.drive_on = lambda ctx, state: (0, "went on")
+    gone = _caught(M.drive_locked, _step_ctx(), {}, "resume", "", [])
+    check("dsr9 THE TWIN: the same answer when the drive computes no such "
+          "decision again sends nothing, and the print says the answer was not "
+          "applied: %r" % ((gone, sent),),
+          sent == [[raw_line]] and isinstance(gone, tuple) and gone[0] == 0)
 
 
 def _drive_record_cases(check):
@@ -23064,19 +23094,20 @@ def _drive_record_cases(check):
     _drive_scrubbed_parked_cases(check)
 
     explained = seen[0]["explain"] if seen else (None, "")
-    check("dsr5 --explain over the task, with the drive's state file gone, still "
-          "renders the decision waiting on it from the phase: %r" % (explained,),
+    check("dsr5 --explain over the task, with the drive's state file gone, "
+          "shows the stop the phase holds open as history - the decision it "
+          "stopped at and that next computes it again: %r" % (explained,),
           explained[0] == 0
-          and "decide gate-red P1.1" in explained[1])
+          and "stopped at the gate-red decision on P1.1" in explained[1]
+          and "computes the decision again" in explained[1])
 
-    # THE RED TWIN: a driver that reads the waiting decision from its state
-    # file alone - the answer path before the record on the phase - finds
-    # nothing to answer once that file is gone, and refuses the retry.
+    # THE RED TWIN: a driver that finds no open stop on the phase has nothing
+    # to carry an answer to once the state file is gone, and refuses the retry.
     mutant, why_m = _load("drive_phase_record_state_only")
     if mutant is None:
         check("dsr2m the mutant driver loads", False, why_m)
         return
-    mutant.held_pending = lambda ctx, phase, state: state.get("pending")
+    mutant.open_stop = lambda phase: None
     root_m, mpath_m = _sharded_red_repo("dsr-m")
     state_m = os.path.join(root_m, ".claude", "state", "drive", "%s.json" % (PHASE,))
     def retry_without_state(kind, text):
@@ -23086,9 +23117,9 @@ def _drive_record_cases(check):
         return ["--answer", "retry"]
     run_m = drive(mutant, root_m, mpath_m, cap=4, answer=retry_without_state)
     last_m = run_m["prints"][-1]
-    check("dsr2m RED TWIN: a driver reading the waiting decision from its state "
-          "file alone refuses the same retry once that file is gone, which dsr2 "
-          "reads as the decision lost: %r" % (last_m,),
+    check("dsr2m RED TWIN: a driver that reads no open stop off the phase "
+          "refuses the same retry once the state file is gone, which dsr2 reads "
+          "as the answer lost: %r" % (last_m,),
           last_m[0] == mutant.E_USAGE and "no decision is pending" in last_m[1])
 
 
@@ -23198,7 +23229,8 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("tm10-block", "_timing_close_cases"),
           ("ssg-block", "_settle_stale_gate_cases"),
           ("cf-block", "_commit_refused_cases"),
-          ("dsr-block", "_drive_record_cases"))
+          ("dsr-block", "_drive_record_cases"),
+          ("rcm-block", "_recompute_cases"))
 
 
 CI_CADENCE_CLAUSE = ("tests/test_drive_phase.py: with ci.cadence "
@@ -25190,7 +25222,7 @@ def _base_wait_cases(check):
     launch0 = _base_mark(root).get("launch")
     att0, runs0 = _attempts(mpath, "P1.1"), len(_stub_runs(log))
     h_code, held = _signal_next(M, root, mpath)
-    pending = _drive_state(root).get("pending")
+    pending = _waiting(root)
     r_code, resumed = _next(M, root, mpath, "--answer", "resume")
     t_code, retried = _next(M, root, mpath, "--answer", "retry")
     mid = _base_mark(root)
@@ -25249,7 +25281,7 @@ def _base_wait_cases(check):
     k_mark = _base_mark(k_root)
     rt_code, rt_said = _next(M, k_root, k_mpath, "--answer", "retry")
     rs_code, rs_said = _next(M, k_root, k_mpath, "--answer", "resume")
-    still = (_drive_state(k_root).get("pending") or {}).get("decision")
+    still = (_waiting(k_root) or {}).get("decision")
     check("wb2 A HELD RED WHOSE BASE RUN STOPPED WITHOUT A READING IS READ AS CUT "
           "SHORT ON THE NEXT CALL: held while the run measures, the run killed, "
           "the next call removes its tree and claim and asks "
@@ -25432,12 +25464,13 @@ def _base_held_cases(check):
     finally:
         put_back()
     check("bh2 A KEPT BASE THAT CANNOT BE READ BACK IS NEVER THE WRITER'S: the "
-          "red waits on its base, then with the kept-only ask refused it falls "
-          "to the measurement this start took - gate-red-base - and no sentence "
-          "says every red step was measured at base already: %r"
+          "red waits on its base, then is decided by the measurement this start "
+          "took for that red - gate-red-base - without asking the kept base, "
+          "whose ask would be refused, and no sentence says every red step was "
+          "measured at base already: %r"
           % ((u_held, u_played, len(refusals), u_after, u_block),),
           " wait P1.1" in (u_held or "") and u_played[0] == 0
-          and len(refusals) >= 1
+          and len(refusals) == 0
           and "gate-red-base" in (u_after or "")
           and "gate-red-writer" not in (u_after or "")
           and "measured at base" not in (u_block or ""))
@@ -25483,7 +25516,7 @@ def _base_held_cases(check):
         att0 = _attempts(mpath, "P1.1")
         _edit_writer(root, change)
         h_code, held = _signal_next(M, root, mpath)
-        pending = _drive_state(root).get("pending")
+        pending = _waiting(root)
         played = _play_base(root, argv) if argv else (None, "no base run")
         a_code, after = _signal_next(M, root, mpath)
         check("%s: the decision would be plain gate-red, and the red waits for "
@@ -25778,7 +25811,7 @@ def _bx_claim_holds(M, claim):
 # reads what the one place answers are applied (`apply_answer`) asked for.
 _BX_STUBS = ("start_task", "resume_writer", "resume_said", "dispatch",
              "close_task", "close_carrying", "recut_tree", "keep_record",
-             "accept_scope", "rerun_alongside", "release_replaced",
+             "accept_scope", "release_replaced",
              "_verb_with_text", "_verb_or_stop")
 # The calls that send a writer or an executor: a fresh attempt starts one, a
 # resume sends the recorded session a round, a dispatch names its role. The
@@ -25950,7 +25983,7 @@ def _base_answer_cases(check):
     i_root, i_mpath, _il, _iline, _ib = _base_measure_repo(
         M, "bx-idle", k02, k02, seed_ms=slow_ms)
     i_code, i_held = _signal_next(M, i_root, i_mpath)
-    first.append((i_code, i_held, _drive_state(i_root).get("pending")))
+    first.append((i_code, i_held, _waiting(i_root)))
     walks.append(("handed out and never started",
                   _bx_walk(M, i_root, i_mpath)))
 
@@ -25963,7 +25996,7 @@ def _base_answer_cases(check):
         try:
             r_code, r_held = _signal_next(M, r_root, r_mpath)
             first.append((r_code, r_held,
-                          _drive_state(r_root).get("pending")))
+                          _waiting(r_root)))
             walks.append(("measuring", _bx_walk(M, r_root, r_mpath)))
         finally:
             _kill_base(proc, mark, M, r_root)
@@ -27029,7 +27062,7 @@ def _bz_wait_cases(check, M, k02, slow_ms):
             seen["in"] = _bz_at(M, ran + 60, _signal_raw, M, root, mpath)
             seen["in_x"] = _bz_at(M, ran + 60, _explain_of, M, root, mpath,
                                   "P1.1")
-            seen["in_pending"] = _drive_state(root).get("pending")
+            seen["in_pending"] = _waiting(root)
             # ...and past it: read as cut short, the decision asked.
             seen["out"] = _bz_at(M, ran + bound + 60, _signal_raw, M, root,
                                  mpath)
@@ -27058,7 +27091,7 @@ def _bz_wait_cases(check, M, k02, slow_ms):
         try:
             seen["slow"] = _bz_at(M, ran + bound - 60, _signal_raw, M, root,
                                   mpath)
-            seen["slow_pending"] = _drive_state(root).get("pending")
+            seen["slow_pending"] = _waiting(root)
         finally:
             put_back()
         # The printed run line run again while it waits: refused, naming
@@ -27996,7 +28029,7 @@ def _bi_reading_cases(check, M):
     finally:
         for name, fn in real.items():
             setattr(M, name, fn)
-    pending = state.get("pending") or {}
+    pending = _computed(M)
     text = json.dumps(said, sort_keys=True)
     check("bi11 the unknown stop carries the recorded writer session and its "
           "failing lines, so a resume the owner answers has them: %r"

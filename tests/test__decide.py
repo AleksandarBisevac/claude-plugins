@@ -226,6 +226,62 @@ def _cases(check):
           "other decision or a refusal that carried one: %r" % (got,),
           got == [(), ("override",), ("override",), (), ()])
 
+    _answer_cases(check)
+
+
+def _answer(computed, answered):
+    return M.decide({"point": "answer", "computed": computed,
+                     "answered": answered})
+
+
+def _answer_cases(check):
+    """The `answer` point: the decision the drive just computed, against the
+    one a recorded answer was given to. Only the computed one is ever handed
+    back to print - a recorded decision is an identity an answer binds to,
+    never a decision of its own."""
+    gap = {"decision": "scope-gap", "task": "P1.1", "start": None,
+           "why": "vitest does not collect lib/store.test.ts"}
+    same = [_answer(dict(gap), dict(gap)) for _ in range(2)]
+    check("dc14 decide over the same facts gives the same decision twice: the "
+          "decision computed is the one the answer was given to, so the answer "
+          "applies, and the decision handed back is the computed one: %r"
+          % (same,),
+          same[0] == same[1] and same[0]["arm"] == "apply"
+          and same[0]["decision"] == gap)
+
+    # The facts changed: the task was started since the answer's decision was
+    # asked, so the decision computed now is another start's - and another
+    # decision altogether once the gap is gone.
+    moved = dict(gap, start="2026-11-29T00:00:00Z")
+    red = {"decision": "gate-red", "task": "P1.1", "start": None, "why": "x"}
+    other = {"decision": "scope-gap", "task": "P1.2", "start": None, "why": ""}
+    got = [_answer(c, gap) for c in (moved, red, other)]
+    check("dc15 over changed facts the old decision is not reused: a decision "
+          "at another start, another decision, or the same one about another "
+          "task is not the one answered, so the answer is not applied and the "
+          "decision handed back is the one computed now: %r" % (got,),
+          [g["arm"] for g in got] == ["not-applied"] * 3
+          and [g["decision"] for g in got] == [moved, red, other])
+
+    words = dict(gap, why="different words, the same decision")
+    asked = [_answer(gap, None), _answer(words, gap)]
+    check("dc16 with no answer the computed decision is asked; and the words a "
+          "decision is put in are not its identity - the same decision, "
+          "subject and start in other words still takes the answer: %r"
+          % (asked,),
+          asked[0]["arm"] == "ask" and asked[0]["decision"] == gap
+          and asked[1]["arm"] == "apply" and asked[1]["decision"] == words)
+
+    try:
+        _answer(None, gap)
+        nothing = None
+    except (KeyError, ValueError) as exc:
+        nothing = str(exc)
+    check("dc17 no decision computed is no decision to answer or print: the "
+          "point refuses rather than handing back the recorded one: %r"
+          % (nothing,),
+          nothing is not None)
+
 
 def _selftest():
     return _harness.run(_cases)

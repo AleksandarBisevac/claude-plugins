@@ -1151,6 +1151,12 @@
       "title": "The help payload carries what an author reads, not the records the plugin writes for itself",
       "status": "done",
       "shard": "phases/P180.json"
+    },
+    {
+      "id": "P181",
+      "title": "No drive decision is kept as truth; each is recomputed from current facts",
+      "status": "in_progress",
+      "shard": "phases/P181.json"
     }
   ],
   "fileIndex": {
@@ -2307,7 +2313,8 @@
       "P178.2-z1z",
       "P179.1",
       "P179.2-3s1",
-      "P180.1"
+      "P180.1",
+      "P181.1"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -11940,7 +11947,8 @@
       "P178.1",
       "P178.2-z1z",
       "P179.1",
-      "P179.2-3s1"
+      "P179.2-3s1",
+      "P181.1"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14406,7 +14414,8 @@
       "P178.1",
       "P178.2-z1z",
       "P179.1",
-      "P179.2-3s1"
+      "P179.2-3s1",
+      "P181.1"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -15352,13 +15361,15 @@
       "P177.1",
       "P177.2-5vo",
       "P178.1",
-      "P178.2-z1z"
+      "P178.2-z1z",
+      "P181.1"
     ],
     "tests/test__decide.py": [
       "P177.1",
       "P177.2-5vo",
       "P178.1",
-      "P178.2-z1z"
+      "P178.2-z1z",
+      "P181.1"
     ],
     "changelog.d/P177.1.changed.md": [
       "P177.1",
@@ -15382,6 +15393,9 @@
     ],
     "changelog.d/P180.1.changed.md": [
       "P180.1"
+    ],
+    "changelog.d/P181.1.fixed.md": [
+      "P181.1"
     ]
   },
   "bugs": [
