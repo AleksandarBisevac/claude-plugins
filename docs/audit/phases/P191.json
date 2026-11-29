@@ -23,14 +23,30 @@
     "tool": null,
     "model": "sonnet",
     "status": "pending",
-    "findings": []
+    "findings": [
+      {
+        "id": "P191-R1",
+        "severity": "med",
+        "file": "plugins/audit/scripts/manifest/audit-task.py:14525-14531",
+        "issue": "The group sign-off wiring (`_locked_group` calling `deferred_refusal` over `plan[\"members\"]`, the carrier and `None if reason else row`) is reached by no case the task gate selects. dsw3 calls the pure `deferred_signoff_refusal` on hand-built dicts; dsg7/dsg8/dsg9 go through `_locked_signoff` only. `tests/test_audit_task.py` signs off groups (`signoff P1,P2 --branch combined`, line ~8399) but never over a deferred record, and it is not in `tests.gate`. The task's own clause asks for 'group sign-off with a member's deferred suite' and 'the carrier's run must cover every member phase's deferred suites'; deleting those lines leaves every selected case green. Likewise the verb's `bound` run-did-not-run-it refusal is never driven through `_locked_signoff`: dsg7 uses a reason, dsg8 is the pass side, dsg6 is pure.",
+        "resolution": "Add a verb-level group case after dsw3: a two-phase fixture with a member task's record deferring a suite, `signoff P1,P2 --branch ... --verdict passed` refused naming the member's suite with the shard unchanged, then written once the carrier's run ran it (or a reason names it). Add one verb case where a bound run lacks the suite and `signoff --verdict passed` is refused with the 'did not run' sentence."
+      },
+      {
+        "id": "P191-R2",
+        "severity": "low",
+        "file": "plugins/audit/scripts/governance/_affected_tests.py:1413-1418, 435-442",
+        "issue": "`defers_everything` answers 'can the phase gate honour a deferral' from `_recorded_spelling(...) is not None`, which holds for any `meta.phaseGate.derived.spelling` containing the text `{paths}` (`_gate_derive.resolve_shape`, line 163). A widening, or a list cut at MAX_PATHS, is answered only by `_bare_command`, which returns None unless `{paths}` is a shell word standing alone (`words.count(\"{paths}\") != 1`). For a spelling such as `runner --files={paths}`, or one with two placeholders, the task defers a widening, and the phase gate's run then refuses with exit 2 ('records no subset spelling whose bare form would run every suite') although a spelling is recorded. Sign-off sends the reader to 're-run the phase gate again', which refuses again. This is the same task-time prediction against phase-time truth mismatch, but it fails closed, and only an override naming the task gets past it. Read from the code, not run.",
+        "resolution": "Have `defers_everything` also require that the recorded spelling splits (`_bare_command(spelling[0][0]) is not None`) so the tasks of such a plan keep their arms, or defer suites only (never a widening or a cut list) when it does not split. Add a dsn case with a `--files={paths}` spelling."
+      }
+    ],
+    "outcome": "[findings: 2 - 0 high, 1 med, 1 low; 0 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
     {
       "id": "P191.1-9lx",
       "title": "The task gate selects the task's tests.add paths and the proof file and names the affected suites it defers to the phase gate",
-      "status": "in_progress",
+      "status": "done",
       "description": "Owner decision (2026-11-29): the task gate runs the task's own test files and the red-first proof's file; the suites the affected-tests selection adds (related listing, python import walk, e2e arms) are left to the phase gate, which already runs the whole declared gate at sign-off. Measured basis: on the last probe the task gate was 57% of the plugin's extra wall per task (~264 s, the joined sweep ~250 s), of which the task's declared file was ~88 s and the rest were affected suites (test_drive_phase ~128 s, test__deps ~121 s, test__output ~61 s, read from the gate rows' sweepCases.files[].seconds).\n\nProperty: a task gate's selection is the task's tests.add paths plus the proof's file; the affected arms are not run per task. The selection lines still NAME what the affected arms would have added and say they are deferred to the phase gate (a basis, not silence), so a reader sees what was not run. The phase gate's sign-off run is unchanged and remains the place a break in another suite turns red. A task declaring no tests.add (gate-only / regression mode) keeps today's behaviour - state which arm it uses and why. Default for every plan from 4.0.0 (a major change: add the COMPATIBILITY.md sentence describing it as a change in what the task gate runs); if a plan-level key restores the old selection, it is one key in the schema, the README config table and the panel settings, with the vocab lints green - decide whether such a key is warranted and say why in the description you return.\n\nRed-first: a task whose change is related to another suite runs only its own file at the task gate and names the deferred suite; the phase gate still runs it; a regression-mode task without tests.add keeps its arm. Keep the gate-reuse / binding (fix leg reads back the green task gate) and selection-key cases green - the selection key must change with the new selection so an older green does not bind. Find dependants first (run-test-gate.py selection, _affected_tests.py, drive-phase.py gate step, close-phase sign-off, tools/sweep-selftests, PLUGIN-BUILD-GUIDE sections, commands/run.md / execute-task reference) and widen this task's files with scope before editing them.",
       "files": [
         "plugins/audit/scripts/governance/run-test-gate.py",
@@ -66,14 +82,18 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "0d9aff05c789",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "ROUND 3. It folds in the phase review's H1, M2, L1 and L2 and the round-2 .pyc fix. Round 2 was already filed by a submit that was still running when the review arrived; this filing replaces it.\n\nH1. The deferral is now covered-only. New _affected_tests.defer_covered(steps, info, phase_steps, phase, meta, project), fed _evidence_io.phase_gate_steps by run-test-gate's affected_steps:\n- if a phase sign-off entry is the bare recorded spelling (whole_phase_entry, via is_bare_entry), every spelled suite and any widening is deferred;\n- otherwise a suite is deferred only when a phase entry names it as a path (gate_runs over the resolved phase commands) or left_to_run finds the same runner called with no path;\n- the rest are re-spelled by entries_for and still join, and a widening still widens.\nSo a derived (enforce) gate narrowed to the phase's own files (dfr8), a narrowed gate's widening (dfr9) and a phase gate with no entry (dfr10) all keep their suites in the task run. The bare-entry question comes first for a reason the live probe showed: the related arm selected tools/sweep-selftests.py itself, and left_to_run took the program word out with the suite paths, so the comparison never matched and 193 suites joined (afd6 pins this).\n\nPre-existing, not fixed here: steps_for's own left_to_run has the same runner-is-a-suite gap for a task gate holding the bare sweep key. A candidate for the low batch.\n\nThe drive's task_gate_steps now says nothing joins only when defers_arms holds AND whole_phase_entry is not None (gc13: tdd under a whole gate gives None; tdd under a narrowed gate and regression still say it joins).\n\nM2. deferred() prints one line per arm: the count, the first DEFERRED_SHOWN paths, 'and N more', the first suite's basis (so the listing command appears once), and a pointer to --json affected.deferred. afd4 counts the lines: 12 related suites plus 1 python suite give exactly 2 lines, and the listing command appears once. Live probe of this task's selection on this tree: 1 line, 732 bytes, for 196 deferred suites (round 1 printed 194 lines).\n\nL1. defers_arms(task, commands) requires a tests.add path that is a suite (_manifest_phases.is_suite_path) and that the task's resolved gate commands run (gate_runs). A non-test file, or a suite the gate does not name, keeps the arms (afd1).\n\nL2. PLUGIN-BUILD-GUIDE now says the two identities differ only where the arms selected a suite, and that repeating is correct where they selected nothing. The proof-file sentence is scoped to the drive's path (writer_test_text). The code comment says the same, and that a --no-evidence-reason sign-off runs no phase gate. COMPATIBILITY.md's one bullet and the changelog fragment now describe the covered-only rule.\n\nNo config key restores the old selection: the covered-only rule already keeps every suite the sign-off does not run.\n\nCode lines (K-poc linekinds.py, the code kind, HEAD to now): _affected_tests.py 1324 to 1387, run-test-gate.py 4161 to 4165, drive-phase.py 10951 to 10957.\n\nTask-gate wall time: not measured cleanly this round. A run of this task's gate took 488.84 s, but it was dominated by a red-first stage re-running the last recorded red row (the coordinator's red run, which carried the joined affected step), so it is not a measure of this selection. Round 1's 99.56 s, measured once with no red-first stage, is the only clean figure. The live probe of affected_steps above shows steps=[] for this task.\n\nChecks, each exit 0:\n- ruff on the six .py files\n- _deps.py --register-citations: 0\n- release.py changelog-check\n- 7-suite sweep: 7/7 files, 3438 cases\n- --spaced over test_run_test_gate and test_drive_phase: 2/2 files, 2106 cases\n- declared gate command: 2/2 files, 934 cases\n- direct test_run_test_gate --selftest: 842/842\n- gate-parity.py\n- check-git-pipeline.py\n- measure-context.py --gate: GATE OK\n\nDependants: drive-phase changed (task_gate_steps). proof_steps and gate_binding are unchanged: an own-only step is the EXACT shape, and a joined one is the JOINED shape as before. full-gate and close-phase are untouched, because the phase scope never calls affected_steps. Every other importer uses names this change did not alter, and the swept suites are green. No commit, no stash.",
+        "descriptive": "A task whose gate runs its own tests.add suite leaves to the phase gate only the affected suites a phase sign-off entry runs, said once per arm; every other suite still joins"
       },
       "startedAt": "2026-11-29T19:09:55Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-11-29T20:35:59Z",
+      "verifiedBy": [
+        "test_run_test_gate dfr1-dfr10: a tests.add task under a phase gate holding the bare sweep runs only its own gate and names what it deferred; a regression task keeps the arms; the phase gate runs the broken suite; the own-only green binds; the reuse identity moves both ways; a widening is deferred under a whole gate; under a narrowed (derived-shape) phase gate the suite still joins and the widening still widens; a phase gate of no entry defers nothing",
+        "test__affected_tests afd1-afd6: defers_arms needs a suite the task's gate runs; defer_covered defers whole, path-named or nothing as the phase gate runs; a widening is deferred only under a whole entry; one line per arm with the listing once; nothing said for an empty selection; the runner-is-a-suite selection is covered by the bare entry",
+        "test_drive_phase gc13: nothing joins only for a tests.add task under a whole-running phase gate"
+      ],
       "notes": [
         {
           "at": "2026-11-29T19:09:51Z",
@@ -160,6 +180,43 @@
             "ms": 487536,
             "basis": "durationMs in run 2026-11-29T20:35:35Z.bbf207's record (run-test-gate --record)",
             "runId": "2026-11-29T20:35:35Z.bbf207"
+          },
+          {
+            "basis": "hand-out to the filed return (P191.1-9lx `writerClaim` (round 1 of start 2026-11-29T19:09:55Z), recorded at 2026-11-29T19:30:50Z), less 172095 ms of 1 proof stage noted inside it (the proof is recorded as a stage of its own); the agent's own start is not recorded, so any wait before it is inside this length",
+            "kind": "writer",
+            "ms": 1080905,
+            "startedAt": "2026-11-29T19:09:57Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-11-29T19:39:39Z.56b5a8",
+            "kind": "wait",
+            "ms": 0,
+            "startedAt": "2026-11-29T19:31:18Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-11-29T20:26:48Z.c496c2",
+            "kind": "wait",
+            "ms": 2803000,
+            "startedAt": "2026-11-29T19:39:44Z"
+          },
+          {
+            "basis": "durationMs in run 2026-11-29T20:26:48Z.c496c2",
+            "kind": "base",
+            "ms": 21503,
+            "runId": "2026-11-29T20:26:48Z.c496c2",
+            "startedAt": "2026-11-29T20:26:27Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-11-29T20:35:35Z.bbf207",
+            "kind": "wait",
+            "ms": 2000,
+            "startedAt": "2026-11-29T20:27:01Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 0d9aff05c789",
+            "kind": "commit",
+            "ms": 2153,
+            "startedAt": "2026-11-29T20:35:55Z"
           }
         ],
         "firstStartedAt": "2026-11-29T19:09:55Z"
@@ -577,12 +634,24 @@
         "runId": "2026-11-29T20:35:38Z.183e2c",
         "status": "passed",
         "at": "2026-11-29T20:35:38Z"
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "0d9aff05c789",
+        "at": "2026-11-29T20:35:59Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-11-29T20:25:48Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__affected_tests.py` in a throwaway tree at HEAD exited 1 with 4 of 842 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - dfr1 (house FAIL), dfr4 (house FAIL), dfr5 (house FAIL), dfr7 (house FAIL): SELFTEST FAILED: 838/842 cases passed; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:ece6ee82d5da153cc0d6355b7edf5bfedf40a65c4f75dda62cc9e7672431e427; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "status": "proved",
+        "source": "red-first-helper"
       }
     },
     {
       "id": "P191.2-l8h",
       "title": "Sign-off runs every suite a task gate deferred and its record names them; the task-time coverage prediction is a hint, not the guarantee",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Second recurrence of one class in this phase: the task gate asserts that a deferred suite \"is covered by the phase gate\" from a reading taken at task time, and twice the reading was wrong. Round 1 asserted it with no check; the round-3 fix (`defer_covered()`, _affected_tests.py ~1411-1447) checks the phase's testGate as it stands while the task runs, but under meta.phaseGate.mode enforce sign-off re-derives and narrows phase.testGate (derive-phase-gate.py ~663-665, called only from drive-phase.py `derive_phase_gate` at sign-off), so a suite the python arm selected is deferred at task time and run nowhere before landing (reviewer probe: scratchpad/probe_enforce.py). Further: the \"names the path\" half counts any path word in any entry as running the suite (`pytest X -k smoke`, `X::test_one`, `ruff check X`, `echo X` all \"cover\" X; probe_runner.py); a `--no-evidence-reason` sign-off runs no gate at all; and the deferred list is recorded nowhere (`_evidence_io.row_for` does not copy res[\"affected\"]; the drive's green line does not name it), so nothing links a sign-off red back to the task that deferred it.\n\nStructural property (verify where the truth is known, not predict it): (1) the task gate's record carries what it deferred - a bounded `deferred` / `deferredWiden` on the run row, and the drive's green did-line names the count and where the list is; (2) sign-off reads every deferred suite recorded by the phase's committed task runs and requires that the sign-off run actually ran each - whole sweep, or the recorded spelling over a path list containing it (`spelled_paths(recorded, command)`, _affected_tests.py ~1114, which rejects options and other runners) - and otherwise runs the missing suites as part of the sign-off gate (recorded as their own steps) before it can pass; (3) a sign-off that runs no gate (`--no-evidence-reason`, review-only phase) names the deferred suites it is passing over and refuses unless the override names them, so the person sees exactly what was never run; (4) the task-time `defer_covered()` prediction is then only an optimisation hint: keep it if it still saves work, using the same spelled-path test, or delete it - the guarantee lives in (2). Group sign-off: the carrier's run must cover every member phase's deferred suites by the same rule.\n\nRed-first cases: enforce with a wide testGate at task time, sign-off re-derived narrow -> the deferred suite is run at sign-off and its red fails the sign-off; a phase entry `pytest X -k smoke` does not count as running X; `--no-evidence-reason` with deferred suites refuses unless named; the row and the drive line name the deferred count; group sign-off with a member's deferred suite. Correct PLUGIN-BUILD-GUIDE (also the afd1-afd5 range that omits afd6), COMPATIBILITY.md and the P191.1 changelog fragment to state the guarantee as (2). Report measured code lines; delete the round-3 coverage prediction if (2) makes it redundant.",
       "files": [
         "plugins/audit/scripts/governance/_affected_tests.py",
@@ -596,7 +665,9 @@
         "tests/test_close_phase.py",
         "PLUGIN-BUILD-GUIDE.md",
         "COMPATIBILITY.md",
-        "changelog.d/P191.1.changed.md"
+        "changelog.d/P191.1.changed.md",
+        "tests/test__evidence_io.py",
+        "plugins/audit/scripts/manifest/audit-task.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -605,7 +676,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__affected_tests.py tests/test_drive_phase.py tests/test_close_phase.py"
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__affected_tests.py tests/test_drive_phase.py tests/test_close_phase.py tests/test__evidence_io.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -618,16 +689,359 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-11-29T20:36:15Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-11-29T20:36:12Z",
+          "text": "the task keeps the quoted 'the work under test declares no files' message of run-test-gate.py unchanged",
+          "waives": "tools/check-example-ledgers.py"
+        },
+        {
+          "at": "2026-11-29T20:36:12Z",
+          "text": "only a 4.0.0 sentence about the task gate is edited in COMPATIBILITY.md; the quoted sentences stay",
+          "waives": "plugins/audit/hooks/_config.py"
+        },
+        {
+          "at": "2026-11-29T20:36:12Z",
+          "text": "only a 4.0.0 sentence about the task gate is edited in COMPATIBILITY.md; the quoted sentences stay",
+          "waives": "plugins/audit/scripts/manifest/_branch.py"
+        },
+        {
+          "at": "2026-11-29T20:36:12Z",
+          "text": "only a 4.0.0 sentence about the task gate is edited in COMPATIBILITY.md; the quoted sentences stay",
+          "waives": "plugins/audit/scripts/manifest/_manifest_vocab.py"
+        },
+        {
+          "at": "2026-11-29T20:36:12Z",
+          "text": "only a 4.0.0 sentence about the task gate is edited in COMPATIBILITY.md; the quoted sentences stay",
+          "waives": "tests/test__manifest_phases.py"
+        },
+        {
+          "at": "2026-11-29T20:36:12Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/_evidence_io.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/_evidence_io.py - its own suite"
+        },
+        {
+          "at": "2026-11-29T21:25:04Z",
+          "text": "the executor's red-first proof ran for 480.3 s"
+        },
+        {
+          "at": "2026-11-29T21:52:12Z",
+          "text": "the executor's red-first proof ran for 463.6 s"
+        }
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 405.42 s, task 405.00 s, fix 63.02 s (the helper's own seconds); run by the executor's submit, so on the Agent route it lies inside the writer's hand-out-to-filing window, which the writer stage leaves it out of",
+            "kind": "proof",
+            "ms": 480341,
+            "startedAt": "2026-11-29T21:17:03Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-11-29T21:25:58Z",
+            "ms": 23713,
+            "basis": "selectionMs in run 2026-11-29T21:30:03Z.f8cb5b's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-11-29T21:30:03Z.f8cb5b"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-11-29T21:26:22Z",
+            "ms": 221126,
+            "basis": "durationMs in run 2026-11-29T21:30:03Z.f8cb5b's record (run-test-gate --record)",
+            "runId": "2026-11-29T21:30:03Z.f8cb5b"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline not run (reused, key 256221f480c7fb55, recorded at 2026-11-29T21:23:58Z), task 222.77 s, fix 223.62 s (the helper's own seconds); run by the executor's submit, so on the Agent route it lies inside the writer's hand-out-to-filing window, which the writer stage leaves it out of",
+            "kind": "proof",
+            "ms": 463574,
+            "startedAt": "2026-11-29T21:44:28Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-11-29T21:53:09Z",
+            "ms": 18280,
+            "basis": "selectionMs in run 2026-11-29T21:56:41Z.d99409's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-11-29T21:56:41Z.d99409"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-11-29T21:53:28Z",
+            "ms": 192974,
+            "basis": "durationMs in run 2026-11-29T21:56:41Z.d99409's record (run-test-gate --record)",
+            "runId": "2026-11-29T21:56:41Z.d99409"
+          }
+        ],
+        "firstStartedAt": "2026-11-29T20:36:15Z"
+      },
+      "reviewPerTask": "signals",
+      "writerClaim": {
+        "start": "2026-11-29T20:36:15Z",
+        "round": 2,
+        "at": "2026-11-29T21:52:14Z",
+        "scopeDigest": "sha256:bf43894d2307f2761a58529d94ca0f378eb9abd9ffacb5a9c40a09e9acdd0117",
+        "scope": [
+          "plugins/audit/scripts/governance/_affected_tests.py",
+          "plugins/audit/scripts/governance/run-test-gate.py",
+          "plugins/audit/scripts/governance/_evidence_io.py",
+          "plugins/audit/scripts/governance/drive-phase.py",
+          "plugins/audit/scripts/git/close-phase.py",
+          "tests/test_run_test_gate.py",
+          "tests/test__affected_tests.py",
+          "tests/test_drive_phase.py",
+          "tests/test_close_phase.py",
+          "PLUGIN-BUILD-GUIDE.md",
+          "COMPATIBILITY.md",
+          "changelog.d/P191.1.changed.md",
+          "tests/test__evidence_io.py",
+          "plugins/audit/scripts/manifest/audit-task.py"
+        ],
+        "return": {
+          "gates": {
+            "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__affected_tests.py tests/test_drive_phase.py tests/test_close_phase.py tests/test__evidence_io.py tests/test__deps.py tests/test__manifest_io.py tests/test__output.py tests/test_audit_task.py tests/test_gen_demo_manifest.py tests/test_full_gate.py tests/test_commit_task_work.py tests/test_drive_without_model.py tests/test__gate_derive.py tests/test_derive_phase_gate.py": "pass",
+            "python3 tools/sweep-selftests.py --spaced tests/test_run_test_gate.py tests/test_drive_phase.py": "pass",
+            "python3 tools/lints/_deps.py --register-citations": "pass",
+            "python3 tools/gate-parity.py": "pass",
+            "python3 tools/check-git-pipeline.py": "pass",
+            "python3 tools/measure-context.py --gate": "pass",
+            "ruff check plugins/audit tools tests .claude/hooks": "pass",
+            "python3 tools/release.py changelog-check": "pass"
+          },
+          "redFirst": {
+            "at": "2026-11-29T21:52:05Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__affected_tests.py tests/test_drive_phase.py tests/test_close_phase.py tests/test__evidence_io.py` in a throwaway tree at HEAD exited 1 with 13 of 852 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - ns0b (house FAIL), rk0 (house FAIL) and 11 more: SELFTEST FAILED: 840/852 cases passed; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:67eeaca73cc9e74e47eaeb11a6492afd11af75051353b8789d7b1d2fb7ea614a; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "status": "proved",
+            "source": "red-first-helper"
+          },
+          "outcome": {
+            "technical": "Round 2, over the re-check's findings. HIGH (no recorded spelling): _affected_tests.defer_to_signoff now defers - suites as well as a widening - only when defers_everything(phase_steps, phase, meta) holds (a gate entry AND meta.phaseGate.derived.spelling), the same test drive-phase's task_gate_steps uses; without a spelling the suites join the task's run as before, so the record carries no deferred/deferredDropped and the phase run owes nothing and is not refused (dfr11 end to end; dsn1 pure with MAX_PATHS+1 suites; dsn2 the spelled contrast: deferred, the cut list owed as a widening, answered by the bare `pytest` entry or, under a narrow gate, by `affected/phase-gate: pytest` - never a refusal). deferred_signoff_refusal no longer says 'run the phase gate again' where no run can: with no recorded spelling it says the plan records none and asks for --no-evidence-reason (dsn3; the leftover path is a deferral recorded under a spelling later removed, or an unreadable record). MED (skipped): audit-task.py deferred_refusal now takes the verdict and summary; --verdict skipped stands on no run, so its --summary and --no-evidence-reason together must name each deferred suite and widening task, else exit 2 with nothing written (dsg9); both _locked_signoff and _locked_group call it for every verdict. MAX_STEPS: a row keeps at most MAX_STEPS steps and the deferred steps are appended last; deferred_refusal passes the row's stepsDropped, and a run whose record cut steps is refused in words naming the cut, not as having missed the suites (dsn4); stated in PLUGIN-BUILD-GUIDE. LOW: probe_enforce_after.py wrote a record that is not record-shaped, so it exercised the unreadable-record path; it is not cited as evidence - dsg2 is the proof for the enforce suite step. Docs: PLUGIN-BUILD-GUIDE _affected_tests section, COMPATIBILITY 4.0.0 bullet and changelog.d/P191.1.changed.md now say deferral needs the recorded spelling and that skipped is asked too. Red on round-1 code before the fix: dsn1, dsn3, dsn4 (TypeError on the new dropped parameter, block raised), dsg9 (skipped written, exit 0), dfr11 (suite deferred with no spelling). Mutation probe in a scratch copy (scratchpad/r2-mutations.py), every row red: suites deferred without a spelling -> dsn1, dfr11; skipped not asked -> dsg9; cut steps ignored -> dsn4; no-spelling wording dropped -> dsn3. Gates: 15/15 files ok, 5749 cases (exit 0); spaced 2/2 files ok, 2125 cases (exit 0); measure-context --gate, check-git-pipeline, ruff, register-citations, changelog-check, gate-parity all exit 0. Code lines (K-poc linekinds.py code, HEAD -> now): _affected_tests.py 1387->1487, _evidence_io.py 4264->4293, audit-task.py 10689->10718, drive-phase.py 10957->10970, run-test-gate.py 4165->4196. Round 1 (still holding): defer_covered and whole_phase_entry deleted; lastRun.deferred/deferredDropped/deferredWiden written by row_for and read through _evidence_io.deferred_records; run-test-gate's phase-scope run adds affected/deferred and affected/phase-gate steps or refuses with exit 2; _runs is the one 'runs a suite' rule; audit-task signoff refuses a passed verdict whose run did not run them. close-phase.py and test_close_phase.py unchanged: the refusal sits at sign-off, which also covers branchless phases. Dependants: drive-phase.py, run-test-gate.py, audit-task.py changed as above; full-gate.py/test_full_gate use no changed signature (green); close-phase.py reads none of the new keys (green); guard-release.py, integrate-task.py, _gate_derive.py, _invariants.py lose nothing (_evidence_io only gained names); test__gate_derive, test_derive_phase_gate use no removed name (green); tools/affected.py uses only _cases/_selftest/_suites/_tool_module/_cli, unchanged; test_commit_task_work and test_drive_without_model import unchanged helpers (green); .github/sweep-costs.json has no figure for dsg/dsw/dsn blocks, weighed by the suite's figure over its blocks; test__filed_returns names the basename only; COMPATIBILITY.md and PLUGIN-BUILD-GUIDE.md updated.",
+            "descriptive": "Deferring now needs the plan's recorded spelling, so a plan without one keeps its phase gate; a skipped sign-off must name what was deferred; a cut row is refused in true words."
+          },
+          "testsAdded": [
+            "dsg1-dsg9: under enforce the record and line name the deferred suite; the phase run adds and runs an affected/deferred step whose red fails it; -k/::/linter/echo/other-runner gates do not count as running; a no-evidence or skipped sign-off refuses until its texts name the suite, and a green run with the step signs off",
+            "dsw1-dsw3: a deferred widening is recorded, run as the bare phase-gate spelling at the phase run, and a group's carrier run must run every member's deferred suites",
+            "dsn1-dsn4: with no recorded spelling nothing is deferred, even past MAX_PATHS; with one the cut list is answered by the bare spelling; a deferral the plan no longer backs and a cut row are refused in true words",
+            "dfr8/dfr8b/dfr9 rewritten and dfr11 added: the deferral is recorded and the phase run carries it; with no spelling the suite joins the task run and the phase run is not refused"
+          ],
+          "casesAdded": [
+            [
+              "dsg1",
+              "dsg2",
+              "dsg3",
+              "dsg4",
+              "dsg5",
+              "dsg6",
+              "dsg7",
+              "dsg8",
+              "dsg9",
+              "dsw1",
+              "dsw2",
+              "dsw3",
+              "dsn1",
+              "dsn2",
+              "dsn3",
+              "dsn4",
+              "dfr8",
+              "dfr8b",
+              "dfr9",
+              "dfr11"
+            ]
+          ],
+          "claims": "claims:\n  prose-vs-code: the guide, COMPATIBILITY and changelog now say deferral needs the recorded spelling and that skipped is asked; each sentence names the case holding it (dfr11, dsn1-dsn4, dsg9)\n  check-can-fail: each new case was red on round-1 code, and four mutations in a scratch copy each turned their case red\n  class-not-instance: the task-time condition is one predicate (defers_everything) shared with drive-phase's task_gate_steps; every sign-off verdict goes through one refusal\n  rule-has-mechanism: refusals are code in audit-task.py signoff and run-test-gate.py\n  measured-once: not applicable - no timing claim\n  spelling-vs-operation: coverage is the recorded spelling's own path reading via _runs\n  numbers-in-prose: none written; register-citations exit 0",
+          "stamp": "audit-stamp: {\"content\":\"sha256:04f1be93a845dc5b1efcbe5d1e874806532724dc131a9f177ee902b1ac51e5a1\",\"dirtyDigest\":\"sha256:3b77284b365a5b10dbd951a3a6e1c1db6da994c24af1c97999aac8cdeb7bc168\",\"dirtyPaths\":{\"COMPATIBILITY.md\":\"55275cced4939cde\",\"PLUGIN-BUILD-GUIDE.md\":\"889e3a6610b589ea\",\"changelog.d/P191.1.changed.md\":\"8103cade668c9c82\",\"plugins/audit/scripts/governance/_affected_tests.py\":\"fd60378396a47367\",\"plugins/audit/scripts/governance/_evidence_io.py\":\"fe31cfb910728c17\",\"plugins/audit/scripts/governance/drive-phase.py\":\"7a01a37c0526176d\",\"plugins/audit/scripts/governance/run-test-gate.py\":\"26c6cf8f0b0b2118\",\"plugins/audit/scripts/manifest/audit-task.py\":\"45f6828d46ca7b71\",\"tests/test__affected_tests.py\":\"1a50837b8b92acb5\",\"tests/test__evidence_io.py\":\"1541ebbec06e0911\",\"tests/test_drive_phase.py\":\"cfc6880040de6db9\",\"tests/test_run_test_gate.py\":\"b998cfefdb646796\"},\"head\":\"0d9aff05\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"COMPATIBILITY.md\",\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P191.1.changed.md\",\"plugins/audit/scripts/git/close-phase.py\",\"plugins/audit/scripts/governance/_affected_tests.py\",\"plugins/audit/scripts/governance/_evidence_io.py\",\"plugins/audit/scripts/governance/drive-phase.py\",\"plugins/audit/scripts/governance/run-test-gate.py\",\"plugins/audit/scripts/manifest/audit-task.py\",\"tests/test__affected_tests.py\",\"tests/test__evidence_io.py\",\"tests/test_close_phase.py\",\"tests/test_drive_phase.py\",\"tests/test_run_test_gate.py\"],\"scopeDigest\":\"sha256:bf43894d2307f2761a58529d94ca0f378eb9abd9ffacb5a9c40a09e9acdd0117\",\"v\":2}",
+          "diffPaths": [
+            "COMPATIBILITY.md",
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P191.1.changed.md",
+            "plugins/audit/scripts/governance/_affected_tests.py",
+            "plugins/audit/scripts/governance/_evidence_io.py",
+            "plugins/audit/scripts/governance/drive-phase.py",
+            "plugins/audit/scripts/governance/run-test-gate.py",
+            "plugins/audit/scripts/manifest/audit-task.py",
+            "tests/test__affected_tests.py",
+            "tests/test__evidence_io.py",
+            "tests/test_drive_phase.py",
+            "tests/test_run_test_gate.py"
+          ],
+          "testsAddGaps": [],
+          "testsAddUnchecked": []
+        }
+      },
+      "lastRun": {
+        "runId": "2026-11-29T21:56:41Z.d99409",
+        "status": "passed",
+        "durationMs": 192974,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 1 more), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test__affected_tests.py",
+            "tests/test__evidence_io.py",
+            "tests/test_close_phase.py",
+            "tests/test_drive_phase.py",
+            "tests/test_run_test_gate.py"
+          ],
+          "coverageBasis": "the runner named 15 path(s); the work under test declares 14 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 5/5 and 10 more; declared but not named by the run: COMPATIBILITY.md, PLUGIN-BUILD-GUIDE.md, changelog.d/P191.1.changed.md, plugins/audit/scripts/git/close-phase.py and 5 more; breadth: the run named 10 suite path(s) and this task declares 14 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            },
+            {
+              "path": "COMPATIBILITY.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            }
+          ]
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:b7d82c44da1e57c8bb7e9e15768a4eed3d8bab110b1ea63e75d3c27060298e9b",
+        "reuseKey": "1:sha256:674c1b51f02b31d6232a84cf25cff0f988a77173cb83e3bfbb6887c1ee1ea44b",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-11-29T21:53:28Z",
+        "selectionMs": 18280,
+        "at": "2026-11-29T21:56:41Z",
+        "testedState": {
+          "head": "0d9aff05",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:bf43894d2307f2761a58529d94ca0f378eb9abd9ffacb5a9c40a09e9acdd0117",
+          "scopeBasis": "14 declared file(s); 14 read, 0 missing",
+          "scopeListDigest": "sha256:8a27929c8fea91e9b29c1424753008d72d539f3c2051a060abfb9a74ea3c7e44",
+          "dirtyDigest": "sha256:9c6750cce53f0b78929d395d117e31224b7601d057bceb299dbc954f0104ddd9",
+          "dirtyBasis": "git described the tree before the run; 15 dirty path(s)"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 8290,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__affected_tests.py tests/test_drive_phase.py tests/test_close_phase.py tests/test__evidence_io.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 184629,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 3152,
+              "files": [
+                {
+                  "path": "tests/test_run_test_gate.py",
+                  "cases": 860,
+                  "seconds": 114.7
+                },
+                {
+                  "path": "tests/test__affected_tests.py",
+                  "cases": 92,
+                  "seconds": 75.8
+                },
+                {
+                  "path": "tests/test__evidence_io.py",
+                  "cases": 629,
+                  "seconds": 129.0
+                },
+                {
+                  "path": "tests/test_close_phase.py",
+                  "cases": 306,
+                  "seconds": 122.8
+                },
+                {
+                  "path": "tests/test_drive_phase.py",
+                  "cases": 1265,
+                  "seconds": 977.5
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (5 timed); tests/test_drive_phase.py 977.5s; tests/test__evidence_io.py 129.0s; tests/test_close_phase.py 122.8s",
+            "command": "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__affected_tests.py tests/test_drive_phase.py tests/test_close_phase.py tests/test__evidence_io.py"
+          }
+        ],
+        "machine": "this run had the machine to itself",
+        "replacedLaunches": [
+          {
+            "runId": "2026-11-29T21:30:03Z.f8cb5b",
+            "launch": "2026-11-29T21:25:45Z-d79a35d2",
+            "status": "passed",
+            "at": "2026-11-29T21:30:03Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-11-29T21:56:41Z.d99409",
+        "status": "passed",
+        "at": "2026-11-29T21:56:41Z"
+      },
+      "reviewerRecord": {
+        "start": "2026-11-29T20:36:15Z",
+        "at": "2026-11-29T22:00:14Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "med",
+              "file": "plugins/audit/scripts/manifest/audit-task.py:14525-14531",
+              "issue": "The group sign-off wiring (`_locked_group` calling `deferred_refusal` over `plan[\"members\"]`, the carrier and `None if reason else row`) is reached by no case the task gate selects. dsw3 calls the pure `deferred_signoff_refusal` on hand-built dicts; dsg7/dsg8/dsg9 go through `_locked_signoff` only. `tests/test_audit_task.py` signs off groups (`signoff P1,P2 --branch combined`, line ~8399) but never over a deferred record, and it is not in `tests.gate`. The task's own clause asks for 'group sign-off with a member's deferred suite' and 'the carrier's run must cover every member phase's deferred suites'; deleting those lines leaves every selected case green. Likewise the verb's `bound` run-did-not-run-it refusal is never driven through `_locked_signoff`: dsg7 uses a reason, dsg8 is the pass side, dsg6 is pure.",
+              "resolution": "Add a verb-level group case after dsw3: a two-phase fixture with a member task's record deferring a suite, `signoff P1,P2 --branch ... --verdict passed` refused naming the member's suite with the shard unchanged, then written once the carrier's run ran it (or a reason names it). Add one verb case where a bound run lacks the suite and `signoff --verdict passed` is refused with the 'did not run' sentence."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": "plugins/audit/scripts/governance/_affected_tests.py:1413-1418, 435-442",
+              "issue": "`defers_everything` answers 'can the phase gate honour a deferral' from `_recorded_spelling(...) is not None`, which holds for any `meta.phaseGate.derived.spelling` containing the text `{paths}` (`_gate_derive.resolve_shape`, line 163). A widening, or a list cut at MAX_PATHS, is answered only by `_bare_command`, which returns None unless `{paths}` is a shell word standing alone (`words.count(\"{paths}\") != 1`). For a spelling such as `runner --files={paths}`, or one with two placeholders, the task defers a widening, and the phase gate's run then refuses with exit 2 ('records no subset spelling whose bare form would run every suite') although a spelling is recorded. Sign-off sends the reader to 're-run the phase gate again', which refuses again. This is the same task-time prediction against phase-time truth mismatch, but it fails closed, and only an override naming the task gets past it. Read from the code, not run.",
+              "resolution": "Have `defers_everything` also require that the recorded spelling splits (`_bare_command(spelling[0][0]) is not None`) so the tasks of such a plan keep their arms, or defer suites only (never a widening or a cut list) when it does not split. Add a dsn case with a `--files={paths}` spelling."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "The brief's inlined diff is round 1; the tree is round 2 and was read live. Clause (1), a bounded `deferred` / `deferredWiden` on the run row plus a green did-line naming the count and where the list is: `_evidence_io.row_for` writes `deferred` (cut at MAX_PATHS, `deferredDropped` beside it) and `deferredWiden`, RECORD_GRAMMAR carries all three, and `drive-phase.deferred_said` names them. Clause (2), sign-off requires the run to have run each deferred suite and otherwise the phase gate's run adds each as its own step: `run-test-gate.deferred_signoff_steps` into `signoff_steps` adds `affected/deferred: <paths>` or the bare spelling under `affected/phase-gate`, and `audit-task.deferred_refusal` refuses on both the single and group door. One rule `_runs` (bare recorded spelling, or `spelled_paths`) is used for both, so `-k`, `::`, linters, echo and other runners count as not running a suite. Clause (3), no-gate sign-off names what it passes over: the `--no-evidence-reason` and no-entry-gate paths are refused unless the reason names each suite and the task of each widening. Clause (4), the task-time prediction is deleted (`defer_covered` and `whole_phase_entry` have no reference left); only `defers_everything`, whether a deferral can be honoured, remains. Round 2 fixes checked: the plan with no recorded spelling no longer defers, for suites or a widening (dsn1, dfr11), so the phase gate is not lost and its run is a run, not a refusal. A deferral the plan no longer backs refuses the run and sign-off says so (dsn3). A run whose record cut its steps is told apart (dsn4, `stepsDropped`). `--verdict skipped` is refused unless summary or reason names each suite (`deferred_refusal` verdict branch, dsg9). The enforce path holds (dsg2 derived narrow gate gets the red `affected/deferred` step, dsg5 `echo X` does not cover, dsg8 a green run with the step signs off). Claim against diff: the `outcome` matches, including the deleted functions and the unchanged close-phase.py. Two things it leaves out: the claim's red-first account (dsg/dsw AttributeError, 8/18) is round 1 only, and the group wiring has no verb-level case (finding 1).",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "The filed redFirst is `could-not-prove` from the red-first helper, with its refusal verbatim: the throwaway-tree run at HEAD exited 1 with ns0b, rk0 and 11 more failing, but 'the fix run could not be made: the run timed out after 63 s and its process group was torn down'. That basis holds. It does not cover round 2's dsn1-dsn4, dsg9 and dfr11, which have no recorded red; I did not run any. Reading says they fail on round-1 code (dsg9: `deferred_refusal` was gated on `verdict == passed`; dsn4: the `dropped` kwarg did not exist; dsn1: `defer_to_signoff` deferred without a spelling check), but that is a reading, not a seen red.",
+            "inheritedTests": "flagged",
+            "inheritedTestsBasis": "Read `tests.gate`: `python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__affected_tests.py tests/test_drive_phase.py tests/test_close_phase.py tests/test__evidence_io.py`, a literal command naming five suites. Flagged: the `_locked_group` call to `deferred_refusal` at audit-task.py:14525-14531 could be deleted and every selected case would still pass, since dsw3 (test_run_test_gate.py ~12560) builds dicts and calls the pure function. This is a refusal the behaviour never reaches, and the same holds for the `bound`-row refusal through `_locked_signoff`. test__evidence_io.py reaches the new row keys through rs1 and the cut row. test_close_phase.py is unchanged, and nothing in it concerns deferral. Not run, read only."
+          },
+          "verdict": "findings",
+          "reviewedRecord": {
+            "start": "2026-11-29T20:36:15Z",
+            "round": 2,
+            "tag": "2026-11-29T20:36:15Z round 2 sha256:ceb9495229664187bef27791acaeb2259448d85e034896b2cb761486e90ff117",
+            "returnDigest": "sha256:5e80b2f13f16aa416246ef67b0895ad8ce1cedad26282b39dcc032d62265a030"
+          }
+        }
+      }
     }
   ],
   "reviewPerTask": "signals",
@@ -639,10 +1053,10 @@
   "startedAt": "2026-11-29T19:09:55Z",
   "drive": {
     "stop": {
-      "at": "2026-11-29T20:35:40Z",
+      "at": "2026-11-29T21:52:44Z",
       "decision": "high-risk",
-      "subject": "P191.1-9lx",
-      "basis": "decide high-risk P191.1-9lx: risk is high, so a human confirms before its commit",
+      "subject": "P191.2-l8h",
+      "basis": "decide high-risk P191.2-l8h: risk is high, so a human confirms before its commit",
       "options": [
         "confirm",
         "block"
@@ -650,8 +1064,8 @@
     },
     "answer": {
       "word": "confirm",
-      "reason": "standing high-risk approval (owner, 2026-10-14)",
-      "at": "2026-11-29T20:35:52Z"
+      "reason": "standing high-risk approval (owner, 2026-10-14); round-2 gate measured green by hand (212 s) and task review filed: intent matches, one med test gap (group sign-off wiring) taken as P191.3",
+      "at": "2026-11-29T22:00:37Z"
     }
   }
 }

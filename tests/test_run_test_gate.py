@@ -12120,10 +12120,11 @@ def _deferred_cases(check):
           and any("assets/logo.svg" in ln and "deferred" in ln
                   and "phase gate" in ln for ln in lines))
 
-    # ONLY WHAT THE PHASE GATE RUNS IS DEFERRED. A phase gate narrowed to the
+    # THE TASK-TIME READING IS NOT THE GUARANTEE. A phase gate narrowed to the
     # task's own suite - the shape a derived (enforced) sign-off gate takes -
-    # runs neither the import arm's suite nor every suite, so the suite still
-    # joins the task's run and the widening still widens. `X = 3` is a length
+    # runs neither the import arm's suite nor every suite, and the suite is
+    # deferred all the same: it is on the run's record, and the phase gate's
+    # run reads that record and runs it (dsg-block). `X = 3` is a length
     # `X = 20` is not, so the import reads it (see dfr5).
     with open(os.path.join(root, "pkg", "core.py"), "w") as fh:
         fh.write("X = 3\n")
@@ -12133,18 +12134,23 @@ def _deferred_cases(check):
     code, lines, row, names = run("P1.1")
     check("dfr8 under a phase gate that does not run the suite an arm selected "
           "(narrowed to the task's own file, as a derived gate is), the tests.add "
-          "task's run still carries that suite and is red on it - nothing is "
-          "said deferred: exit=%r steps=%r said=%r"
-          % (code, names, [ln for ln in lines if "deferred" in ln]),
-          code == M.E_FAIL
-          and names == [own + " + affected/python: tests/test_core.py"]
-          and not any("deferred" in ln for ln in lines))
+          "task's run still defers it and its record names it - the phase "
+          "gate's run is what runs it: exit=%r steps=%r deferred=%r"
+          % (code, names, row.get("deferred")),
+          code == M.E_OK and names == [own]
+          and "tests/test_core.py" in (row.get("deferred") or []))
+    code, lines, row, names = run(None)
+    check("dfr8b ...and that phase gate's run runs the deferred suite as a step "
+          "of its own, red on it: exit=%r steps=%r" % (code, names),
+          code == M.E_FAIL and any(
+              n.startswith("affected/deferred: ") and "tests/test_core.py" in n
+              for n in names))
     code, lines, row, names = run("P1.3")
-    check("dfr9 ...and a change no arm reads still widens that task's run to "
-          "the phase gate, since the phase gate does not run every suite: "
-          "exit=%r steps=%r" % (code, names),
-          names == [own, "affected/phase-gate: lint"]
-          and not any("deferred" in ln for ln in lines))
+    check("dfr9 ...and a change no arm reads is deferred too, kept on the record "
+          "under deferredWiden, since the plan records the spelling whose bare "
+          "form the phase gate's run then runs: exit=%r steps=%r widen=%r"
+          % (code, names, row.get("deferredWiden")),
+          code == M.E_OK and names == [own] and bool(row.get("deferredWiden")))
     phase["testGate"] = []
     write_phase()
     code, lines, row, names = run("P1.1")
@@ -12154,6 +12160,526 @@ def _deferred_cases(check):
           code == M.E_FAIL
           and names == [own + " + affected/python: tests/test_core.py"]
           and not any("deferred" in ln for ln in lines))
+
+    # NO RECORDED SPELLING, NOTHING DEFERRED: the phase gate's run has no
+    # spelling to run a deferred suite under, so a tests.add task's suites
+    # join its own run, its record owes the phase gate nothing, and the phase
+    # gate's run is a run, not a refusal.
+    del plan["meta"]["phaseGate"]["derived"]["spelling"]
+    with open(mpath, "w") as fh:
+        json.dump(plan, fh)
+    phase["testGate"] = ["selftests", "lint"]
+    write_phase()
+    code, lines, row, names = run("P1.1")
+    joined_lines = [ln for ln in lines if "deferred" in ln]
+    owed = M._affected.deferred_owed([M._mio.load_manifest(mpath)["phases"][0]])
+    code_p, lines_p, row_p, names_p = run(None)
+    check("dfr11 with no recorded spelling a tests.add task under a phase gate "
+          "defers nothing - the suite joins its run, red, its record carries no "
+          "deferred list - and the phase gate's run is run, not refused: "
+          "exit=%r steps=%r deferred=%r said=%r owed=%r; phase exit=%r "
+          "refused=%r"
+          % (code, names, row.get("deferred"), joined_lines, owed, code_p,
+             [ln for ln in lines_p if "REFUSED" in ln]),
+          code == M.E_FAIL
+          and names == [own, "affected/python: tests/test_core.py"]
+          and "deferred" not in row and not joined_lines
+          and owed["suites"] == []
+          and code_p == M.E_FAIL and names_p == ["selftests", "lint"]
+          and not any("REFUSED" in ln for ln in lines_p))
+
+
+def _dsg_fixture():
+    """`(root, mpath, shard, plan, phase, write_phase)` - a two-task phase
+    whose plan records the subset spelling `python3 tools/sweep.py {paths}`:
+    P1.1 declares `tests.add` and edits `pkg/core.py`, which
+    `tests/test_core.py` imports (the python arm's suite), and P1.3 declares
+    `tests.add` and edits `assets/logo.svg`, which no arm reads. The sweep runs
+    the paths it is handed, or every `tests/test_*.py` handed none, and
+    `tests/test_core.py` is red while `pkg/core.py` reads `X = 3`. Handed its
+    own path (a derived gate lists the runner beside the suites) it skips it,
+    so a narrowed gate runs the suites it names and no other."""
+    root = _harness.fixture_root("run-test-gate-deferred-signoff-")
+    for sub in (("docs", "audit", "phases"), (".claude",), ("tools",),
+                ("tests",), ("pkg",), ("assets",)):
+        os.makedirs(os.path.join(root, *sub))
+    with open(os.path.join(root, ".claude", "audit.config.json"), "w") as fh:
+        json.dump({"manifestPath": "docs/audit/audit-plan.json"}, fh)
+    mpath = os.path.join(root, "docs", "audit", "audit-plan.json")
+    shard = os.path.join(root, "docs", "audit", "phases", "P1.json")
+    sweep = "python3 tools/sweep.py"
+    own = sweep + " tests/test_own.py"
+    plan = {"meta": {"version": 3,
+                     "buildCommands": {"selftests": sweep, "lint": "true"},
+                     "phaseGate": {"mode": "enforce", "derived": {
+                         "runner": "selftests",
+                         "spelling": sweep + " {paths}"}}},
+            "phases": [{"id": "P1", "title": "one", "shard": "phases/P1.json"}]}
+    with open(mpath, "w") as fh:
+        json.dump(plan, fh)
+    tdd = {"mode": "tdd", "add": ["tests/test_own.py: the task's own case"],
+           "gate": [own]}
+    phase = {"id": "P1", "title": "one", "status": "in_progress",
+             "testGate": ["selftests", "lint"], "tasks": [
+                 {"id": "P1.1", "title": "tdd", "status": "in_progress",
+                  "files": ["pkg/core.py", "tests/test_own.py"],
+                  "tests": dict(tdd)},
+                 {"id": "P1.3", "title": "tdd, odd path",
+                  "status": "in_progress",
+                  "files": ["assets/logo.svg", "tests/test_own.py"],
+                  "tests": dict(tdd)}]}
+
+    def write_phase():
+        # The shard as it stands, then the fields this fixture moves: a run's
+        # record lands in it, so it is read back before it is rewritten.
+        held = {}
+        if os.path.isfile(shard):
+            with open(shard) as fh:
+                held = json.load(fh)
+        records = dict((t.get("id"), t.get(_ev_io.RECORD_KEY))
+                       for t in held.get("tasks") or [])
+        body = json.loads(json.dumps(phase))
+        if held.get(_ev_io.RECORD_KEY) is not None:
+            body[_ev_io.RECORD_KEY] = held[_ev_io.RECORD_KEY]
+        for task in body["tasks"]:
+            if records.get(task["id"]) is not None:
+                task[_ev_io.RECORD_KEY] = records[task["id"]]
+        with open(shard, "w") as fh:
+            json.dump(body, fh)
+    write_phase()
+    reach = "import os, sys\nsys.path.insert(0, os.getcwd())\n"
+    for rel, body in (
+            ("tools/sweep.py",
+             "import glob, subprocess, sys\n"
+             "paths = sys.argv[1:] or sorted(glob.glob('tests/test_*.py'))\n"
+             "bad = [p for p in paths if p != 'tools/sweep.py'\n"
+             "       and subprocess.call([sys.executable, p]) != 0]\n"
+             "sys.exit(1 if bad else 0)\n"),
+            ("pkg/__init__.py", ""), ("pkg/core.py", "X = 1\n"),
+            ("tests/test_core.py",
+             reach + "import pkg.core\nassert pkg.core.X != 3\n"),
+            ("tests/test_own.py", "pass\n"), ("assets/logo.svg", "<svg/>\n")):
+        with open(os.path.join(root, rel), "w") as fh:
+            fh.write(body)
+    _harness.git(None, "init", "-q", root, prefix=_PLAIN_GIT)
+    for arg in (["add", "--", "."],
+                ["-c", "user.email=fixture@example.com",
+                 "-c", "user.name=Fixture", "-c", "commit.gpgsign=false",
+                 "commit", "-qm", "fixture"]):
+        _harness.git(root, *arg, prefix=_PLAIN_GIT)
+    return root, mpath, shard, plan, phase, write_phase
+
+
+def _deferred_signoff_cases(check):
+    """What a task gate defers is run where the truth is known: at sign-off.
+
+    A task declaring `tests.add` leaves the suites its change can break to the
+    phase gate, and its run's record names them (`deferred`, `deferredWiden`).
+    The phase gate's own run reads every deferred suite its tasks' records
+    hold and runs each its gate does not - the bare recorded spelling, or that
+    spelling over a path list holding the suite, is what counts as running
+    one - as a step of its own. A sign-off that stands on no run names the
+    deferred suites it passes over, or is refused.
+
+    THE FIXTURE TELLS THE READINGS APART: `tests/test_core.py` is red over
+    the task's change, so a sign-off gate that never runs it is green and one
+    that does is red. Under `meta.phaseGate.mode: enforce` the gate the task
+    saw (`selftests`, the bare spelling, which runs every suite) is replaced
+    at sign-off by the derived one, which does not run it.
+    """
+    import _gate_derive
+    A = M._affected
+    root, mpath, shard, plan, phase, write_phase = _dsg_fixture()
+    sweep = "python3 tools/sweep.py"
+    own = sweep + " tests/test_own.py"
+    evidence = os.path.join(root, "docs", "audit", "evidence")
+
+    def run(task_id=None):
+        lines = []
+        argv = [mpath, "P1", "--project-dir", root, "--record", "--no-reuse"]
+        code = M.main(argv + (["--task", task_id] if task_id else []),
+                      out=lines.append)
+        rows = [r for r in _recorded_rows(evidence)
+                if r.get("taskId") == task_id
+                and (task_id or r.get("scope") != "full")]
+        row = rows[-1] if rows else {}
+        return code, lines, row, [s.get("name") for s in row.get("steps") or []]
+
+    def stored(task_id):
+        with open(shard) as fh:
+            held = json.load(fh)
+        return ([t for t in held.get("tasks") or [] if t.get("id") == task_id]
+                or [{}])[0].get(_ev_io.RECORD_KEY) or {}
+
+    def deferred_steps(names):
+        return [n for n in names if n.startswith("affected/deferred: ")]
+
+    # `X = 3` is red for tests/test_core.py; every later value has another
+    # length, so no stale bytecode can stand in for the source.
+    with open(os.path.join(root, "pkg", "core.py"), "w") as fh:
+        fh.write("X = 3\n")
+    code, lines, row, names = run("P1.1")
+    said = [ln for ln in lines if "deferred" in ln]
+    check("dsg1 the task's run under enforce, against the wide gate it sees at "
+          "task time, defers the suite its change breaks and its RECORD names "
+          "it - read back through the one reader and as the shard stores it - "
+          "while the line it prints names the count: exit=%r steps=%r "
+          "deferred=%r stored=%r said=%r"
+          % (code, names, row.get("deferred"), stored("P1.1").get("deferred"),
+             said),
+          code == M.E_OK and names == [own]
+          and row.get("deferred") == ["tests/test_core.py"]
+          and stored("P1.1").get("deferred") == ["tests/test_core.py"]
+          and any("1 suite(s)" in ln and "tests/test_core.py" in ln
+                  for ln in said))
+
+    # SIGN-OFF UNDER ENFORCE: the derivation replaces the phase's gate, here
+    # through the one pure function `derive-phase-gate.py` hands its facts to.
+    manifest = M._mio.load_manifest(mpath)
+    derived = _gate_derive.derive(manifest, manifest["phases"][0], {
+        "changedSince": ["pkg/core.py", "tests/test_own.py"],
+        "lastFailedSuites": [], "exempt": {}})
+    phase["testGate"] = list(derived["entries"])
+    write_phase()
+    narrow = not any("tests/test_core.py" in e or A.is_bare_entry(
+        e, phase, plan["meta"]) for e in phase["testGate"])
+    code, lines, row, names = run(None)
+    check("dsg2 the derived sign-off gate does not run that suite - and the "
+          "phase gate's run reads the task's record and runs it as a step of "
+          "its own, red on it - the one red step - so the sign-off cannot "
+          "pass: narrow=%r gate=%r exit=%r steps=%r failed=%r"
+          % (narrow, phase["testGate"], code, names, row.get("failed")),
+          narrow and code == M.E_FAIL and row.get("status") == "failed"
+          and deferred_steps(names) == ["affected/deferred: tests/test_core.py"]
+          and row.get("failed") == ["affected/deferred: tests/test_core.py"])
+
+    with open(os.path.join(root, "pkg", "core.py"), "w") as fh:
+        fh.write("X = 20\n")
+    code, lines, row, names = run(None)
+    green_step = deferred_steps(names)
+    phase["testGate"] = ["selftests"]
+    write_phase()
+    code_bare, _lines, _row, bare_names = run(None)
+    check("dsg3 SECOND DIRECTION: over a green change the deferred step runs and "
+          "passes - it is not a red of its own making - and a phase gate whose "
+          "entry is the bare recorded spelling, which runs every suite, gains "
+          "no step at all (the mutation that always adds one): exit=%r "
+          "steps=%r; bare exit=%r steps=%r"
+          % (code, green_step, code_bare, bare_names),
+          code == M.E_OK and green_step == ["affected/deferred: tests/test_core.py"]
+          and code_bare == M.E_OK and bare_names == ["selftests"])
+
+    # WHAT COUNTS AS RUNNING A SUITE: the recorded spelling bare, or over a
+    # path list holding it - nothing that merely names the path.
+    owed = {"suites": ["tests/test_core.py"], "widen": [],
+            "by": {"tests/test_core.py": ["P1.1"]}}
+
+    def left_by(command):
+        return A.deferred_uncovered(owed, [(command, command)], phase,
+                                    plan["meta"])["suites"]
+    named_only = {
+        "a -k selection": sweep + " tests/test_core.py -k smoke",
+        "a node id": sweep + " tests/test_core.py::test_one",
+        "pytest -k": "pytest tests/test_core.py -k smoke",
+        "a linter": "ruff check tests/test_core.py",
+        "vermin": "vermin -t=3.8- tests/test_core.py",
+        "echo": "echo tests/test_core.py",
+        "another runner": "node tools/other.js tests/test_core.py",
+        "the spelling over other paths": sweep + " tests/test_own.py",
+        "the bare runner with an option": sweep + " --stage x"}
+    runs_it = {"the bare spelling": sweep,
+               "the spelling over a list holding it":
+                   sweep + " tests/test_own.py tests/test_core.py"}
+    wrong = sorted(k for k, c in named_only.items() if left_by(c) != [
+        "tests/test_core.py"])
+    wrong += sorted(k for k, c in runs_it.items() if left_by(c) != [])
+    check("dsg4 a -k selection, a node id, a linter, an echo, another runner or "
+          "the spelling over other paths does NOT count as running a deferred "
+          "suite; the bare spelling and the spelling over a list holding it do "
+          "(both directions): misread=%r" % (wrong,), wrong == [])
+
+    with open(os.path.join(root, "pkg", "core.py"), "w") as fh:
+        fh.write("X = 3\n")
+    phase["testGate"] = ["echo tests/test_core.py"]
+    write_phase()
+    code, lines, row, names = run(None)
+    check("dsg5 ...and a phase gate whose only entry names the suite without "
+          "running it (`echo tests/test_core.py`) still runs the deferred suite "
+          "as its own step, red: exit=%r steps=%r" % (code, names),
+          code == M.E_FAIL
+          and deferred_steps(names) == ["affected/deferred: tests/test_core.py"])
+
+    # A SIGN-OFF THAT STANDS ON NO RUN names what it passes over.
+    meta = plan["meta"]
+    refused = A.deferred_signoff_refusal(owed, meta, phase,
+                                         "graded by hand", None)
+    named = A.deferred_signoff_refusal(
+        owed, meta, phase, "graded by hand; tests/test_core.py never ran", None)
+    unrun = A.deferred_signoff_refusal(owed, meta, phase, "", None)
+    covered = A.deferred_signoff_refusal(
+        owed, meta, phase, "", [("selftests", sweep)])
+    missed = A.deferred_signoff_refusal(
+        owed, meta, phase, "", [("x", "echo tests/test_core.py")])
+    check("dsg6 a sign-off with no run behind it is refused while its reason "
+          "does not name each deferred suite, and stands once it does; one "
+          "standing on a run is refused while the run did not run each, and "
+          "stands once it did: unnamed=%r named=%r unrun=%r covered=%r "
+          "missed=%r" % (refused, named, unrun, covered, missed),
+          refused is not None and "tests/test_core.py" in refused
+          and named is None and unrun is not None
+          and "tests/test_core.py" in unrun and covered is None
+          and missed is not None and "tests/test_core.py" in missed)
+
+    # THE VERB: `audit-task.py signoff --no-evidence-reason`, over the plan
+    # the runs above recorded into, the task finished on the fixture's commit.
+    head = _harness.git(root, "rev-parse", "HEAD", prefix=_PLAIN_GIT)
+    head = head.strip() if isinstance(head, str) else None
+    # Reviewed per task (`reviewPerTask: always`), so no phase review owes
+    # the task its answers and the verb asks only what this case is about.
+    phase["tasks"][0].update(status="done", commit=head,
+                             reviewPerTask="always")
+    phase["tasks"][1].update(status="cancelled")
+    write_phase()
+    with open(shard, "rb") as fh:
+        before = fh.read()
+
+    def signoff(reason):
+        lines = []
+        code = _AT.main(["signoff", "P1", mpath, "--project-dir", root,
+                         "--verdict", "passed", "--summary", "the phase",
+                         "--no-evidence-reason", reason], out=lines.append)
+        return code, "\n".join(str(ln) for ln in lines)
+    code, txt = signoff("graded by hand")
+    with open(shard, "rb") as fh:
+        unchanged = fh.read() == before
+    code_named, txt_named = signoff(
+        "graded by hand; tests/test_core.py was never run")
+    check("dsg7 `signoff --no-evidence-reason` over a phase whose task deferred "
+          "a suite is refused, naming it, with nothing written - and is "
+          "written once the reason names it: exit=%r unchanged=%r said=%r; "
+          "named exit=%r said=%r"
+          % (code, unchanged, txt[-400:], code_named, txt_named[-300:]),
+          code != 0 and unchanged and "tests/test_core.py" in txt
+          and code_named == 0)
+
+    # THE OVER-FIRE TWIN, through the verb: the plan as it stood before the
+    # sign-off above, a green phase run that ran the deferred suite as its own
+    # step, and a sign-off with no reason standing on it is written.
+    with open(shard, "wb") as fh:
+        fh.write(before)
+    with open(mpath, "w") as fh:
+        json.dump(plan, fh)
+    with open(os.path.join(root, "pkg", "core.py"), "w") as fh:
+        fh.write("X = 200\n")
+    phase["testGate"] = list(derived["entries"])
+    write_phase()
+    code_run, _lines, row, names = run(None)
+    lines = []
+    code_bound = _AT.main(["signoff", "P1", mpath, "--project-dir", root,
+                           "--verdict", "passed", "--summary", "the phase"],
+                          out=lines.append)
+    check("dsg8 a sign-off standing on a green phase run that ran the deferred "
+          "suite as its own step is written, with no reason asked: run exit=%r "
+          "steps=%r; sign-off exit=%r said=%r"
+          % (code_run, names, code_bound,
+             "\n".join(str(ln) for ln in lines)[-300:]),
+          code_run == M.E_OK
+          and deferred_steps(names) == ["affected/deferred: tests/test_core.py"]
+          and code_bound == 0)
+
+    # A SKIPPED VERDICT STANDS ON NO RUN, so it is asked what a passed one
+    # standing on none is: its texts name each deferred suite, or it is
+    # refused with nothing written.
+    with open(shard, "wb") as fh:
+        fh.write(before)
+    with open(mpath, "w") as fh:
+        json.dump(plan, fh)
+
+    def skipped(summary):
+        lines = []
+        code = _AT.main(["signoff", "P1", mpath, "--project-dir", root,
+                         "--verdict", "skipped", "--summary", summary],
+                        out=lines.append)
+        return code, "\n".join(str(ln) for ln in lines)
+    code_skip, txt_skip = skipped("the phase, not graded")
+    with open(shard, "rb") as fh:
+        unchanged = fh.read() == before
+    code_skip_named, txt_skip_named = skipped(
+        "the phase, not graded; tests/test_core.py was never run")
+    check("dsg9 `signoff --verdict skipped` over a phase whose task deferred a "
+          "suite is refused, naming it, with nothing written, while neither "
+          "its summary nor a reason names it - and is written once the "
+          "summary does: exit=%r unchanged=%r said=%r; named exit=%r said=%r"
+          % (code_skip, unchanged, txt_skip[-400:], code_skip_named,
+             txt_skip_named[-300:]),
+          code_skip != 0 and unchanged and "tests/test_core.py" in txt_skip
+          and "skipped" in txt_skip and code_skip_named == 0)
+
+
+def _deferred_widen_cases(check):
+    """A widening a task deferred, and a group's members' deferred suites.
+
+    A task whose change no arm reads defers its widening only while the plan
+    records the subset spelling, whose bare form runs every suite; the record
+    keeps the widening's reason under `deferredWiden`, and the phase gate's
+    run, when no entry of it is that bare form, runs it as a step of its own.
+    """
+    A = M._affected
+    root, mpath, shard, plan, phase, write_phase = _dsg_fixture()
+    sweep = "python3 tools/sweep.py"
+    own = sweep + " tests/test_own.py"
+    evidence = os.path.join(root, "docs", "audit", "evidence")
+    with open(os.path.join(root, "pkg", "core.py"), "w") as fh:
+        fh.write("X = 3\n")
+    with open(os.path.join(root, "assets", "logo.svg"), "w") as fh:
+        fh.write("<svg></svg>\n")
+    phase["tasks"][0]["files"] = ["tests/test_own.py"]
+    write_phase()
+    lines = []
+    code = M.main([mpath, "P1", "--task", "P1.3", "--project-dir", root,
+                   "--record", "--no-reuse"], out=lines.append)
+    rows = [r for r in _recorded_rows(evidence) if r.get("taskId") == "P1.3"]
+    row = rows[-1] if rows else {}
+    check("dsw1 a tests.add task whose change no arm reads keeps its own gate "
+          "and its record carries the widening it deferred: exit=%r steps=%r "
+          "widen=%r" % (code, [s.get("name") for s in row.get("steps") or []],
+                        row.get("deferredWiden")),
+          code == M.E_OK
+          and [s.get("name") for s in row.get("steps") or []] == [own]
+          and "assets/logo.svg" in str(row.get("deferredWiden")))
+    phase["testGate"] = [own, "lint"]
+    write_phase()
+    lines = []
+    code = M.main([mpath, "P1", "--project-dir", root, "--record",
+                   "--no-reuse"], out=lines.append)
+    rows = [r for r in _recorded_rows(evidence)
+            if r.get("taskId") is None and r.get("scope") != "full"]
+    names = [s.get("name") for s in (rows[-1] if rows else {}).get("steps")
+             or []]
+    check("dsw2 ...and the phase gate's run, whose gate holds no entry running "
+          "every suite, runs the bare recorded spelling as a step of its own - "
+          "red on the suite nobody selected: exit=%r steps=%r"
+          % (code, names),
+          code == M.E_FAIL
+          and ("affected/phase-gate: %s" % (sweep,)) in names)
+
+    # A GROUP: the carrier's one run answers for every member's deferrals.
+    run = {"runId": "R1", "at": "2026-11-29T00:00:00Z", "status": "passed",
+           "steps": [], "gateSource": "task"}
+    member = {"id": "P2", "tasks": [{"id": "P2.1", "status": "done",
+                                     _ev_io.RECORD_KEY: dict(
+                                         run, deferred=["tests/test_two.py"])}]}
+    carrier = {"id": "P1", "testGate": ["selftests"], "tasks": [
+        {"id": "P1.1", "status": "done",
+         _ev_io.RECORD_KEY: dict(run, deferred=["tests/test_core.py"])}]}
+    owed = A.deferred_owed([carrier, member])
+    alone = A.deferred_signoff_refusal(
+        owed, plan["meta"], carrier, "",
+        [("x", sweep + " tests/test_core.py")])
+    both = A.deferred_signoff_refusal(
+        owed, plan["meta"], carrier, "",
+        [("x", sweep + " tests/test_core.py tests/test_two.py")])
+    check("dsw3 a group's carrier run must run every member's deferred suite: "
+          "one running the carrier's alone is refused naming the member's "
+          "(P2.1's tests/test_two.py), one running both stands: owed=%r "
+          "alone=%r both=%r" % (owed, alone, both),
+          owed["suites"] == ["tests/test_core.py", "tests/test_two.py"]
+          and alone is not None and "tests/test_two.py" in alone
+          and "tests/test_core.py" not in alone and both is None)
+
+
+def _deferred_unspelled_cases(check):
+    """Deferring needs the plan's recorded spelling, for suites as for a
+    widening, and what sign-off then says stays true.
+
+    A plan with no `meta.phaseGate.derived.spelling` - a pytest plan whose
+    tasks spell `pytest tests/test_new.py` and whose phase gate is a bare
+    `test: pytest` - gives the phase gate's run no command to run a deferred
+    suite under, and nothing reads its bare entry as running one. So a list
+    long enough to be cut (`MAX_PATHS`), which the phase gate's run could only
+    answer by running every suite, must never be deferred there: the task's
+    suites join its run. The cases are pure - no run is made - since what is
+    asked is which answer each reading gives.
+    """
+    A = M._affected
+    many = ["tests/test_s%02d.py" % (i,) for i in range(_ev_io.MAX_PATHS + 1)]
+    info = {"suites": [{"path": p, "arm": "python", "basis": "imports it"}
+                       for p in many], "lines": [], "widen": None}
+    steps = [("pytest tests/test_new.py + affected/python: ...",
+              "pytest tests/test_new.py " + " ".join(many))]
+    unspelled = {"buildCommands": {"test": "pytest"}}
+    spelled = {"buildCommands": {"test": "pytest"}, "phaseGate": {"derived": {
+        "spelling": "pytest {paths}",
+        "verifiedOn": {"command": "echo v1", "answer": "v1"}}}}
+    phase = {"id": "P1", "testGate": ["test"], "tasks": [
+        {"id": "P1.1", "status": "done",
+         "tests": {"mode": "tdd", "add": ["tests/test_new.py: the case"],
+                   "gate": ["pytest tests/test_new.py"]}}]}
+    kept_steps, kept = A.defer_to_signoff(steps, dict(info), ["test"], phase,
+                                          unspelled)
+    check("dsn1 with no recorded spelling a tests.add task's suites - more of "
+          "them than a record keeps - are not deferred: the steps and the "
+          "answer come back as handed in, carrying no deferred list: "
+          "steps_same=%r deferred=%r suites=%d"
+          % (kept_steps == steps, kept.get("deferred"),
+             len(kept.get("suites") or [])),
+          kept_steps == steps and "deferred" not in kept
+          and len(kept["suites"]) == len(many))
+
+    deferred_steps, deferred = A.defer_to_signoff(steps, dict(info), ["test"],
+                                                  phase, spelled)
+    run = {"runId": "R1", "at": "2026-11-29T00:00:00Z", "status": "passed",
+           "steps": [], "gateSource": "task"}
+    cut = dict(phase, tasks=[dict(phase["tasks"][0], **{
+        _ev_io.RECORD_KEY: dict(run, deferred=many[:_ev_io.MAX_PATHS],
+                                deferredDropped=1)})])
+    owed = A.deferred_owed([cut])
+    bare_added, _lines, bare_why = A.signoff_steps(
+        owed, [("test", "pytest")], cut, spelled, None)
+    added, _lines, why = A.signoff_steps(
+        owed, [("test", "pytest tests/test_new.py")], cut, spelled, None)
+    check("dsn2 ...while under a recorded spelling the same suites are "
+          "deferred, and a list cut on the record is answered by the phase "
+          "gate's bare `pytest` entry, or - under a gate holding none - by the "
+          "bare spelling run as a step of its own, never a refusal: steps=%r "
+          "deferred=%d owed_widen=%r bare=%r/%r narrow=%r/%r"
+          % (deferred_steps, len(deferred.get("deferred") or []),
+             owed["widen"], bare_added, bare_why, added, why),
+          deferred_steps == [] and len(deferred["deferred"]) == len(many)
+          and owed["widen"] == ["P1.1"] and bare_added == []
+          and bare_why is None and why is None
+          and added == [("affected/phase-gate: pytest", "pytest")])
+
+    # A record that deferred under a spelling the plan no longer records: no
+    # run of the phase gate can run it, so sign-off does not send the reader
+    # back to one.
+    _added, _lines, why = A.signoff_steps(owed, [("test", "pytest")], cut,
+                                          unspelled, None)
+    said = A.deferred_signoff_refusal(owed, unspelled, cut, "",
+                                      [("test", "pytest")])
+    check("dsn3 a deferral the plan's spelling no longer backs refuses the "
+          "phase gate's run, and sign-off names it in words that do not send "
+          "the reader to re-run that gate: why=%r said=%r" % (why, said),
+          why is not None and said is not None and "P1.1" in said
+          and "again" not in said and "subset spelling" in said
+          and "--no-evidence-reason" in said)
+
+    # A RUN WHOSE RECORD CUT ITS STEPS cannot say whether the cut ones ran
+    # the deferred suites, so the refusal says the cut rather than that the
+    # run missed them.
+    owed_one = {"suites": ["tests/test_core.py"],
+                "by": {"tests/test_core.py": ["P1.1"]}, "widen": []}
+    full = A.deferred_signoff_refusal(owed_one, spelled, phase, "",
+                                      [("test", "pytest tests/test_x.py")])
+    cut_run = A.deferred_signoff_refusal(owed_one, spelled, phase, "",
+                                         [("test", "pytest tests/test_x.py")],
+                                         dropped=3)
+    check("dsn4 a run whose record cut its steps is refused in words naming "
+          "the cut, while a run whose record holds every step is refused as "
+          "not having run the suite: full=%r cut=%r" % (full, cut_run),
+          full is not None and "did not run" in full
+          and cut_run is not None and "tests/test_core.py" in cut_run
+          and "cut" in cut_run and "did not run" not in cut_run)
 
 
 # The fake sweep a derived step runs: base or task by what `pkg/core.py` holds,
@@ -18356,6 +18882,9 @@ STAGES = (("swc-block", "_sweep_cases_cases"),
           ("ag-block", "_affected_cases"),
           ("as-block", "_affected_scope_cases"),
           ("dfr-block", "_deferred_cases"),
+          ("dsg-block", "_deferred_signoff_cases"),
+          ("dsw-block", "_deferred_widen_cases"),
+          ("dsn-block", "_deferred_unspelled_cases"),
           ("bod-block", "_base_of_derived_cases"),
           ("kbg-block", "_kept_base_gate_cases"),
           ("bps-block", "_base_per_suite_cases"),

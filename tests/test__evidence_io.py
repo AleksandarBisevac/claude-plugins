@@ -7348,6 +7348,9 @@ def _rs_full_result():
         M.LEFT_TO_PHASE_GATE_KEY: [{"name": "e2e", "arm": "declared",
                                     "basis": "phaseGateOnly", "matched": "e2e"}],
         "groupWith": ["P2"],
+        # What a task's run deferred to the phase gate, off its affected answer.
+        "affected": {M.DEFERRED_KEY: ["tests/test_d.py"],
+                     M.DEFERRED_WIDEN_KEY: "unrecognised: no arm reads x.svg"},
         # A full run's own: the plan's full-run record carries them.
         "selectionMiss": [{"test": "e2e/cart.spec.ts", "phases": ["P1"],
                            "sources": ["src/cart.ts"]}],
@@ -7390,6 +7393,8 @@ def _record_sufficiency_cases(check):
                                                 range(M.MAX_PATHS + 2)]}
                                    for i in range(M.MAX_PATHS + 1)])
         many["steps"] = [_ri_step("s%d" % i) for i in range(M.MAX_STEPS + 1)]
+        many["affected"] = {M.DEFERRED_KEY: ["tests/test_d%d.py" % i for i in
+                                             range(M.MAX_PATHS + 1)]}
         cut_row = M.row_for(root, many, "task",
                             {"taskId": "P1.1", "phaseId": "P1"},
                             {"runId": "RC", "ts": "2026-11-18T11:30:00Z"})

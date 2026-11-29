@@ -4733,22 +4733,43 @@ another task's test imports breaks that test while the task's gate stays green,
 and the break used to surface only at sign-off. `run-test-gate.py`, measuring a
 task (`--task`, not `--own`), runs the task's own gate plus what this module
 selects. For a task whose gate runs a suite it declares under `tests.add`
-(`defers_arms()`), `defer_covered()` takes out of that what an entry of the
-phase's sign-off gate (`_evidence_io.phase_gate_steps`) runs - an entry naming
-the suite as a path, or the same runner called with no path, `left_to_run()`'s
-question - and the rest still joins; a widening is left only when a phase entry
-is the bare recorded spelling (`whole_phase_entry()`), which runs every suite. A
-derived sign-off gate narrowed to the phase's files, a hand-narrowed one, or a
-phase gate of no entry therefore leaves nothing it does not run (`dfr8`-`dfr10`).
-On the drive's path the red-first proof is made with the gate entry naming the
-`tests.add` suite (`drive-phase.py`'s `writer_test_text`), so the proof's file
-runs at the task gate as well. `deferred()` says what was left once per arm - the
-count, the first `DEFERRED_SHOWN` paths and the first suite's basis - and
-`--json` carries every path under `affected.deferred` (`dfr1`-`dfr10` in
-`test_run_test_gate.py`, `afd1`-`afd5` here). The phase's sign-off gate is
-unchanged, so the wide gate still runs once per phase, and it is where a break in
-a deferred suite turns red - when the sign-off runs it: one passed with
-`--no-evidence-reason` runs none.
+(`defers_arms()`), `defer_to_signoff()` leaves every selected suite and a widening
+to the phase gate only while the phase declares a gate entry and the plan records
+the subset spelling (`meta.phaseGate.derived.spelling`, `defers_everything()`) -
+the one command the phase gate's run can run a deferred suite under; otherwise
+nothing is deferred and the suites join (`dfr10`, `dfr11`, `dsn1`). Nothing here reads whether the
+phase gate runs a deferred suite: the gate a task sees is not the one sign-off
+runs - under `meta.phaseGate.mode: enforce` sign-off re-derives it - so the
+guarantee is kept where the gate is known. The run's record names what it left
+(`deferred`, `deferredDropped`, `deferredWiden`, `_evidence_io.DEFERRED_KEY`), and
+the phase gate's own run reads every suite its tasks' records deferred
+(`deferred_owed()`, through the records' one projection,
+`_evidence_io.deferred_records`; a record that will not read owes every suite) and runs each no entry of it runs (`signoff_steps()`, called by
+`run-test-gate.py`'s `deferred_signoff_steps`) as a step of its own named under
+`DEFERRED_ARM`; a deferred widening, or a list cut at `MAX_PATHS`, is answered by
+the recorded spelling called bare, named under the phase-gate arm. Running a suite
+is one rule (`_runs()`): the recorded spelling called bare, or over a path list
+holding it (`spelled_paths()`) - a `-k` selection, a node id, a linter or another
+runner naming the path runs nothing (`dsg4`). Suites it cannot spell refuse the
+run before anything runs. Sign-off asks the same rule of the run it stands on
+(`deferred_signoff_refusal()`, from `audit-task.py signoff`'s `deferred_refusal`,
+the carrier's run for a group): a run that did not run each is refused, and a
+sign-off on no run - `--no-evidence-reason`, a phase gate of no entry, or a
+`skipped` verdict, whose `--summary` counts as its reason - is refused unless its
+reason names each deferred suite, and the task of each deferred widening
+(`dsg1`-`dsg9`, `dsw1`-`dsw3`, `dsn1`-`dsn4` and `dfr1`-`dfr11` in
+`test_run_test_gate.py`, `afd1`-`afd6` here). A row keeps at most
+`_evidence_io.MAX_STEPS` steps and the deferred steps are appended last, so a run
+whose record cut steps cannot be read for them: sign-off says the cut rather than
+that the run missed them (`dsn4`). A deferral a plan no longer backs - its
+spelling removed after a task deferred under it - refuses the phase gate's run,
+and sign-off asks for the reason to name it rather than for a run (`dsn3`). On the drive's path the red-first
+proof is made with the gate entry naming the `tests.add` suite (`drive-phase.py`'s
+`writer_test_text`), so the proof's file runs at the task gate as well.
+`deferred()` says what was left once per arm - the count, the first
+`DEFERRED_SHOWN` paths and the first suite's basis - and the record keeps every
+path, which the drive's green did-line points at with the count
+(`drive-phase.py`'s `deferred_said`).
 
 `select(changed, meta, facts, exclude)` walks the arms `ARMS` names, in order: the
 recorded related listing (`meta.phaseGate.derived.listing.related`, under the same
@@ -5302,6 +5323,15 @@ it with the plan. A task gate of nothing but left-out steps is `_all_left`: a `n
 runs. The phase-scope run never asks. The `pgo` cases in `tests/test_run_test_gate.py` drive each
 arm through `main`.
 
+**A phase's run runs what its tasks deferred.** A phase-scope run (no `--task`, `--also`
+members included) asks `deferred_signoff_steps`, which hands every suite its tasks' records
+deferred (`_affected_tests.deferred_owed`) and the gate's resolved steps to
+`_affected_tests.signoff_steps`: each suite no step runs is appended as a step of its own, its
+command published so the record keeps it and sign-off reads it back; a step that cannot be spelled
+exits 2 before anything runs, and a gate of no entry runs nothing and says what sign-off will
+name. Appended after the declared steps, these are derived steps (`declared_steps`), so the gate
+digest and the binding read the declared gate as before (`dsg2`, `dsg3`, `dsg5`, `dsw2`).
+
 **A task's run takes the plan's pre-gate first, and its red stops the gate.** Under `--task` (not
 `--own`), `pre_gate_stage` reads `meta.buildCommands.preGate` through
 `_manifest_vocab.pre_gate_command` and `run_gate` runs it ahead of the declared steps, recorded
@@ -5514,7 +5544,7 @@ The full run passes no task, so only the closed-bug rule applies there.
 `<T>/docs/audit/<file>` and would record anywhere else into a ledger outside the project.
 
 **A task's affected selection is kept per tree identity.** The kept answer is the arms' selection,
-the same whether the task runs it or defers it (`_affected_tests.defer_covered`), so it carries no
+the same whether the task runs it or defers it (`_affected_tests.defer_to_signoff`), so it carries no
 part saying which; what a green row is repeated under is the reuse identity, taken over the steps the
 run takes. Where the arms selected a suite, a run that deferred it and one that ran it took different
 steps, so they are two identities and neither repeats the other (`dfr5`, `dfr6`); where the arms
@@ -5946,9 +5976,9 @@ phase gate under `executor.phaseGateOnly` (`_config_rules.phase_gate_only_split`
 `ctx["config"]`; `gc11` and `gc12` compare the two). A task's own gate whose declared entries do
 not already carry its phase's
 wide gate (`_affected_tests.already_wide`) is joined - unless its task's gate runs a `tests.add`
-suite of its own (`_affected_tests.defers_arms`) and an entry of the phase's sign-off gate runs every
-suite (`_affected_tests.whole_phase_entry`), when the runner leaves every selected suite to the phase
-gate (`gc13`) - by the affected suites the runner gathers
+suite of its own (`_affected_tests.defers_arms`) in a phase declaring a gate entry, under a plan
+recording the subset spelling (`_affected_tests.defers_everything`), when the runner leaves every
+selected suite and widening to the phase gate, whose run runs them (`gc13`) - by the affected suites the runner gathers
 itself, which nothing knows before it runs, so it is weighed as unmeasured. The step prints
 `dispatch-gate`, whose `run:` line is the command `gate_args` (or `phase_gate_args`) spells for the
 inline run too, under `WRITER_RULE`, with the reason on the line below it, and a fresh launch

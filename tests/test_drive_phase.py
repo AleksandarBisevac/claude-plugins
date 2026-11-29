@@ -2971,29 +2971,33 @@ def _phase_gate_only_view_cases(check, M):
           "config names it, and keep it when the config is silent: %r"
           % (weighed,), weighed == [["sweep"], both])
     # A narrow task gate under a wider phase gate: the runner adds the affected
-    # suites to it unless the task's gate runs a tests.add suite AND a phase
-    # entry is the bare recorded spelling, which runs every suite.
+    # suites to it unless the task's gate runs a tests.add suite in a phase
+    # declaring a gate entry, under a plan recording the subset spelling - the
+    # phase gate's run then runs what the task left to it.
     tdd = {"mode": "tdd", "gate": ["python3 sweep.py tests/test_a.py"],
            "add": ["tests/test_a.py: the case"]}
     joins = {}
-    for label, tests, phase_gate in (
+    for label, tests, phase_gate, spelled in (
             ("regression", {"gate": ["python3 sweep.py tests/test_a.py"]},
-             both),
-            ("tdd", tdd, both), ("tdd-narrow", tdd, ["browser"])):
+             both, True),
+            ("tdd", tdd, both, True), ("tdd-narrow", tdd, ["browser"], True),
+            ("tdd-unspelled", tdd, both, False), ("tdd-no-gate", tdd, [], True)):
         plan = _pgo_plan(phase_gate, tests["gate"])
-        plan["meta"]["phaseGate"] = {"derived": {
-            "spelling": "python3 sweep.py {paths}"}}
+        if spelled:
+            plan["meta"]["phaseGate"] = {"derived": {
+                "spelling": "python3 sweep.py {paths}"}}
         plan["phases"][0]["tasks"][0]["tests"] = tests
         joins[label] = M.task_gate_steps(plan, plan["phases"][0], "P1.1")[1]
-    check("gc13 a task whose gate runs its tests.add suite, under a phase gate "
-          "holding the unscoped sweep, has nothing joining its gate - the runner "
-          "leaves every selected suite to the phase gate - so its background "
-          "choice is its recorded mean alone; under a phase gate that does not "
-          "run every suite, and for a task with no tests.add, the joining is "
-          "still said: %r" % (joins,),
-          joins["tdd"] is None
+    check("gc13 a task whose gate runs its tests.add suite has nothing joining "
+          "its gate under any phase gate holding an entry - a narrow one "
+          "included, since the phase gate's run runs what it deferred - so its "
+          "background choice is its recorded mean alone; with no recorded "
+          "spelling, with a phase gate of no entry, and for a task with no "
+          "tests.add, the joining is still said: %r" % (joins,),
+          joins["tdd"] is None and joins["tdd-narrow"] is None
           and "affected suites" in (joins["regression"] or "")
-          and "affected suites" in (joins["tdd-narrow"] or ""))
+          and "affected suites" in (joins["tdd-unspelled"] or "")
+          and "affected suites" in (joins["tdd-no-gate"] or ""))
 
 
 def _gate_choice_follow_cases(check):
@@ -19952,6 +19956,23 @@ def _banner_units(check):
     check("gb1 a task gate that ran none of the task's paths is reported as "
           "`gate P1.1 green (NO OVERLAP)`, not a plain green: %r" % (ctx["did"],),
           stop is None and ctx["did"] == ["gate P1.1 green (NO OVERLAP)"])
+    # gb1 is the twin of gb5: a record deferring nothing adds no clause.
+    deferring = dict(task_u, lastRun={
+        "runId": "R1", "at": "2026-11-29T00:00:00Z", "status": "passed",
+        "steps": [], "gateSource": "task",
+        "deferred": ["tests/test_a.py", "tests/test_b.py"],
+        "deferredWiden": "unrecognised: no arm reads x.svg"})
+    d_phase = _step_phase([deferring], key="phase")
+    _step_rig(M, d_phase, answers={"run-test-gate.py": (0, "", "")})
+    d_ctx = _step_ctx()
+    d_stop = _caught(M.gate_step, d_ctx, {}, _step_plan(d_phase), d_phase,
+                     deferring)
+    check("gb5 a green task gate whose recorded run deferred suites to the "
+          "phase gate says how many, and where the list is, on its did-line: "
+          "%r" % (d_ctx["did"],),
+          d_stop is None and d_ctx["did"] == [
+              "gate P1.1 green (2 suite(s) and a widening deferred to the "
+              "phase gate, listed under P1.1.lastRun.deferred)"])
     done = _unit_phase()
     said, calls, state = _signoff_with_gate(M, done, (0, _NO_OVERLAP, ""))
     last = _text_of(said)

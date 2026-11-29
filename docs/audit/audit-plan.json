@@ -6190,7 +6190,8 @@
       "P175.4-i91",
       "P175.5-i91",
       "P184.1",
-      "P188.1"
+      "P188.1",
+      "P191.2-l8h"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -13670,7 +13671,8 @@
       "P174.1",
       "P174.2",
       "P175.3",
-      "P189.1"
+      "P189.1",
+      "P191.2-l8h"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",

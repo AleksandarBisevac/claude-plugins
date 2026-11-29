@@ -1434,9 +1434,11 @@ def _kept_reading_cases(check):
 
 
 def _deferred_cases(check):
-    """`defers_arms`, `defer_covered` and `deferred`: a task whose gate runs a
-    `tests.add` suite leaves to the phase gate only what a phase gate entry
-    runs; the rest still joins, and what is left is said once per arm."""
+    """`defers_arms`, `defer_to_signoff` and `deferred`: a task whose gate runs
+    a `tests.add` suite leaves every affected suite to the phase gate while
+    the phase declares a gate entry, and a widening while the plan records the
+    subset spelling; what is left is said once per arm. What the phase gate
+    then owes is `deferred_owed` and `deferred_uncovered`."""
     own = ["python3 tools/sweep.py tests/test_a.py"]
     asked = [M.defers_arms(t, own) for t in (
         {"tests": {"mode": "tdd", "add": ["tests/test_a.py: the case"]}},
@@ -1453,6 +1455,7 @@ def _deferred_cases(check):
     sweep = "python3 tools/sweep.py"
     meta = {"buildCommands": {"selftests": sweep, "lint": "true"},
             "phaseGate": {"derived": {"spelling": sweep + " {paths}"}}}
+    bare_meta = {"buildCommands": {"selftests": sweep, "lint": "true"}}
     phase = {"id": "P1", "tasks": []}
     suites = [{"path": "tests/test_b.py", "arm": "related",
                "basis": "related: named by the listing `ls {paths}`"},
@@ -1463,42 +1466,41 @@ def _deferred_cases(check):
               sweep + " tests/test_b.py"),
              ("affected/python: tests/test_c.py", sweep + " tests/test_c.py")]
 
-    def split(phase_steps, on_info=info, on_steps=steps):
-        return M.defer_covered(list(on_steps), dict(on_info), phase_steps,
-                               phase, meta, None)
+    def split(phase_steps, on_info=info, on_steps=steps, on_meta=meta):
+        return M.defer_to_signoff(list(on_steps), dict(on_info), phase_steps,
+                                  phase, on_meta)
     whole = split([("selftests", sweep), ("lint", "true")])
     narrow = split([("own", sweep + " tests/test_b.py"), ("lint", "true")])
     none = split([])
-    check("afd2 a phase entry running the suite unscoped defers every suite; one "
-          "naming a suite defers that suite alone, the other still joining under "
-          "its arm; a phase gate of no entry defers nothing: %r"
+    check("afd2 under any phase gate holding an entry - the unscoped sweep, or "
+          "one narrowed to another suite - every suite is deferred and nothing "
+          "joins: what the phase gate runs is read at its own run, not here; "
+          "a phase gate of no entry defers nothing: %r"
           % (((whole[0], whole[1].get("deferred")),
               (narrow[0], narrow[1].get("deferred")),
               (none[0], none[1].get("deferred"))),),
           whole[0] == [] and whole[1]["deferred"] == ["tests/test_b.py",
                                                       "tests/test_c.py"]
           and whole[1]["suites"] == []
-          and narrow[0] == [("affected/python: tests/test_c.py",
-                             sweep + " tests/test_c.py")]
-          and narrow[1]["deferred"] == ["tests/test_b.py"]
-          and [x["path"] for x in narrow[1]["suites"]] == ["tests/test_c.py"]
+          and narrow[0] == [] and narrow[1]["deferred"] == whole[1]["deferred"]
           and none[0] == steps and none[1] == info)
 
     widen = "unrecognised: no arm reads x.svg" + M.WIDENS
     w_info = {"suites": [], "widen": widen, "lines": ["kept line", widen]}
-    w_whole = split([("selftests", sweep)], w_info, [])
     w_narrow = split([("own", sweep + " tests/test_b.py")], w_info, [])
-    check("afd3 a widening is deferred only when a phase entry runs every suite "
-          "(the bare recorded spelling): said once, without the widening clause, "
-          "kept under deferredWiden; under a narrowed phase gate it widens as "
-          "before: %r" % ((w_whole[1], w_narrow[1]),),
-          w_whole[1]["widen"] is None and w_whole[1]["deferredWiden"] == widen
-          and w_whole[1]["lines"][0] == "kept line"
-          and len(w_whole[1]["lines"]) == 2
-          and "x.svg" in w_whole[1]["lines"][1]
-          and "deferred to the phase gate" in w_whole[1]["lines"][1]
-          and not any(M.WIDENS in ln for ln in w_whole[1]["lines"])
-          and w_narrow[1] == w_info)
+    w_unspelled = split([("selftests", sweep)], w_info, [], bare_meta)
+    check("afd3 a widening is deferred while the plan records the subset "
+          "spelling, whose bare form the phase gate's run runs: said once, "
+          "without the widening clause, kept under deferredWiden; with no "
+          "recorded spelling it widens as before: %r"
+          % ((w_narrow[1], w_unspelled[1]),),
+          w_narrow[1]["widen"] is None and w_narrow[1]["deferredWiden"] == widen
+          and w_narrow[1]["lines"][0] == "kept line"
+          and len(w_narrow[1]["lines"]) == 2
+          and "x.svg" in w_narrow[1]["lines"][1]
+          and "deferred to the phase gate" in w_narrow[1]["lines"][1]
+          and not any(M.WIDENS in ln for ln in w_narrow[1]["lines"])
+          and w_unspelled[1] == w_info)
 
     # ONE LINE PER ARM, whatever the count: a listing naming many suites once
     # printed a line per suite, each repeating the listing's command.
@@ -1512,33 +1514,52 @@ def _deferred_cases(check):
     related = [ln for ln in said if "related" in ln]
     check("afd4 deferred suites are said in ONE line per arm - the count, the "
           "first paths, how many more, the first basis and its listing once, and "
-          "where the whole list is - while --json keeps every path: %r" % (said,),
+          "where the whole list is - while the record keeps every path: %r"
+          % (said,),
           len(out["lines"]) == 3 and len(said) == 2 and len(related) == 1
           and related[0].count("`ls {paths}`") == 1
           and "tests/test_00.py" in related[0]
           and "tests/test_11.py" not in related[0]
           and "12 suite" in related[0] and "more" in related[0]
-          and "affected.deferred" in related[0]
+          and "record lists every one under deferred" in related[0]
           and "tests/test_z.py" in said[1]
           and out["deferred"] == [x["path"] for x in many])
-    # THE RUNNER IS ALSO A SUITE: taking the suite paths out of the step takes
-    # the program word with them, so only the bare-entry question covers it.
-    runner = [{"path": "tools/sweep.py", "arm": "related", "basis": "b"},
-              {"path": "tests/test_b.py", "arm": "related", "basis": "b"}]
-    r_steps = [("affected/related: tools/sweep.py, tests/test_b.py",
-                sweep + " tools/sweep.py tests/test_b.py")]
-    r_out = split([("selftests", sweep)],
-                  {"suites": runner, "widen": None, "lines": []}, r_steps)
-    check("afd6 a selection holding the runner's own path is still covered by "
-          "the phase entry calling that runner with no path: %r" % (r_out,),
-          r_out[0] == [] and r_out[1]["deferred"] == ["tools/sweep.py",
-                                                      "tests/test_b.py"])
     # THE OVER-FIRE TWIN: nothing selected and nothing widened says nothing.
     quiet = M.deferred({"suites": [], "widen": None, "lines": []})
     check("afd5 a selection that named nothing and widened nothing defers "
           "nothing and adds no line: %r" % (quiet,),
           quiet["lines"] == [] and quiet["deferred"] == []
           and quiet["deferredWiden"] is None)
+    # THE RUNNER IS ALSO A SUITE: the bare spelling covers a deferred list
+    # holding the runner's own path, which a word-for-word comparison with
+    # the suite paths taken out could never see.
+    run = {"runId": "R1", "at": "2026-11-29T00:00:00Z", "status": "passed",
+           "steps": [], "gateSource": "task"}
+    owed = M.deferred_owed([{"id": "P1", "tasks": [
+        {"id": "P1.1", "status": "done", "lastRun": dict(run, deferred=[
+            "tools/sweep.py", "tests/test_b.py"])},
+        {"id": "P1.2", "status": "done", "lastRun": dict(
+            run, deferred=["tests/test_b.py"], deferredDropped=3)},
+        {"id": "P1.3", "status": "cancelled", "lastRun": dict(
+            run, deferred=["tests/test_x.py"], deferredWiden="unrecognised")},
+        {"id": "P1.4", "status": "done", "lastRun": dict(run, status="odd")},
+        {"id": "P1.5", "status": "done"}]}])
+    covered = M.deferred_uncovered(owed, [("selftests", sweep)], phase, meta)
+    partial = M.deferred_uncovered(
+        owed, [("own", sweep + " tools/sweep.py tests/test_b.py")], phase, meta)
+    check("afd6 what the phase gate owes is every non-cancelled task's "
+          "deferred suites, once each with the tasks that deferred them, read "
+          "through the records' one projection; a cut list, and a record that "
+          "is not the record's shape, owe every suite; the bare spelling covers it all - the "
+          "runner's own path included - while the spelling over the listed "
+          "paths covers the paths and not the cut list's rest: owed=%r "
+          "covered=%r partial=%r" % (owed, covered, partial),
+          owed == {"suites": ["tools/sweep.py", "tests/test_b.py"],
+                   "by": {"tools/sweep.py": ["P1.1"],
+                          "tests/test_b.py": ["P1.1", "P1.2"]},
+                   "widen": ["P1.2", "P1.4"]}
+          and covered == {"suites": [], "widen": []}
+          and partial == {"suites": [], "widen": ["P1.2", "P1.4"]})
 
 
 def _selftest():

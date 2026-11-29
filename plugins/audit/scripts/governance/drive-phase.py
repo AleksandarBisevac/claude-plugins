@@ -9134,10 +9134,29 @@ def gate_step(ctx, state, manifest, phase, task, tree=None):
     # A green gate leaves no red unknown: what a later decision of the start
     # is refused for is read off the mark, so the unknown red's key goes.
     open_mark(ctx, state, task, False)
-    banners = gate_banners(out + err)
+    banners = gate_banners(out + err) + deferred_said(ctx, task["id"])
     ctx["did"].append("gate %s green%s" % (task["id"], " (%s)" % (
         "; ".join(banners),) if banners else ""))
     return None
+
+
+def deferred_said(ctx, task_id):
+    """`[clause]` naming how many suites the task's recorded run deferred to
+    the phase gate and where the list is (`_evidence_io.DEFERRED_KEY` on its
+    record), or `[]` when it deferred none. The record is the run the green
+    was read from: a task holds one record, its newest run's."""
+    record = dict(_evio.deferred_records([load_phase(ctx)[1]])).get(task_id)
+    record = record if isinstance(record, dict) else {}
+    count = len(record.get(_evio.DEFERRED_KEY) or []) + int(
+        record.get(_evio.DEFERRED_DROPPED_KEY) or 0)
+    widen = bool(record.get(_evio.DEFERRED_WIDEN_KEY))
+    if not count and not widen:
+        return []
+    return ["%s deferred to the phase gate, listed under %s.%s.%s" % (
+        " and ".join((["%d suite(s)" % (count,)] if count else [])
+                     + (["a widening"] if widen else [])),
+        task_id, _evio.RECORD_KEY,
+        _evio.DEFERRED_KEY if count else _evio.DEFERRED_WIDEN_KEY)]
 
 
 # --- every gate inside next: inline, or a background step -------------------------
@@ -9205,10 +9224,11 @@ def task_gate_steps(manifest, phase, task_id, left=()):
     already carries the phase's wide gate (`_affected_tests.already_wide`, the
     runner's own test, asked of the declared entries before any is left out,
     as the runner asks it), or belongs to a task whose gate runs a suite it
-    declares under `tests.add` (`_affected_tests.defers_arms`) while an entry
-    of the phase's sign-off gate runs every suite
-    (`_affected_tests.whole_phase_entry`) - the runner's own two tests, under
-    which every suite the selection could add is left to the phase gate.
+    declares under `tests.add` (`_affected_tests.defers_arms`) in a phase
+    declaring a gate entry, under a plan recording the subset spelling
+    (`_affected_tests.defers_everything`) - the runner's own two tests, under
+    which every suite and widening the selection could add is left to the
+    phase gate, whose run runs it.
     `joins` is None in those cases, else the reason
     the steps that join are not known here. `phase` answers for a task the
     plan does not hold.
@@ -9237,9 +9257,9 @@ def task_gate_steps(manifest, phase, task_id, left=()):
         return names, None
     if _affected.defers_arms(task, [command for _name, command
                                     in _evio.resolved_commands(manifest, declared)]) \
-            and _affected.whole_phase_entry(
+            and _affected.defers_everything(
                 _evio.phase_gate_steps(manifest, owner), owner,
-                manifest.get("meta")) is not None:
+                manifest.get("meta")):
         return names, None
     return names, ("run-test-gate.py adds to it the affected suites - the ones "
                    "this task's change can break - and which those are is known "

@@ -870,12 +870,23 @@ depending on an implementation:
   checkout, so the release guard and a sign-off, which read the committed plan, never see it;
   a release now depends on a full run recorded into the plan and committed (`full-gate.py
   <manifest>`, the pre-push hook, or `/audit:review <phase> --full`),
-- **what a task's gate runs, for a task whose gate runs its own `tests.add` suite — 4.0.0, a
-  major.** `run-test-gate.py --task` no longer adds to such a task's run a suite the affected
-  selection picks when an entry of the phase's sign-off gate runs it (names it as a path, or is
-  the same runner called with no path), nor widens it to the phase gate when an entry runs every
-  suite, and says on its output, once per arm, what it left to the phase gate; a suite no phase
-  entry runs still joins, and a task whose gate runs no `tests.add` suite is gated as before,
+- **what a task's gate runs, for a task whose gate runs its own `tests.add` suite, and what
+  the phase gate then runs — 4.0.0, a major.** In a phase declaring a gate entry,
+  `run-test-gate.py --task`, while the plan records `meta.phaseGate.derived.spelling`, no
+  longer adds to such a task's run a suite the affected selection picks, nor widens it to the
+  phase gate; it says on its output, once per arm, what it left, and the run's record lists it
+  (`deferred`, `deferredDropped`, `deferredWiden`). The phase gate's own run
+  (`run-test-gate.py <manifest> <phase>`, `--also` for a group) now reads every suite its tasks'
+  records deferred and runs each no entry of it runs - the recorded spelling called bare, or over
+  a path list holding the suite, counts; a `-k` selection, a node id or a linter naming it does
+  not - as a step of its own (`affected/deferred: ...`, or the bare spelling under
+  `affected/phase-gate: ...` for a widening), and exits 2 before running anything when it cannot
+  spell them. `audit-task.py signoff --verdict passed` now exits 2 when the run it stands on did
+  not run each, and when no run backs it (`--no-evidence-reason`, or a phase gate of no entry)
+  unless the reason names each deferred suite and the task of each deferred widening;
+  `--verdict skipped` exits 2 unless its `--summary` or reason names each. A phase
+  gate of no entry is not deferred to, and a task whose gate runs no `tests.add` suite is gated
+  as before,
 - **a `passed` sign-off with no gate run behind it — and it changed.** `audit-task.py
   signoff --verdict passed` (`/audit:phase signoff`) used to write the verdict whatever the
   ledger held; it now **exits 2** unless the phase's newest recorded gate run binds its work,

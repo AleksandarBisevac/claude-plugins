@@ -58,6 +58,7 @@ import hashlib
 import json
 import os
 import posixpath
+import re
 import shlex
 import subprocess
 import sys
@@ -1369,31 +1370,38 @@ def _support_settled(support, phase, meta, project, task_entries, build,
 
 
 # --- what a task declaring tests.add leaves to the phase gate -----------------
-# A TASK WHOSE GATE RUNS A SUITE IT DECLARES UNDER `tests.add` LEAVES TO THE
-# PHASE GATE WHAT THE PHASE GATE RUNS, and only that (`defer_covered`). On the
-# drive's path the red-first proof is made with the gate entry naming that
-# suite, so the proof's file runs at the task gate too. A suite an arm selected
-# is left out of the task's run when an entry of the phase's sign-off gate
-# (`_evidence_io.phase_gate_steps`) runs it - names it as a path it hands its
-# runner, or is the same runner called with no path (`left_to_run`'s
-# question) - and still joins otherwise: a derived sign-off gate narrowed to
-# the phase's own files, a hand-narrowed one, or a phase gate of no entry runs
-# nowhere else what the task's run would skip. A widening is left only when a
-# phase entry is the bare recorded spelling (`is_bare_entry`), which runs every
-# suite. What the phase gate cannot vouch for here is whether its sign-off run
-# happens at all: a sign-off passed with `--no-evidence-reason` runs none.
-# Measured when this was decided: the arms' suites were most of a task gate's
-# wall time, and the phase gate ran them again at sign-off. A task whose gate
-# runs no `tests.add` suite - a regression or gate-only task - keeps the arms.
+# A TASK WHOSE GATE RUNS A SUITE IT DECLARES UNDER `tests.add` LEAVES EVERY SUITE
+# ITS CHANGE CAN BREAK TO THE PHASE GATE (`defer_to_signoff`), and its run's
+# record names them (`_evidence_io.DEFERRED_KEY`). Whether the phase gate runs
+# them is NOT read here: the gate a task sees is not the one sign-off runs -
+# under `meta.phaseGate.mode: enforce` sign-off re-derives it - and a command
+# naming a path need not run it. So the guarantee lives where the truth is
+# known: the phase gate's own run reads every suite its tasks' records
+# deferred and runs each its entries do not (`signoff_steps`), and sign-off
+# refuses a run that did not, or a sign-off on no run whose reason does not
+# name them (`deferred_signoff_refusal`). Running a suite is one rule
+# (`_runs`): the plan's recorded spelling called bare, or over a path list
+# holding it.
+#
+# WHAT IS READ AT TASK TIME IS ONLY WHETHER DEFERRING CAN BE HONOURED
+# (`defers_everything`): the phase declares a gate entry and the plan records
+# the subset spelling - the one command the phase gate's run can run a
+# deferred suite under, and whose bare form it runs in place of a widening or
+# of a list cut on the record. Without it nothing is deferred, suites or
+# widening: the task's run keeps the arms. Measured when this was decided: the
+# arms' suites were most of a task gate's wall time. A task whose gate runs no
+# `tests.add` suite - a regression or gate-only task - keeps the arms.
 DEFERRED_SHOWN = 3
+# The arm the phase gate's run names a step running deferred suites under.
+DEFERRED_ARM = "deferred"
 
 
 def defers_arms(task, commands):
     """True when `task` declares under `tests.add` a suite
     (`_manifest_phases.tests_add_path`, `_manifest_phases.is_suite_path`) that
     one of its gate's resolved `commands` runs (`gate_runs`): its gate runs a
-    test of its own, so what a phase entry runs may be left to the phase gate
-    (`defer_covered`)."""
+    test of its own, so the affected suites may be left to the phase gate
+    (`defer_to_signoff`)."""
     tests = task.get("tests") if isinstance(task, dict) else None
     added = tests.get("add") if isinstance(tests, dict) else None
     runs = set(gate_runs(commands))
@@ -1401,63 +1409,35 @@ def defers_arms(task, commands):
     return any(p and p in runs and _phases.is_suite_path(p) for p in paths)
 
 
-def whole_phase_entry(phase_steps, phase, meta):
-    """The name of the first phase step whose command is the bare recorded
-    spelling (`is_bare_entry`) - it runs every suite - or None."""
-    return next((name for name, command in phase_steps or []
-                 if is_bare_entry(command, phase, meta)), None)
+def defers_everything(phase_steps, phase, meta):
+    """Whether a task that `defers_arms` leaves every affected suite and every
+    widening to the phase gate - nothing joins its run: the phase declares a
+    gate entry (`phase_steps`) and the plan records the subset spelling."""
+    return bool(phase_steps) and _recorded_spelling(phase, meta) is not None
 
 
-def defer_covered(steps, info, phase_steps, phase, meta, project, lister=None):
-    """`(steps, info)` for a task that `defers_arms`: `steps_for`'s answer with
-    the suites an entry of `phase_steps` (`[(name, command)]`, the phase's
-    sign-off gate) runs taken out and said (`deferred`), the rest still
-    joining under their arms, re-spelled by `entries_for`. A widening is
-    deferred only when a phase entry runs every suite; else, and when nothing
-    is covered, `(steps, info)` comes back as it was handed in."""
-    meta = meta if isinstance(meta, dict) else {}
-    build = meta.get("buildCommands")
-    build = build if isinstance(build, dict) else {}
-    # A PHASE ENTRY THAT IS THE BARE RECORDED SPELLING RUNS EVERY SUITE, and
-    # every step here is spelled in that spelling, so it covers them all. Asked
-    # first and not left to `left_to_run`: a selection holding the runner's own
-    # path (a sweep that is also a suite) takes the program word out with the
-    # suites and the word-for-word comparison never matches.
-    whole = whole_phase_entry(phase_steps, phase, meta)
-    if whole is not None:
-        return [], deferred(info, by=whole)
-    if info.get("widen") is not None:
-        return steps, info
+def defer_to_signoff(steps, info, phase_steps, phase, meta):
+    """`(steps, info)` for a task that `defers_arms`: every suite and the
+    widening `steps_for`'s answer still carries left to the phase gate and
+    said (`deferred`), so no step joins - only while that can be honoured
+    (`defers_everything`). Otherwise, and when nothing is left to defer,
+    `(steps, info)` comes back as it was handed in."""
     suites = [s for s in info.get("suites") or [] if isinstance(s, dict)]
-    if not suites or not phase_steps:
+    if not defers_everything(phase_steps, phase, meta) \
+            or (info.get("widen") is None and not suites):
         return steps, info
-    named = set(gate_runs([command for _name, command in phase_steps]))
-    resolved = dict(build)
-    resolved.update(phase_steps)
-    _kept, left, _said = left_to_run(steps, suites,
-                                     [name for name, _c in phase_steps], resolved)
-    still = set(s.get("path") for s in left) - named
-    keep = [s for s in suites if s.get("path") in still]
-    if len(keep) == len(suites):
-        return steps, info
-    run, why = entries_for(keep, phase, meta, project, lister=lister) \
-        if keep else ([], None)
-    if why:
-        return steps, info
-    return run, deferred(info, keep=keep)
+    return [], deferred(info)
 
 
-def deferred(info, keep=(), by=None):
-    """`info` with the suites not in `keep` left to the phase gate: `suites`
-    is `keep`, `deferred` names the rest and `deferredWiden` a widening that
-    was not taken (`by` is the phase entry running every suite), so `--json`
-    carries what this run did not. The lines say it once per arm - the
-    count, the first `DEFERRED_SHOWN` paths, the first suite's basis - since a
-    listing can name hundreds of suites, each with the same command."""
+def deferred(info):
+    """`info` with every suite left to the phase gate: `suites` is empty,
+    `deferred` names them and `deferredWiden` a widening that was not taken,
+    so the run's record carries what this run did not. The lines say it once
+    per arm - the count, the first `DEFERRED_SHOWN` paths, the first suite's
+    basis - since a listing can name hundreds of suites, each with the same
+    command."""
     widen = info.get("widen")
-    kept = set(s.get("path") for s in keep)
-    suites = [s for s in info.get("suites") or [] if isinstance(s, dict)]
-    left = [s for s in suites if s.get("path") not in kept]
+    left = [s for s in info.get("suites") or [] if isinstance(s, dict)]
     lines = [ln for ln in info.get("lines") or [] if ln != widen]
     for arm in ARMS:
         mine = [s for s in left if s.get("arm") == arm]
@@ -1467,19 +1447,205 @@ def deferred(info, keep=(), by=None):
         more = len(mine) - len(shown)
         lines.append(
             "affected: %d suite(s) the %s arm selected are deferred to the "
-            "phase gate, an entry of which runs each - %s%s; this task's gate "
-            "runs its own tests.add suite; the first one's basis: %s; `--json` "
-            "lists every one under affected.deferred"
+            "phase gate - %s%s; this task's gate runs its own tests.add suite, "
+            "its record lists every one under deferred, and the phase gate's "
+            "run runs each its entries do not; the first one's basis: %s"
             % (len(mine), arm, ", ".join(shown),
                " and %d more" % (more,) if more else "", mine[0].get("basis")))
     if widen is not None:
         reason = widen[:-len(WIDENS)] if widen.endswith(WIDENS) else widen
-        lines.append("%s - deferred to the phase gate: its entry `%s` runs "
-                     "every suite, and this task's gate runs its own tests.add "
-                     "suite" % (reason, by))
-    return dict(info, suites=[s for s in suites if s.get("path") in kept],
-                widen=None, lines=lines, deferred=[s.get("path") for s in left],
-                deferredWiden=widen)
+        lines.append("%s - deferred to the phase gate: its run runs the plan's "
+                     "recorded spelling with no path, which runs every suite, "
+                     "unless an entry of it already does; this task's gate runs "
+                     "its own tests.add suite" % (reason,))
+    return dict(info, suites=[], widen=None, lines=lines,
+                deferred=[s.get("path") for s in left], deferredWiden=widen)
+
+
+# --- what the phase gate owes the suites its tasks deferred -------------------
+def deferred_owed(phases):
+    """`{suites, by, widen}` - every suite the records of `phases`' tasks say
+    their run deferred (`_evidence_io.DEFERRED_KEY`), in plan order, once
+    each, read through the records' one projection
+    (`_evidence_io.deferred_records`); `by` maps each to the tasks that
+    deferred it; `widen` names the tasks whose run deferred a widening, whose
+    list was cut (`_evidence_io.DEFERRED_DROPPED_KEY`), or whose record is not
+    the record's shape - each answered only by every suite, since what it
+    deferred cannot be listed. A cancelled task's work does not land, so its
+    record owes nothing."""
+    suites, by, widen = [], {}, []
+    for tid, record in _evidence_io.deferred_records(phases):
+        if record is None or record.get(_evidence_io.DEFERRED_WIDEN_KEY) \
+                or record.get(_evidence_io.DEFERRED_DROPPED_KEY):
+            if tid not in widen:
+                widen.append(tid)
+        for path in (record or {}).get(_evidence_io.DEFERRED_KEY) or []:
+            if path not in by:
+                suites.append(path)
+                by[path] = []
+            if tid not in by[path]:
+                by[path].append(tid)
+    return {"suites": suites, "by": by, "widen": widen}
+
+
+def _runs(shape, name, command):
+    """`(every, paths)` - whether the step `(name, command)` runs every suite
+    (the recorded spelling `shape` called bare) and the suite paths it runs:
+    `shape` over a path list (`spelled_paths`), or the paths a step this
+    module's phase-gate run named under `DEFERRED_ARM` ran. A command that
+    merely names a path - another runner, the spelling with an option, a node
+    id, a linter - runs none of them."""
+    every = bool(shape) and is_bare_spelling(shape, command)
+    paths = set((spelled_paths(shape, command) or []) if shape else [])
+    arm = str(name or "")[len(_evidence_io.DERIVED_STEP_PREFIX):]
+    if _evidence_io.is_derived_step(name) \
+            and arm.partition(": ")[0] == DEFERRED_ARM:
+        paths |= set(_evidence_io.derived_step_suites(name))
+    return every, paths
+
+
+def deferred_uncovered(owed, steps, phase, meta):
+    """`{suites, widen}` - what `owed` (`deferred_owed`) holds that no step of
+    `steps` (`[(name, command)]`) runs (`_runs`): the suites, and the tasks
+    whose widening only a step running every suite answers."""
+    spelling = _recorded_spelling(phase, meta)
+    shape = spelling[0][0] if spelling is not None else None
+    every, ran = False, set()
+    for name, command in steps or []:
+        whole, paths = _runs(shape, name, command)
+        every = every or whole
+        ran |= paths
+    if every:
+        return {"suites": [], "widen": []}
+    return {"suites": [p for p in owed.get("suites") or [] if p not in ran],
+            "widen": list(owed.get("widen") or [])}
+
+
+def _bare_command(spelling):
+    """The recorded `spelling` with its `{paths}` word taken out - the runner
+    called with no path (`is_bare_spelling`) - or None when it does not
+    split."""
+    words = _words(spelling)
+    if not words or words.count("{paths}") != 1:
+        return None
+    return " ".join(shlex.quote(w) for w in words if w != "{paths}")
+
+
+def _listed(paths, by):
+    """`paths`, each with the tasks that deferred it."""
+    return ", ".join("%s (%s)" % (p, ", ".join(by.get(p) or [])) for p in paths)
+
+
+def signoff_steps(owed, steps, phase, meta, project, lister=None):
+    """`(added, lines, why)` - the steps a phase gate's run of `steps` adds so
+    it runs every suite its tasks deferred (`owed`): each suite no step runs,
+    in the plan's spelling over those paths, named under `DEFERRED_ARM`; a
+    widening no step answers, as the recorded spelling called bare, named
+    under the phase-gate arm. `why` is the sentence when they cannot be
+    spelled: then the run must not pass for them, and nothing is added."""
+    left = deferred_uncovered(owed, steps, phase, meta)
+    if not left["suites"] and not left["widen"]:
+        lines = (["deferred: %d suite(s) the phase's tasks deferred are run by "
+                  "this gate's own entries" % (len(owed.get("suites") or []),)]
+                 if owed.get("suites") or owed.get("widen") else [])
+        return [], lines, None
+    by = owed.get("by") or {}
+    if left["widen"]:
+        spelling = _recorded_spelling(phase, meta)
+        bare = _bare_command(spelling[0][0]) if spelling is not None else None
+        if bare is None:
+            return [], [], (
+                "the run of %s deferred a widening to this gate, and the plan "
+                "records no subset spelling whose bare form would run every "
+                "suite in its place" % (", ".join(left["widen"]),))
+        name = "%s%s: %s" % (_evidence_io.DERIVED_STEP_PREFIX,
+                             _evidence_io.DERIVED_PHASE_GATE_ARM, bare)
+        return [(name, bare)], [
+            "deferred: the run of %s deferred a widening to this gate, and no "
+            "entry of it runs every suite - `%s` is run as a step of its own"
+            % (", ".join(left["widen"]), bare)], None
+    spelling, why = _spelling(phase, meta)
+    if why:
+        return [], [], ("%d suite(s) the phase's tasks deferred to this gate "
+                        "have no command to run under - %s: %s"
+                        % (len(left["suites"]), why, _listed(left["suites"], by)))
+    added = []
+    for entry in _spell(spelling, left["suites"], project, lister):
+        named = [p for p in left["suites"] if shlex.quote(p) in entry] \
+            or left["suites"]
+        added.append(("%s%s: %s" % (_evidence_io.DERIVED_STEP_PREFIX,
+                                    DEFERRED_ARM, ", ".join(named)), entry))
+    return added, ["deferred: %d suite(s) the phase's tasks deferred are run as "
+                   "step(s) of their own - no entry of this gate runs them: %s"
+                   % (len(left["suites"]), _listed(left["suites"], by))], None
+
+
+def _named_in(reason):
+    """The words of a sign-off's reason, trailing punctuation off."""
+    return set(w.rstrip(".") for w in re.split(r"[\s,;:()'\"`]+", reason or "")
+               if w)
+
+
+def deferred_signoff_refusal(owed, meta, phase, reason, steps, dropped=0,
+                             said_in="--no-evidence-reason"):
+    """The sentence a sign-off is refused with over what its phase's tasks
+    deferred (`owed`, `deferred_owed`), or None.
+
+    `steps` is the run backing it, `[(name, command)]`, or None when no run
+    does; `dropped` is how many steps its record cut (`MAX_STEPS`), which it
+    cannot be read for. A sign-off with a `reason` - the text `said_in` names,
+    `--no-evidence-reason` or a skipped verdict's own texts - stands only when
+    the reason names each deferred suite, and for a deferred widening the task
+    that deferred it, so the person signing sees what never ran. With no
+    reason, one standing on no run is refused while anything is owed, and one
+    standing on a run while the run did not run each (`deferred_uncovered`).
+    Where the plan records no subset spelling no run of the phase gate can run
+    them, and the sentence says so rather than sending the reader to one.
+    `phase` is the carrier whose run grades a group: `owed` is then every
+    member's."""
+    if not owed.get("suites") and not owed.get("widen"):
+        return None
+    by = owed.get("by") or {}
+    if (reason or "").strip():
+        words = _named_in(reason)
+        suites = [p for p in owed.get("suites") or [] if p not in words]
+        widen = [t for t in owed.get("widen") or [] if t not in words]
+        if not suites and not widen:
+            return None
+        return ("what the phase's tasks deferred to the phase gate is not "
+                "named in %s, and no run behind this sign-off ran it: %s - "
+                "name each there, so the sign-off says what never ran"
+                % (said_in, _owed_said(suites, widen, by)))
+    left = (owed if steps is None
+            else deferred_uncovered(owed, steps, phase, meta))
+    if not left.get("suites") and not left.get("widen"):
+        return None
+    what = _owed_said(left.get("suites") or [], left.get("widen") or [], by)
+    if _recorded_spelling(phase, meta) is None:
+        return ("the phase's tasks deferred to the phase gate %s, and the "
+                "plan records no subset spelling (meta.phaseGate.derived."
+                "spelling), so no run of the phase gate can run it - name each "
+                "in --no-evidence-reason" % (what,))
+    if steps is None:
+        return ("no gate run backs it, and the phase's tasks deferred to the "
+                "phase gate %s - run the phase gate, whose run runs them, or "
+                "name each in --no-evidence-reason" % (what,))
+    if dropped:
+        return ("the record of the run backing it cut %d of its steps, so "
+                "whether it ran what the phase's tasks deferred to the phase "
+                "gate cannot be read: %s - name each in --no-evidence-reason"
+                % (dropped, what))
+    return ("the run backing it did not run what the phase's tasks deferred to "
+            "the phase gate: %s - run the phase gate again, whose run adds "
+            "each as a step of its own" % (what,))
+
+
+def _owed_said(suites, widen, by):
+    """The deferred suites, each with its tasks, and the tasks whose widening
+    only a step running every suite answers."""
+    return "; ".join((["suite(s) %s" % (_listed(suites, by),)] if suites else [])
+                     + (["a widening deferred by %s, which only a run of every "
+                         "suite answers" % (", ".join(widen),)] if widen else []))
 
 
 # --- gathering the facts the selection reads --------------------------------------

@@ -12666,6 +12666,31 @@ def phase_binding(project, mpath, manifest, phase, files, record):
         "phase %s declares no gate, so its sign-off rests on review alone" % (pid,))
 
 
+def deferred_refusal(manifest, members, carrier, reason, row, verdict="passed",
+                     summary=""):
+    """The sentence a sign-off of `members` is refused with over the suites
+    their tasks' runs deferred to the phase gate, or None - the guarantee a
+    task gate's deferral rests on, asked where the truth is known
+    (`_affected_tests.deferred_signoff_refusal`). `row` is the run of
+    `carrier` the sign-off's binding stands on, the one grading every member:
+    its steps are what ran, and the steps its record cut are counted. None is
+    no run - a `reason` (`--no-evidence-reason`), which must then name each,
+    or a gate of no entry. A `skipped` verdict stands on no run, so its
+    `summary` and `reason` together must name each."""
+    steps = None if not isinstance(row, dict) else [
+        (s.get("name"), s.get("command")) for s in row.get("steps") or []
+        if isinstance(s, dict)]
+    dropped = row.get("stepsDropped") if isinstance(row, dict) else 0
+    said_in, text = "--no-evidence-reason", reason
+    if verdict == "skipped":
+        said_in = "a skipped verdict's --summary or --no-evidence-reason"
+        text, steps = " ".join(t for t in (summary, reason) if t), None
+    return _affected.deferred_signoff_refusal(
+        _affected.deferred_owed(members), manifest.get("meta"), carrier,
+        text, steps, dropped=dropped if isinstance(dropped, int) else 0,
+        said_in=said_in)
+
+
 # --- the per-task answers a phase review carries -----------------------------------
 # Under `review.perTask: phase` no reviewer runs per task, so sign-off is where each
 # task's three answers reach its record: read off every phase return filed for the
@@ -13023,6 +13048,7 @@ def _locked_signoff(args, project, config, mpath, pid, summary, out):
         out("[audit-task] " + refusal)
         return E_USAGE
     reason = (args.no_evidence_reason or "").strip()
+    bound = None
     if args.verdict == "passed" and not reason:
         gate = _plugin_cmd("governance/run-test-gate.py",
                            _output.posix_rel(mpath, project), pid, "--record")
@@ -13035,6 +13061,14 @@ def _locked_signoff(args, project, config, mpath, pid, summary, out):
             out("    or pass --no-evidence-reason \"<why no gate run backs this "
                 "verdict>\", which is recorded on the review")
             return E_USAGE
+    deferred = deferred_refusal(
+        assembled, [phase], phase, reason,
+        bound.get("row") if bound and bound["state"] == "bound" else None,
+        args.verdict, summary)
+    if deferred:
+        out("[audit-task] REFUSED: --verdict %s for %s - %s. Nothing "
+            "written." % (args.verdict, pid, deferred))
+        return E_USAGE
     settled, refusal = finding_dispositions(args, assembled, [phase])
     if refusal:
         out(refusal)
@@ -14488,6 +14522,13 @@ def _locked_group(args, project, config, mpath, ids, summary, out):
                 "verdict>\", which is recorded on every member's review")
             return E_USAGE
         pointer = _evidence_io.pointer_for(row) if row else None
+    # The carrier's one run answers for every member's deferred suites.
+    deferred = deferred_refusal(assembled, plan["members"], carrier, reason,
+                                None if reason else row, args.verdict, summary)
+    if deferred:
+        out("[audit-task] REFUSED: --verdict %s for %s - %s. Nothing "
+            "written." % (args.verdict, ", ".join(ids), deferred))
+        return E_USAGE
     record = _group_record(project, mpath, config, carrier, pointer, row)
     settled, refusal = finding_dispositions(args, assembled, plan["members"])
     if refusal:

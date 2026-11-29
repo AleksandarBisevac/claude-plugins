@@ -3140,10 +3140,12 @@ def own_gate_of(manifest, phase_id, task_id):
 # imports breaks that test with the task's gate green. `_affected_tests` picks
 # the suites and gathers what it reads - the recorded listings' answers, the
 # tree's suites, the sources - under its own bounds; this reads the changed
-# paths and turns its answer into steps - less, for a task whose gate runs a
-# `tests.add` suite of its own, what the phase's sign-off gate runs, which is
-# said as left to it (`_affected_tests.defer_covered`). The phase's sign-off gate is not
-# touched here: the wide gate still runs once per phase.
+# paths and turns its answer into steps - none, for a task whose gate runs a
+# `tests.add` suite of its own in a phase declaring a gate entry: those suites
+# are left to the phase gate, said, and named on the run's record
+# (`_affected_tests.defer_to_signoff`). The
+# phase gate's own run reads those records and runs each deferred suite its
+# entries do not (`deferred_signoff_steps`).
 def _git_text(tree, args):
     """git's stdout in `tree`, or None when it could not answer."""
     try:
@@ -3298,9 +3300,11 @@ def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
     """`(steps, published, info)` - the steps that join a task's measured run,
     the manifest-published commands among them, and `{lines, suites, widen}`
     saying why. For a task whose gate runs a suite it declares under
-    `tests.add` (`_affected_tests.defers_arms`), what an entry of the phase's
-    sign-off gate runs does not join and is said as left to the phase gate
-    (`_affected_tests.defer_covered`); the rest joins. Nothing joins a gate
+    `tests.add` (`_affected_tests.defers_arms`) in a phase declaring a gate
+    entry, no suite joins - each is said as left to the phase gate and named
+    on the run's record (`_affected_tests.defer_to_signoff`), and the phase
+    gate's run runs it (`deferred_signoff_steps`) - nor does a widening while
+    the plan records the subset spelling. Nothing joins a gate
     that already carries the phase's wide one, no step joins whose suites a declared entry already runs unscoped, and a
     test-support change that entry covers does not widen to the phase gate
     (`_affected_tests.steps_for`). `records` is `member_records`' answer,
@@ -3338,9 +3342,8 @@ def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
             info = _affected.select(changed, meta, {}, exclude=own)
     steps, info = _affected.steps_for(info, phase, meta, tree, names)
     if _affected.defers_arms(task, [command for _name, command in commands]):
-        steps, info = _affected.defer_covered(
-            steps, info, _ev.phase_gate_steps(manifest, phase), phase, meta,
-            tree)
+        steps, info = _affected.defer_to_signoff(
+            steps, info, _ev.phase_gate_steps(manifest, phase), phase, meta)
     if info["widen"] is None:
         return steps, [], info
     wide, _left = split_not_commands(
@@ -3349,6 +3352,30 @@ def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
     steps = [(_PHASE_GATE_STEP + name, command)
              for name, command in wide]
     return steps, [command for _name, command in wide], info
+
+
+def deferred_signoff_steps(manifest, phase_id, also, commands, tree):
+    """`(steps, lines, why)` - what a phase-scope run of `commands` adds so it
+    runs every suite the records of its phase's tasks, and of each `also`
+    member's, deferred to the phase gate (`_affected_tests.deferred_owed`,
+    `_affected_tests.signoff_steps`). The guarantee a task gate's deferral
+    rests on is kept here, over the gate as it stands at the run, not as the
+    task saw it. A gate of no entry runs nothing, so nothing is added and the
+    line says what sign-off will name; `why` is the sentence when the suites
+    cannot be spelled into a command."""
+    phases = [p for p in (_phase_by_id(manifest, pid)
+                          for pid in [phase_id] + list(also or [])) if p]
+    owed = _affected.deferred_owed(phases)
+    if not owed["suites"] and not owed["widen"]:
+        return [], [], None
+    if not commands:
+        return [], ["deferred: the phase's tasks deferred %d suite(s)%s to a "
+                    "phase gate that declares no entry, so no run here runs "
+                    "them - a sign-off names each or is refused"
+                    % (len(owed["suites"]), " and a widening"
+                       if owed["widen"] else "")], None
+    return _affected.signoff_steps(owed, commands, phases[0],
+                                   manifest.get("meta"), tree)
 
 
 # --- which declared files the run's suites reach ------------------------------
@@ -8161,6 +8188,11 @@ def main(argv, out=print):
             out("[run-test-gate] %s" % (gerr,))
             return E_ASK
     subject = args.task if source == "task" else args.phase
+    if not commands and args.task is None:
+        for line in deferred_signoff_steps(manifest, args.phase, also, commands,
+                                           tree or project)[1]:
+            (_say_on_stderr if args.as_json else out)(
+                "[run-test-gate] %s" % (line,))
     if not commands:
         # The EMPTY gate is a designed state (`audit-task.py:_phase_gate`), so it
         # is reported as itself rather than as a pass: saying "green" here would
@@ -8248,6 +8280,24 @@ def main(argv, out=print):
         if not args.as_json:
             for line in affected_lines(affected_info):
                 out("[run-test-gate] %s" % (line,))
+    # THE PHASE GATE'S RUN RUNS WHAT ITS TASKS DEFERRED (`deferred_signoff_steps`),
+    # each suite its entries do not run as a step of its own, published so the
+    # record keeps the command sign-off reads back. One that cannot be spelled
+    # stops the run before anything runs: a green here would be sign-off's
+    # evidence over suites nothing ran.
+    if args.task is None:
+        extra, deferred_said, deferred_why = deferred_signoff_steps(
+            manifest, args.phase, also, commands, tree or project)
+        if deferred_why is not None:
+            out("[run-test-gate] REFUSED: %s - nothing was run, since a green "
+                "of this gate would back a sign-off over suites no run ran"
+                % (deferred_why,))
+            return E_ASK
+        for line in deferred_said:
+            (_say_on_stderr if args.as_json else out)(
+                "[run-test-gate] %s" % (line,))
+        commands = commands + extra
+        published_extra = [command for _name, command in extra]
     # READ BACK THE WAY THE COMMITTER READS A ROW. Which of these steps are the
     # declared gate is `_ev.declared_steps`' answer - the one `commit-task-work`
     # gives over the recorded row - so the digest below is taken over exactly

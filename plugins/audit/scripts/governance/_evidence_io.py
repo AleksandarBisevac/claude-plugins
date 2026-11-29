@@ -242,6 +242,22 @@ LEFT_DECLARED_ARM = "declared"
 LEFT_TO_PHASE_GATE_FIELDS = ("name", "arm", "basis", "matched")
 
 
+# --- what a task's run deferred to the phase gate ------------------------------
+# A task whose gate runs a suite it declares under `tests.add` leaves the suites
+# its change can break to the phase gate (`_affected_tests.defer_to_signoff`),
+# and the row names them, so the guarantee is read where the truth is known: the
+# phase gate's own run reads every suite its tasks' records deferred and runs
+# each its gate does not (`_affected_tests.signoff_steps`), and sign-off refuses
+# a run that did not (`_affected_tests.deferred_signoff_refusal`). `deferred` is
+# the suite paths, cut at `MAX_PATHS` with `deferredDropped` beside it - a
+# reader takes a cut list as a widening, since it cannot name what was cut -
+# and `deferredWiden` the reason of a widening the run did not take. Each is
+# written only when the run deferred something.
+DEFERRED_KEY = "deferred"
+DEFERRED_DROPPED_KEY = "deferredDropped"
+DEFERRED_WIDEN_KEY = "deferredWiden"
+
+
 def left_to_phase_gate_record(name, matched, basis):
     """One entry of `LEFT_TO_PHASE_GATE_KEY`: the step `name`, the arm that
     proposed it (`LEFT_DECLARED_ARM`, or a derived step's arm), `basis` - the
@@ -2089,6 +2105,20 @@ def row_for(project, result, scope, ids, identity, published=None):
         row[LEFT_TO_PHASE_GATE_KEY] = [
             dict((k, str(e[k])) for k in LEFT_TO_PHASE_GATE_FIELDS
                  if e.get(k) is not None) for e in left]
+    # WHAT THIS TASK'S RUN DEFERRED TO THE PHASE GATE (`DEFERRED_KEY`), off
+    # the run's affected answer: suite paths bounded and redacted as
+    # `failingSuites` is, the widening's reason as a basis is.
+    affected = result.get("affected")
+    affected = affected if isinstance(affected, dict) else {}
+    deferred = [str(p) for p in affected.get(DEFERRED_KEY) or [] if p]
+    if deferred:
+        row[DEFERRED_KEY] = [repo_relative_or_token(project, p)
+                             for p in deferred[:MAX_PATHS]]
+        if len(deferred) > MAX_PATHS:
+            row[DEFERRED_DROPPED_KEY] = len(deferred) - MAX_PATHS
+    if affected.get(DEFERRED_WIDEN_KEY):
+        row[DEFERRED_WIDEN_KEY] = redacted_text(
+            project, str(affected[DEFERRED_WIDEN_KEY]))
     # THE IDENTITY THE NEXT RUN COMPARES ITSELF AGAINST. It is not derivable from
     # anything else on the row and it never will be: `testedState` holds a digest
     # of WHICH paths were dirty, which is silent about their contents, so a
@@ -4698,6 +4728,8 @@ RECORD_GRAMMAR = _object((
     ("gateSource", _words(GATE_SOURCE_WORDS)),
     (LEFT_TO_PHASE_GATE_KEY, ("list", _object(
         (k, _TEXT) for k in LEFT_TO_PHASE_GATE_FIELDS), 0)),
+    (DEFERRED_KEY, _TEXTS), (DEFERRED_DROPPED_KEY, _POSITIVE),
+    (DEFERRED_WIDEN_KEY, _TEXT),
     ("testedState", TESTED_STATE_GRAMMAR),
     (BANNERS_KEY, ("list", _words(ROW_BANNERS), 0)),
     ("machine", _TEXT), ("attribution", _TEXT), (LAUNCH_KEY, _NAMED),
@@ -5088,6 +5120,26 @@ def _plan_records(phase, doc):
         record = None if found else project_record(holder[RECORD_KEY],
                                                     scope)[0]
         out.append((scope, subject, record, found))
+    return out
+
+
+def deferred_records(phases, doc=None):
+    """`[(task id, record)]` - the record of each task of `phases` not
+    cancelled, read through the one projection (`_plan_records`), so a reader
+    of what a task's run deferred (`DEFERRED_KEY`) reads what every other
+    reader reads; `record` is None for one that is not the record's shape.
+    `doc` is the published schema, read when None."""
+    doc = record_schema()[0] if doc is None else doc
+    out = []
+    for phase in phases or []:
+        if not isinstance(phase, dict):
+            continue
+        live = set(str(t.get("id")) for t in phase.get("tasks") or []
+                   if isinstance(t, dict) and t.get("status") != "cancelled")
+        out.extend((str(subject), record)
+                   for scope, subject, record, _found in _plan_records(phase,
+                                                                       doc)
+                   if scope == "task" and str(subject) in live)
     return out
 
 
