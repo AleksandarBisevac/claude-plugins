@@ -3140,7 +3140,9 @@ def own_gate_of(manifest, phase_id, task_id):
 # imports breaks that test with the task's gate green. `_affected_tests` picks
 # the suites and gathers what it reads - the recorded listings' answers, the
 # tree's suites, the sources - under its own bounds; this reads the changed
-# paths and turns its answer into steps. The phase's sign-off gate is not
+# paths and turns its answer into steps - less, for a task whose gate runs a
+# `tests.add` suite of its own, what the phase's sign-off gate runs, which is
+# said as left to it (`_affected_tests.defer_covered`). The phase's sign-off gate is not
 # touched here: the wide gate still runs once per phase.
 def _git_text(tree, args):
     """git's stdout in `tree`, or None when it could not answer."""
@@ -3295,8 +3297,11 @@ def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
                    records=(), seen=None, project=None, manifest_path=None):
     """`(steps, published, info)` - the steps that join a task's measured run,
     the manifest-published commands among them, and `{lines, suites, widen}`
-    saying why. Nothing joins a gate that already carries the phase's wide one,
-    no step joins whose suites a declared entry already runs unscoped, and a
+    saying why. For a task whose gate runs a suite it declares under
+    `tests.add` (`_affected_tests.defers_arms`), what an entry of the phase's
+    sign-off gate runs does not join and is said as left to the phase gate
+    (`_affected_tests.defer_covered`); the rest joins. Nothing joins a gate
+    that already carries the phase's wide one, no step joins whose suites a declared entry already runs unscoped, and a
     test-support change that entry covers does not widen to the phase gate
     (`_affected_tests.steps_for`). `records` is `member_records`' answer,
     git-root-relative, left out of what a task's own tree changed; `seen` is
@@ -3322,7 +3327,7 @@ def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
                                       records=records)
     if changed is None:
         info = {"suites": [], "lines": [],
-                "widen": "%s - the task's gate widens to the phase gate" % (why,)}
+                "widen": "%s%s" % (why, _affected.WIDENS)}
     else:
         own = _affected.gate_runs(names)
         if changed:
@@ -3332,6 +3337,10 @@ def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
         else:
             info = _affected.select(changed, meta, {}, exclude=own)
     steps, info = _affected.steps_for(info, phase, meta, tree, names)
+    if _affected.defers_arms(task, [command for _name, command in commands]):
+        steps, info = _affected.defer_covered(
+            steps, info, _ev.phase_gate_steps(manifest, phase), phase, meta,
+            tree)
     if info["widen"] is None:
         return steps, [], info
     wide, _left = split_not_commands(

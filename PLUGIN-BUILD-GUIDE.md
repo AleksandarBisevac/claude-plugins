@@ -181,7 +181,7 @@ claude-plugins/                           # this repo (personal, public)
           _journal_io.py                  # the audit trail: row shape, hash chain, read/append/verify
           _evidence_io.py                 # the test-evidence record: where it lives, what a row may say, and the chain over it
           _gate_derive.py                 # the gate helpers' one home (is_shared_key/path_scoped_sibling/repointed) and a pure derive() for a phase's sign-off gate
-          _affected_tests.py              # which suites a task's change can break, by arm (related listing, Python imports, tree walks, e2e listing, e2e widening) - a pure selection, plus the one gathering of the facts it reads; run-test-gate adds them to a task's run and reads from the same facts which declared files that run reaches
+          _affected_tests.py              # which suites a task's change can break, by arm (related listing, Python imports, tree walks, e2e listing, e2e widening) - a pure selection, plus the one gathering of the facts it reads; run-test-gate adds them to a task's run - less, for a task whose gate runs its own tests.add suite, what the phase's sign-off gate runs, which it names as left to the phase gate - and reads from the same facts which declared files that run reaches
           audit-journal.py                # the CLI over both records: append/verify/show/archive, plus merge and sessions
           _invariants.py                  # the orchestrator's rules, re-derived from git + shard + journal + ledger
           verify-invariants.py            # the CLI over it: one phase or --all, breach = exit 1
@@ -4731,9 +4731,24 @@ Which suites a task's change can break, and the arm that selected each.
 A task's own gate runs the tests it wrote; a change that moves or edits a file
 another task's test imports breaks that test while the task's gate stays green,
 and the break used to surface only at sign-off. `run-test-gate.py`, measuring a
-task (`--task`, not `--own`), now runs the task's own gate plus what this module
-selects. The phase's sign-off gate is unchanged, so the wide gate still runs
-once per phase.
+task (`--task`, not `--own`), runs the task's own gate plus what this module
+selects. For a task whose gate runs a suite it declares under `tests.add`
+(`defers_arms()`), `defer_covered()` takes out of that what an entry of the
+phase's sign-off gate (`_evidence_io.phase_gate_steps`) runs - an entry naming
+the suite as a path, or the same runner called with no path, `left_to_run()`'s
+question - and the rest still joins; a widening is left only when a phase entry
+is the bare recorded spelling (`whole_phase_entry()`), which runs every suite. A
+derived sign-off gate narrowed to the phase's files, a hand-narrowed one, or a
+phase gate of no entry therefore leaves nothing it does not run (`dfr8`-`dfr10`).
+On the drive's path the red-first proof is made with the gate entry naming the
+`tests.add` suite (`drive-phase.py`'s `writer_test_text`), so the proof's file
+runs at the task gate as well. `deferred()` says what was left once per arm - the
+count, the first `DEFERRED_SHOWN` paths and the first suite's basis - and
+`--json` carries every path under `affected.deferred` (`dfr1`-`dfr10` in
+`test_run_test_gate.py`, `afd1`-`afd5` here). The phase's sign-off gate is
+unchanged, so the wide gate still runs once per phase, and it is where a break in
+a deferred suite turns red - when the sign-off runs it: one passed with
+`--no-evidence-reason` runs none.
 
 `select(changed, meta, facts, exclude)` walks the arms `ARMS` names, in order: the
 recorded related listing (`meta.phaseGate.derived.listing.related`, under the same
@@ -5498,7 +5513,12 @@ The full run passes no task, so only the closed-bug rule applies there.
 `_panel_write.project_of_manifest(manifest)`, the answer `full-gate.py` and `audit-task.py` read, never a count of directories up from the file — that count is right only for
 `<T>/docs/audit/<file>` and would record anywhere else into a ledger outside the project.
 
-**A task's affected selection is kept per tree identity.** `affected_steps()`, handed the project and
+**A task's affected selection is kept per tree identity.** The kept answer is the arms' selection,
+the same whether the task runs it or defers it (`_affected_tests.defer_covered`), so it carries no
+part saying which; what a green row is repeated under is the reuse identity, taken over the steps the
+run takes. Where the arms selected a suite, a run that deferred it and one that ran it took different
+steps, so they are two identities and neither repeats the other (`dfr5`, `dfr6`); where the arms
+selected nothing, the two runs took the same steps and one repeating the other is correct. `affected_steps()`, handed the project and
 the plan, takes `selection_key()` over the tree's content identity (the reuse identity's own digest, the
 recorder's paths left out), the changed paths the selection is asked about, `meta_part`, the names of
 the task's gate entries and the bytes of the modules that make the selection, and reads the answer
@@ -5925,7 +5945,10 @@ review-only ones the runner never runs, and - for a task - less the ones the run
 phase gate under `executor.phaseGateOnly` (`_config_rules.phase_gate_only_split`, read off
 `ctx["config"]`; `gc11` and `gc12` compare the two). A task's own gate whose declared entries do
 not already carry its phase's
-wide gate (`_affected_tests.already_wide`) is joined by the affected suites the runner gathers
+wide gate (`_affected_tests.already_wide`) is joined - unless its task's gate runs a `tests.add`
+suite of its own (`_affected_tests.defers_arms`) and an entry of the phase's sign-off gate runs every
+suite (`_affected_tests.whole_phase_entry`), when the runner leaves every selected suite to the phase
+gate (`gc13`) - by the affected suites the runner gathers
 itself, which nothing knows before it runs, so it is weighed as unmeasured. The step prints
 `dispatch-gate`, whose `run:` line is the command `gate_args` (or `phase_gate_args`) spells for the
 inline run too, under `WRITER_RULE`, with the reason on the line below it, and a fresh launch

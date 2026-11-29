@@ -2970,6 +2970,30 @@ def _phase_gate_only_view_cases(check, M):
           "config: the steps it weighs leave the browser check out when the "
           "config names it, and keep it when the config is silent: %r"
           % (weighed,), weighed == [["sweep"], both])
+    # A narrow task gate under a wider phase gate: the runner adds the affected
+    # suites to it unless the task's gate runs a tests.add suite AND a phase
+    # entry is the bare recorded spelling, which runs every suite.
+    tdd = {"mode": "tdd", "gate": ["python3 sweep.py tests/test_a.py"],
+           "add": ["tests/test_a.py: the case"]}
+    joins = {}
+    for label, tests, phase_gate in (
+            ("regression", {"gate": ["python3 sweep.py tests/test_a.py"]},
+             both),
+            ("tdd", tdd, both), ("tdd-narrow", tdd, ["browser"])):
+        plan = _pgo_plan(phase_gate, tests["gate"])
+        plan["meta"]["phaseGate"] = {"derived": {
+            "spelling": "python3 sweep.py {paths}"}}
+        plan["phases"][0]["tasks"][0]["tests"] = tests
+        joins[label] = M.task_gate_steps(plan, plan["phases"][0], "P1.1")[1]
+    check("gc13 a task whose gate runs its tests.add suite, under a phase gate "
+          "holding the unscoped sweep, has nothing joining its gate - the runner "
+          "leaves every selected suite to the phase gate - so its background "
+          "choice is its recorded mean alone; under a phase gate that does not "
+          "run every suite, and for a task with no tests.add, the joining is "
+          "still said: %r" % (joins,),
+          joins["tdd"] is None
+          and "affected suites" in (joins["regression"] or "")
+          and "affected suites" in (joins["tdd-narrow"] or ""))
 
 
 def _gate_choice_follow_cases(check):

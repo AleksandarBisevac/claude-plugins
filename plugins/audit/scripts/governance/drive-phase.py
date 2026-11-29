@@ -9201,10 +9201,15 @@ def task_gate_steps(manifest, phase, task_id, left=()):
     entries it leaves out is `_config_rules.phase_gate_only_split` against
     `_evidence_io.phase_gate_steps` - the runner's own reading. To a gate that
     runs anything the runner adds the suites the task's change can break,
-    found by a gathering it runs itself - unless the gate is its phase's, or
+    found by a gathering it runs itself - unless the gate is its phase's,
     already carries the phase's wide gate (`_affected_tests.already_wide`, the
     runner's own test, asked of the declared entries before any is left out,
-    as the runner asks it). `joins` is None in those cases, else the reason
+    as the runner asks it), or belongs to a task whose gate runs a suite it
+    declares under `tests.add` (`_affected_tests.defers_arms`) while an entry
+    of the phase's sign-off gate runs every suite
+    (`_affected_tests.whole_phase_entry`) - the runner's own two tests, under
+    which every suite the selection could add is left to the phase gate.
+    `joins` is None in those cases, else the reason
     the steps that join are not known here. `phase` answers for a task the
     plan does not hold.
 
@@ -9229,6 +9234,12 @@ def task_gate_steps(manifest, phase, task_id, left=()):
             _evio.phase_gate_steps(manifest, owner), left)["kept"]]
     if not declared or source != "task" \
             or _affected.already_wide(declared, _mio.gate_entries(owner)[0]):
+        return names, None
+    if _affected.defers_arms(task, [command for _name, command
+                                    in _evio.resolved_commands(manifest, declared)]) \
+            and _affected.whole_phase_entry(
+                _evio.phase_gate_steps(manifest, owner), owner,
+                manifest.get("meta")) is not None:
         return names, None
     return names, ("run-test-gate.py adds to it the affected suites - the ones "
                    "this task's change can break - and which those are is known "

@@ -11936,6 +11936,226 @@ def _affected_scope_cases(check):
                   for ln in lines))
 
 
+def _deferred_cases(check):
+    """A task declaring `tests.add` runs its own gate; the affected suites are
+    named and left to the phase gate.
+
+    The change to `pkg/core.py` breaks `tests/test_core.py` (the python arm
+    selects it) while the related listing names `tests/test_other.py`. So a
+    task gate that still ran the affected arms is RED, and one that defers them
+    is green with the two suites named - the fixture is what tells the two
+    readings apart. A task with no `tests.add` keeps its arm and goes red; the
+    phase gate's sign-off run still runs the broken suite and goes red too.
+    """
+    import _verdict_binding as _vb
+    root = _harness.fixture_root("run-test-gate-own-only-")
+    for sub in (("docs", "audit", "phases"), (".claude",), ("tools",),
+                ("tests",), ("pkg",), ("assets",)):
+        os.makedirs(os.path.join(root, *sub))
+    with open(os.path.join(root, ".claude", "audit.config.json"), "w") as fh:
+        json.dump({"manifestPath": "docs/audit/audit-plan.json"}, fh)
+    mpath = os.path.join(root, "docs", "audit", "audit-plan.json")
+    shard = os.path.join(root, "docs", "audit", "phases", "P1.json")
+    sweep = "python3 tools/sweep.py"
+    own = sweep + " tests/test_own.py"
+    joined = (own + " + affected/related: tests/test_other.py"
+              " + affected/python: tests/test_core.py")
+    build = {"selftests": sweep, "lint": "true"}
+    plan = {"meta": {"version": 3, "buildCommands": build,
+                     "phaseGate": {"derived": {
+                         "spelling": sweep + " {paths}",
+                         "listing": {"related": "printf '%s\\n' "
+                                                "tests/test_other.py # {paths}"},
+                         "verifiedOn": {"command": "echo v1", "answer": "v1"}}}},
+            "phases": [{"id": "P1", "title": "one", "shard": "phases/P1.json"}]}
+    with open(mpath, "w") as fh:
+        json.dump(plan, fh)
+    tdd = {"mode": "tdd", "add": ["tests/test_own.py: the task's own case"],
+           "gate": [own]}
+    phase = {"id": "P1", "title": "one", "status": "in_progress",
+             "testGate": ["selftests", "lint"], "tasks": [
+                 {"id": "P1.1", "title": "tdd", "status": "in_progress",
+                  "files": ["pkg/core.py", "tests/test_own.py"],
+                  "tests": dict(tdd)},
+                 {"id": "P1.2", "title": "regression", "status": "in_progress",
+                  "files": ["pkg/core.py", "tests/test_own.py"],
+                  "tests": {"mode": "regression", "gate": [own]}},
+                 {"id": "P1.3", "title": "tdd, odd path",
+                  "status": "in_progress",
+                  "files": ["assets/logo.svg", "tests/test_own.py"],
+                  "tests": dict(tdd)}]}
+
+    def write_phase():
+        with open(shard, "w") as fh:
+            json.dump(phase, fh)
+    write_phase()
+    reach = "import os, sys\nsys.path.insert(0, os.getcwd())\n"
+    for rel, body in (
+            ("tools/sweep.py",
+             "import glob, subprocess, sys\n"
+             "paths = sys.argv[1:] or sorted(glob.glob('tests/test_*.py'))\n"
+             "bad = [p for p in paths\n"
+             "       if subprocess.call([sys.executable, p]) != 0]\n"
+             "sys.exit(1 if bad else 0)\n"),
+            ("pkg/__init__.py", ""), ("pkg/core.py", "X = 1\n"),
+            ("tests/test_core.py",
+             reach + "import pkg.core\nassert pkg.core.X != 3\n"),
+            ("tests/test_other.py", "pass\n"), ("tests/test_own.py", "pass\n"),
+            ("assets/logo.svg", "<svg/>\n")):
+        with open(os.path.join(root, rel), "w") as fh:
+            fh.write(body)
+    _harness.git(None, "init", "-q", root, prefix=_PLAIN_GIT)
+    for arg in (["add", "--", "."],
+                ["-c", "user.email=fixture@example.com",
+                 "-c", "user.name=Fixture", "-c", "commit.gpgsign=false",
+                 "commit", "-qm", "fixture"]):
+        _harness.git(root, *arg, prefix=_PLAIN_GIT)
+    evidence = os.path.join(root, "docs", "audit", "evidence")
+
+    def run(task_id=None):
+        lines = []
+        argv = [mpath, "P1", "--project-dir", root, "--record"]
+        code = M.main(argv + (["--task", task_id] if task_id else []),
+                      out=lines.append)
+        rows = [r for r in _recorded_rows(evidence)
+                if r.get("taskId") == task_id
+                and (task_id or r.get("scope") != "full")]
+        row = rows[-1] if rows else {}
+        return code, lines, row, [s.get("name") for s in row.get("steps") or []]
+
+    def deferred_line(lines, path, arm):
+        return [ln for ln in lines if path in ln and arm in ln
+                and "deferred" in ln and "phase gate" in ln]
+
+    def binds(task_id):
+        task = [t for t in phase["tasks"] if t["id"] == task_id][0]
+        entries, source = M._mio.gate_entries(phase, task)
+        return _vb.binding(root, {"taskId": task_id, "phaseId": "P1"}, entries,
+                           source, task["files"], mpath, "record it", "no gate",
+                           config=_journal_io.load_config(root),
+                           build=build)["state"]
+
+    with open(os.path.join(root, "pkg", "core.py"), "w") as fh:
+        fh.write("X = 3\n")
+    code, lines, row, names = run("P1.1")
+    check("dfr1 a task declaring tests.add whose change another suite imports "
+          "runs ONLY its own gate - green, though the suite its change breaks "
+          "is red - and names each suite an arm would have added, with the "
+          "arm, as deferred to the phase gate: exit=%r steps=%r lines=%r"
+          % (code, names, [ln for ln in lines if "affected" in ln]),
+          code == M.E_OK and names == [own]
+          and len(deferred_line(lines, "tests/test_other.py", "related")) == 1
+          and len(deferred_line(lines, "tests/test_core.py", "python")) == 1)
+
+    code, lines, row, names = run("P1.2")
+    check("dfr2 ...while a task with NO tests.add over the same change keeps "
+          "the affected arms in its run, and goes red on the suite they "
+          "select, with no deferral said: exit=%r steps=%r said=%r"
+          % (code, names, [ln for ln in lines if "deferred" in ln]),
+          code == M.E_FAIL and names == [joined]
+          and not any("deferred" in ln for ln in lines))
+
+    code, lines, row, names = run(None)
+    check("dfr3 ...and the phase gate's run still runs the deferred suite, and "
+          "is red on it: exit=%r steps=%r status=%r"
+          % (code, names, row.get("status")),
+          code == M.E_FAIL and names == ["selftests", "lint"]
+          and row.get("status") == "failed")
+
+    states = binds("P1.1")
+    check("dfr4 the own-gate green row of the tests.add task binds the commit "
+          "with no override: %r" % (states,), states == "bound")
+
+    # THE KEY MOVES WITH THE SELECTION. The same task over the same tree, once
+    # without tests.add (the arms join, green) and once with it (its own gate
+    # alone): the two runs are two selections, so neither repeats the other.
+    # A LENGTH OF ITS OWN, not `X = 2`: a .pyc is trusted while the source's
+    # mtime second and size match, so a same-length rewrite inside the second
+    # the red value was written in would still import `X = 3`.
+    with open(os.path.join(root, "pkg", "core.py"), "w") as fh:
+        fh.write("X = 20\n")
+    phase["tasks"][0]["tests"] = {"mode": "regression", "gate": [own]}
+    write_phase()
+    code, lines, wide_row, names = run("P1.1")
+    wide_ok = (code == M.E_OK and names == [joined]
+               and wide_row.get(M._ev.VERDICT_SOURCE) != M._ev.REUSED)
+    phase["tasks"][0]["tests"] = dict(tdd)
+    write_phase()
+    code, lines, row, names = run("P1.1")
+    check("dfr5 a green that ran the affected arms is NOT repeated for the same "
+          "task once it declares tests.add - the run is measured over its own "
+          "gate alone: first=%r exit=%r source=%r steps=%r"
+          % (wide_ok, code, row.get(M._ev.VERDICT_SOURCE), names),
+          wide_ok and code == M.E_OK and names == [own]
+          and row.get(M._ev.VERDICT_SOURCE) != M._ev.REUSED)
+    own_id = row.get("runId")
+    phase["tasks"][0]["tests"] = {"mode": "regression", "gate": [own]}
+    write_phase()
+    code, lines, row, names = run("P1.1")
+    source = (row.get("reusedFrom") or {}).get("runId")
+    check("dfr6 ...and the own-gate green is NOT repeated once the task drops "
+          "tests.add: the verdict is one that ran the arms (measured, or the "
+          "earlier arms run %r repeated), never the own-gate run %r: exit=%r "
+          "source=%r from=%r steps=%r"
+          % (wide_row.get("runId"), own_id, code,
+             row.get(M._ev.VERDICT_SOURCE), source, names),
+          code == M.E_OK and source != own_id
+          and (names == [joined]
+               or (row.get(M._ev.VERDICT_SOURCE) == M._ev.REUSED
+                   and source == wide_row.get("runId"))))
+
+    # A change no arm reads widens a task without tests.add to the phase gate;
+    # with tests.add, the widening is deferred and said with the path.
+    del plan["meta"]["phaseGate"]["derived"]["listing"]
+    with open(mpath, "w") as fh:
+        json.dump(plan, fh)
+    with open(os.path.join(root, "assets", "logo.svg"), "w") as fh:
+        fh.write("<svg></svg>\n")
+    code, lines, row, names = run("P1.3")
+    check("dfr7 a tests.add task whose change no arm reads does NOT widen its "
+          "run to the phase gate - it runs its own gate and says the widening "
+          "is deferred there, naming the path: exit=%r steps=%r lines=%r"
+          % (code, names, [ln for ln in lines if "logo" in ln]),
+          code == M.E_OK and names == [own]
+          and any("assets/logo.svg" in ln and "deferred" in ln
+                  and "phase gate" in ln for ln in lines))
+
+    # ONLY WHAT THE PHASE GATE RUNS IS DEFERRED. A phase gate narrowed to the
+    # task's own suite - the shape a derived (enforced) sign-off gate takes -
+    # runs neither the import arm's suite nor every suite, so the suite still
+    # joins the task's run and the widening still widens. `X = 3` is a length
+    # `X = 20` is not, so the import reads it (see dfr5).
+    with open(os.path.join(root, "pkg", "core.py"), "w") as fh:
+        fh.write("X = 3\n")
+    phase["tasks"][0]["tests"] = dict(tdd)
+    phase["testGate"] = [own, "lint"]
+    write_phase()
+    code, lines, row, names = run("P1.1")
+    check("dfr8 under a phase gate that does not run the suite an arm selected "
+          "(narrowed to the task's own file, as a derived gate is), the tests.add "
+          "task's run still carries that suite and is red on it - nothing is "
+          "said deferred: exit=%r steps=%r said=%r"
+          % (code, names, [ln for ln in lines if "deferred" in ln]),
+          code == M.E_FAIL
+          and names == [own + " + affected/python: tests/test_core.py"]
+          and not any("deferred" in ln for ln in lines))
+    code, lines, row, names = run("P1.3")
+    check("dfr9 ...and a change no arm reads still widens that task's run to "
+          "the phase gate, since the phase gate does not run every suite: "
+          "exit=%r steps=%r" % (code, names),
+          names == [own, "affected/phase-gate: lint"]
+          and not any("deferred" in ln for ln in lines))
+    phase["testGate"] = []
+    write_phase()
+    code, lines, row, names = run("P1.1")
+    check("dfr10 a phase declaring no gate entry defers nothing: the suite joins "
+          "the tests.add task's run, red: exit=%r steps=%r"
+          % (code, names),
+          code == M.E_FAIL
+          and names == [own + " + affected/python: tests/test_core.py"]
+          and not any("deferred" in ln for ln in lines))
+
+
 # The fake sweep a derived step runs: base or task by what `pkg/core.py` holds,
 # the planted red text only when it is handed the suite the related arm
 # selects, and the planted green text otherwise.
@@ -18135,6 +18355,7 @@ STAGES = (("swc-block", "_sweep_cases_cases"),
           ("sl-block", "_success_line_cases"),
           ("ag-block", "_affected_cases"),
           ("as-block", "_affected_scope_cases"),
+          ("dfr-block", "_deferred_cases"),
           ("bod-block", "_base_of_derived_cases"),
           ("kbg-block", "_kept_base_gate_cases"),
           ("bps-block", "_base_per_suite_cases"),

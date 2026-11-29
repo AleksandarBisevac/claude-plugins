@@ -7,9 +7,10 @@ A task's own gate runs the tests the task wrote. A change that moves or edits a
 file ANOTHER task's test imports breaks that test while the task's own gate
 stays green, and the break surfaces at sign-off, after the task has closed.
 The phase gate would catch it, but running the phase gate inside every task's
-retry loop is the cost a task gate exists to avoid. So a task's measured run is
-its own gate plus the suites this module selects, and the wide gate runs once,
-at sign-off.
+retry loop is the cost a task gate exists to avoid. So the measured run of a
+task declaring no `tests.add` file is its own gate plus the suites this module
+selects; a task declaring one runs its own gate, and the selection is said as
+left to the phase gate (`deferred`). The wide gate runs once, at sign-off.
 
 THE ARMS, IN ORDER: the project's recorded related listing
 (`meta.phaseGate.derived.listing.related`, the same version-verified listing
@@ -843,8 +844,13 @@ def _ran(facts, key):
 
 
 # --- the selection ----------------------------------------------------------------
+# The clause every widening ends in; `deferred` replaces it for a task whose
+# gate does not widen.
+WIDENS = " - the task's gate widens to the phase gate"
+
+
 def _widened(reason, lines):
-    said = "%s - the task's gate widens to the phase gate" % (reason,)
+    said = "%s%s" % (reason, WIDENS)
     return {"suites": [], "widen": said, "lines": lines + [said]}
 
 
@@ -1069,8 +1075,7 @@ def _spelling(phase, meta):
         return None, ("no path-scoped spelling: no task in this phase declares "
                       "a gate entry naming a path and "
                       "meta.phaseGate.derived.spelling is not set, so the "
-                      "affected suites have no command to run under - the "
-                      "task's gate widens to the phase gate")
+                      "affected suites have no command to run under" + WIDENS)
     scoped = [e for e in shape if not _gate_derive.is_shared_key(e, build)
               and (source == _gate_derive.SPELLING_SOURCE
                    or _phases.gate_entry_paths(e))]
@@ -1361,6 +1366,120 @@ def _support_settled(support, phase, meta, project, task_entries, build,
             "does not widen to the phase gate: the task's gate entry `%s` runs "
             "`%s`, the same call with no path, which runs every suite that "
             "leans on it" % (", ".join(support), entry, build.get(entry, entry)))
+
+
+# --- what a task declaring tests.add leaves to the phase gate -----------------
+# A TASK WHOSE GATE RUNS A SUITE IT DECLARES UNDER `tests.add` LEAVES TO THE
+# PHASE GATE WHAT THE PHASE GATE RUNS, and only that (`defer_covered`). On the
+# drive's path the red-first proof is made with the gate entry naming that
+# suite, so the proof's file runs at the task gate too. A suite an arm selected
+# is left out of the task's run when an entry of the phase's sign-off gate
+# (`_evidence_io.phase_gate_steps`) runs it - names it as a path it hands its
+# runner, or is the same runner called with no path (`left_to_run`'s
+# question) - and still joins otherwise: a derived sign-off gate narrowed to
+# the phase's own files, a hand-narrowed one, or a phase gate of no entry runs
+# nowhere else what the task's run would skip. A widening is left only when a
+# phase entry is the bare recorded spelling (`is_bare_entry`), which runs every
+# suite. What the phase gate cannot vouch for here is whether its sign-off run
+# happens at all: a sign-off passed with `--no-evidence-reason` runs none.
+# Measured when this was decided: the arms' suites were most of a task gate's
+# wall time, and the phase gate ran them again at sign-off. A task whose gate
+# runs no `tests.add` suite - a regression or gate-only task - keeps the arms.
+DEFERRED_SHOWN = 3
+
+
+def defers_arms(task, commands):
+    """True when `task` declares under `tests.add` a suite
+    (`_manifest_phases.tests_add_path`, `_manifest_phases.is_suite_path`) that
+    one of its gate's resolved `commands` runs (`gate_runs`): its gate runs a
+    test of its own, so what a phase entry runs may be left to the phase gate
+    (`defer_covered`)."""
+    tests = task.get("tests") if isinstance(task, dict) else None
+    added = tests.get("add") if isinstance(tests, dict) else None
+    runs = set(gate_runs(commands))
+    paths = [_phases.tests_add_path(e) for e in added or []]
+    return any(p and p in runs and _phases.is_suite_path(p) for p in paths)
+
+
+def whole_phase_entry(phase_steps, phase, meta):
+    """The name of the first phase step whose command is the bare recorded
+    spelling (`is_bare_entry`) - it runs every suite - or None."""
+    return next((name for name, command in phase_steps or []
+                 if is_bare_entry(command, phase, meta)), None)
+
+
+def defer_covered(steps, info, phase_steps, phase, meta, project, lister=None):
+    """`(steps, info)` for a task that `defers_arms`: `steps_for`'s answer with
+    the suites an entry of `phase_steps` (`[(name, command)]`, the phase's
+    sign-off gate) runs taken out and said (`deferred`), the rest still
+    joining under their arms, re-spelled by `entries_for`. A widening is
+    deferred only when a phase entry runs every suite; else, and when nothing
+    is covered, `(steps, info)` comes back as it was handed in."""
+    meta = meta if isinstance(meta, dict) else {}
+    build = meta.get("buildCommands")
+    build = build if isinstance(build, dict) else {}
+    # A PHASE ENTRY THAT IS THE BARE RECORDED SPELLING RUNS EVERY SUITE, and
+    # every step here is spelled in that spelling, so it covers them all. Asked
+    # first and not left to `left_to_run`: a selection holding the runner's own
+    # path (a sweep that is also a suite) takes the program word out with the
+    # suites and the word-for-word comparison never matches.
+    whole = whole_phase_entry(phase_steps, phase, meta)
+    if whole is not None:
+        return [], deferred(info, by=whole)
+    if info.get("widen") is not None:
+        return steps, info
+    suites = [s for s in info.get("suites") or [] if isinstance(s, dict)]
+    if not suites or not phase_steps:
+        return steps, info
+    named = set(gate_runs([command for _name, command in phase_steps]))
+    resolved = dict(build)
+    resolved.update(phase_steps)
+    _kept, left, _said = left_to_run(steps, suites,
+                                     [name for name, _c in phase_steps], resolved)
+    still = set(s.get("path") for s in left) - named
+    keep = [s for s in suites if s.get("path") in still]
+    if len(keep) == len(suites):
+        return steps, info
+    run, why = entries_for(keep, phase, meta, project, lister=lister) \
+        if keep else ([], None)
+    if why:
+        return steps, info
+    return run, deferred(info, keep=keep)
+
+
+def deferred(info, keep=(), by=None):
+    """`info` with the suites not in `keep` left to the phase gate: `suites`
+    is `keep`, `deferred` names the rest and `deferredWiden` a widening that
+    was not taken (`by` is the phase entry running every suite), so `--json`
+    carries what this run did not. The lines say it once per arm - the
+    count, the first `DEFERRED_SHOWN` paths, the first suite's basis - since a
+    listing can name hundreds of suites, each with the same command."""
+    widen = info.get("widen")
+    kept = set(s.get("path") for s in keep)
+    suites = [s for s in info.get("suites") or [] if isinstance(s, dict)]
+    left = [s for s in suites if s.get("path") not in kept]
+    lines = [ln for ln in info.get("lines") or [] if ln != widen]
+    for arm in ARMS:
+        mine = [s for s in left if s.get("arm") == arm]
+        if not mine:
+            continue
+        shown = [s.get("path") for s in mine[:DEFERRED_SHOWN]]
+        more = len(mine) - len(shown)
+        lines.append(
+            "affected: %d suite(s) the %s arm selected are deferred to the "
+            "phase gate, an entry of which runs each - %s%s; this task's gate "
+            "runs its own tests.add suite; the first one's basis: %s; `--json` "
+            "lists every one under affected.deferred"
+            % (len(mine), arm, ", ".join(shown),
+               " and %d more" % (more,) if more else "", mine[0].get("basis")))
+    if widen is not None:
+        reason = widen[:-len(WIDENS)] if widen.endswith(WIDENS) else widen
+        lines.append("%s - deferred to the phase gate: its entry `%s` runs "
+                     "every suite, and this task's gate runs its own tests.add "
+                     "suite" % (reason, by))
+    return dict(info, suites=[s for s in suites if s.get("path") in kept],
+                widen=None, lines=lines, deferred=[s.get("path") for s in left],
+                deferredWiden=widen)
 
 
 # --- gathering the facts the selection reads --------------------------------------
