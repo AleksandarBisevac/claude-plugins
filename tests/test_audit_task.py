@@ -14279,7 +14279,9 @@ def _return_cases(check):
     # THE REVIEWER'S ANSWER IS ABOUT THE RECORD IT REVIEWED: a writer filing
     # again after the review replaces the record, and a close pairing the new
     # round's claims with the old round's answer would record a judgement of
-    # claims the reviewer never saw.
+    # claims the reviewer never saw. The older review is set aside - read as
+    # no review - so a close that needs one is refused, an intent typed over
+    # it as a judgement is refused, and `not-asked` with its reason closes.
     proj, mpath = project("dr-wcd-review-round")
     file_return(proj, "executor", _fr_executor())
     file_return(proj, "reviewer", _fr_reviewer("matches"))
@@ -14288,21 +14290,28 @@ def _return_cases(check):
     before = read(mpath)
     rw1 = close(proj, "--from-return")
     rw2 = close(proj, "--intent", "matches")
+    after_refusals = read(mpath)
+    rw4 = close(proj, "--intent", "not-asked", "--intent-basis",
+                "the round-2 review was not put")
+    closed = task(mpath)
     proj_ok, mpath_ok = project("dr-wcd-review-current")
     file_return(proj_ok, "executor", _fr_executor())
     file_return(proj_ok, "executor", _fr_executor(stamp="audit-stamp: v2 fix round"))
     file_return(proj_ok, "reviewer", _fr_reviewer("matches"))
     rw3 = close(proj_ok, "--from-return")
     check("wcd2 a reviewer return names the writer's record it reviewed "
-          "(round 1 here), and a close after the writer filed round 2 is "
-          "refused naming both rounds - under `--from-return` and in the plain "
-          "form - writing nothing; a review of the record the task holds closes: "
-          "%r" % ((reviewed.get("reviewedRecord"), rw1[0], rw1[1][:400], rw2[0],
-                   rw3[0], rw3[1][:200]),),
+          "(round 1 here); after the writer filed round 2 it is set aside - a "
+          "close reading its answer (`--from-return`, or `--intent matches`) "
+          "is refused writing nothing, and `--intent not-asked` with a reason "
+          "closes with that intent; a review of the record the task holds "
+          "closes: %r" % ((reviewed.get("reviewedRecord"), rw1[0], rw1[1][:400],
+                           rw2[0], rw2[1][:300], rw4[0], rw4[1][:300],
+                           closed.get("intentCheck"), rw3[0], rw3[1][:200]),),
           (reviewed.get("reviewedRecord") or {}).get("round") == 1
-          and rw1[0] == M.E_USAGE and "round 1" in rw1[1] and "round 2" in rw1[1]
-          and rw2[0] == M.E_USAGE and "round 1" in rw2[1]
-          and read(mpath) == before and task(mpath).get("status") == "in_progress"
+          and rw1[0] == M.E_USAGE and rw2[0] == M.E_USAGE
+          and "is set aside" in rw1[1] and after_refusals == before
+          and rw4[0] == 0 and closed.get("status") == "done"
+          and (closed.get("intentCheck") or {}).get("answer") == "not-asked"
           and rw3[0] == 0 and task(mpath_ok).get("status") == "done")
 
     # ---- (fm) a close writes no machine path into the shard ----------------

@@ -1070,22 +1070,22 @@ LEGACY_CLAIMS_LINE = (
 
 
 def review_binding(manifest_path, project, task, rows):
-    """`(line, refusal)` - whether the reviewer return for `task`'s current
-    start reviewed the writer's record the task holds
-    (`_filed_returns.review_record_binding`): the reviewer's record on the
-    task, else a return file an older plugin filed under THIS manifest's
-    evidence directory (`_filed_returns.reviewer_return`). No reviewer return
-    is `(None, None)`: nothing to compare. One that will not parse, or was
-    edited after its row recorded it, is a refusal."""
+    """`(line, refusal)` - which writer's record the reviewer return for
+    `task`'s current start reviewed (`_filed_returns.review_record_binding`):
+    the reviewer's record on the task, else a return file an older plugin
+    filed under THIS manifest's evidence directory
+    (`_filed_returns.reviewer_return`, which sets a review of an older writer
+    round aside, so the commit binds none - the line then says so). No
+    reviewer return is `(None, None)`: nothing to compare. One that will not
+    parse, or was edited after its row recorded it, is a refusal."""
     proj, cfg = _evidence_io.project_config_for(manifest_path, project)
-    _where, body, problem, _unchecked = _filed_returns.reviewer_return(
+    _where, body, problem, unchecked = _filed_returns.reviewer_return(
         _evidence_io.evidence_dir(proj, cfg), task, rows, project)
     if problem:
         return None, "the reviewer's return %s" % (problem,)
     if body is None:
-        return None, None
-    refusal, line = _filed_returns.review_record_binding(task, body)
-    return line, refusal
+        return unchecked, None
+    return _filed_returns.review_record_binding(task, body)[1], None
 
 
 def executor_return(manifest_path, project, task, rows):
@@ -1415,7 +1415,8 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
     if claims is not None and _filed_returns.writer_record(task) is None:
         claim_line = LEGACY_CLAIMS_LINE
     # THE REVIEW IS OF THE RECORD IT NAMES, still before staging: a review of a
-    # round the writer has since replaced is not a judgement of these claims.
+    # round the writer has since replaced is not a judgement of these claims,
+    # so the reader sets it aside and the line says the commit binds none.
     review_line, why = review_binding(manifest_path, project, task, journal_rows)
     if why:
         answer = _scoped_commit.answer(skipped, refused=(

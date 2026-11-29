@@ -4057,8 +4057,8 @@ def _writer_lock_cases(check):
 
 def _writer_review_cases(check, M, bindir, log):
     """A gate that went red AFTER the reviewer filed stays a decision that is
-    answered, and a writer re-filed over a review ends at a commit refusal that
-    offers the way past it. The shape is the re-filing case above with a review
+    answered, and a writer re-filed over a review is reviewed again for the
+    round it filed before the commit is asked. The shape is the re-filing case above with a review
     due: the reviewer files after round 1, the bytes move under a high-risk
     decision and the gate is declared again (re-spelled after its quoted
     interpreter, so the first space inside a spaced path is never touched), so
@@ -4076,13 +4076,6 @@ def _writer_review_cases(check, M, bindir, log):
                   edit={_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST},
                   result=_said("first try"))
     _file_reviewer(root, mpath, "P1.1")
-    ns = argparse.Namespace(project_dir=root, manifest=mpath, verbose=False,
-                            phase=PHASE, task_only=False)
-    with _Env(root):
-        ctx = M.context(ns)
-        # THE TWIN OF WHAT FOLLOWS: the review is of the record the task holds,
-        # so nothing about it is a reason to start again.
-        unbound_c = M.review_unbound(ctx, tasks_of(mpath)["P1.1"])
     _code_c, line_c = _signal_next(M, root, mpath)
     _write_lf(os.path.join(root, *_WF_SRC.split("/")), "v = 3  # moved\n")
     regate = _wf_regate()
@@ -4110,38 +4103,30 @@ def _writer_review_cases(check, M, bindir, log):
     _play_session(root, _run_argv(block) or [], bindir, log, "0.47",
                   edit={_WF_SRC: "v = 2  # the resume round's fix\n"},
                   result=_said("the fix round"))
-    _signal_next(M, root, mpath)
-    _code_g, line_g = _signal_next(M, root, mpath, "--answer", "confirm")
-    _c, text_g = _explain_of(M, root, mpath, "P1.1")
+    _code_g, line_g = _signal_next(M, root, mpath)
     task_g = tasks_of(mpath).get("P1.1") or {}
     attempts_g = task_g.get("attempts")
-    with _Env(root):
-        unbound_g = M.review_unbound(ctx, task_g)
-    _code_h, line_h = _signal_next(M, root, mpath, "--answer", "retry",
-                                   "--reason", "the review is of round 1")
+    code_r, said_r = _file_reviewer(root, mpath, "P1.1")
+    _code_r2, line_r2 = _signal_next(M, root, mpath)
+    _code_h, line_h = _signal_next(M, root, mpath, "--answer", "confirm")
     task_h = tasks_of(mpath).get("P1.1") or {}
-    check("wl9b the review is bound while it is of the record the task holds "
-          "(round 1) and unbound once the writer filed round 2 over it - the "
-          "fact the commit-refused decision's retry is offered on, read from "
-          "the plan's record and the filed return, not from the verb's words: "
-          "%r" % ((unbound_c, unbound_g),),
-          unbound_c is False and unbound_g is True)
-    check("wl9 the writer filed again after the review, so the commit refuses "
-          "the review bound to another record round: the decision it stops at "
-          "offers retry beside rerun and block (override stays withheld), and "
-          "retry starts the task again - an attempt spent, the writer "
-          "dispatched on a new start - where the refusal used to offer only "
-          "answers that repeat it: %r"
-          % ((line_g, attempts_g, line_h, task_h.get("status"),
-              task_h.get("attempts")),),
-          "commit-refused" in line_g and "writer filed again" in text_g
-          and "--answer rerun|retry|block" in line_g
-          and "override" not in line_g.split("next:")[-1]
+    reviewed = (((_fr.reviewer_record(task_h) or {}).get("return") or {})
+                .get(_fr.REVIEWED_RECORD_FIELD) or {}).get("round")
+    check("wl9 the writer filed round 2 after the review of round 1, so the "
+          "review no longer binds the commit: the drive asks the reviewer again "
+          "for round 2 rather than asking a commit it would refuse, that "
+          "review is recorded over round 2, and the task commits on it - no "
+          "attempt spent, the start unchanged, where the refusal used to offer "
+          "only a retry that started the task again: %r"
+          % ((line_g, attempts_g, code_r, said_r[-200:], line_r2, line_h,
+              task_h.get("status"), task_h.get("attempts"), reviewed),),
+          "commit-refused" not in line_g and "reviewer" in line_g
+          and "high-risk" in line_r2
           and task_g.get("status") == "in_progress"
-          and "run-agent-session.py" in line_h and "--role writer" in line_h
-          and task_h.get("status") == "in_progress"
-          and task_h.get("startedAt") != task_g.get("startedAt")
-          and (task_h.get("attempts") or 0) == (attempts_g or 0) + 1)
+          and code_r == 0 and reviewed == 2
+          and task_h.get("status") == "done"
+          and task_h.get("startedAt") == task_g.get("startedAt")
+          and (task_h.get("attempts") or 0) == (attempts_g or 0))
 
 
 # Two Acceptance items beside the one `tests.add` entry: three clauses the
@@ -6167,8 +6152,9 @@ def _zv_held(M, root, mpath, calls, first):
 def _stored_red_reviewed_cases(check):
     """Past a filed reviewer, with no green mark held for the start, the gate
     is measured: a red a writer round or a hand edit spent is measured again on
-    the next call - once, green, which then holds, so the commit is asked over
-    it and nothing is measured twice - while a red over the same tree and the same
+    the next call - once, green, which then holds, so nothing is measured twice
+    and what follows is asked over it (a reviewer for the new round, or the
+    commit after a hand edit) - while a red over the same tree and the same
     record is still asked from the ledger. A rerun answered to a red, or to a
     commit refused over the verdict, measures the gate rather than asking the
     commit."""
@@ -6191,19 +6177,20 @@ def _stored_red_reviewed_cases(check):
     before = len(calls)
     _code, first = _next(M, root, mpath)
     runs = len(_rf_gate_ran(calls, before))
-    held, again = _zv_held(M, root, mpath, calls, first)
+    before = len(calls)
+    _code, again = _next(M, root, mpath)
     check("zv2 past a filed reviewer, the writer filed round 2 over a fixed "
           "tree after the red: the next call measures the gate (one run, "
-          "green) and reads no gate-red back; the commit it then asks is "
-          "refused only because the review answered round 1 - never over the "
-          "verdict, with `retry`, the new start that clears it, offered - and "
-          "the call after asks that refusal again with no second run: %r"
+          "green) and reads no gate-red back, and - the review being of round "
+          "1 - dispatches the reviewer for round 2 rather than asking a commit "
+          "the review cannot bind; the call after measures nothing again: %r"
           % ((code_f, first[-500:], runs, again[-200:]),),
-          code_f == 0 and _zv_measured_green(first, runs)
-          and "reviewed the writer's record round 1" in first
-          and "retry" in first.rsplit("answer: ", 1)[-1]
+          code_f == 0 and runs == 1 and "gate P1.1 green" in first
+          and instruction(first) == ("dispatch", "reviewer", "P1.1")
+          and "commit-refused" not in first
           and "read back from run" not in first
-          and held and _zv_said_honestly([(first, runs)]))
+          and not _rf_gate_ran(calls, before)
+          and _zv_said_honestly([(first, runs)]))
     root, mpath, calls, red = _zv_red_past_reviewer(M, "reviewed-edit")
     _edit(root, "P1.1", "fixed by hand, no filing\n")
     before = len(calls)
@@ -6281,6 +6268,289 @@ def _zv_refused_over_red(M, prefix):
     _edit(root, "P1.1", "good round 1\n")
     _code, refused = _next(M, root, mpath)
     return root, mpath, calls, refused
+
+
+# --- every stored verdict of a start is about the writer round it was taken over
+# A newer writer round spends each verdict the start stored over an older one in
+# one place: the green is measured again before anything is asked, a base run
+# launched for the older round's red is dropped rather than waited on, the
+# reviewer is asked again for the new round, and the close records the answer the
+# current round's review gave.
+def _vc_repo(M, prefix, per_task="always", risk="low"):
+    """A one-task plan whose gate grades src/f1.txt (`_ZV_CHECK`), with its
+    executor dispatched: `(root, mpath, calls)`."""
+    calls = _gate_calls(M)
+    root, mpath = _repo(prefix, task_ids=TASKS[:1], gate=("unit",),
+                        per_task=per_task)
+
+    def build(plan):
+        plan["meta"]["buildCommands"] = {"unit": _ZV_CHECK}
+        plan["phases"][0]["tasks"][0]["risk"] = risk
+    _commit_plan(root, mpath, build, "the gate grades the file")
+    _next(M, root, mpath)
+    return root, mpath, calls
+
+
+def _vc_refile(root, mpath, text, over=None):
+    """`_rf_refile` with the return's fields `over` laid over the body."""
+    _edit(root, "P1.1", text)
+    return _verb(root, DRIVER, ["submit", "P1.1", "--role", "executor", mpath,
+                                "--project-dir", root],
+                 stdin=json.dumps(_executor_body("P1.1", over)))
+
+
+def _vc_reviewed(mpath):
+    """The writer round P1.1's reviewer record says it reviewed, or None."""
+    held = _fr.reviewer_record(tasks_of(mpath).get("P1.1")) or {}
+    return ((held.get("return") or {}).get(_fr.REVIEWED_RECORD_FIELD)
+            or {}).get("round")
+
+
+def _vc_round(mpath):
+    return ((tasks_of(mpath).get("P1.1") or {}).get("writerClaim") or {}).get("round")
+
+
+def _vc_green_reviewed(M, prefix, per_task="always", risk="low", over=None):
+    """`_vc_repo` driven to a green over round 1 whose reviewer has filed
+    `matches`, then round 2 filed over good bytes: `(root, mpath, calls,
+    filed)`, `filed` round 2's `(code, text)`."""
+    root, mpath, calls = _vc_repo(M, prefix, per_task, risk)
+    _vc_refile(root, mpath, "good round 1\n")
+    _next(M, root, mpath)
+    _file_reviewer(root, mpath, "P1.1")
+    filed = _vc_refile(root, mpath, "good round 2\n", over)
+    return root, mpath, calls, filed
+
+
+def _vc_base_only(M):
+    """Leave only a red's base run to the background: `gate_in_background`
+    answers due when the base step (`measured_reading`) asks it, and keeps
+    every other gate inline - so a base run is pending while the task gate
+    itself is still measured inside `next`, where a case can count it."""
+    def chosen(ctx, names, joins=None):
+        if sys._getframe(1).f_code.co_name == "measured_reading":
+            return True, "the base run is left to the background by the case"
+        return False, None
+    M.gate_in_background = chosen
+
+
+def _verdict_current_cases(check):
+    """A newer writer round spends every verdict the start stored over an older
+    one, in one place: a held green is measured again before any ask, a base run
+    launched for the older round's red is dropped and the gate measured instead
+    of waiting on it, the reviewer is dispatched for the new round and its
+    answer binds the commit with no `retry`, and the close records the answer
+    the current round's review gave."""
+    M, why = _load("drive_phase_verdict_current", real_gate_choice=True)
+    if M is None:
+        check("vc0 the driver loads", False, why)
+        return
+    _vc_base_only(M)
+    # A HELD GREEN, a filed review and a high-risk task: before the change the
+    # green over round 1 held for round 2 and the drive went straight to the
+    # high-risk ask with no measurement.
+    root, mpath, calls, filed = _vc_green_reviewed(M, "vc-green", risk="high")
+    before = len(calls)
+    _code, after = _next(M, root, mpath)
+    ran = _rf_gate_ran(calls, before)
+    check("vc1 round 2 filed after a green over round 1: the next call measures "
+          "the gate once before it asks anything - no high-risk ask over the "
+          "round-1 green: %r" % ((filed[0], _vc_round(mpath), ran, after[-400:]),),
+          filed[0] == 0 and _vc_round(mpath) == 2 and len(ran) == 1
+          and "decide high-risk" not in after)
+    # A FILED REVIEW over round 1: the reviewer is asked again for round 2, its
+    # filing is accepted, and the commit binds with no attempt spent.
+    root, mpath, calls, filed = _vc_green_reviewed(M, "vc-review")
+    before = len(calls)
+    _code, after = _next(M, root, mpath)
+    ran = _rf_gate_ran(calls, before)
+    attempts = _attempts(mpath, "P1.1")
+    code_r, said_r = _file_reviewer(root, mpath, "P1.1")
+    reviewed = _vc_reviewed(mpath)
+    steps = _zv_drive_to_close(M, root, mpath, calls)
+    task = tasks_of(mpath).get("P1.1") or {}
+    check("vc2 round 2 filed after a review of round 1: the next call measures "
+          "the gate once and dispatches a reviewer for round 2, whose filing "
+          "is recorded as the review of round 2; the task then commits and "
+          "closes on that review with no decision asked and no attempt spent "
+          "- no `retry`: %r" % ((after[-300:], ran, code_r, said_r[-200:],
+                                reviewed, [(s[-300:], n) for s, n in steps],
+                                task.get("status"), attempts,
+                                _attempts(mpath, "P1.1")),),
+          len(ran) == 1 and instruction(after) == ("dispatch", "reviewer", "P1.1")
+          and code_r == 0 and reviewed == 2
+          and task.get("status") == "done" and bool(task.get("commit"))
+          and not [s for s, _n in steps if _zv_decided(s)]
+          and _attempts(mpath, "P1.1") == attempts
+          and (task.get("intentCheck") or {}).get("answer") == "matches")
+    # A BASE RUN PENDING for round 1's red: round 2 drops it, and the gate is
+    # measured over round 2 rather than the drive waiting on the older base.
+    root, mpath, calls = _vc_repo(M, "vc-base")
+    _vc_refile(root, mpath, "bad round 1\n")
+    _c, red = _signal_raw(M, root, mpath)
+    launched = dict(_base_mark(root))
+    _c, waiting = _signal_raw(M, root, mpath)
+    filed = _vc_refile(root, mpath, "good round 2\n")
+    before = len(calls)
+    _code, after = _next(M, root, mpath)
+    ran = _rf_gate_ran(calls, before)
+    check("vc3 round 2 filed while a base run for round 1's red is pending: the "
+          "next call neither waits on that base run nor starts one, and "
+          "measures the gate once over round 2: %r"
+          % ((red, launched.get("background"), waiting, filed[0], ran,
+              after[-400:], _base_mark(root)),),
+          " dispatch P1.1" in red and launched.get("background") is True
+          and " wait P1.1" in waiting and filed[0] == 0
+          and len(ran) == 1 and not [a for a in ran if "--base-of" in a]
+          and "no base reading" not in after and "base-run" not in after
+          and instruction(after) == ("dispatch", "reviewer", "P1.1"))
+    # THE CLOSE READS THE CURRENT REVIEW. Under `signals` a reviewer was asked
+    # for round 1 (its red-first not proved); round 2 proves its red, so no
+    # signal fires - and the review the start holds is over round 1, so it is
+    # asked again for round 2, and the close records its `matches` rather than
+    # passing `not-asked` from the signals.
+    proved = {"redFirst": {"status": "proved", "basis": "t.py exit 1, its own case"}}
+    root, mpath, calls, filed = _vc_green_reviewed(M, "vc-close", per_task="signals",
+                                                   over=proved)
+    _code, after = _next(M, root, mpath)
+    code_r, _said = _file_reviewer(root, mpath, "P1.1")
+    steps = _zv_drive_to_close(M, root, mpath, calls)
+    task = tasks_of(mpath).get("P1.1") or {}
+    intent = task.get("intentCheck") or {}
+    check("vc4 the close after a `matches` review of the round the task holds "
+          "writes done with that intent - not `not-asked` read off the signals "
+          "- and the task closes on its commit: %r"
+          % ((after[-300:], code_r, [(s[-300:], n) for s, n in steps],
+              task.get("status"), intent),),
+          instruction(after) == ("dispatch", "reviewer", "P1.1") and code_r == 0
+          and task.get("status") == "done" and bool(task.get("commit"))
+          and intent.get("answer") == "matches"
+          and not [s for s, _n in steps if _zv_decided(s)])
+    # THE OTHER DIRECTION: a writer round that is still the one the verdicts
+    # were taken over spends nothing - the green holds, no gate runs, and the
+    # reviewer is not asked twice. Here for the mutation that spends every
+    # stored verdict on every call.
+    root, mpath, calls = _vc_repo(M, "vc-same")
+    _vc_refile(root, mpath, "good round 1\n")
+    _c, first = _next(M, root, mpath)
+    _file_reviewer(root, mpath, "P1.1")
+    before = len(calls)
+    steps = _zv_drive_to_close(M, root, mpath, calls)
+    task = tasks_of(mpath).get("P1.1") or {}
+    check("vc5 THE TWIN: with no newer round, the green over round 1 and its "
+          "review hold - the task closes with no second gate run and no second "
+          "reviewer: %r" % ((first[-200:], [(s[-300:], n) for s, n in steps],
+                             _rf_gate_ran(calls, before), task.get("status")),),
+          instruction(first) == ("dispatch", "reviewer", "P1.1")
+          and not _rf_gate_ran(calls, before)
+          and task.get("status") == "done"
+          and not [s for s, _n in steps if "dispatch audit:audit-reviewer" in s])
+    # ONCE PER ROUND, NOT ONCE PER CALL: the reviewer dispatched for round 2
+    # and not yet filed is not dispatched again by the next call - the dispatch
+    # is of the round the task holds - and no gate runs. Here for the mutation
+    # that spends the dispatch whenever the review in the shard is older.
+    root, mpath, calls, filed = _vc_green_reviewed(M, "vc-once")
+    _code, first = _next(M, root, mpath)
+    before = len(calls)
+    _code, again = _next(M, root, mpath)
+    check("vc6 THE TWIN: with the reviewer dispatched for round 2 and nothing "
+          "filed, the next call dispatches no second reviewer and measures "
+          "nothing - it asks the no-reviewer-return decision: %r"
+          % ((first[-200:], again[-300:], _rf_gate_ran(calls, before)),),
+          instruction(first) == ("dispatch", "reviewer", "P1.1")
+          and instruction(again) == ("decide", "no-reviewer-return", None)
+          and not _rf_gate_ran(calls, before))
+    # A REVIEWER THAT FILES NOTHING FOR ROUND 2: `not-asked` answered to the
+    # no-reviewer-return decision closes the task on its commit - the review
+    # of round 1 is set aside, so neither the commit nor `done` binds it -
+    # rather than a commit refused over it with no answer that gets past.
+    root, mpath, calls, filed = _vc_green_reviewed(M, "vc-not-asked")
+    _code, first = _next(M, root, mpath)
+    _code, owed = _next(M, root, mpath)
+    steps = _zv_drive_to_close(M, root, mpath, calls, (
+        "--answer", "not-asked", "--reason", "the round-2 review was not put"))
+    task = tasks_of(mpath).get("P1.1") or {}
+    intent = task.get("intentCheck") or {}
+    check("vc7 round 2's reviewer filed nothing: `not-asked` answered to the "
+          "no-reviewer-return decision closes the task on a commit with intent "
+          "`not-asked`, with no commit refused over the review of round 1: %r"
+          % ((first[-200:], owed[-200:], [(s[-300:], n) for s, n in steps],
+              task.get("status"), intent),),
+          instruction(first) == ("dispatch", "reviewer", "P1.1")
+          and instruction(owed) == ("decide", "no-reviewer-return", None)
+          and task.get("status") == "done" and bool(task.get("commit"))
+          and intent.get("answer") == "not-asked"
+          and not [s for s, _n in steps if "commit-refused" in s])
+    _verdict_round_units(check)
+
+
+def _verdict_round_units(check):
+    """Each mark a step writes takes the round off the plan as it stands; a
+    base run joined from an earlier start is this start's round; a reviewer's
+    stage of a later round is queued apart from the first's; and a reviewer
+    dispatch rebuilt from disk is of the round the shard's review reviewed."""
+    M, why = _unit_driver("drive_phase_verdict_round")
+    if M is None:
+        check("vc8 the driver loads", False, why)
+        return
+    start = "2026-01-01T00:00:00Z"
+
+    def holding(round_, reviewed=None):
+        task = {"id": "P1.1", "startedAt": start, _fr.WRITER_CLAIM_FIELD: {
+            "start": start, "round": round_, "at": "t%d" % (round_,),
+            "scopeDigest": None, "scope": None, "return": {}}}
+        if reviewed is not None:
+            record = dict(task[_fr.WRITER_CLAIM_FIELD], round=reviewed,
+                          at="t%d" % (reviewed,))
+            task[_fr.REVIEWER_RECORD_FIELD] = {"start": start, "at": "r", "return": {
+                _fr.REVIEWED_RECORD_FIELD: _fr.reviewed_record(record)}}
+        return task
+    now = holding(2)
+    M.current_task = lambda ctx, task: (now, None)
+    ctx = _unit_ctx()
+    # THE ROUND IS THE PLAN'S, NOT THE TASK DICT'S: a step that read the task
+    # before a filing or a re-binding stamps the round the plan holds now.
+    stamped = M.round_now(ctx, holding(1))
+    state = {}
+    row = {"runId": "r-red", "status": "failed"}
+    earlier = {"background": True, "of": "r-first", "at": "a", "head": "h",
+               _fr.VERDICT_CLAIM_FIELD: {"round": 3, "at": "an earlier start"}}
+    released = []
+    M.release_replaced = lambda ctx, tid, dropped: released.append(dropped)
+    M.join_base(ctx, state, now, row, earlier)
+    joined = dict(M._marked(state, M.BASE_MEASURED, now) or {})
+    M.spend_older_round(ctx, state, now)
+    kept = M._marked(state, M.BASE_MEASURED, now)
+    check("vc8 a mark takes its round off the plan as it stands - round 2 from "
+          "a task dict read at round 1 - and a base run joined from an earlier "
+          "start is this start's round 2, so the spend that follows keeps it "
+          "and no second base run is launched beside it: %r"
+          % ((stamped, joined.get(_fr.VERDICT_CLAIM_FIELD), bool(kept),
+              released),),
+          stamped == {_fr.VERDICT_CLAIM_FIELD: {"round": 2, "at": "t2"}}
+          and joined.get(_fr.VERDICT_CLAIM_FIELD) == {"round": 2, "at": "t2"}
+          and kept is not None and released == [])
+    queued = []
+    M.agent_stage = lambda ctx, task, role, at: ({"kind": role, "at": at}, None)
+    M.queue_stage = lambda state, task, source, stage: (
+        queued.append(source), state.setdefault(M.TIMING_KEY, {}).setdefault(
+            task["id"], {}).setdefault("seen", []).append(source))
+    state = {M.TIMING_KEY: {"P1.1": {"handout": {"reviewer": {
+        "at": "h", "start": M.start_key(now)}}}}}
+    for round_ in (1, 1, 2):
+        M.queue_agent_stage(ctx, state, now, "reviewer", round_)
+    check("vc9 a reviewer's stage of round 2 is queued apart from round 1's, "
+          "and round 1's once: %r" % (queued,),
+          len(queued) == 2 and len(set(queued)) == 2)
+    got = []
+    for task in (holding(2, reviewed=1), holding(2, reviewed=2), holding(2)):
+        M.current_task = lambda ctx, t, task=task: (task, None)
+        got.append(_fr.verdict_current(task, M.restored_review_round(ctx, task)))
+    check("vc10 a reviewer dispatch rebuilt from disk is of an older round when "
+          "the shard's review reviewed one - so the reviewer is dispatched for "
+          "the round the task holds - and of this round when the review is of "
+          "it, or when no review answered yet: %r" % (got,),
+          got == [False, True, True])
 
 
 # `integrate-task.py` run to refresh a tree's records only: not an integration.
@@ -15198,7 +15468,7 @@ def _advance_plan_cases(check):
           % (got,),
           got == (("decision", None), ("skip", None)))
 
-    close = {"key": "phase", "due": False, "isFix": True, "owes": True,
+    close = {"key": "phase", "reviewed": False, "isFix": True, "owes": True,
              "fixes": ["P1-R1", "P1-R2"]}
     signals = ("review.perTask signals: no signal fired - red-first proved and "
                "the return's gates agree with the recorded green")
@@ -15210,10 +15480,11 @@ def _advance_plan_cases(check):
                 "re-review is owed")
     got = (plan("close", _facts(close, key="signals", isFix=_never("isFix"),
                                 owes=_never("owes"))),
-           plan("close", _facts(close, key="signals", due=True,
+           plan("close", _facts(close, key="signals", reviewed=True,
                                 isFix=_never("isFix"), owes=_never("owes"))))
-    check("up21 a `signals` key with no signal due closes on the signals basis; "
-          "the twin with a review due closes plain: %r" % (got,),
+    check("up21 a `signals` key with no review of the round the task holds in "
+          "the shard closes on the signals basis; the twin holding one closes "
+          "plain, so `done` records the answer that review gave: %r" % (got,),
           got == (("signals", signals), ("plain", None)))
     got = (plan("close", close), plan("close", _facts(close, owes=False)))
     check("up22 a fix task that owes a re-review closes saying its diff is "
@@ -16613,7 +16884,7 @@ def _findings_units(check, M):
     green = M.fixes_after(_unit_ctx(), phase, _HEAD_A)
     close = M._advance_plan("close", {"key": "phase", "isFix": True,
                                       "fixes": ["P1-R1"], "owes": False,
-                                      "due": _never("due")})
+                                      "reviewed": _never("reviewed")})
     text = _text_of(M.render_triage(_unit_ctx(), _triage_pending(fixesAfter=green)))
     check("lf1 a fixed low whose gate went green closes on it: the triage after "
           "it names no unreviewed fix and offers no re-review, and the close "
@@ -25019,6 +25290,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("wd-block", "_wave_redo_cases"),
           ("sv4r-block", "_rerun_along_cases"),
           ("zv-block", "_stored_red_reviewed_cases"),
+          ("vc-block", "_verdict_current_cases"),
           ("ir-block", "_refusal_once_cases"),
           ("wg-block", "_wave_regate_cases"),
           ("ab-block", "_wave_advance_cases"),

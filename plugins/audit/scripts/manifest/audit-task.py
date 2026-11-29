@@ -7009,7 +7009,8 @@ def _locked_start(args, project, config, mpath, tid, out):
 # shape its role declares, and records it in the plan - the executor's as the
 # task's `writerClaim`, replaced every round; the reviewer's, through `finding
 # --role reviewer` or this verb's same door, as the task's `reviewerRecord` or
-# one of the phase's `reviewerRecords`, once per start or head. `done`, the
+# one of the phase's `reviewerRecords`, once per writer round of a start or once
+# per head. `done`, the
 # triage and the reviewer's computed brief read the record, never a
 # transcription.
 #
@@ -7124,8 +7125,8 @@ def _writer_claim_door(args, project, tid, head, body, out):
     """The executor's door of `file-return`, apart from the reviewer's
     (`_reviewer_record_door`). Both are PLAN writes through the plan's own
     locked save, but each record keeps the rule that governs it: the writer's
-    is replaced every round, the reviewer's is recorded once per start or
-    head."""
+    is replaced every round, the reviewer's is recorded once per writer round
+    of a start, or once per head."""
     return _under_lock(args, project, out,
                        lambda config, mpath: _locked_writer_claim(
                            args, project, mpath, tid, head, body, out,
@@ -7283,9 +7284,11 @@ def _locked_reviewer_record(args, project, mpath, tid, head, shown, body, out,
     one of a round the writer has since replaced. A PHASE's is one entry of
     `_fr.PHASE_REVIEW_RECORDS_FIELD`, keyed on the head its brief was computed
     at; given `shown` (`_fr.parse_shown`'s pairs) it records them as what that
-    round reviewed. A second filing for the same start or head is refused,
-    the first left as it was - and so is one where a return FILE an older
-    plugin filed already answers it."""
+    round reviewed. A second filing for the same head, or for the writer round
+    the task's record already reviewed (`_fr.task_reviewer_record`), is
+    refused, the first left as it was - and so is one where a return FILE an
+    older plugin filed already answers it. A task record of an older writer
+    round is replaced, and the journal row names it as the record replaced."""
     plan = _read_plan(mpath, out)
     if isinstance(plan, int):
         return plan
@@ -7299,6 +7302,7 @@ def _locked_reviewer_record(args, project, mpath, tid, head, shown, body, out,
         record, refusal = _task_review_record(project, mpath, kind, node, tid,
                                               head, body)
         owner_phase, field, key = phase, _fr.REVIEWER_RECORD_FIELD, "start"
+    replaced = (_fr.reviewer_record(node) if kind != "phase" else None)
     if refusal:
         out(refusal)
         return E_USAGE
@@ -7317,7 +7321,8 @@ def _locked_reviewer_record(args, project, mpath, tid, head, shown, body, out,
     stored = _stored_reviewer_record(written_manifest, kind, tid, record)
     tag = _fr.reviewer_record_tag(stored)
     details = {"phaseId": phase_id, "changes": [
-        {"id": tid, "field": field, "from": None, "to": tag}]}
+        {"id": tid, "field": field, "from": _fr.reviewer_record_tag(replaced)
+         if replaced is not None else None, "to": tag}]}
     if kind != "phase":
         details["taskId"] = tid
     jres = _journal_row(
@@ -8206,7 +8211,9 @@ def _close_intent(args, tid, filed, no_change, held, fix_task):
       * a reviewer return filed for the current start IS the answer, and a typed
         `--intent` word that differs from it is refused, `not-asked` included -
         a typed word cannot replace an answer a reviewer filed;
-      * with none filed, only `--intent not-asked` with its basis closes;
+      * with none filed - or only one of a writer round the task no longer
+        holds, which `_fr.reviewer_return` sets aside - only `--intent
+        not-asked` with its basis closes;
       * a `--no-change` close has no diff to bind and keeps the rule it had.
 
     UNDER `review.perTask: phase` THE CLOSE WRITES ITS OWN WORD, `deferred`, and
@@ -8258,8 +8265,10 @@ def _close_intent(args, tid, filed, no_change, held, fix_task):
         return args.intent, args.intent_basis, None, None
     return None, None, None, (
         "[audit-task] REFUSED: %s closes against a commit with no reviewer "
-        "answer recorded for its current start, so nothing on the record "
-        "answers whether the diff does what the task asked. Record the "
+        "answer recorded for the writer round its current start holds (a "
+        "review of an older round, where one is recorded, is set aside), so "
+        "nothing on the record answers whether the diff does what the task "
+        "asked. Record the "
         "reviewer's return on the task in its shard (audit-task.py finding %s "
         "--role reviewer), or say the question was "
         "deliberately not put: --intent not-asked --intent-basis \"<why>\". "
@@ -8496,17 +8505,13 @@ def _locked_done(args, project, config, mpath, tid, out):
     from_values = None
     if refusal is None and args.from_return:
         from_values, refusal = _from_return_values(filed, tid)
-    # THE REVIEWER'S ANSWER IS ABOUT THE RECORD IT REVIEWED: a writer filing
-    # again after the review replaced the record, and the answer would be
-    # recorded as a judgement of claims the reviewer never saw.
+    # THE REVIEWER'S ANSWER IS ABOUT THE RECORD IT REVIEWED: one of a round
+    # the writer has since replaced is set aside by its reader
+    # (`_fr.reviewer_return`, its note among `unchecked`), so the review read
+    # here is of the claims this close carries, and the line says which.
     review_line = None
     if refusal is None and intent_return is not None:
-        reviewed, review_line = _fr.review_record_binding(node,
-                                                          filed["reviewer"][1])
-        if reviewed:
-            refusal = ("[audit-task] REFUSED: %s cannot close on %s - %s. "
-                       "Nothing written." % (tid, sha[:7] if sha else sha,
-                                             reviewed))
+        review_line = _fr.review_record_binding(node, filed["reviewer"][1])[1]
     if refusal:
         out(refusal)
         return E_USAGE

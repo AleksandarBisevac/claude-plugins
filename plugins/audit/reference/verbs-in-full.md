@@ -1053,11 +1053,12 @@ and `drive-phase.py submit --role reviewer` calls by that name - keyed on the ta
 `startedAt`, the text kept verbatim but for one field the verb adds: `reviewedRecord`, naming
 the writer's record the task holds as the review is filed (its start, round and tag). It goes
 through the plan's locked write, scrubbed of machine paths and revalidated, and appends one
-`review.return` journal row. `done` and the commit refuse a review of a round the writer has
-since replaced, naming both rounds - the answer was given about other claims - and pass one the
-drive re-bound after a recut with the same claims. A **second reviewer filing for one task and
-start is refused** and the first stays as recorded; a re-start re-stamps `startedAt`, so a retry
-records for the new start. A reviewer return FILE an older plugin wrote at
+`review.return` journal row. `done` and the commit set aside a review of a round the writer has
+since replaced - the answer was given about other claims, so neither binds it, and the commit says
+so naming both rounds - and pass one the drive re-bound after a recut with the same claims. A
+**second reviewer filing for the writer round already reviewed is refused** and the first stays as
+recorded; one after the writer filed again replaces it, and a re-start re-stamps `startedAt`, so a
+retry records for the new start. A reviewer return FILE an older plugin wrote at
 `<evidence dir>/returns/<taskId>/<start>.<role>.json` is still read as that start's answer, and a
 record for that start is refused.
 

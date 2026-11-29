@@ -575,10 +575,13 @@ verb writes and refuses, and what the run commands leave behind, is
      current start - the return its writer's claim record holds as the brief is computed - so
      it is REFUSED (exit 4, no brief written) while there is none for that start: a reviewer
      cannot be briefed before the claim it checks exists. Its filed return names that record
-     (`reviewedRecord`), and a reviewer return files once per start: a submit after the review
-     replaces the record, and `done` and the commit then refuse the review as one of claims it
-     never saw, naming both rounds - a fix round after the review is a new start (`retry`), whose
-     review reads the fix round's claims.
+     (`reviewedRecord`), and a reviewer return files once per writer round: a submit after the
+     review replaces the writer's record, and the review - of claims it never saw - is set aside
+     by every reader (`_filed_returns.reviewer_return`): `done` and the commit bind no review of an
+     older round. The drive dispatches the reviewer again for the round the task holds before it
+     asks the commit, and that review replaces the older one (`_filed_returns.task_reviewer_record`);
+     a reviewer that files nothing for the new round is the no-reviewer-return decision, whose
+     `not-asked` closes with no review bound. The `vc` cases of `tests/test_drive_phase.py` hold it.
      The brief holds each of these, naming it, so the reviewer can report which input it did
      NOT get instead of assuming one:
      - the diff you are about to commit (`git diff -- <task.files>`), and `task.description`

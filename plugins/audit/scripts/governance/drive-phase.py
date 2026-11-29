@@ -736,11 +736,8 @@ STEPS = {
                  "commit is asked over that run; override "
                  "is offered only when the refusal is the gate verdict's, and "
                  "commits over it with the reason recorded on the commit as "
-                 "Audit-Override and in the journal; retry is offered only "
-                 "when the review is of another record than the writer's the "
-                 "task holds (the writer filed again after it), which no "
-                 "rerun changes: it starts the task again and spends an "
-                 "attempt; block stops the task with the reason.",)},
+                 "Audit-Override and in the journal; block stops the task "
+                 "with the reason.",)},
     "decide-no-writer-result": {
         "line": "decide no-writer-result %(task)s: %(why)s",
         "rule": ("Nothing is proved or filed: retry starts a fresh session "
@@ -1563,15 +1560,18 @@ def agent_stage(ctx, task, role, at):
         "recorded, so any wait before it is inside this length" % (what, left)), None
 
 
-def queue_agent_stage(ctx, state, task, role):
+def queue_agent_stage(ctx, state, task, role, round_=None):
     """Queue the stage of `task`'s `role` Agent once its return is filed - only
     for an Agent this start handed out, since a session's stages come off its
-    own record - or say why it is not recorded; write the state either way."""
+    own record - or say why it is not recorded; write the state either way.
+    `round_` is the writer round a reviewer's return reviewed: a review of a
+    later round than the first is another Agent's stage, kept apart."""
     entry = (state.get(TIMING_KEY) or {}).get(task["id"]) or {}
     handout = (entry.get("handout") or {}).get(role) or {}
     if handout.get("start") != start_key(task):
         return
-    source = "agent:%s:%s" % (role, handout["start"])
+    source = "agent:%s:%s%s" % (role, handout["start"], ":round%s" % (round_,)
+                                if isinstance(round_, int) and round_ > 1 else "")
     if source in (entry.get("seen") or []):
         return
     stage, why = agent_stage(ctx, task, role, handout.get("at"))
@@ -2020,7 +2020,8 @@ def filed(ctx, task, role):
     executor's is the writer's record on the task as the plan holds it now
     (`current_task`), else a return file filed under the start before the
     record existed (`_fr.executor_return`); the reviewer's is its record on
-    the task, else a return file an older plugin filed (`_fr.reviewer_return`).
+    the task, else a return file an older plugin filed (`_fr.reviewer_return`,
+    which sets a review of an older writer round aside, so None here).
     Each is read against the journal row its filing appended: the drive closes
     a task on what this hands back, so a return edited after it was recorded
     is a problem that stops it. One no row names reads as it stands; the close
@@ -2883,7 +2884,8 @@ def dispatch(ctx, state, phase, task, role, tree=None):
                              "%s\n(the driver found no `written:` path in this)"
                              % (out,))
     _mark(state, "dispatched-%s" % (role,), task,
-          {"scope": brief_scope(task)} if role == "executor" else True)
+          {"scope": brief_scope(task)} if role == "executor" else
+          round_now(ctx, task))
     write_state(ctx, state)
     brief = project_relative(ctx, found.group(1).strip())
     fix, spent, why_fix = (standing_review_fix(ctx, state, task) if writer
@@ -3432,6 +3434,22 @@ def session_runs(task, role="writer"):
             for e in task_sessions(task, role)]
 
 
+def restored_review_round(ctx, task):
+    """The round a reviewer dispatch rebuilt from disk is about, as its mark
+    carries it (`round_now`'s shape): a dispatch the shard's review answered
+    is of the round that review reviewed - an older one than the task holds
+    leaves the mark to `spend_older_round`, so the reviewer is dispatched for
+    this round - and one no review answered yet is taken as this round's,
+    which the step then waits on or asks about."""
+    fresh, why = current_task(ctx, task)
+    record = None if why else _fr.reviewer_record(fresh)
+    body = (record or {}).get("return")
+    if isinstance(body, dict) and not _fr.verdict_current(fresh, body):
+        return {_fr.VERDICT_CLAIM_FIELD: {"round": reviewed_round(body),
+                                          "at": None}}
+    return round_now(ctx, task)
+
+
 def restore_dispatches(ctx, state, task, key="writer"):
     """Rebuild the drive's record of `task`'s dispatches under `key` when the
     state holds none for this start and the disk or the task holds some - the
@@ -3482,7 +3500,7 @@ def restore_dispatches(ctx, state, task, key="writer"):
     else:
         held.update(restored_unread(task, dispatches))
     if key == REVIEWER_KEY:
-        _mark(state, "dispatched-reviewer", task)
+        _mark(state, "dispatched-reviewer", task, restored_review_round(ctx, task))
     _mark(state, key, task, held)
     write_state(ctx, state)
     ctx["did"].append("%s's %s dispatches read back from the hand-outs and "
@@ -4559,8 +4577,10 @@ def join_base(ctx, state, task, row, held):
     started, and the launch's own `base-run` folds into this mark as into the
     first."""
     joined = dict((k, v) for k, v in held.items() if k != "decided")
-    joined.update({JOINED_KEY: row.get("runId"),
-                   JOINED_STATUS_KEY: row.get("status")})
+    # The earlier start's round is not this one's: the mark is this start's
+    # now, taken over the round its red was measured on.
+    joined.update(round_now(ctx, task), **{JOINED_KEY: row.get("runId"),
+                                           JOINED_STATUS_KEY: row.get("status")})
     _mark(state, BASE_MEASURED, task, joined)
     write_state(ctx, state)
     ctx["did"].append("%s's red %s joins the base run %s at %s for run %s, %s; "
@@ -5402,7 +5422,7 @@ def launch_base(ctx, state, task, row, tree, why, cut=None):
                  "argv": argv, "memberTree": tree or None,
                  "ran": False, "done": False,
                  BOUND_KEY: bound, BOUND_BASIS_KEY: basis},
-                **tried_before(state, task))
+                **dict(tried_before(state, task), **round_now(ctx, task)))
     if cut is not None:
         held["cut"] = cut
     _mark(state, BASE_MEASURED, task, held)
@@ -5577,7 +5597,7 @@ def measured_reading(ctx, state, phase, task, row, reading, runs, tree=None,
                 return launch_base(ctx, state, task, row, tree, why), None, None
             held = dict({"of": row.get("runId"), "verdict": None, "run": None,
                          "atBase": [], "introduced": []},
-                        **tried_before(state, task))
+                        **dict(tried_before(state, task), **round_now(ctx, task)))
             got = take_base(ctx, phase, task, row, tree,
                             mark_keeper(ctx, state, task, held),
                             BASE_MEASURE_SECONDS)
@@ -5941,8 +5961,8 @@ def gate_red_lines(text):
 # measured in (`verdict_taken`): what the gate-red decisions are computed from
 # again on every `next` while `verdict_basis` holds it (`stored_red`), with no
 # gate run - as the green mark `gated` is closed on. An answer to one of those
-# decisions, a green gate or a `rerun` mark spends it, so what follows them is
-# measured.
+# decisions, a green gate, a `rerun` mark or a newer writer round
+# (`spend_older_round`) spends it, so what follows them is measured.
 STORED_RED = "storedRed"
 # The base a wave member's tree stood at when its red was measured.
 RED_BASE_FIELD = "memberBase"
@@ -5953,37 +5973,15 @@ def member_base(state, task):
     return ((state.get("wave") or {}).get("bases") or {}).get(task["id"])
 
 
-# The writer's claim record the red stood on, kept beside it: its round and the
-# moment it was filed. A red is the verdict on the work that record claims, so a
-# record that is another one now (a newer round) leaves the red grading work
-# that is no longer the writer's current claim.
-RED_CLAIM_FIELD = "claim"
-
-
-def claim_identity(task):
-    """`{round, at}` of `task`'s writer record for its current start, or None
-    when it holds none - the identity a stored red is kept beside
-    (`RED_CLAIM_FIELD`). Compared for equality, never ordered by a clock: a
-    round filed in the same second as the run it follows is still another
-    round, and a clock comparison would spend a red filed in that second."""
-    record = _fr.writer_record(task)
-    if record is None:
-        return None
-    return {"round": record.get("round"), "at": record.get("at")}
-
-
 def red_outdated(ctx, manifest, task_id, held):
     """Why the red run `held` names is not the verdict on the work now - or
     None when it is, and when that cannot be established (a basis nobody can
-    read keeps the run, as `verdict_basis` does). Two questions, the ones a
-    stored green's filing asks (`held_green_moved`): the writer's claim record
-    is not the one the red was taken beside (a newer round was filed after the
-    run), and the declared files' bytes differ from the ones the run read
-    (`_verdict_binding.digest_binding`, the committer's own comparison)."""
+    read keeps the run, as `verdict_basis` does): the declared files' bytes
+    differ from the ones the run read (`_verdict_binding.digest_binding`, the
+    committer's own comparison), the question a stored green's filing asks
+    too (`held_green_moved`). A newer writer round is not asked here: it spent
+    the red before the step read it (`spend_older_round`)."""
     task = _mio.tasks_by_id(manifest).get(task_id) or {}
-    if RED_CLAIM_FIELD in held and held[RED_CLAIM_FIELD] != claim_identity(task):
-        return ("the writer filed another round after run %s was measured"
-                % (held.get("runId"),))
     try:
         rows = recorded_runs(ctx)["rows"]
     except Exception:                                          # noqa: BLE001
@@ -6006,8 +6004,8 @@ def stored_red(ctx, state, manifest, task):
     """The red run `task`'s current start stands on (`STORED_RED`) while its
     basis holds (`verdict_basis`) and it is still the verdict on the work
     (`red_outdated`), else None: a run that no longer answers the gate as it is
-    now, or the tree it was measured in, or the work a newer writer round or an
-    edit has replaced, is spent and said once, and the gate is measured again -
+    now, or the tree it was measured in, or the work an edit has replaced, is
+    spent and said once, and the gate is measured again -
     and so it is under a `rerun` mark. A basis
     nobody can establish keeps the run, as a stored green's does. A wave
     member's tree moved to another base since - advanced, or recut - is
@@ -6035,6 +6033,93 @@ def stored_red(ctx, state, manifest, task):
     return None
 
 
+# THE STORED VERDICTS OF A START THAT A WRITER ROUND OUTDATES, each taken over one
+# writer's claim record (`_filed_returns.verdict_current`): the green the close
+# commits on, the red a gate-red decision is computed from, the base mark a red's
+# base run is measured and waited on under, and the reviewer's dispatch. The
+# review itself is read off the shard rather than this state.
+ROUND_BOUND_MARKS = ("gated", STORED_RED, BASE_MEASURED, "dispatched-reviewer")
+# How a spend names each verdict it spent on its did-line; a reviewer dispatch
+# spent is said by the dispatch that follows it.
+ROUND_SPENT_SAID = {"gated": "green", STORED_RED: "red", BASE_MEASURED: "base run"}
+
+
+def spend_older_round(ctx, state, task):
+    """`task` as the plan holds it now, with every mark of `ROUND_BOUND_MARKS`
+    its start stored over a writer round it no longer holds spent - in this
+    one place, before the step reads any: a base mark is dropped through
+    `drop_base`, so no base run owed for an older red is waited on; a green or
+    a red is spent, so the gate is measured again; and the reviewer's dispatch
+    of an older round is spent, so the reviewer is dispatched for this one -
+    once, since the new dispatch is of this round. The review itself is set
+    aside by the one reader of it (`_fr.reviewer_return`). Each verdict spent
+    is said on a did-line, a dispatch by the one that follows it. The
+    writer's record is read off the plan as it stands (`current_task`);
+    `filed` read that plan a moment before, so a plan that will not read
+    again is asked about as the step holds the task."""
+    fresh, why = current_task(ctx, task)
+    if why:
+        fresh = task
+    spent = [kind for kind in ROUND_BOUND_MARKS
+             if not _fr.verdict_current(fresh, _marked(state, kind, task))]
+    for kind in spent:
+        if kind == BASE_MEASURED:
+            drop_base(ctx, state, task)
+        else:
+            _spend(state, kind, task)
+    said = [ROUND_SPENT_SAID[k] for k in spent if k in ROUND_SPENT_SAID]
+    if spent:
+        write_state(ctx, state)
+    if said:
+        ctx["did"].append("%s round %s: older %s spent" % (
+            task["id"], (_fr.claim_identity(fresh) or {}).get("round"),
+            ", ".join(said)))
+    return fresh
+
+
+def round_now(ctx, task):
+    """`{VERDICT_CLAIM_FIELD: identity}` - the writer round a verdict taken now
+    is about: the record the plan holds for `task` as it stands, read again
+    (`current_task`) because a filing or a re-binding made earlier in this
+    step is not on a task dict read before it; the task as held when the plan
+    will not read."""
+    fresh, why = current_task(ctx, task)
+    return {_fr.VERDICT_CLAIM_FIELD: _fr.claim_identity(task if why else fresh)}
+
+
+def reviewed_round(reviewer):
+    """The writer round a task's reviewer return says it reviewed, or None."""
+    return ((reviewer or {}).get(_fr.REVIEWED_RECORD_FIELD) or {}).get("round")
+
+
+def restamp_filed_green(ctx, state, task):
+    """Stamp the green mark the drive just filed the writer's return over with
+    the round that filing recorded (`round_now`). The drive files a writer's
+    record at its green gate, over the bytes that run graded
+    (`regate_moved_green` measured again where they moved), so the green is
+    about that round, not an older one for `spend_older_round` to spend."""
+    held = _marked(state, "gated", task)
+    if not isinstance(held, dict):
+        return
+    _mark(state, "gated", task, dict(held, **round_now(ctx, task)))
+    write_state(ctx, state)
+
+
+def drop_base(ctx, state, task):
+    """Drop the start's base mark, so the red's base is due again: what the
+    start's measurements counted is kept (`BASE_TRIED`), so a base that stops
+    on every measurement still reaches `UNMEASURED_BOUND`, and the dropped
+    launch's claim is given back (`release_replaced`). A tree the mark still
+    names belongs to a run that may still be measuring, and what that run
+    writes after is its own launch's record, which no mark reads once its
+    launch is gone (`fresh_keeper`)."""
+    dropped = _marked_any_start(state, BASE_MEASURED, task)
+    _mark(state, BASE_TRIED, task, tried_before(state, task))
+    _spend(state, BASE_MEASURED, task)
+    write_state(ctx, state)
+    release_replaced(ctx, task["id"], dropped)
+
+
 def gate_red_decision(ctx, state, manifest, phase, task, text, tree=None):
     """The decision a red task gate asks: red at base (`gate-red-base`) when
     the base commit fails every case it fails, so no session is sent; a base
@@ -6056,10 +6141,8 @@ def gate_red_decision(ctx, state, manifest, phase, task, text, tree=None):
     verdict = {"verdict": verdict_taken(ctx, text, tree)}
     if verdict["verdict"].get("runId"):
         _mark(state, STORED_RED, task, dict(
-            verdict["verdict"], **{RED_BASE_FIELD: member_base(state, task),
-                                   RED_CLAIM_FIELD: claim_identity(
-                                       _mio.tasks_by_id(manifest).get(task["id"])
-                                       or task)}))
+            verdict["verdict"], **dict(round_now(ctx, task), **{
+                RED_BASE_FIELD: member_base(state, task)})))
         write_state(ctx, state)
     # Read off the start's mark by `base_refusal` when the decision is
     # answered, and by the printed decision, which offers no answer that
@@ -7994,32 +8077,12 @@ def commit_refused(ctx, state, task, code, text, verdict=False):
     refusal is never met by the next `next` asking the same question of the
     same tree. `verdict` is whether the refusal carried the gate verdict it
     refused over (`carries_verdict`): `override` is offered only then
-    (`_decide.withheld`). `retry` is offered only when the task's review is of
-    another record than the one it holds (`review_unbound`), read here so every
-    route to a refusal records it."""
+    (`_decide.withheld`)."""
     _mark(state, COMMIT_REFUSAL, task, {
         "code": code, "words": " ".join((text or "").split()),
-        "verdict": bool(verdict), "unbound": review_unbound(ctx, task)})
+        "verdict": bool(verdict)})
     write_state(ctx, state)
     return refused_commit(ctx, state, task)
-
-
-def review_unbound(ctx, task):
-    """Whether the reviewer return filed for `task`'s current start reviewed
-    another record than the writer's the plan holds now
-    (`_filed_returns.review_record_binding`, the check the commit verb makes) -
-    the one refusal of a commit that only a new start clears, since the writer
-    filed again after the review and both stand for the start. False when no
-    return is filed, one will not read, or the task is not in the plan: nothing
-    then says the review is of another record."""
-    reviewer, problem = filed(ctx, task, "reviewer")
-    if problem or reviewer is None:
-        return False
-    fresh, why = current_task(ctx, task)
-    if why:
-        return False
-    refusal, _line = _fr.review_record_binding(fresh, reviewer)
-    return refusal is not None
 
 
 def refused_commit(ctx, state, task):
@@ -8030,8 +8093,7 @@ def refused_commit(ctx, state, task):
         return None
     return decision(ctx, state, "commit-refused", task,
                     "exit %d: %s" % (held["code"], held["words"]),
-                    extra={"code": held["code"], "verdict": held["verdict"],
-                           "unbound": bool(held.get("unbound"))})
+                    extra={"code": held["code"], "verdict": held["verdict"]})
 
 
 def carries_verdict(answer):
@@ -8603,10 +8665,12 @@ def _risk_turn(facts):
 
 def _close_turn(facts):
     """Which intent basis the close is asked with: the signals key with no
-    signal due, a fix task under the phase key - whose diff owes a re-review
-    or closes on its own gate - or none."""
+    review of the round the task holds recorded in the shard (`reviewed`), a
+    fix task under the phase key - whose diff owes a re-review or closes on
+    its own gate - or none, where `done` records the answer the shard's
+    review gave."""
     key = _fact(facts, "key")
-    if key == "signals" and not _fact(facts, "due"):
+    if key == "signals" and not _fact(facts, "reviewed"):
         return "signals", ("review.perTask signals: no signal fired - red-first "
                            "proved and the return's gates agree with the "
                            "recorded green")
@@ -8973,6 +9037,7 @@ def advance(ctx, state, manifest, phase, task, tree=None):
         stop = file_writer_return(ctx, state, manifest, phase, task, tree)
         if stop is not None:
             return stop
+        restamp_filed_green(ctx, state, task)
         executor, problem = filed(ctx, task, "executor")
         if problem:
             return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], problem)
@@ -8991,6 +9056,23 @@ def advance(ctx, state, manifest, phase, task, tree=None):
         return decision(ctx, state, "no-executor-return", task, "")
     if turn == "dispatch":
         return dispatch(ctx, state, phase, task, "executor", tree)
+    key, problem = review_key(ctx, phase, task)
+    if problem:
+        return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], problem)
+    # ONE PLACE, FIRST: every verdict the start stored over a writer round the
+    # task no longer holds is spent before any step reads one.
+    fresh = spend_older_round(ctx, state, task)
+    # A filed review binds the commit under every key that reads one, so it is
+    # read whenever one may be filed - under `signals` too once a signal asked
+    # for it - and not only while a signal is due. What `filed` hands back is
+    # a review of the round the task holds (`_fr.reviewer_return` sets an
+    # older one aside); `asked` is whether the shard holds any for the start.
+    reviewer, asked = None, False
+    if key != _fr.KEY_PHASE:
+        reviewer, problem = filed(ctx, task, "reviewer")
+        if problem:
+            return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], problem)
+        asked = reviewer is not None or _fr.reviewer_record(fresh) is not None
     # Before the gate mark is read: a gate recorded under the old scope does
     # not make the new one decided, and the close refuses a changed list
     # three steps later with a sentence about digests.
@@ -9004,17 +9086,11 @@ def advance(ctx, state, manifest, phase, task, tree=None):
         return decision(ctx, state, "scope-changed", task,
                         scope_change_why(*changed),
                         extra={"was": changed[0], "now": changed[1]})
-    key, problem = review_key(ctx, phase, task)
-    if problem:
-        return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], problem)
-    due = reviewer_due(key, executor)
-    reviewer = None
-    if due:
-        reviewer, problem = filed(ctx, task, "reviewer")
-        if problem:
-            return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], problem)
-        if reviewer is not None:
-            queue_agent_stage(ctx, state, task, "reviewer")
+    # A review this start already asked is owed again for the round the task
+    # holds, whatever the signals of that round say: the commit binds it.
+    due = reviewer_due(key, executor) or asked
+    if reviewer is not None:
+        queue_agent_stage(ctx, state, task, "reviewer", reviewed_round(reviewer))
     review_turn, _none = _advance_plan("reviewer", _reviewer_facts(
         state, task, due, reviewer, False))
     if review_turn == "session-step":
@@ -9067,7 +9143,7 @@ def advance(ctx, state, manifest, phase, task, tree=None):
         if said is not None:
             return said
     _turn, basis = _advance_plan("close", {
-        "key": key, "due": due,
+        "key": key, "reviewed": reviewer is not None,
         "isFix": lambda: _fr.is_fix_task(task, phase),
         "fixes": task.get("fixes") or [],
         "owes": lambda: owes_rereview(phase, task, gate_went_red(ctx)
@@ -9125,7 +9201,8 @@ def gate_step(ctx, state, manifest, phase, task, tree=None):
     # scope-changed is accepted only over a run of the list the task holds.
     _mark(state, "gated", task, dict(
         verdict_taken(ctx, out + err, tree),
-        scope=_tree_stamp.declared_scope(task.get("files"))))
+        scope=_tree_stamp.declared_scope(task.get("files")),
+        **round_now(ctx, task)))
     _spend(state, STORED_RED, task)
     # A commit refusal recorded before this measurement stood on the verdict
     # that measurement replaces: the close asks the commit again over this one.
@@ -12759,19 +12836,10 @@ def apply_answer(ctx, state, manifest, phase, pending, answer, reason,
         # again on the next `next`; no attempt is spent.
         return resume_said(ctx, task["id"])
     if answer == "measure-base":
-        # The start's base mark is dropped, so the red's base is due again: the
-        # gate's verdict is repeated rather than measured, its base measured
-        # inline or as a step of its own, and no attempt is spent. A tree the
-        # mark still names belongs to a run that may still be measuring, and
-        # what that run writes after is its own launch's record, which no mark
-        # reads once its launch is gone (`fresh_keeper`).
-        dropped = _marked_any_start(state, BASE_MEASURED, task)
-        # What this start's measurements counted outlives the mark, so a base
-        # that stops on every measurement still reaches `UNMEASURED_BOUND`.
-        _mark(state, BASE_TRIED, task, tried_before(state, task))
-        _spend(state, BASE_MEASURED, task)
-        write_state(ctx, state)
-        release_replaced(ctx, task["id"], dropped)
+        # The start's base mark is dropped (`drop_base`), so the red's base is
+        # due again: the gate's verdict is repeated rather than measured, its
+        # base measured inline or as a step of its own, and no attempt is spent.
+        drop_base(ctx, state, task)
         ctx["did"].append("%s's base measurement dropped, to be taken again"
                           % (task["id"],))
         return None

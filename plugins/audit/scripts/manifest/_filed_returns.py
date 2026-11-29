@@ -25,7 +25,8 @@ nothing writes one now.
 
 THE REVIEWER'S RETURN IS A RECORD TOO, written by `audit-task.py finding
 --role reviewer` into the shard: on the task (`REVIEWER_RECORD_FIELD`), once
-per start, and on the phase (`PHASE_REVIEW_RECORDS_FIELD`), once per head. A
+per writer round of a start, and on the phase (`PHASE_REVIEW_RECORDS_FIELD`),
+once per head. A
 file in the evidence directory was one more place a landing had to find, and
 removing the directory removed the review with it while the plan still said
 it had happened. A phase record is read under the name its file would have
@@ -1059,9 +1060,48 @@ def review_record_binding(task, reviewer):
     return ("the reviewer return reviewed the writer's record round %s (%s), and "
             "the task holds round %s (%s) - the writer filed again after the "
             "review, so the answer it gave is not about the claims this close "
-            "carries; review the record the task holds, or start the task again"
+            "carries: review the record the task holds, or close it saying the "
+            "question was not put (--intent not-asked)"
             % (stamp.get("round"), stamp.get("tag"), record.get("round"),
                record_tag(record))), None
+
+
+# THE ROUND A STORED VERDICT IS ABOUT. Every verdict a start stores was taken over
+# one writer's claim record: the drive's gate marks - green, red, and a base run
+# launched for a red - and the reviewer's record. A round filed since leaves each
+# grading claims the writer no longer makes, so each is asked one question,
+# `verdict_current`, before it is read. The drive's marks carry the identity of
+# the record they were taken beside (`claim_identity`) under
+# `VERDICT_CLAIM_FIELD`; a reviewer return carries the record it reviewed under
+# `REVIEWED_RECORD_FIELD`, which `review_record_binding` compares.
+VERDICT_CLAIM_FIELD = "claim"
+
+
+def claim_identity(task):
+    """`{round, at}` of `task`'s writer record for its current start, or None
+    when it holds none. Compared for equality, never ordered by a clock: a
+    round filed in the same second as the run it follows is still another
+    round, and a clock comparison would keep a verdict over it."""
+    record = writer_record(task)
+    if record is None:
+        return None
+    return {"round": record.get("round"), "at": record.get("at")}
+
+
+def verdict_current(task, verdict):
+    """Whether `verdict` - a drive mark, or a task's reviewer return - is about
+    the writer round `task` holds now. A reviewer return answers through
+    `review_record_binding`, so a record the drive re-bound is still the one
+    reviewed; a mark compares the claim it was taken beside with
+    `claim_identity`. One naming no round - kept before either field existed -
+    is current: nothing on it says it is of an older round."""
+    if not isinstance(verdict, dict):
+        return True
+    if REVIEWED_RECORD_FIELD in verdict:
+        return review_record_binding(task, verdict)[0] is None
+    if VERDICT_CLAIM_FIELD not in verdict:
+        return True
+    return verdict[VERDICT_CLAIM_FIELD] == claim_identity(task)
 
 
 def executor_return(evidence_dir, task, rows, checkout):
@@ -1132,10 +1172,11 @@ def record_binding_problem(record, graded, run=None):
 # plan's lock, scrubbed of machine paths and revalidated, with a
 # `REVIEWER_RECORD_ACTION` journal row naming each record as written:
 #
-#   * a task reviewer's under the task (`REVIEWER_RECORD_FIELD`), one per start
-#     - a second filing for the start is refused, as the file's exclusive
-#     create refused it - carrying the `reviewedRecord` stamp that binds the
-#     review to the writer's record round it read;
+#   * a task reviewer's under the task (`REVIEWER_RECORD_FIELD`), one per
+#     writer round of a start - a second filing for the round it reviewed is
+#     refused, and one after the writer filed again replaces it
+#     (`task_reviewer_record`) - carrying the `reviewedRecord` stamp that binds
+#     the review to the writer's record round it read;
 #   * a phase reviewer's under the phase (`PHASE_REVIEW_RECORDS_FIELD`), one per
 #     head its brief was computed at, refused again at the same head.
 #
@@ -1169,18 +1210,23 @@ def reviewer_record(task):
 def task_reviewer_record(task, body, at):
     """`(record, None)` - the record a reviewer filing of `body` makes on
     `task` at `at` - or `(None, why)`: no start to key it on, or one already
-    recorded for that start, which stays as recorded."""
+    recorded that is still about the writer round the task holds
+    (`verdict_current`), which stays as recorded. A record of an older round
+    is replaced: the writer filed again after that review, so the review owed
+    now is of the round the task holds."""
     tid = (task or {}).get("id") if isinstance(task, dict) else task
     start = (task or {}).get("startedAt") if isinstance(task, dict) else None
     if not start:
         return None, ("%s records no start (`startedAt`), so there is no "
                       "current start to record a reviewer's answer under" % (tid,))
-    if reviewer_record(task) is not None:
-        return None, ("the reviewer's answer for %s is already recorded for its "
-                      "current start %s (`%s`, at %s) - it stays as recorded; a "
-                      "re-spawn records after /audit:task start re-stamps the "
-                      "start" % (tid, start, REVIEWER_RECORD_FIELD,
-                                 reviewer_record(task).get("at")))
+    held = reviewer_record(task)
+    if held is not None and verdict_current(task, held.get("return")):
+        return None, ("the reviewer's answer for %s is already recorded for the "
+                      "writer round it holds in its current start %s (`%s`, at "
+                      "%s) - it stays as recorded; a re-spawn records after the "
+                      "writer files again, or after /audit:task start re-stamps "
+                      "the start" % (tid, start, REVIEWER_RECORD_FIELD,
+                                     held.get("at")))
     return {"start": start, "at": at, "return": dict(body or {})}, None
 
 
@@ -1280,7 +1326,14 @@ def reviewer_return(evidence_dir, task, rows, checkout):
     else a reviewer return FILE filed under that start before the record
     existed, read through `read_filed_return_checked` (`where` is its path).
     Four Nones when there is neither; a record whose `return` is not an object
-    is a problem, never an absence."""
+    is a problem, never an absence.
+
+    A REVIEW OF AN OLDER WRITER ROUND IS SET ASIDE HERE, for every reader at
+    once: `verdict_current` says it is not about the claims the task holds, so
+    no close and no commit binds it, and the body comes back None with
+    `unchecked` saying why. The drive then asks the reviewer again for the
+    round the task holds; a close that does not wait for it records the
+    question as not put."""
     record = reviewer_record(task)
     tid = (task or {}).get("id") if isinstance(task, dict) else None
     if record is not None:
@@ -1291,13 +1344,25 @@ def reviewer_return(evidence_dir, task, rows, checkout):
         problem, unchecked = reviewer_record_check(tid, record, rows)
         if problem:
             return where, None, problem, None
-        return where, body, None, unchecked
+        return _current_review(task, where, body, unchecked)
     path = return_path(evidence_dir, task, "reviewer")
     _text, body, problem, unchecked = read_filed_return_checked(path, rows,
                                                                 checkout)
     if body is None and problem is None:
         return None, None, None, None
-    return path, body, problem, unchecked
+    if problem:
+        return path, body, problem, unchecked
+    return _current_review(task, path, body, unchecked)
+
+
+def _current_review(task, where, body, unchecked):
+    """`reviewer_return`'s answer for a review read at `where`: as read while
+    it is of the writer round `task` holds, else set aside - no body, and the
+    note naming why."""
+    if verdict_current(task, body):
+        return where, body, None, unchecked
+    refusal, _line = review_record_binding(task, body)
+    return where, None, None, "%s is set aside: %s" % (where, refusal)
 
 
 def phase_record_returns(phase, rows=None):

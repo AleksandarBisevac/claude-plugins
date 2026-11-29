@@ -125,13 +125,11 @@ DECISIONS = {
     # `override` is offered only when the refusal carried the verdict it went
     # over (`withheld`): the verb reads `--override-verdict` at its verdict
     # check alone, so a reason written for any earlier refusal would wait to
-    # override a verdict nobody had seen. `retry` starts the task again and
-    # spends an attempt, and is offered only when the review the commit binds
-    # is of another record than the one the task holds (`unbound`): the writer
-    # filed again after it, both records are fixed for a start, and no `rerun`
-    # changes either - the one input a new start replaces.
-    "commit-refused": (("rerun", "override", "retry", "block"),
-                       ("override", "block")),
+    # override a verdict nobody had seen. A review of an older writer round is
+    # no refusal a new start must clear: the drive asks the reviewer again for
+    # the round the task holds before it asks the commit, so no `retry` is
+    # offered here.
+    "commit-refused": (("rerun", "override", "block"), ("override", "block")),
     "no-reviewer-return": (("redispatch", "not-asked"), ("not-asked",)),
     # A filed executor return whose stamp holds a file list other than the one
     # the task declares now: `retry` dispatches again under the new scope (an
@@ -255,25 +253,19 @@ CANCELLED_BOUND = 2
 WITHHELD_WHY = {
     "override": "the verb's answer to its refusal names no gate verdict, and "
                 "its --override-verdict goes over a refused verdict and over "
-                "no other check",
-    "retry": "nothing says the review the commit binds is of another record "
-             "than the writer's the task holds, so a new start would change "
-             "nothing the commit was refused over"}
+                "no other check"}
 
 
 def withheld(pending):
     """The answers `pending`'s own record says cannot be honoured, as a tuple,
     in `WITHHELD_WHY`'s order: of a `commit-refused`, `override` when its
-    refusal did not carry the gate verdict (`verdict` false or absent) and
-    `retry` unless the review it binds is of another record than the writer's
-    the task holds (`unbound` true). A record that does not say is read as not
-    carried and not unbound, so each answer fails closed; any other decision
-    withholds nothing. Pure: the one reading both the printed offer and the
-    refusal of an answer ask."""
+    refusal did not carry the gate verdict (`verdict` false or absent). A
+    record that does not say is read as not carried, so the answer fails
+    closed; any other decision withholds nothing. Pure: the one reading both
+    the printed offer and the refusal of an answer ask."""
     if (pending or {}).get("decision") != "commit-refused":
         return ()
-    return tuple(a for a, held in (("override", pending.get("verdict")),
-                                   ("retry", pending.get("unbound")))
+    return tuple(a for a, held in (("override", pending.get("verdict")),)
                  if not held)
 
 

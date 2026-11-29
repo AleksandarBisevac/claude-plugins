@@ -1385,8 +1385,9 @@ def _record_claims_cases(check, repos):
 
     # THE REVIEWER'S RETURN NAMES THE RECORD IT REVIEWED: a record replaced
     # since (the writer filed a fix round after the review) is not what the
-    # review judged, so the commit refuses naming both - and commits when the
-    # review is of the record the task holds.
+    # review judged, so the commit binds no review and says the older one was
+    # set aside, naming both rounds - and binds the review of the record the
+    # task holds.
     import _filed_returns
     stale = repos.make()
     _write(os.path.join(stale["root"], OWNED), "a = 2  # the fix round's work\n")
@@ -1405,13 +1406,14 @@ def _record_claims_cases(check, repos):
     _put_reviewer_return(fresh)
     fcode, ftext = _run(fresh, TASK, "--subject", "the work")
     check("wcc4 a reviewer return naming round 1 of the writer's record, over a "
-          "task holding round 2, refuses the commit naming both rounds and "
-          "stages nothing; a review of the record the task holds commits: %r"
-          % ((scode, stext[:500], fcode, ftext[:300]),),
+          "task holding round 2, is set aside: the commit is made and says so, "
+          "naming both rounds; a review of the record the task holds commits "
+          "and is bound: %r" % ((scode, stext[-700:], fcode, ftext[-300:]),),
           getattr(_filed_returns, "REVIEWED_RECORD_FIELD", None) is not None
-          and scode == 1 and "round 1" in stext and "round 2" in stext
-          and _head(stale) == sbefore and _staged(stale) == []
-          and fcode == 0)
+          and scode == 0 and _head(stale) != sbefore
+          and "set aside" in stext and "round 1" in stext and "round 2" in stext
+          and fcode == 0 and "set aside" not in ftext
+          and "reviewed the writer's record the task holds" in ftext)
 
     # A RECORD THE DRIVE RE-BOUND: the one-line answer names the drive's act.
     rebound = repos.make()

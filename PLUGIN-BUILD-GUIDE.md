@@ -2450,11 +2450,17 @@ or a verdict that binds no run, is said in a line rather than read as bound (`wc
 drive's recut writes) is bound and says so in the line's short form, naming the act
 (`rebound_said`, `wc10`). A task's reviewer return names the record it reviewed
 (`REVIEWED_RECORD_FIELD`, stamped by the filing verb through `reviewed_record`), and
-`review_record_binding` is the rule the close and the commit both ask of it: the record the task
-holds now, or the same return re-bound by the drive, passes; a record the writer replaced after
-the review is refused naming both rounds; a review naming none is said as not compared
-(`wc12`). **The reviewer's return is a record in the shard too**: on the task
-(`REVIEWER_RECORD_FIELD`, `reviewerRecord`, once per start, `task_reviewer_record`) and on the
+`review_record_binding` is the rule asked of it: the record the task holds now, or the same
+return re-bound by the drive, passes; a record the writer replaced after the review is the
+refusal naming both rounds, which `reviewer_return` turns into setting the review aside, so no
+reader - the close, the commit, the drive - is handed it; a review naming none is said as not
+compared
+(`wc12`). `verdict_current(task, verdict)` is the one question every stored verdict of a start
+is asked - the drive's green, red and base marks by the claim identity they were taken beside
+(`VERDICT_CLAIM_FIELD`, `claim_identity`), a reviewer return through `review_record_binding` - and
+answers whether it is about the writer round the task holds now. **The reviewer's return is a record in the shard too**: on the task
+(`REVIEWER_RECORD_FIELD`, `reviewerRecord`, once per writer round of a start, `task_reviewer_record`,
+which replaces a record of an older round) and on the
 phase (`PHASE_REVIEW_RECORDS_FIELD`, `reviewerRecords`, once per head,
 `phase_reviewer_record`), each carrying the moment it was recorded and tagged in its
 `review.return` journal row by `reviewer_record_tag`. `reviewer_return` reads the task's record
@@ -5041,7 +5047,8 @@ digests named and nothing staged (`wcc2`, `wcc3`, `wcr2`), so a fix round's comm
 round's claims and never the round before's (`wcr4`). A reviewer return recorded for the start
 (`_filed_returns.reviewer_return`: the task's record, or the file an older plugin filed) must
 name the record the task holds (`review_binding`, `_filed_returns.review_record_binding`): a
-review of a round the writer replaced since refuses the commit naming both rounds (`wcc4`).
+review of a round the writer replaced since is set aside, so the commit binds no review and says
+so naming both rounds (`wcc4`).
 Every commit says what the paragraph stood on - the record bound, the record re-bound by the
 drive and by which act (`wcc5`), not compared because the verdict binds no run, a return file's
 claims filed before the record existed and so not compared (`LEGACY_CLAIMS_LINE`, `wcc6`), or no
@@ -5796,9 +5803,7 @@ stop. A task commit the verb refused is not a stop either: `close_task` and the 
 `writer_commit` and `executor_commit` end it at the `commit-refused` decision (`commit_refused`). The
 verb is asked once more with `--json` to say which check refused (`refusal_answer`), and the decision
 records whether that answer carries the gate verdict (`carries_verdict`): `override` is offered only
-then (`_decide.withheld`), since the verb reads `--override-verdict` at its verdict check alone, and
-whether the task's review is of another record than the writer's it holds (`review_unbound`), for
-which `retry` is offered - the writer filed again after the review, which no `rerun` changes. An
+then (`_decide.withheld`), since the verb reads `--override-verdict` at its verdict check alone. An
 `override` answer is held for one ask (`COMMIT_OVERRIDE`) and passed to the verb by `commit_args` as
 the one argument `--override-verdict=<reason>`, so a reason with a leading dash is not read as a flag. The decisions made on values alone are `_decide.decide`'s, below. The command body is the
 loop — run `next`, do what it prints, run `next` again — so a task costs the main loop four
@@ -5875,12 +5880,31 @@ text the last signal kept, else the open stop as history (`explain`). The `rcm-b
 the invariant end to end: a scope-gap removed by `--gate-drop` is not asked again, and an answer to
 it is not applied once it no longer comes out.
 
+**A newer writer round spends every verdict the start stored over an older one, in one place.**
+`advance` asks `spend_older_round` once, after the writer's turn and before any step reads a
+stored verdict: each mark of `ROUND_BOUND_MARKS` - the green (`gated`), the red (`STORED_RED`) and
+the base mark a red's base run is measured and waited on under (`BASE_MEASURED`, dropped through
+`drop_base`, as `measure-base` drops it) - carries the claim identity it was taken beside, and one
+that `_filed_returns.verdict_current` says is of an older round is spent, so the gate is measured
+again and no base run owed for the older red is waited on; the reviewer's dispatch is a mark of the
+same kind, so a dispatch of an older round is spent and the reviewer dispatched for the round the
+task holds, once. The review itself is set aside by its one reader, `_filed_returns.reviewer_return`,
+which hands back no review `verdict_current` says is of an older round - so neither the commit nor
+`done` binds one, and a `not-asked` answered to a reviewer that files nothing for the new round
+closes. A review the start already asked is owed again whatever that round's `signals` say, and the
+close reads whether a review of the current round is in the shard (`reviewed`, `_close_turn`) rather
+than whether one was due. Every mark takes its round off the plan as it stands (`round_now`), so a
+filing or re-binding earlier in the same step is the round it records; the drive's own filing of a
+writer's record at its green gate restamps that green (`restamp_filed_green`), a base run joined from
+an earlier start is this start's round (`join_base`), and a reviewer dispatch rebuilt from disk is of
+the round the shard's review reviewed (`restored_review_round`). The `vc` cases in
+`tests/test_drive_phase.py` hold each spend.
+
 **A decision raised once by an act is computed from what that act recorded**, never from the
 decision: a red gate from the run it stands on (`STORED_RED`, `stored_red`, asked through
-`verdict_basis` as the green mark is, and spent also when the writer's claim record is another
-round than the one it was taken beside or a declared file's bytes differ from the ones its run read
-(`RED_CLAIM_FIELD`, `claim_identity`, `red_outdated`), so the next call measures the gate again
-with no answer asked, while a red over the same tree and record is read back by the gate step on every `next`. That
+`verdict_basis` as the green mark is, and spent also when a declared file's bytes differ from the
+ones its run read (`red_outdated`), so the next call measures the gate again with no answer asked,
+while a red over the same tree and record is read back by the gate step on every `next`. That
 holds past a filed reviewer too, because `_gate_turn` reads the green mark alone: with no green
 held for the start - spent, moved, or a red standing in its place - the turn is the gate step,
 before the reviewer and past one alike, and the step reads a standing red back and measures a
@@ -6628,7 +6652,7 @@ holds, round one more within the start and round 1 on a new start - through the 
 write, scrubbed and revalidated, lifting the digest and its files out of the return into the
 record's `scopeDigest` and `scope`, and appends the `task.writerClaim` row naming the record as
 written; a reviewer's return and a phase review's (`--head`) go to `audit-task.py finding
---role reviewer` instead, which records them in the shard once per start and once per head
+--role reviewer` instead, which records them in the shard once per writer round and once per head
 (the `rg1`-`rg3` cases delete the evidence directory after the phase review and read the same
 triage and sign-off back). Exit 0 filed, 1 refused with nothing written, 2 a usage error. The `ds` cases
 in `tests/test_drive_phase.py` hold each refusal beside the twin that files, and
@@ -6918,7 +6942,7 @@ give raises `KeyError` and an unknown point `ValueError`, so nothing is answered
 The drive's lazy planners (`_advance_plan` and its siblings) stay in `drive-phase.py`, because
 some of their reads act. Its cases are `tests/test__decide.py`.
 
-**A refused task commit is the decision `commit-refused`**, offering `rerun`, `override`, `retry` and
+**A refused task commit is the decision `commit-refused`**, offering `rerun`, `override` and
 `block`, `override` and `block` needing `--reason`. It is a `judge` step, so it exits as every instruction
 does; the drive never asks the same commit again without an answer, because the verb's refusal is
 recorded for the task's start (`COMMIT_REFUSAL`) and the next `next` computes the decision from that
@@ -6928,12 +6952,13 @@ task as every decision's `block` does. `override` is offered only when the verb'
 the refusal carries a refused gate verdict, since the verb reads the flag at that check alone, after
 every other one; for any earlier refusal the offer is `rerun|block` and `--answer override` is
 refused (`_decide.withheld`, which also treats a refusal the verb's answer did not describe as not
-carrying the verdict). `retry` starts the task again and spends an attempt, and is offered only when
-the reviewer return filed for the start reviewed another record than the writer's the task holds
-(`_filed_returns.review_record_binding`, read by `review_unbound` when the refusal is recorded, whatever
-route refused): both records are fixed for a start, so no `rerun` clears that refusal and only a new
-start does. The decision's record says it (`unbound`), a record that does not say withholds `retry`,
-and `_decide.WITHHELD_WHY` carries the words each withheld answer is refused with. Its cases are `tests/test__decide.py` (the table) and `tests/test_drive_phase.py` (the
+carrying the verdict). No `retry` is offered: a review of an older writer round than the one the
+task holds is set aside by every reader (`_filed_returns.reviewer_return`), so the commit never
+binds it - the drive dispatches the reviewer for the round the task holds before it asks the commit
+(`spend_older_round`), the reviewer record is kept per writer round
+(`_filed_returns.task_reviewer_record`), and a `not-asked` answered to a reviewer that files nothing
+closes with no review bound. `_decide.WITHHELD_WHY` carries the
+words a withheld answer is refused with. Its cases are `tests/test__decide.py` (the table) and `tests/test_drive_phase.py` (the
 `cf-block` stage: the stop, the answers, and the commit counter).
 
 ### `plugins/audit/scripts/governance/_clause_coverage.py`
@@ -7800,8 +7825,9 @@ so a clone receives the claim beside the run record it can be compared with. `do
 record to its verdict as the commit does (`_record_binding_refusal`, refusing a record bound to
 another tree and printing a `claims:` line for every other answer, `wcd1`), and holds the
 reviewer's answer it records to the record that review named (`_fr.review_record_binding`): a
-review of a round the writer replaced since is refused naming both rounds, and every other answer
-is a `review:` line (`wcd2`). What it cannot hold: the task id and the role are the caller's
+review of a round the writer replaced since is set aside, so a close that needs a review's
+answer is refused and `--intent not-asked` with its basis closes, and every other answer is a
+`review:` line (`wcd2`). What it cannot hold: the task id and the role are the caller's
 word.
 
 **`scope <taskId>` gives a task the fields creation could not know**, through the same lock,
