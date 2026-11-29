@@ -16365,6 +16365,25 @@
       "taskId": "P171.1",
       "fixedIn": "9a50413d1e82",
       "notes": null
+    },
+    {
+      "id": "BUG-37-pr3",
+      "title": "guard-edits refuses code that builds a bearer Authorization header from a token variable, though nothing is logged",
+      "status": "open",
+      "severity": "med",
+      "reportedAt": "2026-11-29T18:00:45Z",
+      "reportedBy": "owner (client repo report)",
+      "description": "Reported from a client repo (plugin 3.9.0, same on main). The token-logging ban has two patterns: _token_log_re requires a logger call (console.*, the listed Sentry calls, remoteLog); _bearer_re matches the word bearer followed by a template or shell variable of a listed name ANYWHERE in the edit, with no logger call. So an ordinary header object, a fetch with headers, or a curl -H line built from the variable named token is refused with 'Blocked: this logs a full auth token.' - a false claim, since nothing logs. The name token is appended inside _bearer_re after guardEdits.tokenVars is read, so a project cannot remove it. Renaming the variable or splitting the string passes, so the guard is routed around without making code safer; documentation quoting such a line is refused too. Fix: the bearer pattern requires the logger call, sharing one logger list with _token_log_re so the two cannot drift; keep multi-line logger calls blocked; tests for the allowed header/fetch/curl forms, every listed logger, a configured tokenVars name inside and outside a logger, and a Markdown file quoting a header line.",
+      "repro": "Pass a header-object line, a fetch-with-headers line and a curl -H line, each building a bearer value from the variable token or accessToken, to guard-edits' _token_log_re/_bearer_re with the default tokenVars: all three are blocked (reproduced on main 2faac352 on 2026-11-29).",
+      "expected": "Building a bearer header from a token variable without logging it is allowed; only a logger call carrying the bearer value is refused.",
+      "actual": "Blocked: this logs a full auth token. - for code that logs nothing.",
+      "files": [
+        "plugins/audit/hooks/guard-edits.py",
+        "tests/test_guard_edits.py"
+      ],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {
