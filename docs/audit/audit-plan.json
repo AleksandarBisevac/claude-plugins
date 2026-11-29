@@ -1217,6 +1217,12 @@
       "title": "The task gate runs the task's own files; affected suites go to the phase gate",
       "status": "done",
       "shard": "phases/P191.json"
+    },
+    {
+      "id": "P192",
+      "title": "One predicate: a stored verdict is about the writer round the task holds now",
+      "status": "pending",
+      "shard": "phases/P192.json"
     }
   ],
   "fileIndex": {
@@ -2398,7 +2404,8 @@
       "P190.1",
       "P191.1-9lx",
       "P190.2-9lx",
-      "P191.2-l8h"
+      "P191.2-l8h",
+      "P192.1"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -12089,7 +12096,8 @@
       "P189.1",
       "P189.2-pr3",
       "P191.1-9lx",
-      "P191.2-l8h"
+      "P191.2-l8h",
+      "P192.1"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14609,7 +14617,8 @@
       "P189.1",
       "P189.2-pr3",
       "P191.1-9lx",
-      "P191.2-l8h"
+      "P191.2-l8h",
+      "P192.1"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -15573,7 +15582,8 @@
       "P181.1",
       "P182.1",
       "P186.2",
-      "P189.2-pr3"
+      "P189.2-pr3",
+      "P192.1"
     ],
     "tests/test__decide.py": [
       "P177.1",
@@ -15582,7 +15592,8 @@
       "P178.2-z1z",
       "P181.1",
       "P186.2",
-      "P189.2-pr3"
+      "P189.2-pr3",
+      "P192.1"
     ],
     "changelog.d/P177.1.changed.md": [
       "P177.1",
@@ -15661,6 +15672,9 @@
     "changelog.d/P191.1.changed.md": [
       "P191.1-9lx",
       "P191.2-l8h"
+    ],
+    "changelog.d/P192.1.fixed.md": [
+      "P192.1"
     ]
   },
   "bugs": [

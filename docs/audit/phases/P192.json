@@ -1,0 +1,75 @@
+{
+  "id": "P192",
+  "title": "One predicate: a stored verdict is about the writer round the task holds now",
+  "status": "pending",
+  "description": "Structural fix for a recurring drive class (gate red, base run, stored green, per-start review, close-step intent).",
+  "desiredOutcome": "A newer writer round spends every older verdict of the start in one place: the gate is measured, an old base run is dropped, the reviewer is asked again, and the close reads the current review",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P192.1",
+      "title": "Every stored verdict of a start carries its writer round, and one predicate spends a verdict over an older round",
+      "status": "pending",
+      "description": "One class has recurred four times in the drive, each patched where it showed: whether a stored verdict of a task's start is still about the writer round the task now holds. Observed live: (a) a red gate read back after a newer writer round instead of measuring (fixed for the red only, by spending it on a newer round); (b) a pending base run for an old red outranks a newer round, so the old red is asked again after the base run (P191.1: round 3 filed, the drive waited for the round-1 base run and asked gate-red on round 1); (c) a green over round 1 holds after round 2 is filed - `stored_verdict_moved` compares the gate digest and the tree KEY, not the bytes - so the drive goes straight to the high-risk ask with no measurement, and the commit only later refuses on the digest (P191.2); (d) the per-task review is owed once per start: after a newer writer round the reviewer is not asked again (P191.2: the due review was skipped), the commit refuses because the review covers round N-1 and only `retry` (an attempt spent) clears it; (e) the close step reads \"was a reviewer asked\" from drive state instead of the shard's reviewerRecord and passes `--intent not-asked` while the record answers `matches`, so `done` refuses after the commit landed and the next signal retries a commit that has nothing left (P191.2, closed by hand).\n\nProperty, one predicate: every stored verdict of a start - the gate green/red mark, a base run owed for a red, the reviewer record, the review-intent read at close - carries the writerClaim round (`{round, at}`, `claim_identity`) it was taken over, and a single function `verdict_current(task, verdict)` answers whether that round is the task's current one. The turn consults it once, first: a verdict over an older round is spent (a gate is measured again, a base run owed for a spent red is dropped, a reviewer is due again for the new round with a new reviewer record per round rather than per start), and the close step reads intent from the shard's reviewerRecord for the current round. Delete the per-site checks this replaces (the red-only spend in `stored_red`, any once-per-start review guard) - the owner's rule: the new path removes the old one in the same change; report measured code lines before/after.\n\nRed-first e2e cases (drive calls, real verbs): round 2 filed after a green -> one gate run before any ask; round 2 filed while a base run for round 1's red is pending -> no base run, one gate run; round 2 after a filed review -> a reviewer is dispatched for round 2 and the commit succeeds without `retry`; the close step after a filed `matches` review writes done with that intent. Keep the P189 cases (sz*, zv*) and the P184/P188 record cases green.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/_decide.py",
+        "tests/test_drive_phase.py",
+        "tests/test__decide.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "changelog.d/P192.1.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a newer writer round after a green, after a red with a pending base run, and after a filed review each spends the old verdict in one place - one gate run, no old base run, a reviewer for the new round, commit without retry; close reads the current review's intent"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__decide.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    }
+  ]
+}
