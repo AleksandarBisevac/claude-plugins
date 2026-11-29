@@ -8,7 +8,13 @@ Inspects the *incoming* text (new content) and the target path, and blocks:
      console.* / Sentry / remoteLog. The token identifier names come from
      `.claude/audit.config.json` → guardEdits.tokenVars
      (default: accessToken, refreshToken, idToken). Prefix-only debug
-     (token.slice(0, 6)) is allowed.
+     (token.slice(0, 6)) is allowed. A bearer header value built from a token
+     variable is refused only INSIDE one of those logger calls (the call may span
+     lines); building the header in an object, a fetch or a curl line logs nothing
+     and is allowed. Both patterns build from one logger list. Neither sees past
+     the first closing parenthesis of the call, so a token after a nested call in
+     the same logger call, or a value logged through an intermediate variable, is
+     not reached.
 
   2. Project custom rules (opt-in) — `.claude/audit.config.json` →
      guardEdits.customRules: a list of
@@ -92,17 +98,28 @@ _PLUGIN_ROOT = os.path.dirname(_HOOKS_DIR)
 
 
 # --- secret detection ---------------------------------------------------------
+# One logger alternation, opened as a call, that both patterns below build from. The
+# two used to carry their own copies of the list, and the copy that listed nothing
+# (the bearer one) refused any bearer header at all, logged or not.
+_LOGGER_CALL = (
+    r"(?:console\.\w+"
+    r"|Sentry\.(?:captureMessage|captureException|addBreadcrumb|setExtra|setContext)"
+    r"|remoteLog)\s*\(\s*"
+)
+
+
 def _token_log_re(token_vars):
-    """A logger call that passes a token as a *value* — as the SOLE/first arg
-    (console.log(accessToken)), a later arg, an interpolation, a concat, an
-    object value, or a property access (this.accessToken). Merely mentioning the
-    word inside a string literal is not enough; a `.slice(...)` prefix debug is
-    allowed."""
+    """A logger call that passes a token as a *value* - as the SOLE/first arg, a
+    later arg, an interpolation, a concat, an object value, or a property access.
+    Merely mentioning the word inside a string literal is not enough; a `.slice(...)`
+    prefix debug is allowed.
+
+    What it cannot see: the scan from the opening parenthesis runs through
+    `[^)]*?`, so it stops at the first closing parenthesis. A token that follows a
+    nested call inside the same logger call (`fn(x), <token>`) is not reached."""
     alt = "|".join(re.escape(t) for t in token_vars) or "accessToken"
     return re.compile(
-        r"(?:console\.\w+"
-        r"|Sentry\.(?:captureMessage|captureException|addBreadcrumb|setExtra|setContext)"
-        r"|remoteLog)\s*\(\s*"
+        _LOGGER_CALL +
         r"(?:[^)]*?(?:\$\{|,\s*|\+\s*|:\s*|\.\s*))?"
         r"(?:" + alt + r")\b"
         r"(?!\s*\.slice)",
@@ -111,8 +128,21 @@ def _token_log_re(token_vars):
 
 
 def _bearer_re(token_vars):
+    """A logger call carrying a bearer header value built from a token variable: the
+    configured names plus `token`, which a project cannot remove. The header text on
+    its own - an object, a fetch, a curl line - logs nothing and is not matched, so
+    building the header is allowed; the call may span lines, the bearer text on a
+    later one.
+
+    Same blind spot as `_token_log_re`: `[^)]*?` ends at the first closing
+    parenthesis, so a bearer value after a nested call inside the logger call is not
+    reached, and a logger call whose arguments are built on a variable first
+    (`const h = ...; log(h)`) is invisible to both."""
     alt = "|".join(re.escape(t) for t in token_vars + ["token"])
-    return re.compile(r"[Bb]earer\s+\$\{?\s*(?:" + alt + r")\b", re.IGNORECASE)
+    return re.compile(
+        _LOGGER_CALL + r"[^)]*?[Bb]earer\s+\$\{?\s*(?:" + alt + r")\b",
+        re.IGNORECASE,
+    )
 
 
 # --- collection + deny helpers ------------------------------------------------

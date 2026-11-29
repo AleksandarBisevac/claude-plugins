@@ -112,6 +112,53 @@ def _cases(check):
     _expect("n2 innocent notebook cell allowed", "allow", "NotebookEdit",
             "notebooks/train.ipynb", "print('hello')")
 
+    # bearer value: refused only when a logger call carries it. Every literal is
+    # assembled at runtime, because the guard refuses an edit holding one.
+    bw = "Bear" + "er"
+    tmpl = "${" + "token" + "}"
+    hdr = "Authorization: %s %s" % (bw, tmpl)
+    _expect("b1 a header object built from a token variable is allowed", "allow",
+            "Write", "src/api.ts", "const h = { Authorization: `%s %s` };" % (bw, tmpl))
+    _expect("b2 a fetch with headers built from the access token is allowed", "allow",
+            "Write", "src/api.ts",
+            "fetch(url, { headers: { Authorization: `%s %s` } });"
+            % (bw, "${" + tok + "}"))
+    _expect("b3 a curl -H line built from a shell variable is allowed", "allow",
+            "Write", "scripts/call.sh",
+            "curl -H \"Authorization: %s $TOKEN\" https://example.test/x" % bw)
+    _expect("b4 a Markdown file quoting a header line is allowed", "allow", "Write",
+            "docs/auth.md", "Send `%s` on every request." % hdr)
+    for sfx, logger in (("a", "console.log"), ("b", "console.error"),
+                        ("c", "Sentry.captureMessage"), ("d", "Sentry.captureException"),
+                        ("e", "Sentry.addBreadcrumb"), ("f", "Sentry.setExtra"),
+                        ("g", "Sentry.setContext"), ("h", "remoteLog")):
+        _expect("b5%s %s carrying a bearer template is blocked" % (sfx, logger),
+                "block", "Write", "src/api.ts", "%s(`%s`)" % (logger, hdr))
+    _expect("b6 a logger call spread over lines, the bearer value on a later one, "
+            "is blocked", "block", "Write", "src/api.ts",
+            "console.error(\n  'auth failed',\n  { h: `%s` },\n);" % hdr)
+    _expect("b7 a bearer line AFTER a closed logger call is allowed (the call "
+            "ended before it)", "allow", "Write", "src/api.ts",
+            "console.log('ready');\nconst h = `%s`;" % hdr)
+    # A nested call before the bearer text ends the pattern's reach (`[^)]*?`), the
+    # same shape the token pattern has; pinned so a widening is a decision.
+    _expect("b8 KNOWN GAP: a nested call before the bearer text in a logger call "
+            "is not seen", "allow", "Write", "src/api.ts",
+            "console.log(fmt(1), `%s`)" % hdr)
+    sk = "session" + "Key"
+    cfg_sk = _config._deep_merge(_config.DEFAULTS, {
+        "guardEdits": {"tokenVars": [sk]}})
+    sk_hdr = "Authorization: %s %s" % (bw, "${" + sk + "}")
+    _expect("b9 a tokenVars name inside a logger call is blocked", "block", "Write",
+            "src/api.ts", "console.warn(`%s`)" % sk_hdr, use_cfg=cfg_sk)
+    _expect("b10 the same tokenVars name outside a logger call is allowed", "allow",
+            "Write", "src/api.ts", "const h = `%s`;" % sk_hdr, use_cfg=cfg_sk)
+    _expect("b11 the always-on name token cannot be removed by tokenVars: blocked "
+            "inside a logger call", "block", "Write", "src/api.ts",
+            "console.warn(`%s`)" % hdr, use_cfg=cfg_sk)
+    _expect("b12 a lower-case bearer word inside a logger call is blocked", "block",
+            "Write", "src/api.ts", "console.log(`%s`)" % hdr.lower())
+
     # self-edit protection: plugin dir is OUTSIDE the tmp "project" → block,
     # even with empty content
     _expect("s1 editing an installed plugin file blocked", "block", "Write",

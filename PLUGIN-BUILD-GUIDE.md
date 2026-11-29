@@ -753,8 +753,10 @@ of the INSTALLED plugin's own files (self-edit; dev-checkout exempt) and writes 
 `{pathPrefix, bannedPattern, message}` blocks its regex under its path prefix; ships EMPTY (the
 one-library listener rule that used to be hardcoded is now just an example in the config
 template). (3) Token-logging ban built dynamically from `guardEdits.tokenVars` — blocks
-`console.*`/`Sentry.*`/`remoteLog(… token …)` and `Bearer ${token}`, allowing `.slice` prefix
-debug. `--selftest` builds its token test-input at runtime (`"access"+"Token"`) so this source
+`console.*`/`Sentry.*`/`remoteLog(… token …)` and a bearer header value built from a token variable
+when it sits inside one of those logger calls (both patterns build from one logger list; the
+header on its own, in an object, a fetch or a curl line, is allowed), allowing `.slice` prefix
+debug. Neither pattern sees past the first closing parenthesis of the logger call. `--selftest` builds its token test-input at runtime (`"access"+"Token"`) so this source
 file itself never trips a token-logging guard .
 **On `mcp__.*` it is not all of that**, and the module docstring argues it rule by rule: the
 self-edit refusal is reached on the TARGET alone (the installed plugin's directory sits outside

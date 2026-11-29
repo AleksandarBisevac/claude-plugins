@@ -1205,6 +1205,12 @@
       "title": "A red gate measured before a newer writer round is not that round's verdict",
       "status": "done",
       "shard": "phases/P189.json"
+    },
+    {
+      "id": "P190",
+      "title": "guard-edits refuses only a bearer token that is logged",
+      "status": "in_progress",
+      "shard": "phases/P190.json"
     }
   ],
   "fileIndex": {
@@ -2380,7 +2386,8 @@
       "P187.1",
       "P188.1",
       "P189.1",
-      "P189.2-pr3"
+      "P189.2-pr3",
+      "P190.1"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -3658,7 +3665,8 @@
       "P130.4",
       "P130.8",
       "P131.1",
-      "P131.2"
+      "P131.2",
+      "P190.1"
     ],
     "plugins/audit/hooks/guard-history-rewrite.py": [
       "P29.2",
@@ -14620,7 +14628,8 @@
       "P131.1"
     ],
     "tests/test_guard_edits.py": [
-      "P131.1"
+      "P131.1",
+      "P190.1"
     ],
     "tests/test_guard_history_rewrite.py": [
       "P131.1",
@@ -15613,6 +15622,9 @@
     ],
     "changelog.d/P189.2.fixed.md": [
       "P189.2-pr3"
+    ],
+    "changelog.d/P190.1.fixed.md": [
+      "P190.1"
     ]
   },
   "bugs": [
@@ -16369,7 +16381,7 @@
     {
       "id": "BUG-37-pr3",
       "title": "guard-edits refuses code that builds a bearer Authorization header from a token variable, though nothing is logged",
-      "status": "open",
+      "status": "in_progress",
       "severity": "med",
       "reportedAt": "2026-11-29T18:00:45Z",
       "reportedBy": "owner (client repo report)",
@@ -16381,7 +16393,7 @@
         "plugins/audit/hooks/guard-edits.py",
         "tests/test_guard_edits.py"
       ],
-      "taskId": null,
+      "taskId": "P190.1",
       "fixedIn": null,
       "notes": null
     }
