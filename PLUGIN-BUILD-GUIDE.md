@@ -6209,7 +6209,25 @@ by the verb - through the call the dispatch makes, then reads it back as it read
 The phase reviewer is dispatched (`dispatch_phase_review`, with the brief `audit-lookup.py brief
 --role phase` wrote and the head that brief names kept in the state) when a review skill
 resolves for the phase or a task is owed its answers there (`review_due`); the reviewer files
-through `submit <phaseId> --head`. The `next` after it reads that filed return, records every
+through `submit <phaseId> --head`. Under `executor.writerModel` it is no Agent but a reviewer
+session at phase level (`phase_review_session_dispatch`): `run-agent-session.py --role reviewer
+--task <phaseId>` as the `run:` line, one per slice of a brief cut at the reader budget, each
+kept on a record of its own (`phase_review_node`, `phase_review_key`), starting with the review
+skill the phase resolves when the runner can load it (`session_skills` with `phase_review`), its
+prompt the Agent's own and `REVIEWER_SESSION_RULE`. The `next` after it files the session's last
+message through `submit` - with the head, the slice and the shown set the brief recorded -
+once the saved stream shows a tool call (`phase_review_session_step`), its `skillsInvoked` the
+runner's reading of the stream where it has one (`phase_review_body`); a session that opened no
+file is dispatched once more, a second one is a stop. A return the filing refuses is recorded
+against its dispatch and handed to one more session's prompt (`phase_review_redispatch`), and a
+second refusal is the `no-phase-review-return` decision (`refused_review_decision`) - a session
+that has ended cannot submit again. The dispatches are read back from disk when the state holds
+none (`restore_dispatches`, and `phase_review_resumed` in the triage), so a lost state never
+starts a second session beside one still out nor hands a new one an old record; a slice's record
+is named by its number and the slice total. `session_outcome` is the one reading of a
+reviewer session's record and stream, shared by the per-task reviewer, the phase reviewer and
+the validation pass, so the tool check is made in one place (`prs1`-`prs13`). The `next` after
+the review reads that filed return, records every
 finding in one `audit-task.py finding --findings-file -` call (`record_findings`), and prints one
 `decide triage`: each finding no fix task names yet, with its options, and what a fix task is
 predicted to cost - `FIX_TASK_PREDICTED`, with `FIX_TASK_PRICE_BASIS` printed beside it, which

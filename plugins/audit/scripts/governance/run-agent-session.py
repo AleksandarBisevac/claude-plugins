@@ -851,7 +851,9 @@ def build_parser():
                     "session's own result. The prompt is read from stdin or "
                     "--prompt-file, never from argv.")
     parser.add_argument("--role", choices=ROLES, required=True)
-    parser.add_argument("--task", required=True, help="the task id, naming the stream")
+    parser.add_argument("--task", required=True,
+                        help="the task id - the phase id for a reviewer at phase "
+                             "level - naming the stream")
     parser.add_argument("--tree", required=True, help="the task's tree; the session's cwd")
     parser.add_argument("--scratch", required=True,
                         help="the task's scratch; it keeps the session's records, "

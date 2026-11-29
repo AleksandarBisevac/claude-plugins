@@ -1187,6 +1187,12 @@
       "title": "Landing ends on the target with its record committed, and a red gate after review stays answerable",
       "status": "done",
       "shard": "phases/P186.json"
+    },
+    {
+      "id": "P187",
+      "title": "The phase review is a reviewer session, like the task review",
+      "status": "in_progress",
+      "shard": "phases/P187.json"
     }
   ],
   "fileIndex": {
@@ -2357,7 +2363,8 @@
       "P184.1",
       "P186.1",
       "P186.2",
-      "P186.4-7kg"
+      "P186.4-7kg",
+      "P187.1"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -3269,7 +3276,8 @@
       "P125.65-0h5",
       "P125.82-0h5",
       "P131.5",
-      "P139.1"
+      "P139.1",
+      "P187.1"
     ],
     "plugins/audit/commands/run.md": [
       "P7.1",
@@ -4171,7 +4179,8 @@
       "P166.2",
       "P166.3-b8m",
       "P169.37-6l3",
-      "P169.38-6l3"
+      "P169.38-6l3",
+      "P187.1"
     ],
     "plugins/audit/schema/audit-config.schema.json": [
       "P41.1",
@@ -6973,7 +6982,8 @@
       "P172.1",
       "P172.2",
       "P172.11-mrj",
-      "P184.1"
+      "P184.1",
+      "P187.1"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -12023,7 +12033,8 @@
       "P184.1",
       "P186.1",
       "P186.2",
-      "P186.4-7kg"
+      "P186.4-7kg",
+      "P187.1"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -13088,7 +13099,8 @@
       "P179.1",
       "P182.2-jx2",
       "P184.1",
-      "P186.1"
+      "P186.1",
+      "P187.1"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -14144,7 +14156,8 @@
       "P172.1",
       "P172.2",
       "P172.11-mrj",
-      "P184.1"
+      "P184.1",
+      "P187.1"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -14517,7 +14530,8 @@
       "P186.1",
       "P186.2",
       "P186.3-7kg",
-      "P186.4-7kg"
+      "P186.4-7kg",
+      "P187.1"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -14985,7 +14999,8 @@
       "P167.1",
       "P167.6-fge",
       "P167.9-fge",
-      "P176.1"
+      "P176.1",
+      "P187.1"
     ],
     "tests/test_run_agent_session.py": [
       "P131.3",
@@ -15005,7 +15020,8 @@
       "P167.4",
       "P167.6-fge",
       "P167.9-fge",
-      "P176.1"
+      "P176.1",
+      "P187.1"
     ],
     "plugins/audit/scripts/governance/_clause_coverage.py": [
       "P131.7",
@@ -15539,6 +15555,9 @@
     ],
     "changelog.d/P186.4.fixed.md": [
       "P186.4-7kg"
+    ],
+    "changelog.d/P187.1.changed.md": [
+      "P187.1"
     ]
   },
   "bugs": [

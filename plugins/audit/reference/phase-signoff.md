@@ -25,11 +25,28 @@ Run only when **all** tasks in the phase are `done`. All review/test work runs o
    **If the resolved review skill is set**, spawn the plugin's reviewer agent
    (`subagent_type: "audit:audit-reviewer"`, `model = phase.review.model`) with the diff scope
    (`git diff <phase.baseRef> -- <files>`), the phase's `desiredOutcome`, the resolved skill name, and
-   **`mode: phase`**. On the drive route the phase brief carries that name and its basis in a
+   **`mode: phase`**. **Under `executor.writerModel` no Agent is dispatched for it:** the phase
+   reviewer is a reviewer session at phase level, the per-task reviewer session's shape — the
+   drive prints the `run:` line for `run-agent-session.py --role reviewer --task <phaseId>`, one
+   per slice when the brief was cut at the reader budget, on `phase.review.model` when that is a
+   full model id and the writer's model otherwise; its prompt is the Agent's own (print the phase
+   brief) and the rule that the session files nothing. The drive files the session's last
+   message as the phase return (through `submit`, with the head and shown set the brief
+   recorded) only when the saved stream holds a tool call — `drive-phase.py`'s
+   `session_outcome`, the one reading every reviewer session goes through; a session that opened
+   no file is dispatched once more, and a second such session is a stop naming both. The skills
+   the return names are the runner's reading of the session's stream where the runner recorded
+   one. A return the filing refuses is never submitted again - the session has ended - but
+   recorded against its dispatch, and the next session is dispatched once with the refusal's
+   words in its prompt; a second refusal is the `no-phase-review-return` decision, whose
+   `redispatch` starts a new round. A drive state lost while a session is out is read back from
+   the dispatch's hand-out and record on disk (`restore_dispatches`), so that session is waited on
+   and a new one never writes over its record. On the drive
+   route the phase brief carries that name and its basis in a
    `## Review skill` section, written by `audit-lookup.py`'s `review_skill_lines` only when a skill
-   resolves, and the validation session over the review's findings starts with the same skill
-   when the session runner can load it — one it cannot (another plugin's skill) is left out, and
-   the dispatch warns naming it. The section asks the reviewer to name the skill in its return's
+   resolves, and the phase reviewer session and the validation session over the review's
+   findings start with the same skill when the session runner can load it — one it cannot
+   (another plugin's skill) is left out, and the dispatch warns naming it. The section asks the reviewer to name the skill in its return's
    `skillsInvoked`, or, when the Skill tool will not load it, to put what the tool said in
    `skillUnavailable`; `drive-phase.py submit` refuses a phase return (each slice's included)
    carrying neither, filing nothing, and files one carrying `skillUnavailable` with a med finding

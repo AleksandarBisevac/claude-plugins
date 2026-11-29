@@ -526,7 +526,23 @@ def _file_phase_review(root, mpath, text, findings=(), entry_over=None,
     answers yet - the tasks owed their answers - and file through `submit
     --head`. `entry_over` maps a task id to the fields its entry answers
     differently; `phase_intent` is the phase-level answer. Returns its
-    `(code, text)`."""
+    `(code, text)`.
+
+    UNDER A WRITER SESSION the phase reviewer is a session whose `run:` line
+    `text` holds, and nothing is filed here: the session is played - one that
+    read files, ending on the same return object - and the drive files its
+    last message at the next `next`. It calls every skill the session was
+    started with, as a reviewer told to load its review skill does."""
+    session = _run_argv(text) if not _BRIEF.search(text) else None
+    if session and _flag(session, "--role") == "reviewer" \
+            and _flag(session, "--task") == PHASE:
+        stubs = os.path.realpath(_harness.fixture_root("drive-phase-review-stub-"))
+        body = _phase_review_body(root, mpath, findings, entry_over, phase_intent)
+        return _play_session(root, session, _writer_stub(stubs),
+                             os.path.join(stubs, "runs.jsonl"), "0.19",
+                             session=PHASE_REVIEW_SESSION, tools=3,
+                             skills=_skill_flags(session),
+                             result="The phase read.\n%s" % (json.dumps(body),))
     brief = _BRIEF.search(text)
     with open(os.path.join(root, *brief.group(1).split("/")), encoding="utf-8") as fh:
         brief_text = fh.read()
@@ -534,6 +550,18 @@ def _file_phase_review(root, mpath, text, findings=(), entry_over=None,
     # Filed as the brief prints it: the set it showed rides on `--shown`, and
     # the verb refuses a return for this head without it.
     shown = re.search(r" --shown (\S+)", brief_text)
+    review = _phase_review_body(root, mpath, findings, entry_over, phase_intent)
+    return _verb(root, DRIVER, ["submit", PHASE, "--role", "reviewer", mpath,
+                                "--project-dir", root, "--head", head]
+                 + (["--shown", shown.group(1)] if shown else []),
+                 stdin=json.dumps(review))
+
+
+def _phase_review_body(root, mpath, findings=(), entry_over=None,
+                       phase_intent="matches"):
+    """The phase reviewer's return object: an entry for every task the plan
+    holds as `deferred` that no filed phase return answers yet, and the
+    phase-level answer `phase_intent`."""
     answered = _answered(root, mpath)
     entries = [dict({"id": tid, "commit": t.get("commit"), "answer": "matches",
                      "note": "as asked", "missing": [], "redFirst": "not-attempted",
@@ -545,13 +573,9 @@ def _file_phase_review(root, mpath, text, findings=(), entry_over=None,
                for tid, t in sorted(tasks_of(mpath).items())
                if (t.get("intentCheck") or {}).get("answer") == "deferred"
                and (tid, t.get("commit")) not in answered]
-    review = {"findings": list(findings),
-              "intent": {"answer": phase_intent, "note": "the phase as asked"},
-              "verdict": "findings" if findings else "clean", "tasks": entries}
-    return _verb(root, DRIVER, ["submit", PHASE, "--role", "reviewer", mpath,
-                                "--project-dir", root, "--head", head]
-                 + (["--shown", shown.group(1)] if shown else []),
-                 stdin=json.dumps(review))
+    return {"findings": list(findings),
+            "intent": {"answer": phase_intent, "note": "the phase as asked"},
+            "verdict": "findings" if findings else "clean", "tasks": entries}
 
 
 # --- reading what the driver printed ------------------------------------------
@@ -932,6 +956,9 @@ WRITER_MODEL = "claude-sonnet-4-5"
 WRITER_SESSION = "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
 WRITER_EXECUTOR = {"writerModel": WRITER_MODEL, "writerBudgetUsd": 2.5}
 WRITER_COSTS = ("0.4242", "0.5151", "0.6161")
+# The phase reviewer session `_file_phase_review` plays under a writer session:
+# an id of its own, so no case reading the writer's session can meet it.
+PHASE_REVIEW_SESSION = "44444444-5555-4666-8777-888888888881"
 
 # The `claude` the session runner finds on PATH: it keeps what reached it - its
 # argv and the prompt on its stdin - one JSON line per run, writes the files
@@ -980,6 +1007,9 @@ if reads is None:
     reads = ["src/mine.py"] * int(os.environ.get("WS_TOOLS") or 0)
 tools = [{"type": "tool_use", "id": "t%d" % n, "name": "Read",
           "input": {"file_path": path}} for n, path in enumerate(reads)]
+tools += [{"type": "tool_use", "id": "s%d" % n, "name": "Skill",
+           "input": {"skill": name}}
+          for n, name in enumerate(json.loads(os.environ.get("WS_SKILLS") or "[]"))]
 result = {"type": "result", "subtype": "success", "is_error": False,
           "session_id": sid, "total_cost_usd": float(os.environ["WS_COST"]),
           "result": os.environ.get("WS_RESULT") or "done"}
@@ -1082,7 +1112,8 @@ def _flag(argv, flag):
 
 
 def _stub_environ(bindir, log, cost, session=WRITER_SESSION, mode="ok", edit=None,
-                  result=None, commit=False, tools=0, reads=None, duration=None):
+                  result=None, commit=False, tools=0, reads=None, duration=None,
+                  skills=None):
     """This process's environment with the stub standing for `claude`. `mode`
     `none` makes the stub exit 7 with no result event, `sleep` makes it
     write its pid and a child's to `WS_PIDS` and sleep, and `killrunner` makes it
@@ -1091,7 +1122,9 @@ def _stub_environ(bindir, log, cost, session=WRITER_SESSION, mode="ok", edit=Non
     has it commit what it wrote and `tools` is how many tool calls its stream
     holds, each a Read of src/mine.py - or, given `reads`, one Read of each
     path it lists. `duration` is the `duration_ms` its result event carries;
-    None leaves the key out, as every stub before the timing record did."""
+    None leaves the key out, as every stub before the timing record did.
+    `skills` names the skills its stream calls through the Skill tool, after
+    its reads."""
     env = dict(os.environ)
     env["PATH"] = bindir + os.pathsep + env.get("PATH", "")
     # A TEMP DIRECTORY OF THE FIXTURE'S, removed with it: the runner makes the
@@ -1105,20 +1138,21 @@ def _stub_environ(bindir, log, cost, session=WRITER_SESSION, mode="ok", edit=Non
                           else _said("the session is done")),
                WS_COMMIT="1" if commit else "", WS_TOOLS=str(tools),
                WS_READS=json.dumps(reads) if reads is not None else "",
-               WS_DURATION="" if duration is None else str(int(duration)))
+               WS_DURATION="" if duration is None else str(int(duration)),
+               WS_SKILLS=json.dumps(list(skills or [])))
     return env
 
 
 def _play_session(root, argv, bindir, log, cost, session=WRITER_SESSION,
                   mode="ok", edit=None, result=None, commit=False, tools=0,
-                  reads=None, duration=None):
+                  reads=None, duration=None, skills=None):
     """Run the printed session command as the main loop does - its interpreter
     word replaced by this one - with the stub standing for `claude`
     (`_stub_environ` says what each argument makes it do). Returns
     `(code, output)`."""
     env = _stub_environ(bindir, log, cost, session=session, mode=mode, edit=edit,
                         result=result, commit=commit, tools=tools, reads=reads,
-                        duration=duration)
+                        duration=duration, skills=skills)
     done = subprocess.run([sys.executable] + list(argv[1:]), cwd=root, env=env,
                           capture_output=True, text=True, encoding="utf-8",
                           errors="replace", timeout=120)
@@ -4857,6 +4891,118 @@ def _reviewer_stream_branch_cases(check, M, bindir, log):
           code != 0 and "verdict" in full
           and "no-reviewer-return" not in full
           and not os.path.exists(_filed_path(mpath, "P1.1", "reviewer")))
+
+
+# --- the phase review as a reviewer session ------------------------------------
+# A review skill the session runner finds in the fixture's own tree, so its
+# `--skill` reaches the phase reviewer session rather than being left out.
+PRS_SKILL = "phase-house-review"
+PRS_SESSIONS = ("33333333-4444-4555-8666-777777777771",
+                "33333333-4444-4555-8666-777777777772",
+                "33333333-4444-4555-8666-777777777773")
+
+
+def _prs_repo(prefix):
+    """A one-task tdd plan under a writer session, reviewed at phase level only,
+    whose plan names `PRS_SKILL` as its review skill, planted as a project skill
+    and committed with the fixture."""
+    root, mpath = _tdd_writer_repo(prefix, (_wf_gate(),), per_task="phase")
+    with open(mpath, encoding="utf-8") as fh:
+        plan = json.load(fh)
+    plan.setdefault("meta", {})["reviewSkill"] = PRS_SKILL
+    with open(mpath, "w", encoding="utf-8") as fh:
+        json.dump(plan, fh, indent=2)
+    where = os.path.join(root, ".claude", "skills", PRS_SKILL)
+    os.makedirs(where)
+    _write_lf(os.path.join(where, "SKILL.md"),
+              "---\nname: %s\ndescription: d\n---\nbody\n" % (PRS_SKILL,))
+    for argv in (["add", "-A"], ["commit", "-qm", "the review skill"]):
+        _harness.git(root, *argv)
+    return root, mpath
+
+
+def _prs_return(root, mpath):
+    """The phase reviewer session's last message: a sentence, then the phase
+    return object, naming the review skill it loaded. Its task entry answers
+    red-first as the helper's block proved it (`_PV_ENTRY`)."""
+    body = dict(_phase_review_body(root, mpath, entry_over=_PV_ENTRY),
+                skillsInvoked=[PRS_SKILL])
+    return "Every task's diff read at the phase head.\n%s" % (json.dumps(body),)
+
+
+def _phase_reviewer_session_cases(check):
+    """Under a session writer the phase review is a headless reviewer session at
+    phase level - `run-agent-session.py --role reviewer` for the phase, carrying
+    the review skill the phase resolves - and never an Agent dispatch; the drive
+    files the phase return from the session's last message only when the saved
+    stream shows a tool call, as it does the per-task reviewer's."""
+    M, why = _load("drive_phase_reviewer_phase_session")
+    if M is None:
+        check("prs1 the driver loads", False, why)
+        return
+    stubs = os.path.realpath(_harness.fixture_root("drive-prs-stub-"))
+    bindir = _writer_stub(stubs)
+    log = os.path.join(stubs, "runs.jsonl")
+
+    root, mpath = _prs_repo("prs")
+    _stream, code, line, review = _pv_to_review(M, root, mpath, bindir, log)
+    first = _run_argv(review) or []
+    check("prs1 sign-off under a session writer prints the run: line for a "
+          "reviewer session at phase level - run-agent-session.py with the "
+          "reviewer role, the phase as its subject, a full model id and the "
+          "review skill once - and never a phase-review Agent dispatch: %r"
+          % ((code, line, first),),
+          code == 0 and "run-agent-session.py --role reviewer" in line
+          and M.REVIEWER_AGENT not in line + review
+          and "audit-reviewer" not in line
+          and _flag(first, "--role") == "reviewer" and _flag(first, "--task") == PHASE
+          and (_flag(first, "--model") or "").startswith("claude-")
+          and _skill_flags(first) == [PRS_SKILL])
+    prompt = _prompt_text(first)
+    check("prs1b the session's prompt is the phase reviewer Agent's own words - "
+          "print the phase brief - then the rule that the session files "
+          "nothing and ends on its return object: %r" % (prompt[-400:],),
+          "--role phase %s" % (PHASE,) in prompt
+          and M.REVIEWER_SESSION_RULE in prompt)
+
+    # A STREAM WITH NO TOOL CALL: the session read nothing, so its return is
+    # no review - nothing filed, and the phase reviewer runs once more.
+    _play_session(root, first, bindir, log, "0.41", session=PRS_SESSIONS[0],
+                  result=_prs_return(root, mpath), tools=0)
+    code, line = _signal_next(M, root, mpath)
+    _c, block = _explain_of(M, root, mpath, PHASE)
+    second = _run_argv(block) or []
+    check("prs2 a phase reviewer session whose stream holds no tool call files "
+          "no phase return, and the phase reviewer session is dispatched once "
+          "more on a record of its own: %r" % ((code, line, second),),
+          code == 0 and "run-agent-session.py --role reviewer" in line
+          and not _answered(root, mpath)
+          and _flag(second, "--task") == PHASE
+          and _flag(second, "--record") not in (None, _flag(first, "--record")))
+
+    # THE TWIN: a session that read files - its last message is filed as the
+    # phase return and the drive goes on past the review.
+    _play_session(root, second, bindir, log, "0.42", session=PRS_SESSIONS[1],
+                  result=_prs_return(root, mpath), tools=3, skills=[PRS_SKILL])
+    code, line = _signal_next(M, root, mpath)
+    commit = tasks_of(mpath)["P1.1"].get("commit")
+    check("prs3 THE TWIN: a phase reviewer session whose stream holds tool calls "
+          "has its last message filed as the phase return - P1.1 answered at "
+          "its commit - and no further phase reviewer is dispatched: %r"
+          % ((code, line, commit, sorted(_answered(root, mpath))),),
+          code == 0 and ("P1.1", commit) in _answered(root, mpath)
+          and "run-agent-session.py --role reviewer" not in line)
+
+    # THE ROLLBACK TWIN: with no writer session the phase review is still the
+    # Agent, and names no session runner.
+    off_root, off_mpath = _repo("prs-off", task_ids=TASKS[:1], per_task="phase")
+    run = drive(M, off_root, off_mpath, phase_review=False)
+    last = run["prints"][-1][1] if run["prints"] else ""
+    check("prs4 THE ROLLBACK TWIN: with no writer session the phase review is "
+          "still the reviewer Agent's dispatch, naming no session runner: %r"
+          % ((run["steps"][-1:], last[:300]),),
+          run["steps"][-1:] == [("dispatch", "reviewer", PHASE)]
+          and "run-agent-session.py" not in last)
 
 
 # --- a phase-review finding blocks only once a second pass confirms it ---------
@@ -21806,6 +21952,303 @@ def _skill_units(check):
           _flag(bare, "--role") == "writer" and "--skill" not in bare)
     _review_skill_session_units(check, M)
     _skill_invoked_units(check, M)
+    _phase_review_slice_units(check, M)
+    _phase_review_lost_state_units(check, M)
+    _phase_review_refused_units(check, M)
+
+
+def _prs_unread_record(record, stream, session):
+    """The runner's record of one session whose saved stream holds an assistant
+    message and no tool call: an unread review."""
+    with open(stream, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps({"type": "assistant", "message": {
+            "role": "assistant", "content": [{"type": "text", "text": "ok"}]}})
+            + "\n")
+    os.makedirs(os.path.dirname(record), exist_ok=True)
+    with open(record, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps({"line": "session=%s subtype=success is_error=false "
+                                     "total_cost_usd=0.5 exit=0 stream=%s"
+                                     % (session, stream), "exit": 0}) + "\n")
+
+
+def _prs_read_record(record, stream, session, result, invoked=None):
+    """The runner's record of one phase reviewer session that read a file and
+    ended on `result`; `invoked` is the runner's reading of its Skill calls,
+    left out when None."""
+    with open(stream, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps({"type": "assistant", "message": {
+            "role": "assistant", "content": [{"type": "tool_use", "id": "t1",
+                                              "name": "Read",
+                                              "input": {"file_path": "x"}}]}})
+                 + "\n")
+        fh.write(json.dumps({"type": "result", "result": result}) + "\n")
+    body = {"line": "session=%s subtype=success is_error=false total_cost_usd=0.5 "
+                    "exit=0 stream=%s" % (session, stream), "exit": 0}
+    if invoked is not None:
+        body["skillsInvoked"] = list(invoked)
+    os.makedirs(os.path.dirname(record), exist_ok=True)
+    with open(record, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(body) + "\n")
+
+
+def _prs_rig(M, root):
+    """`(ctx, phase, submitted)`: a phase under the unit rig, its state under
+    `root`, its `submit` replaced by one that keeps each call and files."""
+    phase = _step_phase([_step_task(commit=_HEAD_A)])
+    _step_rig(M, phase, meta={})
+    M.tree_head = lambda ctx, tree=None: None
+    ctx = _step_ctx(stateDir=os.path.join(root, "state"),
+                    config={"executor": dict(WRITER_EXECUTOR)})
+    submitted = []
+
+    def kept(ctx_, manifest, args, cmd, text):
+        submitted.append((args.slice, text))
+        return 0, None
+    M.submit = kept
+    return ctx, phase, submitted
+
+
+def _runs_of(said):
+    """The argv of every `run:` command a dispatch print carries."""
+    return [shlex.split(r) for r in ((said.get("signal") or {}).get("runs") or [])] \
+        if isinstance(said, dict) else []
+
+
+def _phase_review_lost_state_units(check, M):
+    """A lost drive state is not a phase review never dispatched: the sessions
+    are read back from their hand-outs and records on disk, so a new dispatch
+    is never handed a record an earlier session wrote, a session still out is
+    waited on rather than run twice, and a different cut of the same head is
+    another record."""
+    root = _harness.fixture_root("drive-prs-lost-")
+    real_submit, real_head = M.submit, M.git_head
+    try:
+        head = "c" * 40
+        ctx, phase, submitted = _prs_rig(M, root)
+        setting = M.writer_setting(ctx["config"])[0]
+        first = _runs_of(M.phase_review_session_dispatch(ctx, {}, phase, head,
+                                                         setting, [None]))
+        rec0 = _flag(first[0], "--record") if first else None
+        # STILL OUT: the state is lost while the first session runs; the step
+        # at HEAD waits on that session, and nothing is dispatched or filed.
+        M.git_head = lambda ctx_: head
+        state = {}
+        mark = _caught(M.phase_review_resumed, ctx, state, phase)
+        waited = _caught(M.phase_review_session_step, ctx, state, {}, phase, head)
+        wait_text = _text_of(waited[1]) if isinstance(waited, tuple) \
+            and waited[1] is not None else repr(waited)
+        check("prs9 a state lost while the phase reviewer session is out is read "
+              "back from its hand-out: the review is marked at HEAD and the step "
+              "waits on that session's own record, dispatching and filing "
+              "nothing: %r" % ((mark, wait_text),),
+              rec0 is not None and mark == {"head": head}
+              and wait_text.startswith("wait %s:" % (PHASE,))
+              and os.path.basename(rec0) in wait_text and submitted == [])
+        # ENDED, THEN LOST: a fresh dispatch after the loss goes on past the
+        # record on disk, and the step waits on the new session.
+        if rec0:
+            _prs_read_record(rec0, os.path.join(root, "old.jsonl"),
+                             PRS_SESSIONS[0], "OLD RUN {\"verdict\": \"clean\"}")
+        state = {}
+        again = _runs_of(_caught(M.phase_review_session_dispatch, ctx, state,
+                                 phase, head, setting, [None], fresh=True))
+        rec1 = _flag(again[0], "--record") if again else None
+        step = _caught(M.phase_review_session_step, ctx, state, {}, phase, head)
+        step_text = _text_of(step[1]) if isinstance(step, tuple) \
+            and step[1] is not None else repr(step)
+        check("prs9b a dispatch after a lost state is handed a record of its own "
+              "past the one on disk, and the step waits on it instead of filing "
+              "the earlier session's return: %r" % ((rec0, rec1, step_text,
+                                                     submitted),),
+              rec1 is not None and rec1 != rec0 and os.path.exists(rec0 or "")
+              and step_text.startswith("wait %s:" % (PHASE,))
+              and os.path.basename(rec1) in step_text and submitted == [])
+        cuts = [M.session_record(ctx, M.phase_review_node(phase, head, part), 0,
+                                 "reviewer") for part in ((1, 2), (1, 3))]
+        check("prs9c slice 1 of two and slice 1 of three at one head are two "
+              "records, so a brief cut another way never reads the other's: %r"
+              % (cuts,), cuts[0] != cuts[1]
+              and M.phase_review_key((1, 2)) != M.phase_review_key((1, 3)))
+    finally:
+        M.submit, M.git_head = real_submit, real_head
+        _harness.remove_tree(root)
+
+
+def _phase_review_refused_units(check, M):
+    """A phase reviewer session's return the filing refuses is recorded
+    against its dispatch and never submitted again: the session has ended, so
+    the next session is dispatched once with the refusal's words in its
+    prompt, and a second refusal is the no-phase-review-return decision whose
+    `redispatch` starts a new round. The skills a return names are the
+    runner's reading of the stream, where it has one."""
+    root = _harness.fixture_root("drive-prs-refused-")
+    real_submit = M.submit
+    try:
+        head = "d" * 40
+        ctx, phase, submitted = _prs_rig(M, root)
+        refusal = "the phase return names no review skill as invoked. Nothing filed."
+
+        def refusing(ctx_, manifest, args, cmd, text):
+            submitted.append((args.slice, text))
+            return M._stopped(ctx_, refusal)
+        M.submit = refusing
+        setting = M.writer_setting(ctx["config"])[0]
+        state = {}
+        first = _runs_of(M.phase_review_session_dispatch(ctx, state, phase, head,
+                                                         setting, [None],
+                                                         fresh=True))
+        rec0 = _flag(first[0], "--record") if first else None
+        body = json.dumps({"findings": [], "verdict": "clean",
+                           "intent": {"answer": "matches"}, "tasks": []})
+        _prs_read_record(rec0, os.path.join(root, "a.jsonl"), PRS_SESSIONS[0],
+                         body, invoked=[])
+        one = _caught(M.phase_review_session_step, ctx, state, {}, phase, head)
+        rerun = _runs_of(one[1]) if isinstance(one, tuple) else []
+        prompt = (_read(_flag(rerun[0], "--prompt-file")).decode("utf-8")
+                  if rerun and _flag(rerun[0], "--prompt-file") else "")
+        check("prs10 a return the filing refuses is submitted once and the phase "
+              "reviewer is dispatched again on a record of its own, its prompt "
+              "carrying the refusal's words - never a stop telling an ended "
+              "session to submit again: %r" % ((one, len(submitted)),),
+              len(submitted) == 1 and len(rerun) == 1
+              and _flag(rerun[0], "--record") != rec0 and refusal in prompt
+              and "stop" not in ctx)
+        again = _caught(M.phase_review_session_step, ctx, state, {}, phase, head)
+        again_text = _text_of(again[1]) if isinstance(again, tuple) \
+            and again[1] is not None else repr(again)
+        check("prs10b the step after that waits on the new session, and the "
+              "refused return is not submitted again: %r" % ((again_text,
+                                                              len(submitted)),),
+              again_text.startswith("wait %s:" % (PHASE,)) and len(submitted) == 1)
+        if rerun:
+            _prs_read_record(_flag(rerun[0], "--record"),
+                             os.path.join(root, "b.jsonl"), PRS_SESSIONS[1], body,
+                             invoked=[])
+        del M.computed[:]
+        last = _caught(M.phase_review_session_step, ctx, state, {}, phase, head)
+        decided = [p.get("decision") for p in M.computed]
+        later = _caught(M.phase_review_session_step, ctx, state, {}, phase, head)
+        check("prs10c a second refused return is the no-phase-review-return "
+              "decision, naming the refusal in a warning, with no third "
+              "dispatch - and asking again submits nothing more: %r"
+              % ((decided, ctx.get("warnings"), len(submitted)),),
+              decided[:1] == ["no-phase-review-return"] and len(submitted) == 2
+              and any(refusal in w for w in ctx.get("warnings") or [])
+              and bool(rerun)
+              and not _runs_of(last[1] if isinstance(last, tuple) else None)
+              and isinstance(later, tuple) and len(submitted) == 2)
+        read = M.phase_review_body({"invoked": ["writing-python"]},
+                                   {"verdict": "clean",
+                                    M.INVOKED_FIELD: ["phase-house-review"]})
+        unread = M.phase_review_body({"invoked": None},
+                                     {"verdict": "clean",
+                                      M.INVOKED_FIELD: ["phase-house-review"]})
+        check("prs11 the skills a phase reviewer session's return names are the "
+              "runner's reading of its stream where it has one - a claim the "
+              "stream does not bear out is replaced - and the return's own words "
+              "where the record carries no reading: %r" % ((read, unread),),
+              read.get(M.INVOKED_FIELD) == ["writing-python"]
+              and unread.get(M.INVOKED_FIELD) == ["phase-house-review"])
+        held = M.writer_state(state, M.phase_review_node(phase, head),
+                              M.PHASE_REVIEW_KEY)
+        before = held.get("redispatched")
+        _caught(M.phase_review_session_dispatch, ctx, state, phase, head, setting,
+                [None], fresh=True)
+        after = M.writer_state(state, M.phase_review_node(phase, head),
+                               M.PHASE_REVIEW_KEY)
+        check("prs12 a new round of the review at the same head - a redispatch "
+              "or re-review answer - starts its redispatch counts afresh: %r"
+              % ((before, after.get("redispatched"), after.get("refused")),),
+              before == 1 and not after.get("redispatched")
+              and not after.get("refused"))
+        unset = _caught(M.phase_review_session_dispatch, dict(ctx, config={}),
+                        state, phase, head, None, [None])
+        check("prs13 a phase reviewer redispatch with no writer session to read "
+              "is a stop naming executor.writerModel, never a raise: %r"
+              % (unset,), isinstance(unset, tuple) and unset[0] != 0
+              and "executor.writerModel" in _text_of(unset))
+    finally:
+        M.submit = real_submit
+        _harness.remove_tree(root)
+
+
+def _phase_review_slice_units(check, M):
+    """A phase brief cut into slices is one phase reviewer session per slice,
+    sent together, each on a record of its own; the step waits on the first
+    slice whose return is not held, and a slice whose stream holds no tool call
+    is dispatched again alone, the held slice and the other session untouched."""
+    root = _harness.fixture_root("drive-prs-slices-")
+    try:
+        head = "b" * 40
+        phase = _step_phase([_step_task(commit=_HEAD_A)])
+        _step_rig(M, phase, meta={})
+        M.tree_head = lambda ctx, tree=None: None
+        ctx = _step_ctx(stateDir=os.path.join(root, "state"),
+                        config={"executor": dict(WRITER_EXECUTOR)})
+        state = {}
+        parts = [(1, 2), (2, 2)]
+        said = _caught(M.phase_review_session_dispatch, ctx, state, phase, head,
+                       M.writer_setting(ctx["config"])[0], parts)
+        runs = [shlex.split(r) for r in ((said.get("signal") or {}).get("runs")
+                                         or [])] if isinstance(said, dict) else []
+        records = [_flag(a, "--record") for a in runs]
+        prompts = [_read(_flag(a, "--prompt-file")).decode("utf-8")
+                   if _flag(a, "--prompt-file") else "" for a in runs]
+        check("prs5 a brief cut into two slices is two phase reviewer sessions "
+              "in one print - each --role reviewer for the phase, on a record of "
+              "its own, prompted to print its own slice: %r" % ((said, runs),),
+              len(runs) == 2
+              and all(_flag(a, "--role") == "reviewer" and _flag(a, "--task") == PHASE
+                      for a in runs)
+              and len(set(records)) == 2 and None not in records
+              and "--slice 1\n" in prompts[0] and "--slice 2\n" in prompts[1])
+        # The record of slices the brief wrote, which the step reads the parts
+        # off; slice 1's return is held, so the step waits on slice 2.
+        shown = M._fr.shown_brief_path(ctx["stateDir"], PHASE, head)
+        os.makedirs(os.path.dirname(shown), exist_ok=True)
+        with open(shown, "w", encoding="utf-8") as fh:
+            json.dump({"head": head, "shown": [{"id": "P1.1", "commit": _HEAD_A}],
+                       "slices": [{"shown": [], "owed": []},
+                                  {"shown": [{"id": "P1.1", "commit": _HEAD_A}],
+                                   "owed": ["P1.1"]}]}, fh)
+        held = M.slice_return_paths(ctx, PHASE, head, 1)
+        with open(held, "w", encoding="utf-8") as fh:
+            json.dump({"verdict": "clean"}, fh)
+        waited = _caught(M.phase_review_session_step, ctx, state, {}, phase, head)
+        wait_text = _text_of(waited[1]) if isinstance(waited, tuple) \
+            and waited[1] is not None else repr(waited)
+        check("prs6 with slice 1's return held the step waits on slice 2's "
+              "session, naming its record: %r" % ((wait_text,),),
+              wait_text.startswith("wait %s:" % (PHASE,))
+              and os.path.basename(records[1] or "-") in wait_text
+              and os.path.basename(records[0] or "-") not in wait_text)
+        _prs_unread_record(records[1], os.path.join(root, "s2.jsonl"),
+                           PRS_SESSIONS[2])
+        again = _caught(M.phase_review_session_step, ctx, state, {}, phase, head)
+        rerun = ([shlex.split(r) for r in (again[1].get("signal") or {}).get("runs")
+                  or []] if isinstance(again, tuple) and isinstance(again[1], dict)
+                 else [])
+        check("prs7 slice 2's session that opened no file is dispatched again "
+              "alone - one run: line, a new record of slice 2's, its prompt "
+              "still slice 2's - and slice 1's held return stays: %r"
+              % ((again, rerun),),
+              len(rerun) == 1 and _flag(rerun[0], "--record") not in records
+              and ".slice2of2." in os.path.basename(_flag(rerun[0], "--prompt-file")
+                                                 or "")
+              and os.path.isfile(held))
+        if rerun:
+            _prs_unread_record(_flag(rerun[0], "--record"),
+                               os.path.join(root, "s2b.jsonl"), PRS_SESSIONS[1])
+        third = _caught(M.phase_review_session_step, ctx, state, {}, phase, head)
+        third_text = _text_of(third[1]) if isinstance(third, tuple) \
+            and third[1] is not None else repr(third)
+        check("prs8 a second session of slice 2 that opened no file is a stop "
+              "naming both sessions, with no third dispatch: %r" % (third_text,),
+              bool(rerun) and "no third dispatch" in third_text
+              and PRS_SESSIONS[2] in third_text and PRS_SESSIONS[1] in third_text
+              and "run-agent-session.py" not in third_text)
+    finally:
+        _harness.remove_tree(root)
 
 
 def _vk_validation_argv(M, root, phase, meta, project=None, ctx_out=None):
@@ -24123,6 +24566,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("gl-block", "_red_line_cases"),
           ("gw-block", "_wave_rule_cases"),
           ("rv-block", "_reviewer_session_cases"),
+          ("prs-block", "_phase_reviewer_session_cases"),
           ("pv-block", "_phase_validation_cases"),
           ("pv4-block", "_phase_cold_cases"),
           ("pv7-block", "_pv_unit_cases"),

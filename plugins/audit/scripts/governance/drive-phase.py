@@ -2932,10 +2932,11 @@ def session_skills(ctx, task, phase_review=False):
     return skills + [review] if review and review not in skills else skills
 
 
-def runner_review_skill(ctx, manifest, phase):
+def runner_review_skill(ctx, manifest, phase, who="validation session"):
     """`(skill, left_out)`: the review skill `phase` resolves when the session
     runner would find it in the project, else `(None, why)` - one line naming
-    the skill and the runner's reason - or `(None, None)` when none resolves.
+    the skill, the session `who` it is left out of and the runner's reason -
+    or `(None, None)` when none resolves.
 
     The runner refuses to start over a `--skill` it cannot find, and it looks
     only in the user's skills, the tree's `.claude/skills` and its own plugin's
@@ -2957,9 +2958,9 @@ def runner_review_skill(ctx, manifest, phase):
         else "not found - a plugin-qualified name is read only from that "
         "plugin's own skills/, and the runner is plugin %s"
         % (_skill_places.plugin_name(_output.PLUGIN_ROOT) or "(name unread)",))
-    return None, ("review skill %s left out of the headless validation session: "
-                  "the session runner cannot load it (%s), and it refuses to "
-                  "start over a skill it cannot find" % (skill, why))
+    return None, ("review skill %s left out of the headless %s: the session "
+                  "runner cannot load it (%s), and it refuses to start over a "
+                  "skill it cannot find" % (skill, who, why))
 
 
 def writer_argv(ctx, task, writer, prompt, record, tree=None, resume=None,
@@ -3462,6 +3463,7 @@ def restore_dispatches(ctx, state, task, key="writer"):
         held["resumes"] = max(d["round"] for d in dispatches)
     else:
         held.update(restored_unread(task, dispatches))
+    if key == REVIEWER_KEY:
         _mark(state, "dispatched-reviewer", task)
     _mark(state, key, task, held)
     write_state(ctx, state)
@@ -3615,6 +3617,37 @@ def return_object(text):
     return None
 
 
+def session_outcome(held):
+    """`(kind, what)` - what the last dispatch `held` (a `writer_state` with at
+    least one dispatch) ran to, read off its record and its saved stream: the
+    one reading every reviewer session goes through, the per-task reviewer's,
+    the phase reviewer's and the validation pass's, so the tool check over the
+    stream is made in one place.
+
+      `wait`        the record is empty: the session has not ended; `what` is
+                    the dispatch, whose command a wait prints again;
+      `no-result`   the run left no session id; `what` is the run;
+      `uncountable` the stream cannot be counted in; `what` is `(run, why)`;
+      `unread`      the stream holds no tool call - a review of nothing
+                    opened; `what` is the run;
+      `read`        the session opened something; `what` is `(run, text)`,
+                    `text` its last message, None when the stream holds none."""
+    last = held["dispatches"][-1]
+    runs = read_sessions(last["record"])
+    if not runs:
+        return "wait", last
+    run = runs[-1]
+    if not run["session"]:
+        return "no-result", run
+    calls, why = stream_tool_calls(run["stream"])
+    if calls is None:
+        return "uncountable", (run, why)
+    if calls == 0:
+        return "unread", run
+    text, _why = session_last_message(run["stream"])
+    return "read", (run, text)
+
+
 def reviewer_unread(ctx, state, task, run, seq):
     """What a reviewer session whose stream holds no tool call leads to: a
     note on the task that its review is cannot-tell (once per session), then
@@ -3667,24 +3700,21 @@ def reviewer_session_step(ctx, state, manifest, task):
     if not held["dispatches"]:
         return None, None
     note_sessions(ctx, state, task, REVIEWER_KEY)
-    last = held["dispatches"][-1]
-    runs = read_sessions(last["record"])
-    if not runs:
+    kind, what = session_outcome(held)
+    if kind == "wait":
         return None, wait_said(ctx, task["id"], project_relative(
-            ctx, last["record"]), last.get("argv") or [], "wait-reviewer-session")
-    run = runs[-1]
-    if not run["session"]:
+            ctx, what["record"]), what.get("argv") or [], "wait-reviewer-session")
+    if kind == "no-result":
         return None, None
-    calls, why = stream_tool_calls(run["stream"])
-    if calls is None:
+    if kind == "uncountable":
         return None, _stopped(ctx, "%s's reviewer session %s left a stream the "
                               "drive cannot count tool calls in (%s), so whether "
                               "it opened a file is not known and nothing was "
-                              "filed" % (task["id"], run["session"], why))
-    if calls == 0:
-        return None, reviewer_unread(ctx, state, task, run, last["seq"])
-    text, _why = session_last_message(run["stream"])
-    body = return_object(text)
+                              "filed" % (task["id"], what[0]["session"], what[1]))
+    if kind == "unread":
+        return None, reviewer_unread(ctx, state, task, what,
+                                     held["dispatches"][-1]["seq"])
+    body = return_object(what[1])
     if body is None:
         return None, None
     code, said = submit(ctx, manifest, argparse.Namespace(
@@ -12925,7 +12955,13 @@ def gate_went_red(ctx):
 
 def dispatch_phase_review(ctx, state, phase):
     """Write the phase brief through `audit-lookup.py` and hand back the phase
-    reviewer's dispatch, remembering the head the brief names."""
+    reviewer's dispatch, remembering the head the brief names: under a writer
+    session (`executor.writerModel`) a reviewer session at phase level for the
+    brief - one per slice of a brief cut at the reader budget - and the
+    reviewer Agent otherwise."""
+    session, problem = writer_setting(ctx["config"])
+    if problem:
+        return _stopped(ctx, problem)
     out, stop = _verb_or_stop(ctx, "audit-lookup.py", [
         ctx["manifest"], "brief", phase["id"], "--role", "phase",
         "--project", ctx["project"]])
@@ -12949,15 +12985,307 @@ def dispatch_phase_review(ctx, state, phase):
     model = (phase.get("review") or {}).get("model") or "unset"
     cut = _BRIEF_SLICE.findall(text)
     if not cut:
+        if session:
+            return phase_review_session_dispatch(ctx, state, phase, head.group(1),
+                                                 session, [None], fresh=True)
         return dispatch_said(ctx, "phase", phase["id"], REVIEWER_AGENT, model,
                              project_relative(ctx, brief))
     # A brief past the reader budget: a slice return left by an earlier dispatch
     # at this head is dropped, so this round is the one the last slice completes.
     for held in slice_return_paths(ctx, phase["id"], head.group(1)):
         os.remove(held)
+    if session:
+        return phase_review_session_dispatch(
+            ctx, state, phase, head.group(1), session,
+            [(int(n), int(total)) for n, total, _path in cut], fresh=True)
     return dispatch_said(ctx, "phase", phase["id"], REVIEWER_AGENT, model,
                          [project_relative(ctx, path.strip())
                           for _n, _total, path in cut])
+
+
+# --- the phase review as a reviewer session ------------------------------------
+# Under a writer session the phase reviewer is what the per-task reviewer is: a
+# headless session `run-agent-session.py --role reviewer` runs, at phase level,
+# with the review skill the phase resolves (`session_skills`), whose return the
+# drive files from the session's last message once the saved stream shows a
+# tool call (`session_outcome`). A brief cut into slices is one session per
+# slice, each kept under a key of its own, so one slice's redispatch spends
+# nothing of another's. The dispatches are read back from the hand-outs and
+# records on disk when the drive's state holds none (`restore_dispatches`), as
+# the per-task reviewer's are, so a lost state never hands a new session a
+# record an earlier one wrote, and a session still out is waited on.
+PHASE_REVIEW_KEY = "phaseReviewSession"
+# The fields of a phase reviewer node's state that count one round's
+# redispatches: a new round - a brief written again - starts them afresh.
+PHASE_REVIEW_ROUND_FIELDS = ("redispatched", "unread", "unreadSessions", "refused")
+
+
+def phase_review_node(phase, head, part=None):
+    """The record a phase reviewer session is kept under: the phase, at the
+    brief's HEAD, and for slice `part` (`(n, total)`) that slice of that many
+    - a review at a moved HEAD, another slice, or the same number of a brief
+    cut another way is a record of its own."""
+    return {"id": phase["id"], "startedAt": "review-%s%s" % (
+        head, "" if part is None else "-slice%dof%d" % part)}
+
+
+def phase_review_key(part):
+    """The state key `part`'s sessions are kept under."""
+    return PHASE_REVIEW_KEY if part is None else "%s.slice%dof%d" % (
+        (PHASE_REVIEW_KEY,) + tuple(part))
+
+
+def phase_review_held(ctx, state, phase, head, part):
+    """`(node, key, held)` for `part`'s sessions at `head`: the state's record,
+    rebuilt from the disk first when the state holds none
+    (`restore_dispatches`)."""
+    node, key = phase_review_node(phase, head, part), phase_review_key(part)
+    restore_dispatches(ctx, state, node, key)
+    return node, key, writer_state(state, node, key)
+
+
+def phase_review_session_dispatch(ctx, state, phase, head, session, parts,
+                                  fresh=False, refused=None):
+    """The phase reviewer sessions for the brief at `head`, one per `parts`
+    entry - None for a whole brief, `(n, total)` for a slice: each prompt is
+    the Agent dispatch's own words for that brief, then
+    `REVIEWER_SESSION_RULE` - and, for a session dispatched again over a
+    return the filing refused, what the refusal said (`refused`) - written
+    beside the sessions; each command names the reviewer role at phase level,
+    on the reviewer session's model, with the review skill the phase resolves
+    when the session runner can load it - and a warning naming one it cannot
+    (`runner_review_skill`), which is left out rather than handed to a session
+    that would refuse to start. Each dispatch's sequence goes on past every
+    record on disk; `fresh` - a new round of the review - starts its
+    redispatch counts afresh. A writer setting that does not read is a stop
+    that says so, never a session on a default."""
+    if not session:
+        return _stopped(ctx, "the phase reviewer session for %s cannot be "
+                        "dispatched: executor.writerModel no longer reads as a "
+                        "writer session (%s)" % (
+                            phase["id"], writer_setting(ctx["config"])[1]
+                            or "no writer session is set"))
+    setting = reviewer_session_setting(phase, session)
+    said = []
+    for part in parts:
+        node, key, held = phase_review_held(ctx, state, phase, head, part)
+        if fresh:
+            for field in PHASE_REVIEW_ROUND_FIELDS:
+                held.pop(field, None)
+            _mark(state, key, node, held)
+        seq = held["seq"]
+        prompt = os.path.join(sessions_dir(ctx), "scratch", phase["id"],
+                              "review-%s%s.%d.prompt" % (
+                                  head[:12], "" if part is None
+                                  else ".slice%dof%d" % part, seq))
+        os.makedirs(os.path.dirname(prompt), exist_ok=True)
+        told = ([] if not refused else [
+            "The previous reviewer session's return was not filed - the drive's "
+            "filing refused it, in these words:", refused,
+            "Review again and end your last message with a return object that "
+            "answers this."])
+        with open(prompt, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write("\n\n".join([dispatch_prompt(
+                ctx, "phase", phase["id"], None if part is None else part[0]),
+                REVIEWER_SESSION_RULE] + told) + "\n")
+        _record, argv = open_dispatch(
+            ctx, state, node, 0, lambda record, node=node, prompt=prompt: writer_argv(
+                ctx, node, setting, prompt, record, role="reviewer",
+                phase_review=True), None, key)
+        said.append(writer_said(ctx, phase["id"], setting["model"],
+                                project_relative(ctx, prompt), argv,
+                                role="reviewer"))
+    _skill, left_out = runner_review_skill(ctx, load_phase(ctx)[0], phase,
+                                           "phase reviewer session")
+    if left_out:
+        warn(ctx, left_out)
+    return said[0] if len(said) == 1 else wave_said(ctx, said)
+
+
+def phase_review_parts(ctx, phase, head):
+    """`[None]` for a phase brief at `head` written whole, else one `(n,
+    total)` per slice it was cut into, read off the record the brief wrote."""
+    slices, _why = slices_record(ctx, phase["id"], head)
+    if not slices:
+        return [None]
+    return [(n, len(slices)) for n in range(1, len(slices) + 1)]
+
+
+def phase_review_shown(ctx, phase, head, part):
+    """The `--shown` value the brief - or slice `part` of it - printed on its
+    filing command, read off the record it wrote; None when none is held."""
+    if part is None:
+        pairs, _why = _fr.read_shown_brief(state_root(ctx), phase["id"], head)
+    else:
+        slices, _why = slices_record(ctx, phase["id"], head)
+        mine = (slices or [])[part[0] - 1:part[0]]
+        pairs = [(e.get("id"), e.get("commit")) for e in
+                 (mine[0].get("shown") or []) if isinstance(e, dict)] \
+            if mine and isinstance(mine[0], dict) else None
+    return _fr.shown_argument_of(pairs) if pairs else None
+
+
+def phase_review_resumed(ctx, state, phase):
+    """The phase review mark for sessions dispatched at HEAD that the drive's
+    state no longer holds - read back from their hand-outs and records on disk
+    - or {} when none was dispatched there. A lost state is not a review
+    never dispatched: dispatching again would start a second session beside
+    one still out, and the step waits on that one or files what it returned."""
+    head = git_head(ctx)
+    if not head:
+        return {}
+    found = [held for part in phase_review_parts(ctx, phase, head)
+             for _node, _key, held in [phase_review_held(ctx, state, phase,
+                                                         head, part)]
+             if held["dispatches"]]
+    if not found:
+        return {}
+    state["phaseReview"] = {"head": head}
+    write_state(ctx, state)
+    ctx["did"].append("phase reviewer sessions at %s read back from disk"
+                      % (head[:7],))
+    return state["phaseReview"]
+
+
+def phase_review_body(run, body):
+    """`body` with `INVOKED_FIELD` read off the runner's record of `run` - the
+    skills its stream shows the session called through the Skill tool - when
+    the runner read one: a headless session's word on which skills it used is
+    its stream's, not its message's (`skipped_review_skill`). Unchanged when the
+    record carries no reading."""
+    if not isinstance(body, dict) or run.get("invoked") is None:
+        return body
+    return dict(body, **{INVOKED_FIELD: list(run["invoked"])})
+
+
+def _said_text(said):
+    """The words of a stop or instruction `submit` returned, as one text."""
+    if isinstance(said, dict):
+        return "\n".join(said.get("lines") or [])
+    return str(said or "")
+
+
+def phase_review_redispatch(ctx, state, phase, head, part, node, key, held,
+                            why, refused=None):
+    """The one redispatch a phase reviewer session that produced no filed
+    review is owed - it opened no file, or its return was refused - with the
+    reason warned, or the stop once it is spent, naming every such session."""
+    if held.get("redispatched", 0) >= MAX_REVIEWER_REDISPATCH:
+        return None
+    held["redispatched"] = held.get("redispatched", 0) + 1
+    _mark(state, key, node, held)
+    write_state(ctx, state)
+    warn(ctx, why)
+    return phase_review_session_dispatch(
+        ctx, state, phase, head, writer_setting(ctx["config"])[0], [part],
+        refused=refused)
+
+
+def phase_review_session_step(ctx, state, manifest, phase, head):
+    """`(filed, said)` for a phase review at `head` that has filed nothing.
+    `(True, None)` once the sessions' returns are filed - each slice's held
+    and the last one filing the phase return, through `submit` as an Agent's
+    would, its skills read off the runner's record (`phase_review_body`).
+    `(None, said)`: the wait while a session's record is empty; its one
+    redispatch when its stream holds no tool call, or when the filing refused
+    its return - the refusal recorded against that dispatch and handed to the
+    next session; then a stop naming the unread sessions, or the
+    no-phase-review-return decision naming the refusal, whose `redispatch`
+    starts a new round; or the stop for a stream the drive cannot count in.
+    `(None, None)` when no session was dispatched at this head - the Agent
+    route - or one ended with no result or no return object, which the caller
+    asks as no-phase-review-return."""
+    parts = phase_review_parts(ctx, phase, head)
+    nodes = [(part,) + phase_review_held(ctx, state, phase, head, part)
+             for part in parts]
+    if not any(held["dispatches"] for _part, _node, _key, held in nodes):
+        return None, None
+    for part, node, key, held in nodes:
+        if part is not None and os.path.exists(
+                slice_return_paths(ctx, phase["id"], head, part[0])):
+            continue
+        if not held["dispatches"]:
+            return None, None
+        named = phase["id"] if part is None else "%s slice %d/%d" % (
+            phase["id"], part[0], part[1])
+        seq = held["dispatches"][-1]["seq"]
+        refusal = [r for r in held.get("refused") or [] if r.get("seq") == seq]
+        if refusal:
+            return None, refused_review_decision(ctx, state, phase, head, named,
+                                                 refusal[0])
+        kind, what = session_outcome(held)
+        if kind == "wait":
+            return None, wait_said(ctx, phase["id"], project_relative(
+                ctx, what["record"]), what.get("argv") or [],
+                "wait-reviewer-session")
+        if kind == "no-result":
+            return None, None
+        if kind == "uncountable":
+            return None, _stopped(ctx, "%s's phase reviewer session %s left a "
+                                  "stream the drive cannot count tool calls in "
+                                  "(%s), so whether it opened a file is not "
+                                  "known and nothing was filed" % (
+                                      named, what[0]["session"], what[1]))
+        if kind == "unread":
+            held["unreadSessions"] = list(held.get("unreadSessions", [])) \
+                + [what["session"]]
+            again = phase_review_redispatch(
+                ctx, state, phase, head, part, node, key, held,
+                "%s's phase reviewer session %s opened no file - its saved "
+                "stream holds no tool call - so its review is cannot-tell and "
+                "nothing was filed" % (named, what["session"][:8]))
+            if again is not None:
+                return None, again
+            return None, _stopped(ctx, "%s's phase reviewer sessions %s opened "
+                                  "no file, so no review is on record "
+                                  "(cannot-tell) and there is no third "
+                                  "dispatch; read the phase's diff and file the "
+                                  "phase reviewer's return by hand" % (
+                                      named, " and ".join(held["unreadSessions"])))
+        run, text = what
+        body = phase_review_body(run, return_object(text))
+        if body is None:
+            return None, None
+        code, said = submit(ctx, manifest, argparse.Namespace(
+            id=phase["id"], role="reviewer", head=head,
+            slice=None if part is None else "%d/%d" % part,
+            shown=phase_review_shown(ctx, phase, head, part)), None,
+            json.dumps(body, indent=2) + "\n")
+        if code != E_OK:
+            # The session has ended: a refusal telling it to submit again
+            # reaches nobody, so the refusal is recorded against this dispatch
+            # and the next session is handed it.
+            ctx.pop("stop", None)
+            words = _clip(_said_text(said).strip(), 1200)
+            held["refused"] = list(held.get("refused") or []) + [
+                {"seq": seq, "session": run["session"], "why": words}]
+            _mark(state, key, node, held)
+            write_state(ctx, state)
+            again = phase_review_redispatch(
+                ctx, state, phase, head, part, node, key, held,
+                _clip("%s's phase reviewer session %s ended on a return the "
+                      "filing refused, so nothing was filed: %s" % (
+                          named, run["session"][:8], words), 300), words)
+            if again is not None:
+                return None, again
+            return None, refused_review_decision(ctx, state, phase, head, named,
+                                                 held["refused"][-1])
+        ctx["did"].append("%s's phase reviewer session %s filed "
+                          "(total_cost_usd=%s)" % (named, run["session"][:8],
+                                                   run["cost"]))
+    return True, None
+
+
+def refused_review_decision(ctx, state, phase, head, named, refusal):
+    """The no-phase-review-return decision over a session's return the filing
+    refused once its redispatch is spent: the refusal named in a warning, and
+    the decision's own answers - `redispatch` starts a new round."""
+    warn(ctx, _clip("%s's phase reviewer session %s ended on a return the "
+                    "filing refused, and its redispatch is spent: %s" % (
+                        named, str(refusal.get("session") or "?")[:8],
+                        refusal.get("why") or "no words kept"), 300))
+    return decision(ctx, state, "no-phase-review-return", None, head[:12],
+                    brief_submit(ctx, phase["id"], "phase", head))
 
 
 # --- a phase review cut into slices ---------------------------------------------
@@ -13429,6 +13757,8 @@ def triage(ctx, state, manifest, phase):
             return _stopped(ctx, problem)
         mark = filed_at_head(ctx, state, phase) if due else {}
         if due and not mark:
+            mark = phase_review_resumed(ctx, state, phase)
+        if due and not mark:
             return dispatch_phase_review(ctx, state, phase)
     review = None
     if mark.get("head"):
@@ -13437,6 +13767,17 @@ def triage(ctx, state, manifest, phase):
                                                    mark["head"]).split("/")))
         if problem:
             return _stopped(ctx, problem)
+        if review is None:
+            took, said = phase_review_session_step(ctx, state, manifest, phase,
+                                                   mark["head"])
+            if said is not None:
+                return said
+            if took:
+                _text, review, problem = _fr.read_filed_return(os.path.join(
+                    ctx["evidence"], *_fr.phase_return_rel(
+                        phase["id"], mark["head"]).split("/")))
+                if problem:
+                    return _stopped(ctx, problem)
         if review is None:
             return decision(ctx, state, "no-phase-review-return", None,
                             mark["head"][:12],
@@ -13961,36 +14302,33 @@ def validation_step(ctx, state, phase, head, candidates):
     ids = [f["id"] for f in candidates]
     if not held["dispatches"] or not set(ids) <= set(held.get("asked") or []):
         return None, validation_dispatch(ctx, state, phase, head, candidates)
-    last = held["dispatches"][-1]
-    runs = read_sessions(last["record"])
-    if not runs:
+    kind, what = session_outcome(held)
+    if kind == "wait":
         return None, wait_said(ctx, phase["id"], project_relative(
-            ctx, last["record"]), last.get("argv") or [], "wait-validation")
-    run = runs[-1]
-    if not run["session"]:
+            ctx, what["record"]), what.get("argv") or [], "wait-validation")
+    if kind == "no-result":
         return None, _stopped(ctx, "the validation session for %s produced no "
                               "result (%s), so no finding was validated" % (
-                                  finding_list(ids), _clip(run["line"], 160)))
-    calls, why = stream_tool_calls(run["stream"])
-    if calls is None:
+                                  finding_list(ids), _clip(what["line"], 160)))
+    if kind == "uncountable":
         return None, _stopped(ctx, "validation session %s left a stream the drive "
                               "cannot count tool calls in (%s), so whether it "
                               "re-read the cited code is not known"
-                              % (run["session"], why))
-    if calls == 0:
+                              % (what[0]["session"], what[1]))
+    if kind == "unread":
         if held.get("redispatched", 0) < MAX_REVIEWER_REDISPATCH:
             held["redispatched"] = held.get("redispatched", 0) + 1
             held["asked"] = []
             _mark(state, VALIDATE_KEY, node, held)
             write_state(ctx, state)
             warn(ctx, "validation session %s opened no file" % (
-                run["session"][:8],))
+                what["session"][:8],))
             return None, validation_dispatch(ctx, state, phase, head, candidates)
         return None, _stopped(ctx, "validation sessions for %s opened no file, so "
                               "none of them re-read the cited code and no finding "
                               "was validated; there is no third dispatch" % (
                                   finding_list(ids),))
-    text, _why = session_last_message(run["stream"])
+    run, text = what
     got, problems = read_verdicts(return_object(text), ids)
     if problems:
         return None, _stopped(ctx, "validation session %s validated nothing: %s"
