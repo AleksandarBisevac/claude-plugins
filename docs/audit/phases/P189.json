@@ -1,7 +1,7 @@
 {
   "id": "P189",
   "title": "A red gate measured before a newer writer round is not that round's verdict",
-  "status": "in_progress",
+  "status": "done",
   "description": "Recurring drive gap found while driving P186-P188; comes before S2b.14.",
   "desiredOutcome": "After a red gate, a writer round filed over a moved tree is measured again on the next call without an answer; a red over an unchanged tree is still re-asked.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "2faac3526d61ecb6e51c74cf708e6d35ab333e16",
   "branch": "audit/p189-a-red-gate-measured-before-a-n",
-  "mergedAt": null,
+  "mergedAt": "2026-11-29T18:18:29Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -1799,5 +1799,6 @@
     "runId": "2026-11-29T18:17:26Z.c83350",
     "status": "passed",
     "at": "2026-11-29T18:17:26Z"
-  }
+  },
+  "mergedHead": "a335c69b2c5ad30b3bea9301f8bddf57e18a08b3"
 }
