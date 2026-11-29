@@ -1605,21 +1605,32 @@ def commit_landing(target, phase_id, project, git_root, parent, branch=None,
             "that landed in it, so a commit there would not reach %s - commit "
             "it with that tree's own work" % (
                 target, here.get("branch") or "no branch", parent, parent))}
-    others = pending_beyond_stamp(
-        target, phase_id, project, (here if on_branch else holder).get("path"))
+    where = (here if on_branch else holder).get("path")
+    earlier = earlier_stamps(target, phase_id, where)
+    others = pending_beyond_stamp(target, phase_id, project, where, also=earlier)
     if others:
-        return {"landingCommits": [], "landingCommitSkipped": (
+        skipped = {"landingCommits": [], "landingCommitSkipped": (
             "%s holds uncommitted changes this landing did not write (%s), and the "
             "audit-state commit stages the whole of each file and directory they "
             "sit in - so committing the stamp there would carry them under a "
             "subject saying the phase landed. Commit it with that tree's own work"
-            % ((here if on_branch else holder).get("path"), "; ".join(others)))}
+            % (where, "; ".join(others)))}
+        if earlier:
+            skipped["earlierUncommitted"] = [
+                {"phase": pid, "why": "it shares those files with the changes "
+                                      "above, so it is held back with them"}
+                for pid in earlier]
+        return skipped
     made = _commit_stamp(target, phase_id, project, parent)
-    if made.get("landingCommitWhy") or not on_branch:
+    if made.get("landingCommitWhy"):
         made["landingCommitIn"] = (holder or here).get("path")
         return made
-    made["landingCommitIn"] = here.get("path")
-    if not made["landingCommits"]:
+    made.update(_commit_earlier(target, earlier, project, parent, where))
+    made["landingCommitIn"] = ((holder or here) if not on_branch else here
+                               ).get("path")
+    carried = made["landingCommits"] or any(
+        row["commits"] for row in made["earlierLandings"])
+    if not on_branch or not carried:
         return made
     # The parent follows the stamp commit by the same ref-only fast-forward
     # the merge was, and the ancestry is read back rather than trusted.
@@ -1634,6 +1645,28 @@ def commit_landing(target, phase_id, project, git_root, parent, branch=None,
             % (branch, " ".join(argv), parent, code,
                _excerpt.reason_of(err), parent))
     return made
+
+
+def _commit_earlier(target, earlier, project, parent, tree):
+    """`{"earlierLandings": [{"phase", "commits"}], "earlierUncommitted":
+    [{"phase", "why"}]}` - each earlier landing's stamp committed by the same
+    state commit its own landing would have made, or why it was not. The guard is
+    the landing's own, asked per phase: a stamp that shares a file with a change
+    no landing wrote is held back with it, never carried under a subject saying
+    a phase landed."""
+    done, left = [], []
+    for i, pid in enumerate(earlier):
+        others = pending_beyond_stamp(target, pid, project, tree,
+                                      also=earlier[i + 1:])
+        if others:
+            left.append({"phase": pid, "why": "; ".join(others)})
+            continue
+        made = _commit_stamp(target, pid, project, parent)
+        if made.get("landingCommitWhy"):
+            left.append({"phase": pid, "why": made["landingCommitWhy"]})
+            continue
+        done.append({"phase": pid, "commits": made["landingCommits"]})
+    return {"earlierLandings": done, "earlierUncommitted": left}
 
 
 # The fields a landing writes on its own phase. Anything else differing from the
@@ -1654,23 +1687,25 @@ def _tree_rel(tree, path):
         rel.replace(os.sep, "/")
 
 
-def _unstamped(text, phase_id):
-    """The plan file's JSON with this phase's stamp fields taken out, or None
-    when it does not parse."""
+def _unstamped(text, phase_id, also=()):
+    """The plan file's JSON with the stamp fields of `phase_id` - and of each
+    phase in `also` - taken out, or None when it does not parse."""
     try:
         body = json.loads(text)
     except ValueError:
         return None
-    for ph in _phases_in(body, phase_id):
-        for key in _STAMP_FIELDS:
-            ph.pop(key, None)
+    for pid in (phase_id,) + tuple(also):
+        for ph in _phases_in(body, pid):
+            for key in _STAMP_FIELDS:
+                ph.pop(key, None)
     return body
 
 
-def _foreign_rows(head_text, text, phase_id):
-    """Why the rows `text` holds past `head_text` are not all this phase's, or
-    None when they are. The trail is append-only, so anything but an extension
-    of what HEAD holds is somebody else's change too.
+def _foreign_rows(head_text, text, phase_id, also=()):
+    """Why the rows `text` holds past `head_text` are not all this phase's - or
+    one of the `also` phases', whose stamps ride in the same commit - or None
+    when they are. The trail is append-only, so anything but an extension of
+    what HEAD holds is somebody else's change too.
 
     LINE ENDINGS ARE NOT ROWS. A plugin on Windows once wrote the trail through
     a text-mode handle, so a committed blob can end its rows in CRLF while the
@@ -1689,12 +1724,75 @@ def _foreign_rows(head_text, text, phase_id):
         except ValueError:
             return "a row that does not parse"
         if str(((row if isinstance(row, dict) else {}).get("details") or {})
-               .get("phaseId")) != str(phase_id):
+               .get("phaseId")) not in [str(p) for p in (phase_id,) + tuple(also)]:
             return "a row about something other than phase %s" % (phase_id,)
     return None
 
 
-def pending_beyond_stamp(target, phase_id, project, tree):
+def _phases_by_id(text):
+    """`{id: phase}` of a plan file's text - the one phase a shard is, or the
+    phases of a plan holding them - or None when it does not parse."""
+    try:
+        body = _mio.parse_json_text(text)[0]
+    except ValueError:
+        return None
+    if not isinstance(body, dict):
+        return {}
+    found = [body] if "phases" not in body else body["phases"]
+    return dict((str(ph["id"]), ph) for ph in found
+                if isinstance(ph, dict) and ph.get("id") is not None)
+
+
+def _stamp_only_change(head, now):
+    """Whether `now` is `head` with a landing's stamp written: `mergedAt` set
+    where HEAD has none, and nothing else but stamp fields differing."""
+    return (bool(now.get(MERGED_FIELD)) and not head.get(MERGED_FIELD)
+            and _bare(head) == _bare(now))
+
+
+def _bare(phase):
+    """The phase without the fields a landing writes."""
+    return dict((k, v) for k, v in phase.items() if k not in _STAMP_FIELDS)
+
+
+def earlier_stamps(target, phase_id, tree):
+    """`[phaseId, ...]` - the OTHER phases whose landing stamp sits uncommitted
+    in `tree`: a phase of the plan the working copy holds with a `mergedAt` HEAD
+    does not, and no other difference beyond the stamp fields. A landing that
+    wrote its stamp and committed none leaves exactly this, and no later landing
+    picked it up, because each committed its own phase alone.
+
+    Read from the plan's own directory and the files git says differ there, so a
+    plan of two hundred phases costs one status call and the few reads it names."""
+    base = _tree_rel(tree, os.path.dirname(os.path.abspath(target))) if tree else None
+    if base is None:
+        return []
+    code, listing = _git_text(tree, ["status", "--porcelain", "-z",
+                                     "--untracked-files=no", "--", base])
+    if code != 0:
+        return []
+    found = set()
+    for entry in [e for e in listing.split("\0") if len(e) > 3]:
+        rel = entry[3:]
+        if not rel.endswith(".json"):
+            continue
+        hcode, head = _git_text(tree, ["show", "HEAD:%s" % (rel,)])
+        try:
+            with open(os.path.join(tree, *rel.split("/")), "r",
+                      encoding="utf-8") as fh:
+                now = fh.read()
+        except OSError:
+            continue
+        was, is_now = _phases_by_id(head) if hcode == 0 else None, \
+            _phases_by_id(now)
+        for pid, ph in (is_now or {}).items():
+            if pid != str(phase_id) and pid in (was or {}) \
+                    and _stamp_only_change(was[pid], ph):
+                found.add(pid)
+    return sorted(found)
+
+
+def pending_beyond_stamp(target, phase_id, project, tree, also=()):
     """`[sentence, ...]` - each change pending in `tree` that the audit-state
     commit would stage and that this landing did not write: the plan file(s)
     differing from HEAD beyond this phase's stamp fields, a journal file holding
@@ -1702,6 +1800,10 @@ def pending_beyond_stamp(target, phase_id, project, tree):
     (`_evidence_io.returns_dir`). Empty is the one answer that commits. A change
     elsewhere under the evidence directory refuses nothing: the state commit
     does not stage it, so it cannot ride into the landing.
+
+    `also` names earlier landings whose stamps are committed beside this one
+    (`earlier_stamps`): their stamp fields and their journal rows count as the
+    landing's own, and nothing else of theirs does.
 
     THE COMMIT STAGES WHOLE FILES AND DIRECTORIES. In a parent checkout another
     session shares, its uncommitted plan edit or trail row would otherwise ride
@@ -1724,7 +1826,8 @@ def pending_beyond_stamp(target, phase_id, project, tree):
         except OSError as exc:
             found.append("%s could not be read (%s)" % (rel, exc))
             continue
-        was, is_now = _unstamped(head, phase_id), _unstamped(now, phase_id)
+        was = _unstamped(head, phase_id, also)
+        is_now = _unstamped(now, phase_id, also)
         if was is None or is_now is None or was != is_now:
             found.append("%s differs from HEAD beyond phase %s's stamp"
                          % (rel, phase_id))
@@ -1752,7 +1855,7 @@ def pending_beyond_stamp(target, phase_id, project, tree):
             except OSError:
                 found.append("%s is changed and cannot be read" % (changed,))
                 continue
-            why = _foreign_rows(head if hcode == 0 else "", now, phase_id)
+            why = _foreign_rows(head if hcode == 0 else "", now, phase_id, also)
             if why:
                 found.append("%s holds %s" % (changed, why))
     return found
@@ -1802,6 +1905,138 @@ def _render_left(answer, out):
     """One line per part of the index a landing's state commit left behind."""
     for line in answer.get("landingCommitLeft") or []:
         out("  %s" % (line,))
+
+
+def _render_earlier(answer, out):
+    """One line per earlier landing's stamp this landing committed, and one per
+    stamp it could not."""
+    for row in answer.get("earlierLandings") or []:
+        out("  an earlier landing's stamp for %s %s" % (
+            row["phase"], "committed as %s" % (", ".join(
+                c[:12] for c in row["commits"]),) if row["commits"]
+            else "was already committed"))
+    for row in answer.get("earlierUncommitted") or []:
+        out("  an earlier landing's stamp for %s is NOT committed: %s"
+            % (row["phase"], row["why"]))
+
+
+# --- where the landing leaves the checkout ------------------------------------------
+# THE POSTCONDITION IS READ OFF THE REPOSITORY WHEN THE LANDING HAS FINISHED, not
+# assumed from the steps that ran. The switch decided before the merge is refused
+# for a checkout holding uncommitted work, and the stamp commit is refused for a
+# file somebody else changed; either left the main checkout standing on the merged
+# branch and the record of the landing in no commit, under a line that said the
+# phase had landed. So the end of a landing asks two questions of git - does the
+# checkout that ran it stand on the parent, and does any landing record of this
+# phase or an earlier one sit uncommitted - repairs what carries no byte of
+# anyone's work, and says plainly what it could not.
+
+def settle_checkout(git_root, branch, parent, inputs=None, settled_now=None,
+                    run=None):
+    """The answer fields for the checkout a landing ran in, once it has finished:
+    `{}` when nothing is owed - the checkout is not the main one, does not hold
+    the merged branch, or the parent is checked out in another worktree (the
+    hand-over for that case names the detach) - else `{"checkoutSwitched": path}`
+    after `git switch <parent>`, or `{"checkoutUnsettled": why}`.
+
+    THE SWITCH IS SAFE WHEN IT MOVES NO FILE, which is the case that was refused
+    before: a checkout whose HEAD is the parent's commit has the same tree under
+    either name, so uncommitted work in it is carried onto a commit it was made
+    over, not one it never saw. A checkout behind the parent is switched only when
+    it holds no uncommitted work."""
+    fn = _wt._runner(run)
+    listing = _wt.list_worktrees(git_root, run=run)
+    if listing["error"]:
+        return {"checkoutUnsettled": (
+            "git would not list the worktrees (%s), so where the checkout "
+            "stands cannot be read" % (listing["error"],))}
+    held = _wt.holder_of(listing["trees"], branch)["tree"]
+    if (held is None or held.get("prunable") or not held.get("isMain")
+            or not _wt.same_tree(held.get("path"), git_root)
+            or _wt.holder_of(listing["trees"], parent)["tree"] is not None):
+        return {}
+    path = held.get("path")
+    at_head = fn(path, ["rev-parse", "HEAD"])
+    at_parent = _wt.ref_exists(git_root, parent, run=run)
+    dirt = _wt.dirtiness(path, run=run)
+    if at_parent["exists"] is not True or at_head[0] != 0:
+        return {"checkoutUnsettled": (
+            "%s stands on %s and git would not say whether %s is at the same "
+            "commit" % (path, branch, parent))}
+    same = (at_head[1] or "").strip() == at_parent["sha"]
+    if not same and dirt["dirty"] is not False:
+        return {"checkoutUnsettled": (
+            "%s stands on %s, which is not %s's commit, and holds uncommitted "
+            "work - switching would carry it onto a commit it never saw; commit "
+            "or move that work, then `git switch %s`" % (path, branch, parent,
+                                                          parent))}
+    code, out, err = fn(path, ["switch", parent])
+    now = _wt.list_worktrees(git_root, run=run)
+    on_parent = code == 0 and not now["error"] and any(
+        t.get("branch") == parent and _wt.same_tree(t.get("path"), path)
+        for t in now["trees"])
+    if not on_parent:
+        return {"checkoutUnsettled": (
+            "`git switch %s` in %s exited %s%s" % (
+                parent, path, code, ": %s" % (_excerpt.reason_of(err, out),)
+                if (err or out) else ""))}
+    done = {"checkoutSwitched": path, "lateSteps": [], "lateCleanup": [],
+            "lateBlocked": [], "lateFollowUp": None}
+    if not inputs:
+        return done
+    # The cleanup the held branch blocked is decided again over the trees as
+    # they read now, by the same function that blocked it. The branch tip it
+    # guards the deletion on is read again, and containment with it: the stamp
+    # commit may have moved the branch since the merge, and a guard on the old
+    # tip would refuse a branch that is, as read now, contained.
+    tip = _wt.ref_exists(git_root, branch, run=run)
+    cleanup = cleanup_for(
+        dict(_switched_inputs(inputs, now["trees"]), branchSha=tip["sha"]),
+        branch, parent, _wt.merged_into(git_root, branch, parent,
+                                        run=run)["answer"],
+        settled=settled_now)
+    done["lateBlocked"] = list(cleanup["blocked"])
+    done["lateFollowUp"] = cleanup.get("followUp")
+    for step in cleanup["steps"]:
+        code, out, err = fn(git_root, step["argv"])
+        done["lateSteps"].append(_step(step["argv"], code, out, err))
+        if code != 0:
+            done["lateBlocked"].append({
+                "why": "`git %s` exited %s%s" % (
+                    " ".join(step["argv"]), code,
+                    ": %s" % (_excerpt.reason_of(err, out),) if (err or out)
+                    else ""),
+                "remedy": "run it by hand once the cause is repaired"})
+            break
+        done["lateCleanup"].append(step["action"])
+    return done
+
+
+def _settled(answer, late):
+    """`answer` with what `settle_checkout` did laid over it: the switch it made
+    in place of the hand-over the checkout had been left with, and the cleanup
+    that switch freed."""
+    if late.get("checkoutUnsettled"):
+        answer["checkoutUnsettled"] = late["checkoutUnsettled"]
+    if not late.get("checkoutSwitched"):
+        return
+    answer.update(switched=True, switchedIn=late["checkoutSwitched"],
+                  switchWhy=None, checkoutStays=None,
+                  blocked=late["lateBlocked"], followUp=late["lateFollowUp"])
+    answer["steps"] = list(answer["steps"]) + late["lateSteps"]
+    answer["cleanupDone"] = list(answer["cleanupDone"]) + late["lateCleanup"]
+
+
+def unsettled_sentences(answer):
+    """The sentences a finished landing owes because a landing record or the
+    checkout was left as it was: empty when nothing is, which is the only answer
+    a landing may be reported as landed on."""
+    found = ["the stamp of %s is not committed: %s" % (row["phase"], row["why"])
+             for row in answer.get("earlierUncommitted") or []]
+    if answer.get("checkoutUnsettled"):
+        found.append("the checkout was not left on %s: %s"
+                     % (answer["parent"], answer["checkoutUnsettled"]))
+    return found
 
 
 # --- the verdict at the head it would merge ---------------------------------------
@@ -3256,6 +3491,7 @@ def render(answer, out=print):
         elif "landingCommits" in answer:
             out("  the stamp was already committed in %s"
                 % (answer.get("landingCommitIn"),))
+        _render_earlier(answer, out)
     elif answer.get("stampWhy"):
         out("  %s NOT written: %s" % (MERGED_FIELD, answer["stampWhy"]))
     if answer.get("finishFrom"):
@@ -3285,6 +3521,11 @@ def render(answer, out=print):
             % (stays["from"], stays["branch"], stays["parent"],
                " (not switched: %s)" % (stays["why"],) if stays["why"] else "",
                stays["command"]))
+    for sentence in answer.get("landingUnsettled") or []:
+        out("  landing NOT settled: %s" % (sentence,))
+    if answer.get("landingUnsettled"):
+        out("  the merge has landed; run this command again once the cause is "
+            "repaired - it commits what is owed and switches the checkout")
     parked = answer.get("parkedOnBranch") or []
     if parked:
         out("  parked on %s, materializable now that it has landed - on %s, run:"
@@ -3460,8 +3701,12 @@ def main(argv, out=print):
                 % (kept.get("landingCommitIn"),
                    ", ".join(c[:12] for c in kept["landingCommits"])))
             _render_left(kept, out)
+        _render_earlier(kept, out)
+        for sentence in unsettled_sentences(kept):
+            out("  landing NOT settled: %s" % (sentence,))
         return E_FAIL if (filled.get("planUnrestored")
-                          or kept.get("landingCommitWhy")) else E_OK
+                          or kept.get("landingCommitWhy")
+                          or unsettled_sentences(kept)) else E_OK
     # ...AND A COMPOSED NAME NOTHING HOLDS IS NOT AN ANCESTRY QUESTION. Asked of git,
     # it came back as "could not be established", which names the wrong gap: the
     # plan recorded no branch, and the one predicted from the template is not in
@@ -3661,6 +3906,18 @@ def main(argv, out=print):
                            the_plan, phase_id=args.phase)[1],
             git_root, names["parent"], branch=names["branch"]))
         if answer.get("landingCommitWhy") and code == E_OK:
+            code = E_FAIL
+    # THE POSTCONDITION, ASKED OF THE REPOSITORY NOW: the checkout that ran the
+    # landing stands on the parent, and no landing record is left uncommitted.
+    # A landing that cannot say so is not reported as one that landed.
+    if (answer.get("stampable") and not answer.get("dryRun")
+            and not answer.get("planUnrestored")
+            and (code == E_OK or answer.get("landingCommitWhy"))):
+        _settled(answer, settle_checkout(
+            git_root, names["branch"], names["parent"],
+            the_plan.get("cleanupInputs"), settlement(landed or phase, merged=True)))
+        answer["landingUnsettled"] = unsettled_sentences(answer)
+        if answer["landingUnsettled"] and code == E_OK:
             code = E_FAIL
     # A PREVIEW OWES THE BACKFILL TOO. `close()` never calls the stamp on a dry run,
     # so a re-run over a merge recorded without a head would preview in silence

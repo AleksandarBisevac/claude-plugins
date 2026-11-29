@@ -1124,7 +1124,20 @@ stamp fields, a journal row about anything else, any change in the filed returns
 change elsewhere under the evidence directory refuses nothing, since the state commit does not
 stage it; an ignored record is asked of the journal and that folder alone
 (`ignored_stamp_refusal`). A commit verb that refuses makes the
-run exit 1. Under `review.perTask: phase` the merge is refused while a task recording a commit
+run exit 1. **A landing is judged by where it leaves the repository, not by the steps it ran.**
+Once it has finished, the checkout that ran it is asked whether it stands on the parent
+(`settle_checkout`) and the plan's phases are asked whether any earlier landing's stamp sits
+uncommitted (`earlier_stamps`): the switch decided before the merge is refused for a checkout
+holding uncommitted work, and a stamp commit is refused for a file somebody else changed, and
+either used to leave HEAD on the merged branch or a landing record in no commit under a line that
+said the phase landed. The checkout is switched when that moves no file - HEAD at the parent's
+commit, as it is after the fast-forward - and otherwise only when it holds no uncommitted work;
+an earlier landing's stamp is committed by its own state commit, behind the same
+`pending_beyond_stamp` guard as this phase's (`_commit_earlier`), so a stamp that shares a file
+with a change no landing wrote is held back with it. What cannot be repaired is printed as
+`landing NOT settled: <why>` and exits 1, so the drive's stop carries it and no `landed` is
+printed over it; re-running the command repairs what the cause allows. `ho1`-`ho7` hold it, `ho3`
+and `ho7` being the twins that must not over-fire. Under `review.perTask: phase` the merge is refused while a task recording a commit
 lacks its answers, asked of the handed plan, of the worktree's copy on disk (`worktree_phase`) AND
 of the branch tip's copy (`landed_answers_refusal`): from the parent's checkout the handed copy is
 the plan as it stood at the fork, where no task records a commit yet, so it alone asks nothing.

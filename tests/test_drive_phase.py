@@ -7901,6 +7901,21 @@ def _landing_word_cases(check):
           and "uncommitted" in (failed or "") and "refused" in (failed or "")
           and (plain or "").startswith("landed (")
           and "uncommitted" not in (plain or ""))
+    # A LANDING THAT LEFT THE CHECKOUT ON THE BRANCH OR AN EARLIER LANDING'S
+    # RECORD UNCOMMITTED exits non-zero and says so; the drive stops on that with
+    # the verb's own words and prints no `landed` for it.
+    said["out"] = ("[close-phase] audit/p1 -> main (no-checkout)\n"
+                   "  landing NOT settled: the stamp of P0 is not committed: "
+                   "docs/audit/audit-plan.json differs from HEAD beyond phase "
+                   "P1's stamp\n")
+    M.run_verb = lambda ctx, script, args, stdin=None: (1, said["out"], "")
+    ctx["did"], ctx["stop"] = [], None
+    unsettled, stop = M.land(ctx, {}, {"id": PHASE, "branch": "audit/p1"})
+    check("lw2 a landing that is NOT settled is a stop carrying close-phase's own "
+          "words, never a `landed` did-line: %r" % ((unsettled, stop),),
+          unsettled is None and stop is not None
+          and "landing NOT settled" in stop[1] and "refused (exit 1)" in stop[1]
+          and not any(str(w).startswith("landed") for w in ctx["did"]))
 
 
 def _chain_next_cases(check):

@@ -1985,6 +1985,7 @@ GIT_PATH_BASE_EXEMPT = (
      "plan_to_git, tip_texts from an absolute record directory - and hands "
      "git's spelling back to them"),
     ("close-phase.py", "pending_beyond_stamp", _RECORD_PATHS),
+    ("close-phase.py", "earlier_stamps", _RECORD_PATHS),
     ("close-phase.py", "verdict_commit", _RECORD_PATHS),
     ("integrate-task.py", "_untracked", _SAME_CHECKOUT),
     ("integrate-task.py", "changed_since", _SAME_CHECKOUT),

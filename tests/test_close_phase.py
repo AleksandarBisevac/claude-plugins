@@ -1040,7 +1040,11 @@ def _main_tree_cases(check):
               and "cleanup is not finished" not in text)
     finally:
         _harness.remove_tree(root)
-    # A TREE WITH UNCOMMITTED WORK IS NOT SWITCHED, and says where it stands.
+    # A TREE WITH UNCOMMITTED WORK IS SWITCHED ONCE IT STANDS AT THE PARENT'S
+    # COMMIT: the landing fast-forwarded the parent to the branch, so the switch
+    # moves no file and carries the work over the commit it was made on. The
+    # refusal this case used to pin left HEAD on the merged branch under a line
+    # saying the phase had landed (`_head_on_target_cases` holds the rest).
     for name, extra in (("keep", ["--keep-branch"]),
                         ("delete", ["--delete-branch"])):
         root = _harness.fixture_root("closephase-maintree-dirty-%s" % (name,))
@@ -1062,20 +1066,19 @@ def _main_tree_cases(check):
             code = M.main([mpath, "P1", "--project", root] + extra, out=lines.append)
             text = "\n".join(lines)
             head = git("branch", "--show-current").stdout.decode().strip()
-            landed = git("merge-base", "--is-ancestor", "audit/p1-demo",
-                         "main").returncode == 0
+            # Asked of `main`, which holds the work either way: the branch is gone
+            # once the landing deletes it.
+            landed = git("cat-file", "-e", "main:work.txt").returncode == 0
             with open(os.path.join(root, "work.txt")) as fh:
                 kept = fh.read() == "work, then more\n"
-            check("mt3-%s a main worktree with uncommitted work is NOT switched: the "
-                  "branch still lands, HEAD stays on it, the work is untouched, and "
-                  "the output names `git switch main` and where the checkout sits: "
-                  "exit %r, head %r, %r" % (name, code, head, text[-500:]),
-                  code == M.E_OK and landed and head == "audit/p1-demo" and kept
-                  and ("is still on audit/p1-demo" in text
-                       and "`git switch main`" in text
-                       if name == "keep" else
-                       "\n    git switch main\n    git branch -d audit/p1-demo"
-                       in text))
+            check("mt3-%s a main worktree with uncommitted work, standing at the "
+                  "parent's commit once the branch landed, is switched to the "
+                  "parent with the work untouched, and %s: exit %r, head %r, %r"
+                  % (name, "the branch kept" if name == "keep"
+                     else "the branch deleted", code, head, text[-500:]),
+                  code == M.E_OK and landed and head == "main" and kept
+                  and "is still on" not in text
+                  and _has_ref(git, "audit/p1-demo") == (name == "keep"))
         finally:
             _harness.remove_tree(root)
 
@@ -5727,6 +5730,278 @@ def _success_line_cases(check):
           and refused == _cli(rmpath, rroot, "--verbose"))
 
 
+# --- where a landing leaves the checkout and its record ---------------------------
+# A landing's postcondition is read off the repository once it has finished, not
+# off the steps it took: HEAD of the checkout that ran it is the parent, and no
+# landing record - this phase's own or an earlier landing's - is left uncommitted.
+# Both states below were observed after a real landing printed "landed".
+_HO_STAMP = "2026-01-01T00:00:00Z"
+
+
+def _ho_repo(name, leftover=False, foreign_meta=False, dirty_tracked=False):
+    """`(root, mpath, git)` - a main checkout standing on `audit/p2-demo`, one
+    commit ahead of `main`, signed off and ready to land. With `leftover`, an
+    EARLIER landing's stamp for P1 sits in the working copy of the plan and in no
+    commit; with `foreign_meta`, so does an edit to the plan's meta that no
+    landing wrote; with `dirty_tracked`, an unrelated tracked file is edited."""
+    root = _harness.fixture_root(name)
+    git = _fixture_git(root)
+    _init_fixture_repo(git)
+    phases = [_signed_phase("P1", "audit/p1-demo"),
+              _signed_phase("P2", "audit/p2-demo")]
+    mpath = _write_plan(root, {"developmentBranch": "main"}, phases)
+    with open(os.path.join(root, "tracked.txt"), "w") as fh:
+        fh.write("base\n")
+    git("add", "-A")
+    git("commit", "-q", "-m", "base")
+    git("checkout", "-q", "-b", "audit/p2-demo")
+    with open(os.path.join(root, "work.txt"), "w") as fh:
+        fh.write("work\n")
+    git("add", "-A")
+    git("commit", "-q", "-m", "work")
+    body = json.loads(open(mpath).read())
+    if leftover:
+        body["phases"][0].update(status="done", mergedAt=_HO_STAMP,
+                                 mergedHead="a" * 40)
+    if foreign_meta:
+        body["meta"]["note"] = "somebody else's edit"
+    with open(mpath, "w") as fh:
+        json.dump(body, fh)
+    if dirty_tracked:
+        with open(os.path.join(root, "tracked.txt"), "a") as fh:
+            fh.write("uncommitted work\n")
+    return root, mpath, git
+
+
+def _ho_head_plan(git):
+    """The plan as `main` commits it, parsed."""
+    return json.loads(git("show", "main:docs/audit/audit-plan.json"
+                          ).stdout.decode())
+
+
+def _ho_stamped(git, pid):
+    """`mergedAt` the plan on `main` records for `pid`, or None."""
+    return [p.get("mergedAt") for p in _ho_head_plan(git)["phases"]
+            if p.get("id") == pid][0]
+
+
+def _ho_status(git, *paths):
+    return git("status", "--porcelain", "--", *paths).stdout.decode().strip()
+
+
+def _ho_sharded_repo(name):
+    """`_ho_repo`'s state B in a sharded plan: the index and one shard per phase,
+    P1's stamp (its shard, and the status its index stub mirrors) in the working
+    copy only. `(root, mpath, git)`."""
+    root = _harness.fixture_root(name)
+    git = _fixture_git(root)
+    _init_fixture_repo(git)
+    base = os.path.join(root, "docs", "audit")
+    os.makedirs(os.path.join(base, "phases"))
+    phases = [_signed_phase("P1", "audit/p1-demo"),
+              _signed_phase("P2", "audit/p2-demo")]
+
+    def write(stamped):
+        for ph in phases:
+            body = dict(ph)
+            if stamped and ph["id"] == "P1":
+                body.update(status="done", mergedAt=_HO_STAMP,
+                            mergedHead="a" * 40)
+            with open(os.path.join(base, "phases", ph["id"] + ".json"),
+                      "w") as fh:
+                json.dump(body, fh)
+        with open(os.path.join(base, "audit-plan.json"), "w") as fh:
+            json.dump({"meta": {"developmentBranch": "main"}, "phases": [
+                {"id": ph["id"], "title": ph["title"],
+                 "status": "done" if stamped and ph["id"] == "P1"
+                 else ph["status"], "shard": "phases/%s.json" % (ph["id"],)}
+                for ph in phases]}, fh)
+    write(False)
+    git("add", "-A")
+    git("commit", "-q", "-m", "base")
+    git("checkout", "-q", "-b", "audit/p2-demo")
+    with open(os.path.join(root, "work.txt"), "w") as fh:
+        fh.write("work\n")
+    git("add", "-A")
+    git("commit", "-q", "-m", "work")
+    write(True)
+    return root, os.path.join(base, "audit-plan.json"), git
+
+
+def _head_on_target_cases(check):
+    """The checkout a landing ran in ends on the parent, at the landed commit,
+    and an earlier landing's uncommitted record is committed with this one -
+    or the output says why it could not be."""
+    # THE STATE A: the main checkout holds unrelated uncommitted work, so the
+    # switch decided at the start is refused, and the merge fast-forwards the
+    # parent past a HEAD that stays on the branch.
+    for tag, extra, branch_kept in (("keep", ["--keep-branch"], True),
+                                    ("delete", ["--delete-branch"], False)):
+        root, mpath, git = _ho_repo("closephase-ho-dirty-%s" % (tag,),
+                                    dirty_tracked=True)
+        try:
+            lines = []
+            code = M.main([mpath, "P2", "--project", root] + extra,
+                          out=lines.append)
+            text = "\n".join(lines)
+            head = git("branch", "--show-current").stdout.decode().strip()
+            main_sha = git("rev-parse", "main").stdout.decode().strip()
+            head_sha = git("rev-parse", "HEAD").stdout.decode().strip()
+            with open(os.path.join(root, "tracked.txt")) as fh:
+                work_kept = fh.read() == "base\nuncommitted work\n"
+            check("ho1-%s the main checkout holding unrelated uncommitted work "
+                  "still ends ON the parent at the landed commit, the work "
+                  "untouched, this landing's record committed, and the branch "
+                  "%s: exit %r, head %r, %r, kept work %r, %s"
+                  % (tag, "kept" if branch_kept else "deleted", code, head,
+                     head_sha[:8] == main_sha[:8], work_kept, text[-400:]),
+                  code == M.E_OK and head == "main" and head_sha == main_sha
+                  and work_kept and bool(_ho_stamped(git, "P2"))
+                  and _ho_status(git, "docs/audit/audit-plan.json") == ""
+                  and _has_ref(git, "audit/p2-demo") == branch_kept)
+        finally:
+            _harness.remove_tree(root)
+    # THE STATE B: an earlier landing's stamp was left in the working copy, so
+    # this checkout is dirty too, and the stamp commit refused to carry it.
+    root, mpath, git = _ho_repo("closephase-ho-leftover", leftover=True)
+    try:
+        lines = []
+        code = M.main([mpath, "P2", "--project", root], out=lines.append)
+        text = "\n".join(lines)
+        head = git("branch", "--show-current").stdout.decode().strip()
+        check("ho2 an EARLIER landing's uncommitted record is committed by the "
+              "next landing, and HEAD ends on the parent: exit %r, head %r, P1 "
+              "%r, P2 %r, plan %r, %s"
+              % (code, head, _ho_stamped(git, "P1"), _ho_stamped(git, "P2"),
+                 _ho_status(git, "docs/audit/audit-plan.json"), text[-400:]),
+              code == M.E_OK and head == "main"
+              and _ho_stamped(git, "P1") == _HO_STAMP
+              and bool(_ho_stamped(git, "P2"))
+              and _ho_status(git, "docs/audit/audit-plan.json") == "")
+    finally:
+        _harness.remove_tree(root)
+    # THE OVER-FIRE TWIN: the same leftover beside an edit nobody's landing
+    # wrote. Committing the plan would carry that edit under a landing subject,
+    # so nothing is committed - and the output says the landing is not settled
+    # rather than printing it as done. HEAD is still moved: that repair never
+    # carries a byte.
+    root, mpath, git = _ho_repo("closephase-ho-foreign", leftover=True,
+                                foreign_meta=True)
+    try:
+        lines = []
+        code = M.main([mpath, "P2", "--project", root], out=lines.append)
+        text = "\n".join(lines)
+        head = git("branch", "--show-current").stdout.decode().strip()
+        check("ho3 THE OVER-FIRE TWIN: a leftover stamp beside an edit no "
+              "landing wrote commits NOTHING of the plan, the landing is NOT "
+              "settled - said with the file and the reason, and a non-zero "
+              "exit - while HEAD still ends on the parent: exit %r, head %r, "
+              "P1 %r, P2 %r, %s"
+              % (code, head, _ho_stamped(git, "P1"), _ho_stamped(git, "P2"),
+                 text[-500:]),
+              code != M.E_OK and head == "main"
+              and _ho_stamped(git, "P1") is None
+              and _ho_stamped(git, "P2") is None
+              and "NOT settled" in text and "audit-plan.json" in text
+              and "somebody else" not in git("show", "main:docs/audit/"
+                                             "audit-plan.json"
+                                             ).stdout.decode())
+    finally:
+        _harness.remove_tree(root)
+    # THE ALLOW CASE for the switch: a clean checkout is switched at the start
+    # as it always was (mt1), and an uncommitted edit to a phase this landing
+    # does not own is no leftover - a phase edit that is no stamp stays put.
+    root, mpath, git = _ho_repo("closephase-ho-notstamp")
+    try:
+        body = json.loads(open(mpath).read())
+        body["phases"][0]["title"] = "retitled by hand"
+        with open(mpath, "w") as fh:
+            json.dump(body, fh)
+        lines = []
+        M.main([mpath, "P2", "--project", root], out=lines.append)
+        check("ho4 an uncommitted edit to another phase that is NOT a landing "
+              "stamp is not committed as one: P1's title on main is %r and its "
+              "stamp %r"
+              % (_ho_head_plan(git)["phases"][0].get("title"),
+                 _ho_stamped(git, "P1")),
+              _ho_head_plan(git)["phases"][0].get("title") == "One"
+              and _ho_stamped(git, "P1") is None)
+    finally:
+        _harness.remove_tree(root)
+    # THE SAME STATE B IN A SHARDED PLAN, where the earlier stamp is a file of
+    # its own: it is committed by its own state commit, not folded into this
+    # phase's, and nothing of the landing is left in the tree.
+    root, mpath, git = _ho_sharded_repo("closephase-ho-shards")
+    try:
+        lines = []
+        code = M.main([mpath, "P2", "--project", root], out=lines.append)
+        head = git("branch", "--show-current").stdout.decode().strip()
+        shard = json.loads(git("show", "main:docs/audit/phases/P1.json"
+                               ).stdout.decode())
+        mine = json.loads(git("show", "main:docs/audit/phases/P2.json"
+                              ).stdout.decode())
+        left = _ho_status(git, "docs/audit")
+        subjects = git("log", "--format=%s", "-4", "main").stdout.decode()
+        check("ho6 in a sharded plan an earlier landing's stamp is committed in a "
+              "commit of its own by the next landing - both shards stamped on the "
+              "parent, nothing under docs/audit left uncommitted, HEAD on the "
+              "parent: exit %r, head %r, P1 %r, P2 %r, left %r, %r, %s"
+              % (code, head, shard.get("mergedAt"), mine.get("mergedAt"), left,
+                 subjects, "\n".join(lines)[-300:]),
+              code == M.E_OK and head == "main"
+              and shard.get("mergedAt") == _HO_STAMP
+              and bool(mine.get("mergedAt")) and left == ""
+              and subjects.count("phase P1 - landed on main") == 1
+              and subjects.count("phase P2 - landed on main") == 1)
+    finally:
+        _harness.remove_tree(root)
+    # SAID PLAINLY, NOT FORCED: a checkout behind the parent holding uncommitted
+    # work is not switched - that would carry the work onto a commit it never saw -
+    # and the landing says it is not settled and exits non-zero.
+    root, mpath, git = _ho_repo("closephase-ho-behind", dirty_tracked=True)
+    try:
+        M.main([mpath, "P2", "--project", root, "--keep-branch"],
+               out=lambda _line: None)
+        with open(os.path.join(root, "later.txt"), "w") as fh:
+            fh.write("a later commit on the parent\n")
+        git("add", "later.txt")
+        git("commit", "-q", "-m", "later")
+        git("checkout", "-q", "audit/p2-demo")
+        lines = []
+        code = M.main([mpath, "P2", "--project", root, "--keep-branch"],
+                      out=lines.append)
+        text = "\n".join(lines)
+        head = git("branch", "--show-current").stdout.decode().strip()
+        with open(os.path.join(root, "tracked.txt")) as fh:
+            work_kept = fh.read() == "base\nuncommitted work\n"
+        check("ho7 a checkout BEHIND the parent holding uncommitted work stays on "
+              "the branch, the work untouched, and the landing says it is NOT "
+              "settled and why - exit %r, head %r, kept work %r, %s"
+              % (code, head, work_kept, text[-400:]),
+              code != M.E_OK and head == "audit/p2-demo" and work_kept
+              and "NOT settled" in text and "never saw" in text)
+    finally:
+        _harness.remove_tree(root)
+    # A RE-RUN REPAIRS THE HEAD: the branch kept and contained, the checkout
+    # put back on it by hand - the state a landing that did not switch left,
+    # the record already on the branch the parent was carried to.
+    root, mpath, git = _ho_repo("closephase-ho-rerun", dirty_tracked=True)
+    try:
+        M.main([mpath, "P2", "--project", root, "--keep-branch"],
+               out=lambda _line: None)
+        git("checkout", "-q", "audit/p2-demo")
+        lines = []
+        code = M.main([mpath, "P2", "--project", root, "--keep-branch"],
+                      out=lines.append)
+        head = git("branch", "--show-current").stdout.decode().strip()
+        check("ho5 a re-run over a contained branch whose checkout still stands "
+              "on it puts the checkout on the parent: exit %r, head %r, %s"
+              % (code, head, "\n".join(lines)[-300:]),
+              code == M.E_OK and head == "main")
+    finally:
+        _harness.remove_tree(root)
+
+
 # --- the stages, each in a process of its own ----------------------------------
 # A full run lasts as long as its longest block, at best, and the time goes to
 # process starts - every close is a fresh interpreter, every fixture a run of
@@ -5766,7 +6041,8 @@ STAGES = (("tk-block", "_takeover_cases"), ("lk-block", "_lock_cases"),
           ("rc-block", "_recovery_cases"),
           ("lt-block", "_landing_commit_cases"),
           ("cl-block", "_crlf_trail_cases"), ("sl-block", "_success_line_cases"),
-          ("nu-block", "_nested_uncommitted_cases"))
+          ("nu-block", "_nested_uncommitted_cases"),
+          ("ho-block", "_head_on_target_cases"))
 
 
 if __name__ == "__main__":
