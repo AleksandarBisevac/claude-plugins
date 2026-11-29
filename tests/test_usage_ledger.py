@@ -260,6 +260,62 @@ def _session_cost_cases(check):
           bad["cost"] is None and bad["unknown"] == [1, 2, 3, 4]
           and bad["recorded"] == 2.0)
 
+    # A resumed session is one session: its runner total is cumulative, so the
+    # task's cost reads the LAST entry of each session id, never the sum of them.
+    def run(seq, rnd, sid, cost="absent"):
+        entry = {"role": "writer", "start": "S1", "seq": seq, "round": rnd,
+                 "record": "r%d-%d.json" % (seq, rnd)}
+        if sid is not None:
+            entry["sessionId"] = sid
+        if cost != "absent":
+            entry["cost"] = cost
+        return entry
+
+    resumed = M.session_cost([run(1, 0, "w", 1.00), run(1, 1, "w", 1.50)], "S1")
+    check("sc6 a resumed session (one sessionId, rounds 0 and 1, cumulative "
+          "cost 1.00 then 1.50) costs 1.50, not 2.50, and the basis says the "
+          "figure is per-session cumulative: %r" % (resumed,),
+          resumed["cost"] == 1.5 and resumed["sessions"] == 1
+          and resumed["unknown"] == [] and "cumulative" in resumed["basis"]
+          and "1 session" in resumed["basis"])
+
+    shuffled = M.session_cost([run(2, 0, "w", 9.0), run(1, 1, "w", 1.5),
+                               run(1, 0, "w", 1.0), run(2, 1, "w", 9.75)], "S1")
+    check("sc7 the last entry of a session is the highest seq, then the highest "
+          "round, whatever order the entries are held in (seq 2 round 1 = 9.75, "
+          "not the largest or the first-held): %r" % (shuffled,),
+          shuffled["cost"] == 9.75 and shuffled["sessions"] == 1)
+
+    two = M.session_cost([run(1, 0, "w", 1.00), run(1, 1, "w", 1.50),
+                          run(2, 0, "r", 0.25)], "S1")
+    check("sc8 distinct sessions still sum: the writer's last total and the "
+          "reviewer's make 1.75 over 2 sessions: %r" % (two,),
+          two["cost"] == 1.75 and two["sessions"] == 2 and two["unknown"] == [])
+
+    tail = M.session_cost([run(1, 0, "w", 1.00), run(1, 1, "w")], "S1")
+    check("sc9 a session whose LAST entry recorded no cost is unknown, not the "
+          "earlier total read as its cost, and the basis names it: %r" % (tail,),
+          tail["cost"] is None and tail["unknown"] == [1]
+          and "no cost" in tail["basis"])
+
+    # SECOND DIRECTION, for the mutation that fails on any cost-less entry: an
+    # earlier entry with no cost is superseded by a later cumulative total.
+    head = M.session_cost([run(1, 0, "w"), run(1, 1, "w", 1.5)], "S1")
+    check("sc10 SECOND DIRECTION: a cost-less EARLIER entry of a session whose "
+          "last entry recorded a total does not make the cost unknown: %r"
+          % (head,), head["cost"] == 1.5 and head["unknown"] == [])
+
+    anon = M.session_cost([run(1, 0, None, 0.5), run(2, 0, None, 0.5),
+                           run(3, 0, "w", 1.0)], "S1")
+    check("sc11 entries with no sessionId are each their own session - never "
+          "merged under one missing key - so two of 0.5 and one of 1.0 make "
+          "2.0 over 3 sessions: %r" % (anon,),
+          anon["cost"] == 2.0 and anon["sessions"] == 3)
+    anon_gap = M.session_cost([run(1, 0, None), run(2, 0, "w", 1.0)], "S1")
+    check("sc12 an entry with no sessionId and no cost leaves the task cost "
+          "unknown: %r" % (anon_gap,),
+          anon_gap["cost"] is None and anon_gap["unknown"] == [1])
+
 
 # --- cases --------------------------------------------------------------------
 def _cases(check):

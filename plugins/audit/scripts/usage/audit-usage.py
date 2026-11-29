@@ -779,7 +779,8 @@ def session_cost_lines(manifest, task_ids, show_cost=True, fmt="ascii", pt=None)
     is written `unknown`, never as the partial sum. A task with no session of
     its current start has no line: the table's reading is all it has. Nothing
     is returned, not even the heading, when no task has one or costs are
-    hidden."""
+    hidden. The figure is the whole start's whatever window the table above
+    covers: no window or filter reaches this block, and the heading says so."""
     if not show_cost:
         return []
     by_id = {t["id"]: t for _, t in mio.iter_tasks(manifest) if t.get("id")}
@@ -797,7 +798,8 @@ def session_cost_lines(manifest, task_ids, show_cost=True, fmt="ascii", pt=None)
     md = fmt == "md"
     pt = pt if pt is not None and not md else _cli_fmt.PLAIN
     head = ("session-record cost - what each task's sessions recorded as their "
-            "cost, beside the table's token-priced cost:")
+            "cost, over the whole start, not the window (--since and the "
+            "filters do not narrow it), beside the table's token-priced cost:")
     out = ["", ("" if md else "  ") + pt.paint(head, "dim")]
     for tid, got in found:
         cost = fmt_cost(got["cost"]) if got["cost"] is not None else "unknown"

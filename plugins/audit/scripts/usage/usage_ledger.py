@@ -1202,6 +1202,33 @@ def _recorded_cost(entry):
     return cost if cost == cost and cost >= 0 else None
 
 
+def _order_key(entry):
+    """Where an entry sits in its session's own history: its `seq`, then its
+    `round`, a field that is no non-negative number reading as 0."""
+    def num(value):
+        ok = isinstance(value, (int, float)) and not isinstance(value, bool)
+        return value if ok and value == value else 0
+    return (num(entry.get("seq")), num(entry.get("round")))
+
+
+def _last_per_session(held):
+    """One entry per session of `held`, the last it recorded, in the order the
+    sessions first appear. Entries sharing a `sessionId` are one session - the
+    drive writes an entry per outcome and a resumed run keeps the id - and an
+    entry with no usable `sessionId` is a session of its own, never merged with
+    another that lacks one. A tie on (seq, round) goes to the later-held entry."""
+    last, order = {}, []
+    for index, entry in enumerate(held):
+        sid = entry.get("sessionId")
+        key = sid if isinstance(sid, str) and sid else ("anonymous", index)
+        if key not in last:
+            order.append(key)
+        elif _order_key(entry) < _order_key(last[key]):
+            continue
+        last[key] = entry
+    return [last[key] for key in order]
+
+
 def session_cost(sessions, start):
     """What the task's sessions of the start keyed `start` cost: `{"cost",
     "recorded", "sessions", "unknown", "basis"}`.
@@ -1209,38 +1236,50 @@ def session_cost(sessions, start):
     `sessions` is the task's `sessions` list (the drive's record of each
     session it ran) and `start` the key those entries carry for the start
     (`_filed_returns.return_start_key` of the task's `startedAt`), so an
-    earlier start's entries are not summed into this one's. `cost` is the sum
-    of the cost those entries recorded, writer and reviewer alike.
+    earlier start's entries are not summed into this one's. `cost` is the sum,
+    over the distinct sessions, of the cost each one's LAST entry recorded -
+    writer and reviewer alike - and `sessions` counts those sessions.
 
-    A SESSION WITH NO COST MAKES THE COST UNKNOWN, NOT SMALLER: `cost` is None
-    then, `unknown` lists the `seq` of each such session and `recorded` keeps
-    the sum of the rest, so a caller can show the partial figure as a floor
-    beside the gap but never as the task's cost. A start with no session
-    entries has no cost either - None, `recorded` None - never 0.0. `basis`
-    says in a sentence what the figure rests on, or why there is none."""
+    A RESUMED SESSION IS COUNTED ONCE. The runner's total after `--resume` is
+    the whole session's so far, so a session's entries are cumulative and the
+    last one (highest `seq`, then `round`) is its cost; summing them all would
+    count the first run again for every resume. An entry with no `sessionId` is
+    a session of its own, so a run that left none is not folded into another.
+
+    A SESSION WHOSE LAST ENTRY HAS NO COST MAKES THE COST UNKNOWN, NOT SMALLER:
+    `cost` is None then, `unknown` lists the `seq` of each such last entry and
+    `recorded` keeps the sum of the rest, so a caller can show the partial
+    figure as a floor beside the gap but never as the task's cost. An earlier
+    entry without a cost does not count: a later total supersedes it. A start
+    with no session entries has no cost either - None, `recorded` None - never
+    0.0. `basis` says in a sentence what the figure rests on, or why there is
+    none."""
     held = [e for e in (sessions if isinstance(sessions, list) else [])
             if isinstance(e, dict) and start and e.get("start") == start]
     if not held:
         return {"cost": None, "recorded": None, "sessions": 0, "unknown": [],
                 "basis": "no session of start %s is recorded on the task, so "
                          "its cost is unknown" % (start or "(none)",)}
-    costs = [_recorded_cost(e) for e in held]
+    final = _last_per_session(held)
+    costs = [_recorded_cost(e) for e in final]
     known = [c for c in costs if c is not None]
-    unknown = [e.get("seq") for e, c in zip(held, costs) if c is None]
+    unknown = [e.get("seq") for e, c in zip(final, costs) if c is None]
     recorded = sum(known) if known else None
+    noun = "1 session" if len(final) == 1 else "%d sessions" % len(final)
     if unknown:
         floor = ("; the %d that do sum to %.4g, a floor" % (len(known), recorded)
                  if known else "; none of them records one")
-        return {"cost": None, "recorded": recorded, "sessions": len(held),
+        return {"cost": None, "recorded": recorded, "sessions": len(final),
                 "unknown": unknown,
-                "basis": "%d of %d sessions of start %s carry no cost (seq %s), "
-                         "so the task's cost is unknown%s" % (
-                             len(unknown), len(held), start,
+                "basis": "%d of %s of start %s carry no cost on their last "
+                         "entry (seq %s), so the task's cost is unknown%s" % (
+                             len(unknown), noun, start,
                              ", ".join(str(u) for u in unknown), floor)}
-    return {"cost": recorded, "recorded": recorded, "sessions": len(held),
+    return {"cost": recorded, "recorded": recorded, "sessions": len(final),
             "unknown": [],
-            "basis": "sum of the cost recorded on %d sessions of start %s" % (
-                len(held), start)}
+            "basis": "sum of the cost recorded on %s of start %s, each "
+                     "session's last entry read - a resumed session's recorded "
+                     "cost is cumulative, so it is counted once" % (noun, start)}
 
 
 # --- ledger I/O -----------------------------------------------------------------

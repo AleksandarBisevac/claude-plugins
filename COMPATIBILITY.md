@@ -207,7 +207,7 @@ current. Neither is legacy, and a mutating command does not nudge you off either
   putting one on a plan that did not ask. **What changed is whose name the trailer carries:**
   set, the trailer names the model that start's writer session ran on, read from its record
   on the task (the usage ledger's reading of that start's executor when no session record
-  names one, and the run says which named it), and with nothing recorded there is none — the line's own text is no longer written, because it named
+  names one, and the run says so on a `degraded:` line only when it fell back to the ledger), and with nothing recorded there is none — the line's own text is no longer written, because it named
   whichever model somebody typed, which was a false authorship claim whenever another one did
   the work. That correction is the fix of a wrong claim, not a dropped key. A `--state`
   commit, which carried the line when it was set, now carries no trailer: it holds the plan's

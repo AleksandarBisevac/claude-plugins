@@ -134,6 +134,18 @@ def _session_cost_cases(check):
               and "$1.75" in view(manifest, "--by", "task", "--format", "md")
               and "session-record cost" not in view(
                   manifest, "--by", "task", cost=False))
+        windowed = view(manifest, "--by", "task", "--since", "2026-07-01")
+        heads = [ln for ln in windowed.splitlines() if "session-record cost" in ln]
+        check("su6 the session-cost heading says the figure is the WHOLE "
+              "start's, not the window's - the block ignores --since and the "
+              "window filters, and the heading is where a reader learns it, "
+              "under a windowed view and an unwindowed one alike: %r"
+              % (heads,),
+              len(heads) == 1 and "whole start" in heads[0]
+              and "not the window" in heads[0]
+              and all("whole start" in ln and "not the window" in ln
+                      for ln in by_task.splitlines()
+                      if "session-record cost" in ln))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

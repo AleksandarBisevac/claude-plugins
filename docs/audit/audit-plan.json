@@ -1679,7 +1679,8 @@
       "P175.2",
       "P179.1",
       "P182.1",
-      "P183.1"
+      "P183.1",
+      "P183.2-7cu"
     ],
     "CONTRIBUTING.md": [
       "P2.2",
@@ -2332,7 +2333,8 @@
       "P181.2-eon",
       "P182.1",
       "P182.2-jx2",
-      "P183.1"
+      "P183.1",
+      "P183.2-7cu"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -5239,7 +5241,8 @@
       "P169.37-6l3",
       "P169.43-6l3",
       "P175.1",
-      "P183.1"
+      "P183.1",
+      "P183.2-7cu"
     ],
     "plugins/audit/scripts/governance/record-risk-confirmation.py": [
       "P42.6",
@@ -7164,7 +7167,8 @@
       "P161.5-toy",
       "P169.16-6l3",
       "P169.28-6l3",
-      "P183.1"
+      "P183.1",
+      "P183.2-7cu"
     ],
     "plugins/audit/scripts/usage/usage_ledger.py": [
       "P14.1",
@@ -7207,7 +7211,8 @@
       "P152.6",
       "P161.8-toy",
       "P161.9-toy",
-      "P183.1"
+      "P183.1",
+      "P183.2-7cu"
     ],
     "plugins/audit/templates/audit-plan.starter.json": [
       "P1.5"
@@ -14198,7 +14203,8 @@
       "P131.1",
       "P161.5-toy",
       "P169.28-6l3",
-      "P183.1"
+      "P183.1",
+      "P183.2-7cu"
     ],
     "tests/test_audit_version.py": [
       "P131.1"
@@ -14256,7 +14262,8 @@
       "P169.37-6l3",
       "P169.43-6l3",
       "P175.1",
-      "P183.1"
+      "P183.1",
+      "P183.2-7cu"
     ],
     "tests/test_derive_phase_gate.py": [
       "P131.1",
@@ -14831,7 +14838,8 @@
       "P161.8-toy",
       "P161.9-toy",
       "P165.3",
-      "P183.1"
+      "P183.1",
+      "P183.2-7cu"
     ],
     "tests/test_validate_config.py": [
       "P131.1"
@@ -15453,7 +15461,11 @@
       "P182.2-jx2"
     ],
     "changelog.d/P183.1.fixed.md": [
-      "P183.1"
+      "P183.1",
+      "P183.2-7cu"
+    ],
+    "changelog.d/P183.2-7cu.fixed.md": [
+      "P183.2-7cu"
     ]
   },
   "bugs": [

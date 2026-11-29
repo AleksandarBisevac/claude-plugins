@@ -2054,10 +2054,14 @@ origin and include target git's answer names - absent ones witnessed as absent) 
 `GIT_` variable and HOME/XDG/USER by value, never a timer or a modification time; the `am`
 cases in `tests/test_usage_ledger.py` hold both directions.
 `session_cost(sessions, start)` reads a task's cost off its session record instead of off ledger
-rows: the sum of the `cost` the sessions of that start recorded, with a basis sentence. A session
-with no usable cost makes the cost `None` - unknown, the sum of the rest kept apart as `recorded`
-and named a floor - and a start with no session entry has none either; a recorded zero is a cost.
-The `sc` cases hold both directions.
+rows: the sum, over the distinct sessions of that start, of the `cost` each session's LAST entry
+(highest `seq`, then `round`) recorded, with a basis sentence saying so. The runner's total after
+`--resume` is the whole session's so far, so a resumed session's entries are cumulative and
+summing them would count the first run again for each resume; entries sharing a `sessionId` are
+one session, and an entry with none is a session of its own. A session whose last entry has no
+usable cost makes the cost `None` - unknown, the sum of the rest kept apart as `recorded` and
+named a floor - and a start with no session entry has none either; a recorded zero is a cost, and
+an earlier entry without one is superseded by a later total. The `sc` cases hold both directions.
 
 ### `plugins/audit/scripts/governance/_journal_io.py` (v0.29.0)
 The trail itself: `journal_dir`, `read_file`/`read_all`/`journal_files`,
@@ -7802,8 +7806,10 @@ to reformat a JSON rollup. With `--by phase|task|model|author|agent|day|hour|ses
 attr` it prints one focused table; without it, the full dashboard. Under a task table (`--by task`,
 TOP TASKS) a `session-record cost` block (`session_cost_lines`) names, for each listed task whose
 current start carries session records, the cost those sessions recorded (`usage_ledger.session_cost`)
-with its basis - `unknown`, never a partial sum, when a session has none - beside the table's
-token-priced figure; a task with no such record has no line and `--no-cost` drops the block.
+with its basis - `unknown`, never a partial sum, when a session's last entry has none - beside
+the table's token-priced figure; the heading says the figure covers the whole start, not the
+window, because `--since` and the filters do not reach the block. A task with no such record has
+no line and `--no-cost` drops the block.
 `--backfill` re-reads every
 transcript for the project from offset 0 and rebuilds the ledger — idempotent, and the only
 path that rewrites rather than only appending. Its own lock excludes only another backfill;
