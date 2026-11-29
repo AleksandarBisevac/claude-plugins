@@ -1,7 +1,7 @@
 {
   "id": "P188",
   "title": "Review findings and answers are a record in the shard, not returned files",
-  "status": "in_progress",
+  "status": "done",
   "description": "S2b.13 (chain B, plans/2026-11-27-s2b-at-head.md); depends on S2b.12.",
   "desiredOutcome": "Task and phase reviewers' findings and answers are recorded in the phase shard by audit-task.py finding; triage, done and close-phase read the shard; deleting the returns directory loses no finding.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "9cfbb969077382a433b19be3d812795820f35f8d",
   "branch": "audit/p188-review-findings-and-answers-ar",
-  "mergedAt": null,
+  "mergedAt": "2026-11-29T16:35:12Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -1364,5 +1364,6 @@
     "runId": "2026-11-29T16:19:32Z.4823c9",
     "status": "passed",
     "at": "2026-11-29T16:19:32Z"
-  }
+  },
+  "mergedHead": "a54089b7130d9a3c189ddc8163fd5e42f56f2208"
 }
