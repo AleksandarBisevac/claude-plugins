@@ -651,7 +651,7 @@
     {
       "id": "P191.2-l8h",
       "title": "Sign-off runs every suite a task gate deferred and its record names them; the task-time coverage prediction is a hint, not the guarantee",
-      "status": "in_progress",
+      "status": "done",
       "description": "Second recurrence of one class in this phase: the task gate asserts that a deferred suite \"is covered by the phase gate\" from a reading taken at task time, and twice the reading was wrong. Round 1 asserted it with no check; the round-3 fix (`defer_covered()`, _affected_tests.py ~1411-1447) checks the phase's testGate as it stands while the task runs, but under meta.phaseGate.mode enforce sign-off re-derives and narrows phase.testGate (derive-phase-gate.py ~663-665, called only from drive-phase.py `derive_phase_gate` at sign-off), so a suite the python arm selected is deferred at task time and run nowhere before landing (reviewer probe: scratchpad/probe_enforce.py). Further: the \"names the path\" half counts any path word in any entry as running the suite (`pytest X -k smoke`, `X::test_one`, `ruff check X`, `echo X` all \"cover\" X; probe_runner.py); a `--no-evidence-reason` sign-off runs no gate at all; and the deferred list is recorded nowhere (`_evidence_io.row_for` does not copy res[\"affected\"]; the drive's green line does not name it), so nothing links a sign-off red back to the task that deferred it.\n\nStructural property (verify where the truth is known, not predict it): (1) the task gate's record carries what it deferred - a bounded `deferred` / `deferredWiden` on the run row, and the drive's green did-line names the count and where the list is; (2) sign-off reads every deferred suite recorded by the phase's committed task runs and requires that the sign-off run actually ran each - whole sweep, or the recorded spelling over a path list containing it (`spelled_paths(recorded, command)`, _affected_tests.py ~1114, which rejects options and other runners) - and otherwise runs the missing suites as part of the sign-off gate (recorded as their own steps) before it can pass; (3) a sign-off that runs no gate (`--no-evidence-reason`, review-only phase) names the deferred suites it is passing over and refuses unless the override names them, so the person sees exactly what was never run; (4) the task-time `defer_covered()` prediction is then only an optimisation hint: keep it if it still saves work, using the same spelled-path test, or delete it - the guarantee lives in (2). Group sign-off: the carrier's run must cover every member phase's deferred suites by the same rule.\n\nRed-first cases: enforce with a wide testGate at task time, sign-off re-derived narrow -> the deferred suite is run at sign-off and its red fails the sign-off; a phase entry `pytest X -k smoke` does not count as running X; `--no-evidence-reason` with deferred suites refuses unless named; the row and the drive line name the deferred count; group sign-off with a member's deferred suite. Correct PLUGIN-BUILD-GUIDE (also the afd1-afd5 range that omits afd6), COMPATIBILITY.md and the P191.1 changelog fragment to state the guarantee as (2). Report measured code lines; delete the round-3 coverage prediction if (2) makes it redundant.",
       "files": [
         "plugins/audit/scripts/governance/_affected_tests.py",
@@ -691,13 +691,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "7172bb31",
       "outcome": {
         "technical": null,
         "descriptive": null
       },
       "startedAt": "2026-11-29T20:36:15Z",
-      "completedAt": null,
+      "completedAt": "2026-11-29T22:01:16Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -1041,6 +1041,236 @@
             "returnDigest": "sha256:5e80b2f13f16aa416246ef67b0895ad8ce1cedad26282b39dcc032d62265a030"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "7172bb31",
+        "at": "2026-11-29T22:01:16Z",
+        "return": "P191.2-l8h `reviewerRecord` (start 2026-11-29T20:36:15Z)"
+      }
+    },
+    {
+      "id": "P191.3-l8h",
+      "title": "Verb-level cases for the group and bound-run deferral refusals at sign-off",
+      "status": "in_progress",
+      "description": "The task review of the sign-off deferral check found its verb-level wiring untested: `_locked_group` calling `deferred_refusal` over the group's members and carrier (audit-task.py ~14525-14531) is reached by no selected case (dsw3 calls the pure function on hand-built dicts; dsg7-dsg9 go through `_locked_signoff` only), and the \"bound run did not run the deferred suite\" refusal is never driven through `_locked_signoff` (dsg7 uses a reason, dsg8 is the pass side, dsg6 is pure). Deleting those lines leaves every selected case green.\n\nProperty: verb-level cases that go red when the wiring is removed. (1) A two-phase group whose member task's record defers a suite: `signoff P1,P2 --branch <b> --verdict passed` is refused naming the member's suite with the shards unchanged, and is written once the carrier's run ran it (or a reason names it). (2) A single-phase `signoff --verdict passed` whose bound run lacks a deferred suite is refused with the \"did not run\" sentence and writes nothing. Prove each red by removing the wiring in a scratch copy. Test-only change unless a case exposes a real defect, which is then fixed here and said.",
+      "files": [
+        "tests/test_audit_task.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_audit_task.py: group sign-off refused over a member's deferred suite until the carrier's run ran it; a single sign-off whose bound run lacks a deferred suite is refused"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [
+        "writing-python",
+        "no-silent-pass"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-11-29T22:01:40Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "timing": {
+        "stages": [
+          {
+            "kind": "selection",
+            "startedAt": "2026-11-29T22:08:43Z",
+            "ms": 13996,
+            "basis": "selectionMs in run 2026-11-29T22:09:28Z.ca5f5b's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-11-29T22:09:28Z.ca5f5b"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-11-29T22:08:57Z",
+            "ms": 30547,
+            "basis": "durationMs in run 2026-11-29T22:09:28Z.ca5f5b's record (run-test-gate --record)",
+            "runId": "2026-11-29T22:09:28Z.ca5f5b"
+          }
+        ],
+        "firstStartedAt": "2026-11-29T22:01:40Z"
+      },
+      "reviewPerTask": "signals",
+      "writerClaim": {
+        "start": "2026-11-29T22:01:40Z",
+        "round": 1,
+        "at": "2026-11-29T22:05:22Z",
+        "scopeDigest": "sha256:4a47787b66d0e472dd5c85f1a5c41f4e70ad9631a0b1ef0a590108828a6a17f7",
+        "scope": [
+          "tests/test_audit_task.py"
+        ],
+        "return": {
+          "gates": {
+            "python3 tools/sweep-selftests.py tests/test_audit_task.py": "pass",
+            "ruff check tests/test_audit_task.py": "pass",
+            "python3 tools/lints/_deps.py --register-citations": "pass"
+          },
+          "redFirst": {
+            "status": "not-attempted",
+            "basis": "mode regression with tests.expectRedFirst false, so no helper red was owed (and the helper would run HEAD, which already holds the wiring). The red was proved by hand in a scratch copy under the scratchpad (never in the tree): with the group-door deferred_refusal call replaced by `deferred = None`, dsr1, dsr2 and dsr3 went FAIL (2/5 passed, dsr4/dsr5 stayed green); with the single-door call replaced the same way, dsr4 and dsr5 went FAIL (3/5 passed, dsr1-dsr3 stayed green); pycache purged between runs; with the original audit-task.py restored in the scratch copy, 5/5 passed. dsr2/dsr5 go red under the mutation only because the preceding sign-off already wrote the plan, so they are cascade reds, not independent proofs - dsr1/dsr3 and dsr4 are the cases that carry the proof.",
+            "at": "2026-11-29 (scratch copy run, no helper stamp)"
+          },
+          "outcome": {
+            "technical": "Added a staged block dsr-block (_deferred_verb_cases, registered in STAGES) to tests/test_audit_task.py, 5 cases, test-only; no defect found in audit-task.py. Fixture: git project with P1/P2 (one finished task each, commits on `combined`), plan recording meta.phaseGate.derived.spelling `python3 tools/sweep.py {paths}`, a real tools/sweep.py and tests/test_two.py; the task's record is built with _evidence_io.run_record over a task-scope ledger row carrying `deferred`, written into the plan AFTER the carrier's real run-test-gate.py --record run, so the run on record never saw the deferral. dsr1: `signoff P1,P2 --branch combined --verdict passed` refused (exit 2) with the 'run backing it did not run what the phase's tasks deferred' sentence naming tests/test_two.py and P2.1, plan bytes unchanged, no review passed (reaches _locked_group's deferred_refusal over members+carrier). dsr2 (second direction): carrier's gate re-run adds the step `affected/deferred: tests/test_two.py` and the same sign-off writes both reviews passed. dsr3: group sign-off over --no-evidence-reason that does not name the suite refused with plan unchanged, and written once the reason names it. dsr4: single `signoff P1 --verdict passed` over a bound run lacking the deferred suite refused with the 'did not run' sentence, plan unchanged (the _locked_signoff bound-run path dsg7 does not reach). dsr5 (second direction): re-run gate then written. Commands: `python3 tools/sweep-selftests.py tests/test_audit_task.py` exit 0, '1/1 files ok, 1318 cases'; `ruff check tests/test_audit_task.py` exit 0; `python3 tools/lints/_deps.py --register-citations` exit 0 (0 citations). Dependants: tests/test_commit_task_work.py, tests/test__filed_returns.py (names _attempt_cases/_close_evidence_cases/_held_cases/_index_only_cases) - still correct, those functions are untouched and the new function only adds a name; .github/sweep-costs.json - still correct, the new dsr-block has no recorded cost so the runner weighs it by the suite's figure over its blocks (re-record with --record-costs is optional); plugins/audit/scripts/manifest/audit-task.py, tools/affected.py, tools/sweep-selftests.py, CHANGELOG.md, docs/research/pipeline-cost-levers.md - unchanged, still correct; no changelog fragment because the change is test-only. Noted: the verb's output prefixes a worktree/--project-dir notice in these cases' text; it is pre-existing and does not affect the cases.",
+            "descriptive": "The group and bound-run deferral refusals at sign-off now have verb-level cases that go red when either wiring is removed."
+          },
+          "testsAdded": [
+            "group sign-off refused over a member's deferred suite when the carrier's run was recorded before the deferral, written once the carrier's run ran it, and the reason path (unnamed refused, named written)",
+            "single-phase sign-off whose bound run lacks a deferred suite refused with the did-not-run sentence and nothing written, written once the gate is re-run"
+          ],
+          "casesAdded": [
+            [
+              "dsr1",
+              "dsr2",
+              "dsr3"
+            ],
+            [
+              "dsr4",
+              "dsr5"
+            ]
+          ],
+          "claims": "claims:\n1 n/a - no behaviour claimed beyond the case titles, each of which names the verb call it drives (dsr1-dsr3 -> _locked_group audit-task.py:14526, dsr4-dsr5 -> _locked_signoff audit-task.py:13064)\n2 group call replaced by `deferred = None` in a scratch copy -> dsr1,dsr2,dsr3 FAIL (2/5); single call replaced -> dsr4,dsr5 FAIL (3/5); restored -> 5/5; pycache purged between runs; over-fire direction held by dsr2/dsr5 (the same sign-off written once the run ran the suite) and dsr3's named-reason half\n3 n/a - not a fix of a reported defect; the two call sites of deferred_refusal in audit-task.py (13064, 14526) are the only ones and both are driven\n4 n/a - no rule to an agent\n5 n/a - no property recorded\n6 n/a - no guard written\n7 n/a - no number written in prose",
+          "stamp": "audit-stamp: {\"content\":\"sha256:025786cc74d44f30f8c0003f1257a975eee499b252ee3415dbf68892e5e6760d\",\"dirtyDigest\":\"sha256:f274f071c3c59065a6a7ec4264602e316c39c82c9233d31b3bf12ae0502d2df0\",\"dirtyPaths\":{\"tests/test_audit_task.py\":\"c5deac2b144ffce6\"},\"head\":\"7172bb31\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"tests/test_audit_task.py\"],\"scopeDigest\":\"sha256:4a47787b66d0e472dd5c85f1a5c41f4e70ad9631a0b1ef0a590108828a6a17f7\",\"v\":2}",
+          "diffPaths": [
+            "tests/test_audit_task.py"
+          ],
+          "testsAddGaps": [],
+          "testsAddUnchecked": []
+        }
+      },
+      "lastRun": {
+        "runId": "2026-11-29T22:09:28Z.ca5f5b",
+        "status": "passed",
+        "durationMs": 30547,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_audit_task.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test_audit_task.py"
+          ],
+          "coverageBasis": "the runner named 8 path(s); the work under test declares 1 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 1/1 and 3 more; every declared file was named by the run; breadth: the run named 3 suite path(s) and this task declares 1 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:827504f057810c8b28992d80a9212aad1de27bbdcff68fdc254f12cbfef3aa1b",
+        "deferred": [
+          "tests/test__refs.py",
+          "tests/test_commit_task_work.py",
+          "tests/test__affected_tests.py",
+          "tests/test__deps.py",
+          "tests/test__help_lints.py",
+          "tests/test__output.py",
+          "tests/test__output_lints.py",
+          "tests/test__panel_settings.py",
+          "tests/test_derive_phase_gate.py",
+          "tests/test_drive_phase.py",
+          "tests/test_run_test_gate.py",
+          "tests/test_stamp_verification.py",
+          "tools/_suite.py",
+          "tools/affected.py",
+          "tools/count-ui-pins.py",
+          "tools/sweep-selftests.py"
+        ],
+        "reuseKey": "1:sha256:0b56ab2fedfdfe1e206122f560ca901f927073500b60ba2b9f7610e4e83011de",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-11-29T22:08:57Z",
+        "selectionMs": 13996,
+        "at": "2026-11-29T22:09:28Z",
+        "testedState": {
+          "head": "7172bb31",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:4a47787b66d0e472dd5c85f1a5c41f4e70ad9631a0b1ef0a590108828a6a17f7",
+          "scopeBasis": "1 declared file(s); 1 read, 0 missing",
+          "scopeListDigest": "sha256:70db3ccc6a5cd7711b061a15d18db5c1d616e187dbd7deeb620fc9b91f55ebb4",
+          "dirtyDigest": "sha256:19811dc171d13e28a71e9813af45ea302602f959e77df8b2cc6d903f28d70417",
+          "dirtyBasis": "git described the tree before the run; 4 dirty path(s)"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 7985,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test_audit_task.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 22513,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 1318,
+              "files": [
+                {
+                  "path": "tests/test_audit_task.py",
+                  "cases": 1318,
+                  "seconds": 154.1
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_audit_task.py 154.1s",
+            "command": "python3 tools/sweep-selftests.py tests/test_audit_task.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-11-29T22:09:28Z.ca5f5b",
+        "status": "passed",
+        "at": "2026-11-29T22:09:28Z"
+      },
+      "reviewerRecord": {
+        "start": "2026-11-29T22:01:40Z",
+        "at": "2026-11-29T22:10:56Z",
+        "return": {
+          "findings": [],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Test-only: dsr-block adds verb-level cases. dsr1 and dsr3 go through _locked_group (group sign-off refused naming the member's deferred suite with the shards unchanged, then written once the carrier's run ran it or a reason names it). dsr4 goes through _locked_signoff (a single sign-off whose bound run lacks a deferred suite is refused with the 'did not run' sentence and writes nothing). dsr2 and dsr5 are the written side. Reproduced in a scratch copy: removing the _locked_group call turns dsr1-dsr3 red (2/5); removing the _locked_signoff call turns dsr4-dsr5 red (3/5); restored 5/5.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "Regression mode with expectRedFirst false; the reviewer reproduced the reds against removed-wiring mutants in a scratch copy with __pycache__ purged: _locked_group mutant 2/5, _locked_signoff mutant 3/5, original 5/5.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "The gate selects only tests/test_audit_task.py; only the new dsr-block and adjacent cases were read."
+          },
+          "verdict": "clean",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-11-29T22:01:40Z",
+            "round": 1,
+            "tag": "2026-11-29T22:01:40Z round 1 sha256:803da4ca8b2d7d571d1cd0d73a9cdcecdfbfba4d370d811899027716cbfbfc25",
+            "returnDigest": "sha256:e6f87d909d2759e3930f487b21b0ab9f5635131f12f87959e5a9e586adaba161"
+          }
+        }
       }
     }
   ],
@@ -1053,12 +1283,12 @@
   "startedAt": "2026-11-29T19:09:55Z",
   "drive": {
     "stop": {
-      "at": "2026-11-29T21:52:44Z",
-      "decision": "high-risk",
+      "at": "2026-11-29T22:00:57Z",
+      "decision": "commit-refused",
       "subject": "P191.2-l8h",
-      "basis": "decide high-risk P191.2-l8h: risk is high, so a human confirms before its commit",
+      "basis": "exit 1: [commit-task-work] REFUSED: the task's declared files (plugins/audit/scripts/governance/_affected_tests.py, plugins/audit/scripts/governance/run-test-gate.py, plugins/audit/scripts/governance/_evidence_io.py, plugins/audit/scripts/governance/drive-phase.py, plugins/audit/scripts/git/close...",
       "options": [
-        "confirm",
+        "rerun",
         "block"
       ]
     },

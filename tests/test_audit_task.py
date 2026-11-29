@@ -24526,6 +24526,203 @@ def _record_run_cases(check):
         _harness.remove_tree(tmp)
 
 
+def _deferred_verb_cases(check):
+    """(dsr) The sign-off verb over what a task's run deferred to the phase
+    gate, through BOTH of its doors - a group (`_locked_group`) and a single
+    phase (`_locked_signoff`) - with the carrier's run as the evidence.
+
+    `tests/test_run_test_gate.py` (dsg, dsw) holds the pure refusal and the
+    single-phase door where the sign-off stands on a REASON; what it leaves is
+    the group door, and the single door standing on a recorded run that did
+    not run the suite. The task's record is the shape `run_record` writes
+    (a task-scope ledger row with a `deferred` list), put into the shard
+    AFTER the carrier's gate run, so the run on record is one that never saw
+    the deferral - the case where the sign-off, not the run, must refuse."""
+    tmp = tempfile.mkdtemp(prefix="audit-task-selftest-")
+    (run, _run_on_stdin, base_manifest, mk, _mk_empty, _task_in, _pin, _unpin,
+     _PD_SHA, _pd_fixture, _pd_repo, _git) = _at_kit(tmp)
+    sweep = "python3 tools/sweep.py"
+    try:
+        def vgit(proj, *a):
+            env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+                       GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+            done = subprocess.run(["git", "-C", proj] + list(a), env=env,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            return done.stdout.decode("utf-8", "replace").strip()
+
+        def fixture(name):
+            """`(proj, mpath)` - P1 and P2, one finished task each, their
+            commits on `combined`, and a plan recording the subset spelling
+            the phase gate's run spells a deferred suite in."""
+            plan = base_manifest()
+            plan["meta"]["phaseGate"] = {"derived": {
+                "runner": "test", "spelling": sweep + " {paths}"}}
+            plan["phases"] = [
+                {"id": "P1", "title": "One", "status": "in_progress",
+                 "testGate": ["test"], "branch": None, "baseRef": None,
+                 "tasks": [{"id": "P1.1", "title": "a", "status": "done",
+                            "files": ["src/p1.py"]}]},
+                {"id": "P2", "title": "Two", "status": "in_progress",
+                 "testGate": ["test"], "branch": None, "baseRef": None,
+                 "tasks": [{"id": "P2.1", "title": "b", "status": "done",
+                            "files": ["src/p2.py"]}]}]
+            plan["fileIndex"] = {"src/p1.py": ["P1.1"], "src/p2.py": ["P2.1"]}
+            proj, mpath = mk(name, plan, git=True)
+            for rel, body in (("tools/sweep.py", "import sys\nsys.exit(0)\n"),
+                              ("tests/test_two.py", "pass\n")):
+                os.makedirs(os.path.dirname(os.path.join(proj, rel)),
+                            exist_ok=True)
+                with open(os.path.join(proj, rel), "w") as fh:
+                    fh.write(body)
+            vgit(proj, "checkout", "-q", "-b", "main")
+            vgit(proj, "commit", "-q", "--allow-empty", "-m", "base")
+            vgit(proj, "checkout", "-q", "-b", "combined")
+            shas = {}
+            for tid in ("P1.1", "P2.1"):
+                vgit(proj, "commit", "-q", "--allow-empty", "-m", tid)
+                shas[tid] = vgit(proj, "rev-parse", "HEAD")
+            vgit(proj, "checkout", "-q", "main")
+            written = _mio.load_manifest(mpath)
+            for ph in written["phases"]:
+                for t in ph["tasks"]:
+                    t["commit"] = shas[t["id"]]
+            _panel_write._atomic_write_json(mpath, written)
+            return proj, mpath
+
+        def gate(proj, mpath, carrier, also=None):
+            """The carrier's gate run, recorded - the real script."""
+            argv = [mpath, carrier, "--record", "--no-reuse",
+                    "--project-dir", proj] + (["--also", also] if also else [])
+            return _harness.run_script(
+                os.path.join(_output.SCRIPTS_DIR, "governance",
+                             "run-test-gate.py"), argv, proj)[0]
+
+        def defer(mpath, tid, suite):
+            """Task `tid`'s record, as a task-scope run that deferred `suite`
+            leaves it."""
+            row = {"v": 1, "runId": "RUN-" + tid, "ts": "2026-11-29T10:00:00Z",
+                   "scope": "task", "phaseId": tid.split(".")[0],
+                   "taskId": tid, "status": "passed", "failed": [],
+                   "durationMs": 5, "deferred": [suite],
+                   "steps": [{"name": "test", "exit": 0, "durationMs": 5,
+                              "outcome": "passed"}]}
+            held = _mio.load_manifest(mpath)
+            for ph in held["phases"]:
+                for t in ph["tasks"]:
+                    if t["id"] == tid:
+                        t[_evidence_io.RECORD_KEY] = _evidence_io.run_record(row)
+            _panel_write._atomic_write_json(mpath, held)
+
+        def owed(mpath):
+            return M._affected.deferred_owed(
+                _mio.load_manifest(mpath)["phases"])["suites"]
+
+        def reviews(mpath):
+            return [(p["id"], (p.get("review") or {}).get("status"))
+                    for p in _mio.load_manifest(mpath)["phases"]]
+
+        def steps_of(mpath, pid):
+            held = [p for p in _mio.load_manifest(mpath)["phases"]
+                    if p["id"] == pid][0]
+            return [s.get("name") for s in
+                    (held.get(_evidence_io.RECORD_KEY) or {}).get("steps")
+                    or []]
+
+        def read(path):
+            with open(path, "rb") as fh:
+                return fh.read()
+
+        member = "tests/test_two.py"
+        ran = "affected/deferred: " + member
+
+        # ---- a GROUP: the member's suite, the carrier's run -------------------
+        proj, mpath = fixture("dsr-group")
+        group = ["signoff", "P1,P2", "--branch", "combined", "--verdict",
+                 "passed", "--summary", "both landed", "--project-dir", proj]
+        run(["signoff", "P1,P2", "--branch", "combined", "--bind",
+             "--project-dir", proj])
+        code_gate = gate(proj, mpath, "P1", "P2")
+        defer(mpath, "P2.1", member)
+        before = read(mpath)
+        code, txt = run(group)
+        check("dsr1 a group sign-off whose carrier's run was recorded BEFORE a "
+              "member's task deferred a suite is refused, naming that suite and "
+              "the member's task, and the plan is byte for byte as it was: "
+              "owed=%r gate=%r exit=%r unchanged=%r said=%r"
+              % (owed(mpath), code_gate, code, read(mpath) == before,
+                 txt[-500:]),
+              owed(mpath) == [member] and code_gate == 0 and code == 2
+              and read(mpath) == before and member in txt and "P2.1" in txt
+              and "did not run what the phase's tasks deferred" in txt
+              and txt.count(member) == 1
+              and all(s != "passed" for _p, s in reviews(mpath)))
+        # The carrier's run, made again over the same plan, reads the member's
+        # record and adds the suite as a step of its own: the run ran it.
+        code_again = gate(proj, mpath, "P1", "P2")
+        names = steps_of(mpath, "P1")
+        code, txt = run(group)
+        check("dsr2 SECOND DIRECTION: the carrier's gate run made again runs the "
+              "member's deferred suite as a step of its own and the same "
+              "sign-off is written, on every member: gate=%r steps=%r exit=%r "
+              "reviews=%r said=%r"
+              % (code_again, names, code, reviews(mpath), txt[-300:]),
+              code_again == 0 and ran in names and code == 0
+              and reviews(mpath) == [("P1", "passed"), ("P2", "passed")])
+
+        # ---- a GROUP standing on a reason --------------------------------------
+        proj, mpath = fixture("dsr-group-reason")
+        run(["signoff", "P1,P2", "--branch", "combined", "--bind",
+             "--project-dir", proj])
+        defer(mpath, "P2.1", member)
+        before = read(mpath)
+        by_hand = group[:-2] + ["--project-dir", proj]
+        code, txt = run(by_hand + ["--no-evidence-reason", "graded by hand"])
+        unchanged = read(mpath) == before
+        code_named, txt_named = run(by_hand + [
+            "--no-evidence-reason", "graded by hand; %s was never run" % member])
+        check("dsr3 a group sign-off with a --no-evidence-reason that does not "
+              "name the member's deferred suite is refused with the plan "
+              "unchanged, and is written, on every member, once the reason "
+              "names it: exit=%r unchanged=%r said=%r; named exit=%r "
+              "reviews=%r said=%r"
+              % (code, unchanged, txt[-400:], code_named, reviews(mpath),
+                 txt_named[-200:]),
+              code == 2 and unchanged and member in txt
+              and "--no-evidence-reason" in txt and code_named == 0
+              and reviews(mpath) == [("P1", "passed"), ("P2", "passed")])
+
+        # ---- a SINGLE phase standing on a recorded run -------------------------
+        proj, mpath = fixture("dsr-single")
+        code_gate = gate(proj, mpath, "P1")
+        defer(mpath, "P1.1", member)
+        before = read(mpath)
+        single = ["signoff", "P1", "--verdict", "passed", "--summary", "one",
+                  "--project-dir", proj]
+        code, txt = run(single)
+        check("dsr4 a single-phase `--verdict passed` whose bound gate run did "
+              "not run a suite its task deferred is refused with the `did not "
+              "run` sentence, naming the suite, and writes nothing: owed=%r "
+              "gate=%r exit=%r unchanged=%r said=%r"
+              % (owed(mpath), code_gate, code, read(mpath) == before,
+                 txt[-500:]),
+              owed(mpath) == [member] and code_gate == 0 and code == 2
+              and read(mpath) == before and member in txt
+              and "the run backing it did not run what the phase's tasks "
+                  "deferred" in txt
+              and all(s != "passed" for _p, s in reviews(mpath)))
+        code_again = gate(proj, mpath, "P1")
+        names = steps_of(mpath, "P1")
+        code, txt = run(single)
+        check("dsr5 SECOND DIRECTION: the phase gate run again runs the suite "
+              "as a step of its own and the same sign-off is written: gate=%r "
+              "steps=%r exit=%r reviews=%r said=%r"
+              % (code_again, names, code, reviews(mpath), txt[-300:]),
+              code_again == 0 and ran in names and code == 0
+              and reviews(mpath)[0] == ("P1", "passed"))
+    finally:
+        _harness.remove_tree(tmp)
+
+
 _CIS_SHA = "0123456789abcdef0123456789abcdef01234567"
 _CIS_AT = "2026-11-19T10:00:00Z"
 # Every shape `full-gate.py --ci-run`/`--ci-unreported` writes, by the state it
@@ -24723,6 +24920,7 @@ STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("
           ("tmg-block", "_timing_cases"),
           ("rr-block", "_record_run_cases"),
           ("grc-block", "_group_record_cases"),
+          ("dsr-block", "_deferred_verb_cases"),
           ("wg-block", "_stale_wide_gate_cases"),
           ("wgt-block", "_settle_task_scope_cases"),
           ("cis-block", "_ci_schema_cases"))
