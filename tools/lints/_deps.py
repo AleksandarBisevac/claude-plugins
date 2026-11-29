@@ -3074,6 +3074,10 @@ OTHER_WRITERS = (
     ("scripts/governance/drive-phase.py", "created_since", "<write>", _PW_SCRATCH),
     ("scripts/governance/drive-phase.py", "fresh_keeper.keep",
      "drive-phase.write_json_atomic", _PW_DRIVE_FILE),
+    ("scripts/governance/drive-phase.py", "open_dispatch",
+     "_manifest_io.atomic_write_text",
+     "a dispatch's hand-out, beside its session record under the drive's "
+     "`<state-dir>/sessions/drive/` - never a plan file"),
     ("scripts/governance/drive-phase.py", "recut_tree",
      "drive-phase.keep_redo_work", _PW_DRIVE_FILE),
     ("scripts/governance/drive-phase.py", "reopen_integration",

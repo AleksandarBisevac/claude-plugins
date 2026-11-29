@@ -5676,13 +5676,32 @@ file holds no copy: every reader of a session asks the task - the session a resu
 (`recorded_session`), the earlier rounds of a resumed one (`session_rounds`), the writer's claim
 (`writer_claim`), the hand-back's warm session (`last_writer_session`) and the cap's note
 (`session_runs`). A path on the record is never opened: the runner's record is recomputed from the
-entry's sequence (`session_record`) and read again (`session_stream`). A state file lost after a
-session ran is rebuilt from the task (`restore_dispatches`), so the session is settled, proved and
-gated rather than dispatched again, and a writer round whose record holds no result is the
-`no-writer-result` decision naming the record and the stream it read (`no_writer_result`), never
-`no-executor-return` and never a fresh dispatch. The `ss-block` stage deletes the state file between
-a red gate and `--answer resume` and resumes the same session; the phase-scope validation session
-is not a task's and stays in the state file. `--explain` shows the
+entry's sequence (`session_record`) and read again (`session_stream`). An outcome reaches the task
+only when a step reads it (`note_sessions`), so the task alone cannot rebuild a session that is
+still out, or one that ended after the last step. **Every dispatch therefore leaves a hand-out on
+disk before its command is printed**: `open_dispatch` writes the dispatch it keeps - sequence,
+round, command, HEAD, stamp, kind - to `<record stem>.dispatch.json` beside the record
+(`handout_path`), since the runner writes the record itself only when its session ends. A lost
+state file is rebuilt, for the writer and the reviewer alike, from every hand-out and record of the
+current start under `.claude/state/sessions/drive/` and from the task's entries
+(`dispatches_on_disk`, `restore_dispatches`): an outcome no step has read is read by the next one,
+so a finished session is settled, proved, gated or filed rather than dispatched again; a dispatch
+whose record holds no outcome is waited on (`wait`, naming that record, its command printed again
+from the hand-out); the counter goes on past the highest sequence found, so no dispatch is handed a
+record that exists; the reviewer's dispatch mark is put back and its redispatch cap read off the
+records (`restored_unread`). **What the disk cannot say** is whether a dispatch with no outcome yet
+is running, was never started, or died before its runner wrote anything: the drive waits on it in
+all three cases, as it does with its state intact, and its `run:` line is the way on when the main
+loop knows no session is running it. A record left by a drive that wrote no hand-outs is
+still found, and counted, with no command to print (`restored_round` reads its round). Deleting
+`.claude/state/sessions/drive/` as well loses whatever no step had read: the task holds only what
+was read. A writer round whose record holds no result is the `no-writer-result` decision naming the
+record and the stream it read (`no_writer_result`), never `no-executor-return` and never a fresh
+dispatch. The `ss-block` stage deletes the state file between a red gate and `--answer resume` and
+resumes the same session; the `ls-block` stage deletes it with a reviewer out, with a reviewer or a
+writer finished and unread, and over a reviewer whose redispatch is spent. The phase-scope
+validation session is not a task's: its dispatches stay in the state file and are not rebuilt.
+`--explain` shows the
 text the last signal kept, else the open stop as history (`explain`). The `rcm-block` stage holds
 the invariant end to end: a scope-gap removed by `--gate-drop` is not asked again, and an answer to
 it is not applied once it no longer comes out.

@@ -23441,6 +23441,224 @@ def _session_record_cases(check):
           and first[0].get("start") != start_s)
 
 
+# --- a lost drive state, with sessions out or unread ---------------------------------
+def _lose_state(root):
+    """Delete the fixture's drive state file; whether there was one."""
+    path = os.path.join(root, ".claude", "state", "drive", "%s.json" % (PHASE,))
+    existed = os.path.exists(path)
+    if existed:
+        os.remove(path)
+    return existed
+
+
+def _drive_records(root):
+    """The basenames of the session records under the drive's sessions
+    directory - the runner's outcome files, never the drive's own hand-outs."""
+    where = os.path.join(root, ".claude", "state", "sessions", "drive")
+    try:
+        return sorted(n for n in os.listdir(where) if n.endswith(".jsonl"))
+    except OSError:
+        return []
+
+
+def _forget_handouts(root):
+    """Remove everything the drive keeps of its dispatches on disk - the hand-
+    outs and records under its sessions directory - so a start reads as one
+    nothing was dispatched for. The count removed."""
+    where = os.path.join(root, ".claude", "state", "sessions", "drive")
+    names = os.listdir(where) if os.path.isdir(where) else []
+    for name in names:
+        os.remove(os.path.join(where, name))
+    return len(names)
+
+
+def _lost_state_cases(check):
+    """A drive state file lost while a session is out, or after it finished and
+    before a next read it, rebuilds both roles' dispatches from what is on disk
+    for the current start: a finished outcome is read and the drive goes on, a
+    session with no outcome yet is waited on by the record it was handed, the
+    counter goes on past the last dispatch, and the reviewer's redispatch cap is
+    read back rather than reset. No case here sees a fresh dispatch printed onto
+    a record that already exists."""
+    M, why = _load("drive_phase_lost_state")
+    if M is None:
+        check("ls1 the driver loads", False, why)
+        return
+    stubs = os.path.realpath(_harness.fixture_root("drive-ls-stub-"))
+    bindir = _writer_stub(stubs)
+    log = os.path.join(stubs, "runs.jsonl")
+
+    # (a) the reviewer dispatched and not returned.
+    root, mpath, _line = _reviewer_dispatch(M, bindir, log)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    first = _run_argv(block) or []
+    rec = os.path.basename(_flag(first, "--record") or "\0")
+    lost = _lose_state(root)
+    code, line = _signal_next(M, root, mpath)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    again = _run_argv(block) or []
+    check("ls1 the state lost while the reviewer session is out: the next waits "
+          "on the record that reviewer was handed and dispatches no second "
+          "reviewer; a command it prints again names the same record: %r"
+          % ((lost, code, line, rec, again),),
+          lost and code == 0 and _signal_head(line) == ("wait", "P1.1")
+          and rec.endswith(".reviewer.0.jsonl") and rec in line
+          and os.path.basename(_flag(again, "--record") or rec) == rec)
+    _play_session(root, first, bindir, log, "0.24", session=RV_SESSIONS[0],
+                  result=_review_json(mpath), tools=3)
+    code, line = _signal_next(M, root, mpath)
+    body = _filed_body_role(mpath, "P1.1", "reviewer")
+    check("ls2 that reviewer, finishing after the loss, is read and its return "
+          "filed, and no other reviewer record was ever written: %r"
+          % ((code, line, body, _drive_records(root)),),
+          code == 0 and (body or {}).get("verdict") == "clean"
+          and "run-agent-session.py --role reviewer" not in line
+          and [n for n in _drive_records(root) if ".reviewer." in n]
+          == [rec])
+
+    # (b) the reviewer finished, and the state lost before a next read it.
+    root, mpath, _line = _reviewer_dispatch(M, bindir, log)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    first = _run_argv(block) or []
+    _play_session(root, first, bindir, log, "0.23", session=RV_SESSIONS[2],
+                  result=_review_json(mpath), tools=3)
+    lost = _lose_state(root)
+    code, line = _signal_next(M, root, mpath)
+    body = _filed_body_role(mpath, "P1.1", "reviewer")
+    held = [s.get("sessionId") for s in _sessions_of(mpath, "P1.1") or []
+            if s.get("role") == "reviewer"]
+    check("ls3 the state lost after the reviewer finished and before a next "
+          "read it: the next reads that finished outcome - its return filed, "
+          "its session on the task - and dispatches no reviewer: %r"
+          % ((lost, code, line, body, held, _drive_records(root)),),
+          lost and code == 0 and (body or {}).get("verdict") == "clean"
+          and held == [RV_SESSIONS[2]]
+          and "run-agent-session.py --role reviewer" not in line
+          and [n for n in _drive_records(root) if ".reviewer." in n]
+          == [os.path.basename(_flag(first, "--record") or "\0")])
+
+    # (c) the writer finished, and the state lost before a next read it.
+    root, mpath = _tdd_writer_repo("ls-writer", (_wf_gate(),))
+    _signal_next(M, root, mpath)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    wargv = _run_argv(block) or []
+    _play_session(root, wargv, bindir, log, "0.31",
+                  edit={_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST},
+                  result=_WF_CLAIM)
+    lost = _lose_state(root)
+    code, line = _signal_next(M, root, mpath)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    nxt = _run_argv(block) or []
+    held = [(s.get("role"), s.get("sessionId"), s.get("seq"))
+            for s in _sessions_of(mpath, "P1.1") or []]
+    check("ls4 the state lost after the writer finished and before a next read "
+          "it: the next reads that outcome - the session on the task, the work "
+          "proved and filed - and goes on to the reviewer, with no second "
+          "writer dispatched: %r" % ((lost, code, line, held, nxt,
+                                       _drive_records(root)),),
+          lost and code == 0 and ("writer", WRITER_SESSION, 0) in held
+          and "run-agent-session.py --role writer" not in line
+          and _flag(nxt, "--role") == "reviewer"
+          and _filed_body(mpath, "P1.1") is not None
+          and [n for n in _drive_records(root) if ".reviewer." not in n]
+          == [os.path.basename(_flag(wargv, "--record") or "\0")])
+
+    # The writer's counter goes on past the last record.
+    root, mpath = _tdd_writer_repo("ls-count", (_wf_gate(),))
+    _signal_next(M, root, mpath)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    wargv = _run_argv(block) or []
+    _play_session(root, wargv, bindir, log, "0.4",
+                  edit={_WF_SRC: "v = 3\n", _WF_TEST: _WF_NEW_TEST},
+                  result=_said("first try"))
+    lost = _lose_state(root)
+    code, line = _signal_next(M, root, mpath)
+    r_code, resumed = _signal_next(M, root, mpath, "--answer", "resume")
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    nxt = _run_argv(block) or []
+    rec0 = _flag(wargv, "--record") or "\0"
+    check("ls5 the writer's dispatch counter goes on past the last record on "
+          "disk: the finished red round is read as gate-red-writer, and the "
+          "resume it answers is handed a record of its own, never the first "
+          "one again: %r" % ((lost, code, line, r_code, resumed, nxt),),
+          lost and code == 0 and "gate-red-writer" in line and r_code == 0
+          and _flag(nxt, "--resume") == WRITER_SESSION
+          and rec0.endswith(".0.jsonl")
+          and _flag(nxt, "--record") == rec0[:-len("0.jsonl")] + "1.jsonl")
+
+    # The reviewer's counter and its redispatch cap, read back after a loss.
+    root, mpath, _line = _reviewer_dispatch(M, bindir, log)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    first = _run_argv(block) or []
+    _play_session(root, first, bindir, log, "0.21", session=RV_SESSIONS[0],
+                  result=_review_json(mpath), tools=0)
+    _lose_state(root)
+    code, line = _signal_next(M, root, mpath)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    second = _run_argv(block) or []
+    rec0 = _flag(first, "--record") or "\0"
+    check("ls6 a reviewer that opened no file, its outcome read only after the "
+          "loss, is recorded cannot-tell and dispatched once more on the NEXT "
+          "record - never the one it already wrote: %r"
+          % ((code, line, rec0, second),),
+          code == 0 and "run-agent-session.py --role reviewer" in line
+          and len([n for n in _notes(mpath, "P1.1") if "cannot-tell" in n]) == 1
+          and rec0.endswith(".reviewer.0.jsonl")
+          and _flag(second, "--record") == rec0[:-len("0.jsonl")] + "1.jsonl")
+    _play_session(root, second, bindir, log, "0.22", session=RV_SESSIONS[1],
+                  result=_review_json(mpath), tools=0)
+    _lose_state(root)
+    code, line = _signal_next(M, root, mpath)
+    stop, full = _next(M, root, mpath)
+    check("ls7 the redispatch cap is read back from the records, not reset by "
+          "the loss: a second reviewer that opened no file stops with no third "
+          "dispatch, naming both sessions, each noted cannot-tell once: %r"
+          % ((code, line, full[:300], _drive_records(root)),),
+          code == 1 and "run-agent-session.py --role reviewer" not in line
+          and stop == 1 and "no third dispatch" in full
+          and all(s in full for s in RV_SESSIONS[:2])
+          and len([n for n in _notes(mpath, "P1.1") if "cannot-tell" in n]) == 2
+          and len([n for n in _drive_records(root) if ".reviewer." in n]) == 2)
+
+    # THE TWINS: nothing on disk for the start, so there is nothing to wait on.
+    # They are here for the mutation that makes every lost state a wait.
+    root, mpath = _tdd_writer_repo("ls-twin", (_wf_gate(),))
+    _signal_next(M, root, mpath)
+    _lose_state(root)
+    gone = _forget_handouts(root)
+    code, line = _signal_next(M, root, mpath)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    nxt = _run_argv(block) or []
+    check("ls8 THE TWIN: a start with nothing on disk for its writer still "
+          "dispatches the writer, on the first record: %r"
+          % ((gone, code, line, nxt),),
+          code == 0 and _signal_head(line) == ("dispatch", "P1.1")
+          and _flag(nxt, "--role") == "writer"
+          and str(_flag(nxt, "--record") or "").endswith(".0.jsonl"))
+    root, mpath, _line = _reviewer_dispatch(M, bindir, log)
+    _lose_state(root)
+    where = os.path.join(root, ".claude", "state", "sessions", "drive")
+    for name in os.listdir(where):
+        if ".reviewer." in name:
+            os.remove(os.path.join(where, name))
+    code, line = _signal_next(M, root, mpath)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    nxt = _run_argv(block) or []
+    check("ls9 THE TWIN: a reviewer with nothing on disk for this start is "
+          "dispatched, on the first reviewer record: %r" % ((code, line, nxt),),
+          code == 0 and "run-agent-session.py --role reviewer" in line
+          and str(_flag(nxt, "--record") or "").endswith(".reviewer.0.jsonl"))
+
+
+def _filed_body_role(mpath, task_id, role):
+    """The return filed for `task_id`'s current start under `role`, or None."""
+    path = _filed_path(mpath, task_id, role)
+    if not path or not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
 STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("ws-block", "_writer_session_cases"),
           ("bg-block", "_background_gate_cases"),
@@ -23551,7 +23769,8 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("cf-block", "_commit_refused_cases"),
           ("dsr-block", "_drive_record_cases"),
           ("rcm-block", "_recompute_cases"),
-          ("ss-block", "_session_record_cases"))
+          ("ss-block", "_session_record_cases"),
+          ("ls-block", "_lost_state_cases"))
 
 
 CI_CADENCE_CLAUSE = ("tests/test_drive_phase.py: with ci.cadence "

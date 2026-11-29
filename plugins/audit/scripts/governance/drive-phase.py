@@ -461,9 +461,14 @@ REVIEWER_KEY = "reviewerSession"
 # length - replaced whole when a new start records its first. Written through
 # the drive record's locked write (`write_drive_record`) and scrubbed as that
 # record is, so a path in it is project-relative or the outside-repo token.
-# The drive reads sessions from here and from nothing in its state file, so a
-# deleted state file loses none; a path read back from here is never opened -
-# the record it names is recomputed (`session_record`) and read again.
+# An outcome reaches the task when a step reads it (`note_sessions`); until
+# then it is only in the runner's record, beside the hand-out the drive wrote
+# when it printed the dispatch (`handout_path`). The drive reads sessions from
+# here and from nothing in its state file, and a lost state file is rebuilt
+# from the hand-outs, the records and this key (`restore_dispatches`), so it
+# loses no session a record or a hand-out of the current start shows. A path
+# read back from here is never opened - the record it names is recomputed
+# (`session_record`) and read again.
 SESSIONS_KEY = "sessions"
 # How many times a reviewer that opened nothing is dispatched once more.
 MAX_REVIEWER_REDISPATCH = 1
@@ -2993,10 +2998,69 @@ def open_dispatch(ctx, state, task, round_n, build, tree=None, key="writer",
              "head": tree_head(ctx, tree), "at": _utc_stamp()}
     if kind:
         entry["kind"] = kind
+    # ON DISK BEFORE IT IS PRINTED: the runner writes the record only when its
+    # session ends, so without the hand-out a session still running leaves
+    # nothing a lost state file could be rebuilt from (`restore_dispatches`).
+    os.makedirs(os.path.dirname(record), exist_ok=True)
+    _mio.atomic_write_text(handout_path(record),
+                           json.dumps(entry, indent=2, sort_keys=True) + "\n")
     held["dispatches"] = list(held["dispatches"]) + [entry]
     _mark(state, key, task, held)
     write_state(ctx, state)
     return record, argv
+
+
+# The file the drive writes beside a dispatch's record when it hands the
+# dispatch out; `session_record`'s stem, so one listing finds both.
+HANDOUT_SUFFIX = ".dispatch.json"
+
+
+def handout_path(record):
+    """The hand-out beside `record`: the dispatch as `open_dispatch` kept it -
+    sequence, round, command, HEAD, stamp and kind - written before the command
+    is printed, so it stands while the session runs and after it ends."""
+    return record[:-len(".jsonl")] + HANDOUT_SUFFIX
+
+
+def dispatches_on_disk(ctx, task, role):
+    """`{seq: (handout, has_record)}` for every dispatch of `task`'s current
+    start under `role` that left a hand-out or a record in the drive's sessions
+    directory - `handout` the dict its hand-out holds, or None when there is
+    none or it does not read as one, which still counts the dispatch: a file
+    the drive cannot read is not a dispatch that never happened. `{}` when the
+    directory does not exist yet."""
+    stem = os.path.basename(session_record(ctx, task, 0, role))[:-len("0.jsonl")]
+    shape = re.compile(r"^%s(\d+)(%s|\.jsonl)$" % (re.escape(stem),
+                                                   re.escape(HANDOUT_SUFFIX)))
+    where = os.path.join(sessions_dir(ctx), "drive")
+    try:
+        names = os.listdir(where)
+    except FileNotFoundError:
+        return {}
+    found = {}
+    for name in names:
+        hit = shape.match(name)
+        if not hit:
+            continue
+        seq = int(hit.group(1))
+        handout, has_record = found.get(seq, (None, False))
+        if hit.group(2) == ".jsonl":
+            has_record = True
+        else:
+            handout = read_handout(os.path.join(where, name))
+        found[seq] = (handout, has_record)
+    return found
+
+
+def read_handout(path):
+    """The dispatch a hand-out holds, or None when it cannot be read or is not
+    a dispatch."""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            body = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return body if isinstance(body, dict) else None
 
 
 # The list of skills a session invoked, under the name the session runner
@@ -3302,35 +3366,102 @@ def session_runs(task, role="writer"):
 
 
 def restore_dispatches(ctx, state, task, key="writer"):
-    """Rebuild the drive's record of `task`'s dispatches under `key` from the
-    task's session record, when the state holds none for this start and the
-    task holds sessions of it - the drive's state file was lost. Each dispatch
-    is recomputed: its record path (`session_record`), its round and the HEAD
-    its session record names, each outcome already on the task counted as
-    noted, and the resume rounds spent as the highest round recorded. Nothing
-    the record does not hold is made up: the command and the hand-out stamp
-    are absent. True when it rebuilt, and the state is written."""
+    """Rebuild the drive's record of `task`'s dispatches under `key` when the
+    state holds none for this start and the disk or the task holds some - the
+    drive's state file was lost. Every dispatch of the current start is found
+    on disk (`dispatches_on_disk`: its hand-out, written before the command was
+    printed, and its record, written when the session ended) and in the task's
+    session record, and each is rebuilt from what those hold: its record path
+    recomputed (`session_record`), its round, command, HEAD, stamp and kind
+    from its hand-out, else from the task's entry for it (`restored_round` for
+    a record left by a drive that wrote no hand-outs). Each outcome already on
+    the task is counted as noted, so an outcome no step has read yet is read
+    by the next one; the counter goes on past the highest sequence found, so
+    no dispatch is ever handed a record that exists; and the resume rounds
+    spent are the highest round. A dispatch whose record holds no outcome is
+    rebuilt as one still out, which the step waits on with its command printed
+    again (`wait_said`). For the reviewer, the dispatch mark is put back and the
+    redispatch cap read off the records (`restored_unread`). Nothing the disk
+    and the task do not hold is made up: a dispatch with no hand-out has no
+    command and no stamp. True when it rebuilt, and the state is written."""
     role = "writer" if key == "writer" else "reviewer"
     held = writer_state(state, task, key)
-    entries = [e for e in task_sessions(task, role) if _timing._is_count(e.get("seq"))]
-    if held["dispatches"] or not entries:
+    if held["dispatches"]:
         return False
-    seqs = sorted(set(e["seq"] for e in entries))
+    entries = [e for e in task_sessions(task, role) if _timing._is_count(e.get("seq"))]
+    on_disk = dispatches_on_disk(ctx, task, role)
+    seqs = sorted(set(on_disk) | set(e["seq"] for e in entries))
+    if not seqs:
+        return False
     last = dict((e["seq"], e) for e in entries)
-    held["dispatches"] = [{"seq": seq, "round": last[seq].get("round", 0),
-                           "record": session_record(ctx, task, seq, role),
-                           "head": last[seq].get("head"), "argv": None}
-                          for seq in seqs]
+    dispatches = []
+    for seq in seqs:
+        handout = on_disk.get(seq, (None, False))[0] or {}
+        entry = last.get(seq) or {}
+        rebuilt = {"seq": seq, "record": session_record(ctx, task, seq, role),
+                   "round": restored_round(ctx, task, role, seq, handout, entry,
+                                           dispatches),
+                   "head": handout.get("head") or entry.get("head"),
+                   "argv": handout.get("argv")
+                   if isinstance(handout.get("argv"), list) else None}
+        rebuilt.update((k, handout[k]) for k in ("at", "kind") if handout.get(k))
+        dispatches.append(rebuilt)
+    held["dispatches"] = dispatches
     held["noted"] = dict((str(seq), len([e for e in entries if e["seq"] == seq]))
                          for seq in seqs)
     held["seq"] = seqs[-1] + 1
     if key == "writer":
-        held["resumes"] = max(d["round"] for d in held["dispatches"])
+        held["resumes"] = max(d["round"] for d in dispatches)
+    else:
+        held.update(restored_unread(task, dispatches))
+        _mark(state, "dispatched-reviewer", task)
     _mark(state, key, task, held)
     write_state(ctx, state)
-    ctx["did"].append("%s's %s dispatches read back from its session record: "
-                      "the drive's state held none" % (task["id"], role))
+    ctx["did"].append("%s's %s dispatches read back from the hand-outs and "
+                      "records on disk: the drive's state held none" % (
+                          task["id"], role))
     return True
+
+
+def restored_round(ctx, task, role, seq, handout, entry, earlier):
+    """The resume round of dispatch `seq` rebuilt after a lost state: its
+    hand-out's, else the task's entry for it. A record with neither - left by a
+    drive that wrote no hand-outs - is read the way the dispatch was made: every
+    reviewer dispatch and every writer's first is round 0, a writer dispatch
+    with a resume prompt beside its record (`resume_writer`) is the round after
+    the highest before it, and one without is a fresh brief, round 0."""
+    for source in (handout, entry):
+        if _timing._is_count(source.get("round")):
+            return source["round"]
+    if role != "writer" or seq == 0:
+        return 0
+    prompt = session_record(ctx, task, seq)[:-len(".jsonl")] + ".prompt.md"
+    if not os.path.exists(prompt):
+        return 0
+    return max([d["round"] for d in earlier] + [0]) + 1
+
+
+def restored_unread(task, dispatches):
+    """The reviewer's redispatch cap rebuilt after a lost state, from its
+    records: every dispatch before the last whose session opened no file
+    (`stream_tool_calls` read 0) was answered with the redispatch, so each is
+    one spent; the last is counted as already noted cannot-tell only when the
+    task's notes name its session so, else its step notes it. `{"unread",
+    "unreadSessions", "redispatched"}`."""
+    notes = "\n".join(str((n or {}).get("text") or "") for n in task.get("notes") or []
+                      if isinstance(n, dict))
+    unread, sessions, spent = [], [], 0
+    for at, dispatch in enumerate(dispatches):
+        runs = read_sessions(dispatch["record"])
+        run = runs[-1] if runs else {}
+        if not run.get("session") or stream_tool_calls(run.get("stream"))[0] != 0:
+            continue
+        earlier = at < len(dispatches) - 1
+        spent += 1 if earlier else 0
+        if earlier or ("reviewer session %s opened no file" % (run["session"],)) in notes:
+            unread.append(dispatch["seq"])
+            sessions.append(run["session"])
+    return {"unread": unread, "unreadSessions": sessions, "redispatched": spent}
 
 
 def writer_no_result(state, task):
@@ -8593,10 +8724,12 @@ def advance(ctx, state, manifest, phase, task, tree=None):
     # last step leaves its cost on the task whatever the step does next, and a
     # session that has written nothing yet is waited for rather than graded -
     # neither as a writer that returned nothing nor by a gate over its tree.
-    # A state file lost since the session ran is rebuilt from the task's own
-    # session record first, so the session is settled rather than dispatched
-    # again (`restore_dispatches`).
+    # A state file lost since a session was handed out is rebuilt, for both
+    # roles, from the hand-outs and records on disk and the task's session
+    # record first, so the session is settled - or waited on - rather than
+    # dispatched again (`restore_dispatches`).
     restore_dispatches(ctx, state, task)
+    restore_dispatches(ctx, state, task, REVIEWER_KEY)
     note_sessions(ctx, state, task)
     waiting = writer_wait(ctx, state, task)
     if waiting is not None:

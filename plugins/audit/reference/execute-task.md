@@ -246,8 +246,14 @@ verb writes and refuses, and what the run commands leave behind, is
      (`writer_settle` in `drive-phase.py`); a round that produced no result proves and
      files nothing and meets `no-writer-result`, which names the record and the stream it
      read and takes `retry` or `block`. Every session a start runs is recorded on the task
-     in the plan (`sessions`), and a resume goes to the session recorded there, so a lost
-     drive state file loses none. In this order:
+     in the plan (`sessions`) once a step reads its outcome, and a resume goes to the
+     session recorded there. Each dispatch also leaves a hand-out beside its record before
+     its command is printed, so a lost drive state file is rebuilt for both roles from
+     those files and the task (`restore_dispatches`): a finished outcome no step had read
+     is read and the drive goes on, and a dispatch whose record holds no outcome yet is
+     waited on by that record - whether its session is running, never started or died
+     before writing is not on disk, so the drive waits in all three cases and prints the
+     command its hand-out holds again. No dispatch is handed a record that exists. In this order:
      1. **A move of HEAD stops it, and nothing is filed.** Commits on top of the dispatch's
         HEAD that touch the task's files are `writer-committed`, naming the commit: a human
         takes it out of history, keeping its changes, and `recheck` goes on. Any other move

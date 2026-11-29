@@ -2323,7 +2323,8 @@
       "P180.1",
       "P181.1",
       "P181.2-eon",
-      "P182.1"
+      "P182.1",
+      "P182.2-jx2"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -3928,7 +3929,8 @@
       "P173.14-s6m",
       "P173.17-s6m",
       "P174.2",
-      "P182.1"
+      "P182.1",
+      "P182.2-jx2"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -4247,7 +4249,8 @@
       "P179.1",
       "P180.1",
       "P181.2-eon",
-      "P182.1"
+      "P182.1",
+      "P182.2-jx2"
     ],
     "plugins/audit/scripts/_deps.py": [
       "P15.1",
@@ -11964,7 +11967,8 @@
       "P179.2-3s1",
       "P181.1",
       "P181.2-eon",
-      "P182.1"
+      "P182.1",
+      "P182.2-jx2"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -13023,7 +13027,8 @@
       "P173.3",
       "P175.2",
       "P177.1",
-      "P179.1"
+      "P179.1",
+      "P182.2-jx2"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -14435,7 +14440,8 @@
       "P179.2-3s1",
       "P181.1",
       "P181.2-eon",
-      "P182.1"
+      "P182.1",
+      "P182.2-jx2"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -15426,7 +15432,11 @@
       "P181.2-eon"
     ],
     "changelog.d/P182.1.added.md": [
-      "P182.1"
+      "P182.1",
+      "P182.2-jx2"
+    ],
+    "changelog.d/P182.2-jx2.fixed.md": [
+      "P182.2-jx2"
     ]
   },
   "bugs": [
