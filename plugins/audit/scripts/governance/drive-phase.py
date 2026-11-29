@@ -731,7 +731,9 @@ STEPS = {
                 "task's commit - %(why)s",
         "rule": ("The commit is not asked again until an answer: the verb's "
                  "own words say which check refused. rerun asks it once more, "
-                 "for when the tree or the plan was settled meanwhile; override "
+                 "for when the tree or the plan was settled meanwhile - over a "
+                 "refused gate verdict it measures the gate first, and the "
+                 "commit is asked over that run; override "
                  "is offered only when the refusal is the gate verdict's, and "
                  "commits over it with the reason recorded on the commit as "
                  "Audit-Override and in the journal; retry is offered only "
@@ -8571,18 +8573,17 @@ def _reviewer_turn(facts):
 
 
 def _gate_turn(facts):
-    """Whether the recorded gate runs: never over a stored green that holds,
-    and past a filed due reviewer only when the green it stood on moved or a
-    red verdict of this start stands (`red`, read only then) - the step reads
-    that verdict back with no run, so a decision it asked is asked again on
-    every `next` and an answer to it is never met by the next decision."""
-    green = _fact(facts, "green")
-    if green == _evio.STORED_HOLDS:
+    """Whether the recorded gate step runs: never over a stored green that
+    holds, and always with none held for the start - before the reviewer and
+    past a filed one alike. A green is what the close commits on, so with
+    none held there is nothing to go on from: a red that stands is read back
+    by the step with no run, so the decision it asked is asked again, and a
+    red spent by a newer writer round, an edit, an answer or a moved gate - or
+    no red at all - is measured, once, and the green that run marks then
+    holds."""
+    if _fact(facts, "green") == _evio.STORED_HOLDS:
         return "go-on", None
-    if (not _fact(facts, "reviewerFiled") or not _fact(facts, "due")
-            or green == _evio.STORED_MOVED or _fact(facts, "red")):
-        return "gate", None
-    return "go-on", None
+    return "gate", None
 
 
 def _risk_turn(facts):
@@ -9030,12 +9031,11 @@ def advance(ctx, state, manifest, phase, task, tree=None):
     # THE RECORDED GATE RUNS ONCE PER START, BEFORE THE REVIEWER OR THE CLOSE,
     # whatever the key: a task whose review is carried to the phase still owes
     # the measurement its close and its commit are bound to - and again, past a
-    # filed reviewer, when the green it stood on no longer answers the gate.
+    # filed reviewer, whenever no green holds for the start: one that moved,
+    # one spent, or a red standing in its place, which the step reads back.
     # `stored_green` spends a moved mark, so it is read here and nowhere else.
     turn, _none = _advance_plan("gate", {
-        "green": lambda: stored_green(ctx, state, manifest, task, "gated"),
-        "red": lambda: stored_red(ctx, state, manifest, task) is not None,
-        "due": due, "reviewerFiled": reviewer is not None})
+        "green": lambda: stored_green(ctx, state, manifest, task, "gated")})
     if turn == "gate":
         stop = gate_step(ctx, state, manifest, phase, task, tree)
         if stop is not None:
@@ -12661,9 +12661,23 @@ def apply_answer(ctx, state, manifest, phase, pending, answer, reason,
         _spend(state, COMMIT_REFUSAL, task)
         if answer == "override":
             _mark(state, COMMIT_OVERRIDE, task, reason.strip())
+        measure = answer == "rerun" and bool(pending.get("verdict"))
+        if measure:
+            # A REFUSAL OVER THE RECORDED VERDICT IS NOT CHANGED BY ASKING
+            # AGAIN: the verb reads the ledger's newest verdict, and nothing
+            # since has recorded another. So the green the close stood on is
+            # spent and the gate is measured afresh (`--no-reuse`, through the
+            # mark `task_gate` spends) before the commit is asked: a green run
+            # marks the start and the close asks the commit over it, a red one
+            # is the gate-red decision. One run per answer - the next `next`
+            # finds the new green held, or the red standing.
+            _spend(state, "gated", task)
+            _mark(state, "rerun", task)
         write_state(ctx, state)
-        ctx["did"].append("%s: the commit is asked again%s" % (
-            task["id"], " over the refused verdict (%s)" % (_clip(reason, 80),)
+        ctx["did"].append("%s: %s%s" % (
+            task["id"], "the gate is measured again before the commit is "
+            "asked again" if measure else "the commit is asked again",
+            " over the refused verdict (%s)" % (_clip(reason, 80),)
             if answer == "override" else ""))
         return None
     if answer == "block":

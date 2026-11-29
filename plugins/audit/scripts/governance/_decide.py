@@ -117,7 +117,9 @@ DECISIONS = {
     "tests-moved": (("retry", "block"), ("block",)),
     # The task commit verb refused: the drive stops at the refusal instead of
     # asking the same commit again. `rerun` asks it once more - the answer is
-    # the changed input, a tree or a plan the human settled meanwhile; `override`
+    # the changed input, a tree or a plan the human settled meanwhile - and,
+    # over a refused gate verdict, which no settling of the tree records
+    # anew, measures the gate first and asks the commit over that run; `override`
     # commits over a refused verdict with the human's reason, which the verb
     # carries as `Audit-Override`; `block` stops the task with the reason.
     # `override` is offered only when the refusal carried the verdict it went

@@ -5823,10 +5823,15 @@ decision: a red gate from the run it stands on (`STORED_RED`, `stored_red`, aske
 `verdict_basis` as the green mark is, and spent also when the writer's claim record is another
 round than the one it was taken beside or a declared file's bytes differ from the ones its run read
 (`RED_CLAIM_FIELD`, `claim_identity`, `red_outdated`), so the next call measures the gate again
-with no answer asked, while a red over the same tree and record is read back by the gate step on every `next` - also once
-a due reviewer has filed, where `_gate_turn` runs the step for a red that stands, since a spent
-green mark alone would skip it and leave the answer to the decision met by the next one), a refused commit from the verb's refusal (`COMMIT_REFUSAL`,
-`refused_commit`, spent by a green gate measured later on the same start), a refused integration
+with no answer asked, while a red over the same tree and record is read back by the gate step on every `next`. That
+holds past a filed reviewer too, because `_gate_turn` reads the green mark alone: with no green
+held for the start - spent, moved, or a red standing in its place - the turn is the gate step,
+before the reviewer and past one alike, and the step reads a standing red back and measures a
+spent one, once, the green it marks then holding; a turn that went on from there would reach the
+commit over the old red row, which the verb refuses), a refused commit from the verb's refusal (`COMMIT_REFUSAL`,
+`refused_commit`, spent by a green gate measured later on the same start - and a `rerun` answered
+to one refused over the gate verdict spends the green mark and marks the gate to be measured with
+`--no-reuse`, since asking the same commit of the same red row again changes nothing), a refused integration
 from the verb's refusal and the facts it read - both trees' HEAD and content, the member's base and
 its declared files, the drive's own record paths left out (`INTEGRATION_REFUSAL`,
 `refused_integration`, `integration_facts`), so the integration runs again, and its refusal is

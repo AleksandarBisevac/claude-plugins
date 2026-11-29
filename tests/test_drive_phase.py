@@ -6041,6 +6041,220 @@ def _stored_red_refiled_cases(check):
           len(_rf_gate_ran(calls, before)) == 1)
 
 
+# --- a red past a filed reviewer, with no green held for the start -------------
+# A build command red while the task's file holds `bad` and green otherwise, so
+# the one entry grades the work: the file is what a writer round or a hand edit
+# changes, and the gate's resolution is what moves a stored green. The
+# interpreter's path is quoted and written with forward slashes, the shape
+# `_wf_gate()` gives it, so a spaced or a windows path reaches the gate whole.
+_ZV_GREEN = '"%s" -c "import sys; sys.exit(0)"' % (
+    sys.executable.replace("\\", "/"),)
+_ZV_CHECK = ('"%s" -c "import sys; sys.exit(1 if \'bad\' in '
+             'open(\'src/f1.txt\').read() else 0)"'
+             % (sys.executable.replace("\\", "/"),))
+_ZV_MEASURED = "measured again"
+
+
+def _zv_red_past_reviewer(M, prefix):
+    """A one-task plan driven to a red past a filed reviewer: the gate green
+    under `_ZV_GREEN` over a round that writes `bad`, the reviewer filed, then
+    the entry resolved to `_ZV_CHECK` by hand, so the stored green no longer
+    answers it and the next call measures a red. `(root, mpath, calls, red)`,
+    `red` that call's print."""
+    calls = _gate_calls(M)
+    root, mpath = _repo(prefix, task_ids=TASKS[:1], gate=("unit",))
+
+    def build(plan):
+        plan["meta"]["buildCommands"] = {"unit": _ZV_GREEN}
+    _commit_plan(root, mpath, build, "the gate green")
+    _next(M, root, mpath)
+    _rf_refile(root, mpath, "bad round 1\n")
+    _next(M, root, mpath)
+    _file_reviewer(root, mpath, "P1.1")
+    _sv_set_command(mpath, _ZV_CHECK)
+    _code, red = _next(M, root, mpath)
+    return root, mpath, calls, red
+
+
+def _zv_drive_to_close(M, root, mpath, calls, first_extra=()):
+    """Drive on until the task closes or a decision about it stops the drive,
+    at most four calls: `[(print, gate runs of that call)]`, the first call
+    given `first_extra`."""
+    steps = []
+    for i in range(4):
+        before = len(calls)
+        _code, said = _next(M, root, mpath, *(first_extra if i == 0 else ()))
+        steps.append((said, len(_rf_gate_ran(calls, before))))
+        task = tasks_of(mpath).get("P1.1") or {}
+        if task.get("status") == "done" or _zv_decided(said):
+            break
+    return steps
+
+
+def _zv_decided(said):
+    """The decision a print asks about the task, or None - a phase's own
+    decision (the triage a closed task leads to) is not one."""
+    hit = re.search(r"^decide (\S+) P1\.1\b", said, re.M)
+    return hit.group(1) if hit else None
+
+
+def _zv_closed(steps, mpath, runs):
+    """The task closed on a commit with `runs` gate runs across the calls that
+    got it there, no decision about it asked on the way, and every `measured
+    again` line printed by a call that measured."""
+    task = tasks_of(mpath).get("P1.1") or {}
+    return (task.get("status") == "done" and bool(task.get("commit"))
+            and sum(n for _s, n in steps) == runs
+            and not [s for s, _n in steps if _zv_decided(s)]
+            and _zv_said_honestly(steps))
+
+
+def _zv_said_honestly(steps):
+    """No call printed `measured again` with no gate run behind it."""
+    return not [s for s, n in steps if _ZV_MEASURED in s and n == 0]
+
+
+def _zv_measured_green(said, runs):
+    """One call that measured the gate once, green, and then stopped at a
+    commit refusal NOT over the verdict - its answer line offers no
+    `override`, which the drive offers only over a refused verdict."""
+    answer = said.rsplit("answer: ", 1)[-1]
+    return (runs == 1 and "gate P1.1 green" in said
+            and _zv_decided(said) == "commit-refused"
+            and "override" not in answer)
+
+
+def _zv_held(M, root, mpath, calls, first):
+    """One more call with no answer after `first`: whether it asks the same
+    decision about the task with no gate run - the green the measurement
+    marked holds, so nothing is measured twice and nothing loops. `(ok,
+    print)`."""
+    before = len(calls)
+    _code, again = _next(M, root, mpath)
+    return (not _rf_gate_ran(calls, before)
+            and _zv_decided(again) == _zv_decided(first)
+            and _ZV_MEASURED not in again), again
+
+
+def _stored_red_reviewed_cases(check):
+    """Past a filed reviewer, with no green mark held for the start, the gate
+    is measured: a red a writer round or a hand edit spent is measured again on
+    the next call - once, green, which then holds, so the commit is asked over
+    it and nothing is measured twice - while a red over the same tree and the same
+    record is still asked from the ledger. A rerun answered to a red, or to a
+    commit refused over the verdict, measures the gate rather than asking the
+    commit."""
+    M, why = _load("drive_phase_stored_red_reviewed")
+    if M is None:
+        check("zv0 the driver loads", False, why)
+        return
+    root, mpath, calls, red = _zv_red_past_reviewer(M, "reviewed-red")
+    before = len(calls)
+    _code, again = _next(M, root, mpath)
+    check("zv1 THE TWIN: past a filed reviewer, the red measured after the "
+          "stored green moved is asked again from the ledger while the tree "
+          "and the writer's record are the ones it graded - the same gate-red "
+          "decision, no gate run: %r" % ((red[-300:], again[-300:],
+                                          _rf_gate_ran(calls, before)),),
+          instruction(red) == ("decide", "gate-red", None)
+          and instruction(again) == ("decide", "gate-red", None)
+          and not _rf_gate_ran(calls, before))
+    code_f, filed = _rf_refile(root, mpath, "fixed round 2\n")
+    before = len(calls)
+    _code, first = _next(M, root, mpath)
+    runs = len(_rf_gate_ran(calls, before))
+    held, again = _zv_held(M, root, mpath, calls, first)
+    check("zv2 past a filed reviewer, the writer filed round 2 over a fixed "
+          "tree after the red: the next call measures the gate (one run, "
+          "green) and reads no gate-red back; the commit it then asks is "
+          "refused only because the review answered round 1 - never over the "
+          "verdict, with `retry`, the new start that clears it, offered - and "
+          "the call after asks that refusal again with no second run: %r"
+          % ((code_f, first[-500:], runs, again[-200:]),),
+          code_f == 0 and _zv_measured_green(first, runs)
+          and "reviewed the writer's record round 1" in first
+          and "retry" in first.rsplit("answer: ", 1)[-1]
+          and "read back from run" not in first
+          and held and _zv_said_honestly([(first, runs)]))
+    root, mpath, calls, red = _zv_red_past_reviewer(M, "reviewed-edit")
+    _edit(root, "P1.1", "fixed by hand, no filing\n")
+    before = len(calls)
+    _code, first = _next(M, root, mpath)
+    runs = len(_rf_gate_ran(calls, before))
+    held, again = _zv_held(M, root, mpath, calls, first)
+    check("zv3 the hand-edit twin: past a filed reviewer, a declared file "
+          "edited after the red with no new filing spends the red, the next "
+          "call measures the gate (one run, green), and the commit it asks is "
+          "refused only for the writer's claim stamped on other bytes - never "
+          "over the verdict - and asked again by the call after with no "
+          "second run: %r" % ((instruction(red), first[-500:], runs,
+                               again[-200:]),),
+          instruction(red) == ("decide", "gate-red", None)
+          and _zv_measured_green(first, runs)
+          and "writer's claim record" in first
+          and held and _zv_said_honestly([(first, runs)]))
+    # THE OTHER DIRECTION, for a rerun that measured on every refusal: the
+    # verb refused before its verdict check, so the answer is the changed
+    # input and the commit is asked again with no gate run.
+    before = len(calls)
+    _code, asked = _next(M, root, mpath, "--answer", "rerun")
+    check("zv6 THE TWIN: `rerun` answered to a commit refused before the "
+          "verdict check asks the commit again with no gate run, and says so: "
+          "%r" % ((asked[-400:], _rf_gate_ran(calls, before)),),
+          not _rf_gate_ran(calls, before)
+          and "P1.1: the commit is asked again" in asked
+          and _zv_decided(asked) == "commit-refused"
+          and _zv_said_honestly([(asked, 0)]))
+    root, mpath, calls, red = _zv_red_past_reviewer(M, "reviewed-rerun")
+    before = len(calls)
+    _code, rerun = _next(M, root, mpath, "--answer", "rerun")
+    ran = _rf_gate_ran(calls, before)
+    check("zv4 past a filed reviewer, `rerun` answered to a red over the "
+          "unchanged tree measures the gate (one run) and asks the red it "
+          "measures, never the commit: %r" % ((rerun[-400:], ran),),
+          len(ran) == 1
+          and instruction(rerun) == ("decide", "gate-red", None)
+          and "commit-refused" not in rerun
+          and _zv_said_honestly([(rerun, len(ran))]))
+    root, mpath, calls, refused = _zv_refused_over_red(M, "reviewed-refused")
+    steps = _zv_drive_to_close(M, root, mpath, calls, ("--answer", "rerun"))
+    check("zv5 a commit refused over the recorded verdict, past a filed "
+          "reviewer with its green held: `rerun` answered to it measures the "
+          "gate (one run, green over the unchanged work) and the task commits "
+          "on that run, rather than asking the same commit of the same red "
+          "row again: %r" % ((refused[-300:], [(s[-300:], n) for s, n in steps],
+                              (tasks_of(mpath).get("P1.1") or {}).get("status")),),
+          instruction(refused) == ("decide", "commit-refused", None)
+          and steps[0][1] == 1 and _zv_closed(steps, mpath, 1))
+
+
+def _zv_refused_over_red(M, prefix):
+    """A one-task plan whose commit is refused over the recorded verdict past a
+    filed reviewer: the gate `_ZV_CHECK` from the start, green over the round
+    filed and held for the start; then a run recorded by hand while the file
+    held `bad`, the file put back - so the drive's green still holds and the
+    ledger's newest verdict, which the commit verb reads, is that red.
+    `(root, mpath, calls, refused)`, `refused` the print of the call whose
+    commit was refused."""
+    calls = _gate_calls(M)
+    root, mpath = _repo(prefix, task_ids=TASKS[:1], gate=("unit",))
+
+    def build(plan):
+        plan["meta"]["buildCommands"] = {"unit": _ZV_CHECK}
+    _commit_plan(root, mpath, build, "the gate grades the file")
+    _next(M, root, mpath)
+    _rf_refile(root, mpath, "good round 1\n")
+    _next(M, root, mpath)
+    _file_reviewer(root, mpath, "P1.1")
+    _edit(root, "P1.1", "bad, recorded by hand\n")
+    with _Env(root):
+        _verb(root, "run-test-gate.py", [mpath, PHASE, "--task", "P1.1",
+                                         "--record", "--project-dir", root])
+    _edit(root, "P1.1", "good round 1\n")
+    _code, refused = _next(M, root, mpath)
+    return root, mpath, calls, refused
+
+
 # `integrate-task.py` run to refresh a tree's records only: not an integration.
 _REFRESH_ONLY = "--refresh-records"
 
@@ -14898,30 +15112,30 @@ def _advance_plan_cases(check):
     check("up13 a stored green that holds runs no gate, reading nothing else; "
           "the twin whose green is not established runs it: %r" % (got,),
           got == (("go-on", None), ("gate", None)))
-    got = (plan("gate", {"green": "moved", "due": True, "reviewerFiled": True,
-                         "red": _never("red")}),
-           plan("gate", {"green": "unknown", "due": True, "reviewerFiled": True,
-                         "red": False}))
-    check("up14 a green that moved is measured again past a filed reviewer; "
-          "the twin merely unknown past a filed reviewer, with no red standing, "
-          "is not: %r" % (got,),
-          got == (("gate", None), ("go-on", None)))
-    got = (plan("gate", {"green": "unknown", "due": False, "reviewerFiled": True,
-                         "red": _never("red")}),
-           plan("gate", {"green": "unknown", "due": True, "reviewerFiled": True,
-                         "red": False}))
-    check("up15 a gate not established with no review due is run; the twin "
-          "with a due review filed is not: %r" % (got,),
+    got = (plan("gate", {"green": "moved"}),
+           plan("gate", {"green": "unknown"}))
+    check("up14 a green that moved is measured again, and so is one merely "
+          "not established - whether a reviewer is filed is not read, since "
+          "a close with no green held has nothing to commit on: %r" % (got,),
+          got == (("gate", None), ("gate", None)))
+    got = (plan("gate", {"green": None}),
+           plan("gate", {"green": "holds"}))
+    check("up15 with no green held for the start - spent, or a red standing "
+          "in its place, past a filed reviewer as before one - the gate step "
+          "runs, which reads a standing red back and measures a spent one; "
+          "the twin whose green holds goes on: %r" % (got,),
           got == (("gate", None), ("go-on", None)))
     got = (plan("gate", {"green": None, "due": True, "reviewerFiled": True,
-                         "red": True}),
-           plan("gate", {"green": "holds", "due": True, "reviewerFiled": True,
+                         "red": False}),
+           plan("gate", {"green": None, "due": _never("due"),
+                         "reviewerFiled": _never("reviewerFiled"),
                          "red": _never("red")}))
-    check("up15r a red verdict of the start that stands past a filed reviewer "
-          "is read back by the gate step, so the decision it asked is asked "
-          "again; the twin whose green holds reads no red and runs nothing: %r"
+    check("up15r past a filed due reviewer, with no green held and no red "
+          "standing - a red a newer round or an edit spent - the gate step "
+          "runs rather than going on to a commit over the old red row; the "
+          "twin shows the turn reads neither the reviewer nor the red: %r"
           % (got,),
-          got == (("gate", None), ("go-on", None)))
+          got == (("gate", None), ("gate", None)))
 
     risk = {"risk": "high", "confirmed": None, "inAdvance": False,
             "standing": None}
@@ -24759,6 +24973,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("wt7-block", "_wave_review_discard_cases"),
           ("wd-block", "_wave_redo_cases"),
           ("sv4r-block", "_rerun_along_cases"),
+          ("zv-block", "_stored_red_reviewed_cases"),
           ("ir-block", "_refusal_once_cases"),
           ("wg-block", "_wave_regate_cases"),
           ("ab-block", "_wave_advance_cases"),
