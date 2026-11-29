@@ -824,6 +824,10 @@ KNOWN_TASK = {"id", "title", "status", "model", "skills", "blockedBy",
               # driver writes and reads back to resume one. Its shape is the
               # schema's alone: nothing here restates the entry's fields.
               "sessions",
+              # The writer's claims, proof and changed paths for the current
+              # start, one record each round replaces; `_filed_returns` makes
+              # and reads it, and the schema alone states its shape.
+              "writerClaim",
               # not in the schema; reason in `OFF_SCHEMA` below:
               "details"}
 KNOWN_BUG = {"id", "title", "status", "severity", "reportedAt", "reportedBy",

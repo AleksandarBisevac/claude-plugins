@@ -141,10 +141,12 @@ and the prompt only names the call:
   * an executor's `stamp` is `stamp-verification.py take`'s, taken after the
     red run, the last claim; a take that names no tree (no `audit-stamp:`
     line, or a stamp git could put no HEAD in) is refused as a missing stamp;
-  * the filing is `audit-task.py file-return`'s, which writes once - a second
-    filing for one start, or for one head of a phase review, is refused there
-    and the first stays as filed. A reviewer's return, and a phase review's
-    under `--head`, go to the same verb unchanged;
+  * the filing is `audit-task.py file-return`'s. An executor's return is the
+    writer's claim record on the task, and a second filing in one start
+    REPLACES it as the next round - the record a close binds is the newest
+    round's. A reviewer's return is a file written once - a second filing for
+    one start, or for one head of a phase review, is refused there and the
+    first stays as filed. Both go to the same verb unchanged;
   * the last line printed is the hand-back - the filed line above it, or the
     refusal above it verbatim, as the agent's whole reply (`handback_lines`).
     It sits where the agent reads last, and the prompts no longer state it.
@@ -212,8 +214,10 @@ HEAD again. Nothing is filed before any of them is answered.
 Otherwise the work is proved - `stamp-verification.py red` with `red_args`, the
 arguments `submit` builds, over `_filed_returns.red_command`, the gate command
 naming a `tests.add` file, in a throwaway at HEAD with the task's test files
-copied over it - and the proof is HELD until the recorded gate is green: a filing
-is once per start, and a resume round may change the work. Only a task that
+copied over it - and the proof is HELD until the recorded gate is green: a resume
+round may change the work, and the filing - the task's writer's claim record,
+which each filing replaces - carries the proof made over the bytes it is filed
+with. Only a task that
 `_filed_returns.owes_red_first` names owes the red; any other is `not-attempted`
 with its mode, or for a `tdd` task its false `expectRedFirst`, as the basis, and a tdd
 task whose gate names no `tests.add` file is `could-not-prove` with that basis.
@@ -1377,9 +1381,10 @@ STAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 # in milliseconds - `commit_verb` adds each - so a proof or a gate the step
 # runs between two of them is not inside the figure.
 COMMIT_MS = "commitMs"
-# The roles whose filing appends a `task.return.filed` journal row: the
-# executor's, by `submit` and by `file_writer_return`. A reviewer's return is
-# filed with no row, so the file's modification time is all there is.
+# The roles whose return FILE a `task.return.filed` journal row may name: the
+# executor's, filed so before the writer's claim became a record on the task
+# (whose moment is the record's own `at`). A reviewer's return is filed with
+# no row, so the file's modification time is all there is.
 ROW_FILED_ROLES = ("executor",)
 
 
@@ -1438,11 +1443,24 @@ def agent_handed_out(state, task, role):
 
 def filed_moment(ctx, task, role):
     """`(stamp, what)` - when `task`'s `role` return for its current start was
-    filed, and the record that says so: the journal row that filed it, or the
-    filed file's own modification time, read to the whole second as every
-    other stamp here. `what` says which, and for the file why: the journal
-    could not be read, it holds no row for this file, or the role's filing
-    writes none (`ROW_FILED_ROLES`). `(None, why)` when neither can be read."""
+    filed, and the record that says so: for the executor, the writer's record
+    on the task and the moment it was recorded; else the journal row that
+    filed a return file, or the filed file's own modification time, read to
+    the whole second as every other stamp here. `what` says which, and for the
+    file why: the journal could not be read, it holds no row for this file, or
+    the role's filing writes none (`ROW_FILED_ROLES`). `(None, why)` when
+    neither can be read."""
+    if role == "executor":
+        fresh, why = current_task(ctx, task)
+        if why:
+            return None, why
+        record = _fr.writer_record(fresh)
+        if record is not None:
+            at = record.get("at")
+            if _usage_core.parse_ts(at) is None:
+                return None, ("%s records no readable moment (%r)"
+                              % (_fr.record_where(fresh, record), at))
+            return at, "%s, recorded at %s" % (_fr.record_where(fresh, record), at)
     path = _fr.return_path(ctx["evidence"], task, role)
     unread = None
     rows = None
@@ -1955,15 +1973,41 @@ def base_red_why(ctx, text, manifest, phase, task, reading=None):
     return _clip(clause, BASE_CLAUSE_BYTES)
 
 
+def current_task(ctx, task):
+    """`(task, None)` - `task` as the plan holds it NOW - or `(None, why)` when
+    the plan cannot be read or no longer holds it. The writer's claim is a
+    record on the task that the filing verb writes, so a task dict read before
+    a filing does not hold it; every reader of it reads the plan again."""
+    try:
+        held = _mio.tasks_by_id(_mio.load_manifest(ctx["manifest"])).get(task["id"])
+    except Exception as exc:                                   # noqa: BLE001
+        return None, ("the plan %s could not be read for %s's writer's claim "
+                      "record (%s)" % (ctx["manifest"], task["id"], exc))
+    if not isinstance(held, dict):
+        return None, "the plan no longer holds %s" % (task["id"],)
+    return held, None
+
+
 def filed(ctx, task, role):
-    """`(body, problem)` of `task`'s `role` return for its current start, read
-    through the journal row that filed it: the drive closes a task on what this
-    hands back, so a return edited after filing is a problem that stops it. A
-    return no row names reads as it stands; the close verb is what says so."""
+    """`(body, problem)` of `task`'s `role` return for its current start: the
+    executor's is the writer's record on the task as the plan holds it now
+    (`current_task`), else a return file filed under the start before the
+    record existed (`_fr.executor_return`); the reviewer's is its filed file.
+    Each is read against the journal row its filing appended: the drive closes
+    a task on what this hands back, so a return edited after it was recorded
+    is a problem that stops it. One no row names reads as it stands; the close
+    verb is what says so."""
     try:
         rows = _journal_io.read_all(ctx["project"], ctx.get("config"))
     except Exception:                                          # noqa: BLE001
         rows = None
+    if role == "executor":
+        fresh, why = current_task(ctx, task)
+        if why:
+            return None, why
+        _where, body, problem, _unchecked = _fr.executor_return(
+            ctx["evidence"], fresh, rows, ctx["project"])
+        return body, problem
     _text, body, problem, _unchecked = _fr.read_filed_return_checked(
         _fr.return_path(ctx["evidence"], task, role), rows, ctx["project"])
     return body, problem
@@ -6002,10 +6046,12 @@ def cap_note(ctx, held, session):
 
 
 # --- after the writer's session: prove, hold, file at the green gate -------------
-# The writer runs no `submit`, so the drive runs its verbs. A filing is once per
-# start, and a resume round may change the test files, so the proof is HELD in the
-# drive's state until the recorded gate is green and filed then: the return always
-# carries the proof made over the bytes it is filed with.
+# The writer runs no `submit`, so the drive runs its verbs. A resume round may
+# change the test files, so the proof is HELD in the drive's state until the
+# recorded gate is green and filed then: the return always carries the proof made
+# over the bytes it is filed with. The filing replaces the task's writer's claim
+# record (`_fr.WRITER_CLAIM_FIELD`); the key below is the session's own last
+# message INSIDE that return, a different thing under the same word.
 WRITER_CLAIM_FIELD = "writerClaim"
 DIFF_PATHS_FIELD = "diffPaths"
 REPROOFS_FIELD = "reproofs"
@@ -6998,9 +7044,11 @@ def writer_settle(ctx, state, manifest, phase, task, tree=None):
     dispatch: a move of HEAD stops it - `writer-committed` naming the commit
     when the session committed the task's files, `head-moved` otherwise, and
     `head-unknown` when git names no HEAD on either side - and nothing is
-    filed; else the work is proved and the proof held (`prove_and_hold`). None
-    when the drive goes on - also when the latest run produced no result,
-    which `no-writer-result` meets."""
+    filed; else the work is proved and the proof held (`prove_and_hold`) when
+    nothing is filed for the start yet, or when the round ran after the filing
+    (`refile_owed`) - a resume round after a gate gone red past the filing,
+    whose work the record does not hold. None when the drive goes on - also
+    when the latest run produced no result, which `no-writer-result` meets."""
     held = writer_state(state, task)
     if not held["dispatches"]:
         return None
@@ -7024,7 +7072,7 @@ def writer_settle(ctx, state, manifest, phase, task, tree=None):
         return decision(ctx, state, "head-moved", task, "HEAD %s, %s at the "
                         "dispatch" % (now[:12], last["head"][:12]),
                         extra={"head": now})
-    if already_filed(ctx, task) is None:
+    if already_filed(ctx, task) is None or refile_owed(ctx, state, task):
         stop = prove_and_hold(ctx, state, manifest, phase, task,
                               "resume round %d" % (last["round"],), tree)
         if stop is not None:
@@ -7034,6 +7082,32 @@ def writer_settle(ctx, state, manifest, phase, task, tree=None):
     _mark(state, "writer", task, held)
     write_state(ctx, state)
     return None
+
+
+def refile_owed(ctx, state, task):
+    """Whether the writer's return filed for `task`'s start was filed BEFORE the
+    latest writer round, which then ended with a result - a resume round after
+    a gate that went red past the filing. Its work is not what the record
+    holds, so it is proved and filed again (`writer_settle`, `_writer_turn`);
+    else the commit binds a record about bytes the round replaced. The filing
+    the drive made names the dispatch it filed over (`FILED_SEQ`); a filing
+    with none named - made by hand, or before the mark existed - is compared
+    by time, the round's hand-out after the filing's moment."""
+    held = writer_state(state, task)
+    if not held["dispatches"] or not writer_round_done(state, task):
+        return False
+    last = held["dispatches"][-1]
+    filed_seq = held.get(FILED_SEQ)
+    if isinstance(filed_seq, int) and not isinstance(filed_seq, bool):
+        return last["seq"] > filed_seq
+    stamp, _what = filed_moment(ctx, task, "executor")
+    filed_at = _usage_core.parse_ts(stamp) if stamp else None
+    handed = _usage_core.parse_ts(last.get("at")) if last.get("at") else None
+    return filed_at is not None and handed is not None and handed > filed_at
+
+
+# The writer state's mark of the dispatch a drive's filing was made over.
+FILED_SEQ = "filedSeq"
 
 
 def writer_round_done(state, task):
@@ -7177,6 +7251,7 @@ def file_writer_return(ctx, state, manifest, phase, task, tree=None):
     if stop is not None:
         return stop
     body = writer_return(task, paths, block, line, claim, why, held["reproofs"])
+    put_claim_digest(ctx, task, body, tree)
     cmd, _basis = writer_test_command(manifest, phase, task)
     printed = proof.get("printed") if cmd else None
     body[_fr.GAPS_FIELD] = case_binding_gaps(task, None, printed, cmd)
@@ -7188,13 +7263,16 @@ def file_writer_return(ctx, state, manifest, phase, task, tree=None):
         "--project-dir", ctx["project"]], stdin=json.dumps(body, indent=2) + "\n")
     if stop is not None:
         return stop
-    path = _fr.return_path(ctx["evidence"], task, "executor")
-    if path and re.search(r"written: (.+)$", out.strip()):
-        _journal_filed_return(ctx, task, "executor", path, block.get("status"))
+    held = writer_state(state, task)
+    if held["dispatches"]:
+        held[FILED_SEQ] = held["dispatches"][-1]["seq"]
+        _mark(state, "writer", task, held)
+        write_state(ctx, state)
     if tree:
         carry_work(ctx, task, tree, (state.get("wave") or {}).get("records"))
-    ctx["did"].append("%s writer return filed by the drive, red-first %s; stamp "
-                      "taken after the gate" % (task["id"], block.get("status")))
+    ctx["did"].append("%s writer return filed by the drive as the task's %s, "
+                      "red-first %s; stamp taken after the gate"
+                      % (task["id"], recorded_round(out), block.get("status")))
     return None
 
 
@@ -8320,9 +8398,10 @@ def _writer_turn(facts):
     """The executor's return: filed (go on), a writer's proof held whose return
     is to be filed, a brief printed under an older scope to issue again, a
     writer round that left no result, a dispatch nobody answered, or the first
-    dispatch. Asked again once a writer's return was filed, with `writerHolds`
-    False."""
-    if _fact(facts, "executorFiled"):
+    dispatch. A return filed before the latest round ended (`refileOwed`) is
+    filed again. Asked again once a writer's return was filed, with
+    `writerHolds` False."""
+    if _fact(facts, "executorFiled") and not _fact(facts, "refileOwed"):
         return "go-on", None
     if _fact(facts, "writerHolds"):
         return "file-return", None
@@ -8548,10 +8627,12 @@ def _close_plan(point, facts):
     return _at_point(CLOSE_POINTS, "_close_plan", point, facts)
 
 
-def _writer_facts(state, task, executor, holds):
-    """The `writer` point's facts: the brief's staleness and the dispatch mark
-    are read only when the planner reaches them."""
+def _writer_facts(state, task, executor, holds, owed):
+    """The `writer` point's facts: whether a filed return is owed again, the
+    brief's staleness and the dispatch mark are read only when the planner
+    reaches them."""
     return {"executorFiled": executor is not None, "writerHolds": holds,
+            "refileOwed": owed,
             "staleBrief": lambda: stale_brief(state, task),
             "writerNoResult": lambda: writer_no_result(state, task),
             "dispatched": lambda: _marked(state, "dispatched-executor", task)}
@@ -8720,6 +8801,9 @@ def advance(ctx, state, manifest, phase, task, tree=None):
             return stop
     if os.path.lexists(redo_patch(ctx, task["id"])):
         return redo_left(ctx, state, task["id"], tree)
+    rebound = rebind_owed(ctx, state, task, tree, HAND_ACT)
+    if rebound is not None:
+        return rebound
     # Before anything reads the session: a writer session that ended since the
     # last step leaves its cost on the task whatever the step does next, and a
     # session that has written nothing yet is waited for rather than graded -
@@ -8743,7 +8827,8 @@ def advance(ctx, state, manifest, phase, task, tree=None):
     if executor is not None:
         queue_agent_stage(ctx, state, task, "executor")
     turn, _none = _advance_plan("writer", _writer_facts(
-        state, task, executor, lambda: writer_holds(state, task)))
+        state, task, executor, lambda: writer_holds(state, task),
+        lambda: refile_owed(ctx, state, task)))
     if turn == "file-return":
         # A WRITER'S RETURN IS FILED AT ITS GREEN GATE, with the proof held
         # since its session: a red gate goes back to the session, and the
@@ -8759,7 +8844,7 @@ def advance(ctx, state, manifest, phase, task, tree=None):
         if problem:
             return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], problem)
         turn, _none = _advance_plan("writer", _writer_facts(
-            state, task, executor, False))
+            state, task, executor, False, lambda: refile_owed(ctx, state, task)))
     if turn == "redispatch-stale":
         # The brief went out before a scope widening, so no executor holds
         # the task as it stands: it is issued again, with no decision and
@@ -10627,6 +10712,10 @@ def record_kept(ctx, state, task_id, key, tree):
     (wave.get("trees") or {}).pop(task_id, None)
     (wave.get("bases") or {}).pop(task_id, None)
     wave["base"] = git_head(ctx) or wave.get("base")
+    # From here the member's bytes are the drive's to move - recut at the head,
+    # its work merged in by the redo or, when the redo stopped part way, by
+    # hand - so the re-binding of the writer's record is owed (`rebind_owed`).
+    state.setdefault(REBIND_OWED, {})[task_id] = wave["base"]
     write_state(ctx, state)
 
 
@@ -11868,6 +11957,80 @@ def recut_tree(ctx, state, task):
     ctx["did"].append(recut_said(task["id"], state["wave"]["base"], work, moved,
                                  ref if carry else None, old["path"],
                                  "" if removed else why, new))
+    return rebind_owed(ctx, state, task, new, RECUT_ACT)
+
+
+# The drive state's `{task id: head}` of the redos whose recut has begun and
+# whose re-binding of the writer's record has not yet been made.
+REBIND_OWED = "rebindOwed"
+# The act a re-binding names: the recut that merged the work itself, and the
+# redo that stopped part way, its kept work applied - or taken away - by hand.
+RECUT_ACT = ("redo: the member's tree recut at the phase head with its work "
+             "merged three-way")
+HAND_ACT = ("redo stopped part way: the member's tree recut at the phase head, "
+            "and the patch holding its work taken away by hand - applied there, "
+            "or not, as the gate and the reviewer read the tree")
+
+
+def rebind_owed(ctx, state, task, tree, act):
+    """None, or the stop: the re-binding a recut owes `task` (`REBIND_OWED`),
+    made once its work stands in `tree` - at the end of the recut, or at the
+    first step that finds the patch a stopped redo kept taken away - and then
+    no longer owed. A task owing none is left as it is."""
+    head = (state.get(REBIND_OWED) or {}).get(task["id"])
+    if head is None:
+        return None
+    stop = rebind_claim(ctx, task, tree, head, act)
+    if stop is not None:
+        return stop
+    state[REBIND_OWED].pop(task["id"], None)
+    if not state[REBIND_OWED]:
+        state.pop(REBIND_OWED, None)
+    write_state(ctx, state)
+    return None
+
+
+def rebind_claim(ctx, task, tree, head, act):
+    """None, or the stop: after a recut - the drive's own act, merging the
+    member's work three-way at the phase head - the writer's record for the
+    current start is filed again over the recut tree, so the record is bound to
+    the bytes the re-gate grades rather than refused by the commit as claims
+    about bytes that no longer exist.
+
+    THE DRIVE MOVED THESE BYTES, NOT THE WRITER, and the return says so in
+    `_fr.REBOUND_FIELD`: the act, the head, and the digest the writer's own filing
+    named. Nothing else of the writer's return is touched - its claims are its
+    own words about its change, and the gate and the reviewer still grade the
+    merged tree. A record whose digest already holds over the recut tree is left
+    as it is; a task holding no record for its start has nothing to re-bind."""
+    fresh, why = current_task(ctx, task)
+    if why:
+        return _stopped(ctx, paths_last(
+            "the tree of %s is recut, and its writer's claim record could not be "
+            "read to re-bind it to the recut tree" % (task["id"],), [("why", why)]))
+    record = _fr.writer_record(fresh)
+    if record is None:
+        return None
+    digest, basis = claim_digest(ctx, fresh, tree)
+    if digest is not None and digest == record.get("scopeDigest"):
+        return None
+    body = dict(record.get("return") or {})
+    body[_fr.REBOUND_FIELD] = {
+        "act": act, "head": head, "from": record.get("scopeDigest"), "round": record.get("round"),
+        "why": "the drive moved these bytes, not the writer; the claims are the "
+               "writer's about its change, and the gate grades the merged tree"}
+    body[_fr.TREE_DIGEST_FIELD] = digest
+    body[_fr.TREE_SCOPE_FIELD] = [str(f) for f in fresh.get("files") or []]
+    out, stop = _verb_or_stop(ctx, "audit-task.py", [
+        "file-return", task["id"], "--role", "executor", ctx["manifest"],
+        "--project-dir", ctx["project"]], stdin=json.dumps(body, indent=2) + "\n")
+    if stop is not None:
+        return stop
+    ctx["did"].append("%s writer's claim re-bound to the recut tree by the drive "
+                      "(%s) as the task's "
+                      "%s%s" % (task["id"], act.split(":", 1)[0], recorded_round(out),
+                                "" if digest is not None else
+                                " - with no declared-work digest (%s)" % (basis,)))
     return None
 
 
@@ -15441,19 +15604,28 @@ def machine_path_refusal(project, body):
 
 
 def already_filed(ctx, task):
-    """`role_return_filed` for the executor: the one the filing verb and the
-    submit's early look ask about."""
+    """What says `task`'s executor return for its current start is on the
+    record, else None: the writer's record on the task as the plan holds it
+    now (`_fr.record_where`), else a return file filed under the start before
+    the record existed (`role_return_filed`). A plan that cannot be read is
+    said, never read as nothing recorded."""
+    fresh, why = current_task(ctx, task)
+    if why:
+        return why
+    record = _fr.writer_record(fresh)
+    if record is not None:
+        return _fr.record_where(fresh, record)
     return role_return_filed(ctx, task, "executor")
 
 
 def role_return_filed(ctx, task, role):
-    """The project-relative path of `task`'s `role` return for its current
+    """The project-relative path of `task`'s `role` return FILE for its current
     start when one is filed - on disk, or when a `task.return.filed` journal
     row already names it, EVEN WITH THE FILE DELETED (an executor once
     filed a placeholder, deleted it, and filed again, and nothing recorded
-    either filing) - else None. The filing verb refuses a second
-    filing on its own; asking first is what keeps a refusal from costing a
-    red run and a stamp."""
+    either filing) - else None. No executor return is filed as a file now
+    (`already_filed` asks the record first); one a start already holds is
+    still found here."""
     path = _fr.return_path(ctx["evidence"], task, role)
     if not path:
         return None
@@ -15465,23 +15637,6 @@ def role_return_filed(ctx, task, role):
         return None
     why = _fr.refiling_refusal(rows, path, ctx["project"])
     return ("%s: %s" % (project_relative(ctx, path), why)) if why else None
-
-
-def _journal_filed_return(ctx, task, role, path, red_status):
-    """Append `_fr.filed_return_row`'s entry for the return just written at
-    `path` - the one thing that lets a filing stay "once" even after
-    its file is deleted, which the exclusive create alone cannot do. Fail-soft
-    like every journal append here: reported on the did-line, never raised."""
-    row = _fr.filed_return_row(path, ctx["project"], task["id"], role,
-                               red_status)
-    if row is None:
-        return
-    row["actor"] = {"sessionId": os.environ.get("CLAUDE_CODE_SESSION_ID"),
-                    "via": "cli"}
-    written, why = _journal_io.append_from_cli_why(ctx["project"], row)
-    if not written:
-        warn(ctx, "journal row %s not written (%s)"
-                  % (_fr.RETURN_FILED_ACTION, why))
 
 
 def _utc_stamp():
@@ -15819,11 +15974,9 @@ def submit(ctx, manifest, args, cmd, text):
             text = json.dumps(body, indent=2) + "\n"
             ctx["did"].append("a contradicted-clause finding was raised to med")
     if executor:
-        held = already_filed(ctx, task)
-        if held:
-            return _stopped(ctx, "the executor return for %s is already filed for "
-                            "this start (%s) and stays as filed. Nothing run."
-                            % (task["id"], held))
+        # NO "ALREADY FILED" REFUSAL: the executor's return is the writer's
+        # record on the task, and each round's submit REPLACES it - a fix round
+        # after review files its own claims and proof over the tree it changed.
         tree, stop = submit_tree(ctx, phase, task)
         if stop is not None:
             return stop
@@ -15860,6 +16013,14 @@ def submit(ctx, manifest, args, cmd, text):
             return stop
         body["stamp"] = line
         ctx["did"].append("stamp taken")
+        put_claim_digest(ctx, task, body, tree)
+        # The changed paths are the drive's reading of the tree, like the
+        # digest - never a list the agent typed.
+        body[DIFF_PATHS_FIELD] = diff_paths(ctx, phase, tree)
+        if body[DIFF_PATHS_FIELD] is None:
+            ctx["did"].append("%s: git would not list the tree's changed paths, "
+                              "so the record names none (null, not an empty "
+                              "diff)" % (task["id"],))
         printed = ctx.get("printed") if cmd else None
         gaps = case_binding_gaps(task, body.get(_fr.CASES_FIELD), printed,
                                  list(cmd) if cmd else None)
@@ -15922,18 +16083,56 @@ def submit(ctx, manifest, args, cmd, text):
         "--project-dir", ctx["project"]] + extra, stdin=text)
     if stop is not None:
         return stop
-    written = re.search(r"written: (.+)$", out.strip())
-    if executor and written:
-        path = _fr.return_path(ctx["evidence"], task, "executor")
-        if path:
-            _journal_filed_return(ctx, task, args.role, path,
-                                  (body.get("redFirst") or {}).get("status"))
+    if executor:
         if tree:
             carry_work(ctx, task, tree, wave_state(ctx, phase).get("records"))
+        ctx["did"].insert(0, "%s executor return filed as the task's %s"
+                             % (args.id, recorded_round(out)))
+        return E_OK, instruction("filed", [])
+    written = re.search(r"written: (.+)$", out.strip())
     ctx["did"].insert(0, "%s %s return filed%s" % (
         args.id, args.role, (" at %s" % (written.group(1).strip(),))
         if written else ""))
     return E_OK, instruction("filed", [])
+
+
+def recorded_round(out):
+    """The words the filing verb's report gives the record it wrote - its field
+    and round, and the round it replaced - or the field alone when the report
+    names no round."""
+    said = re.search(r"as `(\w+)`, (round \d+ of start [^\s;]+)( - it replaces "
+                     r"round \d+)?", out or "")
+    if said is None:
+        return "`%s` record" % (_fr.WRITER_CLAIM_FIELD,)
+    return "`%s` record, %s%s" % (said.group(1), said.group(2),
+                                  said.group(3) or "")
+
+
+def claim_digest(ctx, task, tree=None):
+    """`(digest, basis)` - the declared-work digest of the tree a return for
+    `task` is filed over, taken with the gate's own arithmetic: the task's
+    declared files under the project's directory in that tree (a member's own
+    in a wave), the paths the recorder writes left out
+    (`_evidence_io.recorded_paths`) - what `_verdict_binding.digest_binding`
+    compares a gate row's digest against. A close holds the writer's record
+    to the digest the gate graded, so the two must be the same arithmetic."""
+    return _vb.declared_digest_of(
+        ctx["project"], ctx["manifest"], ctx.get("config"),
+        member_project(ctx, tree) or ctx["project"])(task.get("files") or [])
+
+
+def put_claim_digest(ctx, task, body, tree=None):
+    """Put `claim_digest` on `body` under `_fr.TREE_DIGEST_FIELD`, and the task
+    files it was taken over under `_fr.TREE_SCOPE_FIELD`, taken just after the
+    stamp; a digest that could not be taken is said on the did-line, never left
+    out in silence - the close refuses a record bound to none."""
+    digest, basis = claim_digest(ctx, task, tree)
+    body[_fr.TREE_DIGEST_FIELD] = digest
+    body[_fr.TREE_SCOPE_FIELD] = [str(f) for f in task.get("files") or []]
+    if digest is None:
+        ctx["did"].append("%s: the declared-work digest was not taken (%s), so a "
+                          "close cannot bind the record to the tree its gate "
+                          "grades and refuses it" % (task["id"], basis))
 
 
 def echo_steps(ctx):
@@ -16708,7 +16907,9 @@ def build_parser():
     brf.add_argument("--project-dir", dest="project_dir", default=None)
     brf.add_argument("--verbose", action="store_true")
     sbm = sub.add_parser("submit", help="file an agent's return, read on stdin: "
-                         "the stamp taken, the red-first helper run, then filed once")
+                         "the stamp taken, the red-first helper run, then filed - "
+                         "an executor's as the task's writer's claim record, "
+                         "replaced each round")
     sbm.add_argument("id", help="the task id, or the phase id of a phase review")
     sbm.add_argument("manifest", nargs="?", default=None,
                      help="the manifest (default: the project's configured one)")

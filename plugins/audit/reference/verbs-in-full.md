@@ -851,10 +851,14 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/manifest/audit-task.py" done P3.2 \
 **`--from-return` is the ordinary close of a task run through the pipeline.** It takes the
 outcome, `verifiedBy` (from `testsAdded`) and the red-first block — its word `proved`,
 `could-not-prove` or `not-attempted` with the basis verbatim, written onto
-`task.redFirst` — from the executor's return filed for the task's current start, and the
-intent answer from the reviewer's (below). It is refused, writing nothing, when the
-executor's return for the current start is not filed, and beside a typed `--descriptive`,
-`--technical` or `--verified-by`: one close takes its account from one place.
+`task.redFirst` — from the executor's return for the task's current start (its writer's
+claim record, or a start's return file from before the record existed), and the intent answer
+from the reviewer's (below). It is refused, writing nothing, when the executor's return for the
+current start is not filed, and beside a typed `--descriptive`, `--technical` or
+`--verified-by`: one close takes its account from one place. A close with a commit holds the
+writer's claim record to its verdict as `commit-task-work.py` does, refusing a record bound to
+another tree, and prints a `claims:` line saying what it found otherwise — the record bound,
+not compared because no run binds, or no record for the start.
 
 **Call it at the END of step 4c, after `git rev-parse HEAD`** — the SHA does not exist
 until the commit does. The manifest write then rides along with the next task's commit
@@ -1025,16 +1029,43 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/manifest/audit-task.py" file-return P3.2 
 The return arrives as JSON on **stdin**. The verb checks the shape the role's agent
 definition declares (`agents/audit-executor.md`, `agents/audit-reviewer.md`) and exits 2
 naming every missing or malformed field, writing nothing. It takes **no path**: an id or a
-role that reads as one is refused, and the one file it writes is derived from the task id,
-the role and the task's current `startedAt` — `<evidence dir>/returns/<taskId>/<start>.<role>.json`,
-the text kept verbatim. The create is exclusive, so a **second filing for one task, role
-and start is refused** and the first stays byte-identical; a re-start re-stamps `startedAt`,
-so a retry files beside the earlier attempt's return rather than over it. A task with no
-start, or one already `done` or `cancelled`, is refused. The filed returns' folder travels in
-the close commit, so a clone receives the claim beside the recorded run it can be compared with;
-an executor return's optional `claims` text becomes its own paragraph of that commit's
-message. **What it cannot hold:** the task id and the role are the caller's word — a filing
-under the wrong role, or for a task nobody has filed for yet, is not refused.
+role that reads as one is refused. A task with no start, or one already `done` or
+`cancelled`, is refused.
+
+**An executor's return is recorded on the task**, as its `writerClaim` record, through the
+plan's own locked write — scrubbed of machine paths and revalidated, like every other write of
+the plan. Each filing **replaces** the record: within one start it is the next round (a fix round
+after review files its own claims and red-first proof over the tree it changed), and on a new
+start it is round 1. The drive puts the declared-work digest of the tree it stamped, and the
+files it covered, on the return it hands this verb, which lifts them into the record's
+`scopeDigest` and `scope`. A return carrying none - typed straight into this verb, as above -
+has the digest taken here, over the task's declared files in the gate's own arithmetic, and the
+output says where the digest came from; one carrying a null digest (the drive could not take
+one) is recorded with none, and says so - a close refuses such a record. The
+verb appends a `task.writerClaim` journal row naming the record as written (its start, round and
+digest), and a reader refuses a record that no longer hashes to it. A start filed before the
+record existed keeps its return file under `<evidence dir>/returns/`, and every reader still
+reads that file through the row that filed it.
+
+**A reviewer's return is a file**, derived from the task id, the role and the task's current
+`startedAt` — `<evidence dir>/returns/<taskId>/<start>.<role>.json`, the text kept verbatim
+but for one field the verb adds: `reviewedRecord`, naming the writer's record the task holds as
+the review is filed (its start, round and tag). `done` and the commit refuse a review of a
+round the writer has since replaced, naming both rounds - the answer was given about other
+claims - and pass one the drive re-bound after a recut with the same claims. The
+create is exclusive, so a **second reviewer filing for one task and start is refused** and the
+first stays byte-identical; a re-start re-stamps `startedAt`, so a retry files beside the
+earlier attempt's return rather than over it.
+
+The plan files and the filed returns' folder travel in the close commit, so a clone receives
+the claim beside the recorded run it can be compared with. The executor return's optional
+`claims` text becomes its own paragraph of that commit's message, and the commit refuses,
+staging nothing, a record whose digest is not the one the bound gate run graded (unless the
+task's files grew since and the record's own files still hash to it), or that names none
+against a run that records one; every commit says on a `claims:` line what that paragraph
+stood on — the record bound, re-bound by the drive (naming the act), not compared, a return
+file's claims filed before the record existed, or no record for the start. **What it cannot hold:** the task id and the role are the caller's
+word — a filing under the wrong role, or for a task nobody has filed for yet, is not refused.
 
 **A phase review files too:** `file-return <phaseId> --role reviewer --head <sha>`, the head
 the phase brief (`audit-lookup.py brief <phaseId> --role phase`) was computed at and prints.

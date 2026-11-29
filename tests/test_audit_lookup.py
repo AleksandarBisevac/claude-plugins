@@ -1140,6 +1140,44 @@ def _brief_cases(check):
           and "submit P1.1 --role reviewer" in rtext and "file-return" not in rtext
           and "mode: task" in rtext)
 
+    # ---- the executor's return as the writer's claim record on the task ---
+    # Each round's submit replaces the record, so the reviewer reads the round
+    # the record holds; one of an EARLIER start is no return of this start's,
+    # and a retry quotes it as what the attempt before left.
+    claim_b = "claims:\n1 src/refund.py:1 splits the remainder, the fix round"
+    record = {"start": _BF_START, "round": 2, "at": "2026-01-01T00:05:00Z",
+              "scopeDigest": "sha256:" + "b" * 64,
+              "scope": ["src/refund.py", "tests/test_refund.py"],
+              "return": {"gates": {}, "claims": claim_b,
+                         "outcome": {"technical": "the fix round split it",
+                                     "descriptive": "d"},
+                         "testsAdded": ["bf_case"], "stamp": "audit-stamp: v2 x",
+                         "redFirst": {"status": "proved", "basis": "round two's red",
+                                      "at": "z"}}}
+    held = _bf_manifest()
+    held["phases"][0]["tasks"][0]["writerClaim"] = record
+    projr, mpathr = project("bf-review-record", held)
+    coder, saidr = brief(projr, mpathr, "P1.1", "reviewer")
+    rtext_r = read(brief_file(projr, "P1.1", "20260101T000000Z.reviewer.md")) or ""
+    earlier = _bf_manifest(attempts=2)
+    earlier["phases"][0]["tasks"][0]["writerClaim"] = dict(
+        record, start="2025-12-31T00:00:00Z")
+    proje, mpathe = project("bf-review-record-earlier", earlier)
+    codee, saide = brief(proje, mpathe, "P1.1", "reviewer")
+    brief(proje, mpathe, "P1.1", "executor")
+    etext = read(brief_file(proje, "P1.1", "20260101T000000Z.executor.md")) or ""
+    retry_e = etext[etext.find("Retry"):]
+    check("bf5r the reviewer's brief carries the return the task's writer's "
+          "claim record holds for its current start - the round it holds, "
+          "claims and all, and no return file is needed; a record of an "
+          "EARLIER start is refused as none filed for this one, and the retry "
+          "brief quotes it as what the attempt before left: %r"
+          % ((coder, saidr[:120], codee, saide[:160], retry_e[:300]),),
+          coder == M.E_OK and claim_b.split("\n")[1] in rtext_r
+          and "the fix round split it" in rtext_r
+          and codee == refused and "submit P1.1 --role executor" in saide
+          and "the fix round split it" in retry_e and "round two's red" in retry_e)
+
     # ---- the phase reviewer's brief ----------------------------------------
     proj, mpath = project("bf-phase", _bf_signed_phase())
     code4, said4 = brief(proj, mpath, "P1", "phase")

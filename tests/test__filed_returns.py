@@ -1043,6 +1043,7 @@ def _selftest():
         _harness.stage(check, "fl-block", _fix_leg_cases)
         _harness.stage(check, "pk-block", _held_cases)
         _harness.stage(check, "orf-block", _owes_red_first_cases)
+        _harness.stage(check, "wc-block", _writer_claim_cases)
         _harness.stage(check, "hn-block", _human_cases)
         _harness.stage(check, "dm-block", _drive_mark_cases)
         _harness.stage(check, "rd-block", _read_set_cases)
@@ -1207,32 +1208,44 @@ def _plain_read_cases(check):
         _harness.remove_tree(root)
 
 
+def _history_row(path, root, task_id):
+    """A `task.return.filed` row as `drive-phase.py submit` appended one after
+    filing an executor return FILE, before the writer's claim became a record
+    on the task. Nothing writes such a row now; a start that has one is read
+    through it, so the cases lay one down by hand."""
+    return {"action": M.RETURN_FILED_ACTION,
+            "target": M.return_target(path, root),
+            "summary": "%s executor return filed (redFirst: proved)" % (task_id,),
+            "details": {"taskId": str(task_id)}}
+
+
 def _journaled_cases(check):
     """A filed return's "once" used to rest on the file alone - delete
-    it and a second filing went unrecorded. This module's own layer may not
-    import `_journal_io` (`_deps.LAYERS`), so `drive-phase.py submit` is the
-    caller that reads and appends the real journal; these drive the same
-    scenario directly through the row shape this module owns."""
+    it and a second filing went unrecorded - so an executor return FILE was
+    followed by a `task.return.filed` row. Nothing files such a file or row
+    now (the writer's claim is a record on the task), and these hold the
+    history half: a start that has both is still read through the row. This
+    module's own layer may not import `_journal_io` (`_deps.LAYERS`), so the
+    cases drive the row shape this module owns directly."""
     root = _harness.fixture_root("filed-returns-journal-")
     task = {"id": "P1.9", "startedAt": _START}
     path = M.return_path(root, task, "executor")
     first = json.dumps(_executor()) + "\n"
     M.file_once(path, first)
-    row = M.filed_return_row(path, root, task["id"], "executor", "proved")
-    row = dict(row, ts="2026-01-01T00:00:01Z", stateHash=M.return_digest(path))
-    check("rj1 the row a filing builds names the task, the role and the "
-          "red-first verdict, and its target is the return's own path: %r"
-          % (row,),
-          row["action"] == M.RETURN_FILED_ACTION
+    row = dict(_history_row(path, root, task["id"]), ts="2026-01-01T00:00:01Z",
+               stateHash=M.return_digest(path))
+    check("rj1 the writer half is gone - no row builder for a filing is left - "
+          "and a history row naming the file's own path is the one the read "
+          "finds: %r" % (row,),
+          not hasattr(M, "filed_return_row")
           and row["target"] == "returns/P1.9/20260101T000000Z.executor.json"
-          and row["details"]["taskId"] == "P1.9"
-          and "executor" in row["summary"] and "proved" in row["summary"])
+          and M.already_filed_row([row], path, root) == row)
 
     os.remove(path)
     refused = M.refiling_refusal([row], path, root)
-    check("rj2 filing, deleting the file and filing again for the same start "
-          "is refused - the FILE is gone, and the refusal is still made, "
-          "naming the journal row of the first filing: %r" % (refused,),
+    check("rj2 a history file deleted after its row was appended is still "
+          "named as filed - the FILE is gone, and the sentence names the "
+          "journal row of the filing: %r" % (refused,),
           not os.path.exists(path) and refused is not None
           and row["stateHash"] in refused)
     allowed = M.refiling_refusal([], path, root)
@@ -1356,7 +1369,7 @@ def _crlf_cases(check):
         M.file_once(path, crlf)
         with open(path, "rb") as fh:
             on_disk = fh.read()
-        row = M.filed_return_row(path, root, task["id"], "executor", "proved")
+        row = _history_row(path, root, task["id"])
         written, why = _journal_io.append_from_cli_why(root, row)
         rows = _journal_io.read_all(root)
         filed = [r for r in rows if r.get("action") == M.RETURN_FILED_ACTION]
@@ -1856,6 +1869,263 @@ def _fix_leg_cases(check):
           and "task gate" in took[0].get("redFirstBasis", "")
           and "redFirst" not in left[0]
           and "fixLegRunId" in left[1].get("redFirst", ""))
+
+
+def _writer_claim_cases(check):
+    """The writer's claim is a RECORD on the task, replaced every round, and a
+    return file filed under the task's start before the record existed is still
+    read as that start's return - the history half, never written again. The
+    record is bound to the declared-work digest of the tree it was stamped on,
+    and a binding the reader cannot establish is refused, never read as bound."""
+    root = _harness.fixture_root("filed-returns-claim-")
+    field = getattr(M, "WRITER_CLAIM_FIELD", None)
+    claim = getattr(M, "claim_record", None)
+    read = getattr(M, "executor_return", None)
+    bind = getattr(M, "record_binding_problem", None)
+    check("wc0 the module names the record's task field `writerClaim` and has "
+          "the record's maker, its reader and its binding: %r"
+          % ((field, claim, read, bind),),
+          field == "writerClaim" and callable(claim) and callable(read)
+          and callable(bind))
+    if not (field and callable(claim) and callable(read) and callable(bind)):
+        return
+
+    # THE HISTORY HALF: a task that has a filed return for its current start
+    # and no record reads the file, through the checked read.
+    task = {"id": "P1.1", "startedAt": _START}
+    old = _executor(claims="claims:\n1 the filed return's own claim")
+    path = M.return_path(root, task, "executor")
+    M.file_once(path, json.dumps(old) + "\n")
+    where, body, problem, unchecked = read(root, task, [], root)
+    check("wc1 an old filed executor return is still read for a task that has "
+          "one and no record: the file's body, named by its path, with the "
+          "unchecked note a return no filing row names carries: %r"
+          % ((where, body, problem, unchecked),),
+          body == old and problem is None and where == path
+          and unchecked is not None and M.UNCHECKED_LEAD in unchecked)
+    gone = read(root, {"id": "P1.2", "startedAt": _START}, [], root)
+    check("wc1a ...and a task with neither reads as nothing filed - four Nones, "
+          "not a body: %r" % (gone,), gone == (None, None, None, None))
+
+    # THE RECORD: made from the return as submitted, the digest lifted out of
+    # the body into the record, round 1 of the current start.
+    first_body = dict(_executor(claims="claims:\n1 case A"),
+                      **{M.TREE_DIGEST_FIELD: "sha256:" + "a" * 64})
+    first, why = claim(None, task, first_body, "2026-01-01T00:00:05Z")
+    check("wc2 the first record of a start is round 1, keyed on the start, "
+          "carrying the return without the digest field and the digest beside "
+          "it: %r" % ((first, why),),
+          why is None and first.get("round") == 1 and first.get("start") == _START
+          and first.get("scopeDigest") == "sha256:" + "a" * 64
+          and M.TREE_DIGEST_FIELD not in (first.get("return") or {})
+          and (first.get("return") or {}).get("claims") == "claims:\n1 case A"
+          and M.TREE_DIGEST_FIELD in first_body)
+    second, why2 = claim(first, task, dict(
+        _executor(claims="claims:\n1 case B"),
+        **{M.TREE_DIGEST_FIELD: "sha256:" + "b" * 64}), "2026-01-01T00:00:09Z")
+    restarted = dict(task, startedAt="2026-01-02T00:00:00Z")
+    third, _why3 = claim(second, restarted, _executor(), "2026-01-02T00:00:01Z")
+    check("wc3 a second record in the same start REPLACES the first as round 2 "
+          "- its body and digest are the second round's - and a record of a new "
+          "start begins again at round 1, with no digest when none was given: %r"
+          % ((second, why2, third),),
+          why2 is None and second.get("round") == 2
+          and (second.get("return") or {}).get("claims") == "claims:\n1 case B"
+          and second.get("scopeDigest") == "sha256:" + "b" * 64
+          and third.get("round") == 1 and third.get("start") == restarted["startedAt"]
+          and third.get("scopeDigest") is None)
+    nostart, why4 = claim(None, {"id": "P1.1"}, _executor(), "z")
+    check("wc3a a task with no start has no round to record: refused, no record: "
+          "%r" % ((nostart, why4),), nostart is None and why4)
+
+    with_record = dict(task, **{field: second})
+    where, body, problem, unchecked = read(root, with_record, [], root)
+    check("wc4 a task holding a record for its current start reads the record "
+          "and not the file filed under that start - and with no journal row "
+          "naming the record, says it was read unchecked: %r"
+          % ((where, body, problem, unchecked),),
+          body == second["return"] and problem is None
+          and unchecked is not None and M.UNCHECKED_LEAD in unchecked
+          and where is not None and "writerClaim" in where and "round 2" in where)
+    row = {"action": M.WRITER_CLAIM_ACTION, "ts": "2026-01-01T00:00:10Z",
+           "details": {"taskId": "P1.1", "changes": [
+               {"id": "P1.1", "field": field, "from": None,
+                "to": M.record_tag(second)}]}}
+    vouched = read(root, with_record, [row], root)
+    edited = dict(second, **{"return": dict(second["return"], claims="claims:\n1 forged")})
+    forged = read(root, dict(task, **{field: edited}), [row], root)
+    check("wc4a the row the filing verb appends vouches for the record as "
+          "written - read clean, nothing unchecked - and a record edited after "
+          "that row is refused, naming the recorded and the present digest: %r"
+          % ((vouched, forged),),
+          vouched[1] == second["return"] and vouched[2] is None
+          and vouched[3] is None and forged[1] is None and forged[2] is not None
+          and M.record_digest(second) in forged[2]
+          and M.record_digest(edited) in forged[2]
+          and M.record_digest(second) != M.record_digest(edited))
+    stale = dict(restarted, **{field: second})
+    where, body, problem, unchecked = read(root, stale, [], root)
+    check("wc5 a record of an EARLIER start is never read as this start's: a "
+          "restarted task with no file of its own reads as nothing filed: %r"
+          % ((where, body, problem, unchecked),),
+          (where, body, problem, unchecked) == (None, None, None, None)
+          and M.writer_record(stale) is None
+          and M.writer_record(with_record) == second)
+    claims, cproblem = M.claims_from_return(root, with_record, [], root)
+    check("wc6 the claims a commit carries come from the record when the task "
+          "has one: %r" % ((claims, cproblem),),
+          cproblem is None and claims == "claims:\n1 case B")
+
+    # THE BINDING, both directions and the two unanswerable halves.
+    graded = "sha256:" + "b" * 64
+    got = [bind(second, graded), bind(second, "sha256:" + "c" * 64),
+           bind(third, graded), bind(second, None)]
+    check("wc7 a record is bound when its digest is the one the gate graded and "
+          "refused - naming both digests - when it is not; a record naming no "
+          "digest and a gate recording none are refusals too, never read as "
+          "bound: %r" % (got,),
+          got[0] is None and got[1] is not None and graded in got[1]
+          and "sha256:" + "c" * 64 in got[1]
+          and got[2] is not None and got[3] is not None)
+
+    # THE VERDICT'S MEASURED ROW is what the record is held to - never the
+    # newest row, which for a repeated verdict carries no reading of the tree.
+    # And a bound row naming no digest is the not-declared bound answer: a
+    # record naming none is bound to it, one naming a digest is refused.
+    vb = getattr(M, "record_verdict_binding", None)
+    holder = dict(with_record)
+    undeclared = dict(second, scopeDigest=None)
+    measured = {"runId": "r1", "testedState": {"scopeDigest": graded}}
+    repeated = {"runId": "r2", "testedState": {}}
+    got = (None if not callable(vb) else [
+        vb(holder, {"state": "bound", "row": repeated, "measured": measured}),
+        vb(holder, {"state": "bound", "row": measured, "measured": repeated}),
+        vb(dict(holder, **{field: undeclared}),
+           {"state": "bound", "row": repeated, "measured": repeated}),
+        vb(holder, {"state": "refused", "row": measured, "measured": None})])
+    check("wc8 the verdict's binding reads the row that MEASURED the tree: "
+          "bound through `measured` though the newest row carries no digest; "
+          "refused when only the newest row carries one; a record and a bound "
+          "row both naming no digest - the task declares nothing the recorder "
+          "does not write - is bound and says why; a refused verdict is "
+          "said as not compared, never bound: %r" % (got,),
+          got is not None
+          and got[0][0] is None and got[0][2] is True and graded in got[0][1]
+          and got[1][0] is not None and got[1][2] is False
+          and got[2][0] is None and got[2][2] is True
+          and "declares no file" in got[2][1]
+          and got[3][0] is None and got[3][2] is False
+          and "not compared" in got[3][1])
+
+    # A SCOPE WIDENED AFTER THE RECORD: the run graded more files, so the two
+    # digests differ with no byte of the writer's moving. The record's own
+    # files, asked as they stand, decide - and only those.
+    held_digest, wider = "sha256:" + "d" * 64, "sha256:" + "e" * 64
+    scoped = dict(second, scopeDigest=held_digest, scope=["src/a.py"])
+    widened_task = dict(holder, files=["src/a.py", "src/b.py"],
+                        **{field: scoped})
+    shrunk_task = dict(holder, files=["src/b.py"], **{field: scoped})
+    wide_row = {"state": "bound", "measured": {"runId": "r9", "testedState": {
+        "scopeDigest": wider}}}
+    asked = []
+
+    def same(scope):
+        asked.append(list(scope))
+        return held_digest, "test"
+
+    def moved(scope):
+        return "sha256:" + "f" * 64, "test"
+    # The callers hand the gate's own normalisation of a declared scope.
+    import _tree_stamp
+    norm = _tree_stamp.declared_scope
+    got = (None if not callable(vb) else [
+        vb(widened_task, wide_row, same, norm),
+        vb(widened_task, wide_row, moved, norm),
+        vb(shrunk_task, wide_row, same, norm), vb(widened_task, wide_row, None, norm)])
+    check("wc9 a scope widened after the record binds it when the files the "
+          "record names still hash to its digest - the line naming the file "
+          "added, the digest asked over the record's files alone; refused "
+          "when those files moved, when one of them is no longer declared, "
+          "and when the caller gives no way to ask: %r" % ((got, asked),),
+          got is not None
+          and got[0][0] is None and got[0][2] is True and "src/b.py" in got[0][1]
+          and asked and asked[0] == ["src/a.py"]
+          and got[1][0] is not None and got[1][2] is False
+          and got[2][0] is not None and got[3][0] is not None
+          and held_digest in got[3][0] and wider in got[3][0])
+
+    # THE SAME FILE SPELLED WITH A LINE RANGE is the same declared file: the
+    # widened arm compares the declared scope as the digest reads it
+    # (`:1-5` stripped), so a range on either side is not a file dropped.
+    ranged_task = dict(holder, files=["src/a.py:1-5", "src/b.py"],
+                       **{field: scoped})
+    ranged_record = dict(scoped, scope=["src/a.py:1-5"])
+    asked[:] = []
+    got = (None if not callable(vb) else [
+        vb(ranged_task, wide_row, same, norm),
+        vb(dict(widened_task, **{field: ranged_record}), wide_row, same, norm)])
+    check("wc11 a declared file spelled with a line range - on the task or in "
+          "the record's scope - is the file itself: the widened arm binds, "
+          "naming only the file really added: %r" % ((got, asked),),
+          got is not None
+          and got[0][0] is None and got[0][2] is True and "src/b.py" in got[0][1]
+          and "src/a.py:1-5" not in got[0][1].split(" - ")[1]
+          and got[1][0] is None and got[1][2] is True)
+
+    # A RECORD THE DRIVE RE-BOUND after a recut: bound, and said as the
+    # drive's act - never the plain word a writer's own filing gets.
+    act = ("redo: the member's tree recut at the phase head with its work "
+           "merged three-way")
+    was = "sha256:" + "9" * 64
+    rebound_field = getattr(M, "REBOUND_FIELD", "reboundByDrive")
+    rebound = dict(second, round=3, scopeDigest=graded, **{"return": dict(
+        second["return"], **{rebound_field: {
+            "act": act, "head": "a" * 40, "from": was, "round": 2,
+            "why": "the drive moved these bytes"}})})
+    got = (None if not callable(vb) else
+           vb(dict(holder, **{field: rebound}),
+              {"state": "bound", "measured": measured}))
+    plain = None if not callable(vb) else vb(holder, {"state": "bound",
+                                                      "measured": measured})
+    check("wc10 a record whose return the drive re-bound is bound and SAYS it "
+          "was re-bound by the drive, naming the act and the digest the writer's "
+          "own filing named, in the line's short form; a writer's own record "
+          "says no such thing: %r" % ((got, plain),),
+          got is not None and got[0] is None and got[2] is True
+          and "re-bound by the drive (redo)" in got[1].split(" - ")[0]
+          and was in got[1]
+          and "re-bound" not in (plain[1] or ""))
+
+    # THE REVIEWER'S RETURN NAMES THE RECORD IT REVIEWED, and a close holds it
+    # to the record the task holds now.
+    stamp_of = getattr(M, "reviewed_record", None)
+    review_bind = getattr(M, "review_record_binding", None)
+    rfield = getattr(M, "REVIEWED_RECORD_FIELD", None)
+    if not (callable(stamp_of) and callable(review_bind) and rfield):
+        check("wc12 the module has the reviewer's record stamp and its binding: "
+              "%r" % ((stamp_of, review_bind, rfield),), False)
+        return
+    on_first = {"verdict": "clean", rfield: stamp_of(first)}
+    on_second = {"verdict": "clean", rfield: stamp_of(second)}
+    holds_second = dict(task, **{field: second})
+    holds_rebound = dict(task, **{field: rebound})
+    got = [review_bind(holds_second, on_second),
+           review_bind(holds_second, on_first),
+           review_bind(holds_rebound, on_second),
+           review_bind(holds_second, {"verdict": "clean"}),
+           review_bind(task, on_second)]
+    check("wc12 a reviewer return names the record it reviewed: the same "
+          "record passes; a record replaced since (round 2 after a review of "
+          "round 1) is refused naming both rounds; one the drive re-bound with "
+          "the same return passes and says so; a reviewer return naming none "
+          "is said as not compared; a task holding no record for its start, "
+          "against a review that named one, is refused: %r" % (got,),
+          got[0][0] is None and "round 2" in got[0][1]
+          and got[1][0] is not None and "round 1" in got[1][0]
+          and "round 2" in got[1][0]
+          and got[2][0] is None and "re-bound by the drive" in got[2][1]
+          and got[3][0] is None and "not compared" in got[3][1]
+          and got[4][0] is not None)
 
 
 def _owes_red_first_cases(check):

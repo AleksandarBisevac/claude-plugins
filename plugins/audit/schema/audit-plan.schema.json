@@ -1722,6 +1722,56 @@
               }
             }
           }
+        },
+        "writerClaim": {
+          "readOnly": true,
+          "type": "object",
+          "description": "The writer's claims, red-first proof and changed paths for the task's current start, as ONE record that each round REPLACES: `audit-task.py file-return --role executor` writes it (the drive reaches that verb through `drive-phase.py submit` and through the writer session's filing) under the plan's lock, scrubbed of machine paths and revalidated, and appends a `task.writerClaim` journal row naming the record as written (its start, round and digest). A record whose `start` is not the task's `startedAt` answers an earlier start and is never read as the current one. `commit-task-work.py` takes the commit's claims paragraph from `return.claims`, and it and `audit-task.py done` refuse a record whose `scopeDigest` is not the declared-work digest the bound gate run graded (unless the task's files grew since and the files `scope` names still hash to it), a record naming no digest, and a record that hashes otherwise than its journal row recorded. Optional: a task no writer has filed for holds none, and a start filed before this record existed has an executor return file under the evidence directory's `returns/` instead, which is still read.",
+          "required": [
+            "start",
+            "round",
+            "at",
+            "scopeDigest",
+            "scope",
+            "return"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "start": {
+              "type": "string",
+              "description": "The task's `startedAt` this record answers."
+            },
+            "round": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The filing's round within that start: 1 for the first, one more for each filing that replaced the record since."
+            },
+            "at": {
+              "type": "string",
+              "description": "ISO timestamp of the filing that wrote this record."
+            },
+            "scopeDigest": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The declared-work digest of the tree the drive stamped the return on, taken with the gate's own arithmetic (`_tree_stamp.scope_digest`, the recorder's paths left out); null when the filing carried none, which a close refuses as unestablished - unless the bound gate run recorded none either, the task declaring no file the recorder does not write itself."
+            },
+            "scope": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "description": "The task's declared files the digest was taken over, as the task named them at the filing; null when the filing named none. When the task's files grew after the filing and the gate graded the wider scope, a close asks the digest of THESE files as they stand: equal to `scopeDigest` binds the record, anything else is refused."
+            },
+            "return": {
+              "type": "object",
+              "description": "The executor's return as submitted, in the shape `agents/audit-executor.md` declares, with the stamp, the red-first block and the case-binding readings `submit` fills."
+            }
+          }
         }
       }
     },

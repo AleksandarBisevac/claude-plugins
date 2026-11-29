@@ -5,12 +5,24 @@ and the one property a phase's landing asks of the plan under `review.perTask`.
 
 An agent's return used to be prose the main loop read and retyped, so nothing
 checked its shape and a close carried whatever the retyping kept. A return is now
-FILED: `audit-task.py file-return` writes it - an agent reaches it through
+handed to `audit-task.py file-return` - an agent reaches it through
 `drive-phase.py submit`, which first takes an executor's stamp and, given a test
 command, its red-first block - `audit-task.py done` and
 `audit-lookup.py brief` read it, and `commit-task-work.py` reads its `claims`.
 Those are entry points at one layer, which may not import each other, so the
-three facts they share live here, once:
+facts they share live here, once.
+
+THE WRITER'S RETURN IS A RECORD ON THE TASK (`WRITER_CLAIM_FIELD`), not a
+file. A file was filed once per start, so a fix round inside one start could
+not file again and the commit carried the first round's claims over a tree
+that no longer existed. The record is REPLACED every round (`claim_record`),
+keyed on the start it answers, and carries the declared-work digest of the
+tree the drive stamped (`TREE_DIGEST_FIELD` in, `scopeDigest` out), which a
+close holds to the digest the gate graded (`record_binding_problem`). An
+executor return FILE filed under a start before the record existed is still
+read as that start's return - the history half (`executor_return`) - and
+nothing writes one now. The reviewer's return is still a file, filed once:
+
 
   * the path - `<evidence dir>/returns/<taskId>/<start>.<role>.json`, where
     `<start>` is the task's current `startedAt`. A re-start re-stamps it
@@ -719,44 +731,405 @@ def return_body(text, label):
 
 def claims_from_return(evidence_dir, task, journal_rows, checkout):
     """`(claims, problem)` - the `claims` text of `task`'s executor return for its
-    current start, verbatim, or None when there is none to carry: no start, no
-    return filed, or a return that carries no `claims`. A filed return that will
-    not parse is the problem, not an absence, and so is one edited after its
-    filing row recorded it: the read is `read_filed_return_checked`'s, and there
-    is no plain-read form left to fall back to, because the claims go into the
-    commit a close stands on. `journal_rows` None is a journal the caller could
-    not read; the read then goes on unchecked, as the checked read describes."""
-    path = return_path(evidence_dir, task, "executor")
-    _text, body, problem, _unchecked = read_filed_return_checked(
-        path, journal_rows, checkout)
+    current start (`executor_return`: the writer's record, else a return file
+    filed before the record existed), verbatim, or None when there is none to
+    carry: no start, nothing recorded, or a return that carries no `claims`. A
+    filed file that will not parse is the problem, not an absence, and so is one
+    edited after its filing row recorded it: the file's read is
+    `read_filed_return_checked`'s, and there is no plain-read form left to fall
+    back to, because the claims go into the commit a close stands on.
+    `journal_rows` None is a journal the caller could not read; a file's read
+    then goes on unchecked, as the checked read describes."""
+    _where, body, problem, _unchecked = executor_return(
+        evidence_dir, task, journal_rows, checkout)
     if problem:
         return None, problem
     claims = (body or {}).get("claims")
     return (claims if isinstance(claims, str) and claims.strip() else None), None
 
 
-# --- the filed-return journal row --------------------------------------------------
-# A FILED RETURN'S "ONCE" USED TO REST ON THE FILE ALONE. `file_once`'s exclusive
-# create refuses a second write to a path that still exists, but an executor once
-# filed a placeholder return, DELETED it, and filed again - and nothing recorded
-# either filing, because nothing but the file's own presence ever asked the
-# question. `RETURN_FILED_ACTION` is the journal row kind this adds: once a
-# return is written, the caller that can also reach `_journal_io` appends one, and
-# a later filing is refused by that ROW even with the first file gone.
+# --- the writer's claim: a record on the task, replaced every round --------------
+# The task field the record lives under, which the schema declares `readOnly`:
+# only `audit-task.py file-return` writes it, through the plan's locked write.
+WRITER_CLAIM_FIELD = "writerClaim"
+# The field `drive-phase.py submit` puts on the return it hands the filing verb:
+# the declared-work digest of the tree it stamped, taken with the gate's own
+# arithmetic. The verb lifts it out of the return into the record's
+# `scopeDigest`, so it is the drive's reading and never a word of the agent's.
+TREE_DIGEST_FIELD = "treeDigest"
+# Beside it, the declared files that digest was taken over, lifted into the
+# record's `scope` the same way: a scope widened after the filing (an accepted
+# scope change, a follower widened in) is asked about the files the record
+# names, never read as the writer's bytes having moved.
+TREE_SCOPE_FIELD = "treeScope"
+# The record's keys: the start it answers, its round within that start, when
+# it was recorded, the digest it is bound to and the files it was taken over,
+# and the return itself.
+RECORD_KEYS = ("start", "round", "at", "scopeDigest", "scope", "return")
+# The journal row the filing verb appends after it records one: its one
+# `changes` entry names the record by `record_tag` - the start, the round and
+# the digest of the record AS WRITTEN - so a reader can tell a record edited
+# after it was recorded from the one the verb wrote.
+WRITER_CLAIM_ACTION = "task.writerClaim"
+# Where a return the drive re-binds says so: the act, the head it was done at,
+# the digest the writer's own filing named and the round it re-binds. The drive
+# writes it (`drive-phase.py rebind_claim`); every reader of a binding says it.
+REBOUND_FIELD = "reboundByDrive"
+# The field the filing verb stamps on a task's REVIEWER return: the writer's
+# record the task held when the review was filed (`reviewed_record`), which a
+# close holds to the record it binds (`review_record_binding`).
+REVIEWED_RECORD_FIELD = "reviewedRecord"
+
+
+def writer_record(task):
+    """`task`'s writer's claim record when it answers the task's CURRENT start,
+    else None - a record of an earlier start is never read as this one's."""
+    if not isinstance(task, dict) or not task.get("startedAt"):
+        return None
+    held = task.get(WRITER_CLAIM_FIELD)
+    if not isinstance(held, dict) or held.get("start") != task.get("startedAt"):
+        return None
+    return held
+
+
+def _round_of(record):
+    value = (record or {}).get("round")
+    return value if isinstance(value, int) and not isinstance(value, bool) \
+        and value > 0 else 0
+
+
+def claim_record(held, task, body, at):
+    """`(record, None)` - the record a filing of `body` makes on `task` at `at`,
+    REPLACING `held` (the record the task carries now, or None) - or `(None,
+    why)` when the task records no start to key it on.
+
+    A record of the same start is followed by the next round; any other is
+    replaced by round 1. The digest `TREE_DIGEST_FIELD` carries, and the files
+    `TREE_SCOPE_FIELD` says it was taken over, are taken OUT of the return and
+    put beside it, None when the filing carried none - which a close refuses as
+    unestablished rather than reading as bound. `body` itself is left as handed
+    in."""
+    start = (task or {}).get("startedAt") if isinstance(task, dict) else None
+    if not start:
+        return None, ("%s records no start (`startedAt`), so there is no round "
+                      "to record the writer's claim under"
+                      % ((task or {}).get("id") if isinstance(task, dict) else task,))
+    returned = dict(body or {})
+    digest = returned.pop(TREE_DIGEST_FIELD, None)
+    scope = returned.pop(TREE_SCOPE_FIELD, None)
+    prior = held if isinstance(held, dict) and held.get("start") == start else None
+    return {"start": start, "round": _round_of(prior) + 1, "at": at,
+            "scopeDigest": digest if isinstance(digest, str) and digest else None,
+            "scope": ([str(f) for f in scope] if isinstance(scope, list)
+                      and all(isinstance(f, str) for f in scope) else None),
+            "return": returned}, None
+
+
+def record_held(task):
+    """Whether `task` holds a writer's record for its current start."""
+    return writer_record(task) is not None
+
+
+def record_where(task, record):
+    """How a reader names `task`'s record: its field, its round and its start."""
+    return "%s `%s` (round %s of start %s)" % (
+        (task or {}).get("id"), WRITER_CLAIM_FIELD, (record or {}).get("round"),
+        (record or {}).get("start"))
+
+
+def record_digest(record):
+    """sha256:<hex> of `record` spelled canonically - sorted keys, no spaces,
+    UTF-8 - so the digest is of the value and not of how a file indents it."""
+    text = json.dumps(record, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False)
+    return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def record_tag(record):
+    """`<start> round <n> <digest>` - how the filing verb's journal row names
+    the record it wrote, and what a reader compares the record with."""
+    return "%s round %s %s" % ((record or {}).get("start"),
+                               (record or {}).get("round"), record_digest(record))
+
+
+def record_row(rows, task, record):
+    """`(index, recorded digest)` of the newest `WRITER_CLAIM_ACTION` row among
+    `rows` naming `task`'s `record` - its start and its round - else `(None,
+    None)`."""
+    lead = "%s round %s " % ((record or {}).get("start"), (record or {}).get("round"))
+    tid = str((task or {}).get("id"))
+    found = (None, None)
+    for index, row in enumerate(rows or []):
+        details = row.get("details") if isinstance(row, dict) else None
+        if not (isinstance(details, dict) and row.get("action") == WRITER_CLAIM_ACTION
+                and str(details.get("taskId")) == tid):
+            continue
+        for change in details.get("changes") or []:
+            to = change.get("to") if isinstance(change, dict) else None
+            if isinstance(to, str) and to.startswith(lead):
+                found = (index, to[len(lead):])
+    return found
+
+
+def _record_check(task, record, rows, where):
+    """`(problem, unchecked)` for `record` against the row that recorded it."""
+    if rows is None:
+        return None, ("%s - no journal was read to check it against, so it was "
+                      "read as it stands: %s" % (UNCHECKED_LEAD, where))
+    _index, recorded = record_row(rows, task, record)
+    if recorded is None:
+        return None, ("%s - no %s journal row names it, so it was read as it "
+                      "stands: %s" % (UNCHECKED_LEAD, WRITER_CLAIM_ACTION, where))
+    present = record_digest(record)
+    if present != recorded:
+        return ("%s has changed since the journal recorded it: the row carries "
+                "%s and it now hashes to %s" % (where, recorded, present)), None
+    return None, None
+
+
+def record_verdict_binding(task, verdict, digest_of=None, declared=None):
+    """`(refusal, line, bound)` - whether the writer's record `task` holds for
+    its current start is bound to the tree `verdict` graded
+    (`_verdict_binding.verdict_binding`'s answer: its `state`, and `measured`,
+    the row that measured the tree - a repeated verdict's own row carries no
+    reading of it): `refusal` the sentence when it is not
+    (`record_binding_problem`), `line` the words for every answer that is not a
+    refusal - a record bound, one not compared because the verdict binds no
+    run, and a task holding no record for its start - so an unasked question is
+    said, never silent; `bound` True only for the first. The rule
+    `commit-task-work.py` and `audit-task.py done` both ask, held here once.
+
+    A SCOPE WIDENED SINCE THE RECORD - an accepted scope change, a follower
+    widened in - moves the declared-work digest with no byte of the writer's
+    moving. So when the two digests differ and the record names the files its
+    digest was taken over (`scope`), every one of them still declared,
+    `digest_of(scope)` - the caller's `(digest, basis)` over those files as
+    they stand, in the gate's own arithmetic - is asked: the same digest as the
+    record's says the bytes its claims are about are the bytes the bound run
+    graded (a bound verdict IS the digest of the declared files now). Both
+    lists are read through `declared` - the caller's normalisation of a
+    declared scope (`_tree_stamp.declared_scope`), so a file spelled with a
+    line range is that file. Any other answer, or no way to ask, is the
+    refusal.
+
+    A RECORD THE DRIVE RE-BOUND (`REBOUND_FIELD` on its return) is said as
+    such in the line's short form, naming the act and the digest the writer's
+    own filing named: its digest is the drive's reading of a tree the drive
+    moved, never the writer's own.
+
+    A BOUND VERDICT WHOSE ROW RECORDS NO DIGEST is the one bound answer
+    `digest_binding` gives for work that declares no file the recorder does not
+    write itself (`_tree_stamp.NOT_DECLARED`): a digest it could not answer is
+    refused there, never bound. So a record naming no digest either is bound to
+    it, said as such - and a record naming one, against that row, is refused,
+    since the two were taken over different scopes."""
+    tid = (task or {}).get("id") if isinstance(task, dict) else None
+    record = writer_record(task)
+    if record is None:
+        return None, ("no writer's claim record for %s's current start (%s) - "
+                      "so no claims were bound to a graded tree"
+                      % (tid, (task or {}).get("startedAt")
+                         if isinstance(task, dict) else None)), False
+    verdict = verdict if isinstance(verdict, dict) else {}
+    row = verdict.get("measured") if verdict.get("state") == "bound" else None
+    if not isinstance(row, dict):
+        return None, ("the writer's claim record (round %s) was not compared "
+                      "with a graded digest - the verdict is `%s` and binds no "
+                      "gate run" % (record.get("round"), verdict.get("state"))), False
+    graded = (row.get("testedState") or {}).get("scopeDigest")
+    run = row.get("runId")
+    if graded is None and record.get("scopeDigest") is None:
+        return None, ("the writer's claim record (round %s) is bound to run %s "
+                      "as far as a digest can bind it - the task declares no "
+                      "file the recorder does not write itself, so neither the "
+                      "run nor the record carries a declared-work digest"
+                      % (record.get("round"), run)), True
+    problem = record_binding_problem(record, graded, run)
+    lead = "the writer's claim record (round %s) is bound to the tree run %s " \
+        "graded%s" % (record.get("round"), run, rebound_said(record))
+    if problem is None:
+        return None, ("%s - its declared-work digest %s is the run's"
+                      % (lead, graded)), True
+    widened = _widened_binding(task, record, graded, digest_of, declared)
+    if widened is not None:
+        return None, ("%s - the declared scope grew since it was recorded (by "
+                      "%s), and the files it was taken over still hash to its "
+                      "digest %s - the bytes its claims are about are the bytes "
+                      "the run graded"
+                      % (lead, ", ".join(widened), record.get("scopeDigest"))), True
+    return problem, None, False
+
+
+def rebound_said(record):
+    """`, re-bound by the drive (<act>) from <digest> of round <n>` when
+    `record`'s return carries the drive's re-binding (`REBOUND_FIELD`), else
+    "" - the words every binding line puts in its short form, so a record the
+    drive moved is never read as the writer's own."""
+    block = ((record or {}).get("return") or {}).get(REBOUND_FIELD) \
+        if isinstance((record or {}).get("return"), dict) else None
+    if not isinstance(block, dict):
+        return ""
+    act = str(block.get("act") or "an act it did not name").split(":", 1)[0]
+    return ", re-bound by the drive (%s) from %s of round %s" % (
+        act, block.get("from"), block.get("round"))
+
+
+def _widened_binding(task, record, graded, digest_of, declared):
+    """The files the task declares now beyond the record's `scope` when the
+    record's digest still holds over that scope (`record_verdict_binding`'s
+    widened arm), else None: no scope recorded, a file of it no longer
+    declared, nothing added, no `digest_of` or `declared`, or a digest that
+    moved or could not be taken. Both lists are compared as `declared` spells
+    them."""
+    scope = record.get("scope")
+    held = record.get("scopeDigest")
+    if (not held or not graded or not isinstance(scope, list)
+            or not callable(digest_of) or not callable(declared)):
+        return None
+    files = declared((task or {}).get("files") or [])
+    added = sorted(set(files) - set(declared(scope)))
+    if not added or set(declared(scope)) - set(files):
+        return None
+    now, _basis = digest_of(list(scope))
+    return added if now == held else None
+
+
+def reviewed_record(record):
+    """What a task's reviewer return names as the writer's record it reviewed
+    (`REVIEWED_RECORD_FIELD`): the record's start, round and `record_tag`, and
+    the digest of its return with the drive's re-binding left out - what a
+    re-binding keeps, so a record the drive re-bound is still the one reviewed.
+    None for no record."""
+    if not isinstance(record, dict):
+        return None
+    return {"start": record.get("start"), "round": record.get("round"),
+            "tag": record_tag(record), "returnDigest": _claims_digest(record)}
+
+
+def _claims_digest(record):
+    returned = record.get("return") if isinstance(record.get("return"), dict) else {}
+    return record_digest(dict((k, v) for k, v in returned.items()
+                              if k != REBOUND_FIELD))
+
+
+def review_record_binding(task, reviewer):
+    """`(refusal, line)` - whether `reviewer`, the task's reviewer return for its
+    current start, reviewed the writer's record the task holds now.
+
+    The same record (its `record_tag`) passes; a record the drive re-bound since
+    passes too when its return, the re-binding left out, is the one reviewed -
+    the drive moved the bytes, not the claims - and the line says so. Any other
+    record is the refusal naming both: the writer filed again after the review,
+    and its new claims are not what the review judged. A review naming no record
+    - filed before the field existed, or over a start whose return is a file -
+    is said as not compared, never as bound; a review naming one over a task
+    holding no record for its start is refused."""
+    stamp = (reviewer or {}).get(REVIEWED_RECORD_FIELD) \
+        if isinstance(reviewer, dict) else None
+    record = writer_record(task)
+    if not isinstance(stamp, dict):
+        return None, ("the reviewer return names no writer's record it reviewed, "
+                      "so whether it reviewed the claims this close carries was "
+                      "not compared")
+    if record is None:
+        return ("the reviewer return reviewed the writer's record round %s of "
+                "start %s, and %s holds no record for its current start - the "
+                "review is not of anything this close carries"
+                % (stamp.get("round"), stamp.get("start"),
+                   (task or {}).get("id"))), None
+    if stamp.get("tag") == record_tag(record):
+        return None, ("the reviewer return reviewed the writer's record the task "
+                      "holds (round %s)" % (record.get("round"),))
+    if (stamp.get("start") == record.get("start") and rebound_said(record)
+            and stamp.get("returnDigest") == _claims_digest(record)):
+        return None, ("the reviewer return reviewed round %s of the writer's "
+                      "record, which the task holds as round %s%s - the same "
+                      "claims" % (stamp.get("round"), record.get("round"),
+                                  rebound_said(record)))
+    return ("the reviewer return reviewed the writer's record round %s (%s), and "
+            "the task holds round %s (%s) - the writer filed again after the "
+            "review, so the answer it gave is not about the claims this close "
+            "carries; review the record the task holds, or start the task again"
+            % (stamp.get("round"), stamp.get("tag"), record.get("round"),
+               record_tag(record))), None
+
+
+def executor_return(evidence_dir, task, rows, checkout):
+    """`(where, body, problem, unchecked)` - `task`'s executor return for its
+    current start, the one read every reader of it makes.
+
+    The writer's record when the task holds one for that start (`where` names
+    it), checked against the `WRITER_CLAIM_ACTION` row the filing verb appended
+    with `rows`: a record that hashes otherwise than that row recorded is a
+    problem, and one no row names - or read with no journal (`rows` None) - is
+    read as it stands with `unchecked` saying so. Else an executor return FILE
+    filed under that start before the record existed - the history half, read
+    through `read_filed_return_checked` with `rows` (`where` is its path). Four
+    Nones when there is neither. A record whose `return` is not an object is a
+    problem, never an absence."""
+    record = writer_record(task)
+    if record is not None:
+        where = record_where(task, record)
+        body = record.get("return")
+        if not isinstance(body, dict):
+            return where, None, ("%s holds no return object" % (where,)), None
+        problem, unchecked = _record_check(task, record, rows, where)
+        if problem:
+            return where, None, problem, None
+        return where, body, None, unchecked
+    path = return_path(evidence_dir, task, "executor")
+    _text, body, problem, unchecked = read_filed_return_checked(path, rows, checkout)
+    if body is None and problem is None:
+        return None, None, None, None
+    return path, body, problem, unchecked
+
+
+def record_binding_problem(record, graded, run=None):
+    """None when `record`'s digest is `graded`, the declared-work digest the gate
+    run `run` recorded - the record's claims are about the tree that run graded
+    - else the sentence refusing it. A record naming no digest, and a run
+    recording none, are refusals too: that the record is bound is then not
+    established, and an unasked question is never read as a pass."""
+    held = (record or {}).get("scopeDigest")
+    label = "round %s of start %s" % ((record or {}).get("round"),
+                                      (record or {}).get("start"))
+    ran = "the gate run %s" % (run,) if run else "the gate run"
+    if not held:
+        return ("the writer's claim record (`%s`, %s) names no declared-work "
+                "digest, so whether its claims are about the tree %s graded is "
+                "not established - submit the return again (`drive-phase.py "
+                "submit`), which records the digest of the tree it stamps"
+                % (WRITER_CLAIM_FIELD, label, ran))
+    if not graded:
+        return ("%s records no declared-work digest, so whether the writer's "
+                "claim record (`%s`, %s, digest %s) is about the tree it graded "
+                "is not established" % (ran, WRITER_CLAIM_FIELD, label, held))
+    if held != graded:
+        return ("the writer's claim record (`%s`, %s) was stamped on a tree whose "
+                "declared-work digest is %s, and %s graded %s - its claims are "
+                "about other bytes than the ones the gate measured; submit the "
+                "return again over the tree as it stands"
+                % (WRITER_CLAIM_FIELD, label, held, ran, graded))
+    return None
+
+
+# --- the filed-return journal row: the history half --------------------------------
+# AN EXECUTOR RETURN FILE'S "ONCE" USED TO REST ON THE FILE ALONE. `file_once`'s
+# exclusive create refuses a second write to a path that still exists, but an
+# executor once filed a placeholder return, DELETED it, and filed again - and
+# nothing recorded either filing. So `drive-phase.py submit` appended a
+# `RETURN_FILED_ACTION` row once it had filed an executor return, carrying the
+# file's digest, and a closer read the file through that row.
 #
-# WHY THE APPEND AND THE REFUSAL LIVE HERE AND THE WRITE DOES NOT. `_journal_io`
-# sits in this module's OWN LAYER (`_deps.LAYERS`), and a layer-mate may not
-# import another - the same rule that keeps `_manifest_io` and `_journal_io`
-# apart. So this module owns the row's SHAPE (what a filing puts in it, what a
-# later filing's own path must match to be refused, what a changed file's digest
-# must match to read clean) and never calls `_journal_io` itself: `drive-phase.py
-# submit` is the one caller that writes the file (through `audit-task.py
-# file-return`) AND can reach the journal, so it is the one that reads the rows
-# in, asks `refiling_refusal` (through its `already_filed`) before asking the
-# filing verb to write and puts that refusal, which names the first filing's
-# row, into its stop, and appends `filed_return_row`'s entry once that write
-# succeeds. A closer reads the
-# rows in the same way and hands them to `read_filed_return_checked`.
+# NOTHING WRITES SUCH A FILE OR SUCH A ROW NOW: the writer's return is a record
+# on the task (`WRITER_CLAIM_FIELD`), replaced every round. What stays is the
+# READ, for a task whose current start already has a file: a file edited after
+# its row recorded it, or deleted while its row names it, is still a problem at
+# the close (`read_filed_return_checked`), never read as it now stands. This
+# module owns the row's SHAPE and never calls `_journal_io` itself -
+# `_journal_io` sits in this module's own layer (`_deps.LAYERS`), and a
+# layer-mate may not import another - so a closer reads the rows in and hands
+# them over.
 RETURN_FILED_ACTION = "task.return.filed"
 
 
@@ -838,31 +1211,11 @@ def file_digest_sites(source):
     return sorted(found)
 
 
-def filed_return_row(path, checkout, task_id, role, red_status):
-    """The journal entry `drive-phase.py submit` appends right after `path` is
-    written: `action` names the row kind, and `target` is `path` spelled the
-    way a later filing's own target is compared against (`already_filed_row`).
-    The task, the start and the role all travel in it already - `return_rel`
-    already spells them into the path `target` carries - and `summary` restates
-    the task, the role and the red-first verdict for a human reading the trail
-    without parsing it. `details.taskId` repeats the task id as a STRUCTURED
-    field besides: it is already one of `_journal_io.DETAILS_KEYS`, so carrying
-    it there asks for no new allow-listed key. None when `path` names no target
-    at all - nothing this module can file a row about."""
-    target = return_target(path, checkout)
-    if target is None:
-        return None
-    return {"action": RETURN_FILED_ACTION, "target": target,
-            "summary": "%s %s return filed (redFirst: %s)"
-                      % (task_id, role, red_status or "n/a"),
-            "details": {"taskId": str(task_id)}}
-
-
 def already_filed_row(rows, path, checkout):
     """The `RETURN_FILED_ACTION` row among `rows` (a journal's full read,
     oldest first - `_journal_io.read_all`'s list) that already names `path`'s
-    own target, else None: the signal a retry is refused by even once the
-    first filing's FILE has been deleted."""
+    own target, else None: what a closer reads a history file through, and
+    what says it was filed even once its FILE has been deleted."""
     target = return_target(path, checkout)
     if target is None:
         return None
@@ -874,9 +1227,9 @@ def already_filed_row(rows, path, checkout):
 
 
 def refiling_refusal(rows, path, checkout):
-    """Why `path` may not be filed again, naming the earlier filing's own
-    journal row, or None: the row is what makes a filing stay "once" even
-    after its file is deleted, which the exclusive create alone cannot do."""
+    """The sentence naming the journal row that already filed `path`, or None:
+    the row says a file was filed even after the file is deleted, which the
+    file's absence alone cannot."""
     row = already_filed_row(rows, path, checkout)
     if row is None:
         return None
@@ -1770,9 +2123,12 @@ def phase_answers(evidence_dir, phase, build, resolve):
         if not (isinstance(task, dict) and task.get("commit")):
             continue
         tid = str(task.get("id"))
-        rel = return_rel(tid, task.get("startedAt"), "executor")
-        _text, body, problem = read_filed_return(
-            return_path(evidence_dir, task, "executor"))
+        # The writer's record, else a file filed before the record existed; the
+        # file is read with no journal (`rows` None), as the plain read did.
+        where, body, problem, _unchecked = executor_return(
+            evidence_dir, task, None, None)
+        rel = where if record_held(task) else return_rel(
+            tid, task.get("startedAt"), "executor")
         entries, _whose = task_gate_entries(phase, task)
         found[tid] = mechanical_answers(
             (rel, body, problem), gate_reading(build, resolve(entries)))

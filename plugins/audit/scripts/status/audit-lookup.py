@@ -449,8 +449,16 @@ def _script(ctx, rel):
 
 def filed_return(ctx, task, role):
     """`(rel, text)` of `task`'s `role` return for its CURRENT start, or
-    `(rel, None)` when none is filed there. A return under an earlier start is at
-    another path, so it is never read as this start's."""
+    `(rel, None)` when none is filed there. The executor's is the writer's
+    record on the task (`_fr.writer_record`: `rel` names it, `text` is its
+    return as JSON), else a return file filed under the start before the record
+    existed. A record or a file of an earlier start answers another start, so
+    it is never read as this one's."""
+    if role == "executor":
+        record = _fr.writer_record(task)
+        if record is not None:
+            return (_fr.record_where(task, record),
+                    json.dumps(record.get("return"), indent=2, sort_keys=True))
     rel = _fr.return_rel(str(task.get("id")), task.get("startedAt"), role)
     path = os.path.join(ctx["evidence"], *rel.split("/"))
     try:
@@ -472,6 +480,13 @@ def previous_filed_return(ctx, task, role):
     attempt leaves them exactly as they were before it ran."""
     tid = str(task.get("id"))
     current_key = _fr.return_start_key(task.get("startedAt"))
+    # The executor's record is replaced by each filing, so until this start
+    # files its first round the task still holds the attempt before it's -
+    # the one a retry left. A record of this start is no earlier attempt.
+    held = task.get(_fr.WRITER_CLAIM_FIELD) if role == "executor" else None
+    if (isinstance(held, dict) and isinstance(held.get("return"), dict)
+            and _fr.return_start_key(held.get("start")) < current_key):
+        return _fr.record_where(task, held), held["return"]
     base = os.path.join(ctx["evidence"], _fr.RETURNS_DIRNAME, tid)
     suffix = ".%s.json" % (role,)
     try:

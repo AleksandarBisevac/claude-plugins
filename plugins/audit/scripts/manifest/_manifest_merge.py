@@ -226,6 +226,9 @@ MERGE_UNITS = (
     ("task", ("sessions",), "by-start",
      "the sessions a start ran, replaced by each new start: the newer start's, "
      "every session either side recorded of it once"),
+    ("task", ("writerClaim",), "newest",
+     "the writer's claim record each round replaces: the later of two branches' "
+     "records"),
     ("bug", ("ado",), "whole", "one sync's link to the bug's work item"),
     ("bug", ("status", "taskId", "fixedIn"), "whole",
      "where the bug stands and what each move wrote with it: the task linked to fix "

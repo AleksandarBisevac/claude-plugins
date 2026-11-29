@@ -191,6 +191,7 @@ import argparse
 import json
 import os
 import pathlib
+import re
 import shlex
 import shutil
 import sys
@@ -228,6 +229,7 @@ import _manifest_io as _mio  # noqa: E402  (dual-format loader; single-file OR s
 import _manifest_vocab as _vocab  # noqa: E402  (one reading of a `files` entry's line suffix)
 import _panel_write  # noqa: E402  (the index lock a state commit takes, the way every structural write takes it)
 import _scoped_commit  # noqa: E402  (the staging discipline and the answer shape, shared by both commits)
+import _tree_stamp  # noqa: E402  (declared_scope: a writer's record's own files, spelled as the gate spells them)
 import _verdict_binding as _vb  # noqa: E402  (the one rule for whether a recorded verdict binds the work)
 import usage_ledger as _ul  # noqa: E402  (the usage ledger: which model wrote a task's start)
 
@@ -1041,33 +1043,64 @@ def filing_rows(project, config=None):
 
 
 def claims_from_return(manifest_path, project, task, rows):
-    """`(claims, refusal)` - the `claims` text of the executor's return filed for
-    `task`'s current start, under THIS manifest's evidence directory, or None.
-    A filed return that will not parse is a refusal, never an absence, and so is
-    one edited after its filing row recorded it: `rows` is `filing_rows`'
-    answer, and the read is the checked one."""
+    """`(claims, refusal)` - the `claims` text of the executor's return for
+    `task`'s current start - the writer's record on the task, else a return
+    file filed under THIS manifest's evidence directory before the record
+    existed (`_filed_returns.executor_return`) - or None. A return that will
+    not parse is a refusal, never an absence, and so is one edited after its
+    row recorded it: `rows` is `filing_rows`' answer, and the read is the
+    checked one."""
     proj, cfg = _evidence_io.project_config_for(manifest_path, project)
     claims, problem = _filed_returns.claims_from_return(
         _evidence_io.evidence_dir(proj, cfg), task, rows, project)
     if problem:
-        return None, ("the executor's filed return %s - nothing was committed, "
+        return None, ("the executor's return %s - nothing was committed, "
                       "because a commit that dropped its claims would read as "
                       "one whose return carried none" % (problem,))
     return claims, None
 
 
-def executor_return(manifest_path, project, task, rows):
-    """`(body, refusal, unchecked)` - the executor's return filed for `task`'s
-    current start under THIS manifest's evidence directory, or None when none is
-    filed. A filed return that will not parse, or one edited after its filing
-    row recorded it, is a refusal, never an absence; `unchecked` is the note a
-    return read with no filing row to compare it against carries, else None."""
+# The claims line of a commit whose claims came from a return FILE filed under
+# the start before the writer's claim became a record on the task: nothing
+# bound such a file to a graded tree, and the line says that rather than "no
+# record" over claims the commit carries.
+LEGACY_CLAIMS_LINE = (
+    "the claims carried are a return file's, filed under this start before "
+    "the writer's claim record existed - not compared with a graded digest")
+
+
+def review_binding(manifest_path, project, task, rows):
+    """`(line, refusal)` - whether the reviewer return filed for `task`'s
+    current start under THIS manifest's evidence directory reviewed the
+    writer's record the task holds (`_filed_returns.review_record_binding`).
+    No reviewer return is `(None, None)`: nothing to compare. One that will
+    not parse, or was edited after its row recorded it, is a refusal."""
     proj, cfg = _evidence_io.project_config_for(manifest_path, project)
-    _text, body, problem, unchecked = _filed_returns.read_filed_return_checked(
-        _filed_returns.return_path(_evidence_io.evidence_dir(proj, cfg), task,
-                                   "executor"), rows, project)
+    path = _filed_returns.return_path(_evidence_io.evidence_dir(proj, cfg), task,
+                                      "reviewer")
+    _text, body, problem, _unchecked = _filed_returns.read_filed_return_checked(
+        path, rows, project)
     if problem:
-        return None, ("the executor's filed return %s - nothing was committed"
+        return None, "the reviewer's return %s" % (problem,)
+    if body is None:
+        return None, None
+    refusal, line = _filed_returns.review_record_binding(task, body)
+    return line, refusal
+
+
+def executor_return(manifest_path, project, task, rows):
+    """`(body, refusal, unchecked)` - the executor's return for `task`'s current
+    start (`_filed_returns.executor_return`: the writer's record, else a return
+    file filed under THIS manifest's evidence directory before the record
+    existed), or None when there is neither. A return that will not parse, or
+    one edited after its row recorded it, is a refusal, never an absence;
+    `unchecked` is the note a return read with no row to compare it against
+    carries, else None."""
+    proj, cfg = _evidence_io.project_config_for(manifest_path, project)
+    _where, body, problem, unchecked = _filed_returns.executor_return(
+        _evidence_io.evidence_dir(proj, cfg), task, rows, project)
+    if problem:
+        return None, ("the executor's return %s - nothing was committed"
                       % (problem,)), None
     return body, None, unchecked
 
@@ -1292,7 +1325,7 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
     if why:
         return E_FAIL, _scoped_commit.answer(skipped, refused=why)
     if unchecked:
-        skipped = skipped + ["the executor's filed return: %s" % (unchecked,)]
+        skipped = skipped + ["the executor's return: %s" % (unchecked,)]
     # KEYED ON WHAT THE TASK DECLARES, not on what git could stage: a task
     # whose work is a NEW file declares a path that a tree which never ran it
     # does not hold, so `declared` is empty there and a refusal asked of it
@@ -1348,6 +1381,19 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
         return E_FAIL, answer
     if verdict["state"] == "no-gate":
         skipped = skipped + [verdict["sentence"]]
+    # THE WRITER'S CLAIMS AGAINST THE VERDICT, still before staging: the claims
+    # this commit carries are the record's, and the record must be about the
+    # tree the gate graded - a record of an earlier round, stamped on bytes a
+    # fix round has since replaced, is refused rather than committed as the
+    # account of this work. Every other answer is said, never silent.
+    refusal, claim_line, bound = _filed_returns.record_verdict_binding(
+        task, verdict, _vb.declared_digest_of(project, manifest_path, config),
+        _tree_stamp.declared_scope)
+    if refusal:
+        answer = _scoped_commit.answer(skipped, refused=(
+            "%s. Nothing was staged" % (refusal,)))
+        answer["verdict"] = verdict
+        return E_FAIL, answer
     # THE VERDICT'S TRAILERS, from that same answer and still before staging: the
     # run the binding bound, or the one an override goes over - never another.
     trailers, why = _commit_trail.verdict_trailers(
@@ -1358,13 +1404,24 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
             "%s. Nothing was staged" % (why,)))
         answer["verdict"] = verdict
         return E_FAIL, answer
-    # The executor's filed return for the task's current start, for its
-    # `claims`. Still before staging: a return that is there and will not parse
-    # refuses with nothing to undo, rather than committing as if none was filed.
+    # The executor's return for the task's current start - the writer's record,
+    # else a return file filed before the record existed - for its `claims`.
+    # Still before staging: a return that is there and will not parse refuses
+    # with nothing to undo, rather than committing as if none was filed.
     claims, why = claims_from_return(manifest_path, project, task,
                                      journal_rows)
     if why:
         return E_FAIL, _scoped_commit.answer(skipped, refused=why)
+    if claims is not None and _filed_returns.writer_record(task) is None:
+        claim_line = LEGACY_CLAIMS_LINE
+    # THE REVIEW IS OF THE RECORD IT NAMES, still before staging: a review of a
+    # round the writer has since replaced is not a judgement of these claims.
+    review_line, why = review_binding(manifest_path, project, task, journal_rows)
+    if why:
+        answer = _scoped_commit.answer(skipped, refused=(
+            "%s. Nothing was staged" % (why,)))
+        answer["verdict"] = verdict
+        return E_FAIL, answer
     # The model the writer's session record names for this start, else the
     # ledger's reading: the co-author trailer's only sources, the note says
     # which one named it.
@@ -1438,6 +1495,11 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
                                    journalled=done["journalled"], done=done)
     answer["verdict"] = verdict
     answer["overridden"] = overriding
+    # What the claims paragraph stands on, said for every commit: a record
+    # bound, one not compared, or no record for the start at all.
+    answer["claims"] = claim_line
+    if review_line:
+        answer["review"] = review_line
     answer.update(needs_fields(needs))
     return E_OK, answer
 
@@ -1877,7 +1939,9 @@ def _commit_state(manifest, phase, manifest_path, project, git_root, subject,
 
 def success_line(lines):
     """A commit's one line: the SHA it wrote, how many paths it carries, the
-    verdict it rests on, and that the index rode along when it did; or, for a
+    verdict it rests on, what its claims paragraph stands on (the writer's
+    record bound, not compared, or none for the start), and that the index
+    rode along when it did; or, for a
     state commit with nothing to carry, that nothing was uncommitted.
 
     None - the long form - for a run that committed with anything beside those
@@ -1894,13 +1958,40 @@ def success_line(lines):
     rest = [ln.strip() for ln in lines[1:] if ln.strip() and ln not in paths]
     verdict = [ln for ln in rest if ln.startswith("verdict: ")]
     index = [ln for ln in rest if ln.startswith("index: carried")]
-    if any(not ln.startswith((carried, "verdict: ", "index: carried"))
+    claims = [ln for ln in rest if ln.startswith("claims: ")]
+    if any(not ln.startswith((carried, "verdict: ", "index: carried", "claims: ",
+                              "review: "))
            for ln in rest):
         return None
-    return "%s (%d path(s), its journal row inside it%s)%s" % (
+    return "%s (%d path(s), its journal row inside it%s%s)%s" % (
         head, len(paths), "; the index part its phase owns with it"
-        if index else "",
+        if index else "", "; claims: %s" % (claims_word(claims[0]),)
+        if claims else "",
         "; %s" % (verdict[0].split(" - ")[0],) if verdict else "")
+
+
+def claims_word(line):
+    """The success line's word for what a commit's claims paragraph stands on,
+    read off its `claims:` line - placed before the verdict, so the clip at the
+    line's bound never takes it: `no record` for a start the writer filed
+    nothing on, `not compared` for a record no bound run was asked about, and
+    `bound` for one bound to the tree the run graded."""
+    said = line[len("claims: "):]
+    if said.startswith("no writer's claim record"):
+        return "no record for this start"
+    if said == LEGACY_CLAIMS_LINE:
+        return "a return file's, not compared"
+    short = said.split(" - ")[0]
+    if "was not compared" in short:
+        return "not compared"
+    rebound = REBOUND_SAID.search(short)
+    if rebound:
+        return "re-bound by the drive (%s)" % (rebound.group(1),)
+    return "bound"
+
+
+# `_filed_returns.rebound_said`'s words in a binding line's short form.
+REBOUND_SAID = re.compile(r"re-bound by the drive \(([^)]*)\)")
 
 
 def _usage(message):
@@ -2071,6 +2162,10 @@ def main(argv, out=print):
             if override is not None:
                 out("  --override-verdict was given and not needed: the verdict "
                     "binds this commit, so no override was recorded")
+        if answer.get("claims"):
+            out("  claims: %s" % (answer["claims"],))
+        if answer.get("review"):
+            out("  review: %s" % (answer["review"],))
     return code
 
 

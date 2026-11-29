@@ -678,6 +678,21 @@ def repeated_clause(row):
                      % (", ".join(names), run_id) for run_id, names in by_run)
 
 
+def declared_digest_of(project, manifest_path, config=None, digest_root=None):
+    """`digest_of(files)` -> `(digest, basis)`: the declared-work digest of
+    `files` under `digest_root` (else `project`), the recorder's own paths left
+    out - `digest_binding`'s arithmetic, which is the gate row's. THE ONE
+    reading a writer's claim record is taken and asked with: the drive
+    stamping a return, the filing verb taking one a return did not carry, and
+    the close and the commit asking a record's own files."""
+    excluded, _dropped = _evidence_io.recorded_paths(project, manifest_path, config)
+
+    def digest_of(files):
+        return _tree_stamp.scope_digest(digest_root or project, list(files or []),
+                                        excluded=excluded)
+    return digest_of
+
+
 def digest_binding(project, manifest_path, who, owns, config, measured, run,
                    record, digest_root=None):
     """`{"state", "sentence"}` - the declared-work half of `binding`: the measured

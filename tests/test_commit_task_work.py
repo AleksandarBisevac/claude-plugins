@@ -1237,13 +1237,14 @@ def _claims_cases(check, repos):
           and pparagraphs[1].splitlines()[-1].startswith(
               _invariants.ROW_TRAILER + ": "))
 
-    # THE CHECKED READ: the row `drive-phase.py submit` appends after a filing
-    # records the return's digest, and the commit reads the return through it.
+    # THE CHECKED READ: the row `drive-phase.py submit` appended after filing a
+    # return FILE - before the writer's claim became a record on the task -
+    # records the file's digest, and the commit still reads a start's file
+    # through it. Nothing writes such a row now, so it is laid down here.
     import _filed_returns
     edited = repos.make()
     epath = _file_executor_return(edited, claims=_CLAIMS)
-    _journal_io.append_from_cli(edited["root"], _filed_returns.filed_return_row(
-        epath, edited["root"], TASK, "executor", "not-attempted"))
+    _journal_io.append_from_cli(edited["root"], _history_row(epath, edited["root"]))
     filed_rows = [r for r in _journal_io.read_all(edited["root"])
                   if r.get("action") == _filed_returns.RETURN_FILED_ACTION]
     recorded = filed_rows[-1].get("stateHash") if filed_rows else None
@@ -1265,8 +1266,7 @@ def _claims_cases(check, repos):
 
     intact = repos.make()
     ipath = _file_executor_return(intact, claims=_CLAIMS)
-    _journal_io.append_from_cli(intact["root"], _filed_returns.filed_return_row(
-        ipath, intact["root"], TASK, "executor", "not-attempted"))
+    _journal_io.append_from_cli(intact["root"], _history_row(ipath, intact["root"]))
     _write(os.path.join(intact["root"], OWNED), "a = 2  # the task's own work\n")
     _gate(intact)
     icode, itext = _run(intact, TASK, "--subject", "the work")
@@ -1275,6 +1275,183 @@ def _claims_cases(check, repos):
           "commits, its claims carried byte-identical: %r"
           % ((icode, itext[:300], iparagraphs),),
           icode == 0 and len(iparagraphs) == 3 and iparagraphs[1] == _CLAIMS)
+
+
+def _history_row(path, root):
+    """The `task.return.filed` row `drive-phase.py submit` appended after filing
+    an executor return FILE, before the writer's claim became a record on the
+    task: the file's digest under its project-relative target."""
+    import _filed_returns
+    return {"action": _filed_returns.RETURN_FILED_ACTION,
+            "target": _filed_returns.return_target(path, root),
+            "summary": "%s executor return filed (redFirst: not-attempted)" % (TASK,),
+            "details": {"taskId": TASK}}
+
+
+# --- the writer's claim record, carried into the commit message -------------
+_RECORD_CLAIMS = ("claims:\n1 src/a.py:1 is the change the fix round made\n"
+                  "2 n/a - no check touched")
+
+
+def _put_writer_record(fx, digest, claims=_RECORD_CLAIMS, round_=2,
+                       rebound_by=None):
+    """Write a writer's claim record on the fixture task for its current
+    start, as `audit-task.py file-return` leaves one - the return under
+    `return`, the declared-work digest beside it, and with `rebound_by` the
+    re-binding block a drive's recut puts on it. Written here rather than
+    through the verb, because the verb is not what this suite is about."""
+    shard = _mio.read_json(fx["shard"])
+    task = [t for t in shard["tasks"] if t.get("id") == TASK][0]
+    if not task.get("startedAt"):
+        task["startedAt"] = "2026-01-01T00:00:00Z"
+    returned = {"gates": {}, "outcome": {"technical": "t", "descriptive": "d"},
+                "testsAdded": [], "stamp": "audit-stamp: v2 x",
+                "redFirst": {"status": "not-attempted", "basis": "gate-only"},
+                "claims": claims}
+    if rebound_by:
+        returned["reboundByDrive"] = {
+            "act": rebound_by, "head": "a" * 40, "from": "sha256:" + "9" * 64,
+            "round": round_ - 1, "why": "the drive moved these bytes"}
+    task["writerClaim"] = {
+        "start": task["startedAt"], "round": round_, "at": "2026-01-01T00:00:09Z",
+        "scopeDigest": digest, "return": returned}
+    TI._write_json(fx["shard"], shard)
+
+
+def _put_reviewer_return(fx):
+    """File a reviewer return for the fixture task's current start naming the
+    writer's record the task holds now, as `audit-task.py file-return --role
+    reviewer` stamps it (`_filed_returns.reviewed_record`)."""
+    import _filed_returns
+    shard = _mio.read_json(fx["shard"])
+    task = [t for t in shard["tasks"] if t.get("id") == TASK][0]
+    stamp = getattr(_filed_returns, "reviewed_record", lambda r: None)(
+        task.get("writerClaim"))
+    body = {"findings": [], "intent": {"answer": "matches", "note": "n"},
+            "verdict": "clean",
+            getattr(_filed_returns, "REVIEWED_RECORD_FIELD", "reviewedRecord"): stamp}
+    path = _filed_returns.return_path(
+        os.path.join(fx["root"], "docs", "audit", "evidence"), task, "reviewer")
+    _filed_returns.file_once(path, json.dumps(body) + "\n")
+    return path
+
+
+@_own_repos
+def _record_claims_cases(check, repos):
+    # THE RECORD WINS: an old filed return for the same start says one thing,
+    # the record says the fix round's - the commit carries the record's.
+    fx = repos.make()
+    _file_executor_return(fx, claims=_CLAIMS)
+    _write(os.path.join(fx["root"], OWNED), "a = 2  # the fix round's work\n")
+    _gate(fx)
+    graded = (_newest_row(fx).get("testedState") or {}).get("scopeDigest")
+    _put_writer_record(fx, graded)
+    code, text = _run(fx, TASK, "--subject", "the work")
+    paragraphs = _message(fx, _head(fx)).split("\n\n")
+    check("wcc1 the claims paragraph comes from the writer's record on the task "
+          "- the fix round's - and not from the return file filed under the "
+          "same start: %r" % ((code, text[:300], paragraphs),),
+          graded is not None and code == 0 and len(paragraphs) == 3
+          and paragraphs[1] == _RECORD_CLAIMS and _CLAIMS not in paragraphs)
+
+    # A RECORD STAMPED ON ANOTHER TREE: its digest is not the one the gate
+    # graded, so its claims are about bytes this commit does not carry.
+    moved = repos.make()
+    _write(os.path.join(moved["root"], OWNED), "a = 2  # the fix round's work\n")
+    _gate(moved)
+    mgraded = (_newest_row(moved).get("testedState") or {}).get("scopeDigest")
+    other = "sha256:" + "0" * 64
+    _put_writer_record(moved, other)
+    before = _head(moved)
+    mcode, mtext = _run(moved, TASK, "--subject", "the work")
+    check("wcc2 a record bound to a digest the gate did not grade refuses the "
+          "commit, naming the record's digest and the graded one, and stages "
+          "nothing: %r" % ((mcode, mtext[:600]),),
+          mcode == 1 and other in mtext and str(mgraded) in mtext
+          and _head(moved) == before and _staged(moved) == [])
+
+    # A RECORD NAMING NO DIGEST: whether it was taken on the graded tree is not
+    # established, which is a refusal and never a pass.
+    blank = repos.make()
+    _write(os.path.join(blank["root"], OWNED), "a = 2  # the fix round's work\n")
+    _gate(blank)
+    _put_writer_record(blank, None)
+    bbefore = _head(blank)
+    bcode, btext = _run(blank, TASK, "--subject", "the work")
+    check("wcc3 a record naming no digest refuses the commit as unestablished "
+          "rather than reading as bound: %r" % ((bcode, btext[:600]),),
+          bcode == 1 and "writerClaim" in btext and _head(blank) == bbefore
+          and _staged(blank) == [])
+
+    # THE REVIEWER'S RETURN NAMES THE RECORD IT REVIEWED: a record replaced
+    # since (the writer filed a fix round after the review) is not what the
+    # review judged, so the commit refuses naming both - and commits when the
+    # review is of the record the task holds.
+    import _filed_returns
+    stale = repos.make()
+    _write(os.path.join(stale["root"], OWNED), "a = 2  # the fix round's work\n")
+    _gate(stale)
+    sgraded = (_newest_row(stale).get("testedState") or {}).get("scopeDigest")
+    _put_writer_record(stale, sgraded, round_=1)
+    _put_reviewer_return(stale)
+    _put_writer_record(stale, sgraded, round_=2)
+    sbefore = _head(stale)
+    scode, stext = _run(stale, TASK, "--subject", "the work")
+    fresh = repos.make()
+    _write(os.path.join(fresh["root"], OWNED), "a = 2  # the fix round's work\n")
+    _gate(fresh)
+    fgraded = (_newest_row(fresh).get("testedState") or {}).get("scopeDigest")
+    _put_writer_record(fresh, fgraded, round_=2)
+    _put_reviewer_return(fresh)
+    fcode, ftext = _run(fresh, TASK, "--subject", "the work")
+    check("wcc4 a reviewer return naming round 1 of the writer's record, over a "
+          "task holding round 2, refuses the commit naming both rounds and "
+          "stages nothing; a review of the record the task holds commits: %r"
+          % ((scode, stext[:500], fcode, ftext[:300]),),
+          getattr(_filed_returns, "REVIEWED_RECORD_FIELD", None) is not None
+          and scode == 1 and "round 1" in stext and "round 2" in stext
+          and _head(stale) == sbefore and _staged(stale) == []
+          and fcode == 0)
+
+    # A RECORD THE DRIVE RE-BOUND: the one-line answer names the drive's act.
+    rebound = repos.make()
+    _write(os.path.join(rebound["root"], OWNED), "a = 2  # the fix round's work\n")
+    _gate(rebound)
+    rgraded = (_newest_row(rebound).get("testedState") or {}).get("scopeDigest")
+    _put_writer_record(rebound, rgraded, rebound_by=(
+        "redo: the member's tree recut at the phase head with its work merged "
+        "three-way"))
+    rcode, rout = _cli(rebound, "--subject", "the work")
+    rclaims = [ln.strip() for ln in rout.splitlines()
+               if ln.strip().startswith("claims: ")]
+    rword = M.claims_word(rclaims[0]) if rclaims else None
+    check("wcc5 a commit over a record the drive re-bound says that the claims "
+          "were re-bound by the drive and by which act - in its claims line and "
+          "in the one-line form's word - never the plain `bound` of a writer's "
+          "own filing: %r" % ((rcode, rclaims, rword),),
+          rcode == 0 and len(rclaims) == 1
+          and "re-bound by the drive (redo)" in rclaims[0]
+          and rword == "re-bound by the drive (redo)")
+
+    # A START WHOSE CLAIMS CAME FROM A RETURN FILE filed before the record
+    # existed: the line says so, never "no record" over claims it carried.
+    legacy = repos.make()
+    _file_executor_return(legacy, claims=_CLAIMS)
+    _write(os.path.join(legacy["root"], OWNED), "a = 2  # the task's own work\n")
+    _gate(legacy)
+    lcode, lout = _cli(legacy, "--subject", "the work")
+    lparagraphs = _message(legacy, _head(legacy)).split("\n\n")
+    lclaims = [ln.strip() for ln in lout.splitlines()
+               if ln.strip().startswith("claims: ")]
+    lword = M.claims_word(lclaims[0]) if lclaims else None
+    check("wcc6 a commit carrying the claims of a return FILE filed under the "
+          "start before the record existed says its claims are that file's, not "
+          "compared - in its claims line and the one-line form's word - never "
+          "`no record for this start`: %r" % ((lcode, lclaims, lword, lparagraphs),),
+          lcode == 0 and len(lparagraphs) == 3 and lparagraphs[1] == _CLAIMS
+          and len(lclaims) == 1 and "return file" in lclaims[0]
+          and "not compared" in lclaims[0]
+          and lword == "a return file's, not compared")
 
 
 # --- what the index says: renames, deletions, ignored directories -----------
@@ -2416,7 +2593,10 @@ def _success_line_cases(check, repos):
           and len(lines[0].encode("utf-8")) <= 200
           and lines[0].startswith("[commit-task-work] committed %s"
                                   % (head[:12],))
-          and "verdict: bound to run" in lines[0])
+          and "verdict: bound to run" in lines[0]
+          # A commit with no writer's record for its start says so on that
+          # one line, ahead of the clip - never a commit that reads as bound.
+          and "claims: no record for this start" in lines[0])
     vfx = repos.make()
     _dirty_work(vfx)
     _gate(vfx)
@@ -5379,6 +5559,7 @@ STAGES = (("nm-block", "_no_maintenance_cases"),
           ("ag-block", "_affected_gate_cases"),
           ("kd-block", "_kept_deletion_hook_cases"),
           ("cl-block", "_claims_cases"), ("sl-block", "_success_line_cases"),
+          ("wcc-block", "_record_claims_cases"),
           ("cm-block", "_commit_limit_cases"),
           ("dp-block", "_default_project_cases"),
           ("ae-block", "_attempt_cases"),

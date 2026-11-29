@@ -154,7 +154,7 @@ claude-plugins/                           # this repo (personal, public)
           _json_schema.py                 # the published JSON Schema, read as ajv reads it, with the stdlib alone
           _task_outputs.py                # what a task's `outputs` pattern may be, and what an honoured one reaches
           _task_timing.py                 # a task's `timing` record: build a stage, grade it, sum the window
-          _filed_returns.py               # an agent's filed return: its derived path, the shape its role owes, the write-once create
+          _filed_returns.py               # an agent's filed return: its derived path, the shape its role owes, the write-once create; the writer's claim record on the task
           _manifest_phases.py             # the one walk over phases/tasks, and what a phase carries
           _manifest_ado.py                # meta.ado: the connector config, one front door with the panel
           _manifest_typos.py              # did-you-mean: a model id / skill name one slip from another
@@ -2388,7 +2388,34 @@ block whose `fixLeg` is `task-gate` - a proof that made no fix run - is refused 
 the helper that writes them and the drive that binds them);
 `file_once` is the exclusive create that refuses a second filing and leaves the first
 byte-identical; `read_filed_return` reports a file that will not parse as a problem, never as
-an absence; `claims_from_return` hands the commit path the `claims` text verbatim. The evidence
+an absence; `claims_from_return` hands the commit path the `claims` text verbatim.
+**The writer's (executor's) return is not a file any more but a record on the task**,
+`writerClaim` (`WRITER_CLAIM_FIELD`, `readOnly` in the schema): `claim_record` builds the record
+a filing makes - start, round (one more within the start, 1 on a new one), moment, the
+declared-work digest and the files it covered, lifted out of the return
+(`TREE_DIGEST_FIELD`/`TREE_SCOPE_FIELD`), and the return - `writer_record` reads it only for the
+task's current start, `record_tag` is how the filing's `task.writerClaim` journal row names it
+(start, round, canonical digest), and `executor_return` is the one read every reader makes: the
+record, checked against that row (a record edited after it was recorded is a problem naming
+both digests), else a return file a start already holds from before the record existed, read
+through the history half (`read_filed_return_checked` and its `task.return.filed` row), which
+nothing writes now (`wc0`-`wc6`). `record_verdict_binding` is the rule `commit-task-work.py` and
+`audit-task.py done` both ask: the record's digest must be the one the bound gate run measured
+(read off the row that measured the tree) - or, where the task's files grew since, the record's
+own files must still hash to it (`digest_of`, the caller's arithmetic, both file lists spelled
+through the caller's `declared` normalisation, so a line range is its file) - and a record naming
+no digest against a run that records one, a run recording none against a record that names one,
+or no way to ask is a refusal; a record and a run that BOTH name none is the bound answer for a
+task declaring no file the recorder does not write itself, said as such; a task with no record,
+or a verdict that binds no run, is said in a line rather than read as bound (`wc7`-`wc9`,
+`wc11`). A record whose return carries the drive's re-binding (`REBOUND_FIELD`, which the
+drive's recut writes) is bound and says so in the line's short form, naming the act
+(`rebound_said`, `wc10`). A task's reviewer return names the record it reviewed
+(`REVIEWED_RECORD_FIELD`, stamped by the filing verb through `reviewed_record`), and
+`review_record_binding` is the rule the close and the commit both ask of it: the record the task
+holds now, or the same return re-bound by the drive, passes; a record the writer replaced after
+the review is refused naming both rounds; a review naming none is said as not compared
+(`wc12`). The evidence
 directory is handed in rather than resolved — resolving it is `_evidence_io`'s, one layer up —
 so the module reaches nothing but `_output`. `needs_human` is the one reading of which phase-return
 answers only a human settles - a task entry's `diverges`/`cannot-tell`, `not-proved` or `flagged`,
@@ -3637,8 +3664,8 @@ carrying, on a task that owes a red-first proof (`_filed_returns.owes_red_first`
 only when `attempts > 1`, what the last attempt left on the record. Both reviewer briefs file
 through `submit` too, the phase review's with `--head` - but a per-task reviewer run as a
 session under `executor.writerModel` is told not to, and the drive files its return. The
-reviewer's carries the executor's return as filed for the task's current start
-(byte-identical), the diff, the recorded run and the gate commands, and is refused with exit 4
+reviewer's carries the executor's return for the task's current start - the writer's claim
+record's return as JSON, or a start's return file byte-identical - the diff, the recorded run and the gate commands, and is refused with exit 4
 (`E_REFUSED`), writing nothing, until that return is filed. The phase reviewer's carries a
 `## Review skill` section naming the skill `_areas.resolve_review_skill` resolves and the basis
 it returns, and asking for it to be named in the return's `skillsInvoked` or, when the Skill
@@ -3649,8 +3676,11 @@ resolves or an explicit null stops the lookup, `rk1`-`rk7`), the request as save
 about what the request left open, and per task its commit, files, description, filed
 executor return, recorded run and `tests.gate` — an entry naming a `key:project` the plan
 cannot resolve is kept and said to be unresolved — and is refused while any task has no
-commit yet. It reads a filed return at the path `audit-task.py file-return` writes, both
-asking `_filed_returns.return_rel` for it.
+commit yet. It reads the executor's return off the task's writer's claim record
+(`filed_return`, `_filed_returns.writer_record`), and a reviewer's - or a start's executor file
+from before the record - at the path `audit-task.py file-return` writes, both asking
+`_filed_returns.return_rel` for it; a retry's brief quotes the record an earlier start left, or
+that start's file (`previous_filed_return`).
 Each returns a plain "no match" — never a
 nearest id or a similar path — when the manifest does not carry an answer; an id that exists but does not apply to
 the question (a task that was never cancelled) is a different, legitimate answer and not a
@@ -4908,6 +4938,24 @@ the run the verdict binding bound - or the run an override goes over - `Audit-Ga
 line in the one paragraph of trailers, before `Audit-Row`, which stays last. A task no gate
 measures carries `Audit-Task` alone. An override reason holding a line break is refused before
 anything is staged.
+
+**What a task commit says about its claims.** The paragraph between the subject and the trailers
+is the `claims` text of the executor's return for the task's current start - the writer's claim
+record on the task (`writerClaim`), else a return file a start filed before the record existed
+(`_filed_returns.executor_return`, read through its journal row either way, an edited one
+refusing). Still before staging, the record is held to the verdict
+(`_filed_returns.record_verdict_binding`, with `_verdict_binding.declared_digest_of` asking a
+record's own files when the task's scope grew since): a record stamped on a tree whose
+declared-work digest is not the one the bound run graded, or naming none, is refused with both
+digests named and nothing staged (`wcc2`, `wcc3`, `wcr2`), so a fix round's commit carries the fix
+round's claims and never the round before's (`wcr4`). A reviewer return filed for the start must
+name the record the task holds (`review_binding`, `_filed_returns.review_record_binding`): a
+review of a round the writer replaced since refuses the commit naming both rounds (`wcc4`).
+Every commit says what the paragraph stood on - the record bound, the record re-bound by the
+drive and by which act (`wcc5`), not compared because the verdict binds no run, a return file's
+claims filed before the record existed and so not compared (`LEGACY_CLAIMS_LINE`, `wcc6`), or no
+record for the start - as a `claims:` line, and on the one-line form ahead of the verdict, where
+the clip cannot take it (`claims_word`, `sl1`).
 
 **What a task commit stages.** Exactly these, each named in the output (`stage_targets`):
 the task's own `files` (a `:line-range` suffix stripped, because git has never heard of one) with
@@ -6310,6 +6358,15 @@ so the gate is measured over the new tree - no executor is dispatched and no att
 because the work was not what failed (`wd1`-`wd4`, `ar2`). Once the recut tree holds the work, the
 kept tree is offered to the one remover, which takes it down when it holds nothing but that work
 (`ta2`) and otherwise keeps it, the did-line naming where and why (`ta1`, `ar18b`).
+**A recut re-binds the writer's claim record, because the drive moved those bytes.** Keeping the
+old tree (`record_kept`, which the settle by the marker reaches too) marks the re-binding owed
+under `rebindOwed` in the drive state; the end of the recut, or the first step that finds a
+stopped redo's patch taken away, files the task's record again over the recut tree
+(`rebind_owed`, `rebind_claim`): the same return with the recut tree's digest and files, and a
+`reboundByDrive` block naming the act, the head and the digest the writer's own filing named, as
+the next round of the start - so the commit holds claims about the merged bytes the re-gate
+grades rather than refusing them as claims about bytes that no longer exist (`ar2`, `ta21b`). A
+record whose digest already holds over the recut tree is left as it is.
 
 **One remover, and it keeps a tree on any doubt.** `remove_task_tree` is the only place the drive
 force-removes a task tree; the recut's kept tree, the recut tree a refused redo undoes, and
@@ -6394,8 +6451,9 @@ reasons ride into the aggregated return), since the drive does not read an Agent
 — the plugin's hooks see them — and the return is where the reviewer says it used the skill; a
 return answered with `skillUnavailable` is filed with one med finding naming the skill, its
 basis and the reason, cited at the plan, for triage (`unavailable_skill_finding`,
-`rq1`-`rq9`); for an executor whose return
-is already filed for this start, a refusal before anything runs (`already_filed`); for an
+`rq1`-`rq9`); for an executor, NO refusal of a return already recorded for this start - each
+round's submit replaces the task's writer's claim record (`writerClaim`), so a fix round after
+review files its own claims and proof over the tree it changed (`ds3`, `ds3m`, `wcr1`-`wcr4`); for an
 executor whose attempt changed a path its task does not declare, a refusal naming each path and
 the scope remedy (`submit_strays`), asked as the task commit asks it -
 `_scoped_commit.undeclared_changes` over `_config.declared_git_rels` and the start snapshot, so dirt from before
@@ -6416,9 +6474,17 @@ on a task that owes a red-first proof, which is refused without one, while a `td
 `expectRedFirst` is false, given no command, has its `not-attempted` block filed by `submit`, and a test that passes without the fix gets no
 block and no filing (`red_block`); then `stamp-verification.py take --json`, after the red run
 because the stamp is taken after the last claim, refused as a missing stamp when it prints no
-`audit-stamp:` line or git put no HEAD in it (`take_stamp`); and last `audit-task.py
-file-return`, the write-once door, which a reviewer's return and a phase review's (`--head`)
-reach unchanged. Exit 0 filed, 1 refused with nothing written, 2 a usage error. The `ds` cases
+`audit-stamp:` line or git put no HEAD in it (`take_stamp`); then, for an executor, the
+declared-work digest of the stamped tree in the gate's own arithmetic (`claim_digest`:
+`_tree_stamp.scope_digest` of the task's files, the recorder's paths left out, under the
+member's project in a wave) with the files it covered, and the tree's changed paths
+(`diffPaths`, null and said when git would not list them); and last `audit-task.py
+file-return`. For an executor that verb writes the record on the task - replacing the one it
+holds, round one more within the start and round 1 on a new start - through the plan's locked
+write, scrubbed and revalidated, lifting the digest and its files out of the return into the
+record's `scopeDigest` and `scope`, and appends the `task.writerClaim` row naming the record as
+written; a reviewer's return and a phase review's (`--head`) are still its write-once files. Exit
+0 filed, 1 refused with nothing written, 2 a usage error. The `ds` cases
 in `tests/test_drive_phase.py` hold each refusal beside the twin that files, and
 the drive's own cases play every agent through `submit`.
 
@@ -6437,10 +6503,11 @@ and the gap to the step's own start is a `wait` stage (`wait_stage`; a start flo
 hand-out's own second is a wait of 0 that says so). An executor or reviewer dispatched as an
 Agent has no session record, so its hand-out is stamped under the same key
 (`agent_handed_out`, leaving the `dispatched-<role>` marks as they were) and its writer or
-reviewer stage runs from that stamp to the filing (`agent_stage`, `filed_moment`): the journal
-row that filed an executor's return, or the filed file's own modification time - for an executor
-when the journal could not be read or names no row for the file, and for a reviewer always,
-since no row files one. The basis says which, and for a modification time that it moves later
+reviewer stage runs from that stamp to the filing (`agent_stage`, `filed_moment`): for an
+executor, the moment its writer's claim record was recorded (the record's `at`), or - for a
+start filed before the record existed - the journal row that filed its return file, or the filed
+file's own modification time when the journal could not be read or names no row for the file;
+for a reviewer always the modification time, since no row files one. The basis says which, and for a modification time that it moves later
 when the file is written again and never earlier. That route writes no wait stage, because no
 record says when the agent began, and the stage's basis says its length holds the wait too. The
 queue rides writes the drive already makes - each session's note and the close, through
@@ -6475,6 +6542,17 @@ each) out of the writer stage's length and says so in its basis: the writer's st
 add up to the window, and `summarize` does not count the proof twice. The stage's length is the whole of the helper's run, set-up and tear-down
 included, so it is not the sum of its legs. The `pq` cases in `tests/test_drive_phase.py` hold
 the writer path and `submit`.
+
+**A writer round that ends after the filing is filed again.** A gate can go red after the
+writer's return was filed - measured again under a decision that stood between the filing and
+the close - and its resume round changes the bytes the record was stamped on. So the filing marks
+the dispatch it was made over (`FILED_SEQ` in the writer state), and a later round that ended
+with a result owes a filing of its own (`refile_owed`; a filing with no mark, made by hand, is
+compared by time, the round's hand-out against the record's moment): `writer_settle` proves and
+holds that round's work, and the writer planner's `refileOwed` fact takes it to `file-return`,
+which files round 2 of the start at the green gate - else the commit would refuse a record about
+replaced bytes on every rerun. `up5b` holds the planner's two arms and `wl7` drives the whole
+path, red after the filing to a commit over round 2.
 
 **The writer path leaves the fix leg to the task gate.** `writer_prove` asks for
 `red --fix-by-gate` (`red_args`' `fix_by_gate`, which `submit` never sets), so the held proof
@@ -6639,8 +6717,11 @@ cannot be found. The way past a refusal is `--override-verdict`, journaled as
 `audit.verdict.close-overridden` naming the run and the reason, and refused when the journal is
 off or the row will not write. The digest reads
 the declared files' content and nothing wider: a gate row records no content digest of undeclared
-paths, which is the stamp's `content` field alone. Its cases are
-`tests/test__verdict_binding.py`.
+paths, which is the stamp's `content` field alone. `declared_digest_of()` is that digest's
+arithmetic handed out as a function of a file list - the recorder's paths left out, under the
+tree named - and is THE ONE reading a writer's claim record is taken and asked with: the drive
+stamping a return, `file-return` taking one a return did not carry, and the close and the commit
+asking a record's own files. Its cases are `tests/test__verdict_binding.py`.
 
 ### `plugins/audit/scripts/governance/_wave.py`
 Which ready tasks may run together, and what an overlap between two is.
@@ -7540,15 +7621,32 @@ executor's filed return, and refuses when that return is not filed for the curre
 
 **`file-return <taskId> --role executor|reviewer` is the one write a returning agent
 makes**, reached through `drive-phase.py submit`. The return arrives as JSON on stdin; the verb checks the shape the role's agent
-definition declares (`_filed_returns.return_problems`), takes no path argument and
-refuses one that reads as a path, and writes the text verbatim to
+definition declares (`_filed_returns.return_problems`) and takes no path argument, refusing
+one that reads as a path. **A reviewer's return** is written to
 `<evidence dir>/returns/<taskId>/<start>.<role>.json`, where `<start>` is the task's current
-`startedAt`. The create is exclusive, so a second filing for one task, role and start is
-refused and the first stays byte-identical; a re-start re-stamps `startedAt`, so a retry
-files beside it. The returns' folder travels in the close commit (`_evidence_io.returns_dir`, a
-record path to every scoped commit), so a clone receives the claim beside the run record it can
-be compared with. What it cannot hold: the task id and the
-role are the caller's word.
+`startedAt` - verbatim, but for the `reviewedRecord` the verb stamps on it naming the writer's
+record the task holds as the review is filed (`_filed_returns.reviewed_record`); the create is
+exclusive, so a second filing for one task, role and start is
+refused and the first stays byte-identical, and a re-start re-stamps `startedAt`, so a retry
+files beside it. **An executor's return is the writer's claim record on the task**
+(`writerClaim`, `_locked_writer_claim`, behind a door of its own, `_writer_claim_door`, so
+the reviewer's door reaches no plan write): written through the plan's own locked write -
+scrubbed of machine paths, revalidated, rolled back on a refusal - it REPLACES the record the
+task holds, as the next round of the same start or round 1 of a new one, and appends a
+`task.writerClaim` journal row whose `to` is `_filed_returns.record_tag` of the record as
+written; the output names the round, the round it replaced and the declared-work digest with
+where it came from, or says there is none and that a close will refuse it. A return carrying no
+digest - filed straight through the verb rather than by the drive - has one taken here over the
+task's declared files (`_own_claim_digest`, `_verdict_binding.declared_digest_of`, `fr6`); a
+return carrying a null one is the drive saying it could not take one, and is kept as it is. The plan files and the returns' folder
+travel in the close commit (`_evidence_io.returns_dir`, a record path to every scoped commit),
+so a clone receives the claim beside the run record it can be compared with. `done` holds the
+record to its verdict as the commit does (`_record_binding_refusal`, refusing a record bound to
+another tree and printing a `claims:` line for every other answer, `wcd1`), and holds the
+reviewer's answer it records to the record that review named (`_fr.review_record_binding`): a
+review of a round the writer replaced since is refused naming both rounds, and every other answer
+is a `review:` line (`wcd2`). What it cannot hold: the task id and the role are the caller's
+word.
 
 **`scope <taskId>` gives a task the fields creation could not know**, through the same lock,
 revalidate-from-disk and rollback: `files`, `--tests-mode`, `--tests-add`, `--gate` /

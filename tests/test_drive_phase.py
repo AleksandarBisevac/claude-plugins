@@ -715,7 +715,17 @@ def _drive_cases(check):
     def watching_dispatch(ctx, state, phase, task, role, *tree):
         if role == "reviewer":
             gate_before[task["id"]] = _ledger_has_green(root, mpath, task["id"])
-        return real_dispatch(ctx, state, phase, task, role, *tree)
+        said = real_dispatch(ctx, state, phase, task, role, *tree)
+        if task["id"] == "P1.2" and role == "reviewer":
+            # The commit holds the writer's record to the tree the gate graded,
+            # so a claim stamped before the move is refused there; the claim is
+            # filed again over the tree as it stands - the refusal's own
+            # remedy, a second round of the same start - once the reviewer is
+            # dispatched and before it files, so the review is of round 2.
+            _verb(root, DRIVER, ["submit", task["id"], "--role", "executor",
+                                 mpath, "--project-dir", root],
+                  stdin=json.dumps(_executor_body(task["id"])))
+        return said
     M.dispatch = watching_dispatch
     try:
         run = drive(M, root, mpath, on_dispatch=note_gate)
@@ -1566,12 +1576,20 @@ def _tdd_writer_repo(prefix, gate, description=None, per_task="always",
 
 
 def _filed_body(mpath, task_id):
-    """The executor return filed for `task_id`'s current start, or None."""
-    path = _filed_path(mpath, task_id)
-    if not path or not os.path.isfile(path):
+    """The executor return filed for `task_id`'s current start, or None: the
+    return the writer's claim record holds (`_held_return`)."""
+    return _held_return(mpath, task_id)
+
+
+def _held_return(mpath, task_id):
+    """The executor return the plan's writer's claim record holds for
+    `task_id`'s CURRENT start, or None - a record of an earlier start is no
+    return of this one."""
+    task = tasks_of(mpath).get(task_id) or {}
+    record = task.get("writerClaim")
+    if not isinstance(record, dict) or record.get("start") != task.get("startedAt"):
         return None
-    with open(path, encoding="utf-8") as fh:
-        return json.load(fh)
+    return record.get("return")
 
 
 def _sha_of(root, rel):
@@ -3902,6 +3920,64 @@ def _writer_lock_cases(check):
     check("wl4 ...and the close commits: %r"
           % (tasks_of(mpath_r).get("P1.1", {}).get("status"),),
           tasks_of(mpath_r).get("P1.1", {}).get("status") == "done")
+
+    # A GATE GONE RED AFTER THE FILING: a decision stood between the filing and
+    # the close (a high-risk task), the tree and the gate moved under it, the
+    # gate measured again went red and the resume round fixed it. The record the commit binds must be the
+    # resume round's: one the drive did not file again stays on bytes the red
+    # gate replaced, and the commit refuses it for ever.
+    root_h, mpath_h = _tdd_writer_repo("wl-refile", (_wf_gate(),),
+                                       per_task="phase")
+    with open(mpath_h, encoding="utf-8") as fh:
+        plan_h = json.load(fh)
+    plan_h["phases"][0]["tasks"][0]["risk"] = "high"
+    with open(mpath_h, "w", encoding="utf-8") as fh:
+        json.dump(plan_h, fh, indent=2)
+    for argv in (["add", "-A"], ["commit", "-qm", "a high-risk task"]):
+        _harness.git(root_h, *argv)
+    _signal_next(M, root_h, mpath_h)
+    code_1, line_1 = _writer_round(
+        M, root_h, mpath_h, bindir, log, "0.44",
+        edit={_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST},
+        result=_said("first try"))
+    round_1 = dict((tasks_of(mpath_h).get("P1.1") or {}).get("writerClaim") or {})
+    # Under the decision the bytes move and the gate is re-declared (the same
+    # suite, spelled otherwise), so the stored green no longer answers it and
+    # the step measures again - red.
+    _write_lf(os.path.join(root_h, *_WF_SRC.split("/")), "v = 3  # moved\n")
+    regate = _wf_gate().replace(" ", "  ", 1)
+    with open(mpath_h, encoding="utf-8") as fh:
+        plan_h = json.load(fh)
+    plan_h["phases"][0]["testGate"] = [regate]
+    plan_h["phases"][0]["tasks"][0]["tests"]["gate"] = [regate]
+    with open(mpath_h, "w", encoding="utf-8") as fh:
+        json.dump(plan_h, fh, indent=2)
+    code_r, line_r = _signal_next(M, root_h, mpath_h, "--answer", "confirm")
+    _signal_next(M, root_h, mpath_h, "--answer", "resume")
+    _c, block_h = _explain_of(M, root_h, mpath_h, "P1.1")
+    _play_session(root_h, _run_argv(block_h) or [], bindir, log, "0.45",
+                  edit={_WF_SRC: "v = 2  # the resume round's fix\n"},
+                  result=_said("the fix round"))
+    _code_g, line_g = _signal_next(M, root_h, mpath_h)
+    refiled = dict((tasks_of(mpath_h).get("P1.1") or {}).get("writerClaim") or {})
+    code_f, line_f = _signal_next(M, root_h, mpath_h, "--answer", "confirm")
+    done_h = tasks_of(mpath_h).get("P1.1") or {}
+    record_h = done_h.get("writerClaim") or {}
+    check("wl7 a gate that went red AFTER the writer's return was filed (measured "
+          "again under a high-risk decision, its green no longer answering the "
+          "gate) sends the task back to the writer, and the resume round's work is proved and "
+          "filed again as round 2 of the start before anything binds it - the "
+          "close then commits over the round-2 record, its claims the resume "
+          "round's: %r" % ((line_1, round_1.get("round"), line_r, line_g,
+                             refiled.get("round"), line_f,
+                             done_h.get("status"), record_h.get("round"),
+                             (record_h.get("return") or {}).get("writerClaim")),),
+          round_1.get("round") == 1 and "high-risk" in line_1
+          and "gate-red-writer" in line_r and refiled.get("round") == 2
+          and code_f == 0
+          and done_h.get("status") == "done" and record_h.get("round") == 2
+          and (record_h.get("return") or {}).get("writerClaim")
+          == _said("the fix round"))
     _writer_refused_cases(check, M, bindir, log)
     _writer_clause_cases(check, M, bindir, log)
 
@@ -6305,13 +6381,12 @@ def _submit_cases(check):
         code, text = _submit(None, root, mpath, "P1.1", _executor_body("P1.1"))
     finally:
         os.rename(away, os.path.join(root, ".git"))
-    path = _filed_path(mpath, "P1.1")
     check("ds1 a missing stamp is refused: with no tree git can name, submit "
-          "exits 1 naming the missing stamp and files nothing: %r" % (text,),
+          "exits 1 naming the missing stamp and records nothing: %r" % (text,),
           code == 1 and "stamp is missing" in text
-          and path is not None and not os.path.exists(path))
+          and _held_return(mpath, "P1.1") is None)
     code, text = _submit(None, root, mpath, "P1.1", _executor_body("P1.1"))
-    filed = json.loads(_read(path).decode("utf-8")) if os.path.exists(path) else {}
+    filed = _held_return(mpath, "P1.1") or {}
     check("ds2 THE ALLOW TWIN: the same return on the same task, git back, is "
           "filed with the stamp submit took, naming HEAD, in one line above the "
           "hand-back: %r" % ((code, text, filed.get("stamp")),),
@@ -6320,35 +6395,30 @@ def _submit_cases(check):
           and str(filed.get("stamp", "")).startswith("audit-stamp:")
           and _head(root).startswith(_stamp_head(filed.get("stamp")) or "-"))
     import _journal_io
-    rel = _output.posix_rel(path, root)
-    journaled = [r for r in _journal_io.read_all(root)
-                if isinstance(r, dict) and r.get("action") == _fr.RETURN_FILED_ACTION]
-    check("ds2j a submit appends exactly one task.return.filed row, carrying "
-          "the return's own sha256 and the start it answers: %r" % (journaled,),
-          len(journaled) == 1 and journaled[0].get("target") == rel
-          and journaled[0].get("stateHash") == _journal_io.file_hash(path)
-          and (journaled[0].get("details") or {}).get("taskId") == "P1.1")
-    first = _read(path) if os.path.exists(path) else None
+    record = _record_of(mpath)
+    rows = [r for r in _journal_io.read_all(root) if isinstance(r, dict)]
+    claimed = [r for r in rows if r.get("action") == _fr.WRITER_CLAIM_ACTION]
+    filed_rows = [r for r in rows if r.get("action") == _fr.RETURN_FILED_ACTION]
+    check("ds2j a submit appends exactly one task.writerClaim row, naming the "
+          "record as written - its start, its round and its digest - and no "
+          "task.return.filed row, since no return file is written: %r"
+          % ((claimed, filed_rows),),
+          len(claimed) == 1 and not filed_rows and record is not None
+          and ((claimed[0].get("details") or {}).get("changes") or [{}])[0]
+          .get("to") == _fr.record_tag(record)
+          and (claimed[0].get("details") or {}).get("taskId") == "P1.1")
     code, text = _submit(None, root, mpath, "P1.1", _executor_body(
         "P1.1", {"outcome": {"technical": "resubmitted the same claim a second time",
                              "descriptive": "still the same change as before"}}))
-    check("ds3 a second filing is refused before anything runs, and the first "
-          "stays byte-identical: %r" % (text,),
-          code == 1 and "already filed" in text and "stamp taken" not in text
-          and first is not None and _read(path) == first)
-    os.remove(path)
-    code, text = _submit(None, root, mpath, "P1.1", _executor_body("P1.1"))
-    row_ts = (journaled[0].get("ts") if journaled else None) or "-"
-    row_hash = (journaled[0].get("stateHash") if journaled else None) or "-"
-    check("a return deleted after filing and submitted again is refused through "
-          "refiling_refusal, and the refusal names the journal row of the first "
-          "filing (the file is gone, the stop still quotes the row's %s and "
-          "stateHash): %r" % (_fr.RETURN_FILED_ACTION, text),
-          code == 1 and not os.path.exists(path)
-          and "stamp taken" not in text
-          and "a %s row already filed this return" % (_fr.RETURN_FILED_ACTION,)
-          in text
-          and row_ts in text and row_hash in text and row_hash != "-")
+    second = _record_of(mpath) or {}
+    check("ds3 a second filing in the same start REPLACES the record rather than "
+          "being refused: round 2 of the same start, carrying the second return, "
+          "the stamp taken again: %r" % ((code, text, second.get("round")),),
+          code == 0 and "stamp taken" in text and "round 2" in text
+          and second.get("round") == 2
+          and second.get("start") == (record or {}).get("start")
+          and ((second.get("return") or {}).get("outcome") or {}).get("technical")
+          == "resubmitted the same claim a second time")
 
     # A malformed return: the shape is checked before anything runs.
     root, mpath, _t = _started(M, "malformed")
@@ -6357,43 +6427,40 @@ def _submit_cases(check):
     del bad["outcome"]
     code, text = _submit(None, root, mpath, "P1.1", bad)
     code_j, text_j = _submit(None, root, mpath, "P1.1", "{not json")
-    path = _filed_path(mpath, "P1.1")
     check("ds4 a malformed return writes nothing: a missing field is named and "
           "refused before the stamp is taken, and text that is not JSON is "
           "refused too: %r" % ((text, text_j),),
           code == 1 and "`outcome`" in text and "stamp taken" not in text
           and code_j == 1 and "does not parse" in text_j
-          and not os.path.exists(path))
+          and _held_return(mpath, "P1.1") is None)
     code, text = _submit(None, root, mpath, "P1.1", _executor_body("P1.1"))
     check("ds5 THE ALLOW TWIN: the same task takes the whole return, and files "
-          "it: %r" % (text,), code == 0 and os.path.exists(path))
+          "it: %r" % (text,), code == 0 and _held_return(mpath, "P1.1") is not None)
 
     # A placeholder outcome is refused before the stamp is taken or the
     # red-first helper runs, and the same start takes the corrected return
     # right after - the refusal filed nothing, so nothing blocks the retry.
     root, mpath, _t = _started(M, "placeholder")
     _edit(root, "P1.1", "changed\n")
-    path = _filed_path(mpath, "P1.1")
     code, text = _submit(None, root, mpath, "P1.1", _executor_body("P1.1", {
         "outcome": {"technical": "placeholder", "descriptive": "placeholder"}}))
     check("ds5p a placeholder outcome is refused by name, before the stamp is "
           "taken, and nothing is written: %r" % (text,),
           code == 1 and "placeholder" in text and "stamp taken" not in text
-          and not os.path.exists(path))
+          and _held_return(mpath, "P1.1") is None)
     code, text = _submit(None, root, mpath, "P1.1", _executor_body("P1.1"))
     check("ds5q THE ALLOW TWIN: the same start accepts the corrected return "
           "right after the refusal: %r" % (text,),
-          code == 0 and os.path.exists(path))
+          code == 0 and _held_return(mpath, "P1.1") is not None)
 
     # A machine path in any string of a return is refused where it is typed:
-    # the filed copy lands in a committed, hash-chained directory, and the
+    # the record lands in the committed plan, and the
     # writer's own scrub would otherwise rewrite the claim silently. The
     # fixture path is built here, never written out, so no scan of this file
     # reads it as a leak; the user segment is distinctive so an echo is seen.
     leak = "/".join(["", "Users", "zq7user", "dev", "proj", "mod.py"])
     root, mpath, _t = _started(M, "machinepath")
     _edit(root, "P1.1", "changed\n")
-    path = _filed_path(mpath, "P1.1")
     dirty = _executor_body("P1.1", {
         "outcome": {"technical": "edited %s and ran it" % (leak,),
                     "descriptive": "mod.py changed"},
@@ -6407,18 +6474,18 @@ def _submit_cases(check):
           and "outcome.technical" in text and "testsAdded[0]" in text
           and "testsAdded[1]" not in text and "outcome.descriptive" not in text
           and "<home>/" in text and "zq7user" not in text
-          and not os.path.exists(path))
+          and _held_return(mpath, "P1.1") is None)
     clean = _executor_body("P1.1", {
         "outcome": {"technical": "edited <home>/dev/proj/mod.py and "
                                  "plugins/audit/mod.py and ran it",
                     "descriptive": "mod.py changed"},
         "testsAdded": ["the case that reads <scratchpad>/out.txt"]})
     code, text = _submit(None, root, mpath, "P1.1", clean)
-    filed = json.loads(_read(path).decode("utf-8")) if os.path.exists(path) else {}
+    filed = _held_return(mpath, "P1.1") or {}
     check("ds5s THE ALLOW TWIN: the same return spelled with <home>/..., "
           "<scratchpad>/... and a repo-relative path is filed, and those "
           "spellings reach the file as written: %r" % (text,),
-          code == 0 and os.path.exists(path)
+          code == 0 and _held_return(mpath, "P1.1") is not None
           and filed.get("outcome", {}).get("technical") ==
           clean["outcome"]["technical"]
           and filed.get("testsAdded") == clean["testsAdded"])
@@ -6461,13 +6528,12 @@ def _submit_cases(check):
     body = _executor_body("P1.1", {"testsAdded": ["tests/test_mine.py: new1"]})
     del body["redFirst"]
     code, text = _submit(None, root, mpath, "P1.1", body)
-    path = _filed_path(mpath, "P1.1")
     check("ds6 a tdd task's submit with no test command is refused, naming the "
           "command it needs, and files nothing: %r" % (text,),
-          code == 1 and "after `--`" in text and not os.path.exists(path))
+          code == 1 and "after `--`" in text and _held_return(mpath, "P1.1") is None)
     code, text = _submit(None, root, mpath, "P1.1", body,
                          tail=["--", sys.executable, "tests/test_mine.py"])
-    filed = json.loads(_read(path).decode("utf-8")) if os.path.exists(path) else {}
+    filed = _held_return(mpath, "P1.1") or {}
     red = filed.get("redFirst") or {}
     check("ds7 THE ALLOW TWIN: with the command, submit runs the red-first helper "
           "and files its block - `proved`, with the time the helper printed: %r"
@@ -6475,12 +6541,12 @@ def _submit_cases(check):
           code == 0 and red.get("status") == "proved" and red.get("at")
           and "red-first proved" in text)
     # A stub that read `--selftest` off the whole of argv answered the
-    # forwarded command's flag with its own pointer and exit 0.
-    _unjournal_return(root, path)
+    # forwarded command's flag with its own pointer and exit 0. The second
+    # submit replaces the record, so nothing has to be cleared first.
     code, text = _submit(None, root, mpath, "P1.1", body,
                          tail=["--", sys.executable, "tests/test_mine.py",
                                "--selftest"])
-    filed = json.loads(_read(path).decode("utf-8")) if os.path.exists(path) else {}
+    filed = _held_return(mpath, "P1.1") or {}
     red = filed.get("redFirst") or {}
     check("ds7f a forwarded test command that carries `--selftest` after `--` "
           "runs: submit files the helper's `proved` block, and the driver's own "
@@ -6521,8 +6587,7 @@ def _submit_cases(check):
     body = _executor_body("P1.1", {"testsAdded": ["tests/test_mine.py: new1"]})
     code, text = _submit(None, root, mpath, "P1.1", body,
                          tail=["--", sys.executable, "tests/test_mine.py"])
-    path = _filed_path(mpath, "P1.1")
-    filed = json.loads(_read(path).decode("utf-8")) if os.path.exists(path or "-") else {}
+    filed = _held_return(mpath, "P1.1") or {}
     red = filed.get("redFirst") or {}
     check("ds7h submit with no --introduces hands the helper the symbols the task's "
           "diff adds: a test red on `foo`, a name HEAD does not have, is `proved`, "
@@ -6542,11 +6607,10 @@ def _submit_cases(check):
             cwd=elsewhere, input=json.dumps(_executor_body("P1.1")),
             capture_output=True, text=True, encoding="utf-8", errors="replace",
             timeout=120)
-    path = _filed_path(mpath, "P1.1")
     check("ds9 the manifest a brief prints relative to the project is read from "
           "that project, whatever directory the agent's shell stands in: %r"
           % ((done_r.returncode, done_r.stdout + done_r.stderr),),
-          done_r.returncode == 0 and os.path.exists(path)
+          done_r.returncode == 0 and _held_return(mpath, "P1.1") is not None
           and not os.path.exists(os.path.join(elsewhere, "docs", "audit",
                                               "audit-plan.json")))
 
@@ -6561,9 +6625,6 @@ def _submit_cases(check):
                               "never from the task tree the shell stands in", decoy, True),
                              ("ds9x THE ALLOW TWIN: the shell standing in the "
                               "project itself files the same way", root, True)):
-        held_path = _filed_path(mpath, "P1.1")
-        if held_path:
-            _unjournal_return(root, held_path)
         with _Env(root):
             done_w = subprocess.run(
                 _script(DRIVER) + ["submit", "P1.1", "--role", "executor", rel,
@@ -6573,9 +6634,9 @@ def _submit_cases(check):
                 errors="replace", timeout=120)
         check("%s: %r" % (label, (done_w.returncode, done_w.stdout + done_w.stderr)),
               (done_w.returncode == 0) == want
-              and os.path.exists(_filed_path(mpath, "P1.1") or "-") == want)
+              and (_held_return(mpath, "P1.1") is not None) == want)
     check("ds9y the decoy tree's own plan was left alone",
-          os.path.isfile(dpath) and not os.path.exists(_filed_path(dpath, "P1.1") or "-"))
+          os.path.isfile(dpath) and _held_return(dpath, "P1.1") is None)
 
     # The phase review files through the same door, keyed on its head.
     root, mpath = _repo("phasereturn", task_ids=TASKS[:1], per_task="phase")
@@ -6697,8 +6758,8 @@ def _stdin_bytes_case(check):
     M, why = _load("drive_phase_windows_stdin")
     label = ("tests/test_drive_phase.py: a verb's stdin reaches "
              "it as the exact UTF-8 bytes it was given, with no newline "
-             "translation, so a return filed through submit is byte-identical "
-             "on every platform (%r)")
+             "translation, so a return filed through submit is recorded as it "
+             "was written on every platform (%r)")
     if M is None:
         check(label % (why,), False)
         return
@@ -6712,11 +6773,12 @@ def _stdin_bytes_case(check):
     try:
         _edit(root, "P1.1", "changed\n")
         code, text = _submit(M, root, mpath, "P1.1", _executor_body("P1.1"))
-        path = _filed_path(mpath, "P1.1")
-        filed = _read(path) if path and os.path.exists(path) else b""
+        held = _held_return(mpath, "P1.1")
+        filed = json.dumps(held, indent=2).encode("utf-8") if held else b""
         given = [d for d in received if d is not None and b'"stamp"' in d]
         check(label % ((code, text, filed[:80], [d[:80] for d in given]),),
-              code == 0 and filed.count(b"\n") > 1 and b"\r" not in filed
+              code == 0 and held is not None and b"\\r" not in filed
+              and held.get("outcome") == _executor_body("P1.1")["outcome"]
               and len(given) == 1 and isinstance(given[0], bytes)
               and b"\r" not in given[0] and given[0].count(b"\n") > 1)
     finally:
@@ -6756,12 +6818,14 @@ def _handback_cases(check, M, phase_prints):
           and text.count("return filed") == 1
           and len(text.encode("utf-8")) <= BOUND)
 
-    # The refusal twin, against the same driver: a second filing is refused.
-    code, text = _submit(None, root, mpath, "P1.1", _executor_body("P1.1"))
+    # The refusal twin, against the same driver and start: a second filing is
+    # a new round, so the refusal is a placeholder outcome's.
+    code, text = _submit(None, root, mpath, "P1.1", _executor_body("P1.1", {
+        "outcome": {"technical": "placeholder", "descriptive": "placeholder"}}))
     check("dh2 THE REFUSAL TWIN: a refused submit prints the refusal and, as its "
           "last line, the instruction to hand it back verbatim - never the filed "
           "line nor the filing's instruction: %r" % ((code, text, refused_line),),
-          code == 1 and _ends_with(text, refused_line) and "already filed" in text
+          code == 1 and _ends_with(text, refused_line) and "placeholder" in text
           and "return filed" not in text
           and (filed_line or "-") not in text)
 
@@ -7042,8 +7106,7 @@ def _fix_batch_cases(check):
     fix_id = instruction(text)[2]
     mode = ((tasks.get(fix_id) or {}).get("tests") or {}).get("mode")
     code_s, text_s = _file_executor(root, mpath, fix_id)
-    path = _filed_path(mpath, fix_id)
-    filed = json.loads(_read(path).decode("utf-8")) if path and os.path.exists(path) else {}
+    filed = _held_return(mpath, fix_id) or {}
     red = filed.get("redFirst") or {}
     check("fb3 the fix task over a finding naming only source is tdd, and with no "
           "test file declared its executor return is still filed - red-first "
@@ -8998,12 +9061,15 @@ PINNED_320_DID = [
 # The 3.2.0 drive's sequence, less its `test.evidence.recorded` anchors - one
 # before each task's `task.testEvidence` and one before `phase.testEvidence`:
 # a recorded task or phase run keeps its record in the plan and writes no
-# ledger row for an anchor to name. Every other action stands as it was.
+# ledger row for an anchor to name. And the executor's filing is the
+# `task.writerClaim` row its verb appends for the record on the task, where the
+# 3.2.0 drive appended `task.return.filed` for a return file - one row in the
+# same place. Every other action stands as it was.
 PINNED_320_ACTIONS = sorted([
     ("phase.merged",),
-    ("task.start", "task.return.filed",
+    ("task.start", "task.writerClaim",
      "task.testEvidence", "meta.evidenceSince", "audit.task.committed",
-     "task.done", "task.start", "task.return.filed",
+     "task.done", "task.start", "task.writerClaim",
      "task.testEvidence", "audit.task.committed", "task.done",
      "phase.testEvidence", "phase.verdict",
      "audit.state.committed", "audit.state.committed"),
@@ -11354,6 +11420,136 @@ def _inline_branch_class_cases(check):
               and "are still decided inline" not in got)
 
 
+# --- the writer's claim: a record on the task, replaced every round ---------------
+_WC_CLAIMS_A = ("claims:\n1 src/f1.txt:1 holds case A, the first round's change\n"
+                "2 n/a - no check touched")
+_WC_CLAIMS_B = ("claims:\n1 src/f1.txt:1 holds case B, the fix round's change\n"
+                "2 n/a - no check touched")
+
+
+# The task field the record lives under: a name the schema declares, spelled
+# here so a module that lacks the constant fails a case rather than the block.
+_WC_FIELD = "writerClaim"
+
+
+def _record_of(mpath, task_id="P1.1"):
+    """The writer's claim record the plan holds on `task_id` now, or None."""
+    return (tasks_of(mpath).get(task_id) or {}).get(_WC_FIELD)
+
+
+def _committed_record(root, task_id="P1.1"):
+    """`(record, files)` - the writer's claim record on `task_id` in the plan
+    files HEAD holds, and which plan files git tracks there."""
+    names = [n for n in _harness.git(
+        root, "ls-tree", "-r", "--name-only", "HEAD", "docs/audit").splitlines()
+        if n.endswith(".json")]
+    for name in names:
+        try:
+            doc = json.loads(_harness.git(root, "show", "HEAD:%s" % (name,)))
+        except ValueError:
+            continue
+        phases = doc.get("phases") if isinstance(doc.get("phases"), list) else [doc]
+        for phase in phases:
+            for task in (phase or {}).get("tasks") or []:
+                if isinstance(task, dict) and task.get("id") == task_id \
+                        and task.get(_WC_FIELD):
+                    return task[_WC_FIELD], names
+    return None, names
+
+
+def _gate_digest(root, mpath, task_id="P1.1"):
+    """The declared-work digest the newest gate row of `task_id` recorded."""
+    project, config = _evio.project_config_for(mpath, root)
+    rows = [r for r in _evio.read_rows(project, config, manifest_path=mpath)["rows"]
+            if isinstance(r, dict) and r.get("taskId") == task_id]
+    return ((rows[-1].get("testedState") or {}).get("scopeDigest")
+            if rows else None)
+
+
+def _writer_claim_round_cases(check):
+    """A fix round's claims are what gets committed. A return used to be filed
+    once per start, so a second round in the same start was refused and the
+    commit carried round one's claims over a tree that no longer existed. The
+    record on the task is replaced every round, bound to the digest of the tree
+    the drive stamped, and the commit reads it - refusing it when that digest is
+    not the one the gate graded."""
+    M, why = _load("drive_phase_wclaim")
+    if M is None:
+        check("wcr1 the driver loads", False, why)
+        return
+    root, mpath, _t = _started(M, "wclaim")
+    _edit(root, "P1.1", "case A\n")
+    code_a, text_a = _submit(None, root, mpath, "P1.1", _executor_body(
+        "P1.1", {"claims": _WC_CLAIMS_A, "testsAdded": ["src/f1.txt: case A"]}))
+    first = _record_of(mpath) or {}
+    path = _filed_path(mpath, "P1.1")
+    check("wcr1 round one is recorded on the task, under the field the module "
+          "names: the record carries the return as submitted (case A's claims), "
+          "the stamp submit took, the tree's changed paths, round 1 of the "
+          "current start and a declared-work digest over the task's files - "
+          "and no return file is written: %r"
+          % ((code_a, text_a[-300:], first),),
+          getattr(_fr, "WRITER_CLAIM_FIELD", None) == _WC_FIELD and code_a == 0
+          and (first.get("return") or {}).get("claims") == _WC_CLAIMS_A
+          and "src/f1.txt" in ((first.get("return") or {}).get("diffPaths") or [])
+          and first.get("scope") == (tasks_of(mpath).get("P1.1") or {}).get("files")
+          and "treeDigest" not in (first.get("return") or {})
+          and str((first.get("return") or {}).get("stamp", "")).startswith(
+              "audit-stamp:")
+          and first.get("round") == 1
+          and first.get("start") == (tasks_of(mpath).get("P1.1") or {}).get(
+              "startedAt")
+          and str(first.get("scopeDigest") or "").startswith("sha256:")
+          and (path is None or not os.path.exists(path)))
+
+    # The fix round changes the work after round one and before the gate.
+    _edit(root, "P1.1", "case B\n")
+    with _Env(root):
+        gate = _verb(root, "run-test-gate.py", [mpath, PHASE, "--task", "P1.1",
+                                                "--record", "--project-dir", root])
+        before = _head(root)
+        stale = _verb(root, "commit-task-work.py", [
+            mpath, "P1.1", "--project", root, "--subject", "the work"])
+    graded = _gate_digest(root, mpath)
+    check("wcr2 a record bound to a digest the gate did not grade is refused "
+          "by the commit: round one's record names the tree of case A, the "
+          "gate graded case B, and the refusal names both digests and commits "
+          "nothing: %r" % ((gate[0], stale[0], stale[1][-600:]),),
+          gate[0] == 0 and stale[0] != 0 and _head(root) == before
+          and graded is not None and graded != first.get("scopeDigest")
+          and graded in stale[1] and str(first.get("scopeDigest")) in stale[1])
+
+    code_b, text_b = _submit(None, root, mpath, "P1.1", _executor_body(
+        "P1.1", {"claims": _WC_CLAIMS_B, "testsAdded": ["src/f1.txt: case B"]}))
+    second = _record_of(mpath) or {}
+    check("wcr3 the fix round's submit in the SAME start is recorded, not "
+          "refused as already filed: the record now carries case B's claims, "
+          "round 2 of the same start, a new stamp and the second tree's digest "
+          "- the one the gate graded: %r" % ((code_b, text_b[-300:], second),),
+          code_b == 0 and "already filed" not in text_b
+          and (second.get("return") or {}).get("claims") == _WC_CLAIMS_B
+          and second.get("round") == 2 and second.get("start") == first.get("start")
+          and (second.get("return") or {}).get("stamp")
+          != (first.get("return") or {}).get("stamp")
+          and second.get("scopeDigest") == graded)
+
+    with _Env(root):
+        done = _verb(root, "commit-task-work.py", [
+            mpath, "P1.1", "--project", root, "--subject", "the work"])
+    message = _harness.git(root, "log", "-1", "--format=%B").rstrip("\n")
+    committed, names = _committed_record(root)
+    check("wcr4 the commit carries round two: its message holds case B's claims "
+          "and not case A's, and the plan file it committed holds the record "
+          "of case B with the second tree's digest: %r"
+          % ((done[0], done[1][-300:], message[:400], committed, names),),
+          done[0] == 0 and _head(root) != before
+          and _WC_CLAIMS_B in message.split("\n\n")
+          and _WC_CLAIMS_A not in message
+          and (committed or {}).get("round") == 2
+          and ((committed or {}).get("return") or {}).get("claims") == _WC_CLAIMS_B
+          and (committed or {}).get("scopeDigest") == graded)
+
+
 def _submit_unchanged(root, mpath, task_id, over=None):
     """Play an executor that was blocked: it files its return and changes
     nothing in the tree."""
@@ -11444,9 +11640,7 @@ def _close_evidence_cases(check):
         _commit_plan(root, mpath, _with_tests_add, "fixture: tests.add")
         _next(M, root, mpath)
         code, text = _file_executor(root, mpath, "P1.1", over)
-        path = _filed_path(mpath, "P1.1")
-        with open(path, "r", encoding="utf-8") as fh:
-            filed = json.load(fh)
+        filed = _held_return(mpath, "P1.1") or {}
         filed_gaps[tag] = (code, filed.get(_fr.GAPS_FIELD), text)
     check("ce6 a return with no `casesAdded` is filed with the entry named in "
           "`testsAddGaps` and the filing says so, however its titles read; one "
@@ -11578,7 +11772,7 @@ def _scope_retry_run(M, prefix, delay):
         _code, first = _next(M, root, mpath)
     started = tasks_of(mpath).get("P1.1", {}).get("startedAt")
     _file_executor(root, mpath, "P1.1")
-    old_return = _filed_path(mpath, "P1.1")
+    old_return = _record_of(mpath)
     with _Env(root):
         _verb(root, "audit-task.py", ["scope", "P1.1", mpath, "--project-dir",
                                       root, "--files", "src/f1.txt,src/f2.txt"])
@@ -11587,7 +11781,7 @@ def _scope_retry_run(M, prefix, delay):
     with _pinned_clock(pin):
         code, again = _next(M, root, mpath, "--answer", "retry")
     restarted = tasks_of(mpath).get("P1.1", {}).get("startedAt")
-    new_return = _filed_path(mpath, "P1.1")
+    new_return = (_held_return(mpath, "P1.1"), (_record_of(mpath) or {}).get("start"))
     briefs = [_BRIEF.search(text) for text in (first, again)]
     briefs = [b.group(1) if b else None for b in briefs]
     return {
@@ -11609,9 +11803,8 @@ def _scope_retry_ok(state):
             and instruction(state["again"]) == ("dispatch", "executor", "P1.1")
             and state["after"] == state["before"] + 1
             and _fr.return_start_key(restarted) != _fr.return_start_key(started)
-            and old_return is not None and os.path.isfile(old_return)
-            and new_return is not None and new_return != old_return
-            and not os.path.exists(new_return)
+            and isinstance(old_return, dict) and old_return.get("start") == started
+            and new_return[0] is None and new_return[1] == started
             and None not in briefs and briefs[0] != briefs[1])
 
 
@@ -11649,12 +11842,9 @@ def _stray_review_run(M, prefix, stray, word):
     root, mpath = _wave_repo(prefix, 2, per_task="always")
     _code, first = _next_wave(M, root, mpath)
     code, filed = _file_wave_executor(root, mpath, "P1.2", then=stray)
-    path = _filed_path(mpath, "P1.2")
-    try:
-        with open(path, encoding="utf-8") as fh:
-            filed_strays = json.load(fh).get("undeclaredPaths")
-    except (OSError, TypeError, ValueError) as exc:
-        filed_strays = "unread: %s" % (exc,)
+    held = _held_return(mpath, "P1.2")
+    filed_strays = (held.get("undeclaredPaths") if isinstance(held, dict)
+                    else "unread: no writer's claim record for P1.2's start")
     _file_wave_executor(root, mpath, "P1.1")
     order, asked, tail, answer, at_review = [], "", "", None, None
     for _ in range(10):
@@ -11733,7 +11923,6 @@ def _scope_declared_cases(check):
     root, mpath, _t = _started(M, "sd-undeclared")
     _edit(root, "P1.1", "changed\n")
     _write_lf(os.path.join(root, "src", "f2.txt"), "an edit the task never declared\n")
-    path = _filed_path(mpath, "P1.1")
     code, text = _submit(None, root, mpath, "P1.1", _executor_body("P1.1"))
     check("sd1 submit with a changed path the task does not declare is refused "
           "while the executor is there: it names the path and the scope remedy "
@@ -11741,12 +11930,12 @@ def _scope_declared_cases(check):
           "nothing: %r" % ((code, text),),
           code == 1 and "src/f2.txt" in text and "--files +src/f2.txt" in text
           and "reason" in text and "stamp taken" not in text
-          and path is not None and not os.path.exists(path))
+          and _held_return(mpath, "P1.1") is None)
     _write_lf(os.path.join(root, "src", "f2.txt"), "v0\n")
     code, text = _submit(None, root, mpath, "P1.1", _executor_body("P1.1"))
     check("sd2 THE ALLOW TWIN: the same attempt with that file back at its "
           "committed bytes files: %r" % ((code, text),),
-          code == 0 and os.path.exists(path))
+          code == 0 and _held_return(mpath, "P1.1") is not None)
 
     # The same basis the commit reads: dirt from before the start is not the
     # attempt's, so a status listing minus the declared files would over-fire.
@@ -11758,7 +11947,7 @@ def _scope_declared_cases(check):
     check("sd3 OVER-FIRE: a path dirty before the start is read as the commit "
           "reads it, by the start snapshot, and does not refuse the submit: %r"
           % ((code, text),),
-          code == 0 and os.path.exists(_filed_path(mpath, "P1.1")))
+          code == 0 and (_held_return(mpath, "P1.1") is not None))
 
     # The task's own honoured `outputs` are its declaration to submit as they
     # are to the plan gate and the commit: a path one covers is filed, and a
@@ -11780,7 +11969,7 @@ def _scope_declared_cases(check):
         if stray:
             _write_lf(os.path.join(root, stray), "nobody's\n")
         code, text = _submit(None, root, mpath, "P1.1", _executor_body("P1.1"))
-        seen.append((code, text, os.path.exists(_filed_path(mpath, "P1.1"))))
+        seen.append((code, text, (_held_return(mpath, "P1.1") is not None)))
     check("sd3o a serial task writing a path its own honoured `outputs` covers "
           "is filed, not refused as a change outside its files: %r" % (seen[0],),
           seen[0][0] == 0 and seen[0][2]
@@ -11807,11 +11996,11 @@ def _scope_declared_cases(check):
           _dispatched(first) == ["P1.1", "P1.2"] and code == 0
           and "notes.txt changed outside P1.2's files" in text
           and "widen, discard or block" in text
-          and os.path.exists(_filed_path(mpath, "P1.2")))
+          and (_held_return(mpath, "P1.2") is not None))
     code, text = _file_wave_executor(root, mpath, "P1.1")
     check("sd5 THE TWIN: a member whose tree holds only its declared work is "
           "filed with no such line: %r" % ((code, text[-300:]),),
-          code == 0 and os.path.exists(_filed_path(mpath, "P1.1"))
+          code == 0 and (_held_return(mpath, "P1.1") is not None)
           and "outside" not in text)
 
     # The stray a member's submit named is the drive's to ask about while the
@@ -14161,8 +14350,10 @@ def _advance_plan_cases(check):
         check("up1 the driver loads", False, why)
         return
     writer = {"executorFiled": False, "writerHolds": False, "staleBrief": False,
-              "writerNoResult": False, "dispatched": False}
-    got = (plan("writer", {"executorFiled": True, "writerHolds": _never("writerHolds"),
+              "writerNoResult": False, "dispatched": False,
+              "refileOwed": _never("refileOwed")}
+    got = (plan("writer", {"executorFiled": True, "refileOwed": False,
+                           "writerHolds": _never("writerHolds"),
                            "staleBrief": _never("staleBrief"),
                            "dispatched": _never("dispatched")}),
            plan("writer", writer))
@@ -14196,10 +14387,20 @@ def _advance_plan_cases(check):
           "out under an older scope is issued again first: %r" % (got,),
           got == (("no-writer-result", None), ("redispatch-stale", None)))
     got = (plan("writer", writer),
-           plan("writer", _facts(writer, executorFiled=True)))
+           plan("writer", _facts(writer, executorFiled=True, refileOwed=False)))
     check("up5 nothing filed, held, stale or dispatched dispatches the "
           "executor; the twin with a filed return goes on: %r" % (got,),
           got == (("dispatch", None), ("go-on", None)))
+    got = (plan("writer", _facts(writer, executorFiled=True, refileOwed=True,
+                                 writerHolds=True, staleBrief=_never("staleBrief"),
+                                 dispatched=_never("dispatched"))),
+           plan("writer", _facts(writer, executorFiled=True, refileOwed=False,
+                                 writerHolds=_never("writerHolds"))))
+    check("up5b a return filed BEFORE the latest writer round ended, with that "
+          "round's proof held, is filed again - the record must hold the "
+          "round's work; the twin whose filing came after the round goes on, "
+          "reading no proof: %r" % (got,),
+          got == (("file-return", None), ("go-on", None)))
 
     lists = (["src/a.py"], ["src/a.py", "src/b.py"])
     got = (plan("scope", {"changed": lists, "accepted": None}),
@@ -16657,6 +16858,7 @@ def _resume_units(check):
     M.role_return_filed = lambda ctx, task_, role: (
         "docs/audit/evidence/returns/P1/x.executor.json")
     filed = M._advance_plan("writer", {"executorFiled": True,
+                                       "refileOwed": False,
                                        "writerHolds": _never("writerHolds"),
                                        "staleBrief": _never("staleBrief"),
                                        "dispatched": _never("dispatched")})
@@ -16667,7 +16869,7 @@ def _resume_units(check):
     state = {}
     M._mark(state, "dispatched-executor", task_u, {"scope": M.brief_scope(task_u)})
     unfiled = M._advance_plan("writer", M._writer_facts(state, task_u, None,
-                                                         False))
+                                                         False, False))
     check("rs3 until the return is filed the writer's step computed again - "
           "the dispatch mark kept - comes to the same decision: %r" % (unfiled,),
           unfiled == ("no-executor-return", None))
@@ -17621,25 +17823,18 @@ def _submit_mutant_units(check):
           and ran == [("stamp-verification.py", "take")]
           and said_mu[0] == 0
           and ran_m == [("audit-task.py", "file-return")])
-    filed_already = "docs/audit/evidence/returns/P1/x.executor.json"
-    M.already_filed = lambda ctx, task_: filed_already
-    said, ran, _d = submitted(M, _executor_body("P1.1"))
-    mutant, _w = _unit_driver("drive_phase_submit_no_early")
-    mutant.already_filed = lambda ctx, task_: None
-    said_mu, ran_m, did_m = submitted(mutant, _executor_body("P1.1"), {
-        ("audit-task.py", "file-return"): (
-            1, "[audit-task] REFUSED: a return is already filed for this "
-               "start\n", "")})
-    check("ds3m RED TWIN: a return already filed for the start stops the submit "
-          "before any verb; a submit that does not look for it first takes a "
-          "stamp before the filing verb refuses, and ds3 catches it: %r"
-          % ((said, ran, said_mu, ran_m, did_m),),
-          said == (1, "[drive-phase] P1: stopped - the executor return for P1.1 "
-                      "is already filed for this start (%s) and stays as filed. "
-                      "Nothing run." % (filed_already,))
-          and ran == [] and said_mu[0] == 1 and "stamp taken" in did_m
-          and ran_m == [("stamp-verification.py", "take"),
-                        ("audit-task.py", "file-return")])
+    # A RECORD ALREADY HELD FOR THE START IS NO REFUSAL: each round's submit
+    # replaces it, so the submit takes its stamp and runs the filing verb as on
+    # the first round. A submit that still stopped on a held return would run
+    # nothing here.
+    M.already_filed = lambda ctx, task_: "P1.1 `writerClaim` (round 1 of start x)"
+    said, ran, did = submitted(M, _executor_body("P1.1"))
+    check("ds3m a return already recorded for the start does not stop the "
+          "submit: the stamp is taken and the filing verb runs, replacing it: %r"
+          % ((said, ran, did),),
+          said[0] == 0 and "stamp taken" in did
+          and ran == [("stamp-verification.py", "take"),
+                      ("audit-task.py", "file-return")])
     bad = _executor_body("P1.1")
     del bad["outcome"]
     M, _w = _unit_driver("drive_phase_submit_shape")
@@ -19865,10 +20060,12 @@ def _e2e_wave_pair(check, M):
     filed = [_file_wave_executor(root, mpath, t) for t in sent]
     check("wv4 each executor's submit from the project files its return: %r"
           % (filed,), [c for c, _t in filed] == [0, 0])
-    texts = dict((t, _read(_filed_path(mpath, t)).decode("utf-8")
-                  if _filed_path(mpath, t) and os.path.exists(_filed_path(mpath, t))
-                  else "") for t in sent)
-    labels = dict((t, _stamp_field(json.loads(x or "{}").get("stamp"), "manifest"))
+    # The whole record the plan holds - the return, its scope and digest - is
+    # what is read for a machine path, as the plan's committed bytes carry it.
+    texts = dict((t, json.dumps(_record_of(mpath, t))
+                  if _held_return(mpath, t) is not None else "") for t in sent)
+    labels = dict((t, _stamp_field((json.loads(x or "{}").get("return") or {})
+                                   .get("stamp"), "manifest"))
                   for t, x in texts.items())
     spelled = [p for t in sent for p in (root, _tree_of(root, t),
                                          os.path.realpath(root),
@@ -22295,14 +22492,6 @@ def _timing_wave_cases(check, M):
           and not in_trees)
 
 
-def _tm_filed_rows(root, role):
-    """`ts` of every journal row filing a `role` return, oldest first."""
-    import _journal_io
-    return [str(r.get("ts")) for r in _journal_io.read_all(root)
-            if r.get("action") == "task.return.filed"
-            and str(r.get("target") or "").endswith(".%s.json" % (role,))]
-
-
 def _tm_window(M, root, mpath):
     """`((first second, last second), (code, line))` around one `next --signal`:
     the whole seconds a stamp the call took may hold."""
@@ -22326,10 +22515,12 @@ def _timing_agent_cases(check, M):
         time.sleep(2)
         play(root, mpath, "P1.1")
     lines.append(_signal_raw(M, root, mpath))
-    # The executor's filing writes a journal row; a reviewer's writes none, so
-    # its filing is the filed file's own modification time, to the second.
+    # The executor's filing is the writer's record, which carries its own
+    # moment; a reviewer's writes no row, so its filing is the filed file's own
+    # modification time, to the second.
     reviewed = _filed_path(mpath, "P1.1", "reviewer")
-    filed = {"executor": _tm_filed_rows(root, "executor"),
+    record = _record_of(mpath) or {}
+    filed = {"executor": [record["at"]] if record.get("at") else [],
              "reviewer": [time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(
                  os.path.getmtime(reviewed)))] if reviewed
              and os.path.isfile(reviewed) else []}
@@ -22346,8 +22537,9 @@ def _timing_agent_cases(check, M):
                 and stages[0]["ms"] >= 1000 and rows[0] in stages[0]["basis"]
                 and "own start is not recorded" in stages[0]["basis"])
     check("tm8 on the Agent route the writer and the reviewer stages run from "
-          "the drive's hand-out stamp to the record of each filing - the journal "
-          "row for the executor's, the filed file's time for the reviewer's, "
+          "the drive's hand-out stamp to the record of each filing - the writer's "
+          "claim record's moment for the executor's, the filed file's time for "
+          "the reviewer's, "
           "which no row files - with a basis saying the agent's own start is not "
           "recorded, and no wait stage is written: %r"
           % ((lines, windows, filed, _tm_task(mpath).get("timing")),),
@@ -22635,6 +22827,31 @@ def _timing_close_cases(check):
     with _Env(root_f):
         ctx_f = M.context(ns)
         task_f = _tm_task(mpath_f)
+        # The writer's record carries its own moment, read off the plan: the
+        # journal, readable or not, is not asked.
+        try:
+            M._journal_io.read_all = unreadable
+            record_exec = M.filed_moment(ctx_f, task_f, "executor")
+        finally:
+            M._journal_io.read_all = real_read
+        # A start filed before the record existed holds a return FILE, read
+        # through the row that filed it: the record taken off the plan, the
+        # file and its row laid down as that filing left them.
+        plan_f = json.loads(_read(mpath_f).decode("utf-8"))
+        for held in plan_f["phases"][0]["tasks"]:
+            held.pop("writerClaim", None)
+        with open(mpath_f, "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(plan_f, fh, indent=2)
+        history = _fr.return_path(ctx_f["evidence"], task_f, "executor")
+        os.makedirs(os.path.dirname(history), exist_ok=True)
+        with open(history, "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(_executor_body("P1.1"), fh)
+        import _journal_io
+        _journal_io.append_from_cli(root_f, {
+            "action": _fr.RETURN_FILED_ACTION,
+            "target": _fr.return_target(history, root_f),
+            "summary": "P1.1 executor return filed (redFirst: not-attempted)",
+            "details": {"taskId": "P1.1"}})
         row_exec = M.filed_moment(ctx_f, task_f, "executor")
         try:
             M._journal_io.read_all = unreadable
@@ -22644,13 +22861,16 @@ def _timing_close_cases(check):
         finally:
             M._journal_io.read_all = real_read
         rev = M.filed_moment(ctx_f, task_f, "reviewer")
-    check("tm13 each fallback basis says what was read and why: an executor's "
-          "filing read off its journal row; with the journal unreadable, the "
-          "file's modification time and the reason the row was not read; with "
-          "no row, the modification time and that no row names the file; a "
-          "reviewer's, a modification time that moves later and never earlier: "
-          "%r" % ((row_exec, unread_exec, rowless_exec, rev),),
-          "journal row" in str(row_exec[1]) and "modification" not in str(row_exec[1])
+    check("tm13 each basis says what was read and why: the writer's record, its "
+          "own moment, with the journal unreadable; a start's return FILE, read "
+          "off its journal row; with the journal unreadable, the file's "
+          "modification time and the reason the row was not read; with no row, "
+          "the modification time and that no row names the file; a reviewer's, "
+          "a modification time that moves later and never earlier: %r"
+          % ((record_exec, row_exec, unread_exec, rowless_exec, rev),),
+          record_exec[0] is not None and "`writerClaim`" in str(record_exec[1])
+          and "recorded at" in str(record_exec[1])
+          and "journal row" in str(row_exec[1]) and "modification" not in str(row_exec[1])
           and "modification time" in str(unread_exec[1])
           and "could not be read" in str(unread_exec[1])
           and "unreadable for tm13" in str(unread_exec[1])
@@ -23651,7 +23871,10 @@ def _lost_state_cases(check):
 
 
 def _filed_body_role(mpath, task_id, role):
-    """The return filed for `task_id`'s current start under `role`, or None."""
+    """The return filed for `task_id`'s current start under `role`, or None:
+    the executor's is the writer's claim record's (`_held_return`)."""
+    if role == "executor":
+        return _held_return(mpath, task_id)
     path = _filed_path(mpath, task_id, role)
     if not path or not os.path.isfile(path):
         return None
@@ -23686,6 +23909,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("wj-block", "_writer_reading_cases"),
           ("dl-block", "_lock_stop_cases"),
           ("ds-block", "_submit_cases"),
+          ("wcr-block", "_writer_claim_round_cases"),
           ("e2e-signoff", "_e2e_signoff_cases"),
           ("sr2-block", "_redispatch_wave_cases"),
           ("lp-block", "_lint_probe_cases"),

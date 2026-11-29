@@ -571,9 +571,14 @@ verb writes and refuses, and what the run commands leave behind, is
      ```
      python3 "${CLAUDE_PLUGIN_ROOT}/scripts/status/audit-lookup.py" <manifestPath> brief <taskId> --role reviewer
      ```
-     — and the reviewer is handed its path. It carries the executor's return byte-identical
-     as filed, so it is REFUSED (exit 4, no brief written) while that return is not filed for
-     the task's current start: a reviewer cannot be briefed before the claim it checks exists.
+     — and the reviewer is handed its path. It carries the executor's return for the task's
+     current start - the return its writer's claim record holds as the brief is computed - so
+     it is REFUSED (exit 4, no brief written) while there is none for that start: a reviewer
+     cannot be briefed before the claim it checks exists. Its filed return names that record
+     (`reviewedRecord`), and a reviewer return files once per start: a submit after the review
+     replaces the record, and `done` and the commit then refuse the review as one of claims it
+     never saw, naming both rounds - a fix round after the review is a new start (`retry`), whose
+     review reads the fix round's claims.
      The brief holds each of these, naming it, so the reviewer can report which input it did
      NOT get instead of assuming one:
      - the diff you are about to commit (`git diff -- <task.files>`), and `task.description`
@@ -634,8 +639,9 @@ verb writes and refuses, and what the run commands leave behind, is
      <taskId> --role reviewer`, which hands it to `audit-task.py file-return` — its one write —
      and the close in
      step 4c reads it: `/audit:task done <taskId> --commit <sha> --from-return` takes the
-     outcome, `verifiedBy` and the red-first block from the executor's filed return and the
-     intent answer from the reviewer's, in one write. That single write is what makes the
+     outcome, `verifiedBy` and the red-first block from the executor's return (the task's
+     writer's claim record) and the intent answer from the reviewer's filed return, in one
+     write. That single write is what makes the
      answer NAME the diff it was given — `task.intentCheck.commit` becomes the same SHA
      `task.commit` carries. **Under `always` and `signals`, `done` enforces this on every form
      that passes `--commit`**, in `_locked_done`: with no reviewer return filed for the task's

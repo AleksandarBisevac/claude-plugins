@@ -13813,6 +13813,17 @@ _FR_START = "2026-01-01T00:00:00Z"
 _FR_SHA = "0123456789abcdef0123456789abcdef01234567"
 
 
+def _history_filing_row(path, proj, task_id):
+    """A `task.return.filed` row as `drive-phase.py submit` appended one after
+    filing an executor return FILE, before the writer's claim became a record
+    on the task. Nothing writes one now; a start holding such a file is still
+    read through it, so the cases lay one down by hand."""
+    return {"action": _fr.RETURN_FILED_ACTION,
+            "target": _fr.return_target(path, proj),
+            "summary": "%s executor return filed (redFirst: proved)" % (task_id,),
+            "details": {"taskId": str(task_id)}}
+
+
 def _fr_executor(**over):
     """An executor return in the shape `agents/audit-executor.md` declares."""
     body = {"gates": {"python3 t.py": "pass"},
@@ -13916,11 +13927,14 @@ def _return_cases(check):
           and "no path" in t1 and "no path" in t2
           and not os.path.exists(returns_dir(proj)))
     c3, t3 = file_return(proj, "executor", _fr_executor())
-    check("fr2 ALLOW: a well-formed executor return is written at the derived "
-          "path, byte-identical to what was handed in on stdin: %r" % (t3,),
-          c3 == 0 and read(derived(proj, "executor"))
-          == _fr_executor().encode("utf-8")
-          and "returns/P1.1/20260101T000000Z.executor.json" in t3)
+    held = task(mpath).get("writerClaim") or {}
+    check("fr2 ALLOW: a well-formed executor return is RECORDED on the task - "
+          "the return as handed in on stdin, round 1 of the current start - "
+          "and no return file is written: %r" % ((t3, held),),
+          c3 == 0 and held.get("return") == json.loads(_fr_executor())
+          and held.get("round") == 1 and held.get("start") == _FR_START
+          and "writerClaim" in t3
+          and read(derived(proj, "executor")) is None)
 
     proj, mpath = project("fr-shape")
     bad = json.loads(_fr_executor())
@@ -13938,22 +13952,27 @@ def _return_cases(check):
 
     proj, mpath = project("fr-once")
     file_return(proj, "executor", _fr_executor())
-    first = read(derived(proj, "executor"))
     c7, t7 = file_return(proj, "executor", _fr_executor(stamp="audit-stamp: v2 other"))
+    second = task(mpath).get("writerClaim") or {}
     c8, _t8 = file_return(proj, "reviewer", _fr_reviewer())
+    reviewer_first = read(derived(proj, "reviewer"))
+    c8b, t8b = file_return(proj, "reviewer", _fr_reviewer("diverges"))
     restart(mpath, "2026-01-02T00:00:00Z")
     c9, _t9 = file_return(proj, "executor", _fr_executor(stamp="audit-stamp: v2 retry"))
-    check("fr4 a second filing for one task and role in one start is refused "
-          "and the first return is byte-identical afterwards; the OTHER role "
-          "files in the same start, and the same role files again after a "
-          "re-start - so a verb refusing every second filing fails here: %r"
-          % ((c7, t7[:100], c8, c9),),
-          c7 == M.E_USAGE and "already filed" in t7
-          and read(derived(proj, "executor")) == first
-          and c8 == 0 and read(derived(proj, "reviewer")) is not None
-          and c9 == 0
-          and b"retry" in (read(derived(proj, "executor",
-                                        "20260102T000000Z")) or b""))
+    third = task(mpath).get("writerClaim") or {}
+    check("fr4 a second executor filing in one start REPLACES the record as "
+          "round 2 - a fix round's claims are the ones that stand - while the "
+          "reviewer's return is still filed once per start, its second filing "
+          "refused and the first byte-identical; a re-start begins again at "
+          "round 1: %r" % ((c7, t7[:100], second, c8, c8b, t8b[:100], c9, third),),
+          c7 == 0 and second.get("round") == 2
+          and (second.get("return") or {}).get("stamp") == "audit-stamp: v2 other"
+          and c8 == 0 and reviewer_first is not None
+          and c8b == M.E_USAGE and "already filed" in t8b
+          and read(derived(proj, "reviewer")) == reviewer_first
+          and c9 == 0 and third.get("round") == 1
+          and third.get("start") == "2026-01-02T00:00:00Z"
+          and (third.get("return") or {}).get("stamp") == "audit-stamp: v2 retry")
 
     proj, mpath = project("fr-unstarted", started=None)
     c10, t10 = file_return(proj, "executor", _fr_executor())
@@ -13961,6 +13980,23 @@ def _return_cases(check):
           "under, so the filing is refused writing nothing: %r" % (t10[:120],),
           c10 == M.E_USAGE and "start" in t10
           and not os.path.exists(returns_dir(proj)))
+
+    # A RETURN FILED STRAIGHT THROUGH THE VERB, carrying no digest: the verb
+    # takes the declared-work digest itself, with the gate's own arithmetic,
+    # so the documented direct form records a claim a close can bind.
+    import _tree_stamp
+    proj, mpath = project("fr-own-digest")
+    c11, t11 = file_return(proj, "executor", _fr_executor())
+    held = task(mpath).get("writerClaim") or {}
+    excluded, _dropped = _evidence_io.recorded_paths(proj, mpath, None)
+    want, _basis = _tree_stamp.scope_digest(proj, ["src/a.ts"], excluded=excluded)
+    check("fr6 an executor return filed straight through the verb with no "
+          "`treeDigest` is recorded bound to the declared-work digest the verb "
+          "took itself - the gate's arithmetic over the task's files - and the "
+          "output names it, never NONE: %r" % ((c11, t11[:400], held, want),),
+          c11 == 0 and want is not None and held.get("scopeDigest") == want
+          and held.get("scope") == ["src/a.ts"] and want in t11
+          and "NONE" not in t11)
 
     # ---- (fc) the rule on `done` ------------------------------------------
     def close(proj, *extra):
@@ -14072,13 +14108,19 @@ def _return_cases(check):
           == "proved")
 
     # ---- (fj) the close reads a return through the row that filed it ------
+    # THE HISTORY HALF: an executor return FILE is what a start made before
+    # the writer's claim became a record on the task, and the close still
+    # reads one through the row that filed it. No verb writes such a file now,
+    # so these cases lay it down the way the filing verb once did.
+    def plant_executor(proj, text):
+        _fr.file_once(derived(proj, "executor"), text)
     def journal_filing(proj):
         """The `task.return.filed` row `drive-phase.py submit` appends once
         the filing verb has written, appended the same way; its recorded
         digest, read back off the journal."""
         path = derived(proj, "executor")
-        _journal_io.append_from_cli(proj, _fr.filed_return_row(
-            path, proj, "P1.1", "executor", "proved"))
+        _journal_io.append_from_cli(proj, _history_filing_row(
+            path, proj, "P1.1"))
         rows = [r for r in _journal_io.read_all(proj)
                 if r.get("action") == _fr.RETURN_FILED_ACTION]
         return path, (rows[-1].get("stateHash") if rows else None)
@@ -14087,7 +14129,7 @@ def _return_cases(check):
         return len(_journal_io.read_all(proj))
 
     proj, mpath = project("dr-fj-edited")
-    file_return(proj, "executor", _fr_executor())
+    plant_executor(proj, _fr_executor())
     file_return(proj, "reviewer", _fr_reviewer("matches"))
     epath, recorded = journal_filing(proj)
     with open(epath, "w", encoding="utf-8") as fh:
@@ -14107,7 +14149,7 @@ def _return_cases(check):
           and task(mpath).get("status") == "in_progress")
 
     proj, mpath = project("dr-fj-intact")
-    file_return(proj, "executor", _fr_executor())
+    plant_executor(proj, _fr_executor())
     file_return(proj, "reviewer", _fr_reviewer("matches"))
     journal_filing(proj)
     rj3 = close(proj, "--from-return")
@@ -14118,7 +14160,7 @@ def _return_cases(check):
           and ("executor return: %s" % (_fr.UNCHECKED_LEAD,)) not in rj3[1])
 
     proj, mpath = project("dr-fj-before-rows")
-    file_return(proj, "executor", _fr_executor())
+    plant_executor(proj, _fr_executor())
     file_return(proj, "reviewer", _fr_reviewer("matches"))
     rj4 = close(proj, "--from-return")
     check("fj3 a return filed before filing rows existed closes as before and "
@@ -14134,11 +14176,12 @@ def _return_cases(check):
     # deletable into a `matches` close.
     def deleted_close(name, role, *flags):
         pr, mp = project(name)
-        file_return(pr, "executor", _fr_executor())
+        plant_executor(pr, _fr_executor())
         file_return(pr, "reviewer", _fr_reviewer("diverges"))
         for each in ("executor", "reviewer"):
-            _journal_io.append_from_cli(pr, _fr.filed_return_row(
-                derived(pr, each), pr, "P1.1", each, "proved"))
+            _journal_io.append_from_cli(pr, dict(_history_filing_row(
+                derived(pr, each), pr, "P1.1"),
+                summary="P1.1 %s return filed (redFirst: proved)" % (each,)))
         gone = derived(pr, role)
         os.remove(gone)
         held = read(mp)
@@ -14172,6 +14215,61 @@ def _return_cases(check):
           r14[0] == M.E_USAGE and r14_err.startswith("REFUSED")
           and "--from-return" in r14_err
           and read(mpath) == before)
+
+    # ---- (wcd) the close binds the writer's claim record to the graded tree -
+    bind = getattr(M, "_record_binding_refusal", None)
+    graded, other = "sha256:" + "b" * 64, "sha256:" + "c" * 64
+    record = {"start": _FR_START, "round": 2, "at": "2026-01-01T00:09:00Z",
+              "scopeDigest": graded, "return": json.loads(_fr_executor())}
+    holding = {"id": "P1.1", "startedAt": _FR_START, "writerClaim": record}
+    bare = {"id": "P1.1", "startedAt": _FR_START}
+    on_row = {"runId": "r1", "testedState": {"scopeDigest": graded}}
+    moved_row = {"runId": "r2", "testedState": {"scopeDigest": other}}
+    on = {"state": "bound", "row": on_row, "measured": on_row}
+    moved = {"state": "bound", "row": moved_row, "measured": moved_row}
+    ungated = {"state": "no-gate", "row": None, "sentence": "no gate"}
+    got = ([bind(holding, on), bind(holding, moved), bind(holding, ungated),
+            bind(bare, on)] if callable(bind) else None)
+    check("wcd1 the close holds the writer's record to the tree the gate "
+          "graded: a record whose digest is the bound run's passes saying so; "
+          "one whose digest is not is refused naming both digests; a verdict "
+          "bound to no run says the record was not compared, as a line and "
+          "never as silence; and a task holding no record for its start says "
+          "that too: %r" % (got,),
+          got is not None
+          and got[0][0] is None and "round 2" in (got[0][1] or "")
+          and got[1][0] is not None and graded in got[1][0] and other in got[1][0]
+          and got[2][0] is None and "not compared" in (got[2][1] or "")
+          and got[3][0] is None and "no writer's claim record" in (got[3][1] or ""))
+
+    # THE REVIEWER'S ANSWER IS ABOUT THE RECORD IT REVIEWED: a writer filing
+    # again after the review replaces the record, and a close pairing the new
+    # round's claims with the old round's answer would record a judgement of
+    # claims the reviewer never saw.
+    proj, mpath = project("dr-wcd-review-round")
+    file_return(proj, "executor", _fr_executor())
+    file_return(proj, "reviewer", _fr_reviewer("matches"))
+    reviewed = json.loads((read(derived(proj, "reviewer")) or b"{}").decode("utf-8"))
+    file_return(proj, "executor", _fr_executor(stamp="audit-stamp: v2 fix round"))
+    before = read(mpath)
+    rw1 = close(proj, "--from-return")
+    rw2 = close(proj, "--intent", "matches")
+    proj_ok, mpath_ok = project("dr-wcd-review-current")
+    file_return(proj_ok, "executor", _fr_executor())
+    file_return(proj_ok, "executor", _fr_executor(stamp="audit-stamp: v2 fix round"))
+    file_return(proj_ok, "reviewer", _fr_reviewer("matches"))
+    rw3 = close(proj_ok, "--from-return")
+    check("wcd2 a reviewer return names the writer's record it reviewed "
+          "(round 1 here), and a close after the writer filed round 2 is "
+          "refused naming both rounds - under `--from-return` and in the plain "
+          "form - writing nothing; a review of the record the task holds closes: "
+          "%r" % ((reviewed.get("reviewedRecord"), rw1[0], rw1[1][:400], rw2[0],
+                   rw3[0], rw3[1][:200]),),
+          (reviewed.get("reviewedRecord") or {}).get("round") == 1
+          and rw1[0] == M.E_USAGE and "round 1" in rw1[1] and "round 2" in rw1[1]
+          and rw2[0] == M.E_USAGE and "round 1" in rw2[1]
+          and read(mpath) == before and task(mpath).get("status") == "in_progress"
+          and rw3[0] == 0 and task(mpath_ok).get("status") == "done")
 
     # ---- (fm) a close writes no machine path into the shard ----------------
     # The close's account comes from a filed return, which an agent composed:
@@ -17136,10 +17234,12 @@ def _held_work_cases(check, project, task, write, start, read, git, run_in):
             return None
 
     def filing_row(proj, path):
-        """The journal row `drive-phase.py submit` appends after a filing,
-        built by the same function and appended by the same writer."""
-        row = _fr.filed_return_row(path, proj, "P1.1", "executor", "proved")
-        return bool(_journal_io.append_from_cli_why(proj, row)[0])
+        """The journal row `drive-phase.py submit` appended after filing an
+        executor return FILE, before the writer's claim became a record on the
+        task - the history half a start still reads - appended by the same
+        writer."""
+        return bool(_journal_io.append_from_cli_why(
+            proj, _history_filing_row(path, proj, "P1.1"))[0])
 
     def hand_filed(proj, mpath, key=None, row=True):
         """A return written straight to disk - the bytes `file-return` writes,
@@ -17165,11 +17265,11 @@ def _held_work_cases(check, project, task, write, start, read, git, run_in):
         return rowed
 
     def file_by_verb(proj, mpath):
-        """`file-return`, then the row `submit` appends: what the drive does."""
+        """`file-return`, which records the writer's claim on the task and
+        appends the row naming it: what the drive does."""
         code = verb(proj, ["file-return", "P1.1", "--role", "executor"],
                     _fr_executor(stamp=stamp_line(proj, mpath) or ""))[0]
-        return [code, code == 0 and filing_row(proj, M.return_path(
-            proj, mpath, node(mpath, "P1.1"), "executor"))]
+        return [code, code == 0 and _fr.record_held(node(mpath, "P1.1"))]
 
     def restart_ready(proj):
         return [verb(proj, ["block", "P1.1", "--reason", "spent"])[0],
@@ -17281,11 +17381,14 @@ def _held_work_cases(check, project, task, write, start, read, git, run_in):
             json.dump(rec, fh)
 
     def edited_return(proj, mpath):
-        # The filed bytes changed after the filing row recorded them: the
-        # checked read refuses it, stamp and all still parsing.
-        path = M.return_path(proj, mpath, node(mpath, "P1.1"), "executor")
-        with open(path, "a", encoding="utf-8") as fh:
-            fh.write("\n")
+        # The record changed after the row its filing appended named it: it
+        # vouches for nothing, stamp and all still parsing.
+        body = _mio.read_json(mpath)
+        held = [t for p in body.get("phases") or [] for t in p.get("tasks") or []
+                if t.get("id") == "P1.1" and t.get(_fr.WRITER_CLAIM_FIELD)]
+        assert held, "the hw fixture is a single-file plan holding the record"
+        held[0][_fr.WRITER_CLAIM_FIELD]["return"]["outcome"]["technical"] += " edited"
+        _panel_write._atomic_write_json(mpath, body)
 
     def snapshot_after_filing(proj, mpath):
         # The kept snapshot was taken after this return was filed - the

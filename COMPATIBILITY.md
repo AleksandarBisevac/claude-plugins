@@ -500,6 +500,22 @@ current. Neither is legacy, and a mutating command does not nudge you off either
   a plan without it validates and reads as before, and absent means no session of the
   current start was recorded - but nothing outside the driver should read it; the
   task's notes name each session in prose, and `timing` carries their lengths.
+- **A task's `writerClaim` record, key and contents alike.** It holds the writer's
+  (executor's) return for the task's current start - its claims, red-first proof and
+  changed paths - with the round, the moment it was recorded and the declared-work digest
+  and files it was stamped on. Only `audit-task.py file-return --role executor` writes it
+  (reached through `drive-phase.py submit` and the drive's own filing), each filing
+  replacing it, and the commit, `done`, the reviewer's brief and the drive read it back.
+  It is listed here rather than promised because those readers are the plugin's own and
+  its shape follows what they ask; the schema marks it `readOnly`. Adding it was additive -
+  a plan without it validates and reads as before. What IS kept: an executor return FILE a
+  start filed under `returns/` before the record existed is still read, through the
+  journal row that filed it, by every one of those readers; and `file-return --role
+  executor` keeps taking the return on stdin as before - what changed is where it lands,
+  and that a return carrying no declared-work digest has one taken by the verb, so a
+  return typed straight into it is recorded bound as the drive's is. A reviewer's return
+  file gains a `reviewedRecord` field naming the record it reviewed, added by the verb; a
+  reviewer return filed without it is still read, said as not compared.
 
 ## 2. The config keys — `.claude/audit.config.json`
 

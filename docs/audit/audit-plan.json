@@ -1175,6 +1175,12 @@
       "title": "The run-test-gate suite runs as blocks, so no Windows leg waits on it as one file",
       "status": "in_progress",
       "shard": "phases/P185.json"
+    },
+    {
+      "id": "P184",
+      "title": "A writer's claims and proof are a record on the task, replaced every round and bound to the tree the gate grades",
+      "status": "in_progress",
+      "shard": "phases/P184.json"
     }
   ],
   "fileIndex": {
@@ -1686,7 +1692,8 @@
       "P179.1",
       "P182.1",
       "P183.1",
-      "P183.2-7cu"
+      "P183.2-7cu",
+      "P184.1"
     ],
     "CONTRIBUTING.md": [
       "P2.2",
@@ -2340,7 +2347,8 @@
       "P182.1",
       "P182.2-jx2",
       "P183.1",
-      "P183.2-7cu"
+      "P183.2-7cu",
+      "P184.1"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -3946,7 +3954,8 @@
       "P173.17-s6m",
       "P174.2",
       "P182.1",
-      "P182.2-jx2"
+      "P182.2-jx2",
+      "P184.1"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -4266,7 +4275,8 @@
       "P180.1",
       "P181.2-eon",
       "P182.1",
-      "P182.2-jx2"
+      "P182.2-jx2",
+      "P184.1"
     ],
     "plugins/audit/scripts/_deps.py": [
       "P15.1",
@@ -5248,7 +5258,8 @@
       "P169.43-6l3",
       "P175.1",
       "P183.1",
-      "P183.2-7cu"
+      "P183.2-7cu",
+      "P184.1"
     ],
     "plugins/audit/scripts/governance/record-risk-confirmation.py": [
       "P42.6",
@@ -5676,7 +5687,8 @@
       "P169.33-6l3",
       "P169.41-6l3",
       "P179.1",
-      "P182.1"
+      "P182.1",
+      "P184.1"
     ],
     "plugins/audit/scripts/manifest/_manifest_phases.py": [
       "P22.4",
@@ -5825,7 +5837,8 @@
       "P172.2",
       "P175.2",
       "P179.1",
-      "P182.1"
+      "P182.1",
+      "P184.1"
     ],
     "plugins/audit/scripts/manifest/_merge_install.py": [
       "P60.5",
@@ -6109,7 +6122,8 @@
       "P172.12-mrj",
       "P175.2",
       "P175.4-i91",
-      "P175.5-i91"
+      "P175.5-i91",
+      "P184.1"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -6947,7 +6961,8 @@
       "P169.27-6l3",
       "P172.1",
       "P172.2",
-      "P172.11-mrj"
+      "P172.11-mrj",
+      "P184.1"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -10235,7 +10250,8 @@
       "P169.16-6l3",
       "P169.19-6l3",
       "P169.27-6l3",
-      "P169.28-6l3"
+      "P169.28-6l3",
+      "P184.1"
     ],
     "plugins/audit/tests/test__verdict_binding.py": [
       "P74.3-qq5",
@@ -11990,7 +12006,8 @@
       "P181.1",
       "P181.2-eon",
       "P182.1",
-      "P182.2-jx2"
+      "P182.2-jx2",
+      "P184.1"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -12171,7 +12188,8 @@
       "P132.3",
       "P155.13",
       "P173.5",
-      "P173.14-s6m"
+      "P173.14-s6m",
+      "P184.1"
     ],
     "plugins/audit/tests/test__filed_returns.py": [
       "P118.3",
@@ -12279,7 +12297,8 @@
       "P169.15-6l3",
       "P169.38-6l3",
       "P172.13-mrj",
-      "P175.4-i91"
+      "P175.4-i91",
+      "P184.1"
     ],
     "docs/research/pipeline-cost-results.md": [
       "P118.19-v7t",
@@ -13051,7 +13070,8 @@
       "P175.2",
       "P177.1",
       "P179.1",
-      "P182.2-jx2"
+      "P182.2-jx2",
+      "P184.1"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -13577,7 +13597,8 @@
       "P132.3",
       "P155.13",
       "P173.5",
-      "P173.14-s6m"
+      "P173.14-s6m",
+      "P184.1"
     ],
     "tests/test__fmt.py": [
       "P131.1"
@@ -13733,7 +13754,8 @@
       "P169.19-6l3",
       "P172.2",
       "P175.2",
-      "P182.1"
+      "P182.1",
+      "P184.1"
     ],
     "tests/test__merge_install.py": [
       "P131.1"
@@ -14104,7 +14126,8 @@
       "P169.27-6l3",
       "P172.1",
       "P172.2",
-      "P172.11-mrj"
+      "P172.11-mrj",
+      "P184.1"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -14204,7 +14227,8 @@
       "P172.12-mrj",
       "P172.14-mrj",
       "P175.2",
-      "P175.5-i91"
+      "P175.5-i91",
+      "P184.1"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -14270,7 +14294,8 @@
       "P169.43-6l3",
       "P175.1",
       "P183.1",
-      "P183.2-7cu"
+      "P183.2-7cu",
+      "P184.1"
     ],
     "tests/test_derive_phase_gate.py": [
       "P131.1",
@@ -14468,7 +14493,8 @@
       "P181.1",
       "P181.2-eon",
       "P182.1",
-      "P182.2-jx2"
+      "P182.2-jx2",
+      "P184.1"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -14893,7 +14919,8 @@
       "P169.40-6l3",
       "P169.41-6l3",
       "P179.1",
-      "P182.1"
+      "P182.1",
+      "P184.1"
     ],
     "tools/demo/gen-demo-usage.py": [
       "P131.2"
@@ -15474,6 +15501,9 @@
     ],
     "changelog.d/P183.2-7cu.fixed.md": [
       "P183.2-7cu"
+    ],
+    "changelog.d/P184.1.changed.md": [
+      "P184.1"
     ]
   },
   "bugs": [

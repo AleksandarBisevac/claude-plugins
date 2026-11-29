@@ -1089,6 +1089,14 @@ SCHEMA_EXEMPTIONS = {
         "and no rendered surface reads the key; timing reads its lengths, and "
         "the demo's stages already carry a writer's time, so a record carried "
         "here would be a session nothing ran.",
+    "task.writerClaim":
+        "the writer's claim record of a task's current start - its return and "
+        "the digest of the declared work its gate graded - which the schema "
+        "marks readOnly because only `file-return --role executor` writes it, "
+        "through the plan's locked write. The demo's tasks were never run, so "
+        "no writer filed a return, and a record carried here would be a claim "
+        "nobody made over a digest no gate computed; no rendered surface reads "
+        "the key - `done` and the commit do, and the demo runs neither.",
     "drive.stop":
         "the decision a drive parked on a phase - a field of phase.drive, "
         "exempt for its reason.",

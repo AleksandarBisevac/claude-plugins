@@ -434,8 +434,9 @@ import _evidence_io           # noqa: E402  (read_rows: the runs a move leaves k
 import _loader                # noqa: E402  (load_hooks_config: where the driver's state,
                               # and so a human's settlement of an answer, lives)
 import _filed_returns as _fr  # noqa: E402  (a filed return's path, shape and
-                              # write-once create, shared with the brief and the commit;
-                              # and the landing property, shared with close-phase.py)
+                              # write-once create, and the writer's claim record,
+                              # shared with the brief and the commit; and the
+                              # landing property, shared with close-phase.py)
 import _task_timing as _timing  # noqa: E402  (first_start: the one stamp of a task's
                                 #                first start, which a restart keeps)
 import _config_rules          # noqa: E402  (review_per_task_mode: the one reading of
@@ -6226,18 +6227,25 @@ def _filed_while_running(rows, tid, filing):
 
 
 def _vouching_return(project, mpath, node, rows, since):
-    """`(path, row index, stamp)` for the starting task's newest executor
-    return that can vouch for anything, or None. One that can is: filed under
-    one of the task's own journaled starts; read through the checked read with
-    its filing row present and its bytes the ones that row recorded; filed at
-    or after `since`, the start its snapshot was taken at; filed while the
-    task was in_progress; carrying a stamp that parses with a per-path list."""
+    """`(where, row index, stamp)` for the starting task's newest executor
+    return that can vouch for anything, or None - `where` as a reason prints
+    it. One that can is: recorded under one of the task's own journaled
+    starts; read against its row - the writer's record against the
+    `_fr.WRITER_CLAIM_ACTION` row naming it, a return file filed before the
+    record existed through the checked read - with that row present and the
+    record or bytes the ones it recorded; recorded at or after `since`, the
+    start its snapshot was taken at; recorded while the task was in_progress;
+    carrying a stamp that parses with a per-path list. The record is the
+    newest a task can hold, so it is asked first."""
     tid = str(node.get("id"))
+    keys = _start_keys(rows, tid)
+    found = _vouching_record(node, rows, since, keys)
+    if found is not None:
+        return found
     current = return_path(project, mpath, node, "executor")
     folder = os.path.dirname(current) if current else None
     if not folder or not os.path.isdir(folder):
         return None
-    keys = _start_keys(rows, tid)
     suffix = ".executor.json"
     for name in sorted((n for n in os.listdir(folder) if n.endswith(suffix)),
                        reverse=True):
@@ -6258,8 +6266,35 @@ def _vouching_return(project, mpath, node, rows, since):
         stamp, problem = _tree_stamp.parse_stamp(body.get("stamp"))
         if problem or not isinstance(stamp.get("dirtyPaths"), dict):
             continue
-        return path, index, stamp
+        return "the return %s" % (_output.posix_rel(path, project),), index, stamp
     return None
+
+
+def _vouching_record(node, rows, since, keys):
+    """`_vouching_return`'s answer from the writer's record `node` carries, or
+    None when it cannot vouch: its start is not one of `keys`, no row of its
+    filing names it or the record hashes otherwise than that row recorded, the
+    row is from before `since` or from a moment the task was not in_progress,
+    or its stamp does not parse with a per-path list."""
+    tid = str(node.get("id"))
+    record = node.get(_fr.WRITER_CLAIM_FIELD)
+    if not isinstance(record, dict) or not record.get("start") \
+            or _fr.return_start_key(record.get("start")) not in keys:
+        return None
+    index, recorded = _fr.record_row(rows, node, record)
+    if index is None or recorded != _fr.record_digest(record):
+        return None
+    moment = _journal_io.row_moment(rows[index])
+    if moment is None or moment < since:
+        return None
+    if not _filed_while_running(rows, tid, index):
+        return None
+    body = record.get("return") if isinstance(record.get("return"), dict) else {}
+    stamp, problem = _tree_stamp.parse_stamp(body.get("stamp"))
+    if problem or not isinstance(stamp.get("dirtyPaths"), dict):
+        return None
+    return ("the writer's record %s" % (_fr.record_where(node, record),),
+            index, stamp)
 
 
 def _own_work_paths(project, git_root, mpath, config, plan, node, held, rows):
@@ -6301,7 +6336,7 @@ def _own_work_paths(project, git_root, mpath, config, plan, node, held, rows):
     found = _vouching_return(project, mpath, node, rows, since)
     if found is None:
         return {}
-    path, index, stamp = found
+    where, index, stamp = found
     until = _journal_io.row_moment(rows[index])
     owner, cfg = _evidence_io.project_config_for(mpath, project)
     excluded = sorted(set(_invariants.record_rels(
@@ -6326,12 +6361,12 @@ def _own_work_paths(project, git_root, mpath, config, plan, node, held, rows):
                            (by_id.get(o) or {}).get("status"), since, until)
                is not False for o in others):
             continue
-        out[rel] = ("its bytes are %s's own filed work - the return %s, "
+        out[rel] = ("its bytes are %s's own filed work - %s, "
                     "filed while it ran, recorded them; the path was clean "
                     "at its start (%s); and %s works in its own task tree "
                     "(%s) and the journal shows it not in_progress from that "
                     "start to the filing"
-                    % (tid, _output.posix_rel(path, project),
+                    % (tid, where,
                        record.get("startedAt"), ", ".join(others),
                        "; ".join(trees[o] for o in others)))
     return out
@@ -7060,10 +7095,26 @@ def cmd_file_return(args, out):
         for line in problems:
             out("  " + line)
         return E_USAGE
+    if role == "executor":
+        return _writer_claim_door(args, project, tid, head, body, out)
     return _under_lock(args, project, out,
                        lambda config, mpath: _locked_file_return(
                            args, project, mpath, tid, role, text, out,
                            config=config, head=head, body=body, shown=shown))
+
+
+def _writer_claim_door(args, project, tid, head, body, out):
+    """The executor's door of `file-return`, apart from the reviewer's. An
+    executor return is the writer's claim record on the task - a PLAN write,
+    through the plan's own locked save - while a reviewer return is a
+    write-once file under the returns directory, which no plan reader
+    assembles. One door holding both made every write the reviewer's branch
+    reaches part of a plan writer's chain; two doors keep each write under
+    the rule that governs it."""
+    return _under_lock(args, project, out,
+                       lambda config, mpath: _locked_writer_claim(
+                           args, project, mpath, tid, head, body, out,
+                           config=config))
 
 
 def _phase_return_refusal(project, config, mpath, phase, role, head, body,
@@ -7102,8 +7153,7 @@ def _phase_return_gate(project, config, mpath, phase, role, head):
     refusal)`."""
     pid = str(phase.get("id"))
     if role != "reviewer":
-        return None, ("[audit-task] %s is a PHASE, and a phase return is the "
-                      "phase reviewer's: --role reviewer. Nothing written." % (pid,))
+        return None, _phase_role_refusal(pid)
     if head is None:
         return None, ("[audit-task] a phase return for %s needs --head <sha>, the "
                       "head its brief was computed at (audit-lookup.py brief %s "
@@ -7133,6 +7183,42 @@ def _phase_return_gate(project, config, mpath, phase, role, head):
     return (evdir, live, filed), None
 
 
+def _phase_role_refusal(pid):
+    """The refusal of a phase return filed under a role other than the
+    phase reviewer's."""
+    return ("[audit-task] %s is a PHASE, and a phase return is the phase "
+            "reviewer's: --role reviewer. Nothing written." % (pid,))
+
+
+def _task_return_refusal(kind, node, tid, mpath, role, head):
+    """Why a return for `tid` - not a phase - may not be filed now, or None:
+    no such task, a `--head` (which keys a phase return), a closed task, an
+    executor return with no attempt running, or no recorded start to key
+    it on."""
+    if kind != "task":
+        return "[audit-task] no task with id %r in %s" % (tid, mpath)
+    if head is not None:
+        return ("[audit-task] --head keys a PHASE return, and %s is a task: its "
+                "return is keyed on its current start. Nothing written." % (tid,))
+    if node.get("status") in _mio.TERMINAL:
+        return ("[audit-task] %s is already %s -- a return filed after the close "
+                "is one the close never read" % (tid, node.get("status")))
+    if role == "executor" and node.get("status") != "in_progress":
+        # An executor return is the record of a running attempt, and `start`
+        # reads one as the task's own work when it decides whose a held
+        # change is - so one filed while nothing runs would vouch for bytes
+        # no attempt wrote.
+        return ("[audit-task] REFUSED: %s is %s, not in_progress -- an executor "
+                "return records a running attempt, and none is running. "
+                "/audit:task start %s first. Nothing written."
+                % (tid, node.get("status"), tid))
+    if not node.get("startedAt"):
+        return ("[audit-task] %s records no start (`startedAt`), so there is no "
+                "current start to file a return under -- /audit:task start %s "
+                "first" % (tid, tid))
+    return None
+
+
 def _shown_brief_refusal(project, mpath, phase_id, head, shown):
     """Why a phase return for `head` carrying `shown` does not match the set
     the brief composed at that head recorded (`_fr.read_shown_brief`), or None
@@ -7153,10 +7239,11 @@ def _shown_brief_refusal(project, mpath, phase_id, head, shown):
 
 def _locked_file_return(args, project, mpath, tid, role, text, out, config=None,
                         head=None, body=None, shown=None):
-    """Write one return, once. The manifest is read for the task's current start,
-    or for a phase return the tasks it owes, and never written. A phase return
-    given `shown` (`_fr.parse_shown`'s pairs) records them as what its round
-    reviewed."""
+    """Write one reviewer return, once. The manifest is read for the task's
+    current start, or for a phase return the tasks it owes, and never
+    written. A phase return given `shown` (`_fr.parse_shown`'s pairs) records
+    them as what its round reviewed. The executor's return is not filed here
+    (`_writer_claim_door`)."""
     try:
         assembled = _mio.load_manifest(mpath)
     except Exception as exc:
@@ -7190,35 +7277,116 @@ def _locked_file_return(args, project, mpath, tid, role, text, out, config=None,
             text = json.dumps(done, indent=2) + "\n"
         return _file_once_report(args, project, path, tid, role, text, out,
                                  {"head": head})
-    if kind != "task":
-        out("[audit-task] no task with id %r in %s" % (tid, mpath))
+    refusal = _task_return_refusal(kind, node, tid, mpath, role, head)
+    if refusal:
+        out(refusal)
         return E_USAGE
-    if head is not None:
-        out("[audit-task] --head keys a PHASE return, and %s is a task: its "
-            "return is keyed on its current start. Nothing written." % (tid,))
-        return E_USAGE
-    if node.get("status") in _mio.TERMINAL:
-        out("[audit-task] %s is already %s -- a return filed after the close is "
-            "one the close never read" % (tid, node.get("status")))
-        return E_USAGE
-    if role == "executor" and node.get("status") != "in_progress":
-        # An executor return is the record of a running attempt, and `start`
-        # reads one as the task's own work when it decides whose a held
-        # change is - so one filed while nothing runs would vouch for bytes
-        # no attempt wrote.
-        out("[audit-task] REFUSED: %s is %s, not in_progress -- an executor "
-            "return records a running attempt, and none is running. "
-            "/audit:task start %s first. Nothing written."
-            % (tid, node.get("status"), tid))
-        return E_USAGE
+    # THE RECORD THIS REVIEW IS OF: the writer's record the task holds as the
+    # review is filed, named on the return so a close can tell a review of
+    # these claims from one of a round the writer has since replaced.
+    reviewed = _fr.reviewed_record(_fr.writer_record(node))
+    if reviewed is not None and isinstance(body, dict):
+        text = json.dumps(dict(body, **{_fr.REVIEWED_RECORD_FIELD: reviewed}),
+                          indent=2) + "\n"
     path = return_path(project, mpath, node, role)
-    if path is None:
-        out("[audit-task] %s records no start (`startedAt`), so there is no "
-            "current start to file a return under -- /audit:task start %s "
-            "first" % (tid, tid))
-        return E_USAGE
     return _file_once_report(args, project, path, tid, role, text, out,
                              {"startedAt": node.get("startedAt")})
+
+
+def _locked_writer_claim(args, project, mpath, tid, head, body, out,
+                         config=None):
+    """Record `body`, the executor's return, on task `tid` as its writer's claim
+    (`_fr.claim_record`), REPLACING the record it held, through the plan's own
+    write - read here with the lock held, scrubbed of machine paths and
+    revalidated (`_write_plan`) - then append the `_fr.WRITER_CLAIM_ACTION`
+    row naming the record as written (`_fr.record_tag`), which a reader checks
+    the record against. A return carrying no declared-work digest has one
+    taken here (`_own_claim_digest`), so a return filed straight through the
+    verb is bound as the drive's is."""
+    plan = _read_plan(mpath, out)
+    if isinstance(plan, int):
+        return plan
+    raw_index, assembled, vm = plan
+    kind, node, phase = _find_target(assembled, tid)
+    refusal = (_phase_role_refusal(tid) if kind == "phase"
+               else _task_return_refusal(kind, node, tid, mpath, "executor",
+                                         head))
+    if refusal:
+        out(refusal)
+        return E_USAGE
+    held = node.get(_fr.WRITER_CLAIM_FIELD)
+    held = held if isinstance(held, dict) else None
+    body, source = _own_claim_digest(project, mpath, config, node, body)
+    record, why = _fr.claim_record(held, node, body, _utc_stamp.utc_stamp())
+    if why:
+        out("[audit-task] REFUSED: %s -- /audit:task start %s first. Nothing "
+            "written." % (why, tid))
+        return E_USAGE
+    node[_fr.WRITER_CLAIM_FIELD] = record
+    phase_id = phase.get("id")
+    wrote = _write_plan(project, mpath, raw_index, assembled, vm, [phase_id],
+                        "the writer's claim record", out)
+    if isinstance(wrote, int):
+        return wrote
+    written, written_manifest, warnings = wrote
+    # THE RECORD AS WRITTEN - the save scrubs machine paths out of it - is
+    # what the row names and what a reader compares.
+    stored = _fr.writer_record(_mio.tasks_by_id(written_manifest).get(tid)) or record
+    tag = _fr.record_tag(stored)
+    jres = _journal_row(
+        project, config, mpath, _fr.WRITER_CLAIM_ACTION,
+        "%s writer's claim recorded in %s: round %s of start %s"
+        % (tid, phase_id, stored.get("round"), stored.get("start")),
+        {"taskId": tid, "phaseId": phase_id, "changes": [
+            {"id": tid, "field": _fr.WRITER_CLAIM_FIELD,
+             "from": _fr.record_tag(held) if held else None, "to": tag}]})
+    index_note = _index_dirty_note(written, mpath, project, phase_id)
+    digest = stored.get("scopeDigest")
+    if args.as_json:
+        out(_json_tail({"ok": True, "id": tid, "role": "executor",
+                        "field": _fr.WRITER_CLAIM_FIELD,
+                        "record": {"start": stored.get("start"),
+                                   "round": stored.get("round"),
+                                   "scopeDigest": digest},
+                        "written": written},
+                       args, jres, warnings, written_manifest, index_note))
+        return 0
+    out("[audit-task] %s executor return recorded on the task as `%s`, round %s "
+        "of start %s%s" % (tid, _fr.WRITER_CLAIM_FIELD, stored.get("round"),
+                           stored.get("start"),
+                           " - it replaces round %s" % (held.get("round"),)
+                           if held and held.get("start") == stored.get("start")
+                           else ""))
+    out("  declared-work digest: %s" % (
+        "%s (%s)" % (digest, source) if digest else
+        "NONE - %s, so a close cannot bind the record to the tree its gate "
+        "graded and refuses it" % (source,)))
+    _report_tail(out, jres, _fr.WRITER_CLAIM_ACTION, warnings, written_manifest,
+                 written, index_note)
+    return 0
+
+
+def _own_claim_digest(project, mpath, config, node, body):
+    """`(body, source)` - the return a writer's record is made from, and the
+    words naming where its declared-work digest came from. A return carrying
+    `_fr.TREE_DIGEST_FIELD` is left as it is, null included: that is the
+    drive's reading of the tree it stamped, and a null says the drive could
+    not take one. One carrying none - filed straight through this verb - has
+    the digest of the task's declared files under `project` taken here, in
+    the gate's own arithmetic (`_vb.declared_digest_of`), and the files it was
+    taken over put beside it."""
+    if _fr.TREE_DIGEST_FIELD in body:
+        return body, ("the drive's reading of the tree it stamped"
+                      if body.get(_fr.TREE_DIGEST_FIELD) else
+                      "the return carried a null `%s`" % (_fr.TREE_DIGEST_FIELD,))
+    files = [str(f) for f in node.get("files") or []]
+    digest, basis = _vb.declared_digest_of(project, mpath, config)(files)
+    taken = dict(body, **{_fr.TREE_DIGEST_FIELD: digest,
+                          _fr.TREE_SCOPE_FIELD: files})
+    return taken, ("taken by this verb over the task's declared files - the "
+                   "return carried none" if digest else
+                   "the return carried none and this verb could not take one "
+                   "(%s)" % (basis,))
 
 
 def _file_once_report(args, project, path, tid, role, text, out, keyed):
@@ -7543,11 +7711,12 @@ def _filing_rows(project, config, mpath):
 def _close_evidence_refusal(project, mpath, git_root, task, sha, verified,
                             rows, attempt=None):
     """`_scoped_commit.close_evidence_refusal` over a close on `sha`: the
-    executor's return filed for the current start, and whether the work
+    executor's return for the current start - the writer's record, else a
+    return file filed before the record existed - and whether the work
     carries a change to a declared file - asked only of a SHA git verified. A
-    return edited after its filing row recorded it refuses here, in every form
-    of the close; a filed return that will not parse leaves the first question
-    unasked here, and `--from-return` is where that refuses.
+    record or a file edited after its row recorded it refuses here, in every
+    form of the close; a filed file that will not parse leaves the first
+    question unasked here, and `--from-return` is where that refuses.
 
     `attempt` - `{"phase", "plan", "startHead", "records"}` - asks the
     question of the whole attempt: a task declaring any file outside the
@@ -7558,12 +7727,20 @@ def _close_evidence_refusal(project, mpath, git_root, task, sha, verified,
     touching nothing declared, beside `not-attempted` - is still asked
     whenever the span holds a change, and is the only one for a task whose
     every declared entry is a record."""
-    path = return_path(project, mpath, task, "executor")
-    mismatch = _fr.filed_mismatch(path, rows, project)
-    if mismatch:
-        return mismatch
-    _text, executor, _problem, _unchecked = _fr.read_filed_return_checked(
-        path, rows, project)
+    if _fr.record_held(task):
+        # A record that hashes otherwise than the row its filing appended, or
+        # holds no return object, refuses every form of the close.
+        _where, executor, problem, _unchecked = _executor_return(
+            project, mpath, task, rows)
+        if problem:
+            return problem
+    else:
+        path = return_path(project, mpath, task, "executor")
+        mismatch = _fr.filed_mismatch(path, rows, project)
+        if mismatch:
+            return mismatch
+        _text, executor, _problem, _unchecked = _fr.read_filed_return_checked(
+            path, rows, project)
     plan = (attempt or {}).get("plan")
     if plan is None and verified:
         plan = _mio.load_manifest(mpath)
@@ -7804,6 +7981,23 @@ def _close_gate(project, mpath, manifest, phase, task):
         "commit alone" % (tid,))
 
 
+def _record_binding_refusal(node, gate, project=None, mpath=None, config=None):
+    """`(refusal, line, bound)` - `_fr.record_verdict_binding` over the close's own
+    verdict: whether the writer's record `node` holds for its current start
+    is bound to the tree that verdict graded, a record's own files asked under
+    `project` (`_vb.declared_digest_of`, the gate's arithmetic) when the task's
+    scope grew since it was recorded. With no `project` that question has no
+    way to be asked, and the binding refuses a moved digest.
+
+    THE SAME RULE THE COMMIT ASKS (`commit-task-work.py`), asked again here for
+    the reason the verdict is: a record replaced after the commit, or a commit
+    made around it, would otherwise close over claims about another tree."""
+    return _fr.record_verdict_binding(
+        node, gate, None if project is None or mpath is None
+        else _vb.declared_digest_of(project, mpath, config),
+        _tree_stamp.declared_scope)
+
+
 def _gate_lines(gate, refusal, override):
     """The lines a close owes about the verdict it stood on, the override and an
     override given with nothing to go over included."""
@@ -7840,17 +8034,37 @@ def _close_returns(project, mpath, node, from_return, rows):
     filed, unchecked = {}, []
     roles = ("executor", "reviewer") if from_return else ("reviewer",)
     for role in roles:
-        path = return_path(project, mpath, node, role)
-        _text, body, problem, note = _fr.read_filed_return_checked(
-            path, rows, project)
+        if role == "executor":
+            where, body, problem, note = _executor_return(project, mpath, node,
+                                                          rows)
+        else:
+            where = return_path(project, mpath, node, role)
+            _text, body, problem, note = _fr.read_filed_return_checked(
+                where, rows, project)
         if problem:
-            return None, ("[audit-task] REFUSED: the filed %s return %s -- "
+            return None, ("[audit-task] REFUSED: the %s return %s -- "
                           "nothing written" % (role, problem)), []
         if body is not None:
-            filed[role] = (_output.posix_rel(path, project), body)
+            filed[role] = (_where_label(where, project), body)
         if note:
             unchecked.append("%s return: %s" % (role, note))
     return filed, None, unchecked
+
+
+def _executor_return(project, mpath, node, rows):
+    """`_fr.executor_return` under THIS manifest's evidence directory: the
+    writer's record for the task's current start, else a return file filed
+    under it before the record existed."""
+    proj, cfg = _evidence_io.project_config_for(mpath, project)
+    return _fr.executor_return(_evidence_io.evidence_dir(proj, cfg), node, rows,
+                               project)
+
+
+def _where_label(where, project):
+    """A return's place as a close prints it: a file project-relative, a
+    record's own words as they are."""
+    return (_output.posix_rel(where, project) if where and os.path.isabs(where)
+            else where)
 
 
 # Where a task's `review.perTask` value was read, in the words a refusal says it.
@@ -8185,12 +8399,30 @@ def _locked_done(args, project, config, mpath, tid, out):
     from_values = None
     if refusal is None and args.from_return:
         from_values, refusal = _from_return_values(filed, tid)
+    # THE REVIEWER'S ANSWER IS ABOUT THE RECORD IT REVIEWED: a writer filing
+    # again after the review replaced the record, and the answer would be
+    # recorded as a judgement of claims the reviewer never saw.
+    review_line = None
+    if refusal is None and intent_return is not None:
+        reviewed, review_line = _fr.review_record_binding(node,
+                                                          filed["reviewer"][1])
+        if reviewed:
+            refusal = ("[audit-task] REFUSED: %s cannot close on %s - %s. "
+                       "Nothing written." % (tid, sha[:7] if sha else sha,
+                                             reviewed))
     if refusal:
         out(refusal)
         return E_USAGE
     gate = _close_gate(project, mpath, assembled, phase, node)
     override = (args.override_verdict or "").strip() or None
     refused = _vb.close_refusal(gate)
+    claimed, claim_line, _bound = ((None, None, False) if no_change is not None
+                                   else _record_binding_refusal(
+                                       node, gate, project, mpath, config))
+    if claimed:
+        out("[audit-task] REFUSED: %s cannot close on %s - %s. Nothing written."
+            % (tid, sha[:7], claimed))
+        return E_USAGE
     if refused and override is None:
         out("[audit-task] REFUSED: %s cannot close over its newest gate verdict - "
             "%s. Nothing written." % (tid, refused))
@@ -8305,6 +8537,12 @@ def _locked_done(args, project, config, mpath, tid, out):
                   "phaseComplete": not open_left,
                   "phaseStatus": _mio.effective_phase_status(phase),
                   "gate": _gate_key(gate, refused, override),
+                  # What the close said of the writer's record: bound, not
+                  # compared, or none held - None only for a no-change close.
+                  "writerClaim": claim_line,
+                  # What the close said of the record the reviewer reviewed -
+                  # None when no reviewer answer was read.
+                  "reviewedRecord": review_line,
                   # Each return this close read with no filing row to compare
                   # it against - an empty list is every one checked or none read.
                   "returnsUnchecked": unchecked,
@@ -8322,6 +8560,10 @@ def _locked_done(args, project, config, mpath, tid, out):
     out("  completedAt %s" % (node.get("completedAt"),))
     for line in _gate_lines(gate, refused, override):
         out(line)
+    if claim_line:
+        out("  claims: %s" % (claim_line,))
+    if review_line:
+        out("  review: %s" % (review_line,))
     if no_change is not None:
         out("  commit none -- closed with NO CHANGE: %s" % (no_change["reason"],))
         out("  examinedAt: %s" % (no_change["examinedAt"] or
