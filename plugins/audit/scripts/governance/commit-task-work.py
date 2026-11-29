@@ -938,24 +938,71 @@ def executor_models(project, config, task):
     return recorded_models(rows, task.get("id"), started), ledger
 
 
-def coauthor_note(manifest, task, models, ledger):
+def session_models(task):
+    """The model ids the writer sessions of `task`'s CURRENT start ran on, each
+    once, sorted: read off the task's own session record (`sessions`), where the
+    drive wrote each session's `--model` as it read the outcome back. `[]` when
+    the record holds none.
+
+    The start is matched by the key the drive writes into every entry
+    (`_filed_returns.return_start_key` of `startedAt`), not by the task id
+    alone, so an earlier start's writer is not read as this one's. A task with
+    no start has no key and so no model. Only the writer's entries count: the
+    reviewer read the work and did not write it."""
+    held = task.get("sessions") if isinstance(task, dict) else None
+    key = _filed_returns.return_start_key(task.get("startedAt"))
+    if not key or not isinstance(held, list):
+        return []
+    return sorted(set(
+        e["model"] for e in held
+        if isinstance(e, dict) and e.get("start") == key
+        and e.get("role") == "writer" and _ul.is_model_id(e.get("model"))))
+
+
+SESSION_BASIS = "session record"
+LEDGER_BASIS = "usage ledger"
+
+
+def writer_models(project, config, task):
+    """`(models, basis, ledger)`: the models to name as the task's co-author
+    and which reading named them. The writer sessions on the task's record
+    first (`session_models`, basis `SESSION_BASIS`); only when none of them
+    carries a model, the usage ledger (`executor_models`, basis `LEDGER_BASIS`,
+    and the directory it read). A task no session record covers is the ledger's
+    to read, as it was before the record existed."""
+    held = session_models(task)
+    if held:
+        return held, SESSION_BASIS, None
+    models, ledger = executor_models(project, config, task)
+    return models, LEDGER_BASIS, ledger
+
+
+def coauthor_note(manifest, task, models, ledger, basis=LEDGER_BASIS):
     """The `degraded:` line for a plan that asks for a co-author trailer
-    (`meta.commit.coauthor` set) when no model is recorded to name, else None -
-    so a commit without the trailer says why rather than leaving the reader to
-    wonder whether the line was dropped."""
-    if models or _scoped_commit.coauthor_of(manifest) is None:
+    (`meta.commit.coauthor` set) when the trailer is not read off the task's
+    session record, else None: said when the usage ledger named the model, with
+    why the record did not, and when neither names one, so a commit without the
+    trailer says why rather than leaving the reader to wonder whether the line
+    was dropped."""
+    if basis == SESSION_BASIS or _scoped_commit.coauthor_of(manifest) is None:
         return None
-    return ("no co-author trailer: the usage ledger%s records no model for "
-            "%s's executor since its start (%s), and the plan's "
-            "`meta.commit.coauthor` line is never written in its place"
-            % (" at %s" % (ledger,) if ledger else " (unreadable)",
-               task.get("id"), task.get("startedAt") or "no start recorded"))
+    where = " at %s" % (ledger,) if ledger else " (unreadable)"
+    since = task.get("startedAt") or "no start recorded"
+    if models:
+        return ("co-author trailer read from the usage ledger%s: %s's writer "
+                "session record for its start (%s) names no model, and the "
+                "ledger keeps hours, so an earlier start of the same hour can "
+                "be read as this one" % (where, task.get("id"), since))
+    return ("no co-author trailer: neither %s's writer session record for its "
+            "start (%s) nor the usage ledger%s records a model for its "
+            "executor, and the plan's `meta.commit.coauthor` line is never "
+            "written in its place" % (task.get("id"), since, where))
 
 
 # --- the commit ---------------------------------------------------------------
 def message_parts(task_id, subject, manifest, models=()):
     """`(header, coauthor)` of a task commit: the conventional subject, and the
-    co-author paragraph naming `models` - the ids `executor_models` read for
+    co-author paragraph naming `models` - the ids `writer_models` read for
     the task's current start - when the plan asks for one, else None
     (`_scoped_commit.task_coauthor`).
 
@@ -1318,10 +1365,11 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
                                      journal_rows)
     if why:
         return E_FAIL, _scoped_commit.answer(skipped, refused=why)
-    # The model the record names as the executor of this start: the co-author
-    # trailer's only source.
-    models, ledger = executor_models(project, config, task)
-    note = coauthor_note(manifest, task, models, ledger)
+    # The model the writer's session record names for this start, else the
+    # ledger's reading: the co-author trailer's only sources, the note says
+    # which one named it.
+    models, basis, ledger = writer_models(project, config, task)
+    note = coauthor_note(manifest, task, models, ledger, basis)
     skipped = skipped + ([note] if note else [])
     # The part of the index the phase owns, when its shard moved it: built by
     # `stage_and_commit` from the parent it commits onto, not from this read;

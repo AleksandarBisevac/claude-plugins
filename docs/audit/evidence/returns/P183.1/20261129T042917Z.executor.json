@@ -1,0 +1,48 @@
+{
+  "gates": {
+    "python3 tools/sweep-selftests.py tests/test_commit_task_work.py": "pass",
+    "python3 tools/sweep-selftests.py tests/test_usage_ledger.py": "pass",
+    "python3 tools/lints/_deps.py --register-citations": "pass",
+    "python3 tools/release.py changelog-check": "pass",
+    "dependants: tests/test_audit_usage.py tests/test__usage_core.py tests/test__deps.py tests/test__output_lints.py tests/test__invariants.py tests/test__config.py tests/test__report_usage.py": "pass",
+    "python3 tools/bench-hooks.py --gate": "pass",
+    "ruff check (4 touched .py)": "pass"
+  },
+  "redFirst": {
+    "at": "2026-11-29T04:36:33Z",
+    "basis": "`python3 tools/sweep-selftests.py tests/test_commit_task_work.py` in a throwaway tree at HEAD exited 1 with 5 of 268 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - lim1 (house FAIL), co8 (house FAIL), co9 (house FAIL), co11 (house FAIL), co12 (house FAIL): SELFTEST FAILED: 262/268 cases passed; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:f7d17271e5c56422edb374b331eed5b94771d2ba67dd3fd23a131a2a399dbfb1; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+    "status": "proved",
+    "source": "red-first-helper"
+  },
+  "outcome": {
+    "technical": "commit-task-work.py: new session_models(task) reads the task's writer sessions whose start equals _filed_returns.return_start_key(task.startedAt) - the same function drive-phase.start_key wraps; commit-task-work already imported _filed_returns (layer 3, below the command's layer), so no scope widening or relocation was needed - and whose model is a model id; writer_models() returns (models, basis, ledger), session record first, executor_models/recorded_models (ledger) only when no writer session of the start carries a model; coauthor_note takes the basis: silent when the record named the model, a 'degraded: co-author trailer read from the usage ledger ... names no model' line on fallback, and 'no co-author trailer: neither <task>'s writer session record ... nor the usage ledger ...' when neither names one. usage_ledger.py: new session_cost(sessions, start) -> {cost, recorded, sessions, unknown, basis}: sum of recorded cost of the start's sessions (writer and reviewer); a session with no usable cost (absent, bool, negative, nan, string) makes cost None with the unknown seqs and the partial sum kept apart as a floor; no session of the start -> None, never 0.0; a recorded zero stays a cost. The start key is a parameter, so usage_ledger gains no import (hooks load it; bench-hooks --gate within budget). session_cost has no caller yet: the surfaces that could show a task's cost (panel cards, _report_usage, audit-usage) are the dependants and not in this task's files. Tests: tests/test_commit_task_work.py co8-co14 (record beats ledger, reviewer not read, record alone without ledger, earlier-start twin x2, ledger fallback with the basis line, second direction no-line plan, direct session_models reading); tests/test_usage_ledger.py sc1-sc5. Docs: COMPATIBILITY.md section 1 coauthor sentence corrected (a correction of a claim, not a major), PLUGIN-BUILD-GUIDE.md co-author paragraph (which also said a drive writer session gets no trailer - no longer true) and the usage_ledger section, changelog.d/P183.1.fixed.md. Runs: sweep tests/test_commit_task_work.py exit 0, 269 cases; tests/test_usage_ledger.py 144 cases; dependants test_audit_usage (184), test__usage_core (112), test__deps, test__output_lints (183), test__invariants (149), test__config, test__report_usage (111) all ok; _deps.py --register-citations 0 found; release.py changelog-check ok. Dependants answered: audit-usage.py, _usage_*, _report_usage.py, panel usage cards - still correct, the ledger reading and every name they use are untouched, only an added function; meter-usage.py, _invariants, _panel_page/_viewer, audit-status - same, usage_ledger only gained a function; tests/test__config, test__invariants, test__scoped_commit, test_close_phase, test_guard_bash_writes, test_require_plan, test__evidence_io (import commit-task-work) - still correct (suites run where listed above), executor_models/recorded_models/coauthor_note callers: coauthor_note's signature gained a defaulted basis argument and its only caller is updated; drive-phase.py, _verdict_binding.py, run-test-gate.py, audit-task.py prose mentions of commit-task-work.py - still correct, no behaviour they describe changed. Behavioural consequence to know: every task commit on a plan with meta.commit.coauthor that falls back to the ledger now prints one degraded: line (previously silent), which is the basis statement the task asked for.",
+    "descriptive": "A task commit's co-author trailer now names the model the start's writer session ran on, read from the task's session record (ledger only as a said fallback), and usage_ledger can sum a task's session cost with its basis, unknown rather than zero when a session has none."
+  },
+  "testsAdded": [
+    "commit trailer: writer session model beats the ledger, reviewer not read, record alone suffices",
+    "twin: an earlier start's writer session is not read, with and without a current one",
+    "writer session with no model falls back to the ledger and says so; no-line plan gets no basis line",
+    "session_models asked directly",
+    "session_cost: sum with basis, unknown session makes the cost None, no sessions is None, recorded zero stays zero, bad cost values are unknown"
+  ],
+  "casesAdded": [
+    [
+      "co8",
+      "co9",
+      "co10",
+      "co11",
+      "co12",
+      "co13",
+      "co14",
+      "sc1",
+      "sc2",
+      "sc3",
+      "sc4",
+      "sc5"
+    ]
+  ],
+  "claims": "claims:\n1 commit-task-work.py session_models/writer_models/coauthor_note: the key is _filed_returns.return_start_key(startedAt) (the function drive-phase.start_key wraps), session role==writer filter, ledger only when no model; usage_ledger.py session_cost sums only entries with start == key\n2 co10/co11 twin (earlier start) and sc3/sc4 second direction (recorded zero, no session) written; first red was AttributeError on the introduced symbols, the helper's red run follows; no mutation of the shared tree\n3 grep 'executor_models|recorded_models|coauthor_note' over plugins tests tools: only commit-task-work.py and its suite; the only caller of the ledger reading is writer_models; PLUGIN-BUILD-GUIDE paragraph that said a drive writer session gets no trailer corrected\n4 n/a - no rule addressed to an agent\n5 n/a - no property measured\n6 n/a - no guard\n7 n/a - no number written into prose; counts in runtime strings are %d of the session list",
+  "stamp": "audit-stamp: {\"content\":\"sha256:27c6e4849a17ddd971ba087b9a69b808cb24d346baae5075bae21be3a7923d80\",\"dirtyDigest\":\"sha256:f460fa88c521c9eed6ad00e649aa6aa2495701c0cf4f31e3f3efc506d5cb88be\",\"dirtyPaths\":{\"COMPATIBILITY.md\":\"2b895beadcf50d6a\",\"PLUGIN-BUILD-GUIDE.md\":\"39d36c5cc8f31c42\",\"changelog.d/P183.1.fixed.md\":\"c9c800d8ccc5752a\",\"plugins/audit/scripts/governance/commit-task-work.py\":\"8c5f93f9baf84b98\",\"plugins/audit/scripts/usage/usage_ledger.py\":\"d8f3f5412e340df8\",\"tests/test_commit_task_work.py\":\"98528fbd65ed7e9c\",\"tests/test_usage_ledger.py\":\"46ef05c4d1fe143b\"},\"head\":\"1ed49e32\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"COMPATIBILITY.md\",\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P183.1.fixed.md\",\"plugins/audit/scripts/governance/commit-task-work.py\",\"plugins/audit/scripts/usage/usage_ledger.py\",\"tests/test_commit_task_work.py\",\"tests/test_usage_ledger.py\"],\"scopeDigest\":\"sha256:ba7c649de24f59a3fc6d23d69fafb9cc3cff4d651750ddc0d01ef9370e5ed7ed\",\"v\":2}",
+  "testsAddGaps": [],
+  "testsAddUnchecked": []
+}

@@ -40,9 +40,109 @@ M = _loader.load_script("audit-usage.py", modname="audit_usage")
 
 
 # --- cases --------------------------------------------------------------------
+def _session_entry(seq, start, cost="absent", role="writer"):
+    entry = {"role": role, "start": start, "seq": seq, "round": 0,
+             "sessionId": "s%d" % (seq,), "record": "r%d.json" % (seq,)}
+    if cost != "absent":
+        entry["cost"] = cost
+    return entry
+
+
+def _session_cost_cases(check):
+    """A task whose current start carries session records shows the cost those
+    sessions recorded, with its basis, beside the ledger's tokens-priced table;
+    one session without a cost shows the cost as unknown, never as a figure; a
+    task with no session record of its current start shows nothing extra."""
+    import shutil
+    import tempfile
+    import _filed_returns
+
+    tmp = tempfile.mkdtemp(prefix="audit-usage-sessions-")
+    try:
+        ledger = os.path.join(tmp, "usage")
+        rows = []
+        for task in ("P1.1", "P1.2", "P1.3", "P1.4"):
+            counts = {"in": 10, "out": 500, "cacheW5m": 0, "cacheW1h": 0,
+                      "cacheR": 100}
+            row = {"ts": "2026-08-01T09", "author": "a@x.io",
+                   "sessionId": "s-" + task, "agentId": None,
+                   "agentType": "audit-executor", "phaseId": "P1",
+                   "taskId": task, "attr": "task", "model": "claude-opus-5",
+                   "branch": "audit/x", "repo": "demo", "msgs": 1}
+            row.update(counts)
+            row["costUSD"] = round(M.ul.price(counts, "claude-opus-5"), 6)
+            rows.append(row)
+        M.ul.append_rows(ledger, rows)
+        loaded = M.ul.read_ledger(ledger)
+
+        started = "2026-08-01T09:00:00Z"
+        key = _filed_returns.return_start_key(started)
+        earlier = _filed_returns.return_start_key("2026-07-01T09:00:00Z")
+        tasks = [
+            {"id": "P1.1", "title": "one", "startedAt": started,
+             "sessions": [_session_entry(1, key, 1.25),
+                          _session_entry(2, key, 0.5, role="reviewer"),
+                          _session_entry(3, earlier, 99.0)]},
+            {"id": "P1.2", "title": "two", "startedAt": started,
+             "sessions": [_session_entry(1, key, 1.25),
+                          _session_entry(2, key)]},
+            {"id": "P1.3", "title": "three", "startedAt": started,
+             "sessions": [_session_entry(1, earlier, 7.5)]},
+            {"id": "P1.4", "title": "four"}]
+        manifest = {"meta": {"version": 2, "usage": {"ledgerDir": "usage"}},
+                    "phases": [{"id": "P1", "title": "Alpha", "tasks": tasks}]}
+
+        def view(man, *flags, cost=True):
+            args = M.build_parser().parse_args(list(flags))
+            args.ledger_dir = ledger
+            return M.render(loaded, args, man, "all time", cost)
+
+        def line(text, task):
+            return [ln for ln in text.splitlines()
+                    if ln.strip().startswith(task) and "session" in ln]
+
+        by_task = view(manifest, "--by", "task")
+        got1, got2 = line(by_task, "P1.1"), line(by_task, "P1.2")
+        check("su1 --by task shows the cost the task's sessions of its current "
+              "start recorded - writer and reviewer summed, an earlier start's "
+              "entry left out - with the basis beside it: %r" % (got1,),
+              len(got1) == 1 and "$1.75" in got1[0]
+              and "sum of the cost recorded on 2 sessions" in got1[0]
+              and "99" not in got1[0] and "session-record cost" in by_task)
+        check("su2 a task with a session that recorded no cost shows UNKNOWN and "
+              "why - no dollar figure, not the sum of the rest read as the "
+              "task's cost: %r" % (got2,),
+              len(got2) == 1 and "unknown" in got2[0]
+              and "carry no cost" in got2[0] and "$" not in got2[0].replace(
+                  "$1.25", ""))
+        check("su3 a task whose sessions are all of an earlier start, and one "
+              "with none, show no session-cost line - the ledger's table is "
+              "all they have: %r" % ((line(by_task, "P1.3"),
+                                      line(by_task, "P1.4")),),
+              line(by_task, "P1.3") == [] and line(by_task, "P1.4") == [])
+        bare = json.loads(json.dumps(manifest))
+        for t in bare["phases"][0]["tasks"]:
+            t.pop("sessions", None)
+        check("su4 SECOND DIRECTION: a plan whose tasks carry no session record "
+              "prints no session-cost block at all - the dashboard stays as it "
+              "was",
+              "session-record cost" not in view(bare, "--by", "task")
+              and "session-record cost" not in view(bare))
+        check("su5 the default dashboard carries it under TOP TASKS, the md "
+              "format carries it, and --no-cost silences it",
+              "session-record cost" in view(manifest)
+              and "$1.75" in view(manifest, "--by", "task", "--format", "md")
+              and "session-record cost" not in view(
+                  manifest, "--by", "task", cost=False))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def _cases(check):
     import shutil
     import tempfile
+
+    _session_cost_cases(check)
 
     # "This task is an outlier" is a claim; a claim whose basis is invisible
     # cannot be checked. Both branches must name their basis or their shortfall.

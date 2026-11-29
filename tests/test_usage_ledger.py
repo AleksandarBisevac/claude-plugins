@@ -198,6 +198,69 @@ def _author_memo_cases(check):
         _harness.remove_tree(root)
 
 
+# --- a task's cost, read off its session record ----------------------------------
+def _session(role, start, seq, cost="absent"):
+    """One `sessions` entry of a task, with `cost` left out when it is "absent"."""
+    entry = {"role": role, "start": start, "seq": seq, "round": 0,
+             "sessionId": "s%d" % (seq,), "record": "r%d.json" % (seq,)}
+    if cost != "absent":
+        entry["cost"] = cost
+    return entry
+
+
+def _session_cost_cases(check):
+    """The cost of a task's current start is the sum of its sessions' recorded
+    cost, with the basis said; one session with no cost makes it unknown, never
+    zero; another start's sessions are not in it."""
+    held = [_session("writer", "S1", 1, 1.25), _session("reviewer", "S1", 2, 0.5),
+            _session("writer", "S0", 1, 99.0)]
+    got = M.session_cost(held, "S1")
+    check("sc1 a task's cost is the sum of its current start's sessions' cost "
+          "- the writer's and the reviewer's, never an earlier start's - and "
+          "the basis names what was summed: %r" % (got,),
+          got["cost"] == 1.75 and got["sessions"] == 2 and got["unknown"] == []
+          and got["basis"].startswith("sum of the cost recorded on 2 sessions")
+          and "S1" in got["basis"] and "99" not in got["basis"])
+
+    gap = M.session_cost(held[:1] + [_session("writer", "S1", 3)], "S1")
+    check("sc2 a session with no cost makes the task's cost UNKNOWN - None, not "
+          "the sum of the rest read as the whole - and the basis names the "
+          "session and the partial sum: %r" % (gap,),
+          gap["cost"] is None and gap["unknown"] == [3]
+          and gap["recorded"] == 1.25 and gap["sessions"] == 2
+          and "no cost" in gap["basis"] and "3" in gap["basis"]
+          and "1.25" in gap["basis"])
+
+    nothing = [M.session_cost(arg, "S1") for arg in
+               (None, [], "not a list", [_session("writer", "S0", 1, 5.0)])]
+    check("sc3 a task whose current start has no session record has an unknown "
+          "cost with that said - never 0.0: %r" % (nothing,),
+          all(n["cost"] is None and n["sessions"] == 0 and n["recorded"] is None
+              and "no session" in n["basis"] for n in nothing)
+          and M.session_cost(held, "")["cost"] is None
+          and M.session_cost(held, None)["cost"] is None)
+
+    # SECOND DIRECTION, for the mutation that reads every falsy cost as missing:
+    # a recorded zero is a cost the runner printed, and stays one.
+    zero = M.session_cost([_session("writer", "S1", 1, 0),
+                           _session("writer", "S1", 2, 0.0)], "S1")
+    check("sc4 SECOND DIRECTION: sessions whose recorded cost is zero sum to "
+          "zero - a recorded zero is not an unknown: %r" % (zero,),
+          zero["cost"] == 0 and zero["cost"] is not None
+          and zero["unknown"] == [])
+
+    bad = M.session_cost([_session("writer", "S1", 1, True),
+                          _session("writer", "S1", 2, -1.0),
+                          _session("writer", "S1", 3, "2.0"),
+                          _session("writer", "S1", 4, float("nan")),
+                          _session("writer", "S1", 5, 2.0)], "S1")
+    check("sc5 a cost that is no non-negative number (a bool, a negative, a "
+          "string, nan) is an unknown session, and the one good cost is the "
+          "partial sum only: %r" % (bad,),
+          bad["cost"] is None and bad["unknown"] == [1, 2, 3, 4]
+          and bad["recorded"] == 2.0)
+
+
 # --- cases --------------------------------------------------------------------
 def _cases(check):
     import shutil
@@ -341,6 +404,7 @@ def _cases(check):
           "rather than about sha256",
           M.resolve_author(authroot, "email") == _author_email)
     _author_memo_cases(check)
+    _session_cost_cases(check)
 
     tmp = tempfile.mkdtemp(prefix="usage-ledger-selftest-")
     try:

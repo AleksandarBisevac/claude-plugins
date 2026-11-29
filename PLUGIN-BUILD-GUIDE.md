@@ -2053,6 +2053,11 @@ and the config, config.worktree and HEAD beside it, a `gitdir:` pointer's own fi
 origin and include target git's answer names - absent ones witnessed as absent) plus every
 `GIT_` variable and HOME/XDG/USER by value, never a timer or a modification time; the `am`
 cases in `tests/test_usage_ledger.py` hold both directions.
+`session_cost(sessions, start)` reads a task's cost off its session record instead of off ledger
+rows: the sum of the `cost` the sessions of that start recorded, with a basis sentence. A session
+with no usable cost makes the cost `None` - unknown, the sum of the rest kept apart as `recorded`
+and named a floor - and a start with no session entry has none either; a recorded zero is a cost.
+The `sc` cases hold both directions.
 
 ### `plugins/audit/scripts/governance/_journal_io.py` (v0.29.0)
 The trail itself: `journal_dir`, `read_file`/`read_all`/`journal_files`,
@@ -4972,16 +4977,21 @@ commit's `Audit-Row` trailer, and an override whose row cannot be written is ref
 anything is staged.
 
 **The co-author trailer names the model the record names, or nothing.** A `Co-Authored-By` line is a
-published claim about who wrote the work, so its name comes from the usage ledger and never from
-configuration: `recorded_models()` reads the rows the metering hook labelled with the task from the
-executor's own Agent description, whose agent type is the plugin's executor, at the start's hour or
-later, and `_scoped_commit.task_coauthor()` writes one `Co-Authored-By: <model id>
-<noreply@anthropic.com>` line per model. `meta.commit.coauthor` is read as the plan asking for a
+published claim about who wrote the work, so its name comes from a record and never from
+configuration. `session_models()` reads it first, off the task's own session record: the writer
+sessions whose `start` is the key the drive writes for the task's current start
+(`_filed_returns.return_start_key`) and whose `model` is a model id, so an earlier start's writer
+and the reviewer are not read. Only when no such session names a model does `recorded_models()` read
+the usage ledger: the rows the metering hook labelled with the task from the executor's own Agent
+description, whose agent type is the plugin's executor, at the start's hour or later, and the run
+says on a `degraded:` line that the ledger named it. `_scoped_commit.task_coauthor()` writes one
+`Co-Authored-By: <model id> <noreply@anthropic.com>` line per model. `meta.commit.coauthor` is read as the plan asking for a
 trailer: unset asks for none, as it always meant; set, its text is never written, because it named
 whichever model somebody typed. Nothing recorded is no trailer, and the run says so on a
 `degraded:` line. The ledger keeps hours, so an earlier start of the same task inside the start's
-hour is read as this one; a session that is not an Agent - the drive's writer session - has no
-agent type on its rows and gets no trailer. **The state commit carries none**: the plan's record
+hour is read as this one - which is why the session record is read first; a drive's writer session
+is not an Agent and has no agent type on its ledger rows, so the record is the only reading that
+names it. **The state commit carries none**: the plan's record
 is written by the plugin's verbs, and no model is its author.
 
 **A task commit takes no lock**: it touches the phase's own shard, which only that phase's run
@@ -7789,7 +7799,12 @@ The write is index-only and records `defaultskills.change` with the old and the 
 `/audit:usage` — token spend, attributed, rendering its own final ASCII output (no box
 drawing, no ANSI, no emoji) so the command file can print it verbatim without paying a model
 to reformat a JSON rollup. With `--by phase|task|model|author|agent|day|hour|session|branch|
-attr` it prints one focused table; without it, the full dashboard. `--backfill` re-reads every
+attr` it prints one focused table; without it, the full dashboard. Under a task table (`--by task`,
+TOP TASKS) a `session-record cost` block (`session_cost_lines`) names, for each listed task whose
+current start carries session records, the cost those sessions recorded (`usage_ledger.session_cost`)
+with its basis - `unknown`, never a partial sum, when a session has none - beside the table's
+token-priced figure; a task with no such record has no line and `--no-cost` drops the block.
+`--backfill` re-reads every
 transcript for the project from offset 0 and rebuilds the ledger — idempotent, and the only
 path that rewrites rather than only appending. Its own lock excludes only another backfill;
 each month's replace is then made under that month's lock (`usage_ledger.lock_month`), which

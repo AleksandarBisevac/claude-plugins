@@ -81,6 +81,7 @@ def _load(name, filename):
 
 ul = _load("usage_ledger", "usage_ledger.py")
 mio = _load("_manifest_io", "_manifest_io.py")
+_fr = _load("_filed_returns", "_filed_returns.py")
 
 DEFAULT_LEDGER = os.path.join(".claude", "usage")
 
@@ -543,6 +544,8 @@ def render(rows, args, manifest, window, show_cost, pt=None, pricing=None,
         # attributed" member is the SAME fact under its other key.
         return _theme.label(key) if by == "attr" else key
 
+    shown_tasks = []
+
     def group_table(by, title, limit=None, extra=None):
         agg = ul.aggregate(rows, by)
         if not agg:
@@ -550,6 +553,8 @@ def render(rows, args, manifest, window, show_cost, pt=None, pricing=None,
         items = sorted(agg.items(), key=lambda kv: -kv[1]["tokens"])
         if limit:
             items = items[:limit]
+        if by == "task":
+            shown_tasks[:] = [key for key, _ in items]
         # The REAL total, not `... or 1`. That guard did not prevent a bad answer,
         # it manufactured one: a zero total rendered every row's share as "0%",
         # which is indistinguishable from a measured zero. _fmt.share_pct owns the
@@ -590,6 +595,8 @@ def render(rows, args, manifest, window, show_cost, pt=None, pricing=None,
             cov = coverage_sentence(bands.get("doneTaskCoverage"))
             if cov:
                 out.append(("" if md else "  ") + pt.paint(cov, "dim"))
+        out += session_cost_lines(manifest, shown_tasks, show_cost,
+                                  fmt=fmt, pt=pt)
         return "\n".join(out)
 
     out += group_table("phase", "BY PHASE")
@@ -618,6 +625,8 @@ def render(rows, args, manifest, window, show_cost, pt=None, pricing=None,
             cov = coverage_sentence(bands.get("doneTaskCoverage"))
             if cov:
                 out.append(("" if md else "  ") + pt.paint(cov, "dim"))
+        out += session_cost_lines(manifest, shown_tasks, show_cost,
+                                  fmt=fmt, pt=pt)
         out += routing_advice_lines(
             ul.routing(manifest, rows, pricing["table"]).get("advice") or [],
             fmt=fmt, pt=pt, show_cost=show_cost)
@@ -758,6 +767,42 @@ def routing_advice_lines(advice, fmt="ascii", pt=None, show_cost=True):
     caveat = ("upper bound, not a forecast: the same tokens re-priced at the "
               "other model's rates")
     out += ["", "*%s*" % caveat] if md else ["  " + pt.paint(caveat, "dim")]
+    return out
+
+
+def session_cost_lines(manifest, task_ids, show_cost=True, fmt="ascii", pt=None):
+    """The block under a task table naming what each listed task's SESSIONS
+    recorded as their cost - the CLI's own figure per session, kept on the task
+    (`usage_ledger.session_cost`) - beside the table's cost, which is priced
+    from tokens. One line per task in `task_ids` whose current start carries
+    session records, each with its basis; a cost the record cannot give whole
+    is written `unknown`, never as the partial sum. A task with no session of
+    its current start has no line: the table's reading is all it has. Nothing
+    is returned, not even the heading, when no task has one or costs are
+    hidden."""
+    if not show_cost:
+        return []
+    by_id = {t["id"]: t for _, t in mio.iter_tasks(manifest) if t.get("id")}
+    found = []
+    for tid in task_ids:
+        task = by_id.get(tid)
+        if task is None:
+            continue
+        got = ul.session_cost(task.get("sessions"),
+                              _fr.return_start_key(task.get("startedAt")))
+        if got["sessions"]:
+            found.append((tid, got))
+    if not found:
+        return []
+    md = fmt == "md"
+    pt = pt if pt is not None and not md else _cli_fmt.PLAIN
+    head = ("session-record cost - what each task's sessions recorded as their "
+            "cost, beside the table's token-priced cost:")
+    out = ["", ("" if md else "  ") + pt.paint(head, "dim")]
+    for tid, got in found:
+        cost = fmt_cost(got["cost"]) if got["cost"] is not None else "unknown"
+        out.append(("- %s: %s - %s" if md else "    %-7s %-8s %s")
+                   % (tid, cost, got["basis"]))
     return out
 
 

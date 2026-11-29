@@ -4890,12 +4890,28 @@ def _usage_row(model, task=TASK, ts="2026-01-01T00", attr="task",
             "agentType": agent, "model": model, "msgs": 1}
 
 
-def _task_commit_with(fx, coauthor, rows):
+def _writer_session(model, start="20260101T000000Z", seq=1, role="writer"):
+    """One `sessions` entry of the fixture task, the shape `drive-phase.py`
+    records; `model` left out when None."""
+    entry = {"role": role, "start": start, "seq": seq, "round": 0,
+             "sessionId": "sess-%d" % (seq,), "record": "rec-%d.json" % (seq,),
+             "cost": 0.5}
+    if model is not None:
+        entry["model"] = model
+    return entry
+
+
+def _task_commit_with(fx, coauthor, rows, sessions=None):
     """`(code, sha, text)` of the task commit of the fixture task, started and
     its return filed, on a plan whose co-author line is `coauthor` and with
-    `rows` in the usage ledger (None: no ledger at all)."""
+    `rows` in the usage ledger (None: no ledger at all) and `sessions` on the
+    task's session record (None: it has none)."""
     _set_coauthor(fx, coauthor)
     _file_executor_return(fx)
+    if sessions is not None:
+        shard = _mio.read_json(fx["shard"])
+        [t for t in shard["tasks"] if t.get("id") == TASK][0]["sessions"] = sessions
+        TI._write_json(fx["shard"], shard)
     if rows is not None:
         _ledger_rows(fx, rows)
     _write(os.path.join(fx["root"], OWNED), "a = 2  # the task's own work\n")
@@ -4996,6 +5012,107 @@ def _coauthor_cases(check, repos):
              "Co-Authored-By: claude-opus-5-5 <noreply@anthropic.com>"
           and _scoped_commit.task_coauthor(plan, []) is None
           and _scoped_commit.task_coauthor({}, ["claude-opus-5-5"]) is None)
+
+    # THE WRITER SESSION'S MODEL, read off the task's own session record for its
+    # CURRENT start. The ledger names a different model here on purpose: the
+    # record is read first, so a trailer naming the ledger's model fails.
+    on = repos.make()
+    ocode, osha, otext = _task_commit_with(
+        on, _FABLE, [_usage_row("claude-opus-5-5")],
+        sessions=[_writer_session("claude-sonnet-5-5"),
+                  _writer_session("claude-haiku-5-5", seq=2, role="reviewer")])
+    check("co8 a task whose current start's writer session names a model "
+          "commits with that model's trailer - not the ledger's opus, not the "
+          "reviewer session's haiku - and says nothing of a fallback: %r"
+          % ((ocode, _git_trailer(on, osha, "Co-Authored-By"), otext[-300:]),),
+          ocode == 0
+          and _git_trailer(on, osha, "Co-Authored-By")
+          == ["claude-sonnet-5-5 <noreply@anthropic.com>"]
+          and "co-author trailer" not in otext)
+    only = repos.make()
+    kcode, ksha, ktext = _task_commit_with(
+        only, _FABLE, None, sessions=[_writer_session("claude-sonnet-5-5")])
+    check("co9 ...and with no ledger at all the record alone names the model: "
+          "%r" % ((kcode, _git_trailer(only, ksha, "Co-Authored-By"),
+                   ktext[-200:]),),
+          kcode == 0 and _git_trailer(only, ksha, "Co-Authored-By")
+          == ["claude-sonnet-5-5 <noreply@anthropic.com>"]
+          and "co-author trailer" not in ktext)
+
+    # THE TWIN: a session of an EARLIER start is another run's work. A reading
+    # that matched the task alone, not its start, names it.
+    old = repos.make()
+    ecode, esha, etext = _task_commit_with(
+        old, _FABLE, None,
+        sessions=[_writer_session("claude-sonnet-5-5", start="20251231T230000Z")])
+    check("co10 a writer session of an EARLIER start is not read: with the "
+          "current start's record empty and no ledger the commit has no "
+          "trailer, and says why: %r"
+          % ((ecode, _message(old, esha), etext[-300:]),),
+          ecode == 0 and _git_trailer(old, esha, "Co-Authored-By") == []
+          and etext.count("degraded: no co-author trailer") == 1
+          and "sonnet" not in _message(old, esha))
+    mine = repos.make()
+    mcode, msha, mtext = _task_commit_with(
+        mine, _FABLE, None,
+        sessions=[_writer_session("claude-sonnet-5-5", start="20251231T230000Z"),
+                  _writer_session("claude-opus-5-5", seq=2)])
+    check("co11 ...and beside the current start's own writer session it names "
+          "that one only: %r" % ((mcode, _git_trailer(mine, msha,
+                                                      "Co-Authored-By")),),
+          mcode == 0 and _git_trailer(mine, msha, "Co-Authored-By")
+          == ["claude-opus-5-5 <noreply@anthropic.com>"])
+
+    # THE FALLBACK says which reading named the model.
+    fall = repos.make()
+    fcode, fsha, ftext = _task_commit_with(
+        fall, _FABLE, [_usage_row("claude-opus-5-5")],
+        sessions=[_writer_session(None), _writer_session(None, seq=2,
+                                                         role="reviewer")])
+    check("co12 a writer session with no model falls back to the usage "
+          "ledger's reading - the trailer names the ledger's model - and the "
+          "run says the ledger named it: %r"
+          % ((fcode, _git_trailer(fall, fsha, "Co-Authored-By"), ftext[-400:]),),
+          fcode == 0 and _git_trailer(fall, fsha, "Co-Authored-By")
+          == ["claude-opus-5-5 <noreply@anthropic.com>"]
+          and ftext.count("degraded: co-author trailer read from the usage "
+                          "ledger") == 1
+          and "names no model" in ftext)
+    # SECOND DIRECTION, for the mutation that always prints the fallback line:
+    # the commit that read the record says nothing of the ledger (co8 asserts
+    # it); and the commit with no line asked for none gets no basis line either.
+    quiet = repos.make()
+    qcode, qsha, qtext = _task_commit_with(
+        quiet, None, [_usage_row("claude-opus-5-5")], sessions=[_writer_session(None)])
+    check("co13 SECOND DIRECTION: a plan with no co-author line gets neither "
+          "trailer nor basis line from a session with no model: %r"
+          % ((qcode, qtext[-200:]),),
+          qcode == 0 and _git_trailer(quiet, qsha, "Co-Authored-By") == []
+          and "co-author trailer" not in qtext)
+    check("co14 the record's reading asked directly: writer entries of the "
+          "start only, a model each once and sorted, an unreadable model, "
+          "another role, another start and a task with no start read as none: %r"
+          % ((M.session_models({"startedAt": _STARTED, "sessions": [
+              _writer_session("claude-opus-5-5"),
+              _writer_session("claude-haiku-5-5", seq=2),
+              _writer_session("claude-opus-5-5", seq=3),
+              _writer_session("<synthetic>", seq=4),
+              _writer_session(7, seq=5),
+              _writer_session("claude-fable-5", seq=6, role="reviewer"),
+              _writer_session("claude-fable-5", seq=7, start="x")]}),),),
+          M.session_models({"startedAt": _STARTED, "sessions": [
+              _writer_session("claude-opus-5-5"),
+              _writer_session("claude-haiku-5-5", seq=2),
+              _writer_session("claude-opus-5-5", seq=3),
+              _writer_session("<synthetic>", seq=4),
+              _writer_session(7, seq=5),
+              _writer_session("claude-fable-5", seq=6, role="reviewer"),
+              _writer_session("claude-fable-5", seq=7, start="x")]})
+          == ["claude-haiku-5-5", "claude-opus-5-5"]
+          and M.session_models({"sessions": [_writer_session("m", start="")]})
+          == []
+          and M.session_models({"startedAt": _STARTED}) == []
+          and M.session_models({"startedAt": _STARTED, "sessions": "x"}) == [])
 
     # THE DRIVE'S OWN STATE COMMIT: it carries the plan's record, which the
     # plugin's verbs wrote, and no model's work - so no co-author trailer, on a

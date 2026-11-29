@@ -1163,6 +1163,12 @@
       "title": "A task's writer and reviewer sessions are recorded on the task, so a deleted drive state loses none of them",
       "status": "done",
       "shard": "phases/P182.json"
+    },
+    {
+      "id": "P183",
+      "title": "A task commit's co-author and the task's cost come from the sessions recorded on the task",
+      "status": "in_progress",
+      "shard": "phases/P183.json"
     }
   ],
   "fileIndex": {
@@ -1672,7 +1678,8 @@
       "P169.41-6l3",
       "P175.2",
       "P179.1",
-      "P182.1"
+      "P182.1",
+      "P183.1"
     ],
     "CONTRIBUTING.md": [
       "P2.2",
@@ -2324,7 +2331,8 @@
       "P181.1",
       "P181.2-eon",
       "P182.1",
-      "P182.2-jx2"
+      "P182.2-jx2",
+      "P183.1"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -5230,7 +5238,8 @@
       "P169.38-6l3",
       "P169.37-6l3",
       "P169.43-6l3",
-      "P175.1"
+      "P175.1",
+      "P183.1"
     ],
     "plugins/audit/scripts/governance/record-risk-confirmation.py": [
       "P42.6",
@@ -7154,7 +7163,8 @@
       "P131.2",
       "P161.5-toy",
       "P169.16-6l3",
-      "P169.28-6l3"
+      "P169.28-6l3",
+      "P183.1"
     ],
     "plugins/audit/scripts/usage/usage_ledger.py": [
       "P14.1",
@@ -7196,7 +7206,8 @@
       "P143.10-z9j",
       "P152.6",
       "P161.8-toy",
-      "P161.9-toy"
+      "P161.9-toy",
+      "P183.1"
     ],
     "plugins/audit/templates/audit-plan.starter.json": [
       "P1.5"
@@ -14186,7 +14197,8 @@
     "tests/test_audit_usage.py": [
       "P131.1",
       "P161.5-toy",
-      "P169.28-6l3"
+      "P169.28-6l3",
+      "P183.1"
     ],
     "tests/test_audit_version.py": [
       "P131.1"
@@ -14243,7 +14255,8 @@
       "P169.38-6l3",
       "P169.37-6l3",
       "P169.43-6l3",
-      "P175.1"
+      "P175.1",
+      "P183.1"
     ],
     "tests/test_derive_phase_gate.py": [
       "P131.1",
@@ -14817,7 +14830,8 @@
       "P152.6",
       "P161.8-toy",
       "P161.9-toy",
-      "P165.3"
+      "P165.3",
+      "P183.1"
     ],
     "tests/test_validate_config.py": [
       "P131.1"
@@ -15437,6 +15451,9 @@
     ],
     "changelog.d/P182.2-jx2.fixed.md": [
       "P182.2-jx2"
+    ],
+    "changelog.d/P183.1.fixed.md": [
+      "P183.1"
     ]
   },
   "bugs": [

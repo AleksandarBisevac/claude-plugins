@@ -1191,6 +1191,58 @@ def cli_basis(source):
     return CLI_BASIS_UNTAGGED
 
 
+# --- a task's cost, read off its session record -------------------------------
+def _recorded_cost(entry):
+    """The cost a session entry recorded, as a number, or None when it holds
+    none a sum can use: absent, not a number, a bool, negative or nan. A
+    recorded zero is a cost."""
+    cost = entry.get("cost")
+    if isinstance(cost, bool) or not isinstance(cost, (int, float)):
+        return None
+    return cost if cost == cost and cost >= 0 else None
+
+
+def session_cost(sessions, start):
+    """What the task's sessions of the start keyed `start` cost: `{"cost",
+    "recorded", "sessions", "unknown", "basis"}`.
+
+    `sessions` is the task's `sessions` list (the drive's record of each
+    session it ran) and `start` the key those entries carry for the start
+    (`_filed_returns.return_start_key` of the task's `startedAt`), so an
+    earlier start's entries are not summed into this one's. `cost` is the sum
+    of the cost those entries recorded, writer and reviewer alike.
+
+    A SESSION WITH NO COST MAKES THE COST UNKNOWN, NOT SMALLER: `cost` is None
+    then, `unknown` lists the `seq` of each such session and `recorded` keeps
+    the sum of the rest, so a caller can show the partial figure as a floor
+    beside the gap but never as the task's cost. A start with no session
+    entries has no cost either - None, `recorded` None - never 0.0. `basis`
+    says in a sentence what the figure rests on, or why there is none."""
+    held = [e for e in (sessions if isinstance(sessions, list) else [])
+            if isinstance(e, dict) and start and e.get("start") == start]
+    if not held:
+        return {"cost": None, "recorded": None, "sessions": 0, "unknown": [],
+                "basis": "no session of start %s is recorded on the task, so "
+                         "its cost is unknown" % (start or "(none)",)}
+    costs = [_recorded_cost(e) for e in held]
+    known = [c for c in costs if c is not None]
+    unknown = [e.get("seq") for e, c in zip(held, costs) if c is None]
+    recorded = sum(known) if known else None
+    if unknown:
+        floor = ("; the %d that do sum to %.4g, a floor" % (len(known), recorded)
+                 if known else "; none of them records one")
+        return {"cost": None, "recorded": recorded, "sessions": len(held),
+                "unknown": unknown,
+                "basis": "%d of %d sessions of start %s carry no cost (seq %s), "
+                         "so the task's cost is unknown%s" % (
+                             len(unknown), len(held), start,
+                             ", ".join(str(u) for u in unknown), floor)}
+    return {"cost": recorded, "recorded": recorded, "sessions": len(held),
+            "unknown": [],
+            "basis": "sum of the cost recorded on %d sessions of start %s" % (
+                len(held), start)}
+
+
 # --- ledger I/O -----------------------------------------------------------------
 def _session_file(ledger_dir, sub, session_id):
     safe = "".join(c if (c.isalnum() or c in "._-") else "_" for c in str(session_id))
