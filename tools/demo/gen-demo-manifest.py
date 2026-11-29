@@ -1082,6 +1082,13 @@ SCHEMA_EXEMPTIONS = {
         "demo's phases are all finished and none parked a decision, and no "
         "rendered surface - status, the report, the panel - reads the key yet, "
         "so a record carried here would be a stop nothing ever raised.",
+    "task.sessions":
+        "the sessions a task's current start ran, which the step driver writes "
+        "as it reads each outcome back and reads again to resume one. The "
+        "demo's tasks are never run by a driver - none dispatched a session - "
+        "and no rendered surface reads the key; timing reads its lengths, and "
+        "the demo's stages already carry a writer's time, so a record carried "
+        "here would be a session nothing ran.",
     "drive.stop":
         "the decision a drive parked on a phase - a field of phase.drive, "
         "exempt for its reason.",

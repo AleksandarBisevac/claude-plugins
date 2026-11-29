@@ -116,7 +116,10 @@ _END = object()
 # a writer chooses, its entries of the kind `<kind>.*`. `newest`: a whole value
 # whose meaning is "the newest one of its holder", so changed on both sides it is the
 # side whose `NEWEST_MOMENT` is later, whole - never a blend - and a conflict only
-# when the two moments do not order them (equal, or one unreadable). A key no row
+# when the two moments do not order them (equal, or one unreadable). `by-start`: a
+# list of records each naming the start it belongs to, replaced whole by a new
+# start, so changed on both sides it is the entries of the newer start the two
+# sides hold, each record once (`_merge_by_start`). A key no row
 # names merges as a container, which is what the merge did for every value before
 # this table - and what the schema case refuses for any object value the schema
 # declares.
@@ -220,6 +223,9 @@ MERGE_UNITS = (
     ("task", ("ado",), "whole", "one sync's link to the task's work item"),
     ("task", ("adoParent",), "whole", "one declaration of the parent work item"),
     ("task", ("timing",), "container", "a first start set once beside stages appended"),
+    ("task", ("sessions",), "by-start",
+     "the sessions a start ran, replaced by each new start: the newer start's, "
+     "every session either side recorded of it once"),
     ("bug", ("ado",), "whole", "one sync's link to the bug's work item"),
     ("bug", ("status", "taskId", "fixedIn"), "whole",
      "where the bug stands and what each move wrote with it: the task linked to fix "
@@ -250,6 +256,8 @@ _WHOLE = dict((kind, tuple(row[1] for row in MERGE_UNITS
               for kind in set(row[0] for row in MERGE_UNITS if row[2] in _UNIT_VERDICTS))
 _NEWEST = frozenset((row[0], row[1]) for row in MERGE_UNITS if row[2] == "newest")
 _MAPS = frozenset("%s.%s" % (row[0], row[1][0]) for row in MERGE_UNITS if row[2] == "map")
+_BY_START = frozenset("%s.%s" % (row[0], row[1][0]) for row in MERGE_UNITS
+                      if row[2] == "by-start")
 
 # The field a `newest` value's moment is read from: the record's own stamp, which a
 # full run's record, a held run and a drive's stop and answer all carry, in the one
@@ -432,6 +440,8 @@ def _merge(path, b, o, t, state, kind):
         return t
     if t == b:
         return o
+    if kind in _BY_START:
+        return _merge_by_start(path, o, t, state)
     if b is _ABSENT:
         # A RECORD minted on both sides is an id collision, whatever its shape -
         # merging the two bodies would make one id name two things' fields.
@@ -454,6 +464,47 @@ def _merge(path, b, o, t, state, kind):
     if _is_id_set(path, b, o, t):
         return _merge_id_set(b, o, t)
     return _conflict(state, path, o, t, "changed on both sides")
+
+
+def _canonical(value):
+    return json.dumps(value, sort_keys=True)
+
+
+def _session_identity(entry):
+    """What makes two session records one: its role, dispatch sequence and
+    session id - or, for a record with no session id (a session that left no
+    result), the whole record, since nothing else names it."""
+    if entry.get("sessionId"):
+        return ("session", str(entry.get("role")), _canonical(entry.get("seq")),
+                str(entry["sessionId"]))
+    return ("record", _canonical(entry))
+
+
+def _merge_by_start(path, o, t, state):
+    """A `by-start` list both sides changed: the records of the newest start
+    either side holds - start keys are one stamp's digits, so they order as
+    text - each identity (`_session_identity`) once. Where the two sides hold
+    one identity differently, the record kept is the same whichever side is
+    ours: the greater of the two serialised. In sequence order. A side that is
+    not a list of records is a conflict, never read as an empty one."""
+    sides = [s for s in (o, t) if s is not _ABSENT]
+    if not all(isinstance(s, list) and all(isinstance(e, dict) for e in s)
+               for s in sides):
+        return _conflict(state, path, o, t, "changed on both sides, and one side "
+                         "is not a list of session records")
+    entries = [e for s in sides for e in s]
+    starts = [e.get("start") for e in entries if isinstance(e.get("start"), str)]
+    newest = max(starts) if starts else None
+    kept = {}
+    for e in entries:
+        if e.get("start") != newest:
+            continue
+        key = _session_identity(e)
+        if key not in kept or _canonical(e) > _canonical(kept[key]):
+            kept[key] = e
+    return sorted(kept.values(), key=lambda e: (
+        e["seq"] if isinstance(e.get("seq"), int) and not isinstance(e.get("seq"), bool)
+        else -1, str(e.get("role")), _canonical(e)))
 
 
 def _moment(value):

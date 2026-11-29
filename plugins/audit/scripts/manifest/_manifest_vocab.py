@@ -820,6 +820,10 @@ KNOWN_TASK = {"id", "title", "status", "model", "skills", "blockedBy",
               # its suite holds those tables to the schema's `timing` and
               # `timingStage` definitions.
               "timing",
+              # The sessions the task's current start ran, which the step
+              # driver writes and reads back to resume one. Its shape is the
+              # schema's alone: nothing here restates the entry's fields.
+              "sessions",
               # not in the schema; reason in `OFF_SCHEMA` below:
               "details"}
 KNOWN_BUG = {"id", "title", "status", "severity", "reportedAt", "reportedBy",

@@ -244,7 +244,10 @@ verb writes and refuses, and what the run commands leave behind, is
    - **With `executor.writerModel` set, the writer is a headless session that runs no
      `submit`, so the drive runs the same verbs once the session's record holds a result**
      (`writer_settle` in `drive-phase.py`); a round that produced no result proves and
-     files nothing and meets `no-executor-return`. In this order:
+     files nothing and meets `no-writer-result`, which names the record and the stream it
+     read and takes `retry` or `block`. Every session a start runs is recorded on the task
+     in the plan (`sessions`), and a resume goes to the session recorded there, so a lost
+     drive state file loses none. In this order:
      1. **A move of HEAD stops it, and nothing is filed.** Commits on top of the dispatch's
         HEAD that touch the task's files are `writer-committed`, naming the commit: a human
         takes it out of history, keeping its changes, and `recheck` goes on. Any other move

@@ -2471,6 +2471,14 @@ holds each looseness refused by both readers. An integral float length (`7.0`) i
 value no schema can refuse — JSON gives it the value of `7` — so `stage_problems` admits it
 too and `summarize` sums it as an int.
 
+**A session's length is read from the task's session record too.** `session_stages` makes a
+stage of each `sessions` entry whose record held a start and a length, under its role's kind
+(`SESSION_KINDS`), the entry as its basis; `summarize` counts one only when the timing record
+holds no stage of that kind starting at that moment, so a session the drive also carried as a
+stage counts once, and an entry with no length - a session that left no result - adds none.
+`audit-status.py --section timing` reads the summary of every task with a timing record, so it
+reads them too.
+
 ### `plugins/audit/scripts/manifest/_manifest_phases.py`
 The **one walk** over every phase and every task, and the three checks it makes on
 the way. `_walk_phases` visits each object once and returns a five-key **index**
@@ -5656,7 +5664,25 @@ and `drive` stops on it. A deleted `.claude/state/drive/<phase>.json` loses no a
 identity is on the phase: the `dsr-block` stage of `tests/test_drive_phase.py` deletes it between a
 stop and each answer, and `dsr6` is the plan-writer case `_deps.PLAN_WRITERS` cites for
 `write_drive_record`. The record is written already scrubbed (`_manifest_io.scrubbed_plan`), which
-costs the drive nothing: nothing it sends on is ever taken off the record. `--explain` shows the
+costs the drive nothing: nothing it sends on is ever taken off the record.
+
+**The sessions a start ran are on the task, through the same write.** `write_drive_record` given a
+`task_id` puts that task's `sessions` record (`SESSIONS_KEY`) instead: one entry per outcome a
+session runner recorded - `role`, `sessionId` (null for an outcome with no result), `model`, `seq`,
+`round`, `cost`, `record`, `stream`, `head`, `start`, and `startedAt`/`ms` when the record holds
+them (`session_entry`) - written by `note_sessions` before the note, under the same lock and the same
+scrub, and replaced whole when a new start records its first (`record_session`). The drive's state
+file holds no copy: every reader of a session asks the task - the session a resume goes to
+(`recorded_session`), the earlier rounds of a resumed one (`session_rounds`), the writer's claim
+(`writer_claim`), the hand-back's warm session (`last_writer_session`) and the cap's note
+(`session_runs`). A path on the record is never opened: the runner's record is recomputed from the
+entry's sequence (`session_record`) and read again (`session_stream`). A state file lost after a
+session ran is rebuilt from the task (`restore_dispatches`), so the session is settled, proved and
+gated rather than dispatched again, and a writer round whose record holds no result is the
+`no-writer-result` decision naming the record and the stream it read (`no_writer_result`), never
+`no-executor-return` and never a fresh dispatch. The `ss-block` stage deletes the state file between
+a red gate and `--answer resume` and resumes the same session; the phase-scope validation session
+is not a task's and stays in the state file. `--explain` shows the
 text the last signal kept, else the open stop as history (`explain`). The `rcm-block` stage holds
 the invariant end to end: a scope-gap removed by `--gate-drop` is not asked again, and an answer to
 it is not applied once it no longer comes out.
@@ -7864,7 +7890,12 @@ one", and a phase's `drive.stop` and `drive.answer`, the drive's newest stop and
 whole and one key per row; changed on both sides it is the side whose `NEWEST_MOMENT`
 (`at`, in the recorder's stamp form) is later, never a blend, because a full run or a drive on
 every branch is ordinary work, and a conflict only when the moments tie or one is unreadable
-(`nw1`-`nw8`, and `nd1`-`nd3` for the drive's record). A group of sibling
+(`nw1`-`nw8`, and `nd1`-`nd3` for the drive's record). A task's `sessions` is a list, not an
+object, and its row's verdict is `by-start`: each entry names the start it belongs to and a new
+start replaces the list, so changed on both sides it is the entries of the newer start either
+side holds, each session record once - by role, sequence and session id, or whole for one with
+no session id - and where the sides hold one differently the same one is kept whichever side is
+ours (`_merge_by_start`, `ms1`-`ms3`); a side that is not a list of records is a conflict. A group of sibling
 keys - a task's status with the start, block or close that moved it, a gate derivation with its
 basis, a finding's disposition - is no schema object, so the suite finds those by their WRITERS:
 an AST scan of every `.py` under `scripts/` for the constant keys one function writes to one
@@ -8491,7 +8522,8 @@ and the schema types each field the stop and the answer require (`parked`, the d
 of a waiting decision, stays undeclared, as `COMPATIBILITY.md` promises nothing of it).
 A shape the plugin writes for itself carries `readOnly: true` - `lastRun`, `testEvidence`,
 `fullGateRun`, `fullGateRuns`, `ci`, `drive`, `timing`, `claim`, `adoLink`, `redFirst`,
-`intentCheck`, and inline `meta.evidenceSince` and `meta.ado`'s `connection`, `hierarchy` and
+`intentCheck`, and inline `meta.evidenceSince`, a task's `sessions` (the sessions its start ran,
+which only `drive-phase.py` writes) and `meta.ado`'s `connection`, `hierarchy` and
 `parentCandidates` caches - which validators read as an annotation and the help drawer as "not
 served" (`_help.written_by_plugin`).
 

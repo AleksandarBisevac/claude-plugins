@@ -202,7 +202,8 @@ that a session opened the RIGHT files, only that it opened some.
 
 THE WRITER RUNS NO `submit`, SO THE DRIVE RUNS ITS VERBS (`writer_settle`), once
 per dispatch whose record holds a session's result; a round that produced none
-proves nothing and files nothing, and meets `no-executor-return`. Each dispatch
+proves nothing and files nothing, and meets `no-writer-result`, naming the record
+and the stream it read. Each dispatch
 keeps the commit HEAD named when it was printed. Commits descending from it that
 touch the task's files are `writer-committed`, naming the commit: `recheck` once
 a human has taken it out, or `block`. Any other move is `head-moved`, and a HEAD
@@ -453,6 +454,17 @@ MAX_RESUME_ROUNDS = 2
 # tell a read from a filing. Its dispatches are kept beside the writer's under
 # a key of their own.
 REVIEWER_KEY = "reviewerSession"
+# THE SESSIONS A START RAN ARE RECORDED ON THE TASK, in the plan, under this key:
+# one entry per outcome a runner recorded - role, session id (null for one that
+# left no result), model, dispatch sequence, round, cost, the record and stream
+# it was read from, the commit HEAD named at its dispatch, and its start and
+# length - replaced whole when a new start records its first. Written through
+# the drive record's locked write (`write_drive_record`) and scrubbed as that
+# record is, so a path in it is project-relative or the outside-repo token.
+# The drive reads sessions from here and from nothing in its state file, so a
+# deleted state file loses none; a path read back from here is never opened -
+# the record it names is recomputed (`session_record`) and read again.
+SESSIONS_KEY = "sessions"
 # How many times a reviewer that opened nothing is dispatched once more.
 MAX_REVIEWER_REDISPATCH = 1
 REVIEWER_SESSION_RULE = (
@@ -714,6 +726,10 @@ STEPS = {
                  "commits over it with the reason recorded on the commit as "
                  "Audit-Override and in the journal; block stops the task "
                  "with the reason.",)},
+    "decide-no-writer-result": {
+        "line": "decide no-writer-result %(task)s: %(why)s",
+        "rule": ("Nothing is proved or filed: retry starts a fresh session "
+                 "and spends an attempt; block keeps the task.",)},
     "decide-no-executor-return": {
         "line": "decide no-executor-return %(task)s: the executor was dispatched "
                 "and filed no return for this start",
@@ -2217,28 +2233,46 @@ PARKED_FIELD = "parked"
 STOP_BASIS_BYTES = 300
 
 
-def _put_drive(body, sharded, phase_id, change):
+def _drive_holder(phase, task_id):
+    """`(holder, key, empty, problem)`: where in `phase` a drive-written record
+    sits - the phase's `drive` record, or task `task_id`'s session record -
+    and the value it starts from when absent; `problem` when no such task."""
+    if task_id is None:
+        return phase, DRIVE_KEY, {}, None
+    tasks = [t for t in phase.get("tasks") or []
+             if isinstance(t, dict) and str(t.get("id")) == str(task_id)]
+    if not tasks:
+        return None, None, None, "no task %s in phase %s" % (task_id, phase.get("id"))
+    return tasks[0], SESSIONS_KEY, [], None
+
+
+def _put_drive(body, sharded, phase_id, change, task_id=None):
     """`write_plan_file`'s change: `(body | None, problem | None, record)` with
-    the phase's `drive` record replaced by what `change` makes of a copy of it;
-    no change is no save."""
+    the phase's `drive` record - or task `task_id`'s session record - replaced
+    by what `change` makes of a copy of it; no change is no save."""
     phases = [body] if sharded else [
         p for p in (body.get("phases") or [])
         if isinstance(p, dict) and str(p.get("id")) == str(phase_id)]
     if not phases or not isinstance(phases[0], dict):
         return None, "no phase %s in this plan file" % (phase_id,), None
-    held = phases[0].get(DRIVE_KEY)
-    held = held if isinstance(held, dict) else {}
+    holder, key, empty, problem = _drive_holder(phases[0], task_id)
+    if problem:
+        return None, problem + " in this plan file", None
+    held = holder.get(key)
+    held = held if isinstance(held, type(empty)) else empty
     made = change(json.loads(json.dumps(held)))
     if made == held:
         return None, None, held
-    phases[0][DRIVE_KEY] = made
+    holder[key] = made
     return body, None, made
 
 
-def write_drive_record(ctx, change, what):
+def write_drive_record(ctx, change, what, task_id=None):
     """Put what `change(record)` makes of phase `ctx["phase"]`'s `drive` record
-    on the phase, in the file that holds it, under the plan-file lock and
-    revalidated; raise ValueError naming `what` when it was not written."""
+    - or, given `task_id`, of that task's session record (`SESSIONS_KEY`) - on
+    the phase, in the file that holds it, under the plan-file lock, scrubbed of
+    machine paths and revalidated; raise ValueError naming `what` when it was
+    not written. Returns the record as written."""
     try:
         path, sharded = _evio._phase_file(ctx["manifest"], ctx["phase"])
     except (OSError, ValueError) as exc:
@@ -2249,12 +2283,14 @@ def write_drive_record(ctx, change, what):
         raise ValueError("no file holds phase %s, so %s was not written on it"
                          % (ctx["phase"], what))
     validator = _rules.bound_validator()
+    key = DRIVE_KEY if task_id is None else SESSIONS_KEY
 
     def scrubbed(held):
-        return _mio.scrubbed_plan(path, {DRIVE_KEY: change(held)})[DRIVE_KEY]
+        return _mio.scrubbed_plan(path, {key: change(held)})[key]
 
     def checked(body):
-        new, problem, record = _put_drive(body, sharded, ctx["phase"], scrubbed)
+        new, problem, record = _put_drive(body, sharded, ctx["phase"], scrubbed,
+                                          task_id)
         if new is None or problem:
             return new, problem, record
 
@@ -2263,7 +2299,10 @@ def write_drive_record(ctx, change, what):
                     if isinstance(p, dict) and str(p.get("id")) == str(ctx["phase"])]
             if not held:
                 return "no phase %s in the assembled plan" % (ctx["phase"],)
-            held[0][DRIVE_KEY] = record
+            holder, _key, _empty, missing = _drive_holder(held[0], task_id)
+            if missing:
+                return missing + " in the assembled plan"
+            holder[key] = record
             return None
         refused = (_evio.added_findings(ctx["manifest"], put, validator,
                                         _rules.SCHEMA_CODE_PREFIX)
@@ -2922,14 +2961,15 @@ def reviewer_dispatch(ctx, state, phase, task, session, brief, tree=None):
 
 
 def writer_state(state, task, key="writer"):
-    """The writer-session record for `task`'s current start: every dispatch
-    (its sequence number, resume round, record file, command and HEAD), the
-    lines of each record already noted, the runs read back, the resume rounds
-    spent, whether the cap's note was asked for, the last dispatch settled
-    after its session, the proof held for the green gate, the test digest it
-    locked and each re-proof over changed test files."""
+    """The drive's bookkeeping of `task`'s writer dispatches for its current
+    start: every dispatch (its sequence number, resume round, record file,
+    command and HEAD), the lines of each record already noted, the resume
+    rounds spent, whether the cap's note was asked for, the last dispatch
+    settled after its session, the proof held for the green gate, the test
+    digest it locked and each re-proof over changed test files. The sessions
+    those dispatches ran are not here: they are on the task (`SESSIONS_KEY`)."""
     held = _marked(state, key, task)
-    base = {"seq": 0, "dispatches": [], "noted": {}, "runs": [], "resumes": 0,
+    base = {"seq": 0, "dispatches": [], "noted": {}, "resumes": 0,
             "capNoted": False, "settled": None, "lock": None, "reproofs": [],
             "proof": None}
     return dict(base, **(held if isinstance(held, dict) else {}))
@@ -3136,7 +3176,11 @@ def note_sessions(ctx, state, task, key="writer"):
         runs = read_sessions(each["record"])
         resumed = resumed_session(each.get("argv"))
         for run in runs[seen:]:
-            run = session_reading(held["runs"], run, resumed)
+            run = session_reading(session_rounds(ctx, task, who, resumed), run,
+                                  resumed)
+            # On the task before the note: a record that cannot be written
+            # raises, and the outcome is read again by the next step.
+            record_session(ctx, task, session_entry(task, each, run, who))
             for source, stage in session_stages(each, dict(run, index=seen), who,
                                                 seen == 0):
                 queue_stage(state, task, source, stage)
@@ -3144,8 +3188,6 @@ def note_sessions(ctx, state, task, key="writer"):
                                 stage_args(state, task))
             if refused is None:
                 stages_carried(state, task)
-            held["runs"] = list(held["runs"]) + [dict(run, round=each["round"],
-                                                      seq=each["seq"])]
             held["noted"] = dict(held["noted"], **{str(each["seq"]): seen + 1})
             seen += 1
             _mark(state, key, task, held)
@@ -3154,6 +3196,168 @@ def note_sessions(ctx, state, task, key="writer"):
             did_or_warn(ctx, refused, "%s session %s round %d %s%s" % (
                 who, label, each["round"], "noted" if refused is None
                 else "not noted (%s)" % (refused,), skills_said(run)))
+
+
+# --- the sessions a start ran, on the task ------------------------------------
+# The runner's line for a session that left no result names the stream it saved
+# (`could_not_run_line`); an io-error line names none.
+_NO_RESULT_STREAM = re.compile(r" - stream (.+?), stderr .*, claude exit \S+$")
+
+
+def _argv_after(argv, flag):
+    """The word after `flag` in `argv`, or None."""
+    argv = list(argv or [])
+    return next((argv[i + 1] for i, a in enumerate(argv[:-1]) if a == flag), None)
+
+
+def _cost_number(text):
+    """A cost the runner printed, as a number, or None when it is not one."""
+    try:
+        value = float(text)
+    except (TypeError, ValueError):
+        return None
+    return value if value == value and value >= 0 else None
+
+
+def session_entry(task, dispatch, run, role):
+    """The `SESSIONS_KEY` entry for one outcome `run` (`read_sessions`) read
+    off `dispatch`'s record: `sessionId` is null for an outcome that carries
+    no session, and the stream such an outcome saved is read off the runner's
+    words. Every other field is left out when it is not known, never written
+    as a guess. Paths go in as they are; the write scrubs them."""
+    stream = run.get("stream")
+    if not stream:
+        hit = _NO_RESULT_STREAM.search(str(run.get("line") or ""))
+        stream = hit.group(1).strip() if hit else None
+    entry = {"role": role, "start": start_key(task), "seq": dispatch["seq"],
+             "round": dispatch.get("round", 0), "sessionId": run.get("session"),
+             "record": dispatch["record"]}
+    found = {"model": _argv_after(dispatch.get("argv"), "--model"),
+             "cost": _cost_number(run.get("cost")), "stream": stream,
+             "head": dispatch.get("head"), "startedAt": run.get("startedAt"),
+             "ms": _length(run.get("durationMs"))}
+    entry.update((k, v) for k, v in found.items() if v is not None)
+    return entry
+
+
+def record_session(ctx, task, entry):
+    """Put `entry` on `task`'s session record in the plan: the entries of the
+    start it belongs to are kept and every earlier start's are dropped, so a
+    new start replaces the record whole. The record as written - scrubbed - is
+    also put on `task`, the step's own copy of the plan's task, so what this
+    step reads next is what the plan holds."""
+    def change(held):
+        return [e for e in held
+                if isinstance(e, dict) and e.get("start") == entry["start"]] + [entry]
+    written = write_drive_record(ctx, change, "%s's %s session record" % (
+        task["id"], entry["role"]), task_id=task["id"])
+    task[SESSIONS_KEY] = written
+    return written
+
+
+def task_sessions(task, role=None):
+    """The entries of `task`'s session record that belong to its current start
+    - of `role` alone, when given - in the order they were recorded."""
+    held = task.get(SESSIONS_KEY) if isinstance(task, dict) else None
+    return [e for e in (held if isinstance(held, list) else [])
+            if isinstance(e, dict) and e.get("start") == start_key(task)
+            and (role is None or e.get("role") == role)]
+
+
+def session_rounds(ctx, task, role, session):
+    """Every earlier outcome of `session`, the session a dispatch resumes - read
+    again from the records the task's session record names, each record path
+    recomputed rather than taken off the plan. [] for a fresh dispatch."""
+    if not session:
+        return []
+    seqs = sorted(set(e["seq"] for e in task_sessions(task, role)
+                      if e.get("sessionId") == session and _timing._is_count(e.get("seq"))))
+    return [run for seq in seqs
+            for run in read_sessions(session_record(ctx, task, seq, role))
+            if run.get("session") == session]
+
+
+def session_stream(ctx, task, entry):
+    """The stream `entry`'s session saved, as the runner printed it - read
+    again from the record recomputed for the entry's dispatch, never taken off
+    the plan, whose copy may be the outside-repo token. None when the record
+    holds no such session."""
+    role = entry.get("role") or "writer"
+    if not _timing._is_count(entry.get("seq")):
+        return None
+    hits = [r.get("stream") for r in read_sessions(session_record(
+        ctx, task, entry["seq"], role)) if r.get("session") == entry.get("sessionId")]
+    return hits[-1] if hits and entry.get("sessionId") else None
+
+
+def session_runs(task, role="writer"):
+    """The task's sessions of its current start as the cap's note reads them
+    (`cap_note`): each one's session, cost, stream, round, and for one that
+    left no result the record that says so."""
+    return [{"session": e.get("sessionId"), "cost": e.get("cost"),
+             "stream": e.get("stream") if e.get("sessionId") else None,
+             "round": e.get("round"),
+             "line": "its record %s holds no result" % (e.get("record"),)}
+            for e in task_sessions(task, role)]
+
+
+def restore_dispatches(ctx, state, task, key="writer"):
+    """Rebuild the drive's record of `task`'s dispatches under `key` from the
+    task's session record, when the state holds none for this start and the
+    task holds sessions of it - the drive's state file was lost. Each dispatch
+    is recomputed: its record path (`session_record`), its round and the HEAD
+    its session record names, each outcome already on the task counted as
+    noted, and the resume rounds spent as the highest round recorded. Nothing
+    the record does not hold is made up: the command and the hand-out stamp
+    are absent. True when it rebuilt, and the state is written."""
+    role = "writer" if key == "writer" else "reviewer"
+    held = writer_state(state, task, key)
+    entries = [e for e in task_sessions(task, role) if _timing._is_count(e.get("seq"))]
+    if held["dispatches"] or not entries:
+        return False
+    seqs = sorted(set(e["seq"] for e in entries))
+    last = dict((e["seq"], e) for e in entries)
+    held["dispatches"] = [{"seq": seq, "round": last[seq].get("round", 0),
+                           "record": session_record(ctx, task, seq, role),
+                           "head": last[seq].get("head"), "argv": None}
+                          for seq in seqs]
+    held["noted"] = dict((str(seq), len([e for e in entries if e["seq"] == seq]))
+                         for seq in seqs)
+    held["seq"] = seqs[-1] + 1
+    if key == "writer":
+        held["resumes"] = max(d["round"] for d in held["dispatches"])
+    _mark(state, key, task, held)
+    write_state(ctx, state)
+    ctx["did"].append("%s's %s dispatches read back from its session record: "
+                      "the drive's state held none" % (task["id"], role))
+    return True
+
+
+def writer_no_result(state, task):
+    """Whether the latest writer dispatch's record holds outcomes and none of
+    them carries a session's result: a round that left nothing to prove."""
+    held = writer_state(state, task)
+    if not held["dispatches"]:
+        return False
+    runs = read_sessions(held["dispatches"][-1]["record"])
+    return bool(runs) and not any(r.get("session") for r in runs)
+
+
+def no_writer_result(ctx, state, task):
+    """The `no-writer-result` decision on `task`: its latest writer round left
+    no result, named by the record and the stream the task's session record
+    holds for it - as written, so project-relative or the outside-repo token."""
+    held = writer_state(state, task)
+    seq = held["dispatches"][-1]["seq"]
+    mine = [e for e in task_sessions(task, "writer") if e.get("seq") == seq]
+    entry = mine[-1] if mine else {}
+    record = entry.get("record") or project_relative(
+        ctx, held["dispatches"][-1]["record"])
+    return decision(ctx, state, "no-writer-result", task, (
+        "writer session round %s left no result - record %s, stream %s" % (
+            entry.get("round", held["dispatches"][-1].get("round", 0)), record,
+            entry.get("stream") or "none named by the runner")),
+        extra={"record": record, "stream": entry.get("stream")})
 
 
 def writer_wait(ctx, state, task):
@@ -3315,12 +3519,14 @@ def reviewer_session_step(ctx, state, manifest, task):
     return reviewer, None
 
 
-def recorded_session(state, task):
-    """The session id a resume goes to: the latest outcome that carried one.
-    None when no session produced a result."""
-    for run in reversed(writer_state(state, task)["runs"]):
-        if run.get("session"):
-            return run["session"]
+def recorded_session(task):
+    """The session id a resume goes to: the latest writer outcome of `task`'s
+    current start that carried one, read off the task's session record. None
+    when no session of this start produced a result - which a caller asks as
+    the decision that has no session to send to, never as a resume."""
+    for entry in reversed(task_sessions(task, "writer")):
+        if entry.get("sessionId"):
+            return entry["sessionId"]
     return None
 
 
@@ -4081,7 +4287,7 @@ def red_decision_name(state, task, reading, unknown):
         return "gate-red-base"
     if unknown is not None:
         return "gate-red-base-unknown"
-    if recorded_session(state, task) is not None \
+    if recorded_session(task) is not None \
             and writer_state(state, task)["resumes"] < MAX_RESUME_ROUNDS:
         return "gate-red-writer"
     return "gate-red"
@@ -5578,7 +5784,7 @@ def gate_red_decision(ctx, state, manifest, phase, task, text, tree=None):
     name = red_decision_name(state, task, reading, unknown)
     if name == "gate-red-base":
         return decision(ctx, state, "gate-red-base", task, why, extra=verdict)
-    session = recorded_session(state, task)
+    session = recorded_session(task)
     held = writer_state(state, task)
     if name == "gate-red-base-unknown":
         extra = dict(verdict)
@@ -5598,7 +5804,8 @@ def gate_red_decision(ctx, state, manifest, phase, task, text, tree=None):
                                    failing=failing_lines(gate_row(ctx, text),
                                                          text)))
     if not held["capNoted"]:
-        refused = note_task(ctx, task, cap_note(ctx, held, session))
+        refused = note_task(ctx, task, cap_note(
+            ctx, dict(held, runs=session_runs(task)), session))
         if refused is not None:
             warn(ctx, "the resume cap was not noted (%s)" % (refused,))
         held["capNoted"] = True
@@ -6530,7 +6737,7 @@ def red_refused(ctx, state, task, why):
     no block (a test passing without the fix), refused (a test file gone), or a
     re-proof no longer proves: back to the session that wrote it while a round
     is left, else a fresh retry. Nothing is filed and no lock moves."""
-    session = recorded_session(state, task)
+    session = recorded_session(task)
     if (session and writer_path_on(ctx)
             and writer_state(state, task)["resumes"] < MAX_RESUME_ROUNDS):
         return decision(ctx, state, "red-refused-writer", task, _clip(why, 160),
@@ -6548,7 +6755,7 @@ def clauses_uncovered(ctx, state, task, result, clauses, left=()):
     why = _clip(_cc.gap_summary(result), 160)
     if left:
         why = "%s; carried commit(s) left out: %s" % (why, _clip("; ".join(left), 160))
-    session = recorded_session(state, task)
+    session = recorded_session(task)
     if (session and writer_path_on(ctx)
             and writer_state(state, task)["resumes"] < MAX_RESUME_ROUNDS):
         return decision(ctx, state, "clauses-uncovered-writer", task, why, extra={
@@ -6662,7 +6869,7 @@ def writer_settle(ctx, state, manifest, phase, task, tree=None):
     `head-unknown` when git names no HEAD on either side - and nothing is
     filed; else the work is proved and the proof held (`prove_and_hold`). None
     when the drive goes on - also when the latest run produced no result,
-    which `no-executor-return` meets as before."""
+    which `no-writer-result` meets."""
     held = writer_state(state, task)
     if not held["dispatches"]:
         return None
@@ -6807,7 +7014,7 @@ def file_writer_return(ctx, state, manifest, phase, task, tree=None):
     if paths is None:
         return _stopped(ctx, "git could not list what the writer session of %s "
                         "changed, so nothing was filed" % (task["id"],))
-    claim, why = writer_claim(state, task)
+    claim, why = writer_claim(ctx, task)
     # CLAUSE COVERAGE, after the proof and before the stamp: a clause the
     # writer left unanswered, or answered with a file the diff does not touch,
     # goes back to the session instead of being filed in silence. A message the
@@ -7575,12 +7782,12 @@ def plugin_owned_paths(ctx, paths):
     return [path for path, _why in named]
 
 
-def writer_claim(state, task):
+def writer_claim(ctx, task):
     """`(text, None)` - the last session's final message, the writer's claim -
-    or `(None, why)`."""
-    streams = [r.get("stream") for r in writer_state(state, task)["runs"]
-               if r.get("session")]
-    return session_last_message(streams[-1] if streams else None)
+    or `(None, why)`. The session is the task's record's; its stream is read
+    from the record recomputed for it (`session_stream`)."""
+    ran = [e for e in task_sessions(task, "writer") if e.get("sessionId")]
+    return session_last_message(session_stream(ctx, task, ran[-1]) if ran else None)
 
 
 def aside_specs(ctx, plan_paths):
@@ -7608,7 +7815,7 @@ def aside_gap(ctx, state, phase, task, plan_paths):
     without them and the commits the task carried. A clause whose `delivered`
     answer cites one of them is work the writer claims, and a revert would turn
     it into a gap nobody was told of."""
-    claim, _why = writer_claim(state, task)
+    claim, _why = writer_claim(ctx, task)
     now = diff_paths(ctx, phase)
     carried, _left, why = carried_paths(ctx, phase, task)
     if now is None or carried is None:
@@ -7981,14 +8188,17 @@ def _at_point(points, planner, point, facts):
 def _writer_turn(facts):
     """The executor's return: filed (go on), a writer's proof held whose return
     is to be filed, a brief printed under an older scope to issue again, a
-    dispatch nobody answered, or the first dispatch. Asked again once a
-    writer's return was filed, with `writerHolds` False."""
+    writer round that left no result, a dispatch nobody answered, or the first
+    dispatch. Asked again once a writer's return was filed, with `writerHolds`
+    False."""
     if _fact(facts, "executorFiled"):
         return "go-on", None
     if _fact(facts, "writerHolds"):
         return "file-return", None
     if _fact(facts, "staleBrief"):
         return "redispatch-stale", None
+    if _fact(facts, "writerNoResult"):
+        return "no-writer-result", None
     if _fact(facts, "dispatched"):
         return "no-executor-return", None
     return "dispatch", None
@@ -8212,6 +8422,7 @@ def _writer_facts(state, task, executor, holds):
     are read only when the planner reaches them."""
     return {"executorFiled": executor is not None, "writerHolds": holds,
             "staleBrief": lambda: stale_brief(state, task),
+            "writerNoResult": lambda: writer_no_result(state, task),
             "dispatched": lambda: _marked(state, "dispatched-executor", task)}
 
 
@@ -8271,7 +8482,7 @@ def close_task(ctx, state, phase, task, intent_basis=None):
                         extra={"changed": changed})
     route, _none = _close_plan("route", {
         "writerPath": lambda: writer_path_on(ctx),
-        "session": lambda: recorded_session(state, task)})
+        "session": lambda: recorded_session(task)})
     # THE RECORD COMMIT IS TIMED HERE, as the commit verb's own runs added up
     # (`commit_verb`): no record of it holds a length, and the close below is
     # the write that carries it. Not around the whole step - a set-aside
@@ -8382,6 +8593,10 @@ def advance(ctx, state, manifest, phase, task, tree=None):
     # last step leaves its cost on the task whatever the step does next, and a
     # session that has written nothing yet is waited for rather than graded -
     # neither as a writer that returned nothing nor by a gate over its tree.
+    # A state file lost since the session ran is rebuilt from the task's own
+    # session record first, so the session is settled rather than dispatched
+    # again (`restore_dispatches`).
+    restore_dispatches(ctx, state, task)
     note_sessions(ctx, state, task)
     waiting = writer_wait(ctx, state, task)
     if waiting is not None:
@@ -8419,6 +8634,8 @@ def advance(ctx, state, manifest, phase, task, tree=None):
         ctx["did"].append("%s's brief issued again: its scope changed after "
                           "the last one was printed" % (task["id"],))
         return dispatch(ctx, state, phase, task, "executor", tree)
+    if turn == "no-writer-result":
+        return no_writer_result(ctx, state, task)
     if turn == "no-executor-return":
         return decision(ctx, state, "no-executor-return", task, "")
     if turn == "dispatch":
@@ -13481,20 +13698,21 @@ def validation_step(ctx, state, phase, head, candidates):
     return True, None
 
 
-def last_writer_session(state, task):
-    """`{"session", "stream", "tree"}` of the latest writer run of `task`'s
-    current start that produced a session, or None - read before a re-open
-    starts the task again, after which that start's record no longer reads."""
-    held = writer_state(state, task)
-    for run in reversed(held["runs"]):
-        if not run.get("session"):
-            continue
-        argv = next((d.get("argv") for d in held["dispatches"]
-                     if d.get("seq") == run.get("seq")), None) or []
-        return {"session": run["session"], "stream": run.get("stream"),
-                "tree": argv[argv.index("--tree") + 1] if "--tree" in argv[:-1]
-                else None}
-    return None
+def last_writer_session(ctx, state, task):
+    """`{"session", "stream", "tree"}` of the latest writer session of `task`'s
+    current start that produced a result, or None - read before a re-open
+    starts the task again, after which that start's record no longer reads.
+    The session is the task's record's, its stream read from the record
+    recomputed for it (`session_stream`); the tree is the one its dispatch's
+    command named, None when the drive's state no longer holds that command."""
+    ran = [e for e in task_sessions(task, "writer") if e.get("sessionId")]
+    if not ran:
+        return None
+    argv = next((d.get("argv") for d in writer_state(state, task)["dispatches"]
+                 if d.get("seq") == ran[-1].get("seq")), None)
+    return {"session": ran[-1]["sessionId"],
+            "stream": session_stream(ctx, task, ran[-1]),
+            "tree": _argv_after(argv, "--tree")}
 
 
 def hand_back(ctx, state, phase, head, blocking):
@@ -13528,7 +13746,7 @@ def hand_back(ctx, state, phase, head, blocking):
                             "each at sign-off" % (
                                 tid, finding_list(held.get("findings") or []),
                                 finding_list(by_task[tid]), tid))
-        session = last_writer_session(state, task) or {}
+        session = last_writer_session(ctx, state, task) or {}
         _out, stop = _verb_with_text(
             ctx, "audit-task.py", _task_args(ctx, "reopen", tid), "--reason",
             REOPEN_REASON % (finding_list(by_task[tid]), head[:12]))

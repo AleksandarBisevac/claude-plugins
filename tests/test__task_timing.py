@@ -402,12 +402,60 @@ def _run_stage_cases(check):
           fresh == {"stages": later})
 
 
+# --- the sessions a start ran, read for their lengths -----------------------------
+def _session(role, sid, started, ms, **kw):
+    """One `task.sessions` entry, shaped as the drive writes it."""
+    entry = {"role": role, "sessionId": sid, "model": "claude-sonnet-4-5",
+             "seq": 0, "round": 0, "cost": 0.25, "start": "20260101T000000Z",
+             "record": ".claude/state/sessions/drive/P0.1.20260101T000000Z.0.jsonl",
+             "stream": ".claude/state/sessions/P0.1.writer.x.jsonl"}
+    if started is not None:
+        entry["startedAt"] = started
+    if ms is not None:
+        entry["ms"] = ms
+    entry.update(kw)
+    return entry
+
+
+def _session_cases(check):
+    bare = _timed_task(timing={"firstStartedAt": "2026-01-01T00:00:00Z",
+                               "stages": []},
+                       sessions=[_session("writer", "s-1", "2026-01-01T00:00:00Z",
+                                          240000),
+                                 _session("reviewer", "s-2",
+                                          "2026-01-01T00:08:00Z", 70000)])
+    s = T.summarize(bare)
+    by = s.get("byKind") or {}
+    check("tt28 a task whose timing holds no stage of its sessions reads each "
+          "session's length from the task's session record, under the role's "
+          "kind, the record named as the basis: %r" % (s,),
+          by.get("writer", {}).get("ms") == 240000
+          and by.get("reviewer", {}).get("ms") == 70000
+          and all("task.sessions" in b for row in by.values()
+                  for b in row.get("basis") or [])
+          and s.get("unattributedMs") == 600000 - 240000 - 70000)
+    twice = _timed_task(sessions=[_session("writer", "s-1",
+                                           "2026-01-01T00:00:00Z", 200000)])
+    st = T.summarize(twice)
+    check("tt29 ...and a session whose stage the timing record already holds - "
+          "the same kind and start - is counted once, not twice: %r" % (st,),
+          (st.get("byKind") or {}).get("writer", {}).get("ms") == 200000
+          and (st.get("byKind") or {}).get("writer", {}).get("stages") == 1)
+    none = T.summarize(_timed_task(timing={"firstStartedAt": "2026-01-01T00:00:00Z",
+                                           "stages": []},
+                                   sessions=[_session("writer", None, None, None)]))
+    check("tt30 SECOND-DIRECTION CASE: a session that left no length - no "
+          "result - adds no stage, so its kind is absent rather than a zero: %r"
+          % (none,), "writer" not in (none.get("byKind") or {}))
+
+
 def _selftest():
     def body(check):
         _cases(check)
         _unreadable_cases(check)
         _schema_cases(check)
         _run_stage_cases(check)
+        _session_cases(check)
     return _harness.run(body)
 
 

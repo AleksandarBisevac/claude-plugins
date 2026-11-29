@@ -489,6 +489,16 @@ current. Neither is legacy, and a mutating command does not nudge you off either
   carries a `fetchedAt` and a `basis`, and deleting the block is always safe, because
   absent means "never fetched" and every reader is written to that. Do not build a
   tool on a cache's interior; re-run the command that writes it.
+- **A task's `sessions` record, key and contents alike.** It is the step driver's own
+  account of the sessions a task's current start ran - each one's role, session id,
+  model, dispatch sequence, round, cost, record and stream - written only by
+  `drive-phase.py`, replaced whole by every new start, and read back by the same driver
+  to resume a session. It is listed here rather than promised because the driver is its
+  only reader and its shape follows the driver's needs: an entry may gain or lose fields,
+  and a path in it is a scrubbed pointer the driver never opens. Adding it was additive -
+  a plan without it validates and reads as before, and absent means no session of the
+  current start was recorded - but nothing outside the driver should read it; the
+  task's notes name each session in prose, and `timing` carries their lengths.
 
 ## 2. The config keys — `.claude/audit.config.json`
 

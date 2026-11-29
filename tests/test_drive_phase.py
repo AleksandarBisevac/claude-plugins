@@ -4234,7 +4234,7 @@ def _writer_invariant_cases(check):
           "files nothing either: the round, not the proof, is what is missing: %r"
           % ((code_n, line_n),),
           code_n == 0 and _filed_body(mpath_n, "P1.1") is None
-          and "no-executor-return" in line_n)
+          and "no-writer-result" in line_n)
 
 
 def _writer_reading_cases(check):
@@ -5439,17 +5439,27 @@ def _reopened_finish_cases(check, M):
             "startedAt": "2026-10-21T10:00:00Z"}
     stream = os.path.join(where, "writer.jsonl")
     _write_lf(stream, "{}\n")
+    # The session is the task's record's; its stream is read again from the
+    # runner's record the drive recomputes for it.
+    record = M.session_record(ctx, task, 0)
+    os.makedirs(os.path.dirname(record))
+    _write_lf(record, json.dumps({"line": "session=%s subtype=success is_error="
+                                  "False total_cost_usd=0.1 exit=0 stream=%s"
+                                  % (WRITER_SESSION, stream), "exit": 0}) + "\n")
+    task["sessions"] = [{"role": "writer", "start": M.start_key(task), "seq": 0,
+                         "round": 0, "sessionId": WRITER_SESSION,
+                         "record": "state/sessions/drive/r.jsonl"}]
     state = {M.REVIEW_FIX_FIELD: {"P1.1": {
         "from": "a" * 40, "findings": ["P1-R1"], "head": "c" * 40,
         "session": WRITER_SESSION, "stream": stream, "tree": None,
         "dispatched": True}}}
     M._mark(state, "writer", task, {
-        "seq": 1, "runs": [{"seq": 0, "session": WRITER_SESSION, "stream": stream}],
-        "dispatches": [{"seq": 0, "round": 0, "record": "r", "argv": []}]})
+        "seq": 1, "dispatches": [{"seq": 0, "round": 0, "record": record,
+                                  "argv": []}]})
     M._mark(state, "dispatched-executor", task, {"scope": "s"})
     said = M.finish_task(ctx, state, task)
     kept = M.read_state(ctx)
-    session = M.last_writer_session(kept, task) or {}
+    session = M.last_writer_session(ctx, kept, task) or {}
     phase = {"id": PHASE, "tasks": [task]}
     finding = {"id": "P1-R1", "severity": "high", "file": "src/mine.py:1",
                "issue": "i", "resolution": "r"}
@@ -5473,6 +5483,7 @@ def _reopened_finish_cases(check, M):
           % ((said, kept, session, again, reopened),),
           (kept.get(M.REVIEW_FIX_FIELD) or {}).get("P1.1", {}).get("from") == "a" * 40
           and session.get("session") == WRITER_SESSION
+          and session.get("stream") == stream
           and "dispatched-executor" not in kept
           and again is not None and "closed again at no new commit" in again[1]
           and reopened == [])
@@ -13752,7 +13763,7 @@ def _auto_real_cases(check):
           "stderr and goes back through next, which decides what follows: %r"
           % ((code, out, err[-400:]),),
           code == AUTO_NEEDS_MODEL and "exited" in err
-          and "no-executor-return" in out)
+          and "no-writer-result" in out)
     _harness.skip(check, "au6 SIGTERM during a child", "SIGTERM cannot be delivered "
                   "to a console process here and there is no process group to "
                   "end", not hasattr(os, "killpg")) if not hasattr(os, "killpg") \
@@ -14150,7 +14161,7 @@ def _advance_plan_cases(check):
         check("up1 the driver loads", False, why)
         return
     writer = {"executorFiled": False, "writerHolds": False, "staleBrief": False,
-              "dispatched": False}
+              "writerNoResult": False, "dispatched": False}
     got = (plan("writer", {"executorFiled": True, "writerHolds": _never("writerHolds"),
                            "staleBrief": _never("staleBrief"),
                            "dispatched": _never("dispatched")}),
@@ -14178,6 +14189,12 @@ def _advance_plan_cases(check):
           "no-executor-return decision; the twin never dispatched is "
           "dispatched: %r" % (got,),
           got == (("no-executor-return", None), ("dispatch", None)))
+    got = (plan("writer", _facts(writer, writerNoResult=True, dispatched=True)),
+           plan("writer", _facts(writer, writerNoResult=True, staleBrief=True)))
+    check("up27 a writer round that left no result is the no-writer-result "
+          "decision, ahead of the dispatched mark; the twin whose brief went "
+          "out under an older scope is issued again first: %r" % (got,),
+          got == (("no-writer-result", None), ("redispatch-stale", None)))
     got = (plan("writer", writer),
            plan("writer", _facts(writer, executorFiled=True)))
     check("up5 nothing filed, held, stale or dispatched dispatches the "
@@ -14966,8 +14983,22 @@ def _unit_driver(modname):
     M, why = _load(modname)
     if M is not None:
         M.write_state = lambda ctx, state: None
-        M.write_drive_record = lambda ctx, change, what: None
+        M.write_drive_record = _plan_sink()
     return M, why
+
+
+def _plan_sink():
+    """A `write_drive_record` that writes no plan: the phase's record goes
+    nowhere, and each task's session record is kept in memory by task id, so
+    a case that notes a session and reads it back meets the record it wrote."""
+    held = {}
+
+    def write(ctx, change, what, task_id=None):
+        if task_id is None:
+            return None
+        held[task_id] = change(list(held.get(task_id) or []))
+        return held[task_id]
+    return write
 
 
 def _bounded_past_not_applied(text):
@@ -16882,7 +16913,7 @@ def _retry_reason_units(check):
         M.run_verb, calls = _verb_rig()
         # The context names no plan on disk, so the answer's record on the
         # phase goes nowhere; this case is about the state's reason.
-        M.write_drive_record = lambda ctx_, change, what: None
+        M.write_drive_record = _plan_sink()
         ctx = _step_ctx(stateDir=where)
         reason = "flaky-infra-rr7 rerun as-is"
         said = _caught(M.apply_answer, ctx, {}, _step_plan(phase), phase,
@@ -21270,10 +21301,14 @@ def _writer_off_units(check):
     for n, (plain, ask) in enumerate(kinds, 1):
         M, _w = _unit_driver("drive_phase_writer_off_%d" % (n,))
         task_u = _step_task()
+        # The session ran: the task's own record names it, as the drive
+        # writes it, and the state holds nothing of it.
+        task_u["sessions"] = [{"role": "writer", "start": M.start_key(task_u),
+                               "seq": 0, "round": 0, "sessionId": WRITER_SESSION,
+                               "record": "r"}]
         phase = _step_phase([task_u], key="phase")
         calls = _step_rig(M, phase)
         sessioned = {}
-        M._mark(sessioned, "writer", task_u, {"runs": [{"session": WRITER_SESSION}]})
         state = json.loads(json.dumps(sessioned))
         off = _caught(ask, M, _step_ctx(config={}), state, task_u)
         offered = _offered_of(_text_of(off))
@@ -21538,10 +21573,19 @@ def _resumed_notes(M, root, rounds):
     fresh dispatch. The verb is stubbed to keep each note's text."""
     task_u = _step_task(skills=["alpha-house", "audit:beta-house", "gamma-house"])
     state = {}
-    dispatches = [{"seq": n, "round": n, "record": rec,
+    # Each record where the drive keeps a dispatch's: a resumed round's earlier
+    # rounds are read again from the path recomputed for them.
+    ctx = _step_ctx(stateDir=os.path.join(root, "state-%d" % (len(os.listdir(root)),)))
+    placed = []
+    for n, (rec, _resumed) in enumerate(rounds):
+        at = M.session_record(ctx, task_u, n)
+        os.makedirs(os.path.dirname(at), exist_ok=True)
+        shutil.copyfile(rec, at)
+        placed.append(at)
+    dispatches = [{"seq": n, "round": n, "record": placed[n],
                    "argv": ["python3", "run-agent-session.py", "--role", "writer"]
                    + (["--resume", resumed] if resumed else [])}
-                  for n, (rec, resumed) in enumerate(rounds)]
+                  for n, (_rec, resumed) in enumerate(rounds)]
     held = dict(M.writer_state(state, task_u), dispatches=dispatches,
                 resumes=len(rounds) - 1)
     M._mark(state, "writer", task_u, held)
@@ -21552,7 +21596,6 @@ def _resumed_notes(M, root, rounds):
         return 0, "", ""
 
     M.run_verb = keep
-    ctx = _step_ctx()
     M.note_sessions(ctx, state, task_u)
     return noted
 
@@ -22794,7 +22837,7 @@ def _commit_refused_cases(check):
                 else mode["json"] if "--json" in args else mode["now"])})
         if writer:
             M.writer_path_on = lambda ctx: True
-            M.recorded_session = lambda state, task_: "s-writer"
+            M.recorded_session = lambda task_: "s-writer"
         return M, calls, None
 
     mode["now"] = (1, refusal, "")
@@ -23137,7 +23180,7 @@ def _drive_scrubbed_parked_cases(check):
     phase = _step_phase([task_u])
     _step_rig(M, phase)
     writes = []
-    M.write_drive_record = lambda ctx, change, what: writes.append(
+    M.write_drive_record = lambda ctx, change, what, task_id=None: writes.append(
         change({})) or None
     raw_line = "red-first proof: /Users/someone/outside/tree/t.py did not fail"
     pending = {"decision": "red-refused-writer", "task": "P1.1",
@@ -23158,7 +23201,7 @@ def _drive_scrubbed_parked_cases(check):
     open_phase = _step_phase([task_u], drive={"stop": dict(
         stop, parked=dict(stop.get("parked") or {}))})
     _step_rig(M, open_phase)
-    M.write_drive_record = lambda ctx, change, what: None
+    M.write_drive_record = _plan_sink()
     M.drive_on = lambda ctx, state: M.park(ctx, state, dict(pending))
     got = _caught(M.drive_locked, _step_ctx(), {}, "resume", "", [])
     check("dsr8 with no drive state at all, --answer resume is carried to the "
@@ -23288,6 +23331,116 @@ def _drive_record_cases(check):
           last_m[0] == mutant.E_USAGE and "no decision is pending" in last_m[1])
 
 
+# --- the sessions a start ran, recorded on the task ---------------------------------
+# A second session id, of the shape the CLI writes and sharing no run of
+# characters with `WRITER_SESSION`, so a record that kept the earlier start's
+# session cannot read as holding the later one.
+SECOND_SESSION = "9a8b7c6d-1e2f-4a3b-9c8d-7e6f5a4b3c2d"
+
+
+def _sessions_of(mpath, task_id):
+    """The session records the plan holds on `task_id`, or None when it holds
+    none - a key that is absent is not an empty list."""
+    held = tasks_of(mpath).get(task_id, {}).get("sessions")
+    return held if isinstance(held, list) else None
+
+
+def _session_record_cases(check):
+    """The sessions a task's start ran are recorded on the task, in the plan,
+    and the drive reads them from there: a deleted drive state file loses no
+    writer session a resume goes to, a session that left no result is a
+    decision naming what it read, and a new start replaces the record."""
+    M, why = _load("drive_phase_session_record")
+    if M is None:
+        check("ss1 the driver loads", False, why)
+        return
+    stubs = os.path.realpath(_harness.fixture_root("drive-ss-stub-"))
+    bindir = _writer_stub(stubs)
+    log = os.path.join(stubs, "runs.jsonl")
+    root, mpath = _tdd_writer_repo("ss-resume", (_wf_gate(),))
+    _signal_next(M, root, mpath)
+    code, line = _writer_round(M, root, mpath, bindir, log, "0.4242",
+                               edit={_WF_SRC: "v = 3\n", _WF_TEST: _WF_NEW_TEST},
+                               result=_said("first try"))
+    held = _sessions_of(mpath, "P1.1") or []
+    one = held[0] if len(held) == 1 and isinstance(held[0], dict) else {}
+    start = re.sub(r"[^0-9A-Za-z]", "", str(
+        tasks_of(mpath).get("P1.1", {}).get("startedAt") or ""))
+    check("ss1 the writer session that ran is recorded on the task in the plan - "
+          "its role, session id, model, sequence, round, cost and start - with "
+          "its record and stream as paths relative to the project, never a "
+          "machine path: %r" % ((code, line, held),),
+          "gate-red-writer" in line and len(held) == 1
+          and one.get("role") == "writer"
+          and one.get("sessionId") == WRITER_SESSION
+          and one.get("model") == WRITER_MODEL
+          and one.get("seq") == 0 and one.get("round") == 0
+          and one.get("cost") == 0.4242 and one.get("start") == start
+          and str(one.get("record") or "").endswith(".0.jsonl")
+          and not os.path.isabs(str(one.get("record") or "/"))
+          and str(one.get("stream") or "").startswith(".claude/")
+          and _no_machine_path(json.dumps(held), root))
+
+    kept = _drive_state(root)
+    check("ss3 the drive's state file holds no copy of the session record: it "
+          "holds the writer's dispatch, and the session id is on the task and "
+          "nowhere in the state: %r" % (kept,),
+          "writer" in kept and WRITER_SESSION not in json.dumps(kept))
+    state_file = os.path.join(root, ".claude", "state", "drive", "%s.json" % (PHASE,))
+    existed = os.path.exists(state_file)
+    if existed:
+        os.remove(state_file)
+    r_code, resumed = _signal_next(M, root, mpath, "--answer", "resume")
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    argv = _run_argv(block) or []
+    check("ss2 with the drive's state file deleted, --answer resume resumes the "
+          "SAME session, read from the task's session record: %r"
+          % ((existed, r_code, resumed, argv),),
+          existed and r_code == 0
+          and _flag(argv, "--resume") == WRITER_SESSION)
+
+    root_n, mpath_n = _tdd_writer_repo("ss-noresult", (_wf_gate(),))
+    _signal_next(M, root_n, mpath_n)
+    code_n, line_n = _writer_round(M, root_n, mpath_n, bindir, log, "0.1",
+                                   mode="none")
+    _c, block_n = _explain_of(M, root_n, mpath_n, "P1.1")
+    held_n = _sessions_of(mpath_n, "P1.1") or []
+    rec = str((held_n[0] if held_n else {}).get("record") or "\0")
+    stream = str((held_n[0] if held_n else {}).get("stream") or "\0")
+    check("ss4 a writer session that left no result is the no-writer-result "
+          "decision, naming the record and the stream it read, both relative "
+          "to the project, and the record holds the session with no id: %r"
+          % ((code_n, line_n, block_n, held_n),),
+          code_n == 0 and "no-writer-result" in line_n
+          and "no-executor-return" not in line_n
+          and rec in block_n and stream in block_n
+          and len(held_n) == 1 and held_n[0].get("sessionId") is None
+          and held_n[0].get("role") == "writer"
+          and _no_machine_path(block_n, root_n))
+
+    root_s, mpath_s = _tdd_writer_repo("ss-restart", (_wf_gate(),))
+    _signal_next(M, root_s, mpath_s)
+    _writer_round(M, root_s, mpath_s, bindir, log, "0.5151",
+                  edit={_WF_SRC: "v = 3\n", _WF_TEST: _WF_NEW_TEST},
+                  result=_said("first try"))
+    first = _sessions_of(mpath_s, "P1.1") or []
+    _signal_next(M, root_s, mpath_s, "--answer", "retry")
+    _writer_round(M, root_s, mpath_s, bindir, log, "0.6161",
+                  session=SECOND_SESSION,
+                  edit={_WF_SRC: "v = 3\n", _WF_TEST: _WF_NEW_TEST},
+                  result=_said("second try"))
+    later = _sessions_of(mpath_s, "P1.1") or []
+    start_s = re.sub(r"[^0-9A-Za-z]", "", str(
+        tasks_of(mpath_s).get("P1.1", {}).get("startedAt") or ""))
+    check("ss5 a new start replaces the previous start's sessions: after the "
+          "retry the record holds the new start's session alone: %r"
+          % ((first, later),),
+          [s.get("sessionId") for s in first] == [WRITER_SESSION]
+          and [s.get("sessionId") for s in later] == [SECOND_SESSION]
+          and [s.get("start") for s in later] == [start_s]
+          and first[0].get("start") != start_s)
+
+
 STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("ws-block", "_writer_session_cases"),
           ("bg-block", "_background_gate_cases"),
@@ -23397,7 +23550,8 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("ssg-block", "_settle_stale_gate_cases"),
           ("cf-block", "_commit_refused_cases"),
           ("dsr-block", "_drive_record_cases"),
-          ("rcm-block", "_recompute_cases"))
+          ("rcm-block", "_recompute_cases"),
+          ("ss-block", "_session_record_cases"))
 
 
 CI_CADENCE_CLAUSE = ("tests/test_drive_phase.py: with ci.cadence "
@@ -28184,7 +28338,7 @@ def _bi_reading_cases(check, M):
     stubs = {"base_reading_for": lambda *a, **k: (None, None, "no reading"),
              "base_red_why": lambda *a, **k: "",
              "verdict_taken": lambda *a, **k: {},
-             "recorded_session": lambda s, t: "s-writer",
+             "recorded_session": lambda t: "s-writer",
              "failing_lines": lambda row, text: ["FAIL x"],
              "gate_row": lambda c, t: None}
     real = dict((name, getattr(M, name)) for name in stubs)

@@ -93,6 +93,10 @@ DECISIONS = {
     # that never reached a verdict, as for sign-off's other decisions.
     "phase-gate-cancelled": (("rerun", "decline"), ("decline",)),
     "no-executor-return": (("resume", "retry", "block"), ("block",)),
+    # A writer session round that left no result - the runner could not run
+    # it, or it ended with no result event: nothing to prove or file.
+    # `retry` starts a fresh session and spends an attempt.
+    "no-writer-result": (("retry", "block"), ("block",)),
     # A writer session that committed the task's files past its dispatch:
     # nothing is filed until a human takes the commit out (`recheck`).
     "writer-committed": (("recheck", "block"), ("block",)),
@@ -205,6 +209,7 @@ SIGNAL_VERBS = {
     "decide-tree-behind": "judge", "decide-tree-not-moved": "ask",
     "decide-scope-gap": "judge", "decide-gate-red": "judge",
     "decide-no-executor-return": "judge", "decide-scope-changed": "judge",
+    "decide-no-writer-result": "judge",
     "decide-no-reviewer-return": "judge", "decide-no-change": "judge",
     "decide-no-phase-review-return": "judge", "decide-runtime-boot": "judge",
     "decide-high-risk": "ask", "decide-review-answer": "ask",

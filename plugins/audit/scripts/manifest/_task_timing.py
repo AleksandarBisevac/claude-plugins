@@ -74,6 +74,10 @@ WINDOW_BASIS = "timing.firstStartedAt -> completedAt"
 # How `summarize` names the stages under `missing`: alone for a value that is
 # not a list, with `[i]` for a stage that fails `stage_problems`.
 STAGES_FIELD = "timing.stages"
+# The task's record of the sessions its current start ran (the drive writes it),
+# and the stage kind each role's session is timed under.
+SESSIONS_FIELD = "sessions"
+SESSION_KINDS = {"writer": "writer", "reviewer": "reviewer"}
 
 
 def _is_count(value):
@@ -257,6 +261,36 @@ def timing_problems(timing):
 
 
 # --- the summary --------------------------------------------------------------
+def session_stages(task):
+    """A stage for each entry of `task`'s session record whose length and start
+    the record holds, under its role's kind (`SESSION_KINDS`), with the entry
+    as its basis. An entry with no length - a session that left no result - or
+    an unreadable start gives none: no zero is made for a length nobody read."""
+    held = task.get(SESSIONS_FIELD) if isinstance(task, dict) else None
+    out = []
+    for i, entry in enumerate(held if isinstance(held, list) else []):
+        if not isinstance(entry, dict):
+            continue
+        kind, ms = SESSION_KINDS.get(entry.get("role")), whole_ms(entry.get("ms"))
+        started = entry.get("startedAt")
+        if kind is None or ms is None or _usage_core.parse_ts(started) is None:
+            continue
+        out.append(make_stage(kind, started, ms, "ms in task.%s[%d] (record %s)"
+                              % (SESSIONS_FIELD, i, entry.get("record"))))
+    return out
+
+
+def _with_sessions(stages, task):
+    """`stages` with every session stage (`session_stages`) the timing record
+    does not already hold - the same kind starting at the same moment - so a
+    session timed both ways counts once."""
+    held = set((s.get("kind"), _usage_core.parse_ts(s.get("startedAt")))
+               for s in stages)
+    return list(stages) + [
+        s for s in session_stages(task)
+        if (s["kind"], _usage_core.parse_ts(s["startedAt"])) not in held]
+
+
 def _by_kind(stages):
     """Per-kind totals in `KINDS` order, holding only the kinds a stage
     recorded."""
@@ -272,7 +306,8 @@ def _by_kind(stages):
 def summarize(task):
     """Where a task's wall time went: per-kind totals, the window from
     `timing.firstStartedAt` to `completedAt`, and the part of the window no
-    stage accounts for.
+    stage accounts for. A session the task's session record times and no
+    stage holds is a stage of its own (`_with_sessions`).
 
     `missing` names every source the figures needed and did not find - `timing`,
     `timing.firstStartedAt`, a `timing.stages` that is not a list, a
@@ -303,6 +338,7 @@ def summarize(task):
                 missing.append("%s[%d]" % (STAGES_FIELD, i))
             else:
                 stages.append(stage)
+    stages = _with_sessions(stages, task)
     completed = _usage_core.parse_ts(task.get("completedAt")) \
         if isinstance(task, dict) else None
     if completed is None:

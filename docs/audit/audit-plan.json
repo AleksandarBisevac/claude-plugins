@@ -1157,6 +1157,12 @@
       "title": "No drive decision is kept as truth; each is recomputed from current facts",
       "status": "done",
       "shard": "phases/P181.json"
+    },
+    {
+      "id": "P182",
+      "title": "A task's writer and reviewer sessions are recorded on the task, so a deleted drive state loses none of them",
+      "status": "in_progress",
+      "shard": "phases/P182.json"
     }
   ],
   "fileIndex": {
@@ -1665,7 +1671,8 @@
       "P169.38-6l3",
       "P169.41-6l3",
       "P175.2",
-      "P179.1"
+      "P179.1",
+      "P182.1"
     ],
     "CONTRIBUTING.md": [
       "P2.2",
@@ -2315,7 +2322,8 @@
       "P179.2-3s1",
       "P180.1",
       "P181.1",
-      "P181.2-eon"
+      "P181.2-eon",
+      "P182.1"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -3919,7 +3927,8 @@
       "P173.6",
       "P173.14-s6m",
       "P173.17-s6m",
-      "P174.2"
+      "P174.2",
+      "P182.1"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -4237,7 +4246,8 @@
       "P175.5-i91",
       "P179.1",
       "P180.1",
-      "P181.2-eon"
+      "P181.2-eon",
+      "P182.1"
     ],
     "plugins/audit/scripts/_deps.py": [
       "P15.1",
@@ -5644,7 +5654,8 @@
       "P169.30-6l3",
       "P169.33-6l3",
       "P169.41-6l3",
-      "P179.1"
+      "P179.1",
+      "P182.1"
     ],
     "plugins/audit/scripts/manifest/_manifest_phases.py": [
       "P22.4",
@@ -5792,7 +5803,8 @@
       "P169.41-6l3",
       "P172.2",
       "P175.2",
-      "P179.1"
+      "P179.1",
+      "P182.1"
     ],
     "plugins/audit/scripts/manifest/_merge_install.py": [
       "P60.5",
@@ -11951,7 +11963,8 @@
       "P179.1",
       "P179.2-3s1",
       "P181.1",
-      "P181.2-eon"
+      "P181.2-eon",
+      "P182.1"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -13634,7 +13647,8 @@
       "P169.30-6l3",
       "P169.33-6l3",
       "P169.41-6l3",
-      "P179.1"
+      "P179.1",
+      "P182.1"
     ],
     "tests/test__manifest_phases.py": [
       "P131.1",
@@ -13690,7 +13704,8 @@
       "P169.7",
       "P169.19-6l3",
       "P172.2",
-      "P175.2"
+      "P175.2",
+      "P182.1"
     ],
     "tests/test__merge_install.py": [
       "P131.1"
@@ -14419,7 +14434,8 @@
       "P179.1",
       "P179.2-3s1",
       "P181.1",
-      "P181.2-eon"
+      "P181.2-eon",
+      "P182.1"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -14840,7 +14856,8 @@
       "P169.7",
       "P169.40-6l3",
       "P169.41-6l3",
-      "P179.1"
+      "P179.1",
+      "P182.1"
     ],
     "tools/demo/gen-demo-usage.py": [
       "P131.2"
@@ -15171,13 +15188,15 @@
       "P167.2",
       "P167.7-fge",
       "P169.3",
-      "P173.1"
+      "P173.1",
+      "P182.1"
     ],
     "tests/test__task_timing.py": [
       "P167.2",
       "P167.7-fge",
       "P169.3",
-      "P173.1"
+      "P173.1",
+      "P182.1"
     ],
     "tools/replay-affected.py": [
       "P168.7"
@@ -15366,7 +15385,8 @@
       "P177.2-5vo",
       "P178.1",
       "P178.2-z1z",
-      "P181.1"
+      "P181.1",
+      "P182.1"
     ],
     "tests/test__decide.py": [
       "P177.1",
@@ -15404,6 +15424,9 @@
     ],
     "changelog.d/P181.2-eon.fixed.md": [
       "P181.2-eon"
+    ],
+    "changelog.d/P182.1.added.md": [
+      "P182.1"
     ]
   },
   "bugs": [

@@ -385,6 +385,7 @@ def _cases(check):
     _whole_value_cases(check)
     _newest_cases(check)
     _drive_record_cases(check)
+    _session_record_cases(check)
     _schema_table_cases(check)
     _co_write_cases(check)
 
@@ -539,6 +540,66 @@ def _drive_record_cases(check):
           len(r["conflicts"]) == 1
           and r["conflicts"][0]["path"].endswith("drive.stop"),
           r["conflicts"])
+
+
+# --- the sessions a task's start ran, merged by start ----------------------------
+# Two branches each recording a session of one task is ordinary work, and the
+# record is replaced by each new start, so neither field-by-field nor whole is the
+# answer: the newer start's sessions win, the sessions both sides recorded of that
+# start are one list, and no session appears twice.
+def _session(sid, start, seq, role="writer", cost=0.25):
+    return {"role": role, "sessionId": sid, "model": "claude-sonnet-4-5",
+            "seq": seq, "round": seq, "cost": cost, "start": start,
+            "record": ".claude/state/sessions/drive/P1.1.%s.%d.jsonl" % (start, seq),
+            "stream": ".claude/state/sessions/P1.1.writer.%s.jsonl" % (sid,)}
+
+
+def _with_sessions(sessions):
+    doc = _base()
+    if sessions is not None:
+        _phase(doc, "P1")["tasks"][0]["sessions"] = sessions
+    return doc
+
+
+def _session_record_cases(check):
+    early, late = "20261120T090000Z", "20261120T100000Z"
+    a, b2, c = (_session("sess-a", early, 0), _session("sess-b", early, 1),
+                _session("sess-c", early, 0, role="reviewer"))
+
+    def held(r):
+        """The merged list, or [] where the merge left a conflict in its place."""
+        got = _phase(r["doc"], "P1")["tasks"][0].get("sessions")
+        return got if isinstance(got, list) else []
+
+    base = _with_sessions([a])
+    o, t = _with_sessions([a, b2]), _with_sessions([a, c])
+    r, rev = M.merge3(base, o, t), M.merge3(base, t, o)
+    ids = sorted(s.get("sessionId") for s in held(r))
+    check("ms1 two branches each recording a session of one start merge as the "
+          "union of both, the session both held once, with no conflict and the "
+          "same bytes in either direction: %r" % ((r["conflicts"], held(r)),),
+          r["conflicts"] == [] and rev["conflicts"] == []
+          and ids == ["sess-a", "sess-b", "sess-c"]
+          and _dump(r["doc"]) == _dump(rev["doc"]))
+    fresh = _session("sess-d", late, 0)
+    r = M.merge3(base, _with_sessions([a, b2]), _with_sessions([fresh]))
+    rev = M.merge3(base, _with_sessions([fresh]), _with_sessions([a, b2]))
+    check("ms2 a newer start on one branch replaces the older start's sessions "
+          "the other branch recorded: the newer start's list alone, in either "
+          "direction: %r" % ((r["conflicts"], held(r)),),
+          r["conflicts"] == [] and held(r) == [fresh] and held(rev) == [fresh])
+    a_cost = dict(a, cost=0.5)
+    r = M.merge3(_with_sessions(None), _with_sessions([a, b2]),
+                 _with_sessions([a_cost]))
+    rev = M.merge3(_with_sessions(None), _with_sessions([a_cost]),
+                   _with_sessions([a, b2]))
+    counted = [s.get("sessionId") for s in held(r)]
+    check("ms3 a session id two branches recorded differently is never "
+          "duplicated - one of the two, the same one in either direction - and "
+          "a record added on both sides is no conflict: %r" % ((r["conflicts"],
+                                                               held(r)),),
+          r["conflicts"] == [] and sorted(counted) == ["sess-a", "sess-b"]
+          and _dump(r["doc"]) == _dump(rev["doc"]))
 
 
 # --- a value that is one account merges whole ------------------------------------
@@ -1455,14 +1516,14 @@ def _schema_table_cases(check):
     twice += sorted("%s %s" % (row[0], row[1]) for row in M.MERGE_UNITS
                     if len(set(row[1])) != len(row[1]))
     vocab = sorted(set(row[2] for row in M.MERGE_UNITS)
-                   - set(["whole", "newest", "container", "map"]))
+                   - set(["whole", "newest", "container", "map", "by-start"]))
     # A `newest` row is ONE key: its sides are ordered by that value's own moment,
     # and two keys in one row would make one key's moment decide the other's.
     groups = [row for row in M.MERGE_UNITS if len(row[1]) > 1 and row[2] != "whole"]
     reasons = [row for row in M.MERGE_UNITS if not (row[3] or "").strip()]
     check("wv15 ...and no row names a key the schema does not declare for that kind, "
-          "none is named twice but by two whole rows, every verdict is one of the four "
-          "words, only a whole value groups sibling keys, and every row carries its "
+          "none is named twice but by two whole rows, every verdict is one of the "
+          "table's words, only a whole value groups sibling keys, and every row carries its "
           "reason; stale %r, twice %r, vocabulary %r, groups %r, no reason %r"
           % (stale, twice, vocab, groups, reasons),
           not (stale or twice or vocab or groups or reasons))

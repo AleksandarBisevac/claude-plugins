@@ -1644,6 +1644,84 @@
         },
         "timing": {
           "$ref": "#/$defs/timing"
+        },
+        "sessions": {
+          "readOnly": true,
+          "type": "array",
+          "description": "The sessions this task's current start ran, written by the step driver (`drive-phase.py`) as each one's outcome is read back - one entry per outcome a session runner recorded, the writer's and the per-task reviewer's - and replaced whole when a new start records its first. It is what a resume goes to: the drive reads the session to resume from here and from nothing in its own state file, so a deleted state file loses none. Written through the drive record's locked write and scrubbed as that record is: a path in it is relative to the checkout, or the outside-repo token, and the drive never opens one - it recomputes the record a session wrote to and reads that again. Two branches that each recorded sessions merge to the newer start's, each session once (`_manifest_merge`'s `by-start`). Optional: a task no session ran has none.",
+          "items": {
+            "type": "object",
+            "required": [
+              "role",
+              "start",
+              "seq",
+              "round",
+              "sessionId",
+              "record"
+            ],
+            "additionalProperties": true,
+            "properties": {
+              "role": {
+                "enum": [
+                  "writer",
+                  "reviewer"
+                ],
+                "description": "Whose session it was: the task's writer, or its per-task reviewer."
+              },
+              "start": {
+                "type": "string",
+                "pattern": "^[0-9A-Za-z]+$",
+                "description": "The start it belongs to: the task's `startedAt` with every character that is not a letter or a digit taken out, the key the drive's per-start records use."
+              },
+              "seq": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The dispatch it ran under, counted from 0 per role within the start; the record path is recomputed from it."
+              },
+              "round": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The writer's resume round (0 for the first session), or the dispatch's round for a reviewer."
+              },
+              "sessionId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The session id the runner read off the session's result; null for an outcome with no result, which the drive asks as the no-writer-result decision."
+              },
+              "model": {
+                "type": "string",
+                "description": "The model the dispatch named."
+              },
+              "cost": {
+                "type": "number",
+                "minimum": 0,
+                "description": "total_cost_usd as the session's own result printed it. Absent when no result carried one."
+              },
+              "record": {
+                "type": "string",
+                "description": "The runner's record the outcome was read from, scrubbed of machine paths."
+              },
+              "stream": {
+                "type": "string",
+                "description": "The stream the runner saved for the session, scrubbed of machine paths; absent when the runner named none."
+              },
+              "head": {
+                "type": "string",
+                "description": "The commit HEAD named when the session was dispatched, which the drive measures a move against."
+              },
+              "startedAt": {
+                "$ref": "#/$defs/timingStamp",
+                "description": "When the session started, as its record says; with `ms`, what `_task_timing` reads its length from."
+              },
+              "ms": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The session's length in milliseconds, as its record says; absent when the record holds none."
+              }
+            }
+          }
         }
       }
     },
