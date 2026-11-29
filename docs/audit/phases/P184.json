@@ -1,7 +1,7 @@
 {
   "id": "P184",
   "title": "A writer's claims and proof are a record on the task, replaced every round and bound to the tree the gate grades",
-  "status": "in_progress",
+  "status": "done",
   "description": "S2b.11 (chain B, plans/2026-11-27-s2b-at-head.md); closes F769 (O7). Depends on P182 (sessions on the task).",
   "desiredOutcome": "The writer's per-claim answers, red-first proof and diff paths live on the task as one record, replaced in every round and bound to the digest of the tree the gate grades; done and the commit read it; the writer half of filed returns is gone, so a fix round's claims are what gets committed.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "599c334814ac9d631cd87616623607c45d5502f0",
   "branch": "audit/p184-a-writer-s-claims-and-proof-ar",
-  "mergedAt": null,
+  "mergedAt": "2026-11-29T08:59:22Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -1316,5 +1316,6 @@
     "runId": "2026-11-29T08:45:10Z.8a2c39",
     "status": "passed",
     "at": "2026-11-29T08:45:10Z"
-  }
+  },
+  "mergedHead": "42ccb5ebb7a1ec454b463d98d4379374fc56b599"
 }
