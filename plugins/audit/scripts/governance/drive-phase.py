@@ -2338,7 +2338,8 @@ ANSWER_GIVEN = "answerGiven"
 MEMBER_STEP = "memberStep"
 MEMBER_DECISIONS = "memberDecisions"
 # The failing steps a `rerun` answered this call reaches, for a wave member
-# red on one of them too (`rerun_along`).
+# red on one of them too: its gate is measured again in the same call
+# (`rerun_along`, asked by `gate_step` before a red is decided on).
 RERUN_ALONG = "rerunAlong"
 # The identity of the decision this `next` printed, which `set_aside_unmet`
 # leaves open on the phase.
@@ -2381,15 +2382,17 @@ def park(ctx, state, pending):
     """Print `pending`, the decision the drive just computed, and record it on
     the phase as the stop an answer is given to - or apply this `next`'s
     answer to it (`answer_meets`, raising `AnswerMet`). While a wave member is
-    stepped, the decision is held for the walk instead and nothing is written;
-    a gate red a `rerun` answered this call reaches is measured again
-    (`rerun_along`), and None goes on with the member's step."""
+    stepped, the decision is held for the walk instead and nothing is written.
+
+    NEVER None. Every caller of a decision reads None as "nothing is asked, go
+    on" - `gate_step` as a green gate, `integrate_member` as an integration
+    that may close - so a decision that came out is always an instruction. A
+    decision that should not stand is not computed: what would make it stale
+    is measured before it is decided on (`rerun_along`)."""
     if answer_meets(ctx, pending):
         raise AnswerMet(pending)
     member = ctx.get(MEMBER_STEP)
     if member is not None:
-        if rerun_along(ctx, state, pending):
-            return None
         ctx.setdefault(MEMBER_DECISIONS, {})[member] = pending
         return render_decision(ctx, pending, state)
     rendered = render_decision(ctx, pending, state)
@@ -3568,28 +3571,27 @@ def verdict_said(pending):
                              else "age unknown")
 
 
-def rerun_along(ctx, state, pending):
-    """Whether `pending` - a wave member's decision, computed on a walk after
-    `rerun` answered a sibling's gate red this call - is reached by that rerun:
-    a gate red failing on a step the answered one failed on too. Its next gate
-    run is marked to measure, once per call, and the member's step goes on. A
-    member red only on other steps keeps its decision for its own answer: it is
-    asked, never replayed."""
+def rerun_along(ctx, state, task, text, tree=None):
+    """Whether the red `task`'s gate just gave (`text`, its run's output) is
+    reached by a `rerun` answered on a sibling this call: it failed on a step
+    the answered red failed on too. A reached red is not decided on - `task`'s
+    gate is marked to be measured with `--no-reuse` and its stored red spent,
+    so `gate_step` measures it again in this same call, once per call. A red
+    only on other steps is not reached: it is asked, never replayed, and never
+    passed over."""
     along = ctx.get(RERUN_ALONG)
-    task_id = pending.get("task")
-    if (not along or pending.get("decision") not in GATE_VERDICT_DECISIONS
-            or task_id in [along["task"]] + along["reached"]):
+    if not along or task["id"] in [along["task"]] + along["reached"]:
         return False
     common = set(along["failing"]) & set(
-        (pending.get("verdict") or {}).get("failing") or [])
-    other = _mio.tasks_by_id(load_phase(ctx)[0]).get(task_id)
-    if not common or other is None:
+        verdict_taken(ctx, text, tree).get("failing") or [])
+    if not common:
         return False
-    _mark(state, "rerun", other)
+    _mark(state, "rerun", task)
+    _spend(state, STORED_RED, task)
     write_state(ctx, state)
-    along["reached"].append(task_id)
+    along["reached"].append(task["id"])
     ctx["did"].append("rerun reaches %s too: red on the same step (%s)"
-                      % (task_id, ", ".join(sorted(common))))
+                      % (task["id"], ", ".join(sorted(common))))
     return True
 
 
@@ -8529,6 +8531,15 @@ def gate_step(ctx, state, manifest, phase, task, tree=None):
     # reads through to it), queued once per run whatever reads it again.
     queue_row(ctx, state, task, gate_row_read(ctx, out + err))
     arm = _decide.decide({"point": "gate", "code": code})["arm"]
+    if arm == "red" and rerun_along(ctx, state, task, out + err, tree):
+        # Measured now, never read as green: the red stood on a run the
+        # sibling's rerun says to take again.
+        said, measured = chosen_task_gate(ctx, state, phase, task, tree, manifest)
+        if said is not None:
+            return said
+        code, out, err = measured
+        queue_row(ctx, state, task, gate_row_read(ctx, out + err))
+        arm = _decide.decide({"point": "gate", "code": code})["arm"]
     if arm == "red":
         followed, again = follow_red_gate(ctx, state, phase, task, out + err, tree)
         if followed is not None:
@@ -8548,6 +8559,9 @@ def gate_step(ctx, state, manifest, phase, task, tree=None):
         verdict_taken(ctx, out + err, tree),
         scope=_tree_stamp.declared_scope(task.get("files"))))
     _spend(state, STORED_RED, task)
+    # A commit refusal recorded before this measurement stood on the verdict
+    # that measurement replaces: the close asks the commit again over this one.
+    _spend(state, COMMIT_REFUSAL, task)
     write_state(ctx, state)
     # A green gate leaves no red unknown: what a later decision of the start
     # is refused for is read off the mark, so the unknown red's key goes.
@@ -9758,6 +9772,62 @@ def _integrate_run(ctx, args):
     return code, out, err, answer
 
 
+# The refusal `integrate-task.py` gave a wave member, kept for the start it
+# refused with the facts the integration read (`integration_facts`): the
+# integration-refused decision is computed from that record on every `next`
+# while those facts are the same, and the integration is not run again - nor
+# its refusal journaled again - until one of them has moved.
+INTEGRATION_REFUSAL = "integrationRefusal"
+
+
+def integration_facts(ctx, state, task):
+    """One identity over what an integration of `task` reads: the phase tree's
+    HEAD and content, the member tree's HEAD and content, the base the tree was
+    cut at and the files the task declares - with the record paths the drive
+    itself writes on every `next` left out (the wave's `records`). None when
+    any of it cannot be read: a refusal is then never reused, and the
+    integration runs again."""
+    wave = state.get("wave") or {}
+    tree = (wave.get("trees") or {}).get(task["id"])
+    if not tree:
+        return None
+    records = [p for p in wave.get("records") or [] if isinstance(p, str)]
+    parts = [sorted(str(f) for f in task.get("files") or []),
+             member_base(state, task)]
+    for top, project in ((ctx["gitRoot"], ctx["project"]),
+                         (tree, member_project(ctx, tree))):
+        head = _scoped_commit.head_sha(top)
+        digest, _basis = _tree_stamp.content_digest(project, excluded=records)
+        if head is None or digest is None:
+            return None
+        parts.append([head, digest])
+    return _tree_stamp.identity_of(parts)
+
+
+def refused_integration(ctx, state, task):
+    """The integration-refused decision `task`'s current start owes, computed
+    from the refusal its integration recorded (`INTEGRATION_REFUSAL`) while the
+    facts it was read over still hold; else None, the record spent once they
+    have moved, and the integration is asked again."""
+    held = _marked(state, INTEGRATION_REFUSAL, task)
+    if not isinstance(held, dict):
+        return None
+    now = integration_facts(ctx, state, task)
+    if now is None or now != held.get("facts"):
+        _spend(state, INTEGRATION_REFUSAL, task)
+        write_state(ctx, state)
+        return None
+    return integration_refused(ctx, state, task, held.get("refused") or {})
+
+
+def integration_refused(ctx, state, task, refused):
+    """The integration-refused decision over `refused`, the verb's refusal."""
+    return decision(ctx, state, "integration-refused", task, _clip(
+        "%s, %s (tasks %s)" % (refused.get("kind"), ", ".join(
+            refused.get("paths") or []) or "no path",
+            ", ".join(refused.get("tasks") or [])), 140))
+
+
 def integrate_member(ctx, state, phase, task):
     """Carry a wave member's tree into the phase tree once per start, and
     re-gate on the phase tree where the integration overlapped a sibling, cannot
@@ -9775,6 +9845,9 @@ def integrate_member(ctx, state, phase, task):
                                           or {}).get(task["id"]))
         if stop is not None:
             return stop
+        refusal = refused_integration(ctx, state, task)
+        if refusal is not None:
+            return refusal
         prior = (state.get("integrated") or {}).get(task["id"])
         if prior:
             reopen_integration(ctx, task["id"])
@@ -9832,10 +9905,15 @@ def integrate_member(ctx, state, phase, task):
                                      for t in refused.get("tasks") or []]
                          + [{"id": p, "field": "path"}
                             for p in refused.get("paths") or []]})
-            return decision(ctx, state, "integration-refused", task, _clip(
-                "%s, %s (tasks %s)" % (refused.get("kind"), ", ".join(
-                    refused.get("paths") or []) or "no path",
-                    ", ".join(refused.get("tasks") or [])), 140))
+            # The facts are read after the row is written, so a journal the
+            # records leave out cannot read as a fact the refusal moved.
+            _mark(state, INTEGRATION_REFUSAL, task, {
+                "refused": refused, "facts": integration_facts(ctx, state, task)})
+            write_state(ctx, state)
+            # Decided over the refusal just given, never over the record read
+            # back: facts that cannot be read would spend it and read as an
+            # integration that may close.
+            return integration_refused(ctx, state, task, refused)
         if code != 0:
             return relay_refusal(ctx, "integrate-task.py", code, out + err)
         followers = [f for f in answer.get("followers") or [] if isinstance(f, dict)]
@@ -12013,7 +12091,7 @@ def apply_answer(ctx, state, manifest, phase, pending, answer, reason,
         # again - with `--no-reuse`, through the mark `task_gate` spends - and
         # the task is not re-started, so no attempt is spent. A wave member
         # red on the same steps is measured with it, never replayed
-        # (`rerun_along`, asked as each member's decision is computed).
+        # (`rerun_along`, asked by `gate_step` before its red is decided on).
         _mark(state, "rerun", task)
         write_state(ctx, state)
         ctx[RERUN_ALONG] = {"task": task["id"], "reached": [], "failing": list(

@@ -5664,14 +5664,22 @@ it is not applied once it no longer comes out.
 **A decision raised once by an act is computed from what that act recorded**, never from the
 decision: a red gate from the run it stands on (`STORED_RED`, `stored_red`, asked through
 `verdict_basis` as the green mark is), a refused commit from the verb's refusal (`COMMIT_REFUSAL`,
-`refused_commit`), a per-task reviewer answer from the close that asked it (`REVIEW_ASKED`,
-`review_answer_owed`), and sign-off's later decisions from the triage's `sign-off` bound to the head
-it was given at (`SIGNOFF_ANSWERED`). A base measurement taken for a red decides that red the same
-way each time it is decided (`decided_mark`). A wave member's decision is computed again on every
-walk and held only for the rest of it (`MEMBER_STEP`, `walk_wave`); the member an answer names is
-stepped first, so the answer is met or found not to be before any sibling is sent anything, and a
-`rerun` reaches a sibling red on a step it failed on too as that sibling's decision is computed
-(`rerun_along`).
+`refused_commit`, spent by a green gate measured later on the same start), a refused integration
+from the verb's refusal and the facts it read - both trees' HEAD and content, the member's base and
+its declared files, the drive's own record paths left out (`INTEGRATION_REFUSAL`,
+`refused_integration`, `integration_facts`), so the integration runs again, and its refusal is
+journaled again, only once one of those has moved - a per-task reviewer answer from the close that
+asked it (`REVIEW_ASKED`, `review_answer_owed`), and sign-off's later decisions from the triage's
+`sign-off` bound to the head it was given at (`SIGNOFF_ANSWERED`). A base measurement taken for a
+red decides that red the same way each time it is decided (`decided_mark`). A wave member's
+decision is computed again on every walk and held only for the rest of it (`MEMBER_STEP`,
+`walk_wave`); the member an answer names is stepped first, so the answer is met or found not to be
+before any sibling is sent anything, and a `rerun` reaches a sibling red on a step it failed on too
+by measuring that sibling's gate again, with `--no-reuse`, in the same call, before its red is
+decided on (`rerun_along`, asked by `gate_step`). `park` never returns None: every caller of a
+decision reads None as "nothing is asked" - `gate_step` as a green gate, `integrate_member` as an
+integration that may close - so a decision that should not stand is never computed and then
+dropped; what would make it stale is measured first.
 Two branches that each wrote a record merge to the later by `at` (`_manifest_merge`).
 
 **`auto` is that loop with no model in it** (`run_auto`). It reads the step result `next --signal`

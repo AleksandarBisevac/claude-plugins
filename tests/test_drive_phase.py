@@ -5634,6 +5634,169 @@ def _sv_after_change(M, root, mpath, calls):
             tasks_of(mpath))
 
 
+# `integrate-task.py` run to refresh a tree's records only: not an integration.
+_REFRESH_ONLY = "--refresh-records"
+
+
+def _verb_scripts(module):
+    """Wrap `module.run_verb` so the name of every script it runs is kept, in
+    order - over whatever wrapper is already in place. A records refresh is
+    kept under its own name, `integrate-task.py --refresh-records`, so the bare
+    `integrate-task.py` names an integration attempted and nothing else."""
+    names = []
+    real = module.run_verb
+
+    def kept(ctx, script, args, stdin=None):
+        names.append("%s %s" % (script, _REFRESH_ONLY)
+                     if _REFRESH_ONLY in (args or []) else script)
+        return real(ctx, script, args, stdin=stdin)
+    module.run_verb = kept
+    return names
+
+
+def _rerun_along_drive(M, prefix, entries):
+    """A red wave under `entries`, then `rerun` answered on the printed member:
+    what that one `next` did - `(said, measured, scripts, acts, state, f2)`:
+    its print, `(task, --no-reuse given)` for each gate it ran, every verb
+    script it ran, the journal actions it appended, the drive's state after it,
+    and the second member's file in the phase tree."""
+    root, mpath, calls, _second = _sv_red_wave(M, prefix, entries)
+    scripts = _verb_scripts(M)
+    gates, acts = len(calls), len(_actions(root))
+    _code, said = _next(M, root, mpath, "--answer", "rerun")
+    return (said, [(_flag(a, "--task"), "--no-reuse" in a) for a, _o in calls[gates:]],
+            list(scripts), _actions(root)[acts:], _drive_state(root),
+            _read(os.path.join(root, "src", "f2.txt")))
+
+
+def _rerun_along_cases(check):
+    """A rerun answered on one wave member reaches a sibling red on the same
+    step by measuring it again in that same `next` - never by letting the
+    sibling's step read as green, which would integrate its red work and offer
+    its commit refusal as the next question."""
+    M, why = _load("drive_phase_rerun_along")
+    if M is None:
+        check("sv4r the driver loads", False, why)
+        return
+    said, measured, scripts, acts, state, f2 = _rerun_along_drive(
+        M, "rerunalong", ("unit", "unit"))
+    check("sv4r both members red on the same step, `rerun` answered on the "
+          "first: in that one next BOTH members are measured again with "
+          "--no-reuse, nothing is integrated into the phase tree, no commit is "
+          "attempted and no commit refusal is recorded - the sibling's step is "
+          "measured, never read as green: %r"
+          % ((said[-700:], measured, scripts, acts, f2,
+              sorted(state.get(M.COMMIT_REFUSAL) or {})),),
+          sorted(measured) == [("P1.1", True), ("P1.2", True)]
+          and "integrate-task.py" not in scripts
+          and "commit-task-work.py" not in scripts
+          and "task.integrated" not in acts
+          and "integrated P1.2" not in said
+          and f2 != b"changed by P1.2\n"
+          and M.COMMIT_REFUSAL not in state
+          and instruction(said) == ("decide", "gate-red", None))
+    said, measured, scripts, acts, state, _f2 = _rerun_along_drive(
+        M, "rerunapart", _SV_TWO_STEPS)
+    check("sv4s THE TWIN: red on different steps, the rerun answered on the "
+          "first member measures that member alone - the sibling is neither "
+          "measured nor integrated - and the first's red is asked again: %r"
+          % ((said[-700:], measured, scripts, acts),),
+          measured == [("P1.1", True)]
+          and "integrate-task.py" not in scripts
+          and "commit-task-work.py" not in scripts
+          and "task.integrated" not in acts
+          and M.COMMIT_REFUSAL not in state
+          and instruction(said) == ("decide", "gate-red", None))
+    _stale_refusal_units(check)
+
+
+def _stale_refusal_units(check):
+    """A commit refusal recorded for a start stands on the verdict its commit
+    was refused over: a green gate measured after it spends it, so the close
+    asks the commit again over the new verdict - and a red one does not."""
+    M, why = _unit_driver("drive_phase_stale_refusal")
+    if M is None:
+        check("sv4c the driver loads", False, why)
+        return
+    task_u = _step_task()
+    phase = _step_phase([task_u], key="phase")
+
+    def refusal_after(answers):
+        _step_rig(M, phase, answers=answers)
+        M.follow_red_gate = lambda ctx, state, phase_, task_, text, tree=None: (
+            None, None)
+        state = {}
+        M._mark(state, M.COMMIT_REFUSAL, task_u,
+                {"code": 1, "words": "refused over the verdict", "verdict": True})
+        said = _caught(M.gate_step, _step_ctx(), state, _step_plan(phase), phase,
+                       task_u)
+        return said, M._marked(state, M.COMMIT_REFUSAL, task_u)
+    green = refusal_after(None)
+    red = refusal_after({"run-test-gate.py": (1, "[run-test-gate] GATE RED: "
+                                                 "true\n", "")})
+    check("sv4c a green gate measured on the start a commit refusal was recorded "
+          "for spends that refusal: %r" % (green,),
+          green == (None, None))
+    check("sv4d THE TWIN: a red gate measured on that start leaves the refusal "
+          "as it was - only a green verdict replaces the one it stood on: %r"
+          % (red,),
+          red[0] is not None and (red[1] or {}).get("verdict") is True)
+
+
+def _refusal_rows(root):
+    """`{taskId: count}` of the journal's integration-refused rows."""
+    import _journal_io
+    rows = [r for r in _journal_io.read_all(root) if isinstance(r, dict)
+            and r.get("action") == "task.integration.refused"]
+    counted = {}
+    for r in rows:
+        key = (r.get("details") or {}).get("taskId")
+        counted[key] = counted.get(key, 0) + 1
+    return counted
+
+
+def _refusal_once_cases(check):
+    """A member the phase tree refused to take in is asked again at every next,
+    from the refusal it recorded: the integration is not attempted again, and
+    no second refusal row is written, until a fact it read has changed."""
+    M, why = _load("drive_phase_refusal_once")
+    if M is None:
+        check("ir1 the driver loads", False, why)
+        return
+    root, mpath = _wave_repo("refusedonce", 2)
+    _code, first = _next_wave(M, root, mpath)
+    for t in _dispatched(first):
+        _file_wave_executor(root, mpath, t)
+    stray = os.path.join(root, "stray.txt")
+    _write_lf(stray, "a change the phase tree holds that no task made\n")
+    scripts = _verb_scripts(M)
+    prints, counts, runs = [], [], []
+    for _n in range(3):
+        before = len(scripts)
+        prints.append(_next_wave(M, root, mpath)[1])
+        counts.append(_refusal_rows(root))
+        runs.append(scripts[before:].count("integrate-task.py"))
+    check("ir1 a member at integration-refused stepped by three plain nexts: "
+          "each next asks the refusal again, the first records one refusal row "
+          "per member it refused and the two after it attempt no integration "
+          "and record none: %r"
+          % ((counts, runs, [instruction(p) for p in prints]),),
+          all(instruction(p) == ("decide", "integration-refused", None)
+              for p in prints)
+          and counts[0] and all(n == 1 for n in counts[0].values())
+          and counts[1] == counts[0] and counts[2] == counts[0]
+          and runs[0] >= 1 and runs[1:] == [0, 0])
+    os.remove(stray)
+    before = len(scripts)
+    _code, after = _next_wave(M, root, mpath)
+    check("ir2 THE TWIN: once the phase tree is clean again - a fact the "
+          "refusal read has changed - the next attempts the integration again "
+          "rather than asking the old refusal: %r"
+          % ((after[-600:], scripts[before:]),),
+          "integrate-task.py" in scripts[before:]
+          and instruction(after) != ("decide", "integration-refused", None))
+
+
 def _sv_measured_again(said, second_runs, tasks):
     return bool("decide gate-red" not in said and second_runs
                 and all("GATE VERDICT REUSED" not in out for _a, out in second_runs)
@@ -16829,40 +16992,42 @@ def _stored_red_units(check):
 
 def _stored_rerun_units(check):
     """A rerun answered on one wave member reaches every member whose red,
-    computed on the same walk, failed on a step it failed on too - never one
-    measured and the other's red asked again; a member red on other steps is
-    asked on its own."""
+    measured or read back on the same walk, failed on a step it failed on too -
+    its gate marked to be measured again and its stored red spent, before the
+    red is decided on; a member red on other steps is asked on its own."""
     task_a, task_b = _step_task("P1.1"), _step_task("P1.2")
     phase = _step_phase([task_a, task_b], key="phase")
 
     def reached(module, mine, theirs):
         state = {}
         _step_rig(module, phase)
+        module.verdict_taken = lambda ctx_, text, tree=None: {
+            "runId": "r2", "at": None, "tree": tree, "failing": list(theirs)}
+        module._mark(state, module.STORED_RED, task_b, {"runId": "r2"})
         ctx = _step_ctx()
         ctx[module.RERUN_ALONG] = {"task": "P1.1", "reached": [],
                                    "failing": list(mine)}
-        sibling = _gate_red("P1.2", verdict={"runId": "r2", "at": None,
-                                             "tree": None,
-                                             "failing": list(theirs)})
-        first = module.rerun_along(ctx, state, sibling)
-        again = module.rerun_along(ctx, state, sibling)
-        return first, again, bool(module._marked(state, "rerun", task_b))
+        first = module.rerun_along(ctx, state, task_b, "GATE RED")
+        again = module.rerun_along(ctx, state, task_b, "GATE RED")
+        return (first, again, bool(module._marked(state, "rerun", task_b)),
+                module._marked(state, module.STORED_RED, task_b) is None)
 
     M, _w = _unit_driver("drive_phase_stored_rerun")
     got = reached(M, ["unit-a"], ["unit-a"])
     check("sv4 both members red on the same step: `rerun` answered on the first "
-          "reaches the second's red as it is computed on the walk - once per "
-          "call - and marks its gate to be measured again: %r" % (got,),
-          got == (True, False, True))
+          "reaches the second's red - once per call - marks its gate to be "
+          "measured again and spends its stored red: %r" % (got,),
+          got == (True, False, True, True))
     got = reached(M, ["unit-a"], ["unit-b"])
     check("sv4m THE TWIN: red on different steps, the rerun answered on the "
-          "first member does not reach the second - its decision is asked for "
-          "its own answer and its gate is not marked: %r" % (got,),
-          got == (False, False, False))
+          "first member does not reach the second - its red is asked for its "
+          "own answer, its gate is not marked and its stored red stands: %r"
+          % (got,),
+          got == (False, False, False, False))
     got = reached(M, ["unit-a"], ["unit-a", "unit-b"])
     check("sv4o a member red on that step and another is reached by the rerun "
           "answered on a member red on the one step: %r" % (got,),
-          got == (True, False, True))
+          got == (True, False, True, True))
 
 
 def _stored_green_units(check):
@@ -23168,6 +23333,8 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("kr-block", "_kept_restart_cases"),
           ("wt7-block", "_wave_review_discard_cases"),
           ("wd-block", "_wave_redo_cases"),
+          ("sv4r-block", "_rerun_along_cases"),
+          ("ir-block", "_refusal_once_cases"),
           ("wg-block", "_wave_regate_cases"),
           ("ab-block", "_wave_advance_cases"),
           ("ar-block", "_recut_refused_move_cases"),

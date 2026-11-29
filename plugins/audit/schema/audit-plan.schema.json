@@ -2049,7 +2049,7 @@
         "stop": {
           "type": "object",
           "required": ["at", "decision", "subject", "basis", "options"],
-          "description": "The decision the drive last stopped at. While it waits, the decision itself is held under `parked`, the drive's own account that no other reader may rely on, and an answer drops it.",
+          "description": "The decision the drive last stopped at, as history: every `next` computes the decision again and never reads it back from here. While the stop is open it also holds, under `parked`, the identity an answer is given to - the decision, its task and its start, not the decision itself - which is the drive's own account that no other reader may rely on; an answer, or a `next` that no longer comes to that decision, drops it.",
           "properties": {
             "at": {"type": "string", "minLength": 1, "description": "When the drive stopped, as the recorder stamps it."},
             "decision": {"type": "string", "minLength": 1, "description": "Which decision it stopped at, in the drive's own vocabulary, which may gain members."},
