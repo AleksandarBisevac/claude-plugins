@@ -1167,7 +1167,7 @@
     {
       "id": "P183",
       "title": "A task commit's co-author and the task's cost come from the sessions recorded on the task",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P183.json"
     }
   ],

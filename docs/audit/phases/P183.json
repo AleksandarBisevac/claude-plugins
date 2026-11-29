@@ -1,7 +1,7 @@
 {
   "id": "P183",
   "title": "A task commit's co-author and the task's cost come from the sessions recorded on the task",
-  "status": "in_progress",
+  "status": "done",
   "description": "S2b.10 (quality-gates-internal plans/2026-11-27-s2b-at-head.md, chain B); closes the cost half of F703 and s2-design 1.4 (co-author). Depends on P182 (sessions on the task).",
   "desiredOutcome": "When meta.commit.coauthor asks for a trailer, it names the model the start's writer session ran on, read from the task's session record; a task's cost is the sum of its sessions' recorded cost, with its basis; the usage ledger stays the reading for work no session record covers.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "1ed49e32d28a94ffca104575d2cfc941ff002f27",
   "branch": "audit/p183-a-task-commit-s-co-author-and",
-  "mergedAt": null,
+  "mergedAt": "2026-11-29T05:28:41Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -1758,5 +1758,6 @@
     "runId": "2026-11-29T05:27:47Z.77392d",
     "status": "passed",
     "at": "2026-11-29T05:27:47Z"
-  }
+  },
+  "mergedHead": "ae6f3b5aa62f1c1580b161d231a791b52706d8e4"
 }
