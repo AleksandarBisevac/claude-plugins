@@ -1,0 +1,21 @@
+{
+  "findings": [],
+  "preExisting": [],
+  "intent": {
+    "answer": "matches",
+    "note": "Clause: 'Re-declare the gate in a way that cannot touch the command's paths ... and check that no other case in the suite builds a gate variant by editing the command string at a position that can fall inside a path.' The diff adds _wf_regate() (tests/test_drive_phase.py:1536-1547) returning '\"%s\"  %s' % (interpreter, _WF_TEST), a build by formatting that never edits inside the quoted interpreter, and replaces the wl7 site (_wf_gate().replace(' ', '  ', 1), now line 3958) and the wl9 site (_wf_gate().replace('\" ', '\"  ', 1), now line 4026). Sweep clause: I grepped the file for .replace/.split/.index/.partition on gate/cmd/command variables and for _wf_gate() followed by an edit; the only remaining gate-ish string handling is formatting from sys.executable (moved_gate 4770, _RB_PY 2120, gate_k02 25600, _BG_SLOW, _SV_RED/_SV_GREEN), which cannot splice inside the path. The executor's claim (outcome and claims block) describes this diff accurately: one new helper, two call sites, nothing else touched, and the dependants (_Env, _actions, _base_mark, _base_measure_repo and path-only references) are unchanged because only a new name was added. The prove-it-red-first clause is met by hand: the executor reports a red on HEAD's file under a spaced, symlink-preserved interpreter (wl-block exit 1, FAIL wl7 only) and green on the fix; I did not re-run it. The literal gate on this machine cannot show the red because the homebrew interpreter resolves the symlink, which the executor says openly. Minor note, not a finding: wl9 gained a docstring sentence about the re-spelling and the helper keeps wl7 and wl9 on one spelling.",
+    "missing": [],
+    "redFirst": "not-attempted",
+    "redFirstBasis": "The task adds no test (tests.add none) and owes no helper red-first proof; the executor filed redFirst status not-attempted. Its hand-run red (HEAD's file under a spaced interpreter path, stage wl-block exit 1, FAIL wl7 only; fixed file exit 0) is a named command with a non-zero exit and a failing case, but it is outside the stamp-verification record, so I echo the filed word.",
+    "inheritedTests": "none-found",
+    "inheritedTestsBasis": "tests.gate is python3 tools/sweep-selftests.py --spaced tests/test_drive_phase.py, which selects the one suite file. I read only the two cases the diff touches: wl7 (3976-3990) asserts round numbers, 'gate-red-writer' in the line after the re-declared gate, status done and the round-2 writerClaim; wl9/wl9b (4045-4075) assert 'commit-refused' and the retry outcome. Each needs the re-declared gate to be measured red to reach its assertion, so neither would pass with that behaviour deleted. I did not read the suite's other cases, so the answer is limited to those."
+  },
+  "verdict": "clean",
+  "tasks": [],
+  "reviewedRecord": {
+    "start": "2026-11-29T10:44:25Z",
+    "round": 1,
+    "tag": "2026-11-29T10:44:25Z round 1 sha256:086bbc08e9acd1c3a3856c079cfc78d711ef2a0dc1c6c108aa2ea6af4be47dd1",
+    "returnDigest": "sha256:0a1de2e50e3bba160a52d626183e1186eade304532e08640c8416578099a6220"
+  }
+}

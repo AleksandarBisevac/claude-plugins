@@ -1533,6 +1533,16 @@ def _wf_gate():
     return '"%s" %s' % (sys.executable.replace("\\", "/"), _WF_TEST)
 
 
+def _wf_regate():
+    """`_wf_gate()` declared again: the same command with a second space after
+    its quoted interpreter, so the stored green no longer answers it and the
+    step measures it. The edit is built, never made by replacing inside the
+    string - the first space of an interpreter path under a spaced directory
+    is inside the quotes, and a command naming a path that does not exist
+    prints that the gate could not run instead of going red."""
+    return '"%s"  %s' % (sys.executable.replace("\\", "/"), _WF_TEST)
+
+
 def _tdd_writer_repo(prefix, gate, description=None, per_task="always",
                      review=None, skills=None, head_test=None):
     """A one-task plan whose task is tdd over `src/mine.py` and its suite,
@@ -3945,7 +3955,7 @@ def _writer_lock_cases(check):
     # suite, spelled otherwise), so the stored green no longer answers it and
     # the step measures again - red.
     _write_lf(os.path.join(root_h, *_WF_SRC.split("/")), "v = 3  # moved\n")
-    regate = _wf_gate().replace(" ", "  ", 1)
+    regate = _wf_regate()
     with open(mpath_h, encoding="utf-8") as fh:
         plan_h = json.load(fh)
     plan_h["phases"][0]["testGate"] = [regate]
@@ -4013,7 +4023,7 @@ def _writer_review_cases(check, M, bindir, log):
         unbound_c = M.review_unbound(ctx, tasks_of(mpath)["P1.1"])
     _code_c, line_c = _signal_next(M, root, mpath)
     _write_lf(os.path.join(root, *_WF_SRC.split("/")), "v = 3  # moved\n")
-    regate = _wf_gate().replace('" ', '"  ', 1)
+    regate = _wf_regate()
     with open(mpath, encoding="utf-8") as fh:
         plan = json.load(fh)
     plan["phases"][0]["testGate"] = [regate]
