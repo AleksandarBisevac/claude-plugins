@@ -756,7 +756,7 @@
     {
       "id": "P196.3-mms",
       "title": "Every writer and reviewer setting a run will need is refused before any member starts, and no sentence still describes the executor Agent as the default",
-      "status": "in_progress",
+      "status": "done",
       "description": "Phase review of P196.2 (f870d818). MED1: in a wave, start_task's writer_preflight runs per member (drive-phase.py ~3058) and walk_wave returns on the first member's stop discarding dispatches already in 'sent' (~13398): with waveWidth 2 and P1.2 model 'foo', P1.1 is in_progress with an attempt spent and a dispatch record written, its run: line never printed, every later next stops on P1.2 only. Property: a wave preflights every member before any starts (or drops the refused member as an unready one is dropped) - no member is started whose run line is not printed. MED2: review.model is resolved only at the reviewer dispatch (reviewer_session_setting ~3253), after writers spent; and an unknown review.model (e.g. claude-3-5-sonnet-20241022, opus-4) or an unset one on a no-writerModel config is now refused where it used to fall back to the writer's model. Property: the preflight also resolves the reviewer setting the run will need (per-task and phase review) before any writer starts; COMPATIBILITY.md section 2 states this refusal as part of the 4.0.0 change (and resolve_model's message must not call a real dated id like claude-3-5-sonnet-20241022 'no full model id' - accept or name it truthfully). MED3: sentences false against the code: drive-phase.py ~163-164, ~196-197, ~287-288, ~478-481; schema/audit-plan.schema.json:72 ('names are illustrative'); PLUGIN-BUILD-GUIDE reviewer-model sentence; commands/run.md 'dispatch -> an Agent' bullet; the wave signal text 'one Agent per member' (~2324); without_writer_way/resume_writer (~4110/~4126) and phase_review_session_dispatch (~14286) telling the user to set writerModel when the missing key is writerBudgetUsd. Fix each to what the code does. Red-first: the wave case (MED1) and the review-model preflight case (MED2). ALSO (CI red at f870d81, run 46492855261): tools/lints/_deps.py ea1-ea6 fail - FIELD_HELP's executor.writerBudgetUsd value became a '%'-formatted expression, so the reason-carrying-table walk no longer finds FIELD_HELP and its classification row outlived its subject. Keep the dict a literal: append the recommended-amount sentence after the dict (as FIELD_HELP['planGate'] is at ~401), deriving the figure from _config_rules.WRITER_BUDGET_RECOMMENDED_USD; run tools/lints/_deps.py --selftest and tools/gate-parity.py.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -788,14 +788,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "b06197d51db6",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches .claude/audit.config.json, COMPATIBILITY.md, PLUGIN-BUILD-GUIDE.md, changelog.d/P196.3.fixed.md, plugins/audit/commands/run.md, plugins/audit/schema/audit-plan.schema.json, plugins/audit/scripts/config/_config_rules.py, plugins/audit/scripts/governance/drive-phase.py, plugins/audit/scripts/panel/_panel_settings.py, tests/test__config_rules.py, tests/test__help.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work. Round 2 over the tree as it stands: after the per-task review, COMPATIBILITY.md's review.model paragraph says a version-first id such as claude-3-5-sonnet-20241022 is refused (it had said accepted), and case mt10 in tests/test__config_rules.py ties that sentence to resolve_model's answer, proven red with the old wording; tests/test__help.py s6/e2 anchor on the schema's new model description.",
+        "descriptive": "P196.3-mms written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-11-30T22:55:53Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-11-30T23:45:17Z",
+      "verifiedBy": [
+        "tests/test__config_rules.py::mt10"
+      ],
       "notes": [
         {
           "at": "2026-11-30T22:55:49Z",
@@ -959,17 +961,30 @@
             "ms": 100979,
             "round": 2,
             "startedAt": "2026-11-30T23:43:11Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit b06197d51db6",
+            "kind": "commit",
+            "ms": 2441,
+            "startedAt": "2026-11-30T23:45:12Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-11-30T23:19:07Z.701dd6",
+            "kind": "wait",
+            "ms": 45000,
+            "startedAt": "2026-11-30T23:18:21Z"
+          },
+          {
+            "basis": "durationMs in run 2026-11-30T23:19:07Z.701dd6",
+            "kind": "base",
+            "ms": 751,
+            "runId": "2026-11-30T23:19:07Z.701dd6",
+            "startedAt": "2026-11-30T23:19:06Z"
           }
         ],
         "firstStartedAt": "2026-11-30T22:55:53Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-11-30T22:55:53Z",
-        "dirtyPaths": 4,
-        "record": "caa4377603c98c7891ee83c1fa10d3da"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -1457,6 +1472,18 @@
             "returnDigest": "sha256:dce8e5748c144cfa77ae7d856c718077e5c9889d6815452574b6780adf32f6e3"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "b06197d51db6",
+        "at": "2026-11-30T23:45:17Z",
+        "return": "P196.3-mms `reviewerRecord` (start 2026-11-30T22:55:53Z)"
+      },
+      "redFirst": {
+        "at": "2026-11-30T23:42:32Z",
+        "basis": "`python3 tests/test__config_rules.py --selftest` in a throwaway tree at HEAD exited 1 with 2 of 194 collected tests failing an assertion, the task's own among them (named by --case, HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - mt10 (house FAIL): SELFTEST FAILED: 192/194 cases passed; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - the command is not a sweep naming suites, so there is no recorded cost to size it from; task leg keyed on the declared tests' code without comments (sha256:d2ff9c74e6b20330e0cf0d6b3a36662f3fc19e6eea490ebdbf520203c50c9d16; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "status": "proved",
+        "source": "red-first-helper"
       }
     }
   ],
@@ -1471,19 +1498,44 @@
   "startedAt": "2026-11-30T18:35:18Z",
   "drive": {
     "stop": {
-      "at": "2026-11-30T23:41:55Z",
-      "decision": "commit-refused",
-      "subject": "P196.3-mms",
-      "basis": "exit 1: the task's commit was refused",
+      "at": "2026-11-30T23:54:00Z",
+      "decision": "triage",
+      "subject": "P196",
+      "basis": "no phase review is due; no finding open",
       "options": [
-        "rerun",
-        "block"
-      ]
+        "sign-off",
+        "fix",
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
+      ],
+      "parked": {
+        "decision": "triage",
+        "task": null,
+        "start": null
+      }
     },
     "answer": {
-      "word": "rerun",
-      "reason": "COMPATIBILITY.md sentence corrected after review (refuses version-first ids, case mt10 pins it); gate re-measured over the changed files",
-      "at": "2026-11-30T23:32:11Z"
+      "word": "leave",
+      "reason": "low findings go to the release's low batch, recorded in the private register beside the other lows of this line",
+      "at": "2026-11-30T23:53:55Z"
+    },
+    "signOff": {
+      "leftOpen": {
+        "P196-R1": "R1 was fixed in round 2 of P196.3 (b06197d5): COMPATIBILITY.md now says a version-first id is refused, case mt10 pins it, proven red with the old wording; R4: the orchestrator mutation-checked both cases on a scratch copy - removing wave_preflight's call reddens om6, removing the reviewer check in preflight_problem reddens om7",
+        "P196-R4": "R1 was fixed in round 2 of P196.3 (b06197d5): COMPATIBILITY.md now says a version-first id is refused, case mt10 pins it, proven red with the old wording; R4: the orchestrator mutation-checked both cases on a scratch copy - removing wave_preflight's call reddens om6, removing the reviewer check in preflight_problem reddens om7",
+        "P196-R2": "low findings go to the release's low batch, recorded in the private register beside the other lows of this line",
+        "P196-R3": "low findings go to the release's low batch, recorded in the private register beside the other lows of this line",
+        "P196-R5": "low findings go to the release's low batch, recorded in the private register beside the other lows of this line"
+      }
     }
+  },
+  "ci": {
+    "runId": "46492855261",
+    "sha": "f870d8180f3dab3356206c0b4b960bdc5907f78f",
+    "at": "2026-11-30T23:45:19Z",
+    "conclusion": "failure"
   }
 }

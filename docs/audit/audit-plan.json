@@ -16982,6 +16982,22 @@
       "taskId": null,
       "fixedIn": "83ad298c",
       "notes": "run 46451069794 at f9da7be was red only on the status gate over BUG-38, whose close had not been committed; 83ad298c committed it, and CI is green since at 65dd5ff (46458625436), e76bb5a (46463116644), 2410b01 (46466721145) and d5cdcd1 (46472765883)"
+    },
+    {
+      "id": "BUG-48-mms",
+      "title": "CI red on ci/p196 at f870d81 (run 46492855261)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-11-30T23:45:24Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 46492855261 of phase P196 on ci/p196 at f870d8180f3dab3356206c0b4b960bdc5907f78f ended failure. Failed jobs: selftests (linux, stress 2), selftests (linux, plain 2), lint + manifests + e2e (linux), selftests (windows, cp1252 3), selftests (linux, floor 2), selftests (windows, plain 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/46492855261 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": "b06197d5",
+      "notes": "run 46492855261 failed only on tools/lints/_deps.py ea1-ea6 (FIELD_HELP no longer a dict literal); b06197d5 keeps it a literal and appends the sentence after it; CI run 46539421507 on b06197d5 concluded success"
     }
   ],
   "deferred": {
