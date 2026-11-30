@@ -69,7 +69,7 @@
       ]
     },
     "model": {
-      "description": "Model tier the orchestrator spawns. Names are illustrative; adapt to your provider.",
+      "description": "The model this task's writer session runs on when executor.writerModel is unset: a full model id (claude-...), or an alias the plugin's dated model table resolves (opus, sonnet, haiku, fable). Any other name stops the drive before the task starts.",
       "type": "string"
     },
     "meta": {

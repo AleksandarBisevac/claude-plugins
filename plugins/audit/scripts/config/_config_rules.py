@@ -98,6 +98,10 @@ KNOWN_EXECUTOR = {"runsGate", "maxHours", "waveWidth", "worktreeSetup",
 # this layer - and `wm6` in `tests/test__config_rules.py` holds the two equal
 # on every probe.
 FULL_MODEL_ID = re.compile(r"^claude-[a-z][a-z0-9-]*[0-9][a-z0-9-]*$")
+# A real dated id of the older naming, version before family
+# (`claude-3-5-sonnet-20241022`): a model id, but not in the shape the session
+# runner accepts, so it is refused under its own name rather than as no id.
+VERSION_FIRST_MODEL_ID = re.compile(r"^claude-[0-9][0-9-]*-[a-z][a-z0-9-]*$")
 # THE ONE SHIPPED MODEL TABLE: what each alias a plan writes (`task.model`,
 # `review.model`) names as a full id, as of `MODEL_TABLE_DATE`. A writer with no
 # `executor.writerModel` runs on its task's model through this table, and every
@@ -309,6 +313,13 @@ def resolve_model(value, key):
     if value is None or value == "":
         return None, None, ("%s is unset, and no executor.writerModel names the "
                             "model instead" % (key,))
+    if isinstance(value, str) and VERSION_FIRST_MODEL_ID.match(value):
+        return None, None, ("%s is %r, a model id of the older version-first "
+                            "naming, which the session runner does not accept: "
+                            "name it family first (claude-<family>-<version>) or "
+                            "by an alias the model table of %s holds (%s)" % (
+                                key, value, MODEL_TABLE_DATE,
+                                ", ".join(sorted(MODEL_TABLE))))
     return None, None, ("%s is %r, which the model table of %s does not hold "
                         "(%s) and is no full model id" % (
                             key, value, MODEL_TABLE_DATE,

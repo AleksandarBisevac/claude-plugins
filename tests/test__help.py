@@ -212,7 +212,7 @@ def _cases(check):
           "skip-gate-only" in cfg["tddReminder.inProgressPolicy"]["enum"])
     check("s6 a $ref resolves to the description it points at - `task.model` "
           "carries no words of its own, only a reference to the shared shape",
-          "Model tier" in man["phases[].tasks[].model"]["description"])
+          "writer session runs on" in man["phases[].tasks[].model"]["description"])
     check("s7 every path the schema declares carries words - an undescribed key "
           "is a field the drawer opens on an empty page",
           not [p for p in ("manifestPath", "enforce", "journal.dir", "policy",
@@ -314,7 +314,7 @@ def _cases(check):
           and e1["entry"]["description"], repr(e1))
     e2 = M.entry_for("phases[].tasks[].model", "manifest")
     check("e2 the manifest table is reachable under its own name",
-          e2 and e2["doc"] == "manifest" and "Model tier" in
+          e2 and e2["doc"] == "manifest" and "writer session runs on" in
           e2["entry"]["description"], repr(e2))
     check("e3 an exact path answers as itself, not as some shape it resembles",
           (M.entry_for("journal.dir") or {}).get("key") == "journal.dir")

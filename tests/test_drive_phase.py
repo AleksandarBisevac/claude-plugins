@@ -1423,6 +1423,7 @@ def _writer_session_cases(check):
           and _flag(fresh, "--role") == "writer" and "--resume" not in fresh)
 
     _writer_own_model_cases(check)
+    _preflight_before_start_cases(check)
     bad_root, bad_mpath = _repo("writer-nobudget", task_ids=TASKS[:1],
                                 executor={"writerModel": WRITER_MODEL})
     code, line = _signal_next(M, bad_root, bad_mpath)
@@ -1447,6 +1448,54 @@ def _dispatch_head(text):
     """The first `dispatch ` line of an explain, or ""."""
     return ([ln for ln in text.splitlines() if ln.startswith("dispatch ")]
             or [""])[0]
+
+
+def _preflight_before_start_cases(check):
+    """Every session a run will need is resolved before any member starts: a
+    wave whose second member's model the table lacks starts neither member, and
+    a phase `review.model` the table lacks stops the run before the writer
+    spends anything, where it used to surface only at the reviewer's dispatch."""
+    M, why = _load("drive_phase_preflight", real_writer_setting=True)
+    if M is None:
+        check("om6 the driver loads", False, why)
+        return
+    root, mpath = _wave_repo("pf-wave", 2)
+    cfg_path = os.path.join(root, ".claude", "audit.config.json")
+    with open(cfg_path, encoding="utf-8") as fh:
+        cfg = json.load(fh)
+    cfg["executor"]["writerBudgetUsd"] = 2.5
+    with open(cfg_path, "w", encoding="utf-8") as fh:
+        json.dump(cfg, fh)
+
+    def edit(plan):
+        plan["phases"][0]["tasks"][1]["model"] = "foo"
+        plan["phases"][0].setdefault("review", {})["model"] = "opus"
+    _commit_plan(root, mpath, edit, "second member on foo")
+    code, text = _next_wave(M, root, mpath)
+    tasks = tasks_of(mpath)
+    states = [(t, (tasks.get(t) or {}).get("status"),
+               (tasks.get(t) or {}).get("attempts")) for t in TASKS[:2]]
+    check("om6 a wave whose second member's model the table lacks starts no "
+          "member: the stop names 'foo', nothing is dispatched, and the first "
+          "member stays pending with no attempt spent: %r" % ((code, text, states),),
+          code == 1 and "'foo'" in text and "run-agent-session.py" not in text
+          and all(st == "pending" and not att for _t, st, att in states))
+    rv_root, rv_mpath = _repo("pf-review", task_ids=TASKS[:1],
+                              executor={"writerBudgetUsd": 2.5})
+
+    def unknown_review(plan):
+        plan["phases"][0].setdefault("review", {})["model"] = "opus-4"
+    _commit_plan(rv_root, rv_mpath, unknown_review, "review.model opus-4")
+    code, line = _signal_next(M, rv_root, rv_mpath)
+    _c, block = _explain_of(M, rv_root, rv_mpath, PHASE)
+    task = tasks_of(rv_mpath).get("P1.1") or {}
+    check("om7 a phase review.model the table lacks stops the run before the "
+          "writer starts, naming it: no dispatch and no attempt spent: %r"
+          % ((code, line, block, task.get("status"), task.get("attempts")),),
+          code == 1 and "'opus-4'" in line + block
+          and "review.model" in line + block
+          and "run-agent-session.py --role" not in line + block
+          and task.get("status") == "pending" and not task.get("attempts"))
 
 
 def _writer_own_model_cases(check):
@@ -23388,10 +23437,10 @@ def _writer_off_units(check):
         check("wo%dc a `resume` answered after the writer path went off stops "
               "with a word naming only answers that decision offers (resume|block), "
               "and names at least one: %r" % (n, (stop, named)),
-              stop == (1, "[drive-phase] P1: stopped - executor.writerModel is no "
-                          "longer set, so there is no writer session to resume; "
+              stop == (1, "[drive-phase] P1: stopped - executor.writerBudgetUsd is "
+                          "not set, so there is no writer session to resume; "
                           "answer block with --reason, or set "
-                          "executor.writerModel again and answer resume")
+                          "executor.writerBudgetUsd again and answer resume")
               and named == ["block", "resume"])
 
 
@@ -23641,9 +23690,9 @@ def _phase_review_refused_units(check, M):
         unset = _caught(M.phase_review_session_dispatch, dict(ctx, config={}),
                         phase, head, None, [None])
         check("prs13 a phase reviewer redispatch with no writer session to read "
-              "is a stop naming executor.writerModel, never a raise: %r"
+              "is a stop naming executor.writerBudgetUsd, never a raise: %r"
               % (unset,), isinstance(unset, tuple) and unset[0] != 0
-              and "executor.writerModel" in _text_of(unset))
+              and "executor.writerBudgetUsd" in _text_of(unset))
     finally:
         M.submit = real_submit
         _harness.remove_tree(root)

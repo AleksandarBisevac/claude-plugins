@@ -29,11 +29,9 @@ step is `next <taskId> --explain <subject>`. The `drive-without-model.py` hook m
 have driven this task before this prompt reached you, stopping at a step that needs you: `next`
 continues from where it stands.
 
-- `dispatch` → an Agent (`subagent_type`, `model`: the basis), the prompt
-  `Follow the brief this prints: python3 "${CLAUDE_PLUGIN_ROOT}/scripts/governance/drive-phase.py" brief --manifest "<manifest>" --project-dir "<project>" --role <role> <id>`.
-  Wait for its one-line hand-back, then `next <taskId> --task --signal`.
-  On every config, a writer's `dispatch` is a `run:` line under `--explain` instead:
-  run it in background Bash and call next after it exits. The session is its own
+- `dispatch` → a `run:` line under `--explain`, never an Agent: the writer's and the
+  reviewer's are each a headless session. Run it in background Bash and call next after
+  it exits. The session is its own
   process under its own --budget-usd, set by executor.writerBudgetUsd; it is not drawn from this
   session's budget, so launch the run: line as printed.
 - `judge`, `wait` → do `next:`; `ask` → the human first (AskUserQuestion), then `next:` with

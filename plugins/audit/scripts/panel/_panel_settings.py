@@ -347,8 +347,7 @@ FIELD_HELP = {
     "executor.writerBudgetUsd":
         "The most one writer session may spend, in USD, passed to the session as "
         "its budget and enforced by the CLI. A positive number, required for any "
-        "run that writes: without it the drive stops before a task starts. %s "
-        "is the recommended amount." % (_config_rules.WRITER_BUDGET_RECOMMENDED_USD,),
+        "run that writes: without it the drive stops before a task starts.",
     "executor.driveWithoutModel":
         "A typed run verb runs the drive from the prompt hook and ends the turn "
         "with no model request when the drive finishes or stops. Off sends every "
@@ -400,6 +399,11 @@ FIELD_HELP = {
 # literal table.
 FIELD_HELP["planGate"] = FIELD_HELP["planGate"].replace(
     "<ladder>", plan_gate_ladder_phrase())
+
+# The recommended amount is appended here, read off `_config_rules`, so the one
+# figure lives there and FIELD_HELP stays a plain literal table.
+FIELD_HELP["executor.writerBudgetUsd"] += " %s is the recommended amount." % (
+    _config_rules.WRITER_BUDGET_RECOMMENDED_USD,)
 
 # The manifest levers the Composition tab edits. A separate dict on purpose: these
 # are not config paths, and the coverage selftest above would have to special-case

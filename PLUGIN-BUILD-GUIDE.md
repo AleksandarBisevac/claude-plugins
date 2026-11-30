@@ -5919,10 +5919,14 @@ nothing: its prompt ends with `REVIEWER_SESSION_RULE`, which tells it not to run
 (`reviewer_session_step`), once the saved stream shows the session opened something. A writer runs
 on `executor.writerModel` when it is set, else on its task's own `model` resolved through
 `_config_rules.MODEL_TABLE` (`task_writer`), and the dispatch line prints that basis beside the
-model; a reviewer runs on the phase's `review.model` through the same table, else on the writer's
-model (`reviewer_session_setting`). `start_task` asks `writer_preflight` first, so a config naming
-no `executor.writerBudgetUsd`, or a task model the table lacks, stops before the task starts and
-spends no attempt. The executor and reviewer Agent dispatches are still in the file and no config
+model; a reviewer runs on the phase's `review.model` - a full id, or an alias through the same
+table - else on the writer's model: the task's resolved model for a per-task reviewer,
+`executor.writerModel` at phase scope, so with neither the phase reviewer has no model and that is
+a refusal (`reviewer_session_setting`). `start_task` asks `writer_preflight` first, which resolves
+the writer and both reviewer settings (`preflight_problem`), so a config naming no
+`executor.writerBudgetUsd`, a task model or a `review.model` the table lacks, or no model for the
+phase reviewer, stops before the task starts and spends no attempt; a wave asks it of every
+unstarted member before any starts (`wave_preflight`). The executor and reviewer Agent dispatches are still in the file and no config
 reaches them; the suite drives them through a seam in its own loader (`_agent_writer_setting`)
 until they are deleted.
 

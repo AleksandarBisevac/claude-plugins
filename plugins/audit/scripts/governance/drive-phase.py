@@ -160,8 +160,9 @@ it, runs the same steps and prints `done <taskId>` once it is closed, leaving
 its siblings and the phase's sign-off alone - the run `/audit:run` and
 `/audit:next` make, which execute exactly one task.
 
-THE WRITER MAY BE A HEADLESS SESSION INSTEAD OF AN AGENT. With
-`executor.writerModel` and `executor.writerBudgetUsd` set, the executor's
+THE WRITER IS A HEADLESS SESSION, NEVER AN AGENT. With
+`executor.writerBudgetUsd` set - and `executor.writerModel`, or else each
+task's own model through the shipped model table - the executor's
 dispatch is `dispatch-writer`: `brief --role writer` writes the plain prompt, the
 print names `run-agent-session.py --role writer`, the task and the model, and
 `--explain` prints the whole command as its `run:` line. Each dispatch names a
@@ -194,7 +195,8 @@ each resumed run, and its `retry` starts a fresh session.
 
 THE PER-TASK REVIEWER IS A SESSION UNDER THE SAME KEYS, AND ITS STREAM IS READ.
 Its dispatch names `run-agent-session.py --role reviewer`, on the model
-`review.model` when that is a full id and the writer's otherwise, and its prompt
+`review.model` names through the shipped model table when it is set and the
+writer's otherwise, and its prompt
 says the session files nothing: the drive files its last message through
 `submit` (`reviewer_session_step`). It counts the `tool_use` blocks in the
 saved stream first (`stream_tool_calls`), because a review of code no tool
@@ -280,12 +282,13 @@ clause `task_clauses` numbers, and a `delivered` answer must cite a path the dif
 touches. A gap - an unanswered or malformed clause, a path outside the diff, or no
 JSON object at all - files nothing and asks `clauses-uncovered-writer`, whose `resume`
 sends the uncovered clauses to the session as a round of `MAX_RESUME_ROUNDS`; past
-them, or with `executor.writerModel` no longer set, it is the plain
+them, or with the writer setting no longer reading (`executor.writerBudgetUsd`
+gone), it is the plain
 `clauses-uncovered` (and `red-refused` for the red), whose `retry` is the way on.
 What the writer wrote stays a claim: only whether each clause was answered and
 whether the cited file changed is checked.
-Without `executor.writerModel` the executor Agent is dispatched as
-before.
+Without `executor.writerBudgetUsd` nothing is dispatched: the preflight
+stops the run before a task starts.
 
 UNDER A WRITER SESSION A PHASE-REVIEW FINDING BLOCKS ONLY ONCE A SECOND PASS
 CONFIRMS IT (`review_findings_step`, run before the triage), and a finding is a
@@ -475,16 +478,17 @@ _UNTRUSTED_NOTE_RE = re.compile(r"^drive stop: named the untrusted edits for the
 EXECUTOR_AGENT = "audit:audit-executor"
 REVIEWER_AGENT = "audit:audit-reviewer"
 
-# THE WRITER AS A HEADLESS SESSION. With `executor.writerModel` set, a task's
-# writer is not an Agent carrying the executor body: the main loop runs
-# `run-agent-session.py --role writer` on the prompt `brief --role writer` wrote,
-# and the session's own result prices it. Without the key the executor Agent is
-# dispatched as before - the rollback path while the session path is new.
+# THE WRITER AS A HEADLESS SESSION. A task's writer is never an Agent carrying
+# the executor body: the main loop runs `run-agent-session.py --role writer` on
+# the prompt `brief --role writer` wrote, on `executor.writerModel` or the task's
+# own model, and the session's own result prices it. Without
+# `executor.writerBudgetUsd` the preflight stops the run; there is no Agent path.
 # The effort is one value for every writer, so two writers' costs compare like
 # with like; routing it by task is not done here.
 WRITER_RUNNER = "run-agent-session.py"
 WRITER_EFFORT = "high"
 WRITER_MODEL_KEY = "writerModel"
+WRITER_BUDGET_KEY = "writerBudgetUsd"
 # How often a red task gate goes back to the session that wrote the task before
 # the plain gate-red is asked, whose `retry` starts a fresh one.
 MAX_RESUME_ROUNDS = 2
@@ -2321,7 +2325,7 @@ def wave_said(ctx, members):
         "dispatch", [m["lines"][0] for m in members]
         + list(STEPS["dispatch-wave"]["rule"]) + carried,
         signal_of("dispatch-wave", subject, basis,
-                  "one Agent per member, in one message: brief --role <role> <id>",
+                  "one run per member, in one message: brief --role <role> <id>",
                   prompts=[p for m in members for p in m["signal"]["prompts"]],
                   subjects=ids,
                   runs=[r for m in members for r in m["signal"].get("runs") or []],
@@ -3159,12 +3163,30 @@ def task_writer(ctx, task):
     return dict(setting, model=model, basis=basis), None
 
 
+def preflight_problem(ctx, task):
+    """What keeps `task`'s run from having every session it will need, or None:
+    its writer (`task_writer` - no `executor.writerBudgetUsd`, a writer model
+    that is no full id, a task model the model table lacks), its per-task
+    reviewer and the phase reviewer (`reviewer_session_setting` - a
+    `review.model` the table lacks, or none with no writer model at phase
+    scope). Asked before the task starts, because the reviewers are otherwise
+    only read after the writer has spent."""
+    writer, problem = task_writer(ctx, task)
+    if problem or not writer:
+        return problem
+    phase = load_phase(ctx)[1]
+    for session in (writer, writer_setting(ctx["config"])[0]):
+        _setting, problem = reviewer_session_setting(phase, session)
+        if problem:
+            return problem
+    return None
+
+
 def writer_preflight(ctx, task):
-    """THE WRITER PREFLIGHT, asked before a task starts: None when its writer
-    session could run, else the stop naming what keeps it from running - no
-    `executor.writerBudgetUsd`, a writer model that is no full id, or a task
-    model the model table lacks (`task_writer`)."""
-    _writer, problem = task_writer(ctx, task)
+    """THE PREFLIGHT, asked before a task starts: None when every session its
+    run will need could run, else the stop naming what keeps one from running
+    (`preflight_problem`)."""
+    problem = preflight_problem(ctx, task)
     return _stopped(ctx, problem) if problem else None
 
 
@@ -4094,8 +4116,9 @@ def resume_prompt(lines, head=None):
 
 
 def writer_path_on(ctx):
-    """Whether `executor.writerModel` is set and reads whole, so a `resume`
-    has a session to send to."""
+    """Whether the writer setting reads whole - `executor.writerBudgetUsd`
+    present, `executor.writerModel` a full id when set - so a `resume` has a
+    session to send to."""
     writer, problem = writer_setting(ctx["config"])
     return bool(writer) and not problem
 
@@ -4110,7 +4133,7 @@ def without_writer_way(pending, ctx):
     if "retry" in answers_open(decision_mark(ctx, pending), pending):
         return "answer retry"
     return "answer block%s, or set executor.%s again and answer resume" % (
-        " with --reason" if "block" in needs else "", WRITER_MODEL_KEY)
+        " with --reason" if "block" in needs else "", WRITER_BUDGET_KEY)
 
 
 def resume_writer(ctx, task, pending, tree=None):
@@ -4123,9 +4146,9 @@ def resume_writer(ctx, task, pending, tree=None):
         return stop
     writer, problem = task_writer(ctx, task)
     if problem or not writer:
-        return _stopped(ctx, problem or "executor.%s is no longer set, so there "
-                        "is no writer session to resume; %s" % (
-                            WRITER_MODEL_KEY, without_writer_way(pending, ctx)))
+        return _stopped(ctx, "%s, so there is no writer session to resume; %s" % (
+            problem or "executor.%s is not set" % (WRITER_BUDGET_KEY,),
+            without_writer_way(pending, ctx)))
     held = writer_state(ctx, task)
     round_n = held["resumes"] + 1
     prompt = session_record(ctx, task, held["seq"])[:-len(".jsonl")] + ".prompt.md"
@@ -13382,6 +13405,24 @@ def step_member(ctx, task_id):
     return "idle", None
 
 
+def wave_preflight(ctx):
+    """EVERY MEMBER IS PREFLIGHTED BEFORE ANY STARTS. A member not yet started
+    whose sessions could not run is the stop, asked before the walk starts a
+    sibling: started one by one, the first member would hold an attempt and a
+    dispatch record while the walk returned on the second's stop, so its run
+    line was never printed. None when every unstarted member would run."""
+    manifest = load_phase(ctx)[0]
+    held = _mio.tasks_by_id(manifest)
+    for task_id in sorted(held_wave(ctx)["tasks"], key=_id_key):
+        task = held.get(task_id) or {}
+        if task.get("status") != "pending" or not_ready_why(manifest, task):
+            continue
+        stop = writer_preflight(ctx, task)
+        if stop is not None:
+            return stop
+    return None
+
+
 def walk_wave(ctx):
     """Every member's due steps in id order: one print of every dispatch that
     is due, else - when nothing else is - the first decision a member came to
@@ -13391,6 +13432,9 @@ def walk_wave(ctx):
     decision this `next`'s answer was given to is stepped first, so the answer
     is met - or found not to be - before any sibling is sent anywhere; every
     other member's decision is computed again on the next walk."""
+    stop = wave_preflight(ctx)
+    if stop is not None:
+        return stop
     sent, decided = [], []
     given = (ctx.get(ANSWER_GIVEN) or {}).get("asked") or {}
     for task_id in sorted(held_wave(ctx)["tasks"], key=lambda t: (
@@ -14181,7 +14225,7 @@ def gate_went_red(ctx):
 def dispatch_phase_review(ctx, phase):
     """Write the phase brief through `audit-lookup.py` and hand back the phase
     reviewer's dispatch, remembering the head the brief names: under a writer
-    session (`executor.writerModel`) a reviewer session at phase level for the
+    setting that reads (`writer_setting`) a reviewer session at phase level for the
     brief - one per slice of a brief cut at the reader budget - and the
     reviewer Agent otherwise."""
     session, problem = writer_setting(ctx["config"])
@@ -14283,10 +14327,11 @@ def phase_review_session_dispatch(ctx, phase, head, session, parts,
     that says so, never a session on a default."""
     if not session:
         return _stopped(ctx, "the phase reviewer session for %s cannot be "
-                        "dispatched: executor.writerModel no longer reads as a "
-                        "writer session (%s)" % (
+                        "dispatched: the writer setting no longer reads "
+                        "(%s); set executor.%s again" % (
                             phase["id"], writer_setting(ctx["config"])[1]
-                            or "no writer session is set"))
+                            or "executor.%s is not set" % (WRITER_BUDGET_KEY,),
+                            WRITER_BUDGET_KEY))
     setting, problem = reviewer_session_setting(phase, session)
     if problem:
         return _stopped(ctx, problem)

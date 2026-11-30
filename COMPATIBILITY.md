@@ -685,6 +685,14 @@ is still true of a nested key.
   naming it, and a phase's `review.model` resolves through the same table. Set, it still
   names the one model every writer runs on.
 
+  **`review.model` is refused where it used to fall back, in 4.0.0, a major.** A
+  `review.model` that is neither a full model id nor an alias the table holds (`opus-4`,
+  say) used to leave the reviewer on the writer's model; it now stops the run before any
+  writer starts, naming the value. So does a phase with no `review.model` on a config with
+  no `executor.writerModel`, since its phase reviewer then has no model to run on. An id of the older
+  version-first naming, such as `claude-3-5-sonnet-20241022`, is refused too: name the
+  model family first (`claude-<family>-<version>`) or by an alias the shipped model table holds.
+
   **`executor.writerBudgetUsd` becomes required for any run that writes, in 4.0.0, a
   major.** A config that set neither key used to run its writers as subagents with no
   per-session ceiling; it now stops before a task starts, naming the key, with the

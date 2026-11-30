@@ -41,6 +41,7 @@ import re
 import sys
 
 import _harness                                    # sets sys.path for scripts/ + hooks/
+import _output                                     # noqa: E402
 from _output import safe_stdio                     # noqa: E402
 import _loader                                     # noqa: E402  (load_hooks_config, load_script)
 import _config_rules as M                          # noqa: E402
@@ -509,6 +510,21 @@ def _cases(check):
           any("executor.writerBudgetUsd" in x for x in f))
     ids = ("claude-opus-5-5", "claude-sonnet-4-5-20250929", "opus", "claude-x",
            "claude-3", "Claude-opus-5")
+    dated = M.resolve_model("claude-3-5-sonnet-20241022", "review.model")
+    loose = M.resolve_model("opus-4", "review.model")
+    check("mt9 a real dated id of the older version-first naming is refused as "
+          "that, never called no model id; a name that is no id at all still "
+          "is: %r" % ((dated, loose),),
+          dated[0] is None and "version-first" in (dated[2] or "")
+          and "no full model id" not in (dated[2] or "")
+          and loose[0] is None and "no full model id" in (loose[2] or ""))
+    with open(os.path.join(_output.REPO_ROOT, "COMPATIBILITY.md"), encoding="utf-8") as _fh:
+        _compat = " ".join(_fh.read().split())
+    check("mt10 COMPATIBILITY.md says the version-first example id is refused, "
+          "never accepted: %r" % (dated,),
+          dated[0] is None and dated[2]
+          and "`claude-3-5-sonnet-20241022`, is refused" in _compat
+          and "claude-3-5-sonnet-20241022` is accepted" not in _compat)
     check("wm6 the config's full-model-id rule and the session runner's agree on "
           "every probe, so a config that validates is one the runner runs: %r"
           % ([(i, M.is_full_model_id(i), runner.is_full_model_id(i)) for i in ids],),
