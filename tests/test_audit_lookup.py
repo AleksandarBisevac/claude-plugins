@@ -3508,11 +3508,12 @@ def _guide_section_cases(check):
     _harness.remove_tree(root)
 
 
-def _tree_unknown_cases(check):
-    """(tu) A task whose tree is not known says which cause - git would not list
-    its worktrees, or two trees carry its key with none where it is cut - in the
-    words of that cause, and the second in the drive's own words."""
-    lookup = _loader.load_script("audit-lookup.py", "lookup_tree_unknown", cache=False)
+def _tree_unknown_said(lookup):
+    """`(said, refused, twins, words)` - what a task whose tree is not known
+    prints for each cause, run through `lookup` as it stands (the path rules
+    `_worktrees.native_spelling` reads are the caller's to set): the two lines
+    by cause, each cause's text, and the drive's own sentence for the trees
+    carrying one key."""
     real = lookup._worktrees.task_trees
     ctx, phase, task = ({"gitRoot": "/nowhere", "config": None}, {"id": "P1"},
                         {"id": "P1.1"})
@@ -3536,6 +3537,21 @@ def _tree_unknown_cases(check):
     refused, twins = (" ".join(said[k]) for k in ("refused", "twins"))
     words = lookup._worktrees.unresolved_trees_words(
         "/nowhere", None, [d for d in dup if d["key"] == "P1.1"])
+    return said, refused, twins, words
+
+
+def _tree_unknown_cases(check):
+    """(tu) A task whose tree is not known says which cause - git would not list
+    its worktrees, or two trees carry its key with none where it is cut - in the
+    words of that cause, and the second in the drive's own words, naming each
+    tree in the platform's one spelling (`_worktrees.native_spelling`) the way
+    every other path the drive prints is named - read here through the same
+    helper, so the case holds on the platform it runs on."""
+    import ntpath
+    lookup = _loader.load_script("audit-lookup.py", "lookup_tree_unknown", cache=False)
+    spell = lookup._worktrees.native_spelling
+    said, refused, twins, words = _tree_unknown_said(lookup)
+    both = "%s and %s" % (spell("/one"), spell("/two"))
     check("tu1 a task whose tree is not known says why in the words of its cause: "
           "git refusing to list the worktrees says so and carries git's answer, "
           "and two trees carrying the key say so in the drive's own words, naming "
@@ -3545,9 +3561,24 @@ def _tree_unknown_cases(check):
               for v in said.values())
           and "would not list the worktrees of /nowhere" in refused
           and "exited 128" in refused and "trees carry the key" not in refused
-          and words in twins and "/one and /two" in twins and "/three" not in twins
+          and words in twins and both in twins and spell("/three") not in twins
           and "would not list" not in twins
           and "told apart" not in refused + twins)
+    # The same under the windows path rules on any platform, since the posix
+    # spelling the twins carry is exactly what the windows runner does not print.
+    lookup._worktrees.native_spelling = lambda path, flavour=None: spell(
+        path, ntpath if flavour is None else flavour)
+    try:
+        _w_said, _w_refused, w_twins, w_words = _tree_unknown_said(lookup)
+    finally:
+        lookup._worktrees.native_spelling = spell
+    check("tu2 under the windows path rules the trees carrying one key are named "
+          "with the platform's own separator - `\\one and \\two`, never `/one "
+          "and /two` - and the sentence is the one `unresolved_trees_words` "
+          "gives: %r" % ((w_twins, w_words),),
+          "\\one and \\two" in w_twins and "/one" not in w_twins
+          and "/two" not in w_twins and w_words in w_twins
+          and w_words.count("\\") >= 3)
 
 
 def _selftest():

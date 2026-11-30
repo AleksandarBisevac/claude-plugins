@@ -26247,60 +26247,12 @@ def _rs_verdict_commit(root, task_id):
     return _head_of(root)[:7]
 
 
-def _resume_from_shard_cases(check):
-    """(rs) A resume decides from the plan, git and the task's stop note, never
-    from the drive's state file: with `.claude/state` deleted the next step
-    names the same task and the same verb as before the deletion, with it
-    intact the outcome is the same, and a writer killed mid-task has its tree
-    edits named untrusted - kept as they are, never discarded - against the
-    verdict commits git holds for the task."""
-    M, why = _load("drive_phase_resume_from_shard")
-    if M is None:
-        check("rfs1 the driver loads", False, why)
-        return
-    # (a) an Agent executor dispatched and never answered: state lost, then not.
-    root, mpath = _repo("rs-agent", task_ids=TASKS[:1])
-    _signal_next(M, root, mpath)
-    code_k, line_k = _signal_next(M, root, mpath)
-    keys = _rs_state_keys(root)
-    notes = [n for n in _notes(mpath, "P1.1") if n.startswith(M.STOP_NOTE_PREFIX)]
-    lost = _rs_drop_state(root)
-    code_l, line_l = _signal_next(M, root, mpath)
-    check("rfs1 with .claude/state deleted after an executor was handed a task, "
-          "the next step names the same task and the same verb as the one taken "
-          "with the state intact - it asks what became of that executor, and "
-          "dispatches no second one: %r" % ((lost, code_k, line_k, code_l, line_l),),
-          code_k == 0 and code_l == 0
-          and _signal_head(line_k) == ("judge", "P1.1")
-          and _signal_head(line_l) == _signal_head(line_k) and line_l == line_k)
-    check("rfs2 THE TWIN: with the state intact the executor's hand-out is a stop "
-          "note on the task - one, for its start - and no `dispatched-executor` "
-          "mark is written to the state file: %r" % ((notes, keys),),
-          len(notes) == 1 and "executor" in notes[0]
-          and "dispatched-executor" not in (keys or []))
-    # (b) a brief printed under a scope the task no longer holds is issued
-    # again after the loss too, from the scope the stop note holds - and that
-    # second hand-out is what the next loss reads: an executor that filed
-    # nothing is asked about, not dispatched a third time.
-    root, mpath = _repo("rfs-scope", task_ids=TASKS[:1])
-    _signal_next(M, root, mpath)
-    _rs_drop_state(root)
-    ctx = _drive_ctx(root, mpath)
-    files = list(tasks_of(mpath)["P1.1"].get("files") or [])
-    with _Env(root):
-        _out, widen_stop = M._verb_or_stop(ctx, "audit-task.py", M._task_args(
-            ctx, "scope", "P1.1", "--files", ",".join(files + ["docs/extra.md"])))
-    code_s, line_s = _signal_next(M, root, mpath)
-    _rs_drop_state(root)
-    code_t, line_t = _signal_next(M, root, mpath)
-    check("rfs3 a brief handed out under one scope is issued again once the "
-          "task's files widen - from the scope its stop note holds, with the "
-          "state gone - and that second hand-out is the one a later loss reads: "
-          "the executor is asked about, never handed a third brief: %r"
-          % ((widen_stop, code_s, line_s, code_t, line_t),),
-          widen_stop is None and code_s == 0 and code_t == 0
-          and _signal_head(line_s) == ("dispatch", "P1.1")
-          and _signal_head(line_t) == ("judge", "P1.1"))
+def _rs_killed_cases(check, M):
+    """(rs) The cases over a writer session whose runner was killed mid-task: the
+    stub SIGKILLs the runner that started it (`_stub_environ`'s `killrunner`), so
+    a platform with no SIGKILL cannot make the state they read - there the stub
+    dies on the missing name and the runner records an ordinary no-result
+    session, which is a decision, not the wait these cases are about."""
     # (c) a writer killed mid-task, its hand-outs on disk: the first step names
     # the edit untrusted whether the drive's state file is there or was lost
     # before it, and leaves it in the tree.
@@ -26402,8 +26354,122 @@ def _resume_from_shard_cases(check):
           and "not yet filed" in waited and "filed no return" not in waited
           and "filed no return" in asked_d
           and "still running or not started" not in asked_d)
+
+
+def _rs_started_writer(M, prefix):
+    """A writer session handed out and never started: the dispatch printed, no
+    runner played, the edit it was to make already in the tree. The disk holds a
+    hand-out with no record - what a killed runner leaves too - made without a
+    kill, so every platform can make it."""
+    root, mpath = _tdd_writer_repo(prefix, (_wf_gate(),))
+    _signal_next(M, root, mpath)
+    _write_lf(os.path.join(root, *_WF_SRC.split("/")), "v = 2  # half done\n")
+    return root, mpath
+
+
+def _rs_started_cases(check, M):
+    """(rs) The untrusted-edits report of a session handed out and never
+    started, over a real repository and on the platform's own path rules: the
+    wait names the edit the writer was to make, as the plan spells it - forward
+    slashes on windows too - with the drive's state file intact and with the
+    whole `.claude/state` gone, and the same list reads as the bare line git's
+    verdict commits are asked about."""
+    root, mpath = _rs_started_writer(M, "rs-started")
+    _c, said_k = _next(M, root, mpath)
+    code_k, line_k = _signal_raw(M, root, mpath)
+    root_l, mpath_l = _rs_started_writer(M, "rs-started-lost")
+    gone = _rs_drop_state(root_l)
+    _c, said_l = _next(M, root_l, mpath_l)
+    code_l, line_l = _signal_raw(M, root_l, mpath_l)
+    with open(os.path.join(root, *_WF_SRC.split("/")), encoding="utf-8") as fh:
+        kept = fh.read()
+    named = "no commit carries a verdict for P1.1: %s\n" % (_WF_SRC,)
+    check("rfs12 a writer session handed out and never started: the next step "
+          "names that task - a wait with the state intact, never a second writer "
+          "with it gone - and names the edit in the tree untrusted, the path as "
+          "the plan spells it, once, and leaves it there: %r"
+          % ((gone, code_k, line_k, code_l, line_l, said_k[-400:], kept),),
+          gone and code_k == 0 == code_l
+          and _signal_head(line_k)[:2] == ("wait", "P1.1")
+          and _signal_head(line_l)[1] == "P1.1"
+          and _signal_head(line_l)[0] != "dispatch"
+          and said_k.count(named) == 1 and said_k.count("untrusted") == 1
+          and said_l.count(named) == 1 and said_l.count("untrusted") == 1
+          and kept == "v = 2  # half done\n")
+
+
+def _resume_from_shard_cases(check):
+    """(rs) A resume decides from the plan, git and the task's stop note, never
+    from the drive's state file: with `.claude/state` deleted the next step
+    names the same task and the same verb as before the deletion, with it
+    intact the outcome is the same, and a writer killed mid-task has its tree
+    edits named untrusted - kept as they are, never discarded - against the
+    verdict commits git holds for the task."""
+    M, why = _load("drive_phase_resume_from_shard")
+    if M is None:
+        check("rfs1 the driver loads", False, why)
+        return
+    # (a) an Agent executor dispatched and never answered: state lost, then not.
+    root, mpath = _repo("rs-agent", task_ids=TASKS[:1])
+    _signal_next(M, root, mpath)
+    code_k, line_k = _signal_next(M, root, mpath)
+    keys = _rs_state_keys(root)
+    notes = [n for n in _notes(mpath, "P1.1") if n.startswith(M.STOP_NOTE_PREFIX)]
+    lost = _rs_drop_state(root)
+    code_l, line_l = _signal_next(M, root, mpath)
+    check("rfs1 with .claude/state deleted after an executor was handed a task, "
+          "the next step names the same task and the same verb as the one taken "
+          "with the state intact - it asks what became of that executor, and "
+          "dispatches no second one: %r" % ((lost, code_k, line_k, code_l, line_l),),
+          code_k == 0 and code_l == 0
+          and _signal_head(line_k) == ("judge", "P1.1")
+          and _signal_head(line_l) == _signal_head(line_k) and line_l == line_k)
+    check("rfs2 THE TWIN: with the state intact the executor's hand-out is a stop "
+          "note on the task - one, for its start - and no `dispatched-executor` "
+          "mark is written to the state file: %r" % ((notes, keys),),
+          len(notes) == 1 and "executor" in notes[0]
+          and "dispatched-executor" not in (keys or []))
+    # (b) a brief printed under a scope the task no longer holds is issued
+    # again after the loss too, from the scope the stop note holds - and that
+    # second hand-out is what the next loss reads: an executor that filed
+    # nothing is asked about, not dispatched a third time.
+    root, mpath = _repo("rfs-scope", task_ids=TASKS[:1])
+    _signal_next(M, root, mpath)
+    _rs_drop_state(root)
+    ctx = _drive_ctx(root, mpath)
+    files = list(tasks_of(mpath)["P1.1"].get("files") or [])
+    with _Env(root):
+        _out, widen_stop = M._verb_or_stop(ctx, "audit-task.py", M._task_args(
+            ctx, "scope", "P1.1", "--files", ",".join(files + ["docs/extra.md"])))
+    code_s, line_s = _signal_next(M, root, mpath)
+    _rs_drop_state(root)
+    code_t, line_t = _signal_next(M, root, mpath)
+    check("rfs3 a brief handed out under one scope is issued again once the "
+          "task's files widen - from the scope its stop note holds, with the "
+          "state gone - and that second hand-out is the one a later loss reads: "
+          "the executor is asked about, never handed a third brief: %r"
+          % ((widen_stop, code_s, line_s, code_t, line_t),),
+          widen_stop is None and code_s == 0 and code_t == 0
+          and _signal_head(line_s) == ("dispatch", "P1.1")
+          and _signal_head(line_t) == ("judge", "P1.1"))
+    # (c)-(g) a writer killed mid-task needs a platform that can kill a runner.
+    if hasattr(signal, "SIGKILL"):
+        _rs_killed_cases(check, M)
+    else:
+        for cid, what in (("rfs4", "a killed writer's untrusted edit"),
+                          ("rfs5", "a killed writer under a lost state"),
+                          ("rfs6", "the verdict commit the report names"),
+                          ("rfs7", "a killed session's no-executor-return"),
+                          ("rfs8", "a wait's once-only untrusted line"),
+                          ("rfs11", "a wait's wording of the edits")):
+            _harness.skip(check, "%s %s" % (cid, what), "no SIGKILL here",
+                          not hasattr(signal, "SIGKILL"))
+    # (c') the same edit with no runner killed - a session handed out and never
+    # started - which every platform can make, so the untrusted line is read on
+    # the platform's own path rules where the kill cannot be.
+    _rs_started_cases(check, M)
     # (h) git that cannot list the tree is said, never read as a clean one.
-    root_u, mpath_u = _rs_killed_writer(M, bindir, log, "rs-unlisted")
+    root_u, mpath_u = _rs_started_writer(M, "rs-unlisted")
     real_paths = M.diff_paths
     try:
         M.diff_paths = lambda ctx, phase, tree=None: None

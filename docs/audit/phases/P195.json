@@ -1726,6 +1726,10 @@
         {
           "at": "2026-11-30T10:20:06Z",
           "text": "drive stop: handed out the reviewer (agent) for the start of 2026-11-30T09:59:02Z over round {\"at\":\"2026-11-30T10:14:43Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-11-30T10:37:47Z",
+          "text": "drive mark: commitRefusal for the start of 2026-11-30T09:59:02Z: {\"code\":1,\"run\":\"2026\\u002d11\\u002d30T10\\u003a20\\u003a02Z.2ec9da\",\"verdict\":false,\"words\":\"degraded\\u003a the task's declared file changelog.d\\u002fP195.7.fixed.md is neither in the working tree nor tracked by git, so there is nothing of it to commit yet [commit\\u002dtask\\u002dwork] REFUSED\\u003a the task's declared files (tests\\u002ftest_drive_phase.py, tests\\u002ftest_audit_lookup.py, changelog.d\\u002fP195.7.fixed.md) carry no change in . \\u002d only plan and record files would be committed, so a green gate here proves only that nothing broke; the executor's filed return records red\\u002dfirst `not\\u002dattempted` (its outcome\\u003a \\\"The windows runner's drive suite no longer reports killed\\u002dwriter and duplicate\\u002dtree cases red over test\\u002donly assumptions\\\"); if the task's work sits in another worktree (a kept task tree), bring it into . first. Restart it so the work is done (\\u002faudit\\u003atask start P195.7\\u002dfj9), or cancel it (\\u002faudit\\u003atask cancel P195.7\\u002dfj9 \\u002d\\u002dreason <why>); a task whose answer was that nothing needed to change closes with \\u002faudit\\u003atask done P195.7\\u002dfj9 \\u002d\\u002dno\\u002dchange \\u002d\\u002dreason <why>. Nothing was staged\"}"
         }
       ],
       "writerClaim": {
@@ -1969,19 +1973,24 @@
   "startedAt": "2026-11-30T05:46:37Z",
   "drive": {
     "stop": {
-      "at": "2026-11-30T10:36:54Z",
-      "decision": "gate-red-base",
-      "subject": "P195.6-fj9",
-      "basis": "GATE RED: python3 tools/sweep-selftests.py tools/gate-parity.py tools/stream-cos; red at base too: tests/test__config.py - run 2026-11-30T10:36:48Z.58e147",
+      "at": "2026-11-30T10:39:29Z",
+      "decision": "no-reviewer-return",
+      "subject": "P195.7-fj9",
+      "basis": "decide no-reviewer-return P195.7-fj9: the reviewer was dispatched and filed no return for this start",
       "options": [
-        "block",
-        "rerun"
-      ]
+        "redispatch",
+        "not-asked"
+      ],
+      "parked": {
+        "decision": "no-reviewer-return",
+        "task": "P195.7-fj9",
+        "start": "20261130T095902Z"
+      }
     },
     "answer": {
-      "word": "block",
-      "reason": "every failing case is red at base (test__config dg8-dg10, introduced by P195.1, fixed by P195.8); unblock and rerun the gate once P195.8 lands - the work stays in its tree",
-      "at": "2026-11-30T10:37:21Z"
+      "word": "not-asked",
+      "reason": "low-risk test-only change, proven by mutation (tu2, rfs12 red under their mutants); no reviewer was dispatched - the hand-out was recorded by a wave call that stopped first",
+      "at": "2026-11-30T10:39:17Z"
     }
   },
   "ci": {
