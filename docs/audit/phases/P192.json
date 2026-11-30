@@ -1,7 +1,7 @@
 {
   "id": "P192",
   "title": "One predicate: a stored verdict is about the writer round the task holds now",
-  "status": "in_progress",
+  "status": "done",
   "description": "Structural fix for a recurring drive class (gate red, base run, stored green, per-start review, close-step intent).",
   "desiredOutcome": "A newer writer round spends every older verdict of the start in one place: the gate is measured, an old base run is dropped, the reviewer is asked again, and the close reads the current review",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "351f57371b3c93cf624ea3b5f332ef57cbca84b2",
   "branch": "audit/p192-one-predicate-a-stored-verdict",
-  "mergedAt": null,
+  "mergedAt": "2026-11-30T00:10:01Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -1121,5 +1121,6 @@
     "runId": "2026-11-30T00:08:48Z.78d414",
     "status": "passed",
     "at": "2026-11-30T00:08:48Z"
-  }
+  },
+  "mergedHead": "213d16c7b3da67f91a50b40f838623b45d367a22"
 }

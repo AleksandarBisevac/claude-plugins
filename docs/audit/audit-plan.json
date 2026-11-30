@@ -1221,7 +1221,7 @@
     {
       "id": "P192",
       "title": "One predicate: a stored verdict is about the writer round the task holds now",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P192.json"
     }
   ],
