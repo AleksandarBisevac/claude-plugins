@@ -48,7 +48,8 @@ and nothing writes one now:
 
 The evidence directory is the caller's to resolve and hand in: resolving it is
 `_evidence_io`'s, one layer up, and keeping it out leaves this module at the
-floor with nothing to import but `_output`.
+floor, importing beside `_output` only the layer under it (`_machine_paths`,
+and `_decide` for the key the drive's record sits under on a phase).
 
 A PHASE-MODE REVIEW IS RECORDED TOO, under the phase id, keyed on the head
 its brief was computed at (`phase_return_rel` names it), and it carries one `tasks` entry per task
@@ -57,11 +58,12 @@ lives here because two entry points ask it, `audit-task.py signoff` and
 `close-phase.py`, and a rule held twice is two rules. Which of a phase return's
 answers only a human settles (`needs_human`) lives here for the same reason:
 `drive-phase.py`'s triage and `audit-task.py signoff` both stop on them, and the
-settlement both read is the driver's state file (`settlement_record`). A
-settlement binds the answer it settled - the content signature of the return
-it sits in, written beside its key (`settlement_after`) - and the checkouts
-whose records `audit-task.py signoff` and `close-phase.py` both honour are
-one helper's answer (`settlement_checkouts`), so the two verbs read one set.
+settlement both read is on the phase's sign-off record in the plan
+(`phase_settlement`). A settlement binds the answer it settled - the content
+signature of the return it sits in, written beside its key
+(`settlement_after`) - and the checkouts whose plan copies `audit-task.py
+signoff` and `close-phase.py` both honour are one helper's answer
+(`settlement_checkouts`), so the two verbs read one set.
 
 THE ANSWERS A SCRIPT GIVES are here for the same reason: the filing verb
 fills them into a phase return (`complete_phase_return`) and the phase brief
@@ -118,6 +120,7 @@ import _output  # noqa: E402  (the anchor: install_path, py_files, safe_stdio)
 _output.install_path()
 
 import _machine_paths  # noqa: E402  (what a committed file may not say, and its redaction)
+import _decide  # noqa: E402  (DRIVE_KEY: where the drive's record sits on a phase)
 
 
 # --- the vocabulary ---------------------------------------------------------------
@@ -2708,20 +2711,31 @@ HUMAN_INHERITED = ("flagged",)
 # between a reviewer and the human it escalates to.
 ESCALATIONS = {"redFirst": HUMAN_RED_FIRST, "inheritedTests": HUMAN_INHERITED}
 
-# Where a human's settlement is recorded: the driver's state for the phase,
-# under `<stateDir>/drive/<phase>.json`, whose `answersAccepted` the triage's
+# Where a human's settlement is recorded: on the phase, in the sign-off record
+# the drive keeps in its `drive` record (`SIGNOFF_FIELD`), beside the other
+# answers given at sign-off, under `SETTLED_FIELD` - which the triage's
 # `--answer accept --reason` writes as `{"keys": [...], "reasons": [...],
 # "signatures": [{"key", "sha256"}, ...]}` (`settlement_after`). A key names
 # the answer's place - the return's name, the task and the word - and two
 # answers filed under one name share it; the signature is the settled return's
 # content (`return_signature`), which is what a settlement binds to wherever a
 # verdict records what it read. `keys` stays for a reader older than the
-# signatures, which reads them alone.
+# signatures, which reads them alone. The sign-off record also holds the head
+# the phase review was dispatched at (`REVIEW_HEAD_FIELD`), which the sign-off
+# verb's remedy reads. The drive's own state directory still holds its file
+# under `DRIVE_DIRNAME`, which no settlement reader asks.
 DRIVE_DIRNAME = "drive"
+DRIVE_KEY = _decide.DRIVE_KEY
+SIGNOFF_FIELD = "signOff"
+REVIEW_HEAD_FIELD = "reviewHead"
 SETTLED_FIELD = "answersAccepted"
 SIGNATURES_FIELD = "signatures"
-# The driver's mark of a phase review dispatched, `{"head": <sha>, ...}`.
-REVIEW_MARK_FIELD = "phaseReview"
+# What of the sign-off record outlives the verdict, and only on a phase with a
+# branch to land: the settlement the landing honours (`close-phase.py`), and
+# the answers given at the landing's own decision. The verdict spends the rest
+# (`signoff_spent`), and the landing, or the drive once the phase is through,
+# spends these.
+LANDING_FIELDS = (SETTLED_FIELD, "leave", "noFf")
 
 
 def needs_human(returns, settled=(), bound=()):
@@ -2771,55 +2785,43 @@ def drive_state_path(state_dir, phase_id):
     return os.path.join(str(state_dir), DRIVE_DIRNAME, "%s.json" % (phase_id,))
 
 
-def drive_state(state_dir, phase_id):
-    """`(body, problem)` - the driver's state for the phase, `{}` when it keeps
-    none, or why it could not be read; a record that will not parse is a
-    problem, never read as an empty one."""
-    path = drive_state_path(state_dir, phase_id)
-    try:
-        with open(path, "r", encoding="utf-8") as fh:
-            body = json.load(fh)
-    except FileNotFoundError:
-        return {}, ""
-    except (OSError, ValueError) as exc:
-        return {}, "the settlement record %s cannot be read (%s)" % (path, exc)
-    return (body if isinstance(body, dict) else {}), ""
+def phase_signoff(phase):
+    """The sign-off record `phase`'s `drive` record holds, `{}` when none."""
+    record = phase.get(DRIVE_KEY) if isinstance(phase, dict) else None
+    held = record.get(SIGNOFF_FIELD) if isinstance(record, dict) else None
+    return held if isinstance(held, dict) else {}
 
 
-def review_marked(body):
-    """Whether the driver's state `body` marks a phase review as dispatched at
-    a head. Without the mark, the driver's next sign-off pass dispatches the
-    phase review again wherever a review skill resolves, before any triage."""
-    mark = body.get(REVIEW_MARK_FIELD) if isinstance(body, dict) else None
-    return isinstance(mark, dict) and bool(mark.get("head"))
+def review_head(phase):
+    """The head the drive recorded dispatching `phase`'s review at, or None.
+    With none, the driver's next sign-off pass reads the phase return filed at
+    the current head, or dispatches the review where none is, before any
+    triage."""
+    return phase_signoff(phase).get(REVIEW_HEAD_FIELD) or None
 
 
-def settlement_record(state_dir, phase_id):
-    """`{"keys", "pairs", "reasons", "problem"}` - what the driver's record
-    in `state_dir` says a human settled for the phase: the answer keys, the
-    `(key, sha256)` pairs binding a key to the content settled, the words they
-    were settled with, and why the record could not be read. No record is
-    nothing settled; a record that will not parse is a problem, never read as
+def phase_settlement(phase, where):
+    """`{"keys", "pairs", "reasons", "problem"}` - what `phase`'s sign-off
+    record says a human settled: the answer keys, the `(key, sha256)` pairs
+    binding a key to the content settled, the words they were settled with,
+    and why the record could not be read, naming it as `where`. No record is
+    nothing settled; one that is not an object is a problem, never read as
     nothing settled. A record written before signatures were kept holds keys
     and no pairs."""
-    body, problem = drive_state(state_dir, phase_id)
-    if problem:
-        return {"keys": set(), "pairs": set(), "reasons": [], "problem": problem}
-    return settlement_block(body.get(SETTLED_FIELD),
-                            drive_state_path(state_dir, phase_id))
+    return settlement_block(phase_signoff(phase).get(SETTLED_FIELD), where)
 
 
 def settlement_block(held, path):
-    """`settlement_record`'s reading of one `SETTLED_FIELD` block `held`, as
-    the record at `path` holds it - the driver reads the state it already
-    holds through this rather than the file a second time."""
+    """The reading of one `SETTLED_FIELD` block `held`, as the record named
+    `path` holds it - `phase_settlement`'s, and the drive's of the record it
+    is about to write."""
     nothing = {"keys": set(), "pairs": set(), "reasons": [], "problem": ""}
     if held is None:
         return nothing
     if not isinstance(held, dict):
         return dict(nothing, problem=(
-            "the settlement record %s holds `%s` that is not an object"
-            % (path, SETTLED_FIELD)))
+            "the settlement record %s holds `%s` that is not an object - it "
+            "cannot be read" % (path, SETTLED_FIELD)))
     signed = held.get(SIGNATURES_FIELD)
     return {"keys": set(str(k) for k in held.get("keys") or []
                         if isinstance(k, str)),
@@ -2832,32 +2834,34 @@ def settlement_block(held, path):
             "problem": ""}
 
 
-def settled_answers(state_dir, phase_id):
-    """`(keys, reasons, problem)` - `settlement_record`'s keys, words and
-    problem, for the reading that honours a settlement by name."""
-    record = settlement_record(state_dir, phase_id)
-    return record["keys"], record["reasons"], record["problem"]
-
-
-def settlements(state_dirs, phase_id):
-    """`{"keys", "pairs", "reasons", "problems"}` - `settlement_record` read in
-    every directory of `state_dirs`, each once, as one union: a settlement any
-    of them records is a human's word, and a record that could not be read is
-    kept as a problem rather than read as nothing settled there."""
+def settlements(records):
+    """`{"keys", "pairs", "reasons", "problems"}` - `records` (each a
+    `phase_settlement` reading) as one union: a settlement any of them records
+    is a human's word, and a record that could not be read is kept as a
+    problem rather than read as nothing settled there."""
     union = {"keys": set(), "pairs": set(), "reasons": [], "problems": []}
-    seen = []
-    for state_dir in state_dirs:
-        real = os.path.realpath(str(state_dir))
-        if real in seen:
-            continue
-        seen.append(real)
-        record = settlement_record(state_dir, phase_id)
+    for record in records:
         union["keys"] |= record["keys"]
         union["pairs"] |= record["pairs"]
         union["reasons"] += record["reasons"]
         if record["problem"]:
             union["problems"].append(record["problem"])
     return union
+
+
+def signoff_spent(phase, keep=()):
+    """`phase`'s `drive` record (under `DRIVE_KEY`) with its sign-off record
+    spent: every field but those in `keep` taken off, and the record itself
+    once nothing is left. None when `phase` holds no sign-off record, so there
+    is nothing to write."""
+    record = phase.get(DRIVE_KEY) if isinstance(phase, dict) else None
+    if not isinstance(record, dict) or SIGNOFF_FIELD not in record:
+        return None
+    left = dict((k, v) for k, v in phase_signoff(phase).items() if k in keep)
+    made = dict((k, v) for k, v in record.items() if k != SIGNOFF_FIELD)
+    if left:
+        made[SIGNOFF_FIELD] = left
+    return made
 
 
 def settlement_after(held, answers, reason):
@@ -2876,7 +2880,7 @@ def settlement_after(held, answers, reason):
 
 
 def settled_by_name_only(answers, record):
-    """The answers in `answers` that `record` (`settlement_record` or
+    """The answers in `answers` that `record` (`phase_settlement` or
     `settlements`) names by key and binds no signature for: settled before
     signatures were kept, so nothing says which content the human saw."""
     return [a for a in answers if a["key"] in record["keys"]

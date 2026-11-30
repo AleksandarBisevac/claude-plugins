@@ -112,7 +112,6 @@ Exit codes:
 import argparse
 import json
 import os
-import pathlib
 import posixpath
 import shutil
 import subprocess
@@ -1248,11 +1247,17 @@ def _stamp_locked(manifest_path, phase_id, when, merged_head):
         return "", "phase %s is not in %s" % (phase_id, path), False
     # THE MERGE IS AN INPUT OF THE DERIVED STATUS, so the status it now derives is
     # stored in the same write: `done` for a signed-off phase with every task
-    # terminal, and nothing new for one whose sign-off is not recorded.
+    # terminal, and nothing new for one whose sign-off is not recorded. The
+    # phase has landed, so what its sign-off record kept for the landing - the
+    # settlement, a leave or no-ff answer - is spent in the same write, and a
+    # later sign-off cycle starts from none of it.
     for ph in found:
         ph[MERGED_FIELD] = stamp
         if merged_head is not _HEAD_NOT_ASKED:
             ph[MERGED_HEAD_FIELD] = merged_head
+        spent = _fr.signoff_spent(ph)
+        if spent is not None:
+            ph[_fr.DRIVE_KEY] = spent
         _store_derived(ph)
     try:
         new = _revalidated_write(manifest_path, path, body)
@@ -1675,9 +1680,23 @@ def _commit_earlier(target, earlier, project, parent, tree):
     return {"earlierLandings": done, "earlierUncommitted": left}
 
 
-# The fields a landing writes on its own phase. Anything else differing from the
-# tree's HEAD in what the audit-state commit stages is somebody else's.
+# The fields a landing writes on its own phase - and the sign-off record on its
+# drive record, which the stamp spends (`_fr.signoff_spent`). Anything else
+# differing from the tree's HEAD in what the audit-state commit stages is
+# somebody else's.
 _STAMP_FIELDS = (MERGED_FIELD, MERGED_HEAD_FIELD, MERGED_HEAD_AT_FIELD, "status")
+
+
+def _bare(phase):
+    """The phase without what a landing writes: its stamp fields, and the
+    sign-off record the stamp spends."""
+    bare = dict((k, v) for k, v in phase.items() if k not in _STAMP_FIELDS)
+    spent = _fr.signoff_spent(bare)
+    if spent is not None:
+        bare[_fr.DRIVE_KEY] = spent
+    if bare.get(_fr.DRIVE_KEY) == {}:
+        bare.pop(_fr.DRIVE_KEY)
+    return bare
 
 
 def _git_text(tree, args):
@@ -1702,8 +1721,9 @@ def _unstamped(text, phase_id, also=()):
         return None
     for pid in (phase_id,) + tuple(also):
         for ph in _phases_in(body, pid):
-            for key in _STAMP_FIELDS:
-                ph.pop(key, None)
+            bare = _bare(ph)
+            ph.clear()
+            ph.update(bare)
     return body
 
 
@@ -1754,11 +1774,6 @@ def _stamp_only_change(head, now):
     where HEAD has none, and nothing else but stamp fields differing."""
     return (bool(now.get(MERGED_FIELD)) and not head.get(MERGED_FIELD)
             and _bare(head) == _bare(now))
-
-
-def _bare(phase):
-    """The phase without the fields a landing writes."""
-    return dict((k, v) for k, v in phase.items() if k not in _STAMP_FIELDS)
 
 
 def earlier_stamps(target, phase_id, tree):
@@ -3300,9 +3315,8 @@ def read_set_refusal(project, manifest_path, phase_id, wide, read, verdict_at,
     return under a name in `names`, the names the verdict read, holding
     another answer is refused whatever any record says: the human was asked
     about the answer the verdict read under that name."""
-    _proj, config = _evidence_io.project_config_for(manifest_path, project)
-    record = _fr.settlements([_state_in(tree, config)
-                              for tree in wide["checkouts"]], phase_id)
+    record = _fr.settlements(_settlements_in(project, manifest_path,
+                                             wide["checkouts"], phase_id))
     taken, names = set(read), set(names or ())
     told = []
     for entries, where, folder in wide["groups"]:
@@ -3391,21 +3405,29 @@ def _reach_remedy(said, folders, branch):
                                       "settle it", branch))
 
 
-def _state_in(tree, config):
-    """The state directory of the checkout at `tree`, where the driver keeps
-    its settlement record."""
-    hc = _loader.load_hooks_config(modname="audit__config")
-    return str(hc.state_dir(pathlib.Path(tree), config or {}))
-
-
-def _settled_in(tree, config, phase_id):
-    """`(keys, problem)` - the answers the driver's settlement record in the
-    checkout at `tree` names as settled by a human; nothing when no tree."""
-    if not tree:
-        return set(), ""
-    keys, _reasons, problem = _fr.settled_answers(_state_in(tree, config),
-                                                  phase_id)
-    return keys, problem
+def _settlements_in(project, manifest_path, trees, phase_id):
+    """The settlement (`_fr.phase_settlement`) the phase's sign-off record
+    holds in the plan each checkout of `trees` reads - the plan handed in for
+    the project's own checkout and for a plan outside the project, which every
+    checkout reads, and the copy at the same place inside any other - each plan
+    once. A copy that will not parse is a problem, never nothing settled; a
+    checkout holding no copy settles nothing."""
+    found, seen = [], []
+    for tree in [t for t in trees if t]:
+        own = _same_path(tree, project) or _plan_outside(project, manifest_path)
+        where = manifest_path if own else os.path.join(
+            tree, *_tree_rel(project, manifest_path).split("/"))
+        if any(_same_path(where, w) for w in seen):
+            continue
+        seen.append(where)
+        phase, problem = ((_recorded_phase(manifest_path, phase_id), "") if own
+                          else _checkout_phase(project, manifest_path, tree,
+                                               phase_id))
+        found.append(_fr.phase_settlement(phase, "of phase %s's sign-off in the "
+                                                 "plan at %s" % (phase_id, where))
+                     if not problem else {"keys": set(), "pairs": set(),
+                                          "reasons": [], "problem": problem})
+    return found
 
 
 def verdict_reach_refusal(project, manifest_path, phase_id, places, verdict_at,
@@ -3419,15 +3441,11 @@ def verdict_reach_refusal(project, manifest_path, phase_id, places, verdict_at,
     until the record in its checkout does, so a named answer was put to a
     human and one it does not name was filed where that sign-off never
     asked."""
-    _proj, config = _evidence_io.project_config_for(manifest_path, project)
     told = []
     for entries, where, folder, settle in unseen_returns(places, verdict_at):
-        settled, problems = set(), []
-        for tree in settle:
-            keys, problem = _settled_in(tree, config, phase_id)
-            settled |= set(keys)
-            if problem:
-                problems.append(problem)
+        record = _fr.settlements(_settlements_in(project, manifest_path, settle,
+                                                 phase_id))
+        settled, problems = record["keys"], record["problems"]
         human = unsettled_sentence(phase_id, entries, settled)
         if human is None:
             continue

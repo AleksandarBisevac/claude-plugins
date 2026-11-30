@@ -108,14 +108,14 @@ carry is taken down when it is terminal, on `origin` too only under the key.
 
 WHAT THE DRIVER KEEPS is on the plan, never in a file of its own: a task's marks
 are notes on the task, the stop and its answer, the wave in flight and what
-sign-off holds between two calls are the phase's `drive` record (`what the drive
-records on the phase`), and the rest is derived from the plan and git where it
-is read. A decision printed once is printed again until it is answered, so a
-`next` with no answer never walks past it. The one fact still under
-`stateDir/drive/` is the reviewer answers a human accepted
-(`_fr.SETTLED_FIELD`), because the sign-off verb and close-phase read them from
-there; `done` releases the lock only when this driver took it, and removes the
-file.
+sign-off holds between two calls - the reviewer answers a human accepted
+included (`_fr.SETTLED_FIELD`), which the sign-off verb and close-phase read
+there too - are the phase's `drive` record (`what the drive records on the
+phase`), and the rest is derived from the plan and git where it is read. A
+decision printed once is printed again until it is answered, so a `next` with
+no answer never walks past it. `done` releases the lock only when this driver
+took it, removes the drive's file under `stateDir/drive/`, and spends the
+phase's sign-off record.
 
 WHERE THE TEXT COMES FROM. Every line the model is shown is rendered from
 `STEPS`, one entry per step, so the rule a step applies can be printed at that
@@ -2521,19 +2521,21 @@ def write_drive_record(ctx, change, what, task_id=None):
 # (`SIGNOFF_FIELD`): the head the phase review was dispatched at
 # (`REVIEW_HEAD_FIELD`) and the head whose findings the plan records
 # (`FINDINGS_AT_FIELD`), the green gate run it may reuse, the lint probe's word,
-# and each answer a human gave there. So a state file lost between two calls
-# loses none of them. Every other phase-level fact is derived where it is read:
+# and each answer a human gave there - the reviewer answers they accepted
+# included (`_fr.SETTLED_FIELD`), which the sign-off verb and the landing read
+# from the same record. So a state file lost between two calls loses none of
+# them. The sign-off verb spends the record when it records the verdict, all of
+# it but what the landing reads (`_fr.LANDING_FIELDS`); the landing spends the
+# rest, and so does `finish` once the drive is through with the phase, a wave
+# left behind with it. Every other phase-level fact is derived where it is read:
 # the review rounds from the filed phase returns, a finding's validation verdict
 # from the validation session's hand-out, the notes the sort makes from that
 # verdict, and the cap's note from the notes the task already carries.
 WAVE_FIELD = "wave"
 WAVES_FIELD = "waves"
-SIGNOFF_FIELD = "signOff"
-REVIEW_HEAD_FIELD = "reviewHead"
+SIGNOFF_FIELD = _fr.SIGNOFF_FIELD
+REVIEW_HEAD_FIELD = _fr.REVIEW_HEAD_FIELD
 FINDINGS_AT_FIELD = "findingsAt"
-# What the landing reads after the sign-off verb recorded the verdict, which is
-# all of the sign-off record the verdict leaves (`spend_signoff`).
-LANDING_FIELDS = ("leave", "noFf")
 
 
 def _record_part(record, field):
@@ -2571,11 +2573,6 @@ def put_wave(ctx, wave, what, opened=None):
     write_drive_record(ctx, change, what)
 
 
-def phase_signoff(phase):
-    """What sign-off holds on `phase` (`SIGNOFF_FIELD`), `{}` when none."""
-    return _record_part(phase.get(DRIVE_KEY), SIGNOFF_FIELD)
-
-
 def signoff_held(ctx):
     """What sign-off holds on the phase as the plan holds it now."""
     return _record_part(drive_held(ctx), SIGNOFF_FIELD)
@@ -2597,13 +2594,15 @@ def hold_signoff(ctx, what, **fields):
     write_drive_record(ctx, change, what)
 
 
-def spend_signoff(ctx):
-    """The verdict is recorded: every sign-off answer is spent but what the
-    landing still reads (`LANDING_FIELDS`), so a sign-off run again later - a
-    review re-run - asks each question afresh."""
-    held = signoff_held(ctx)
-    hold_signoff(ctx, "sign-off's answers spent", **dict(
-        (k, None) for k in held if k not in LANDING_FIELDS))
+def spend_drive_record(ctx):
+    """The drive is through with the phase: what sign-off held and any wave
+    left are taken off its `drive` record, so the next cycle - a review run
+    again, a landing asked again after a `leave` - asks each question afresh.
+    No write when neither is there."""
+    def change(record):
+        return dict((k, v) for k, v in record.items()
+                    if k not in (SIGNOFF_FIELD, WAVE_FIELD))
+    write_drive_record(ctx, change, "the sign-off record spent")
 
 
 def decision_identity(pending):
@@ -9904,7 +9903,7 @@ def gate_step(ctx, state, manifest, phase, task, tree=None):
     if tree:
         stop = advance_member(ctx, state, task, tree)
         if stop is None:
-            stop = refresh_member_records(ctx, state, task, tree)
+            stop = refresh_member_records(ctx, task, tree)
         if stop is not None:
             return stop
     said, measured = base_gate(ctx, state, phase, task, tree)
@@ -10915,7 +10914,7 @@ def member_base(ctx, task):
     return entry.get("base") if entry else None
 
 
-def add_tree(ctx, state, task):
+def add_tree(ctx, task):
     """`(path, None)` - the task's tree, made detached at the wave's base, or
     the one already marked for it adopted at the base it was cut from - or
     `(None, stop)`. The tree and its base are its marker's, which `task-add`
@@ -10999,7 +10998,7 @@ def reopen_integration(ctx, task_id):
     _mio.atomic_write_text(path, json.dumps(body, indent=2, sort_keys=True) + "\n")
 
 
-def refresh_member_records(ctx, state, task, tree):
+def refresh_member_records(ctx, task, tree):
     """Bring a member tree's record paths to the phase tree's committed records
     before anything reads them there. None, or the stop.
 
@@ -11028,7 +11027,7 @@ def refresh_member_records(ctx, state, task, tree):
     return None
 
 
-def member_records(ctx, state):
+def member_records(ctx):
     """The record paths of a member's tree - `record_rels` asked now, beside any
     the wave cached: the drive's own refresh, never the task's work. The mover
     and the recut read this one set, so neither carries what the other leaves."""
@@ -11123,7 +11122,7 @@ def advance_member(ctx, state, task, tree):
     head = git_head(ctx)
     if not base or not head or base == head:
         return None
-    records = member_records(ctx, state)
+    records = member_records(ctx)
 
     def is_record(rel):
         return _invariants.is_record_path(rel, records)
@@ -11282,7 +11281,7 @@ STRAYS_SETTLED = "straysSettled"
 INTEGRATION_REFUSAL = "integrationRefusal"
 
 
-def integration_facts(ctx, state, task):
+def integration_facts(ctx, task):
     """One identity over what an integration of `task` reads: the phase tree's
     HEAD and content, the member tree's HEAD and content, the base the tree was
     cut at and the files the task declares - with the record paths the drive
@@ -11314,7 +11313,7 @@ def refused_integration(ctx, state, task):
     held = task_mark(ctx, task, INTEGRATION_REFUSAL)
     if not isinstance(held, dict):
         return None
-    now = integration_facts(ctx, state, task)
+    now = integration_facts(ctx, task)
     if now is None or now != held.get("facts"):
         return None
     return integration_refused(ctx, state, task, held.get("refused") or {})
@@ -11452,7 +11451,7 @@ def integrate_member(ctx, state, phase, task):
             # The facts are read after the row is written, so a journal the
             # records leave out cannot read as a fact the refusal moved.
             stop = note_mark(ctx, task, INTEGRATION_REFUSAL, {
-                "refused": refused, "facts": integration_facts(ctx, state, task)})
+                "refused": refused, "facts": integration_facts(ctx, task)})
             if stop is not None:
                 return stop
             # Decided over the refusal just given, never over the record read
@@ -11663,7 +11662,7 @@ def remove_task_tree(ctx, tree, marker, records=(), followers=(), carried=None):
     return True, ""
 
 
-def retire_member(ctx, state, task):
+def retire_member(ctx, task):
     """Take down a closed member's tree, and each tree a redo of it set aside,
     through `remove_task_tree`, which keeps a tree on any doubt; a kept tree is
     named with why on a did-line and the drive goes on. A blocked member's tree
@@ -11795,7 +11794,7 @@ def recut_path(ctx, task_id):
     return "%s.redo-%d" % (origin, n)
 
 
-def record_kept(ctx, state, task_id):
+def record_kept(ctx, task_id):
     """Once the old tree's marker names its kept key, the wave holds no tree
     of `task_id` and the next tree it cuts for the task is cut at the phase
     HEAD, beside the kept one."""
@@ -11859,7 +11858,7 @@ def keep_old_tree(ctx, state, task_id):
             "tree and its marker are as they were, and nothing was recut"
             % (task_id, key), [("why", why), ("tree", shown_tree(tree))] + (
                 [("owed re-binding left noted", unnoted[1])] if unnoted else [])))
-    record_kept(ctx, state, task_id)
+    record_kept(ctx, task_id)
     return {"key": key, "path": tree}, None
 
 
@@ -11996,7 +11995,7 @@ def apply_in_recut(ctx, tree, patch):
     return "" if code == 0 else (err or "git apply exited %d" % (code,))
 
 
-def undo_recut(ctx, state, task_id, before, old, marked, new, records):
+def undo_recut(ctx, task_id, before, old, marked, new, records):
     """'' once a redo whose work its recut tree refused is undone: `new` taken
     down and the old tree the task's again, its marker `marked` and the wave
     `before` as they stood before `keep_old_tree` - else why it stopped,
@@ -12528,8 +12527,16 @@ def restore_carry(ctx, task, tree):
     fresh for it. Only for a member whose return is filed for its current start,
     and only into a tree that holds nothing yet, so a carry from an earlier
     attempt, or a tree adopted with its work, is never laid over. Said on the
-    did-line either way; the gate that follows is what measures the result."""
+    did-line either way; the gate that follows is what measures the result.
+    The tree is asked first: one adopted with the work in it - a wave resumed
+    over the trees git lists - needs no carry, and is never said to have lost
+    its work for want of one."""
     if not already_filed(ctx, task):
+        return
+    code, out, err = carry_git(tree, ["status", "--porcelain", "--untracked-files=all"])
+    if code != 0 or out.strip():
+        ctx["did"].append("tree of %s already holds changes, so no carry is laid "
+                          "over them%s" % (task["id"], (": " + err) if err else ""))
         return
     sha = carried_commit(ctx, task["id"])
     if sha is None:
@@ -12539,11 +12546,6 @@ def restore_carry(ctx, task, tree):
         ctx["did"].append("%s is filed and its tree is new, and no %s exists %s: "
                           "the work cannot be recovered" % (
                               task["id"], carry_ref(task["id"]), where))
-        return
-    code, out, err = carry_git(tree, ["status", "--porcelain", "--untracked-files=all"])
-    if code != 0 or out.strip():
-        ctx["did"].append("tree of %s already holds changes, so its carry is not "
-                          "applied%s" % (task["id"], (": " + err) if err else ""))
         return
     code, patch, err = carry_git(tree, ["diff", "--binary", sha + "^", sha])
     if code != 0:
@@ -12600,7 +12602,7 @@ def redo_held(ctx, state, task_id, tree):
     work = out.decode("utf-8", "replace").strip() if code == 0 else ""
     if not work:
         return None, "%s names no commit%s" % (pin, (" (%s)" % (err,)) if err else "")
-    records = member_records(ctx, state)
+    records = member_records(ctx)
     paths, why = _changed_between(ctx["gitRoot"], work + "^", work)
     if paths is None:
         return None, why
@@ -12882,7 +12884,7 @@ def recut_tree(ctx, state, task):
         return _stopped(ctx, paths_last(
             "redo refused for %s: nothing was recut and no attempt is spent - "
             "block, and a human settles it" % (task["id"],), [("why", why)]))
-    records = member_records(ctx, state)
+    records = member_records(ctx)
     work, why = tree_work(tree, records, task["id"])
     if work is None:
         return _stopped(ctx, paths_last(
@@ -12976,7 +12978,7 @@ def recut_tree(ctx, state, task):
     def after_kept(why, placed=()):
         return _stopped(ctx, keeping(past, [("why", _clip(why, 300))]
                                      + list(placed) + at))
-    new, stop = add_tree(ctx, state, task)
+    new, stop = add_tree(ctx, task)
     if stop is not None:
         return kept_beside(stop, past, at)
     if work["patch"]:
@@ -12985,7 +12987,7 @@ def recut_tree(ctx, state, task):
             said = ("the work of %s does not apply in the tree recut at %s once "
                     "executor.worktreeSetup ran there" % (task["id"], head[:12]))
             told = [("refused", _clip(refused, 300))]
-            undone = undo_recut(ctx, state, task["id"], before, old,
+            undone = undo_recut(ctx, task["id"], before, old,
                                 marked.get("record"), new, records)
             if undone:
                 return after_kept("%s, and the recut could not be undone" % (said,),
@@ -13122,7 +13124,7 @@ def recut_said(task_id, at, work, moved, carry, old="", kept_why="", new=""):
         if work["paths"] else "with no work to carry", where)
 
 
-def open_wave(ctx, state, picked, width, basis):
+def open_wave(ctx, picked, width, basis):
     """Record a wave of `picked` at the phase HEAD, and its `wave.start` row."""
     base = git_head(ctx)
     if not base:
@@ -13144,7 +13146,7 @@ def open_wave(ctx, state, picked, width, basis):
     return None
 
 
-def close_wave(ctx, state, manifest):
+def close_wave(ctx, manifest):
     """Every member is terminal or blocked: the `wave.done` row, and the wave
     dropped so the next one is selected. A member's tree still standing - a
     blocked member's, or one holding bytes the phase tree lacks - is named and
@@ -13185,7 +13187,7 @@ def step_member(ctx, state, task_id):
         status = task.get("status")
         if status in _mio.TERMINAL:
             drop_carry(ctx, task_id)
-            stop = retire_member(ctx, state, task)
+            stop = retire_member(ctx, task)
             return ("stop", stop) if stop is not None else ("idle", None)
         if status == "blocked":
             return "idle", None
@@ -13201,7 +13203,7 @@ def step_member(ctx, state, task_id):
         if not tree or task_id not in (held_wave(ctx).get("held") or []):
             # A tree the wave does not hold yet - a kept one, or one a lost
             # state left - is adopted by its marker, which `task-add` reads.
-            tree, stop = add_tree(ctx, state, task)
+            tree, stop = add_tree(ctx, task)
             if stop is not None:
                 return "stop", stop
             restore_carry(ctx, task, tree)
@@ -13257,7 +13259,7 @@ def walk_wave(ctx, state):
     by_id = _mio.tasks_by_id(manifest)
     if all((by_id.get(t) or {}).get("status") in _mio.TERMINAL + ("blocked",)
            for t in held_wave(ctx)["tasks"]):
-        close_wave(ctx, state, manifest)
+        close_wave(ctx, manifest)
     return None
 
 
@@ -13365,7 +13367,7 @@ def wave_step(ctx, state, manifest, phase, width, basis):
             ctx["did"].append("wave resumed over %s: no wave is recorded here, and "
                               "their filed work waits in carry refs" % (
                                   ", ".join(carried),))
-            return open_wave(ctx, state, carried, width, basis)
+            return open_wave(ctx, carried, width, basis)
         # AHEAD OF THE IN-PROGRESS TEST BELOW: a hand `start` on a blocked
         # member makes it in_progress with no wave, and that test would hand it
         # to the serial step, in the phase tree, while its work sits in its tree.
@@ -13376,7 +13378,7 @@ def wave_step(ctx, state, manifest, phase, width, basis):
                               "and its work waits in the tree git lists for it "
                               "(%s)" % (", ".join(kept), ", ".join(
                                   trees[t]["path"] for t in kept)))
-            return open_wave(ctx, state, kept, width, basis)
+            return open_wave(ctx, kept, width, basis)
         if any(t.get("status") == "in_progress" for t in _tasks(phase)):
             return NO_WAVE
         ready = set(_status_facts.ready_tasks(manifest))
@@ -13392,7 +13394,7 @@ def wave_step(ctx, state, manifest, phase, width, basis):
             stop = scope_gap(ctx, state, by_id[task_id])
             if stop is not None:
                 return stop
-        return open_wave(ctx, state, picked, width, basis)
+        return open_wave(ctx, picked, width, basis)
     return walk_wave(ctx, state)
 
 
@@ -13889,11 +13891,13 @@ def _next_chain_phase(ctx):
 
 
 def finish(ctx, state, why):
-    """The phase is through: give back a lock this drive took, drop the state."""
+    """The phase is through: give back a lock this drive took, drop the state
+    and spend the drive's record of the phase (`spend_drive_record`)."""
     stop = release_lock(ctx, state)
     if stop is not None:
         return stop
     drop_state(ctx)
+    spend_drive_record(ctx)
     ci_unmark(ctx, ctx["phase"])
     return done_said(ctx, why, _next_chain_phase(ctx))
 
@@ -14714,7 +14718,7 @@ def review_rounds(ctx, phase):
     base, problem = _config_rules.review_max_rounds(ctx["config"])
     if problem:
         return None, None, problem
-    extra = extra_rounds(phase_signoff(phase))
+    extra = extra_rounds(_fr.phase_signoff(phase))
     return filed_review_rounds(ctx, phase), base + extra, None
 
 
@@ -14874,7 +14878,8 @@ def triage(ctx, state, manifest, phase):
     # A settlement counts for the content it was given for: an answer settled
     # by name alone is put to the human again, so its accept records the
     # signature the sign-off verb honours.
-    settled = _fr.settlement_block(state.get(_fr.SETTLED_FIELD), state_path(ctx))
+    settled = _fr.settlement_block(answered.get(_fr.SETTLED_FIELD),
+                                   "of phase %s's sign-off" % (phase["id"],))
     answers = [a for a in human_answers(ctx, phase)
                if (a["key"], a["sha256"]) not in settled["pairs"]]
     after = fixes_after(ctx, phase, head) if head else []
@@ -16030,7 +16035,7 @@ def run_lint_probe(project, command, timeout):
     return proc.returncode, _verb_text(out), None
 
 
-def lint_probe(ctx, state, phase, head):
+def lint_probe(ctx, phase, head):
     """Run the lint probe the plan names over the phase's changed files: None
     when it proved every row it ran, or ran none, or the plan names no probe -
     each said on the did-line - else the stop. A finished run is held at `head`
@@ -16179,14 +16184,16 @@ def coverage_bound(held, phase, reason, head):
             "gate": _mio.gate_entries(phase, None)[0]}
 
 
-def signoff_summary(held, settled, phase, head):
+def signoff_summary(held, phase, head):
     """The summary the sign-off verb records: the one the triage was answered
     with, then every answer a human gave on the way - each kept in their
-    words, a `decline` included, and the reviewer answers `settled` - with a
-    head-bound answer kept only while it still holds at `head`, and a gate
-    banner's accept only while it answers the run the verdict stands on."""
+    words, a `decline` included, and the reviewer answers the sign-off record
+    `held` says they accepted - with a head-bound answer kept only while it
+    still holds at `head`, and a gate banner's accept only while it answers the
+    run the verdict stands on."""
     parts = [held.get("summary") or ""]
-    reasons = (settled or {}).get("reasons") or []
+    settled = held.get(_fr.SETTLED_FIELD)
+    reasons = (settled.get("reasons") or []) if isinstance(settled, dict) else []
     if reasons:
         parts.append("Reviewer answers accepted: %s" % ("; ".join(reasons),))
     if held.get("declined"):
@@ -16293,10 +16300,10 @@ def run_signoff(ctx, state, phase):
             drop_held_gate(ctx)
             return relay_refusal(ctx, "verify-invariants.py", code, out + err)
         ctx["did"].append("invariants clean")
-    stop = lint_probe(ctx, state, phase, head)
+    stop = lint_probe(ctx, phase, head)
     if stop is not None:
         return stop
-    summary = signoff_summary(held, state.get(_fr.SETTLED_FIELD), phase, head)
+    summary = signoff_summary(held, phase, head)
     args = ["signoff", phase["id"], ctx["manifest"], "--project-dir",
             ctx["project"], "--verdict", "passed"]
     # THE HUMAN'S WORDS ARE THE DISPOSITION. A `sign-off` answered over an
@@ -16329,7 +16336,6 @@ def run_signoff(ctx, state, phase):
     if stop is not None:
         drop_held_gate(ctx)
         return stop
-    spend_signoff(ctx)
     ctx["did"].append(SIGNED)
     return None
 
@@ -16451,11 +16457,12 @@ def apply_phase_answer(ctx, state, manifest, phase, pending, answer, reason,
                         "has booted it, or decline with what failed"
                         % (_clip(reason, 120),))
     if answer == "decline":
-        return decline_answer(ctx, state, phase, name, reason)
+        return decline_answer(ctx, phase, name, reason)
     if name == "triage" and answer == "accept":
-        state[_fr.SETTLED_FIELD] = _fr.settlement_after(
-            state.get(_fr.SETTLED_FIELD), pending.get("answers") or [], reason)
-        write_state(ctx, state)
+        hold_signoff(ctx, "the accepted reviewer answers", **{
+            _fr.SETTLED_FIELD: _fr.settlement_after(
+                held.get(_fr.SETTLED_FIELD), pending.get("answers") or [],
+                reason)})
         ctx["did"].append("%d reviewer answer(s) accepted"
                           % (len(pending.get("answers") or []),))
         return None
@@ -16481,7 +16488,7 @@ def apply_phase_answer(ctx, state, manifest, phase, pending, answer, reason,
     return signoff_step(ctx, state, phase)
 
 
-def decline_answer(ctx, state, phase, name, reason):
+def decline_answer(ctx, phase, name, reason):
     """A human's no to one of sign-off's decisions: their words are kept for
     the summary, the decision is dropped, and the green gate it was asked over
     is no longer reused. The drive goes on to any task still open - the remedy
@@ -18542,7 +18549,7 @@ def restore_tree(ctx, task_id):
     if stop is not None:
         return stop
     try:
-        records = member_records(ctx, state)
+        records = member_records(ctx)
         said = _worktrees.restore_copy(tree, task_id, is_record=lambda rel: (
             _invariants.is_record_path(rel, records)))
     finally:

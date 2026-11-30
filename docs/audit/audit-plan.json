@@ -4099,7 +4099,8 @@
       "P169.15-6l3",
       "P169.9",
       "P169.37-6l3",
-      "P175.4-i91"
+      "P175.4-i91",
+      "P195.10-fj9"
     ],
     "plugins/audit/reference/orchestrator.md": [
       "P7.1",
@@ -4839,7 +4840,8 @@
       "P186.1",
       "P186.4-7kg",
       "P188.1",
-      "P191.2-l8h"
+      "P191.2-l8h",
+      "P195.10-fj9"
     ],
     "plugins/audit/scripts/git/manage-worktrees.py": [
       "P18.4",
@@ -10204,7 +10206,8 @@
       "P169.6",
       "P169.7",
       "P169.16-6l3",
-      "P169.41-6l3"
+      "P169.41-6l3",
+      "P195.11-fj9"
     ],
     "plugins/audit/tests/test_full_gate.py": [
       "P80.10",
@@ -14492,7 +14495,8 @@
       "P186.1",
       "P186.4-7kg",
       "P188.1",
-      "P191.2-l8h"
+      "P191.2-l8h",
+      "P195.10-fj9"
     ],
     "tests/test_commit_audit_state.py": [
       "P131.1",
@@ -14769,7 +14773,8 @@
       "P169.6",
       "P169.7",
       "P169.16-6l3",
-      "P169.41-6l3"
+      "P169.41-6l3",
+      "P195.11-fj9"
     ],
     "tests/test_gen_demo_manifest.py": [
       "P131.1",
@@ -15862,6 +15867,9 @@
     ],
     "changelog.d/P195.10.fixed.md": [
       "P195.10-fj9"
+    ],
+    "changelog.d/P195.11.fixed.md": [
+      "P195.11-fj9"
     ]
   },
   "bugs": [

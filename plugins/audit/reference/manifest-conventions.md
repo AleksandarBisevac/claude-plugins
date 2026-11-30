@@ -229,13 +229,17 @@ return needing a human that the verdict never read, wherever it was filed. Absen
 written before the field, which the landing reads by where each return sits.
 
 A human's settlement of such a return binds the answer it settled, not the return's name. The
-driver's state (`<stateDir>/drive/<phase>.json`, outside the plan) records it under
-`answersAccepted`: `keys` names each settled answer, and `signatures` holds one `{key, sha256}`
-entry per answer, the sha256 being the signature of the return the answer sits in - the same
-signature a `readReturns` row records. The sign-off verb, which writes `readReturns`, and
-`close-phase.py` over a verdict recording it honour a settlement only for a return carrying the
-signature it records; a key recorded without one settles nothing there, and only the landing of a
-verdict recording no `readReturns` still reads `keys` alone.
+driver records it on the phase, in the sign-off record of its `drive` record
+(`phase.drive.signOff`), under `answersAccepted`: `keys` names each settled answer, and
+`signatures` holds one `{key, sha256}` entry per answer, the sha256 being the signature of the
+return the answer sits in - the same signature a `readReturns` row records. The sign-off verb,
+which writes `readReturns`, and `close-phase.py` over a verdict recording it honour a settlement
+only for a return carrying the signature it records; a key recorded without one settles nothing
+there, and only the landing of a verdict recording no `readReturns` still reads `keys` alone. The
+verdict spends the rest of the sign-off record and keeps `answersAccepted` (with a `leave` or
+`noFf` answer) for the landing of a phase with a branch; the landing's stamp spends those too. A
+settlement an earlier driver kept in its state file under `stateDir` is not read: the triage puts
+that answer to the human again.
 
 ## Phase priority (`phase.priority`)
 

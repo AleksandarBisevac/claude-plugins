@@ -1747,34 +1747,30 @@ def _digest_site_cases(check):
           read_sites(handed) == [])
 
 
+def _signed_phase(signoff):
+    """A phase whose drive record holds `signoff` as its sign-off record -
+    none at all when None."""
+    phase = {"id": "P1", "tasks": []}
+    if signoff is not None:
+        phase[M.DRIVE_KEY] = {"stop": {"decision": "triage"},
+                              M.SIGNOFF_FIELD: signoff}
+    return phase
+
+
 def _drive_mark_cases(check):
-    """The driver's state read whole, for what the sign-off verb's remedy says
-    the driver will do next, and a return's text parsed by the one rule a
-    landing reading the branch tip shares with the read off disk."""
-    root = _harness.fixture_root("filed-returns-mark-")
-    try:
-        none_yet = M.drive_state(root, "P1")
-        path = M.drive_state_path(root, "P1")
-        os.makedirs(os.path.dirname(path))
-        with open(path, "w", encoding="utf-8") as fh:
-            json.dump({M.REVIEW_MARK_FIELD: {"head": "abc1234"}}, fh)
-        marked = M.drive_state(root, "P1")
-        with open(path, "w", encoding="utf-8") as fh:
-            json.dump({M.REVIEW_MARK_FIELD: {"findings": True}}, fh)
-        headless = M.drive_state(root, "P1")
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write("{not json")
-        broken = M.drive_state(root, "P1")
-        check("dm1 no state is `{}` and no mark; a mark with a head is marked; "
-              "one with no head is not - the driver re-dispatches there too; and "
-              "a file that will not parse is a problem, never an empty state: %r"
-              % ((none_yet, marked, headless, broken[1][:50]),),
-              none_yet == ({}, "") and not M.review_marked(none_yet[0])
-              and M.review_marked(marked[0]) and marked[1] == ""
-              and not M.review_marked(headless[0])
-              and broken[0] == {} and broken[1])
-    finally:
-        _harness.remove_tree(root)
+    """The head the phase review was dispatched at, read off the phase's
+    sign-off record for what the sign-off verb's remedy says the driver will
+    do next, and a return's text parsed by the one rule a landing reading the
+    branch tip shares with the read off disk."""
+    seen = [M.review_head(_signed_phase(held)) for held in (
+        None, {M.REVIEW_HEAD_FIELD: "abc1234"}, {"findingsAt": "abc1234"},
+        "not a record")]
+    check("dm1 a phase with no sign-off record holds no review head; one whose "
+          "record names the head the review was dispatched at holds that head; "
+          "one naming no such head - the driver reads or dispatches a review "
+          "there - holds none, and a record that is not an object holds none: "
+          "%r" % (seen,),
+          seen == [None, "abc1234", None, None])
     ok, bad, gone = (M.return_body('{"verdict": "clean"}', "x"),
                      M.return_body("{not json", "tip:x"),
                      M.return_body(None, "tip:y"))
@@ -1837,28 +1833,22 @@ def _human_cases(check):
           [a["key"] for a in left] == keys[2:]
           and M.needs_human(mixed, settled=keys) == [])
 
-    root = _harness.fixture_root("filed-returns-settle-")
-    try:
-        path = M.drive_state_path(root, "P1")
-        none_yet = M.settled_answers(root, "P1")
-        os.makedirs(os.path.dirname(path))
-        with open(path, "w", encoding="utf-8") as fh:
-            json.dump({M.SETTLED_FIELD: {"keys": keys[:1],
-                                         "reasons": ["the human's words"]}}, fh)
-        recorded = M.settled_answers(root, "P1")
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write("{not json")
-        broken = M.settled_answers(root, "P1")
-        check("hn4 the settlement is read off the driver's state for the phase: "
-              "no file is nothing settled, a recorded accept is its keys and "
-              "reasons, and a file that will not parse is a problem, never "
-              "nothing settled: %r" % ((none_yet, recorded, broken[2][:60]),),
-              path == os.path.join(root, "drive", "P1.json")
-              and none_yet == (set(), [], "")
-              and recorded == (set(keys[:1]), ["the human's words"], "")
-              and broken[0] == set() and broken[2])
-    finally:
-        _harness.remove_tree(root)
+    none_yet = M.phase_settlement(_signed_phase(None), "here")
+    recorded = M.phase_settlement(_signed_phase({M.SETTLED_FIELD: {
+        "keys": keys[:1], "reasons": ["the human's words"]}}), "here")
+    broken = M.phase_settlement(_signed_phase({M.SETTLED_FIELD: "{not json"}),
+                                "in the plan at x")
+    check("hn4 the settlement is read off the phase's sign-off record: no "
+          "record is nothing settled, a recorded accept is its keys and "
+          "reasons, and a record that is not an object is a problem naming "
+          "where it sits, never nothing settled: %r"
+          % ((none_yet, recorded, broken),),
+          none_yet == {"keys": set(), "pairs": set(), "reasons": [],
+                       "problem": ""}
+          and (recorded["keys"], recorded["reasons"], recorded["problem"])
+          == (set(keys[:1]), ["the human's words"], "")
+          and broken["keys"] == set() and "in the plan at x" in broken["problem"]
+          and M.SETTLED_FIELD in broken["problem"])
 
     import _loader                                 # noqa: E402  (load_script)
     drive = _loader.load_script("drive-phase.py")
@@ -1871,14 +1861,14 @@ def _human_cases(check):
             json.dump(mixed[0][1], fh)
         theirs = drive.human_answers({"evidence": ev}, {"id": "P1"})
         ours = M.needs_human(M.phase_returns(ev, "P1", {"id": "P1"}))
-        state = drive.state_path({"stateDir": ev, "phase": "P1"})
+        where = (drive.DRIVE_KEY, drive.SIGNOFF_FIELD, drive.REVIEW_HEAD_FIELD)
         check("hn5 the driver's triage reads the same answers the sign-off verb "
-              "does, and keeps its state at the path the verb reads the "
-              "settlement from - two readings here would let one route sign "
-              "off what the other stops: %r"
-              % ((len(theirs), len(ours), state),),
+              "does, and keeps its sign-off record - the settlement and the "
+              "review head - under the names the verb reads them by - two "
+              "readings here would let one route sign off what the other "
+              "stops: %r" % ((len(theirs), len(ours), where),),
               theirs == ours and len(ours) == 4
-              and state == M.drive_state_path(ev, "P1"))
+              and where == (M.DRIVE_KEY, M.SIGNOFF_FIELD, M.REVIEW_HEAD_FIELD))
     finally:
         _harness.remove_tree(ev)
     _bound_settlement_cases(check, rel, mixed)
@@ -1918,44 +1908,46 @@ def _bound_settlement_cases(check, rel, mixed):
           and again[M.SIGNATURES_FIELD] == [
               {"key": a["key"], "sha256": sig} for a in first[:3]])
 
-    root = _harness.fixture_root("filed-returns-bound-")
-    other_dir = _harness.fixture_root("filed-returns-bound-other-")
-    try:
-        for where, block in ((root, {"keys": [first[0]["key"]],
-                                     "reasons": ["by name only"]}),
-                             (other_dir, again)):
-            path = M.drive_state_path(where, "P1")
-            os.makedirs(os.path.dirname(path))
-            with open(path, "w", encoding="utf-8") as fh:
-                json.dump({M.SETTLED_FIELD: block}, fh)
-        named = M.settlement_record(root, "P1")
-        both = M.settlements([root, other_dir, other_dir], "P1")
-        check("hn9 a record naming keys alone binds no signature; read across "
-              "several checkouts' records, the bound pairs and the keys are "
-              "each one union and a directory named twice is read once: %r"
-              % ((named, both),),
-              named["pairs"] == set() and named["keys"] == set([first[0]["key"]])
-              and both["pairs"] == set((a["key"], sig) for a in first[:3])
-              and both["keys"] == set(a["key"] for a in first[:3])
-              and both["reasons"] == ["by name only", "the human's word",
-                                      "a second word"]
-              and both["problems"] == [])
-        only_named = M.settled_by_name_only(first, named)
-        check("hn10 the answers a record settles by name only - the key there, "
-              "its signature not - are named so a refusal can say how to "
-              "settle them again: %r" % ([a["key"] for a in only_named],),
-              [a["key"] for a in only_named] == [first[0]["key"]]
-              and M.settled_by_name_only(first, both) == [])
-        with open(M.drive_state_path(root, "P1"), "w", encoding="utf-8") as fh:
-            fh.write("{not json")
-        broken = M.settlements([root, other_dir], "P1")
-        check("hn11 a record that will not parse is a problem the union keeps, "
-              "never read as nothing settled there: %r" % (broken["problems"],),
-              len(broken["problems"]) == 1
-              and broken["pairs"] == set((a["key"], sig) for a in first[:3]))
-    finally:
-        _harness.remove_tree(root)
-        _harness.remove_tree(other_dir)
+    named = M.phase_settlement(_signed_phase({M.SETTLED_FIELD: {
+        "keys": [first[0]["key"]], "reasons": ["by name only"]}}), "here")
+    signed = M.phase_settlement(_signed_phase({M.SETTLED_FIELD: again}),
+                                "there")
+    both = M.settlements([named, signed])
+    check("hn9 a record naming keys alone binds no signature; read across "
+          "several checkouts' records, the bound pairs, the keys and the words "
+          "are each one union: %r" % ((named, both),),
+          named["pairs"] == set() and named["keys"] == set([first[0]["key"]])
+          and both["pairs"] == set((a["key"], sig) for a in first[:3])
+          and both["keys"] == set(a["key"] for a in first[:3])
+          and both["reasons"] == ["by name only", "the human's word",
+                                  "a second word"]
+          and both["problems"] == [])
+    only_named = M.settled_by_name_only(first, named)
+    check("hn10 the answers a record settles by name only - the key there, "
+          "its signature not - are named so a refusal can say how to "
+          "settle them again: %r" % ([a["key"] for a in only_named],),
+          [a["key"] for a in only_named] == [first[0]["key"]]
+          and M.settled_by_name_only(first, both) == [])
+    broken = M.settlements([M.phase_settlement(_signed_phase(
+        {M.SETTLED_FIELD: ["not", "a", "record"]}), "here"), signed])
+    check("hn11 a record that is not an object is a problem the union keeps, "
+          "never read as nothing settled there: %r" % (broken["problems"],),
+          len(broken["problems"]) == 1
+          and broken["pairs"] == set((a["key"], sig) for a in first[:3]))
+    held = {M.SETTLED_FIELD: again, "leave": "by hand", "summary": "words",
+            "extraRounds": 1}
+    kept = M.signoff_spent(_signed_phase(held), M.LANDING_FIELDS)
+    gone = M.signoff_spent(_signed_phase(held))
+    check("hn13 the verdict spends the sign-off record but the fields it keeps "
+          "for the landing, and the rest of the drive record stays; spent "
+          "whole, the sign-off record goes and the stop stays; a phase with "
+          "no sign-off record has nothing to write: %r"
+          % ((kept, gone, M.signoff_spent(_signed_phase(None))),),
+          kept == {"stop": {"decision": "triage"}, M.SIGNOFF_FIELD: {
+              M.SETTLED_FIELD: again, "leave": "by hand"}}
+          and gone == {"stop": {"decision": "triage"}}
+          and M.signoff_spent(_signed_phase(None)) is None
+          and M.signoff_spent({"id": "P1", M.DRIVE_KEY: {"waves": 1}}) is None)
 
     top = _harness.fixture_root("filed-returns-checkouts-")
     try:

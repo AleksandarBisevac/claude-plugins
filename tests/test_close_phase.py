@@ -1470,17 +1470,18 @@ def _reach_file(tree, mpath, sha, body=None):
 
 
 def _reach_settle(tree, keys, body=None, by_name_only=False):
-    """The driver's settlement record in `tree`'s state directory, naming
+    """The driver's settlement on P1's sign-off record in the plan `tree`
+    reads - its own copy, else the one its config names outside it - naming
     `keys` - phase keys - as answers a human settled, each bound to the
     signature of the return holding `body` (the shared body by default) under
     its name, as the triage's accept records it; `by_name_only` writes the
     record of a driver older than the signatures."""
     import _filed_returns as _fr
-    hc = _loader.load_hooks_config()
-    import pathlib
-    path = os.path.join(str(hc.state_dir(pathlib.Path(tree), {})), "drive",
-                        "P1.json")
-    os.makedirs(os.path.dirname(path))
+    path = os.path.join(tree, "docs", "audit", "audit-plan.json")
+    if not os.path.isfile(path):
+        with open(os.path.join(tree, ".claude", "audit.config.json"),
+                  encoding="utf-8") as fh:
+            path = json.load(fh)["manifestPath"]
     held = body if body is not None else _REACH_BODY
     answers = [a for key in keys for a in _fr.needs_human(
         [(key.rsplit("#", 1)[0], json.loads(json.dumps(held)), "")])
@@ -1489,18 +1490,20 @@ def _reach_settle(tree, keys, body=None, by_name_only=False):
     block["keys"] = list(keys)
     if by_name_only:
         block.pop(_fr.SIGNATURES_FIELD, None)
+    with open(path, "r", encoding="utf-8") as fh:
+        plan = json.load(fh)
+    phase = [p for p in plan["phases"] if p.get("id") == "P1"][0]
+    drive = phase.setdefault(_fr.DRIVE_KEY, {})
+    drive[_fr.SIGNOFF_FIELD] = dict(drive.get(_fr.SIGNOFF_FIELD) or {},
+                                    **{_fr.SETTLED_FIELD: block})
     with open(path, "w", encoding="utf-8") as fh:
-        json.dump({_fr.SETTLED_FIELD: block}, fh)
+        json.dump(plan, fh)
 
 
 def _reach_settle_parent(root, keys):
-    """`_reach_settle` in the parent's checkout, its state directory excluded
-    the way a project ignores it: an untracked file in the checkout holding
-    the parent refuses any landing on its own, which is not the refusal asked
-    of."""
+    """`_reach_settle` in the parent's checkout: the settlement on the sign-off
+    record of the plan the parent reads."""
     _reach_settle(root, keys)
-    with open(os.path.join(root, ".git", "info", "exclude"), "a") as fh:
-        fh.write(".claude/state/\n")
 
 
 def _reach_outcome(git, sha, code, text, lands):
@@ -1688,6 +1691,17 @@ def _verdict_reach_cases(check):
               "verb requires before it writes a verdict over such an answer - "
               "lands: exit %r, %r" % (code, text[-300:]),
               _reach_outcome(git, sha, code, text, True))
+        with open(mpath, "r", encoding="utf-8") as fh:
+            landed = [p for p in json.load(fh)["phases"]
+                      if p.get("id") == "P1"][0]
+        dirty = git("status", "--porcelain", "--", "docs").stdout.decode()
+        check("vr10s ...and the stamp spends the sign-off record the merge "
+              "brought in - the settlement the landing read included - in the "
+              "commit that stamps it, so no later sign-off cycle starts from "
+              "it and the plan holds nothing uncommitted: %r"
+              % ((landed.get("drive"), landed.get("mergedAt"), dirty),),
+              bool(landed.get("mergedAt"))
+              and "signOff" not in (landed.get("drive") or {}) and dirty == "")
 
         root, wt, mpath, wpath, git, wgit, sha = fixture("unversioned-parent",
                                                           versioned=False)

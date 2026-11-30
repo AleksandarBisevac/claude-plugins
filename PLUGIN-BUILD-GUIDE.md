@@ -1199,13 +1199,15 @@ same human stop - and the landing refuses a return needing a human whose signatu
 set unless a known checkout's driver settlement settles that answer. **A settlement binds the
 answer it settled, not the return's name**: the driver's accept records each answer's key with the
 signature of the return it sits in (`_filed_returns.settlement_after`, under
-`answersAccepted.signatures`), and on this path a settlement counts only for a return carrying that
+`answersAccepted.signatures` on the phase's sign-off record, `drive.signOff`), and on this path a settlement counts only for a return carrying that
 signature (`needs_human`'s `bound`) - another answer filed later under the name is not settled by
 it, one under a name the verdict read (`read_names`) is refused whatever any record says, and a key
 recorded with no signature settles nothing, the refusal naming it (`settled_by_name_only`; `rs8`-`rs10`,
-`hs1`-`hs2b`). The sign-off verb and the landing read one set of records, every worktree git lists
-and does not report prunable (`_filed_returns.settlement_checkouts`, `settlements`), so a sign-off from
-the parent checkout honours a settlement made where the branch is checked out (`hs3`, `hs3b`).
+`hs1`-`hs2b`). The sign-off verb and the landing read one set of records, the plan copy in every
+worktree git lists and does not report prunable (`_filed_returns.settlement_checkouts`,
+`phase_settlement`, `settlements`), so a sign-off from the parent checkout honours a settlement made
+where the branch is checked out (`hs3`, `hs3b`). The landing's stamp spends the sign-off record in
+the write that stamps the merge, counted as the stamp's own change (`_bare`; `vr10s`).
 Where a return sits no longer decides:
 one filed after the verdict is refused in a sibling worktree, in the signing checkout after a
 switch away and back, or brought to the tip by a merge of the target, and a copy of a read return
@@ -2535,18 +2537,23 @@ which a record wins over a file under its name, on disk and in a ref alike (`rw8
 also reads the records in the plan copy of every other checkout sharing its evidence directory
 (`audit-task.py` `_sharing_records`, `sr1`-`sr3`). The evidence
 directory is handed in rather than resolved — resolving it is `_evidence_io`'s, one layer up —
-so the module reaches nothing but `_output`. `needs_human` is the one reading of which phase-return
+so the module reaches nothing but `_output`, `_machine_paths` and `_decide` (the key the drive's
+record sits under on a phase). `needs_human` is the one reading of which phase-return
 answers only a human settles - a task entry's `diverges`/`cannot-tell`, `not-proved` or `flagged`,
 and a phase intent of `diverges`/`cannot-tell` - shared by the driver's triage and
-`audit-task.py signoff`, which refuses while one is unsettled; `settlement_record` reads the
-settlement the triage's `--answer accept` writes at `drive_state_path` (`<stateDir>/drive/<phase>.json`)
-through `settlement_after` - each settled answer's key, and beside it the signature of the return
-it sits in, the content the settlement binds - `settled_answers` its keys alone for the reading by
-place, and a record that will not parse is a problem, never nothing settled (`hn4`-`hn12`). `drive_state` reads that file
-whole and `review_marked` says whether it marks a phase review at a head - without one, and where
-a review skill resolves or a task is owed its answers, the driver's next sign-off pass reads a phase
-return already filed at the current head, and dispatches the review only where none is, which the
-verb's remedy says with that condition (`hd29q`, `hd29r`); `return_body`
+`audit-task.py signoff`, which refuses while one is unsettled; `phase_settlement` reads the
+settlement the triage's `--answer accept` writes on the phase's sign-off record (`phase_signoff`,
+`drive.signOff` in the plan) through `settlement_after` - each settled answer's key, and beside it
+the signature of the return it sits in, the content the settlement binds - and `settlements` is the
+union over every checkout's plan copy; a record that is not an object is a problem, never nothing
+settled (`hn4`-`hn12`). `signoff_spent` is the one way the record is spent: the sign-off verb at the
+verdict keeps only `LANDING_FIELDS`, and only on a phase with a branch, and the landing's stamp keeps
+nothing (`hn13`). `review_head` reads the head the phase review was dispatched at off the same
+record - without one, and where a review skill resolves or a task is owed its answers, the driver's
+next sign-off pass reads a phase return already filed at the current head, and dispatches the
+review only where none is, which the verb's remedy says with that condition (`hd29`, `hd29b`,
+`hd29q`, `hd29r`; `sa1m` in `test_drive_phase.py` holds the drive's write to this reading);
+`return_body`
 is the one parse of a return's text, shared by the read off disk and `close-phase.py`'s read of
 the branch tip. What a verdict read lives here too, because sign-off writes it and the landing
 compares against it: `return_signature` is the sha256 of a return's name, body and parse problem -
@@ -6433,13 +6440,19 @@ retired and the record paths its refresh named) with the count of waves the phas
 appends, and a fix task closing rewrites its finding, so the plan's review alone cannot say a
 return was recorded), the green phase gate run a later step may reuse, the lint probe's word, the
 summary, and every answer a human gave there (`declined`, `continued`, `noFf`, `leave`, the accepts
-bound to a head, the carries, the findings left open, the extra rounds). The verb's verdict spends
-it (`spend_signoff`), keeping only what the landing reads. Everything else is derived where it is
-read: the review rounds from the filed phase returns (`review_rounds`), a finding's validation
-verdict from its pass's hand-out, the sort's notes from that verdict (`finding_note`), and the
-round cap's note from the notes the task already carries (`cap_stop`). The one fact left in
-`stateDir/drive/<phaseId>.json` is the reviewer answers a human accepted (`_fr.SETTLED_FIELD`),
-because the sign-off verb and close-phase read that file. The `lpw-block` stage drives a two-member
+bound to a head, the carries, the findings left open, the extra rounds, and the reviewer answers a
+human accepted, `_fr.SETTLED_FIELD`, which the sign-off verb and close-phase read from the same
+record). The sign-off verb spends it when it records the verdict, by hand or for the drive, keeping
+only what the landing reads (`_fr.LANDING_FIELDS`, on a phase with a branch); the landing's stamp
+spends the rest, and `finish` takes the record and any wave left off once the drive is through
+(`spend_drive_record`), so a `leave` never answers a later landing (`nf3`, `hd26s`, `hs3s`, `lpa3`).
+Everything else is derived where it is read: the review rounds from the filed phase returns
+(`review_rounds`), a finding's validation verdict from its pass's hand-out, the sort's notes from
+that verdict (`finding_note`), and the round cap's note from the notes the task already carries
+(`cap_stop`). A triage's accept survives the state file deleted after it (`lpa1`, `lpa2`). A wave
+the plan does not hold - one an older driver kept in its state file alone - is resumed over the
+members whose work waits in carry refs or in the trees git lists (`carried_members`,
+`kept_members`; `lsw4`-`lsw6`). The `lpw-block` stage drives a two-member
 wave to sign-off with the state file deleted before every `next` and prints the same drive lines as
 its twin that keeps it (`lpw1`, `lpw2`), and neither drive writes the file (`lpw3`). Which brief
 the executor was handed for which start is the task's stop note (`STOP_NOTE`, `handed_out`), so an
@@ -6556,9 +6569,9 @@ it forbidding a rebase). The boot, the banner and the breach also take `decline`
 (`decline_answer`): the words are kept, the decision is dropped, the green gate it was asked
 over is no longer reused, and the drive goes back to any task still open or stops naming how
 to add one. A `booted` and an `accept` of a breach are bound to the HEAD they were given at
-(`bind_at`, `held_at`), so a commit after them asks again; an `accept` of a banner is bound to the
+(`bound_at`, `held_at`), so a commit after them asks again; an `accept` of a banner is bound to the
 run it was shown - the HEAD, the held run's id and the gate the phase declares
-(`bind_coverage`, `coverage_held`) - so a gate retargeted, or measured again over an edited tree,
+(`coverage_bound`, `coverage_held`) - so a gate retargeted, or measured again over an edited tree,
 at the same HEAD asks again, and the summary keeps the words only while they answer the run the
 verdict stands on (`gr4`-`gr4c`); a green phase gate recorded
 at the same HEAD is reused rather than run again (`green_phase_gate`) only while the sign-off

@@ -43,7 +43,6 @@ import contextlib
 import io
 import json
 import os
-import pathlib
 import re
 import shlex
 import shutil
@@ -15178,27 +15177,47 @@ def _held_cases(check):
 
     # ---- the answers only a human settles, at the verb ------------------------
     # The driver's triage stops on them; the sign-off verb, run by hand, must
-    # stop on them too, and read the same settlement the triage's accept writes.
+    # stop on them too, and read the same settlement the triage's accept writes
+    # - on the phase's sign-off record, in the plan the checkout reads.
+    def plan_of(where):
+        """The plan the checkout at `where` reads: its own copy, else the one
+        its config names outside it."""
+        mine = os.path.join(where, "docs", "audit", "audit-plan.json")
+        if os.path.isfile(mine):
+            return mine
+        with open(os.path.join(where, ".claude", "audit.config.json"),
+                  encoding="utf-8") as fh:
+            return json.load(fh)["manifestPath"]
+
+    def sign_record(where, **fields):
+        """Put `fields` on P1's sign-off record in the plan `where` reads -
+        where the drive keeps what a human answered at sign-off."""
+        path = plan_of(where)
+        raw = _mio.read_json(path)
+        held = [p for p in raw["phases"] if p.get("id") == "P1"][0]
+        drive = held.setdefault("drive", {})
+        drive["signOff"] = dict(drive.get("signOff") or {}, **fields)
+        _mio.raw_atomic_write_json(path, raw)
+
+    def signoff_record(where):
+        """P1's sign-off record in the plan `where` reads, None when none."""
+        return (phase(plan_of(where), "P1").get("drive") or {}).get("signOff")
+
     def human_answer_cases():
-        def settle(proj, keys, text=None, by_name_only=False):
-            """The driver's settlement record in `proj`, naming `keys` - each
-            bound to the signature of the return in `proj`'s evidence it
-            names, as the triage's accept records it, unless `by_name_only`,
-            the record a driver older than the signatures wrote."""
-            hc = _loader.load_hooks_config()
-            path = os.path.join(str(hc.state_dir(pathlib.Path(proj), {})),
-                                "drive", "P1.json")
-            if not os.path.isdir(os.path.dirname(path)):
-                os.makedirs(os.path.dirname(path))
+        def settle(proj, keys, broken=False, by_name_only=False):
+            """The driver's settlement on the sign-off record of the plan
+            `proj` reads, naming `keys` - each bound to the signature of the
+            return in `proj`'s evidence it names, as the triage's accept
+            records it, unless `by_name_only`, the record a driver older than
+            the signatures wrote; `broken`, a record that is not an object."""
             filed = recorded(proj, "P1")
             answers = [a for a in _fr.needs_human(filed) if a["key"] in keys]
             block = _fr.settlement_after({}, answers, "the owner read it: fine")
             block["keys"] = list(keys)
             if by_name_only:
                 block.pop(_fr.SIGNATURES_FIELD, None)
-            with open(path, "w", encoding="utf-8") as fh:
-                fh.write(text if text is not None else json.dumps(
-                    {_fr.SETTLED_FIELD: block}))
+            sign_record(proj, **{_fr.SETTLED_FIELD: "{not json" if broken
+                                 else block})
 
         hd_rel = _fr.phase_return_rel("P1", _HD_HEAD)
         proj, mpath = two_done("signoff-diverges")
@@ -15215,7 +15234,8 @@ def _held_cases(check):
               h1[0] == M.E_USAGE and read(mpath) == before
               and "P1.1" in h1[1] and "intent diverges" in h1[1]
               and "red-first not-proved" in h1[1] and "--answer accept" in h1[1])
-        check("hd29 ...and with no phase review marked in the driver's state, "
+        check("hd29 ...and with no phase review head on the phase's sign-off "
+              "record, "
               "the remedy says the driver reads the review already filed at the "
               "current head - it pays for no second one - and ends on signing "
               "off again: %r" % (h1[1][-420:],),
@@ -15223,20 +15243,25 @@ def _held_cases(check):
               and "second paid review" not in h1[1] and "sign off again" in h1[1]
               and "group sign-off" not in h1[1])
         filed_p1 = recorded(proj, "P1")
-        _lines, as_member = M._human_settlement(proj, {}, "P1", filed_p1,
-                                                group=True)
+        try:
+            _lines, as_member = M._human_settlement(
+                proj, mpath, phase(mpath, "P1"), filed_p1, group=True)
+        except Exception as exc:                               # noqa: BLE001
+            as_member = "raised %s: %s" % (type(exc).__name__, exc)
         check("hd29g a group member's refusal says to answer its triage only "
               "`accept`, never `sign-off` (which lands the member alone), and to "
               "run the group sign-off again: %r" % ((as_member or "")[-420:],),
               "only `accept`" in (as_member or "")
               and "lands this member alone" in (as_member or "")
               and "group sign-off again" in (as_member or ""))
-        settle(proj, [], text=json.dumps({"phaseReview": {"head": _HD_HEAD}}))
+        sign_record(proj, reviewHead=_HD_HEAD)
         marked = signoff(proj, "P1", "skipped")
-        check("hd29b THE TWIN: with a phase review marked in the driver's state, "
-              "the same refusal says nothing of finding a review at the head - "
-              "the driver reads the "
-              "marked review's return there rather than dispatching one: %r" % ((marked[0], marked[1][-300:]),),
+        check("hd29b THE TWIN: with the head the phase review was dispatched at "
+              "on the phase's sign-off record in the plan - where the drive "
+              "records it - the same refusal says nothing of finding a review "
+              "at the current head: the driver triages that head's return "
+              "rather than reading or dispatching one: %r"
+              % ((marked[0], marked[1][-300:]),),
               marked[0] == M.E_USAGE and "intent diverges" in marked[1]
               and "already filed at the current head" not in marked[1])
         qualifier = "where a review skill resolves or a task is owed its answers"
@@ -15250,6 +15275,9 @@ def _held_cases(check):
               "every refusal would fail here: %r" % (marked[1][-300:],),
               qualifier not in marked[1])
         settle(proj, [hd_rel + "#P1.1#intent diverges"])
+        # The settlement is on the plan now, so what a refusal leaves
+        # untouched is the plan as the settlement left it.
+        before = read(mpath)
         h2 = signoff(proj, "P1", "skipped")
         check("hd25b ...and settling one of the two still refuses, naming only the "
               "one left: %r" % ((h2[0], h2[1][-300:]),),
@@ -15257,12 +15285,24 @@ def _held_cases(check):
               and "red-first not-proved" in h2[1] and "intent diverges" not in h2[1])
         settle(proj, [hd_rel + "#P1.1#intent diverges",
                       hd_rel + "#P1.2#red-first not-proved"])
+        # What a drive's sign-off held before the verdict, the verb run by
+        # hand: none of it may outlive the verdict into a later cycle.
+        sign_record(proj, summary="an earlier cycle's words",
+                    declined=["an earlier decline"],
+                    continued=["an earlier continue"], extraRounds=1,
+                    carried={"P1-R9": "P2.1"})
         h3 = signoff(proj, "P1", "skipped")
         check("hd26 ALLOW: once the settlement records both, the same sign-off "
               "passes and carries the answers onto the tasks - without this half a "
               "verb refusing every `diverges` would pass: %r" % ((h3[0], h3[1][-200:]),),
               h3[0] == 0 and answer(mpath, "P1.1") == "diverges"
               and "the owner read it: fine" in h3[1])
+        check("hd26s the verdict recorded by hand spends the phase's sign-off "
+              "record: a phase with no branch has no landing to read any of it, "
+              "so the summary, the declines, the continues, the extra rounds, "
+              "the carries and the settlement are all taken off: %r"
+              % (signoff_record(proj),),
+              h3[0] == 0 and signoff_record(proj) is None)
         filed_h3 = recorded(proj, "P1")
         rec_h3 = (phase(mpath, "P1").get("review") or {}).get(
             _fr.READ_RETURNS_FIELD)
@@ -15280,7 +15320,7 @@ def _held_cases(check):
         file_phase(proj, "P1", _HD_HEAD, [
             _hd_entry("P1.1", _FR_SHA, answer="diverges"),
             _hd_entry("P1.2", _HD_SHA2)])
-        settle(proj, [], text="{not json")
+        settle(proj, [], broken=True)
         before = read(mpath)
         h4 = signoff(proj, "P1", "skipped")
         check("hd27 a settlement record that will not parse refuses, never reads as "
@@ -15394,6 +15434,8 @@ def _held_cases(check):
             proj, mpath, wt, rel = outside_worktree("signoff-r70-%s" % (cid,))
             if settled:
                 settle(wt, [rel + "#phase"])
+                sign_record(wt, summary="the drive's words",
+                            leave="an earlier leave", noFf=True)
             before = read(mpath)
             got = signoff(proj, "P1", "skipped")
             if settled:
@@ -15404,6 +15446,14 @@ def _held_cases(check):
                       "the settlement records the landing honours, and signs "
                       "off: %r" % ((got[0], got[1][-300:]),),
                       got[0] == 0 and read(mpath) != before)
+                kept = signoff_record(wt) or {}
+                check("hs3s the verdict spends the sign-off record but what the "
+                      "landing of the phase's branch reads - the settlement, "
+                      "and a leave or no-ff answer - so the summary the drive "
+                      "held is gone and the settlement still settles the "
+                      "landing: %r" % (sorted(kept),),
+                      sorted(kept) == sorted([_fr.SETTLED_FIELD, "leave",
+                                              "noFf"]))
             else:
                 check("hs3b THE TWIN: ...and with no record settling it, the "
                       "same sign-off is refused, writing nothing: %r"
@@ -15425,19 +15475,18 @@ def _held_cases(check):
         for cid, intent in (("hs4", "diverges"), ("hs4b", "matches")):
             proj, mpath, wt, _rel = outside_worktree("signoff-broken-%s" % (cid,),
                                                      intent)
-            settle(wt, [], text="{not json")
+            settle(wt, [], broken=True)
             before = read(mpath)
             got = signoff(proj, "P1", "skipped")
             if intent == "diverges":
-                check("hs4 a sibling worktree's settlement record that will not "
-                      "parse, with an answer waiting on a human: the sign-off is "
-                      "refused, naming the answer and that record: %r"
-                      % ((got[0], got[1][-600:]),),
+                check("hs4 a settlement record that is not an object, in the "
+                      "plan a sibling worktree reads, with an answer waiting on "
+                      "a human: the sign-off is refused, naming the answer and "
+                      "that record: %r" % ((got[0], got[1][-600:]),),
                       got[0] == M.E_USAGE and read(mpath) == before
                       and "intent diverges" in got[1]
                       and "cannot be read" in got[1]
-                      and os.path.join("drive", "P1.json") in got[1]
-                      and names(wt, got[1]))
+                      and _fr.SETTLED_FIELD in got[1] and names(mpath, got[1]))
             else:
                 check("hs4b THE ALLOW TWIN: the same broken sibling record with "
                       "no answer only a human settles signs off - refusing over "
@@ -15448,7 +15497,7 @@ def _held_cases(check):
         proj, mpath = two_done("signoff-own-broken-quiet")
         file_phase(proj, "P1", _HD_HEAD, [_hd_entry("P1.1", _FR_SHA),
                                           _hd_entry("P1.2", _HD_SHA2)])
-        settle(proj, [], text="{not json")
+        settle(proj, [], broken=True)
         before = read(mpath)
         own = signoff(proj, "P1", "skipped")
         check("hs4c the signing checkout's own record that will not parse, with "

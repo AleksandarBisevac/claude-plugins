@@ -12707,15 +12707,15 @@ _CARRIED = ("answer", "redFirst", "redFirstBasis", "inheritedTests",
             "inheritedTestsBasis")
 
 
-def _human_settlement(proj, cfg, pid, filed, group=False, local=None,
-                      branch=None):
+def _human_settlement(proj, mpath, phase, filed, group=False, local=None):
     """`(lines, refusal)` - the sign-off's stop on a reviewer answer only a
     human settles (`_fr.needs_human`), read against the settlement the
-    driver's triage records, under every review key. `lines` names what a
-    human settled and in which words; `refusal` names what waits, or None.
-    `group` is a member asked by a group sign-off, whose remedy differs.
-    `local` is the returns of `filed` this checkout's evidence holds, and
-    `branch` the phase branch whose tip committed the rest
+    driver's triage records on the phase's sign-off record, under every review
+    key. `phase` is the phase as the plan at `mpath` holds it. `lines` names
+    what a human settled and in which words; `refusal` names what waits, or
+    None. `group` is a member asked by a group sign-off, whose remedy differs.
+    `local` is the returns of `filed` this checkout's evidence holds; the
+    phase's branch is the one whose tip committed the rest
     (`_tip_only_remedy`).
 
     WHAT WAITS IS ASKED BEFORE ANY RECORD IS JUDGED: a settlement record
@@ -12726,12 +12726,13 @@ def _human_settlement(proj, cfg, pid, filed, group=False, local=None,
     THE VERB HOLDS IT, NOT ONLY THE DRIVER: sign-off run by hand never meets
     the triage, and a phase signed off here is landed by the next `next`.
 
-    THE REMEDY SAYS WHAT THE DRIVER WILL DO. With no phase review marked in
-    its state (`_fr.review_marked`), and only where a review skill resolves or
-    a task is owed its answers (`drive-phase.py`'s `review_due`), the driver
-    reads a phase return already filed at the current head, and dispatches the
-    review only where none is, before any triage; a member's triage answered `sign-off` signs off and
-    lands that member alone.
+    THE REMEDY SAYS WHAT THE DRIVER WILL DO. With no review head on the
+    phase's sign-off record (`_fr.review_head`), and only where a review skill
+    resolves or a task is owed its answers (`drive-phase.py`'s `review_due`),
+    the driver reads a phase return already filed at the current head, and
+    dispatches the review only where none is, before any triage; with one, it
+    triages that head's return. A member's triage answered `sign-off` signs
+    off and lands that member alone.
 
     A SETTLEMENT BINDS TO THE ANSWER IT SETTLED. This verdict records what it
     read by content (`_fr.read_record`), so the settlement it signs over is
@@ -12741,26 +12742,33 @@ def _human_settlement(proj, cfg, pid, filed, group=False, local=None,
     were kept - settles nothing here; the refusal says so, and the driver's
     triage, which asks it again, records the signature on accept.
 
-    THE SETTLEMENTS ASKED ARE THE ONES THE LANDING HONOURS: the records of
-    this checkout and of the same project in every worktree git lists that it
-    does not report prunable (`_settlement_checkouts`, through
-    `_fr.settlement_checkouts`, the helper `close-phase.py` reads the same
-    set through), so a return the tip commits, settled where the branch is
-    checked out, is settled for a sign-off run from any checkout."""
-    hc = _loader.load_hooks_config(modname="audit__config")
-    state_dir = str(hc.state_dir(pathlib.Path(proj), cfg or {}))
+    THE SETTLEMENTS ASKED ARE THE ONES THE LANDING HONOURS: the sign-off
+    records of this plan and of the plan copy in the same project in every
+    worktree git lists that it does not report prunable
+    (`_settlement_checkouts`, through `_fr.settlement_checkouts`, the helper
+    `close-phase.py` reads the same set through), so a return the tip
+    commits, settled where the branch is checked out, is settled for a
+    sign-off run from any checkout. A plan outside the project is one file
+    every checkout reads, read once."""
+    pid = str(phase.get("id"))
     listing = _worktree_listing(proj)
-    record = _fr.settlements([str(hc.state_dir(pathlib.Path(c), cfg or {}))
-                              for c in _settlement_checkouts(proj, listing)],
-                             pid)
+    records = [_fr.phase_settlement(phase, "of phase %s's sign-off in the plan "
+                                           "at %s" % (pid, mpath))]
+    for _other, there, held, problem in _plan_copies(
+            proj, mpath, pid, _settlement_checkouts(proj, listing)[1:]):
+        records.append(_fr.phase_settlement(
+            held, "of phase %s's sign-off in the plan copy at %s" % (pid, there))
+            if not problem else {"keys": set(), "pairs": set(), "reasons": [],
+                                 "problem": problem})
+    record = _fr.settlements(records)
     reasons = record["reasons"]
     asked = _fr.needs_human(filed)
     waiting = _fr.needs_human(filed, bound=record["pairs"])
     by_name = _fr.settled_by_name_only(waiting, record)
     if waiting:
-        state, _problem = _fr.drive_state(state_dir, pid)
-        redispatch = ("" if _fr.review_marked(state) else
-                      " - its state marks no phase review, so where a review "
+        redispatch = ("" if _fr.review_head(phase) else
+                      " - the phase's sign-off record holds no review head, so "
+                      "where a review "
                       "skill resolves or a task is owed its answers it reads "
                       "the phase return already filed at the current head, or "
                       "dispatches the phase review where none is filed there, "
@@ -12791,7 +12799,8 @@ def _human_settlement(proj, cfg, pid, filed, group=False, local=None,
             % (pid, "\n".join("  %s: %s%s" % (
                 a["who"], a["what"], " (%s)" % (a["note"],) if a["note"] else "")
                 for a in waiting), named, listed, broken,
-               _tip_only_remedy(proj, listing, waiting, local, branch),
+               _tip_only_remedy(proj, listing, waiting, local,
+                                phase.get("branch")),
                pid, redispatch, then))
     if not asked:
         return [], None
@@ -12799,6 +12808,20 @@ def _human_settlement(proj, cfg, pid, filed, group=False, local=None,
         "%s %s" % (a["who"], a["what"]) for a in asked),),
         "    in their words: %s" % ("; ".join(reasons) or "(none recorded)",)],
             None)
+
+
+def _spend_signoff(phase):
+    """THE VERDICT SPENDS WHAT SIGN-OFF HELD. The phase's sign-off record -
+    what the drive held between two `next` calls, the answers a human gave
+    there - is taken off with the verdict that answered it, so a sign-off run
+    by hand leaves none of it for a later cycle to fold into its summary or
+    its round cap. What the landing of the phase's branch still reads
+    (`_fr.LANDING_FIELDS`) stays until the landing spends it; a phase with no
+    branch has no landing, and keeps nothing."""
+    spent = _fr.signoff_spent(phase, _fr.LANDING_FIELDS if phase.get("branch")
+                              else ())
+    if spent is not None:
+        phase[_fr.DRIVE_KEY] = spent
 
 
 def _worktree_listing(proj):
@@ -12927,30 +12950,47 @@ def _sharing_records(proj, cfg, mpath, pid, evidence):
     file in that shared directory, which this sign-off read; it is a record in
     that checkout's plan now, and is read from there. A copy that will not
     parse is listed with its problem, never dropped. None for a plan outside
-    the project - one file, which this checkout's read already is."""
+    the project - one file, which this checkout's read already is
+    (`_plan_copies`)."""
+    sharing = [other for other in _settlement_checkouts(
+        proj, _worktree_listing(proj))[1:]
+        if os.path.realpath(_evidence_io.evidence_dir(other, cfg))
+        == os.path.realpath(evidence)]
+    found = []
+    for other, _there, held, problem in _plan_copies(proj, mpath, pid, sharing):
+        if problem:
+            found.append(("%s/%s/%s" % (_fr.RETURNS_DIRNAME, pid,
+                                        os.path.basename(other)), None,
+                          "%s, so the reviews it records are unknown" % (problem,)))
+        elif held:
+            found += _fr.phase_record_returns(held)
+    return found
+
+
+def _plan_copies(proj, mpath, pid, checkouts):
+    """`[(checkout, path, phase, problem)]` - phase `pid` as the plan copy at
+    `mpath`'s place inside each of `checkouts` records it, None where that
+    copy holds no such phase; a copy that will not parse is listed with its
+    problem, never read as holding nothing, and a checkout holding no copy is
+    left out. None at all for a plan outside the project - one file every
+    checkout reads, which this checkout's read already is."""
     rel = _output.posix_rel(os.path.realpath(mpath), os.path.realpath(proj))
     if rel == ".." or rel.startswith("../"):
         return []
     found = []
-    for other in _settlement_checkouts(proj, _worktree_listing(proj))[1:]:
-        where = _evidence_io.evidence_dir(other, cfg)
-        if os.path.realpath(where) != os.path.realpath(evidence):
-            continue
+    for other in checkouts:
         there = os.path.join(other, *rel.split("/"))
         if not os.path.isfile(there):
             continue
         try:
             plan = _mio.load_manifest(there)
         except Exception as exc:                               # noqa: BLE001
-            found.append(("%s/%s/%s" % (_fr.RETURNS_DIRNAME, pid,
-                                        os.path.basename(other)), None,
-                          "the plan copy at %s could not be read, so the "
-                          "reviews it records are unknown (%s: %s)"
-                          % (there, type(exc).__name__, exc)))
+            found.append((other, there, None, "the plan copy at %s could not "
+                          "be read (%s: %s)" % (there, type(exc).__name__, exc)))
             continue
         held = [p for p in (plan or {}).get("phases") or []
                 if isinstance(p, dict) and str(p.get("id")) == pid]
-        found += _fr.phase_record_returns(held[0]) if held else []
+        found.append((other, there, held[0] if held else None, ""))
     return found
 
 
@@ -12986,8 +13026,8 @@ def _carry_answers(project, mpath, config, phase, now, group=False):
         return [], ("REFUSED: a phase return filed for %s cannot be read, so the "
                     "answers it carries are unknown: %s. Nothing written."
                     % (pid, "; ".join(unread))), None
-    settled_lines, refusal = _human_settlement(proj, cfg, pid, read, group,
-                                               filed, phase.get("branch"))
+    settled_lines, refusal = _human_settlement(proj, mpath, phase, read, group,
+                                               filed)
     if refusal:
         return [], refusal, None
     tasks = [t for t in phase.get("tasks") or [] if isinstance(t, dict)]
@@ -13097,6 +13137,7 @@ def _locked_signoff(args, project, config, mpath, pid, summary, out):
     phase["review"] = review
     phase["summary"] = summary
     phase.pop("claim", None)
+    _spend_signoff(phase)
     raw_index, stub_claim = _drop_stub_claims(raw_index, [pid])
     # The verdict is an input of the derived status, so the status it now derives
     # is stored beside it - `done` for a phase with no branch, nothing yet for one
@@ -14558,6 +14599,7 @@ def _locked_group(args, project, config, mpath, ids, summary, out):
         phase["review"] = review
         phase["summary"] = summary
         phase.pop("claim", None)
+        _spend_signoff(phase)
         if pointer and phase is not carrier:
             # THE CARRIER'S RUN, NAMED AS THE CARRIER'S. A member with no pointer
             # reads as done work with no run recorded, and its repair - run its own
