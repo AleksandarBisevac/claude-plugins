@@ -4429,7 +4429,7 @@ def _kept_tree_cases(check):
     quiet = _cli([mpath], root)[1]
     kept = _kept_plant(root, os.path.join(base, "kept-tree"), "P2.1")
     gone = _kept_plant(root, os.path.join(base, "gone-tree"), "P2.2")
-    shutil.rmtree(gone)
+    _harness.remove_tree(gone)
     code, named = _cli([mpath], root)
     check("kt1 a tree git lists whose marker names a task not in progress is "
           "named - its task, its phase, where it is and the verb that takes it "
@@ -4447,7 +4447,7 @@ def _kept_tree_cases(check):
           live == [])
     check("kt2 ALLOW: a render with nothing kept is byte-identical to the one "
           "before any tree existed", quiet != named and "KEPT TREES" not in quiet)
-    shutil.rmtree(kept)
+    _harness.remove_tree(kept)
     again = _cli([mpath], root)[1]
     check("kt3 once the directory is removed the render stops naming it: %r"
           % (again[-300:],), again == quiet)
@@ -4615,7 +4615,7 @@ def _kept_unreadable_plan_cases(check, root, mpath, base, kept, aside):
           pred is not None and all(pred(k) for k in shapes)
           and not any(pred(k) for k in
                       ("P2.1", "P2.1 set aside", "set aside 1", "P2.1 set aside x")))
-    shutil.rmtree(other)
+    _harness.remove_tree(other)
     _harness.git(root, "worktree", "prune")
 
 
