@@ -1,7 +1,7 @@
 {
   "id": "P194",
   "title": "Resume picks the next task from the shard and git",
-  "status": "pending",
+  "status": "in_progress",
   "description": "S2b.15 (redesign chain B).",
   "desiredOutcome": "A lost .claude/state changes nothing resume decides: same next task, a killed writer's edits named untrusted, never dropped",
   "testGate": [
@@ -16,8 +16,8 @@
     "vitest"
   ],
   "blockedBy": [],
-  "baseRef": null,
-  "branch": null,
+  "baseRef": "f1a018781e0abceefe2b29152c7e8fa704a051c8",
+  "branch": "audit/p194-resume-picks-the-next-task-fro",
   "mergedAt": null,
   "review": {
     "tool": null,
@@ -30,7 +30,7 @@
     {
       "id": "P194.1",
       "title": "Resume decides the next task from the shard status, the commit trailers and the stop note, and a killed writer's edits are named untrusted",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Redesign step (S2b, chain B): `/audit:resume` picks the next task from the plan and git, not from the drive's state file. Today a lost `.claude/state` can make resume name a different task (or none) than before the loss, and a killed writer session's work is not reported as untrusted from durable facts.\n\nProperty: resume chooses the next task from the task status in the shard, the commit trailers (`_commit_trail.verdicts_at` / `task_verdicts`) and the task's stop note; `audit-status` prints that stop note; a writer killed mid-task -> its tree changes are reported as untrusted, never discarded. Owner rule: where the new reader replaces a state-file read, delete the old read and its writer in the same change, and report measured code lines (K-poc linekinds.py \"code\") before/after per changed .py.\n\nRed-first: delete `.claude/state` -> resume names the same task as before the deletion; a stub writer killed mid-task -> the same task, its edits named \"untrusted\". Twin: with the state intact, the outcome is identical. Dependants to check and keep green: hooks/drive-without-model.py, commands/next.md, commands/resume.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -61,6 +61,52 @@
       "risk": "med",
       "blockedBy": [],
       "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-11-30T03:15:42Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-11-30T03:15:42Z"
+      },
+      "reviewPerTask": "signals"
+    },
+    {
+      "id": "P194.2-4hm",
+      "title": "Two trees carrying one task key are told apart by the task's default path, never by the order git lists them",
+      "status": "pending",
+      "description": "CI (linux, plain and stress legs) is red on tests/test_drive_phase.py ta22b; macOS passes. Cause: `_worktrees.task_trees` builds `dict((r[\"key\"], ...) for r in rows)`, so when two trees carry a marker with the same key (here the task's own tree and a stray tree marked plain `P1.1`), the one git lists LAST silently wins - and `git worktree list` order differs by platform. `keep_old_tree` then keeps the wrong tree (old-2) instead of the task's tree.\n\nProperty: no reader of task trees picks between two trees carrying one key by list order. Decide it once, in `task_trees`: the tree at the task's default path (`_worktrees.default_tree_path`, where task-add cuts it) is the key's tree; any other tree carrying the same key is reported as a duplicate (`duplicates` beside `trees`), and a drive reader that meets a duplicate it cannot resolve that way stops with a named message naming both paths. Red-first: a case that lists the two trees in each order (fake the git answer) and gets the same tree both times; ta22b green on linux order. Keep audit-status/audit-lookup readers consistent.",
+      "files": [
+        "plugins/audit/scripts/git/_worktrees.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test__worktrees.py",
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__worktrees.py: two trees with one marker key listed in either order resolve to the same tree, the other named a duplicate"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__worktrees.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [
+        "writing-python",
+        "no-silent-pass"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
       "attempts": 0,
       "maxAttempts": 3,
       "commit": null,
@@ -72,5 +118,12 @@
       "completedAt": null,
       "verifiedBy": []
     }
-  ]
+  ],
+  "reviewPerTask": "signals",
+  "claim": {
+    "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+    "branch": "audit/p194-resume-picks-the-next-task-fro",
+    "at": "2026-11-30T03:15:42Z"
+  },
+  "startedAt": "2026-11-30T03:15:42Z"
 }

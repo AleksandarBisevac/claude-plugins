@@ -1233,7 +1233,7 @@
     {
       "id": "P194",
       "title": "Resume picks the next task from the shard and git",
-      "status": "pending",
+      "status": "in_progress",
       "shard": "phases/P194.json"
     }
   ],
@@ -4738,7 +4738,8 @@
       "P156.3",
       "P156.13-3st",
       "P156.16-3st",
-      "P193.1"
+      "P193.1",
+      "P194.2-4hm"
     ],
     "plugins/audit/scripts/git/close-phase.py": [
       "P18.3",
@@ -12126,7 +12127,8 @@
       "P191.2-l8h",
       "P192.1",
       "P193.1",
-      "P194.1"
+      "P194.1",
+      "P194.2-4hm"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14211,7 +14213,8 @@
       "P156.3",
       "P156.13-3st",
       "P156.16-3st",
-      "P193.1"
+      "P193.1",
+      "P194.2-4hm"
     ],
     "tests/test_ado_connect.py": [
       "P131.1",
@@ -14662,7 +14665,8 @@
       "P191.2-l8h",
       "P192.1",
       "P193.1",
-      "P194.1"
+      "P194.1",
+      "P194.2-4hm"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
