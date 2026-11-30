@@ -2598,10 +2598,12 @@ def decision_identity(pending):
 
 def stop_record(ctx, pending, rendered):
     """The `stop` a decision writes: when, which decision, about what, the
-    sentence it stands on - its `why`, else its own first line - the answers
-    it takes now, and the identity an answer to it is given to
+    sentence it stands on - its `STOP_BASIS` when it carries words the plan
+    may not keep, else its `why`, else its own first line - the answers it
+    takes now, and the identity an answer to it is given to
     (`decision_identity`)."""
-    basis = " ".join(str(pending.get("why") or "").split()) \
+    basis = " ".join(str(pending.get(STOP_BASIS) or pending.get("why")
+                         or "").split()) \
         or " ".join(((rendered or {}).get("lines") or [""])[0].split())
     return {"at": _utc_stamp(), "decision": pending["decision"],
             "subject": pending.get("task") or ctx["phase"],
@@ -8751,10 +8753,106 @@ def commit_args(ctx, task, override=None):
     return args + ["--override-verdict=%s" % (override,)] if override else args
 
 
+# --- a refusal's words, kept off the plan ------------------------------------------
+# A verb's refusal names what it saw - an untracked file's name, a commit hook's
+# output - and the plan is committed and pushed. So a refusal's mark holds what
+# the decision is computed from and a digest of the words (`WORDS_DIGEST`), and
+# the words themselves are written in this working tree's own git directory,
+# beside the start records `_scoped_commit` keeps there, under a name made from
+# the task, its start and the mark's kind (`kept_words_marker`). The decision
+# prints them from the verb's answer as given, and on a later `next` from that
+# record when it holds words of the same digest, else says they are kept nowhere
+# here (`WORDS_NOT_KEPT`). No decision reads the record, so a clone without it
+# decides alike; and the stop the decision writes on the phase carries its
+# `STOP_BASIS`, never the words. A close drops the records (`drop_kept_words`).
+WORDS_DIGEST = "digest"
+STOP_BASIS = "stopBasis"
+WORDS_NOT_KEPT = "the verb's words are not kept in this clone"
+
+
+def words_digest(words):
+    """A digest of `words`, any JSON: what a mark keeps in their place."""
+    return hashlib.sha256(json.dumps(words, sort_keys=True).encode(
+        "utf-8")).hexdigest()[:16]
+
+
+def kept_words_marker(task, kind):
+    """The record `kind`'s words for `task`'s current start are kept under,
+    as `_scoped_commit.start_record_path` reads one: a name of hex digits,
+    which spells no path."""
+    seed = "\0".join((str(task.get("id")), str(task.get("startedAt")), kind))
+    return {"record": hashlib.sha256(seed.encode("utf-8")).hexdigest()[:32]}
+
+
+def keep_words(ctx, task, kind, words):
+    """Write `words` where `kind`'s record for `task`'s start lives; "" once
+    written, else why not."""
+    where, why = _scoped_commit.start_record_path(
+        ctx["gitRoot"], kept_words_marker(task, kind))
+    if where is None:
+        return why
+    try:
+        _mio.atomic_write_text(where, json.dumps(
+            {WORDS_DIGEST: words_digest(words), "words": words}, sort_keys=True))
+    except OSError as exc:
+        return "the record could not be written (%s)" % (type(exc).__name__,)
+    return ""
+
+
+def kept_words(ctx, task, kind, digest):
+    """`(words, why)` - the words `kind`'s record for `task`'s start holds when
+    their digest is `digest`, else None and why not."""
+    where, why = _scoped_commit.start_record_path(
+        ctx["gitRoot"], kept_words_marker(task, kind))
+    if where is None:
+        return None, why
+    try:
+        with open(where, "r", encoding="utf-8") as fh:
+            record = json.load(fh)
+    except FileNotFoundError:
+        return None, "no record of them is here"
+    except (OSError, ValueError) as exc:
+        return None, "their record does not read (%s)" % (type(exc).__name__,)
+    words = record.get("words") if isinstance(record, dict) else None
+    if digest is None or words is None or words_digest(words) != digest:
+        return None, "the record here holds other words"
+    return words, ""
+
+
+def drop_kept_words(ctx, task):
+    """Remove every refusal's record of `task`'s start, the task closed: the
+    did-line naming each that stayed. Git is asked for the directory once."""
+    first, _why = _scoped_commit.start_record_path(
+        ctx["gitRoot"], kept_words_marker(task, COMMIT_REFUSAL))
+    if first is None:
+        return
+    for kind in (COMMIT_REFUSAL, INTEGRATION_REFUSAL):
+        where = os.path.join(os.path.dirname(first), "%s.json" % (
+            kept_words_marker(task, kind)["record"],))
+        try:
+            os.remove(where)
+        except FileNotFoundError:
+            pass
+        except OSError as exc:
+            ctx["did"].append("%s: the %s words' record stayed in the git "
+                              "directory (%s)" % (task["id"], kind,
+                                                  type(exc).__name__))
+
+
+def words_or_not_kept(ctx, task, kind, digest, remedy):
+    """The words `kind`'s record holds for `task`'s start (`kept_words`), or
+    the sentence saying they are kept nowhere here, and `remedy`."""
+    words, why = kept_words(ctx, task, kind, digest)
+    if words is not None:
+        return words
+    return "%s (%s); %s" % (WORDS_NOT_KEPT, why, remedy)
+
+
 # The verb's refusal of a task commit, kept for the start it refused: what the
 # commit-refused decision is computed from on every `next` until an answer -
 # `rerun`, or `override` with a reason - spends it and the commit is asked
-# again (`refused_commit`). It holds what the verb said, never the decision.
+# again (`refused_commit`). It holds the exit code, the run it refused over,
+# whether it is the verdict's refusal and the words' digest - never the words.
 COMMIT_REFUSAL = "commitRefusal"
 
 
@@ -8766,22 +8864,37 @@ def commit_refused(ctx, task, code, text, verdict=False):
     (`COMMIT_REFUSAL`), so the commit is asked again only on an answer and a
     refusal is never met by the next `next` asking the same question of the
     same tree; this call decides from the refusal it was just given, and a
-    refusal that could not be recorded is the stop `note_mark` names.
+    refusal that could not be recorded is the stop `note_mark` names. The
+    words are kept off the plan (`keep_words`); one that could not be kept is
+    a did-line, never a stop, since no decision reads them.
     `verdict` is whether the refusal carried the gate verdict it refused over
     (`carries_verdict`): `override` is offered only then (`_decide.withheld`)."""
-    held = {"code": code, "words": " ".join((text or "").split()),
+    words = " ".join((text or "").split())
+    held = {"code": code, WORDS_DIGEST: words_digest(words),
             "verdict": bool(verdict), "run": newest_run_id(plan_task(ctx, task))}
     stop = note_mark(ctx, task, COMMIT_REFUSAL, held)
     if stop is not None:
         return stop
-    return refusal_decision(ctx, task, held)
+    unkept = keep_words(ctx, plan_task(ctx, task), COMMIT_REFUSAL, words)
+    if unkept:
+        ctx["did"].append("%s: the commit refusal's words are printed now and "
+                          "not kept for a later next: %s" % (task["id"], unkept))
+    return refusal_decision(ctx, task, held, words)
 
 
-def refusal_decision(ctx, task, held):
-    """The commit-refused decision over the refusal `held` records."""
+def refusal_decision(ctx, task, held, words=None):
+    """The commit-refused decision over the refusal `held` records, printing
+    `words` - else the ones kept off the plan for it (`words_or_not_kept`)."""
+    if words is None:
+        words = words_or_not_kept(
+            ctx, plan_task(ctx, task), COMMIT_REFUSAL, held.get(WORDS_DIGEST),
+            "answer rerun to ask the commit again and read them")
     return decision(ctx, "commit-refused", task,
-                    "exit %d: %s" % (held["code"], held["words"]),
-                    extra={"code": held["code"], "verdict": held["verdict"]})
+                    "exit %d: %s" % (held["code"], words),
+                    extra={"code": held["code"], "verdict": held["verdict"],
+                           STOP_BASIS: "exit %d: the task's commit was refused%s"
+                           % (held["code"], " at its gate verdict"
+                              if held["verdict"] else "")})
 
 
 def refused_commit(ctx, task):
@@ -9567,6 +9680,7 @@ def close_carrying(ctx, task, args, send=None):
                          "was refused, and only that call timed the commit")
         return stop
     stages_carried(ctx, task, closed=True)
+    drop_kept_words(ctx, task)
     return None
 
 
@@ -11295,12 +11409,30 @@ def refused_integration(ctx, task):
     return integration_refused(ctx, task, held.get("refused") or {})
 
 
-def integration_refused(ctx, task, refused):
-    """The integration-refused decision over `refused`, the verb's refusal."""
+def refusal_kept(refused):
+    """What the plan keeps of `integrate-task.py`'s refusal `refused`: its
+    kind, the tasks it names, how many paths and their digest - never the
+    paths, nor the reason that spells them (`keep_words` keeps those)."""
+    paths = [str(p) for p in refused.get("paths") or []]
+    return {"kind": refused.get("kind"),
+            "tasks": [str(t) for t in refused.get("tasks") or []],
+            "pathCount": len(paths), WORDS_DIGEST: words_digest(paths)}
+
+
+def integration_refused(ctx, task, kept, paths=None):
+    """The integration-refused decision over `kept`, the refusal as the plan
+    keeps it (`refusal_kept`), naming `paths` - else the ones kept off the plan
+    for it (`words_or_not_kept`)."""
+    if paths is None:
+        paths = words_or_not_kept(
+            ctx, plan_task(ctx, task), INTEGRATION_REFUSAL, kept.get(WORDS_DIGEST),
+            "%s path(s)" % (kept.get("pathCount"),))
+    named = paths if isinstance(paths, str) else ", ".join(paths) or "no path"
+    tasks = ", ".join(kept.get("tasks") or [])
     return decision(ctx, "integration-refused", task, _clip(
-        "%s, %s (tasks %s)" % (refused.get("kind"), ", ".join(
-            refused.get("paths") or []) or "no path",
-            ", ".join(refused.get("tasks") or [])), 140))
+        "%s, %s (tasks %s)" % (kept.get("kind"), named, tasks), 140),
+        extra={STOP_BASIS: "%s, %s path(s) (tasks %s)" % (
+            kept.get("kind"), kept.get("pathCount"), tasks)})
 
 
 # What a member's integration and the questions around it leave on its start,
@@ -11415,25 +11547,32 @@ def integrate_member(ctx, phase, task):
                             _clip(", ".join(paths), 120), extra={"paths": paths})
         if code == INTEGRATE_REFUSED:
             refused = answer.get("refused") or {}
+            kept = refusal_kept(refused)
+            paths = [str(p) for p in refused.get("paths") or []]
+            # The journal is committed beside the plan: the row counts the
+            # paths and names only the tasks, as the mark does.
             wave_row(ctx, TASK_INTEGRATION_REFUSED, "%s: integration refused "
-                     "(%s): %s" % (task["id"], refused.get("kind"),
-                                   ", ".join(refused.get("paths") or [])), {
+                     "(%s): %d path(s)" % (task["id"], kept["kind"],
+                                           kept["pathCount"]), {
                          "taskId": task["id"], "phaseId": ctx["phase"],
-                         "mode": refused.get("kind"),
+                         "mode": kept["kind"],
                          "changes": [{"id": t, "field": "task"}
-                                     for t in refused.get("tasks") or []]
-                         + [{"id": p, "field": "path"}
-                            for p in refused.get("paths") or []]})
+                                     for t in kept["tasks"]]})
             # The facts are read after the row is written, so a journal the
             # records leave out cannot read as a fact the refusal moved.
             stop = note_mark(ctx, task, INTEGRATION_REFUSAL, {
-                "refused": refused, "facts": integration_facts(ctx, task)})
+                "refused": kept, "facts": integration_facts(ctx, task)})
             if stop is not None:
                 return stop
+            unkept = keep_words(ctx, plan_task(ctx, task), INTEGRATION_REFUSAL,
+                                paths)
+            if unkept:
+                ctx["did"].append("%s: the refused paths are named now and not "
+                                  "kept for a later next: %s" % (task["id"], unkept))
             # Decided over the refusal just given, never over the record read
             # back: facts that cannot be read would spend it and read as an
             # integration that may close.
-            return integration_refused(ctx, task, refused)
+            return integration_refused(ctx, task, kept, paths)
         if code != 0:
             return relay_refusal(ctx, "integrate-task.py", code, out + err)
         followers = [f for f in answer.get("followers") or [] if isinstance(f, dict)]

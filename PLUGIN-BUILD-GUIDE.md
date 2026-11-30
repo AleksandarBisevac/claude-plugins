@@ -6075,14 +6075,16 @@ held for the start - spent, moved, or a red standing in its place - the turn is 
 before the reviewer and past one alike, and the step reads a standing red back and measures a
 spent one, once, the green it records then holding; a turn that went on from there would reach the
 commit over the old red row, which the verb refuses), a refused commit from the verb's refusal (a
-`COMMIT_REFUSAL` note on the start naming the run it was refused over, `refused_commit`, standing
+`COMMIT_REFUSAL` note on the start naming the run it was refused over and a digest of the verb's
+words - never the words, see below - `refused_commit`, standing
 only while that run is the task's newest - so a gate measured later on the same start spends it -
 and a `rerun` answered to one refused over the gate verdict notes the green spent and a rerun owed,
 so the gate is measured with `--no-reuse`, since asking the same commit of the same red row again
 changes nothing), a refused integration from the verb's refusal and the facts it read - both trees'
 HEAD and content, the member's base and its declared files, the drive's own record paths left out
-(an `INTEGRATION_REFUSAL` note, `refused_integration`, `integration_facts`), so the integration runs
-again, and its refusal is journaled again, only once one of those has moved - a per-task reviewer
+(an `INTEGRATION_REFUSAL` note holding the refusal's kind, its tasks, how many paths and their
+digest, never the paths - `refusal_kept`, `refused_integration`, `integration_facts`), so the
+integration runs again, and its refusal is journaled again, only once one of those has moved - a per-task reviewer
 answer from the close that asked it (a `REVIEW_ASKED` note, `review_answer_owed`), and sign-off's later decisions from the triage's
 `sign-off` bound to the head it was given at (`SIGNOFF_ANSWERED`). A base measurement taken for a
 red decides that red the same way each time it is decided (`decided_mark`). A wave member's
@@ -7164,7 +7166,17 @@ some of their reads act. Its cases are `tests/test__decide.py`.
 `block`, `override` and `block` needing `--reason`. It is a `judge` step, so it exits as every instruction
 does; the drive never asks the same commit again without an answer, because the verb's refusal is
 noted on the task's start (`COMMIT_REFUSAL`, naming the run it was refused over) and the next
-`next` computes the decision from that note (`refused_commit`) rather than asking the verb. `rerun` asks the commit once more, `override` carries the reason to
+`next` computes the decision from that note (`refused_commit`) rather than asking the verb.
+**The plan keeps no refusal's words.** They name what the verb saw - an untracked file's name, a
+commit hook's output - and the plan and its journal are committed and pushed, so a refusal's note
+holds the exit code, the run, whether it is the verdict's refusal and a digest of the words
+(`WORDS_DIGEST`); the journal's integration row counts the paths; and the stop the decision
+writes on the phase carries the decision's `STOP_BASIS` instead of its reason. The words go to
+one file per task start and kind under `audit-start-records` in the working tree's own git
+directory (`keep_words`, named by `kept_words_marker`), are printed from the verb's answer as
+given and on a later `next` from that file when its words have the note's digest, else as
+`WORDS_NOT_KEPT` (`words_or_not_kept`); no decision reads the file, and the task's close removes
+it (`drop_kept_words`). `rerun` asks the commit once more, `override` carries the reason to
 `commit-task-work.py --override-verdict=<reason>` (the `Audit-Override` trailer), and `block` stops the
 task as every decision's `block` does. `override` is offered only when the verb's `--json` answer to
 the refusal carries a refused gate verdict, since the verb reads the flag at that check alone, after

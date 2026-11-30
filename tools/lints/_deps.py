@@ -3081,6 +3081,11 @@ OTHER_WRITERS = (
      "drive-phase.write_json_atomic", _PW_DRIVE_FILE),
     ("scripts/governance/drive-phase.py", "keep_base_stage",
      "drive-phase.write_json_atomic", _PW_DRIVE_FILE),
+    ("scripts/governance/drive-phase.py", "keep_words",
+     "_manifest_io.atomic_write_text",
+     "a refusal's words for one task start, one file under "
+     "`audit-start-records` in the working tree's own git directory - never "
+     "tracked, no plan reader opens it, and the task's close removes it"),
     ("scripts/governance/drive-phase.py", "keep_writer",
      "drive-phase.write_json_atomic", _PW_DRIVE_FILE),
     ("scripts/governance/drive-phase.py", "open_dispatch",

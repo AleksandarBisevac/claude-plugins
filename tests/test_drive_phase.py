@@ -6796,6 +6796,19 @@ def _refusal_rows(root):
     return counted
 
 
+def _plan_bytes(root):
+    """Every plan file under `root`'s `docs/audit` - the index, its phase
+    shards and the journal - read as one text, the bytes a commit of the plan
+    carries."""
+    texts = []
+    for top, _dirs, names in os.walk(os.path.join(root, "docs", "audit")):
+        for name in sorted(names):
+            if name.endswith((".json", ".jsonl")):
+                with open(os.path.join(top, name), "r", encoding="utf-8") as fh:
+                    texts.append(fh.read())
+    return "\n".join(texts)
+
+
 def _refusal_once_cases(check):
     """A member the phase tree refused to take in is asked again at every next,
     from the refusal it recorded: the integration is not attempted again, and
@@ -6827,6 +6840,15 @@ def _refusal_once_cases(check):
           and counts[0] and all(n == 1 for n in counts[0].values())
           and counts[1] == counts[0] and counts[2] == counts[0]
           and runs[0] >= 1 and runs[1:] == [0, 0])
+    planned = _plan_bytes(root)
+    check("ir3 the refusal names the untracked path to the human on every next "
+          "- the first from the verb's answer, the two after it from the record "
+          "kept outside the plan - and the plan and its journal, which are "
+          "committed, hold the path's name nowhere: %r"
+          % (([p.count("stray.txt") for p in prints],
+              [ln for ln in planned.splitlines() if "stray" in ln][:3]),),
+          all("stray.txt" in p for p in prints)
+          and "stray" not in planned and planned)
     os.remove(stray)
     before = len(scripts)
     _code, after = _next_wave(M, root, mpath)
@@ -25320,6 +25342,119 @@ def _commit_refused_cases(check):
           stop_d is None and len(ran_d) == 2
           and ("--override-verdict=" + dashed) in ran_d[1]
           and dashed not in ran_d[1])
+    _refusal_off_plan_cases(check)
+
+
+# A refusal's words name what the verb saw: an untracked file's name, a commit
+# hook's output. The plan is committed and pushed, so neither may reach it.
+_RK_PATH = "drafts/untracked-notes.md"
+_RK_HOOK = "pre-commit: lint-hook-output-line"
+
+
+def _rk_plan_text(task_u):
+    """Every byte a task's notes put on the plan, raw and with each mark's
+    value read back, so a name written as JSON escapes is still seen."""
+    texts = [str(n.get("text")) for n in task_u.get("notes") or []]
+    values = [json.dumps(v) for k in ("commitRefusal", "integrationRefusal")
+              for v in _fr.start_marks(task_u, k)]
+    return "\n".join(texts + values)
+
+
+def _rk_names(text):
+    """Which of the refusal's path and hook output `text` holds, either
+    spelling of the path."""
+    plain = text.replace("\\u002f", "/").replace("\\/", "/")
+    return [w for w in (_RK_PATH, "untracked-notes", _RK_HOOK) if w in plain]
+
+
+def _refusal_off_plan_cases(check):
+    """What the plan keeps of a refused commit is what the decision needs - the
+    exit code, the run it refused over, whether it is the verdict's refusal and
+    a digest of the words - and never the words: those are printed from the
+    verb's live output, and on a later `next` from a record this clone keeps
+    outside the plan, or said to be held nowhere."""
+    refusal = ("[commit-task-work] REFUSED: %s changed during the attempt and "
+               "no task declares it\n%s\n" % (_RK_PATH, _RK_HOOK))
+    answer = (1, json.dumps({"committed": False, "refused": "undeclared",
+                             "verdict": None, "attempt": None}), "")
+    root = os.path.realpath(_harness.fixture_root("drive-refusal-words-"))
+    _harness.git(root, "init", "-q")
+    try:
+        M, why = _unit_driver("drive_phase_refusal_off_plan")
+        if M is None:
+            check("rk1 the driver loads", False, why)
+            return
+        task_u = _step_task()
+        phase = _step_phase([task_u], key="phase")
+        calls = _step_rig(M, phase, answers={"commit-task-work.py": lambda args: (
+            answer if "--json" in args else (1, refusal, ""))})
+        ctx = _step_ctx(gitRoot=root)
+        said = _caught(M.close_task, ctx, phase, task_u)
+        held = _fr.start_mark(task_u, M.COMMIT_REFUSAL) or {}
+        stop = json.dumps(M.sunk_records.get(None) or {})
+        check("rk1 a refused commit whose words name an untracked path and carry "
+              "a hook's output keeps neither on the plan - not in its mark, which "
+              "holds the exit code, the run, the verdict flag and a digest, nor "
+              "in the stop the decision writes on the phase - while the "
+              "decision printed now carries the verb's words whole: %r"
+              % ((_rk_names(_rk_plan_text(task_u)), held, _rk_names(stop), stop,
+                  _text_of(said)[:300]),),
+              _rk_names(_rk_plan_text(task_u)) == [] and _rk_names(stop) == []
+              and '"commit-refused"' in stop
+              and held.get("code") == 1 and "run" in held
+              and held.get("verdict") is False
+              and isinstance(held.get("digest"), str) and bool(held.get("digest"))
+              and _text_of(said).startswith("decide commit-refused P1.1")
+              and _rk_names(_text_of(said)) == [_RK_PATH, "untracked-notes",
+                                                 _RK_HOOK])
+        before = len(calls)
+        again = _caught(M.close_task, ctx, phase, task_u)
+        check("rk2 the next close, asking no verb, prints the same words from the "
+              "record this clone keeps outside the plan: %r"
+              % ((len(calls) - before, _text_of(again)[:300]),),
+              len(calls) == before
+              and _text_of(again).startswith("decide commit-refused P1.1")
+              and _rk_names(_text_of(again)) == [_RK_PATH, "untracked-notes",
+                                                  _RK_HOOK])
+        kept = os.path.join(root, ".git", M._scoped_commit.START_RECORDS_DIR)
+        records = sorted(os.listdir(kept)) if os.path.isdir(kept) else []
+        for name in records:
+            with open(os.path.join(kept, name), "r", encoding="utf-8") as fh:
+                body = json.load(fh)
+            body["words"] = "other words of %s" % (_RK_PATH,)
+            with open(os.path.join(kept, name), "w", encoding="utf-8") as fh:
+                json.dump(body, fh)
+        other = _caught(M.close_task, ctx, phase, task_u)
+        check("rk4 a record here holding other words than the mark's digest is "
+              "not printed as this refusal's: %r" % ((records, _text_of(other)[:240]),),
+              len(records) == 1 and _rk_names(_text_of(other)) == []
+              and "not kept" in _text_of(other))
+        for name in records:
+            os.remove(os.path.join(kept, name))
+        first = _computed(M)
+        lost = _caught(M.close_task, ctx, phase, task_u)
+        check("rk3 THE TWIN: with that record gone the decision is the same one - "
+              "commit-refused, the same code and verdict, no verb asked - and its "
+              "line says the words are held nowhere, naming none of them: %r"
+              % ((_text_of(lost)[:300], _computed(M), first),),
+              len(calls) == before
+              and _text_of(lost).startswith("decide commit-refused P1.1")
+              and _computed(M).get("decision") == "commit-refused"
+              and _computed(M).get("code") == first.get("code")
+              and _computed(M).get("verdict") == first.get("verdict")
+              and _rk_names(_text_of(lost)) == []
+              and "not kept" in _text_of(lost))
+        keep = getattr(M, "keep_words", None)
+        for kind in (M.COMMIT_REFUSAL, M.INTEGRATION_REFUSAL) if keep else ():
+            keep(ctx, task_u, kind, "words of %s" % (kind,))
+        written = sorted(os.listdir(kept)) if os.path.isdir(kept) else []
+        closed = _caught(M.close_carrying, ctx, task_u, [])
+        check("rk5 the close drops every refusal's record of the start, so none "
+              "outlives its task in the git directory: %r"
+              % ((closed, written, os.listdir(kept)),),
+              closed is None and len(written) == 2 and not os.listdir(kept))
+    finally:
+        _harness.remove_tree(root)
 
 
 # --- a stop and its answer, written on the phase -------------------------------
