@@ -39,7 +39,6 @@ WHAT IS PINNED, and why each one is here rather than trusted:
 Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
 import ast
-import copy as copymod
 import io
 import json
 import ntpath
@@ -2384,6 +2383,22 @@ _TOUCH_EXEMPT = {
 }
 
 
+def _tree_arg():
+    """The position of `tree` in `open_dispatch`'s own parameters, read off the
+    drive's source - a parameter dropped or added before it moves the argument
+    a scan reads, and a constant written here would go on reading the old one
+    while every call it meant to see went by unread. Raises when the drive
+    declares no such parameter, which is the scan with nothing to read."""
+    path = os.path.join(_output.SCRIPTS_DIR, "governance", "drive-phase.py")
+    with open(path, "r", encoding="utf-8") as fh:
+        tree = ast.parse(fh.read())
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name == "open_dispatch":
+            return [a.arg for a in node.args.args].index("tree")
+    raise AssertionError("drive-phase.py declares no open_dispatch with a tree "
+                         "parameter: the scan has nothing to read")
+
+
 def _call_name(node):
     func = node.func
     if isinstance(func, ast.Attribute):
@@ -2399,7 +2414,7 @@ def _at(node):
     return (node.lineno, node.col_offset)
 
 
-def _touches(fn):
+def _touches(fn, tree_at):
     """What in function `fn` lands in a worktree, one `(word, position)` per
     site."""
     found = []
@@ -2409,7 +2424,7 @@ def _touches(fn):
                 and [e.value for e in node.elts[:2]] == ["worktree", "remove"]:
             found.append(("worktree remove", _at(node)))
         if isinstance(node, ast.Call) and _call_name(node) == "open_dispatch":
-            tree = node.args[5] if len(node.args) > 5 else None
+            tree = node.args[tree_at] if len(node.args) > tree_at else None
             for kw in node.keywords:
                 if kw.arg == "tree":
                     tree = kw.value
@@ -2426,7 +2441,7 @@ def _touch_scan(sources):
     as `label:name (what)`, exemptions aside; and every touching function seen.
     Earlier is (line, column) in the source, not control flow: an ask in a
     branch the site's path never takes still counts as first."""
-    unasked, touching = [], []
+    unasked, touching, tree_at = [], [], _tree_arg()
     for label, text in sources:
         fns = dict((n.name, n) for n in ast.parse(text).body
                    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)))
@@ -2447,7 +2462,7 @@ def _touch_scan(sources):
             return bool(up) and all(asks(c, first(c, name), seen | {name})
                                     for c in up)
         for name, fn in fns.items():
-            what = _touches(fn)
+            what = _touches(fn, tree_at)
             if not what:
                 continue
             touching.append((label, name))
@@ -2506,6 +2521,11 @@ def _copy_beside(copy):
     os.mkdir(copy)
     with open(os.path.join(copy, M.COPY_INDEX), "w", encoding="utf-8") as fh:
         fh.write("{}")
+
+
+def _read_bytes(path):
+    with open(path, "rb") as fh:
+        return fh.read()
 
 
 def _plan_file(root):
@@ -2586,32 +2606,35 @@ def _touch_cases(check):
                                    "writerBudgetUsd": 1}}}
     pending = {"decision": "gate-red-writer", "session": "s-1", "failing": []}
     _copy_beside(copy)
-    state = {"wave": {"trees": {"T1": tree}}}
-    before = copymod.deepcopy(state)
-    said = _called(dp.resume_writer, ctx, state, {"id": "T1"}, pending, tree)
+    # The drive keeps no file of its own: what a resume could change is the plan
+    # it reads and the dispatch it would hand out under the state directory.
+    task = {"id": "T1"}
+    plan_before = _read_bytes(ctx["manifest"])
+    said = _called(dp.resume_writer, ctx, task, pending, tree)
     text = _said(said)
     _harness.remove_tree(copy)
     bare = dict(ctx, config={}, did=[])
-    free = _called(dp.resume_writer, bare, {}, {"id": "T1"}, pending, tree)
+    free = _called(dp.resume_writer, bare, {"id": "T1"}, pending, tree)
     check("ut4 resuming a writer session in a task tree a copy stands beside "
           "stops, naming the copy and the restore verb, and opens no dispatch: "
-          "the state untouched, nothing written under the state directory; over "
+          "the plan untouched, nothing written under the state directory; over "
           "the same tree settled the stop is not that one (the twin a resume "
           "refusing every tree fails)",
           isinstance(said, tuple) and said[0] == dp.E_STOPPED
           and _names(text, copy) and _names(text, tree) and "restore" in text
-          and state == before
+          and task == {"id": "T1"}
+          and _read_bytes(ctx["manifest"]) == plan_before
           and not os.path.exists(state_dir)
           and isinstance(free, tuple) and "not settled" not in free[1],
-          repr((said, state, free)))
+          repr((said, task, free)))
 
     unasked, touching = _touch_scan(_plugin_sources())
     seen = set(touching)
     stale = sorted(k for k in _TOUCH_EXEMPT if k not in seen)
     planted = ("def go(t):\n    run(['worktree', 'remove', t])\n\n"
-               "def opened(c, s, t, tree):\n"
-               "    open_dispatch(c, s, t, 0, None, tree)\n\n"
-               "def phase(c, s, t):\n    open_dispatch(c, s, t, 0, None, None)\n\n"
+               "def opened(c, t, tree):\n"
+               "    open_dispatch(c, t, 0, None, tree)\n\n"
+               "def phase(c, t):\n    open_dispatch(c, t, 0, None, None)\n\n"
                "def asked(t):\n    if tree_unsettled(t)['unsettled'] is not False:\n"
                "        return\n    run(['worktree', 'remove', '--force', t])\n\n"
                "def inner(t):\n    run(('worktree', 'remove', t))\n\n"
@@ -2619,8 +2642,8 @@ def _touch_cases(check):
                "    return stop or inner(t)\n\n"
                "def late(t):\n    run(['worktree', 'remove', t])\n"
                "    return tree_unsettled(t)\n\n"
-               "def late_open(c, s, t, tree):\n"
-               "    open_dispatch(c, s, t, 0, None, tree)\n"
+               "def late_open(c, t, tree):\n"
+               "    open_dispatch(c, t, 0, None, tree)\n"
                "    return unsettled_stop(tree)\n\n"
                "def late_inner(t):\n    run(['worktree', 'remove', t])\n\n"
                "def late_outer(t):\n    late_inner(t)\n"

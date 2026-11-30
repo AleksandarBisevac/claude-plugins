@@ -5211,7 +5211,8 @@
       "P169.38-6l3",
       "P175.1",
       "P195.3",
-      "P195.13-fj9"
+      "P195.13-fj9",
+      "P195.15-fj9"
     ],
     "plugins/audit/scripts/governance/_tree_stamp.py": [
       "P43.4",
@@ -13296,7 +13297,8 @@
       "P193.1",
       "P195.1",
       "P195.6-fj9",
-      "P195.3"
+      "P195.3",
+      "P195.15-fj9"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -14203,7 +14205,8 @@
       "P169.2",
       "P175.1",
       "P195.3",
-      "P195.13-fj9"
+      "P195.13-fj9",
+      "P195.15-fj9"
     ],
     "tests/test__status_facts.py": [
       "P131.1",
@@ -15922,6 +15925,9 @@
     ],
     "changelog.d/P195.14.fixed.md": [
       "P195.14-fj9"
+    ],
+    "changelog.d/P195.15.fixed.md": [
+      "P195.15-fj9"
     ]
   },
   "bugs": [
