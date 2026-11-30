@@ -26570,7 +26570,8 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("ls-block", "_lost_state_cases"),
           ("lm-block", "_lost_marks_cases"),
           ("lsw-block", "_lost_wave_cases"),
-          ("rs-block", "_resume_from_shard_cases"))
+          ("rs-block", "_resume_from_shard_cases"),
+          ("ap-block", "_argv_floor_cases"))
 
 
 CI_CADENCE_CLAUSE = ("tests/test_drive_phase.py: with ci.cadence "
@@ -32829,6 +32830,178 @@ def _settle_stale_gate_cases(check):
           stop is None and len(said) == 1 and "not move" in said[0]
           and "->" not in said[0] and "settled" not in said[0]
           and ("%s %s" % (I.STARTED, ids[0])) in ctx["did"])
+
+
+# --- argv spellings on the interpreter floor ---------------------------------------
+# Each row: (script, parser getter, what the spelling is, the spelling with its
+# optional positional after an option, the same words with the positional beside
+# its fellows, the namespace fields that must read the same either way).
+_ARGV_ROWS = (
+    ("drive-phase.py", "build_parser", "submit as a brief prints it",
+     ["submit", "P1.1", "--role", "executor", "docs/m.json",
+      "--project-dir", "/p"],
+     ["submit", "P1.1", "docs/m.json", "--role", "executor",
+      "--project-dir", "/p"],
+     {"action": "submit", "id": "P1.1", "manifest": "docs/m.json",
+      "role": "executor", "project_dir": "/p"}),
+    ("drive-phase.py", "build_parser", "a phase review's submit",
+     ["submit", "P1", "--role", "reviewer", "docs/m.json", "--head", "abc",
+      "--slice", "1/2"],
+     ["submit", "P1", "docs/m.json", "--role", "reviewer", "--head", "abc",
+      "--slice", "1/2"],
+     {"manifest": "docs/m.json", "role": "reviewer", "head": "abc",
+      "slice": "1/2"}),
+    ("drive-phase.py", "build_parser", "brief, as the dispatch prompt spells it",
+     ["brief", "--manifest", "docs/m.json", "--project-dir", "/p", "--role",
+      "executor", "P1.1"],
+     ["brief", "P1.1", "--manifest", "docs/m.json", "--project-dir", "/p",
+      "--role", "executor"],
+     {"id": "P1.1", "manifest_named": "docs/m.json", "role": "executor",
+      "project_dir": "/p"}),
+    ("drive-phase.py", "build_parser", "brief with the plan named last",
+     ["brief", "P1.1", "--role", "executor", "docs/m.json"],
+     ["brief", "P1.1", "docs/m.json", "--role", "executor"],
+     {"id": "P1.1", "manifest": "docs/m.json", "role": "executor"}),
+    ("drive-phase.py", "build_parser", "next with an answer before the plan",
+     ["next", "P1", "--answer", "fix", "docs/m.json"],
+     ["next", "P1", "docs/m.json", "--answer", "fix"],
+     {"phase": "P1", "manifest": "docs/m.json", "answer": "fix"}),
+    ("drive-phase.py", "build_parser", "auto",
+     ["auto", "P1", "--verbose", "docs/m.json"],
+     ["auto", "P1", "docs/m.json", "--verbose"],
+     {"phase": "P1", "manifest": "docs/m.json", "verbose": True}),
+    ("drive-phase.py", "build_parser", "base-run as the drive prints it",
+     ["base-run", "P1.1", "--project-dir", "/p", "docs/m.json"],
+     ["base-run", "P1.1", "docs/m.json", "--project-dir", "/p"],
+     {"id": "P1.1", "manifest": "docs/m.json", "project_dir": "/p"}),
+    ("drive-phase.py", "build_parser", "restore",
+     ["restore", "P1.1", "--project-dir", "/p", "docs/m.json"],
+     ["restore", "P1.1", "docs/m.json", "--project-dir", "/p"],
+     {"id": "P1.1", "manifest": "docs/m.json", "project_dir": "/p"}),
+    ("audit-task.py", "build_parser", "add with the plan last",
+     ["add", "A title", "--phase", "P1", "docs/m.json"],
+     ["add", "A title", "docs/m.json", "--phase", "P1"],
+     {"command": "add", "title": "A title", "manifest": "docs/m.json",
+      "phase": "P1"}),
+    ("audit-usage.py", "build_parser", "usage",
+     ["--by", "phase", "docs/m.json"], ["docs/m.json", "--by", "phase"],
+     {"manifest": "docs/m.json", "by": "phase"}),
+    ("audit-status.py", "build_parser", "status",
+     ["--json", "docs/m.json"], ["docs/m.json", "--json"],
+     {"manifest": "docs/m.json", "as_json": True}),
+    ("verify-invariants.py", "build_parser", "invariants of one phase",
+     ["docs/m.json", "--project", "/p", "P1"],
+     ["docs/m.json", "P1", "--project", "/p"],
+     {"manifest": "docs/m.json", "phase": "P1", "project": "/p"}),
+    ("run-test-gate.py", "build_parser", "the gate of one phase",
+     ["docs/m.json", "--project-dir", "/p", "P1"],
+     ["docs/m.json", "P1", "--project-dir", "/p"],
+     {"manifest": "docs/m.json", "phase": "P1", "project_dir": "/p"}),
+    ("set-priority.py", "build_parser", "a phase's tier",
+     ["docs/m.json", "P1", "--json", "high"],
+     ["docs/m.json", "P1", "high", "--json"],
+     {"manifest": "docs/m.json", "phase_id": "P1", "tier": "high",
+      "as_json": True}),
+    ("audit-lock.py", "build_parser", "a lock's name after its flags",
+     ["acquire", "--project", "/p", "plan"],
+     ["acquire", "plan", "--project", "/p"],
+     {"command": "acquire", "name": "plan", "project": "/p"}),
+    ("manage-worktrees.py", "build_parser", "remove a phase's worktree",
+     ["remove", "docs/m.json", "--force", "P1"],
+     ["remove", "docs/m.json", "P1", "--force"],
+     {"verb": "remove", "manifest": "docs/m.json", "phase": "P1",
+      "force": True}),
+)
+
+
+def _parse_argv(parser, argv):
+    """`(vars(namespace), None)`, or `(None, why)` when the parser refused - its
+    own exit, its stderr kept, never a raise that ends the suite."""
+    err = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(err):
+            try:
+                # What each entry point's `main` does: the intermixed reading,
+                # and for a parser with verbs a plain top-level parse over
+                # sub-parsers that read intermixed themselves.
+                found = parser.parse_intermixed_args(list(argv))
+            except TypeError:
+                found = parser.parse_args(list(argv))
+            return vars(found), None
+    except SystemExit:
+        said = [ln for ln in err.getvalue().splitlines() if "error:" in ln]
+        return None, (said or ["exit"])[-1:]
+
+
+def _argv_disagreements(rows, parsers):
+    """One line per row whose two spellings do not parse to the same namespace,
+    or whose namespace is not the one the row expects. `parsers` maps a script
+    to the parser to ask, so a case can hand it a stand-in."""
+    found = []
+    for script, _getter, what, after_option, beside, expect in rows:
+        parsed = [_parse_argv(parsers[script], argv)
+                  for argv in (after_option, beside)]
+        refused = [why for ns, why in parsed if ns is None]
+        if refused:
+            found.append("%s %s: refused - %s" % (script, what, refused[0]))
+            continue
+        (first, _x), (second, _y) = parsed
+        if first != second:
+            found.append("%s %s: %r vs %r" % (script, what, first, second))
+        elif any(first.get(k) != v for k, v in sorted(expect.items())):
+            found.append("%s %s: read %r, not %r" % (script, what, first, expect))
+    return found
+
+
+def _argv_floor_cases(check):
+    """Every spelling an entry point prints or documents parses to the same
+    namespace whether its optional positional sits beside the others or after an
+    option - the order argparse before 3.12 could not match - so a printed
+    `drive-phase.py submit ...` runs on every interpreter the plugin supports."""
+    scripts = sorted(set(row[0] for row in _ARGV_ROWS))
+    parsers = {}
+    for script in scripts:
+        mod = _loader.load_script(script, "argv_floor_" + script.replace("-", "_")
+                                  .replace(".", "_"), cache=False)
+        getter = [row[1] for row in _ARGV_ROWS if row[0] == script][0]
+        parsers[script] = getattr(mod, getter)()
+    found = _argv_disagreements(_ARGV_ROWS, parsers)
+    check("ap1 every printed spelling parses to one namespace with its optional "
+          "positional after an option or beside the others, in all %d entry "
+          "points, on python %d.%d: %r"
+          % (len(scripts), sys.version_info[0], sys.version_info[1], found),
+          found == [])
+    # The twin: the comparison above is only worth its green when a parser that
+    # refuses the order, or reads it differently, makes it name the row.
+    def refusing(argv):
+        at = argv.index("docs/m.json")
+        if argv[at - 1].startswith("--") or argv[at - 1] == "executor":
+            raise SystemExit(2)
+        return argparse.Namespace(manifest="docs/m.json")
+    stand_in = dict((s, types.SimpleNamespace(parse_args=refusing,
+                                              parse_intermixed_args=refusing))
+                    for s in scripts)
+    broke = _argv_disagreements(_ARGV_ROWS[:3], stand_in)
+    check("ap2 RED TWIN: a parser that refuses the trailing positional is named "
+          "by its row, not passed over: %r" % (broke,),
+          len(broke) >= 1 and all("refused" in line or "read" in line
+                                  for line in broke))
+    # The exact line a brief prints, taken from the printer itself rather than
+    # retyped here, so a changed spelling changes this case with it.
+    lookup = _loader.load_script("audit-lookup.py", "lookup_argv_floor",
+                                 cache=False)
+    block = lookup.submit_command(
+        {"plugin": _output.PLUGIN_ROOT, "manifest": "docs/audit/audit-plan.json",
+         "project": "/p"}, "P1.1", "executor", tail=" -- python3 t.py").splitlines()
+    words = shlex.split([ln for ln in block if " submit " in ln][0])
+    spelled = words[words.index("submit"):words.index("<<AUDIT_RETURN")
+                    if "<<AUDIT_RETURN" in words else len(words)]
+    spelled = spelled[:spelled.index("--")] if "--" in spelled else spelled
+    ns, why = _parse_argv(parsers["drive-phase.py"], spelled)
+    check("ap3 the submit line a brief prints parses: %r" % ((spelled, ns, why),),
+          ns is not None and ns["id"] == "P1.1" and ns["role"] == "executor"
+          and ns["manifest"] == "docs/audit/audit-plan.json"
+          and ns["project_dir"] == "/p")
 
 
 if __name__ == "__main__":

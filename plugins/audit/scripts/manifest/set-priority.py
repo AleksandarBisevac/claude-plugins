@@ -408,7 +408,9 @@ def cmd_set(args, out):
             lock, out=(_panel_write.stderr_line if args.as_json else out))
 
 
-def main(argv, out=print):
+def build_parser():
+    """The argument parser, separated so a case can read the printed spellings
+    through it without writing a plan."""
     p = argparse.ArgumentParser(prog="set-priority.py", add_help=True)
     p.add_argument("manifest")
     p.add_argument("phase_id")
@@ -418,9 +420,12 @@ def main(argv, out=print):
     p.add_argument("--project-dir", dest="project_dir", default=None)
     p.add_argument("--takeover", action="store_true")
     p.add_argument("--json", action="store_true", dest="as_json")
-    _claude_home.attach_usage_hint(p)
+    return _claude_home.attach_usage_hint(p)
+
+
+def main(argv, out=print):
     try:
-        args = p.parse_args(argv)
+        args = build_parser().parse_intermixed_args(argv)
     except SystemExit as exc:
         return E_USAGE if exc.code else 0
     try:

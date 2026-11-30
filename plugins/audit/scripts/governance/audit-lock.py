@@ -237,7 +237,9 @@ def success_line(lines):
         for row in rows))
 
 
-def main(argv, out=print):
+def build_parser():
+    """The argument parser, separated so a case can read the printed spellings
+    through it without taking a lock."""
     p = argparse.ArgumentParser(prog="audit-lock.py", add_help=True)
     p.add_argument("command", choices=["acquire", "release", "status"])
     p.add_argument("name", nargs="?", default="index")
@@ -249,9 +251,12 @@ def main(argv, out=print):
     p.add_argument("--takeover", action="store_true")
     p.add_argument("--force", action="store_true")
     p.add_argument("--json", action="store_true")
-    _claude_home.attach_usage_hint(p)
+    return _claude_home.attach_usage_hint(p)
+
+
+def main(argv, out=print):
     try:
-        args = p.parse_args(argv)
+        args = build_parser().parse_intermixed_args(argv)
     except SystemExit as exc:
         return E_USAGE if exc.code else 0
     try:

@@ -2576,6 +2576,89 @@ def _parse_memo_cases(check):
           all(old == new and old for old, new in agree.values()))
 
 
+def _optional_positional_cases(check):
+    """`optional_positional_violations`: a parser with an optional positional
+    must parse through argparse's intermixed reading, or the printed spelling
+    that puts that positional after an option is refused before python 3.12."""
+    import shutil
+    import tempfile
+    root = tempfile.mkdtemp(prefix="audit-optpos-")
+    try:
+        decl = ('import argparse\n'
+                'p = argparse.ArgumentParser()\n'
+                'p.add_argument("manifest")\n'
+                'p.add_argument("phase", nargs="?", default=None)\n'
+                'p.add_argument("--json", action="store_true")\n')
+        fixtures = {
+            # The shape that failed: an optional positional, read by plain parse.
+            "plain.py": decl + 'args = p.parse_args()\n',
+            "known.py": decl + 'args, rest = p.parse_known_args()\n',
+            "star.py": decl.replace('"?"', '"*"') + 'args = p.parse_args()\n',
+            "chained.py": decl + 'args = build().parse_args([])\n',
+            # The repairs: the intermixed reading, the sub-parser class that
+            # reads it, and a file whose parser is parsed nowhere it can see.
+            "mixed.py": decl + 'args = p.parse_intermixed_args()\n',
+            "mixed_known.py": decl + 'args = p.parse_known_intermixed_args()\n',
+            "sub_class.py": decl.replace('p = argparse.ArgumentParser()\n',
+                'p = argparse.ArgumentParser()\n'
+                'sub = p.add_subparsers(parser_class=Intermixed)\n') + 'p.parse_args()\n',
+            "unparsed.py": decl,
+            # What the rule is not about.
+            "sub_plain.py": decl.replace('p = argparse.ArgumentParser()\n',
+                'p = argparse.ArgumentParser()\n'
+                'sub = p.add_subparsers(dest="verb")\n') + 'p.parse_args()\n',
+            "required.py": 'import argparse\np = argparse.ArgumentParser()\n'
+                'p.add_argument("manifest")\np.add_argument("--n", nargs="?")\n'
+                'p.add_argument("--m", nargs="*")\np.parse_args()\n',
+            "prose.py": '"""p.add_argument("x", nargs="?") then p.parse_args()."""\n',
+            "broken.py": 'p.add_argument("x", nargs="?"\n',
+        }
+        for rel, text in fixtures.items():
+            with open(os.path.join(root, rel), "w", encoding="utf-8") as fh:
+                fh.write(text)
+        found = L.optional_positional_violations((root,))
+        where = sorted((rel, line) for rel, line, _why in found)
+        check("op1 an optional positional - `?` or `*` - in a file that reads its "
+              "parser with plain parse_args or parse_known_args is named by file "
+              "and the line declaring it, whichever way the parse call is "
+              "spelled: %r" % (where,),
+              all(w in where for w in (("plain.py", 4), ("known.py", 4),
+                                       ("star.py", 4), ("chained.py", 4))))
+        check("op2 ...and so is one whose sub-parsers are built without a "
+              "parser_class, since the sub-parser is where argv is matched: %r"
+              % (where,), ("sub_plain.py", 5) in where)
+        # The over-fire twin: a lint naming every parser, or every positional,
+        # would pass op1 and op2 and fail here.
+        check("op3 nothing else is named - the intermixed parse, a sub-parser "
+              "class, a parser parsed nowhere in the file, an OPTION whose "
+              "nargs is `?`, and prose naming the call all stay quiet, and the "
+              "file that will not parse is reported at line 0: %r" % (where,),
+              where == [("broken.py", 0), ("chained.py", 4), ("known.py", 4),
+                        ("plain.py", 4), ("star.py", 4), ("sub_plain.py", 5)])
+        check("op4 every finding says what to do, in words: %r" % (found,),
+              all("parse_intermixed_args" in why or "parser_class" in why
+                  or "cannot be read" in why for _r, _l, why in found))
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    real = L.optional_positional_violations()
+    spelled = set()
+    for d in (M.SCRIPTS_DIR, M.HOOKS_DIR):
+        for rel, path in M.lint_py_files(d):
+            with open(path, encoding="utf-8") as fh:
+                text = fh.read()
+            if 'nargs="?"' in text and "add_argument(" in text:
+                spelled.add(rel)
+    read = set(rel for rel, _line, _name in L.optional_positional_sites(
+        M.lint_py_files(M.SCRIPTS_DIR) + M.lint_py_files(M.HOOKS_DIR)))
+    check("op5 no entry point under scripts/ or hooks/ declares an optional "
+          "positional it reads with plain parse_args: %r" % (real,), real == [])
+    check("op6 the scan is not green over an empty walk: the AST reads a "
+          "declaration in every file that spells a `?` one, and in "
+          "drive-phase.py among them: spelled but not read %r"
+          % (sorted(spelled - read),),
+          spelled <= read and "governance/drive-phase.py" in read)
+
+
 def _selftest():
     def body(check):
         _cases(check)
@@ -2583,6 +2666,7 @@ def _selftest():
         _encoding_cases(check)
         _line_end_cases(check)
         _parse_memo_cases(check)
+        _optional_positional_cases(check)
     return _harness.run(body)
 
 

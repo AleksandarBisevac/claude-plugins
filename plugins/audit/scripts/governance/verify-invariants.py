@@ -314,7 +314,7 @@ def success_line(lines):
 def main(argv, out=print):
     parser = build_parser()
     try:
-        args = parser.parse_args(argv)
+        args = parser.parse_intermixed_args(argv)
     except SystemExit as exc:
         return E_USAGE if exc.code else 0
     if bool(args.phase) == bool(args.every):

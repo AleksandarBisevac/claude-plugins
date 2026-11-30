@@ -989,6 +989,104 @@ def usage_hint_violations(dirs=None):
     return found
 
 
+# --- optional positional check (older argparse cannot match it) -----------------
+# argparse before 3.12 matches an optional positional (`nargs="?"` or `"*"`) that
+# follows another positional against the words before the first option, finds
+# nothing for it there and then refuses the value that comes after the option:
+# `drive-phase.py submit <id> --role executor <manifest>`, the spelling every brief
+# prints, exited 2 on the 3.8-3.11 interpreters the plugin supports while every
+# suite ran on one newer. Syntax checks cannot see it - the code is valid - so this
+# reads the construction instead.
+_PLAIN_PARSE_CALLS = ("parse_args", "parse_known_args")
+_OPTIONAL_NARGS = ("?", "*")
+
+
+def _optional_positionals(tree):
+    """`[(line, dest)]` for each `add_argument("name", ..., nargs="?"|"*")` in `tree`:
+    a first argument that is a name rather than a flag, and an optional count."""
+    found = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or _called(node) != "add_argument" \
+                or not node.args:
+            continue
+        first = node.args[0]
+        if not (isinstance(first, ast.Constant) and isinstance(first.value, str)
+                and not first.value.startswith("-")):
+            continue
+        for kw in node.keywords:
+            if kw.arg == "nargs" and isinstance(kw.value, ast.Constant) \
+                    and kw.value.value in _OPTIONAL_NARGS:
+                found.append((node.lineno, first.value))
+    return sorted(found)
+
+
+def optional_positional_sites(files):
+    """`[(rel, line, dest)]` for every optional positional declared in `files`
+    (`(rel, path)` pairs as `lint_py_files` yields them); a file that cannot be
+    read or parsed contributes nothing here - `optional_positional_violations`
+    is the reader that names it."""
+    out = []
+    for rel, path in files:
+        try:
+            _src, tree = parsed_source(path, rel)
+        except (OSError, UnicodeDecodeError, SyntaxError):
+            continue
+        out.extend((rel, line, dest) for line, dest in _optional_positionals(tree))
+    return out
+
+
+def optional_positional_violations(dirs=None):
+    """(rel, line, why) for every optional positional declared in a file whose
+    argv is read the way older argparse cannot match it.
+
+    A file declaring one is clean when each parser it reads is read intermixed:
+    `parse_intermixed_args` or `parse_known_intermixed_args` for a flat parser,
+    and `add_subparsers(parser_class=...)` for one with verbs, whose top-level
+    `parse_args` is then plain on purpose - the intermixed reading refuses a
+    parser holding sub-parsers, so the class (`_output.IntermixedParser`) carries
+    it one level down. The row names the line declaring the positional.
+
+    The rule is per FILE, not per parser, and a parser that is built in one file
+    and read in another is read by neither half; both are measured limits, since
+    every parser here is built and read in one file. A lone optional positional,
+    which the old matcher reads right, is refused too: telling it apart means
+    following `parents=` and the order of declarations through the AST, and the
+    intermixed reading costs such a parser nothing. `parser_class` is taken at its
+    word - which class it names is not read."""
+    dirs = dirs if dirs is not None else (SCRIPTS_DIR, HOOKS_DIR, LINTS_DIR)
+    found = []
+    for d in dirs:
+        for rel, path in lint_py_files(d):
+            try:
+                _src, tree = parsed_source(path, rel)
+            except (OSError, UnicodeDecodeError, SyntaxError) as exc:
+                found.append((rel, 0, "cannot be read or parsed: %s" % (exc,)))
+                continue
+            declared = _optional_positionals(tree)
+            if not declared:
+                continue
+            calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)]
+            verbs = [c for c in calls if _called(c) == "add_subparsers"]
+            plain = [c for c in calls if _called(c) in _PLAIN_PARSE_CALLS
+                     and isinstance(c.func, ast.Attribute)]
+            bare_verbs = [c for c in verbs
+                          if not any(kw.arg == "parser_class" for kw in c.keywords)]
+            if verbs and bare_verbs:
+                why = ("its sub-parsers (line %d) are built without "
+                       "`parser_class=_output.IntermixedParser`, so an option may "
+                       "not come before this positional's value on python before "
+                       "3.12" % (bare_verbs[0].lineno,))
+            elif not verbs and plain:
+                why = ("it is read by `%s` on line %d: use parse_intermixed_args, "
+                       "or an option may not come before this positional's value "
+                       "on python before 3.12"
+                       % (_called(plain[0]), plain[0].lineno))
+            else:
+                continue
+            found.extend((rel, line, why) for line, _dest in declared)
+    return sorted(found)
+
+
 # --- verb-dispatch check (the hand-parsed shape) --------------------------------
 # Two signals, both required, because `<name> not in (<literal>, ...)` alone is
 # also how this tree validates an ordinary flag or a manifest field - `_ui_theme.

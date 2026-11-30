@@ -1477,6 +1477,62 @@ def _project_of_manifest_cases(check):
           and L.manifest_dirname_project_violations() == [])
 
 
+def _intermixed_parser_cases(check):
+    """`IntermixedParser`: a sub-parser reads an optional positional the same
+    whether it follows an option or its fellow positionals."""
+    import argparse
+    import contextlib
+    import io
+
+    def build():
+        top = argparse.ArgumentParser(prog="t.py")
+        sub = top.add_subparsers(dest="verb", parser_class=M.IntermixedParser)
+        one = sub.add_parser("submit")
+        one.add_argument("id")
+        one.add_argument("manifest", nargs="?", default=None)
+        one.add_argument("--role", required=True)
+        one.add_argument("--flag", action="store_true")
+        return top, one
+
+    def read(top, argv):
+        err = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(err):
+                return vars(top.parse_args(argv)), None
+        except SystemExit:
+            return None, err.getvalue()
+    top, one = build()
+    after, _x = read(top, ["submit", "A1", "--role", "r", "m.json", "--flag"])
+    beside, _y = read(top, ["submit", "A1", "m.json", "--role", "r", "--flag"])
+    omitted, _z = read(top, ["submit", "A1", "--role", "r"])
+    check("im1 the plan named after an option parses to the namespace the plan "
+          "named beside the id does, and left out it is None: %r"
+          % ((after, beside, omitted),),
+          after == beside and after == {"verb": "submit", "id": "A1",
+                                        "manifest": "m.json", "role": "r",
+                                        "flag": True}
+          and omitted["manifest"] is None and omitted["flag"] is False)
+    # The mutations of a reading that goes wrong in the other direction: one that
+    # swallows what it does not know, and one that forgets what it needs.
+    _bogus, said_bogus = read(top, ["submit", "A1", "--role", "r", "--bogus", "m"])
+    _short, said_short = read(top, ["submit", "--role", "r"])
+    _norole, said_norole = read(top, ["submit", "A1", "m.json"])
+    check("im2 an option nothing declares is still refused, naming it, and so is "
+          "a missing id and a missing required option: %r"
+          % ((said_bogus, said_short, said_norole),),
+          _bogus is None and "--bogus" in said_bogus
+          and _short is None and "id" in (said_short or "")
+          and _norole is None and "--role" in said_norole)
+    # `_reading` guards the intermixed reading's own two calls to
+    # `parse_known_args`; left set by a refusal it would turn the next parse of
+    # the same parser back into the plain one.
+    check("im3 the guard is back down after a parse and after a refusal, so the "
+          "parser reads intermixed every time it is asked: %r"
+          % ((one._reading, read(top, ["submit", "A1", "--role", "r", "m.json"])[0]),),
+          one._reading is False
+          and read(top, ["submit", "A1", "--role", "r", "m.json"])[0] is not None)
+
+
 # Every block, in replay order - the order the cases always printed in. A full
 # run starts one process per block, a few at a time, and replays their cases
 # in this order (`_harness.staged_main`); `--stage LABEL` runs only the blocks
@@ -1488,6 +1544,7 @@ STAGES = (
     ("ot-finding-code", "_finding_code_cases"),
     ("ot-success-line", "_success_line_cases"),
     ("ot-project", "_project_of_manifest_cases"),
+    ("ot-intermixed", "_intermixed_parser_cases"),
 )
 
 

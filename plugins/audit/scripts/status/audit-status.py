@@ -2497,7 +2497,7 @@ def _standing_approval_lines(summary, pt=None):
 
 def main(argv):
     try:
-        args = build_parser().parse_args(list(argv))
+        args = build_parser().parse_intermixed_args(list(argv))
     except SystemExit as exc:
         # argparse EXITS the process on --help and on a usage error. This command
         # RETURNS its exit code - `__main__` hands it to sys.exit, and the cases in

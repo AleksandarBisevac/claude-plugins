@@ -451,6 +451,16 @@ TABLE = (
   _claim_payload("thirteen"), OUTL, "pn0"),
  ("entries_missing_guard", S + "status/audit-status.py", "drop",
   r"^    safe_stdio\(\)$", None, OUTL, "f1"),
+ # A parser that goes back to plain parse_args, and a command with verbs whose
+ # sub-parsers lose the class, are the two ways the printed `submit <id> --role
+ # executor <manifest>` stops parsing on python before 3.12 again.
+ ("optional_positional_violations", S + "governance/audit-lock.py", "replace",
+  "build_parser().parse_intermixed_args(argv)", "build_parser().parse_args(argv)",
+  OUTL, "op5"),
+ ("optional_positional_violations", S + "governance/drive-phase.py", "replace",
+  'sub = parser.add_subparsers(dest="action",\n'
+  '                                parser_class=_output.IntermixedParser)',
+  'sub = parser.add_subparsers(dest="action")', OUTL, "op5"),
  # An entry point whose parser stops going through the usage hook answers an
  # older copy's unknown verb with a bare "invalid choice" again.
  ("usage_hint_violations", S + "status/audit-logs.py", "drop",
@@ -1370,6 +1380,18 @@ ALLOW = (
  ("usage_hint_violations", L + "_output_lints.py", "replace",
   "        if id(call) in wrapped or name in templates:",
   "        if False:", OUTL, "uh5"),
+ # The optional-positional lint's three narrowings, each removed. A file whose
+ # sub-parsers carry the class is quiet, a plain top-level parse over such
+ # sub-parsers is quiet, and an OPTION whose nargs is `?` is not a positional;
+ # `op3` names the fixtures that must stay quiet.
+ ("optional_positional_violations", L + "_output_lints.py", "replace",
+  '                          if not any(kw.arg == "parser_class" for kw in c.keywords)]',
+  "                          if True]", OUTL, "op3"),
+ ("optional_positional_violations", L + "_output_lints.py", "replace",
+  "            elif not verbs and plain:", "            elif plain:", OUTL, "op3"),
+ ("optional_positional_violations", L + "_output_lints.py", "replace",
+  '                and not first.value.startswith("-")):', "                ):",
+  OUTL, "op3"),
  # Two rows, one per escape hatch the house rule promises. A number that carries
  # the command re-deriving it is legal; blind the basis reader and the repair
  # itself becomes the finding.

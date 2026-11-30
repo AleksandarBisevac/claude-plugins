@@ -1467,6 +1467,23 @@ other files' parsers, the hook's own docstring) is neither reported nor exempted
 hook already carries. Entry points that read `sys.argv` by hand build no parser and are
 outside it too.
 
+**`IntermixedParser` and `optional_positional_violations()` hold the rule for an optional
+positional.** argparse before 3.12 matches an optional positional (`nargs="?"` or `"*"`) that follows
+another positional against the words before the first option and then refuses the value that
+comes after the option, so `drive-phase.py submit <id> --role executor <manifest>` - the spelling
+every brief prints - exited 2 on the 3.8-3.11 interpreters the plugin supports, while every suite
+ran on a newer one. A flat parser reads its argv with `parse_intermixed_args`; a parser with verbs
+cannot (the intermixed reading refuses sub-parsers), so its verbs are built with
+`add_subparsers(parser_class=_output.IntermixedParser)`, the class that gives each sub-parser the
+intermixed reading. The lint reads the AST per file: a file declaring an optional positional is
+named, by the line declaring it, when it reads a parser with plain `parse_args` or
+`parse_known_args`, or builds sub-parsers without a `parser_class`. It sees one file at a time
+and takes `parser_class` at its word, and it refuses a lone optional positional too, which the
+old matcher read right, because telling that one apart means following `parents=`. The cases
+are `op1`-`op6` in `tests/test__output_lints.py`, the class's are `im1`-`im3` in
+`tests/test__output.py`, and `ap1`-`ap3` in `tests/test_drive_phase.py` parse every printed
+spelling both ways and the submit line a brief prints.
+
 **`ts_order_violations()` holds the timestamp-order rule**: no `sorted`, `max`, `min` or
 `.sort` is keyed on (or taken over) a `ts` field's text, and no `<`/`<=`/`>`/`>=` has one as
 an operand, outside a `TS_ORDER_SITES` row naming its reason. Text orders a stamp by its
@@ -5864,6 +5881,10 @@ background - and the reviewer's session files nothing: its prompt ends with
 `REVIEWER_SESSION_RULE`, which tells it not to run its brief's `submit`, and the drive files the
 JSON object its last message ends with through `submit` itself (`reviewer_session_step`), once
 the saved stream shows the session opened something.
+
+**Every verb's optional manifest parses wherever it is printed.** The sub-parsers are built with
+`_output.IntermixedParser`, so `submit <id> --role executor <manifest>` reads the same on python
+3.8 as on 3.12 (see `optional_positional_violations()` under `_output.py`).
 
 **No decision is kept as truth; every `next` computes it again.** The drive runs from the plan, git
 and the records as they are and prints the decision it comes to (`park`) - never one it stored. What

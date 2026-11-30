@@ -2432,7 +2432,10 @@
       "P194.3-4hm",
       "P195.1",
       "P195.2",
-      "P195.3"
+      "P195.3",
+      "P195.4-fj9",
+      "P195.5-fj9",
+      "P195.8-fj9"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -4531,7 +4534,8 @@
       "P131.1",
       "P131.2",
       "P131.15-dau",
-      "P161.9-toy"
+      "P161.9-toy",
+      "P195.5-fj9"
     ],
     "plugins/audit/scripts/_refs.py": [
       "P23.1",
@@ -4855,7 +4859,8 @@
       "P155.28-gfj",
       "P156.3",
       "P193.1",
-      "P194.3-4hm"
+      "P194.3-4hm",
+      "P195.5-fj9"
     ],
     "plugins/audit/scripts/governance/_evidence_io.py": [
       "P29.4",
@@ -5252,7 +5257,8 @@
       "P130.8",
       "P131.1",
       "P131.2",
-      "P161.5-toy"
+      "P161.5-toy",
+      "P195.5-fj9"
     ],
     "plugins/audit/scripts/governance/commit-audit-state.py": [
       "P28.2",
@@ -5529,7 +5535,8 @@
       "P175.3",
       "P175.5-i91",
       "P191.1-9lx",
-      "P191.2-l8h"
+      "P191.2-l8h",
+      "P195.5-fj9"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
@@ -5668,7 +5675,8 @@
       "P122.8-z4y",
       "P130.8",
       "P131.1",
-      "P131.2"
+      "P131.2",
+      "P195.5-fj9"
     ],
     "plugins/audit/scripts/manifest/_areas.py": [
       "P15.4",
@@ -6331,7 +6339,8 @@
       "P130.8",
       "P131.1",
       "P131.2",
-      "P148.5"
+      "P148.5",
+      "P195.5-fj9"
     ],
     "plugins/audit/scripts/manifest/validate-manifest.py": [
       "P1.5",
@@ -7167,7 +7176,8 @@
       "P175.4-i91",
       "P193.1",
       "P194.1",
-      "P194.3-4hm"
+      "P194.3-4hm",
+      "P195.5-fj9"
     ],
     "plugins/audit/scripts/status/audit-version.py": [
       "P67.1",
@@ -7317,7 +7327,8 @@
       "P169.16-6l3",
       "P169.28-6l3",
       "P183.1",
-      "P183.2-7cu"
+      "P183.2-7cu",
+      "P195.5-fj9"
     ],
     "plugins/audit/scripts/usage/usage_ledger.py": [
       "P14.1",
@@ -9879,7 +9890,8 @@
       "P169.12-6l3",
       "P169.18-6l3",
       "P169.26-6l3",
-      "P170.4-yl6"
+      "P170.4-yl6",
+      "P195.5-fj9"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -12160,7 +12172,8 @@
       "P195.2",
       "P195.3",
       "P195.4-fj9",
-      "P195.5-fj9"
+      "P195.5-fj9",
+      "P195.8-fj9"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -13567,7 +13580,8 @@
       "P169.9",
       "P169.32-6l3",
       "P176.1",
-      "P176.2-ihj"
+      "P176.2-ihj",
+      "P195.8-fj9"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -13945,7 +13959,8 @@
       "P132.5-5mm",
       "P142.8",
       "P148.4",
-      "P161.9-toy"
+      "P161.9-toy",
+      "P195.5-fj9"
     ],
     "tests/test__panel_composition.py": [
       "P131.1",
@@ -14315,7 +14330,8 @@
       "P193.1",
       "P194.3-4hm",
       "P195.4-fj9",
-      "P195.1"
+      "P195.1",
+      "P195.7-fj9"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -14715,7 +14731,8 @@
       "P195.2",
       "P195.3",
       "P195.4-fj9",
-      "P195.5-fj9"
+      "P195.5-fj9",
+      "P195.7-fj9"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -15812,6 +15829,9 @@
     ],
     "changelog.d/P195.6.changed.md": [
       "P195.6-fj9"
+    ],
+    "changelog.d/P195.7.fixed.md": [
+      "P195.7-fj9"
     ]
   },
   "bugs": [

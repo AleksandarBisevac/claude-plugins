@@ -1182,7 +1182,7 @@ def build_parser():
 
 
 def main(argv):
-    args = build_parser().parse_args(argv)
+    args = build_parser().parse_intermixed_args(argv)
     project = resolve_project(args)
     resolved = resolve_manifest(args, project)
     manifest_path = resolved["path"]

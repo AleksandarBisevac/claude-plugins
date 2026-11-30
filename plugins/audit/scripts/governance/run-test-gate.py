@@ -7978,7 +7978,9 @@ def _all_left(project, args, manifest, source, subject, declared, left,
     return code
 
 
-def main(argv, out=print):
+def build_parser():
+    """The argument parser, separated so a case can read the printed spellings
+    through it without driving a gate."""
     p = argparse.ArgumentParser(prog="run-test-gate.py", add_help=True)
     p.add_argument("manifest")
     # OPTIONAL, because `--full` names no phase at all - it asks about the
@@ -8061,9 +8063,12 @@ def main(argv, out=print):
                    help="with --base-of: answer only from a base run already "
                         "kept for that commit and step set, and run nothing "
                         "(no --tree needed); refused when none is kept")
-    _claude_home.attach_usage_hint(p)
+    return _claude_home.attach_usage_hint(p)
+
+
+def main(argv, out=print):
     try:
-        args = p.parse_args(argv)
+        args = build_parser().parse_intermixed_args(argv)
     except SystemExit as exc:
         return E_ASK if exc.code else E_OK
     # THE THIRD ARM, BEFORE ANYTHING ELSE IS ASKED. `--full` asks about the

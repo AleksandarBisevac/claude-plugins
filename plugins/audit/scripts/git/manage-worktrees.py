@@ -909,7 +909,8 @@ def build_parser():
     common.add_argument("--json", dest="as_json", action="store_true")
     p = argparse.ArgumentParser(prog="manage-worktrees.py",
                                 description="The worktrees this plan owns.")
-    sub = p.add_subparsers(dest="verb", metavar="{%s}" % ",".join(VERBS))
+    sub = p.add_subparsers(dest="verb", metavar="{%s}" % ",".join(VERBS),
+                           parser_class=_output.IntermixedParser)
     sub.required = True
     sub.add_parser("list", parents=[common],
                    help="every worktree, and which phase it belongs to")

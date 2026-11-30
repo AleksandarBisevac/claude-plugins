@@ -18235,7 +18235,8 @@ def build_parser():
         prog="drive-phase.py", add_help=True, allow_abbrev=False,
         description="Run every step of a phase that needs no judgement and print "
                     "one instruction; --signal prints it as one line.")
-    sub = parser.add_subparsers(dest="action")
+    sub = parser.add_subparsers(dest="action",
+                                parser_class=_output.IntermixedParser)
     sub.required = True
     nxt = sub.add_parser("next", help="perform the due steps, print one instruction")
     add_drive_target(nxt)

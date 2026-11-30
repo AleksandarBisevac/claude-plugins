@@ -53,7 +53,7 @@
     {
       "id": "P195.1",
       "title": "Every per-task drive mark is derived from the plan and git or recorded on the task's start, and the mark helpers are deleted",
-      "status": "in_progress",
+      "status": "done",
       "description": "Redesign step (S2b.16 part 1 of 3, drop-drive-state): the per-task marks the drive keeps in its state file (`_mark`/`_marked`/`_marked_any_start` over kinds such as confirmed, rerun, gated, writer, undeclared, scopeAccepted, followed, straysSettled, shotFollow, dispatched-reviewer, REVIEWER_KEY, VALIDATE_KEY, BASE_MEASURED, BASE_TRIED, STORED_RED, REVIEW_ASKED, COMMIT_REFUSAL, COMMIT_OVERRIDE, INTEGRATION_REFUSAL, and the decision/answer marks of decision_mark/decided_mark/settle_mark/open_mark/mark_keeper/base_mark) are each either derived from the plan and git (the task's record in the shard, its writer/reviewer records with their round, its gate rows, commit trailers) or, where a fact is a human answer or a once-only notice, recorded on the task's current start in the shard. Classify every kind in the change's outcome: derived (from what) / recorded (where) / deleted (why it is no longer needed).\n\nProperty: with the state file deleted before any `next`, the task-level outcome is the same as with it intact, for every kind. Owner rule: the `_mark` helpers and every task-level state read/write are deleted in this change (phase-level fields and the state file itself are parts 2 and 3); report measured code lines (K-poc linekinds.py \"code\") before/after per changed .py, aiming at a net decrease.\n\nRed-first: a fixture task driven through a red gate + rerun, a high-risk confirm, a scope change accepted and a reviewer dispatch, with the state file deleted between every two `next` calls, gives the same sequence of drive lines as without deletion (today: repeated dispatches/asks).",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -89,14 +89,22 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "a8d0a64929ce",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Round 2 (replaces round 1). M1: note_mark returns the named stop when the note is refused or the save's scrub would change it; every caller returns that stop. commit_refused decides from the refusal just given (refusal_decision); the close's review-answer from the items it read. M2: ask_rerun notes nothing while the start has no recorded run; the ask is kept for the call in ctx FRESH_ASKED (measure_fresh), which keeps --no-reuse through rerun_owed and held_run. M3: mark_note_text(project, task, kind, value) scrubs the value's strings first and spells every character the scrub reads a path by as a \\u escape (_stable_json), so the text survives redaction. A note that does not parse raises MarkUnreadable (a ValueError, so one_next stops naming it); audit-lookup brief says the retry reason is 'not known'. mn3 now pins the error; mn4 round-trips a quoted home path, a quoted windows path and a UNC path through redacted_free_text. M4: RECUTS deleted; recut_path(ctx, task_id) reads origin and n off the kept trees' paths. REBIND_OWED is a note on the start (the head), noted before the marker moves, taken back when the marker write fails or undo_recut runs, and spent (false) after rebind_claim. REVIEW_FIX_FIELD, KEPT_AT_TASK_CLOSE and resolve_fixed's state edits deleted: a hand-back is a REVIEW_FIX note (findings, head, from, session/seq/startedAt/treeKey) on the start the re-open closes, read with marks_any_start; each dispatch notes REVIEW_FIX_SENT first; the stream is recomputed (fix_stream); the closed-at-no-new-commit guard also needs the journal's re-open row. L1: the override is spent (false) before the commit it was given for. L2: scope_run_current returns (word, why) with the commit's field_state words: not-declared for no files or no gate entries; moved re-measures; unanswerable with no digest over the current list (scopeListDigest), or no digest takeable now, is a named stop (SCOPE_SETTLED). L3: put_claim_digest sets filedOverRun None before the drive names the green; claim_record drops the field from every return, stamped or not. Tests: dd3 fixture given a recorded run; dd3m relaxed to the spending verb; ns1 stub; pv10/pv12, rw3 (state lost), rw7, hr10-14, ta1d, ta20/b/c, ro3 stamped; new ro3b, mn4, mn5-mn8, ar3l (run dies between recut and re-binding, state deleted before every step, record still re-bound). Code lines (K-poc linekinds, code kind, HEAD -> round 2): drive-phase.py 11175->11336; _filed_returns.py 1578->1644; audit-lookup.py 2031->2027; test_drive_phase.py 25357->25668; test__filed_returns.py 1976->2072; test_audit_lookup.py 3471->3473; _deps.py 4042->4051. Checks, all exit 0: 13-suite sweep 13/13 files, 5093 cases; --spaced test_drive_phase 1308 cases; gate-parity; check-git-pipeline; ruff; changelog-check; register-citations (0); vermin -t=3.8- on the changed .py.",
+        "descriptive": "The drive's state file holds no per-task fact. A mark that cannot be recorded is a named stop. Mark notes survive the save's scrub and fail loudly when unreadable."
       },
       "startedAt": "2026-11-30T05:46:37Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-11-30T08:42:26Z",
+      "verifiedBy": [
+        "lm1/lm2: one task's start with the state file deleted before every call prints the kept sequence, and the file never holds a task entry",
+        "ar3l: a redo's run dies between the recut and the re-binding, the state is deleted before every step, and the writer record is still re-bound and the member closes",
+        "mn4 (_filed_returns): quoted home, windows and UNC paths in a mark value survive redacted_free_text and read back",
+        "mn3 (_filed_returns): an unparseable mark raises MarkUnreadable",
+        "ro3b (_filed_returns): an unstamped return's filedOverRun makes no run current and is dropped",
+        "mn5/mn6: a refused commit-refusal note is a named stop; recorded, the decision comes from memory",
+        "mn7/mn8: no rerun note while no run is recorded, and --no-reuse is kept; a recorded run's rerun is noted"
+      ],
       "notes": [
         {
           "at": "2026-11-30T05:46:34Z",
@@ -158,6 +166,36 @@
             "ms": 164514,
             "basis": "durationMs in run 2026-11-30T08:38:14Z.d3adf9's record (run-test-gate --record)",
             "runId": "2026-11-30T08:38:14Z.d3adf9"
+          },
+          {
+            "basis": "hand-out to the filed return (P195.1 `writerClaim` (round 1 of start 2026-11-30T05:46:37Z), recorded at 2026-11-30T07:33:48Z), less 480757 ms of 1 proof stage noted inside it (the proof is recorded as a stage of its own); the agent's own start is not recorded, so any wait before it is inside this length",
+            "kind": "writer",
+            "ms": 5945243,
+            "startedAt": "2026-11-30T05:46:42Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-11-30T07:37:06Z.e5ebc3",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-11-30T07:34:09Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-11-30T08:38:14Z.d3adf9",
+            "kind": "wait",
+            "ms": 0,
+            "startedAt": "2026-11-30T08:35:09Z"
+          },
+          {
+            "basis": "hand-out to the filed return (P195.1 `reviewerRecord` (start 2026-11-30T05:46:37Z), recorded at 2026-11-30T08:41:45Z); the agent's own start is not recorded, so any wait before it is inside this length",
+            "kind": "reviewer",
+            "ms": 203000,
+            "startedAt": "2026-11-30T08:38:22Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit a8d0a64929ce",
+            "kind": "commit",
+            "ms": 2304,
+            "startedAt": "2026-11-30T08:42:22Z"
           }
         ],
         "firstStartedAt": "2026-11-30T05:46:37Z"
@@ -471,6 +509,18 @@
             "returnDigest": "sha256:2740ae4a89b9878ee3b6755a25dc30cb31b2ad29e438997007418bac05e0e5cb"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "a8d0a64929ce",
+        "at": "2026-11-30T08:42:26Z",
+        "return": "P195.1 `reviewerRecord` (start 2026-11-30T05:46:37Z)"
+      },
+      "redFirst": {
+        "at": "2026-11-30T08:34:26Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__filed_returns.py` in a throwaway tree at HEAD exited 1 with failing cases pv10 (house FAIL), w1 (house FAIL), zv5 (house FAIL), vc3 (house FAIL), ar3l (house FAIL), ta1d (house FAIL), bm4 (house FAIL), bm3 (house FAIL) and 33 more, but the fix run could not be made: the run timed out after 132 s and its process group was torn down - SELFTEST FAILED: 889/953 cases passed; run without CLAUDE_PROJECT_DIR, OLDPWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:696a426db395b7e843b02d6cb3c323c9a008f58cd6e397d2b1a21f2d8c298f95; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "status": "could-not-prove",
+        "source": "red-first-helper"
       }
     },
     {
@@ -504,8 +554,9 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [
-        "P195.4-fj9",
-        "P195.5-fj9"
+        "P195.7-fj9",
+        "P195.5-fj9",
+        "P195.8-fj9"
       ],
       "attempts": 0,
       "maxAttempts": 3,
@@ -569,7 +620,7 @@
     {
       "id": "P195.4-fj9",
       "title": "The untrusted-edits report and the duplicate-tree message hold on windows",
-      "status": "pending",
+      "status": "cancelled",
       "description": "CI run 46361321361 (ci/P194 at 844a804d) is red on windows only (plain and cp1252 legs): tests/test_drive_phase.py rfs4, rfs5, rfs6, rfs7, rfs8, rfs11 and tests/test_audit_lookup.py tu1; linux and macOS are green. The CI log is saved at <scratchpad>/ci194.log (grep \"Z FAIL rfs\" / \"Z FAIL tu1\").\n\nrfs4..rfs11: on windows the untrusted-edits line the cases expect is absent from the drive's output (the decision text is printed, the \"untrusted ... src/mine.py\" line is not) - find why untrusted_said (drive-phase.py, P194.1/P194.3) says nothing there: a path spelling (backslash vs slash) in diff_paths or in the comparison with the task's files, a git call that fails under windows, or a case that compares a forward-slash literal. tu1: the twins message names the trees as `\\one` and `\\two` and the cut path `C:\\nowhere-P1.1` (native spelling) while the case expects the posix spelling - decide which spelling the message owes the user (the drive prints native paths elsewhere through native_spelling; keep one rule) and make the case read it through the same helper.\n\nFix the cause in the code if the product is wrong on windows; fix only the case if the product is right. Prove it on this mac by forcing the windows path rules the suite already offers (look for the ns2 windows-rules case and how it fakes ntpath), red before, green after. Say which of the two it was for each case.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -578,7 +629,8 @@
         "tests/test_drive_phase.py",
         "tests/test_audit_lookup.py",
         "tests/test__worktrees.py",
-        "changelog.d/P195.4.fixed.md"
+        "changelog.d/P195.4.fixed.md",
+        "PLUGIN-BUILD-GUIDE.md"
       ],
       "tests": {
         "mode": "tdd",
@@ -601,28 +653,67 @@
       "dependsOn": [
         "P195.1"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
-        "descriptive": null
+        "descriptive": "Cancelled: diagnosed as test-only (windows has no SIGKILL for the writer stub; tu1 asserted posix spelling where the product correctly prints native paths); tdd cannot apply since the product is right, so re-added as a regression-mode task carrying the same work"
       },
-      "startedAt": null,
-      "completedAt": null,
-      "verifiedBy": []
+      "startedAt": "2026-11-30T08:42:51Z",
+      "completedAt": "2026-11-30T09:03:09Z",
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-11-30T08:42:46Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/drive-phase.py - a section headed by its path"
+        },
+        {
+          "at": "2026-11-30T08:42:56Z",
+          "text": "drive stop: handed out the executor (agent) for the start of 2026-11-30T08:42:51Z over scope 93769423c32a"
+        },
+        {
+          "at": "2026-11-30T09:02:06Z",
+          "text": "the executor's red-first proof ran for 363.4 s"
+        }
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 352.36 s, task 352.58 s, fix not run (not owed: it follows a task run that showed a red over a sound baseline, and this one did not) (the helper's own seconds); run by the executor's submit, so on the Agent route it lies inside the writer's hand-out-to-filing window, which the writer stage leaves it out of",
+            "kind": "proof",
+            "ms": 363368,
+            "startedAt": "2026-11-30T08:56:02Z"
+          }
+        ],
+        "firstStartedAt": "2026-11-30T08:42:51Z"
+      },
+      "reviewPerTask": "signals"
     },
     {
       "id": "P195.5-fj9",
       "title": "Every printed spelling of an entry point parses on the Python 3.8 floor, and a check refuses an optional positional that older argparse cannot match",
-      "status": "pending",
+      "status": "in_progress",
       "description": "On python 3.8-3.11 (macOS ships 3.9 as /usr/bin/python3) `drive-phase.py submit <id> --role executor <manifest> ...` - the exact spelling every brief prints - exits 2 \"unrecognized arguments: <manifest>\": an optional positional (`nargs=\"?\"`) given after an option is not matched by argparse before 3.12 (intermixed positionals). Reproduced with /usr/bin/python3 3.9.6. The plugin publishes support for 3.8 and up, but CI runs every suite on 3.12 only and vermin checks syntax, not behaviour, so nothing could see it. Other scripts under plugins/audit/scripts and hooks also declare `nargs=\"?\"` positionals.\n\nProperty: every documented/printed spelling of an entry point parses the same on the 3.8 floor as on 3.12. Fix the class, not the instance: (a) find every parser (and subparser) where an optional positional can follow an option in a spelling the plugin prints or documents, and make it parse on all versions (e.g. `parse_intermixed_args` where available and argparse-compatible, or the manifest as an option/required positional placed first - keep every spelling the docs and briefs print working, and do not break the COMPATIBILITY-promised CLI); (b) add a check that can fail: a case that runs those printed spellings through each parser in-process and asserts the parsed namespace, plus a lint over the AST that refuses a new `nargs=\"?\"` positional declared after another positional in a parser that has options, unless exempted with a reason. Red-first on 3.9 locally (/usr/bin/python3): the submit spelling fails before, parses after.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
         "tools/lints/_output_lints.py",
         "tests/test_drive_phase.py",
         "tests/test__output_lints.py",
-        "changelog.d/P195.5.fixed.md"
+        "changelog.d/P195.5.fixed.md",
+        "PLUGIN-BUILD-GUIDE.md",
+        "plugins/audit/scripts/_output.py",
+        "plugins/audit/scripts/manifest/set-priority.py",
+        "plugins/audit/scripts/governance/audit-lock.py",
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "plugins/audit/scripts/governance/verify-invariants.py",
+        "plugins/audit/scripts/git/manage-worktrees.py",
+        "plugins/audit/scripts/usage/audit-usage.py",
+        "plugins/audit/scripts/status/audit-status.py",
+        "tests/test__output.py",
+        "tools/prove-gates.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -646,16 +737,357 @@
       "dependsOn": [
         "P195.1"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-11-30T09:03:20Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-11-30T08:42:48Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/drive-phase.py - a section headed by its path"
+        },
+        {
+          "at": "2026-11-30T09:03:24Z",
+          "text": "drive stop: handed out the executor (agent) for the start of 2026-11-30T09:03:20Z over scope 019cd9b2ce2a"
+        },
+        {
+          "at": "2026-11-30T09:44:39Z",
+          "text": "the executor's red-first proof ran for 482.6 s"
+        },
+        {
+          "at": "2026-11-30T09:49:18Z",
+          "text": "drive stop: handed out the reviewer (agent) for the start of 2026-11-30T09:03:20Z over round {\"at\":\"2026-11-30T09:44:41Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-11-30T09:57:40Z",
+          "text": "drive mark: confirmed for the start of 2026-11-30T09:03:20Z"
+        }
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 355.28 s, task 355.14 s, second 114.02 s, fix not run (not owed: it follows a task run that showed a red over a sound baseline, and this one did not) (the helper's own seconds); run by the executor's submit, so on the Agent route it lies inside the writer's hand-out-to-filing window, which the writer stage leaves it out of",
+            "kind": "proof",
+            "ms": 482593,
+            "startedAt": "2026-11-30T09:36:35Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-11-30T09:45:53Z",
+            "ms": 30711,
+            "basis": "selectionMs in run 2026-11-30T09:49:09Z.480393's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-11-30T09:49:09Z.480393"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-11-30T09:46:24Z",
+            "ms": 164260,
+            "basis": "durationMs in run 2026-11-30T09:49:09Z.480393's record (run-test-gate --record)",
+            "runId": "2026-11-30T09:49:09Z.480393"
+          }
+        ],
+        "firstStartedAt": "2026-11-30T09:03:20Z"
+      },
+      "reviewPerTask": "signals",
+      "writerClaim": {
+        "start": "2026-11-30T09:03:20Z",
+        "round": 1,
+        "at": "2026-11-30T09:44:41Z",
+        "scopeDigest": "sha256:13ef9ee276f7facc22cf2713b2f3775d7ad2699f8c4d6d5c04c4a2c243f09ec3",
+        "scope": [
+          "plugins/audit/scripts/governance/drive-phase.py",
+          "tools/lints/_output_lints.py",
+          "tests/test_drive_phase.py",
+          "tests/test__output_lints.py",
+          "changelog.d/P195.5.fixed.md",
+          "PLUGIN-BUILD-GUIDE.md",
+          "plugins/audit/scripts/_output.py",
+          "plugins/audit/scripts/manifest/set-priority.py",
+          "plugins/audit/scripts/governance/audit-lock.py",
+          "plugins/audit/scripts/governance/run-test-gate.py",
+          "plugins/audit/scripts/governance/verify-invariants.py",
+          "plugins/audit/scripts/git/manage-worktrees.py",
+          "plugins/audit/scripts/usage/audit-usage.py",
+          "plugins/audit/scripts/status/audit-status.py",
+          "tests/test__output.py",
+          "tools/prove-gates.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {
+            "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__output_lints.py": "pass",
+            "python3 tools/lints/_deps.py --register-citations": "pass",
+            "ruff check plugins/audit tools tests .claude/hooks": "pass",
+            "vermin -t=3.8- --no-tips --violations plugins/audit/scripts plugins/audit/hooks tests tools/lints": "pass",
+            "python3 tools/release.py changelog-check": "pass",
+            "python3 tools/gate-parity.py": "pass",
+            "python3 tools/sweep-selftests.py (whole tree)": "fail: 196 of 197 files ok; only tests/test__config.py dg8-dg10 red, and the same three are red on a pristine git archive of HEAD (not mine)"
+          },
+          "redFirst": {
+            "at": "2026-11-30T09:44:35Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__output_lints.py` in a throwaway tree at HEAD exited 1, but no test was collected or none reached an assertion: SELFTEST FAILED: 1308/1309 cases passed; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names '_OPTIONAL_NARGS': AttributeError: module 'argv_floor_audit_lock_py' has no attribute 'build_parser'; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names '_PLAIN_PARSE_CALLS': AttributeError: module 'argv_floor_audit_lock_py' has no attribute 'build_parser'; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names '_optional_positionals': AttributeError: module 'argv_floor_audit_lock_py' has no attribute 'build_parser'; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names 'optional_positional_sites': AttributeError: module 'argv_floor_audit_lock_py' has no attribute 'build_parser'; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names 'IntermixedParser': AttributeError: module 'argv_floor_audit_lock_py' has no attribute 'build_parser'; the second run could not be made: the run timed out after 114 s and its process group was torn down; 'build_parser' is not introduced by this task: HEAD already carries it in plugins/audit/scripts/governance/drive-phase.py, plugins/audit/scripts/governance/verify-invariants.py, plugins/audit/scripts/git/manage-worktrees.py, plugins/audit/scripts/usage/audit-usage.py, plugins/audit/scripts/status/audit-status.py; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:684ce17cf4b58af082f9971242ec81b45d5d052788ce799f1696a43a726163ec; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "status": "could-not-prove",
+            "source": "red-first-helper"
+          },
+          "outcome": {
+            "technical": "Class fixed, not the instance. argparse before 3.12 refuses an optional positional that follows another positional when an option sits between (a lone optional positional is read right). Found by grep of nargs=? / * across scripts/ and hooks/: nine files. Per parser: drive-phase.py and manage-worktrees.py (parsers with verbs, where parse_intermixed_args raises TypeError) now build their verbs with add_subparsers(parser_class=_output.IntermixedParser), a new class in _output.py whose parse_known_args reads intermixed, guarded against its own re-entry; audit-usage.py, audit-status.py, verify-invariants.py read argv with parse_intermixed_args; run-test-gate.py, set-priority.py, audit-lock.py had their parser built inline in main, so each got a build_parser() extracted (so a case can reach it) and main reads intermixed; audit-task.py already used parse_intermixed_args, unchanged. Plain parse_args vs the intermixed reading was compared on every contiguous spelling in the table under /usr/bin/python3 3.9.6: 16 rows, 0 differences, so no documented spelling (COMPATIBILITY) changes. Lint: tools/lints/_output_lints.py optional_positional_violations(dirs) plus optional_positional_sites(files): AST, per file; a file declaring add_argument(name, nargs=? or *) is named at the declaring line when it reads a parser with plain parse_args/parse_known_args, or builds add_subparsers without parser_class. No exemption table was needed (nothing is exempt); limits stated in its docstring (per file, parser_class taken at its word, a lone optional positional refused too). prove-gates rows: 2 red rows (audit-lock.py back to parse_args; drive-phase.py sub-parsers losing the class), 3 allow rows (each narrowing removed); `prove-gates.py --only optional_positional` 2 of 2 red, 3 of 3 quiet. Under-fire mutants of the lint itself (elif not verbs and plain -> False; if verbs and bare_verbs -> False) each lost exactly their fixture row (plain.py / sub.py). Cases: tests/test_drive_phase.py ap-block (ap1 every printed spelling of 9 entry points parses to one namespace after an option or beside the others; ap2 red twin; ap3 the submit line taken from audit-lookup.submit_command); tests/test__output_lints.py op1-op6; tests/test__output.py ot-intermixed im1-im3. Suites run: the task gate (3 suites incl. drive 32k lines) ok; test__output, test_audit_usage/status, verify_invariants, run_test_gate, set_priority, audit_lock, manage_worktrees, test__deps, test__help_lints, tools/prove-gates.py all ok (13 of 13 files, 3770 cases); --spaced on 5 files ok; gate-parity ok; whole-tree sweep 196 of 197 with test__config dg8-dg10 red identically on pristine HEAD. Scope widened with audit-task scope (8 scripts + _output.py + tests/test__output.py + tools/prove-gates.py) because the class lives in all of them. Dependants: drive-phase.py importers (drive-without-model hook, _worktrees, tests) use its functions, not the parser: still correct, their suites in the whole-tree sweep ok. _output_lints.py importers: only gained functions, pm8's derived reader list gains optional_positional_violations, suites ok. tests/test_drive_phase.py and tests/test__output_lints.py: new cases only. PLUGIN-BUILD-GUIDE.md: new paragraph under _output.py and one under drive-phase.py. Code lines: about 190 added across scripts (class 29, 6 scripts one-line parse changes, 3 build_parser extractions), lint about 95.",
+            "descriptive": "The submit line every brief prints, and every other spelling with an optional positional after an option, now parses on Python 3.8-3.11 as on 3.12, and a lint stops a new one being declared the old way."
+          },
+          "testsAdded": [
+            "drive-phase suite ap-block: every printed spelling of nine entry points parses to one namespace with the optional positional after an option or beside the others, plus a red twin and the submit line taken from the printer itself",
+            "output-lints suite op1-op6: the optional-positional lint names plain-parse and bare-sub-parser files, stays quiet on the repairs, and the real tree is clean and non-empty",
+            "output suite im1-im3: IntermixedParser reads both orders, still refuses unknown options and missing arguments, and resets its guard"
+          ],
+          "casesAdded": [
+            [
+              "ap1",
+              "ap2",
+              "ap3"
+            ],
+            [
+              "op1",
+              "op2",
+              "op3",
+              "op4",
+              "op5",
+              "op6"
+            ]
+          ],
+          "claims": "claims:\n1 _output.py IntermixedParser.parse_known_args (the docstring says the intermixed reading, the body calls parse_known_intermixed_args); lint docstring limits (per file, parser_class at its word, lone positional refused) match the code in optional_positional_violations\n2 lint under-fire mutants each lost their fixture row (plain.py / sub.py); over-fire mutants via prove-gates --only optional_positional: 3 of 3 quiet-rows red; red rows 2 of 2 red; parse failure reproduced on /usr/bin/python3 3.9.6 at a HEAD archive, then parsed after\n3 grep nargs=? / * over scripts/ and hooks/: 9 files, each fixed (6 parse_intermixed_args, 2 parser_class, audit-task already intermixed); hooks have none; tools/ not scanned by the lint (shipped dirs only) and left\n4 n/a - no rule addressed to an agent\n5 n/a - the 3.9 red was measured once, on one interpreter\n6 n/a - no guard reading a command\n7 n/a - no number written into prose beyond commands that print them",
+          "stamp": "audit-stamp: {\"content\":\"sha256:cfa803884347f0bd27be74f3297a13e03336d247531cb71f0ea2ecc3d1ce0ce1\",\"dirtyDigest\":\"sha256:c25438f6e46050f15fa82cf2e03aa718447307e0a981fd8bd4a562333d74da36\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"f7ef96d6cca2f089\",\"changelog.d/P195.5.fixed.md\":\"e4ff31fb6d4321bb\",\"plugins/audit/scripts/_output.py\":\"53a85b222e94c97e\",\"plugins/audit/scripts/git/manage-worktrees.py\":\"24afd650dc23edde\",\"plugins/audit/scripts/governance/audit-lock.py\":\"4f2697bc4b7b990d\",\"plugins/audit/scripts/governance/drive-phase.py\":\"d46c31ca37a4ae59\",\"plugins/audit/scripts/governance/run-test-gate.py\":\"6b6222e14ce49b7c\",\"plugins/audit/scripts/governance/verify-invariants.py\":\"b1ae12b92044a052\",\"plugins/audit/scripts/manifest/set-priority.py\":\"e5770e88b3a62577\",\"plugins/audit/scripts/status/audit-status.py\":\"8a0732e2519001d2\",\"plugins/audit/scripts/usage/audit-usage.py\":\"2a34f82e05083e70\",\"tests/test__output.py\":\"c12bad87b3930dac\",\"tests/test__output_lints.py\":\"61d34647c9d02bbc\",\"tests/test_drive_phase.py\":\"7412e08084d37858\",\"tools/lints/_output_lints.py\":\"685c93b9d062c8b2\",\"tools/prove-gates.py\":\"1738127076d20936\"},\"head\":\"a8d0a649\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P195.5.fixed.md\",\"plugins/audit/scripts/_output.py\",\"plugins/audit/scripts/git/manage-worktrees.py\",\"plugins/audit/scripts/governance/audit-lock.py\",\"plugins/audit/scripts/governance/drive-phase.py\",\"plugins/audit/scripts/governance/run-test-gate.py\",\"plugins/audit/scripts/governance/verify-invariants.py\",\"plugins/audit/scripts/manifest/set-priority.py\",\"plugins/audit/scripts/status/audit-status.py\",\"plugins/audit/scripts/usage/audit-usage.py\",\"tests/test__output.py\",\"tests/test__output_lints.py\",\"tests/test_drive_phase.py\",\"tools/lints/_output_lints.py\",\"tools/prove-gates.py\"],\"scopeDigest\":\"sha256:13ef9ee276f7facc22cf2713b2f3775d7ad2699f8c4d6d5c04c4a2c243f09ec3\",\"v\":2}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P195.5.fixed.md",
+            "plugins/audit/scripts/_output.py",
+            "plugins/audit/scripts/git/manage-worktrees.py",
+            "plugins/audit/scripts/governance/audit-lock.py",
+            "plugins/audit/scripts/governance/drive-phase.py",
+            "plugins/audit/scripts/governance/run-test-gate.py",
+            "plugins/audit/scripts/governance/verify-invariants.py",
+            "plugins/audit/scripts/manifest/set-priority.py",
+            "plugins/audit/scripts/status/audit-status.py",
+            "plugins/audit/scripts/usage/audit-usage.py",
+            "tests/test__output.py",
+            "tests/test__output_lints.py",
+            "tests/test_drive_phase.py",
+            "tools/lints/_output_lints.py",
+            "tools/prove-gates.py"
+          ],
+          "testsAddGaps": [],
+          "testsAddUnchecked": []
+        }
+      },
+      "lastRun": {
+        "runId": "2026-11-30T09:49:13Z.4f9b99",
+        "status": "passed",
+        "durationMs": 389,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateSource": "task",
+        "gateDigest": "sha256:df6e61ba1bc355e5e01086b0290894231aa8b08d4ed5f36047fa4bc258ad5a52",
+        "deferredDropped": 154,
+        "reuseKey": "1:sha256:b0609da142c9cfe9264c50746a7e36e3f717c38432206f0fb15a04e513022fef",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-11-30T09:49:09Z.480393",
+          "ts": "2026-11-30T09:49:09Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 134,
+        "at": "2026-11-30T09:49:13Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-11-30T09:49:09Z.480393",
+          "startedAt": "2026-11-30T09:46:24Z",
+          "durationMs": 164260,
+          "selectionMs": 30711,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:b0609da142c9cfe9264c50746a7e36e3f717c38432206f0fb15a04e513022fef",
+          "gateDigest": "sha256:df6e61ba1bc355e5e01086b0290894231aa8b08d4ed5f36047fa4bc258ad5a52",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__deps.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py"
+          ],
+          "deferredDropped": 154,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-11-30T09:45:53Z-ad8289bd",
+          "gateReach": {
+            "gaps": [
+              {
+                "path": "PLUGIN-BUILD-GUIDE.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              }
+            ]
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__output_lints.py), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__output_lints.py",
+              "tests/test_drive_phase.py"
+            ],
+            "coverageBasis": "the runner named 9 path(s); the work under test declares 16 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 2/2 and 4 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P195.5.fixed.md, plugins/audit/scripts/_output.py, plugins/audit/scripts/git/manage-worktrees.py and 10 more; breadth: the run named 4 suite path(s) and this task declares 16 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-11-30T09:49:09Z",
+          "testedState": {
+            "head": "a8d0a649",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:13ef9ee276f7facc22cf2713b2f3775d7ad2699f8c4d6d5c04c4a2c243f09ec3",
+            "scopeBasis": "16 declared file(s); 16 read, 0 missing",
+            "scopeListDigest": "sha256:95c4151761a6933b99afde4c971682a50dd1c94fe9254004358e5c4218277b53",
+            "dirtyDigest": "sha256:a52f46256146afdc4ea1df1b0c6d65840b4f77175f7317884a3286e1735b8787",
+            "dirtyBasis": "git described the tree before the run; 20 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 8025,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__output_lints.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 156181,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 1500,
+                "files": [
+                  {
+                    "path": "tests/test_drive_phase.py",
+                    "cases": 1311,
+                    "seconds": 1142.0
+                  },
+                  {
+                    "path": "tests/test__output_lints.py",
+                    "cases": 189,
+                    "seconds": 79.6
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (2 timed); tests/test_drive_phase.py 1142.0s; tests/test__output_lints.py 79.6s",
+              "command": "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__output_lints.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "gateReach",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-11-30T09:49:09Z.480393",
+            "launch": "2026-11-30T09:45:53Z-ad8289bd",
+            "status": "passed",
+            "at": "2026-11-30T09:49:09Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-11-30T09:49:13Z.4f9b99",
+        "status": "passed",
+        "at": "2026-11-30T09:49:13Z"
+      },
+      "reviewerRecord": {
+        "start": "2026-11-30T09:03:20Z",
+        "at": "2026-11-30T09:57:02Z",
+        "return": {
+          "findings": [],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Task clause (a) 'find every parser (and subparser) where an optional positional can follow an option ... and make it parse on all versions ... keep every spelling the docs and briefs print working, and do not break the COMPATIBILITY-promised CLI': the diff reads argv intermixed in audit-lock.py:259, run-test-gate.py:8071, set-priority.py:428, verify-invariants.py:317, audit-status.py:2500, audit-usage.py:1185 ('parse_intermixed_args'), and builds verbs with 'parser_class=_output.IntermixedParser' in drive-phase.py:18238 and manage-worktrees.py:912; a grep of nargs ?/*/OPTIONAL over scripts/ and hooks/ finds exactly these plus audit-task.py, already intermixed at :17789. Checked with a probe (rev195b/probe_parity.py, 92 argv rows incl. '--', '--case -1', '--wait -1', '--timeout -5', '--reason=-x', '--reason \"-- weird\"', '--slice -2', bogus/abbreviated options, --help) comparing the HEAD parse path to the new one under /usr/bin/python3 3.9.6 and python3.14.7: every difference is a row 3.9-old refused ('unrecognized arguments: docs/m.json' etc.) that 3.9-new reads to the namespace 3.14 reads; no spelling accepted before reads differently after on either interpreter, and the one 3.9-vs-3.14 split ('-high' as a value) is stdlib behaviour identical old and new. drive-phase strips '--' in main (drive-phase.py:18543-18544) before parsing, so the submit '-- <command>' tail never reaches the intermixed reading. No changed parser has REMAINDER, a positional in a mutually exclusive group, or a nested sub-parser, so parse_intermixed_args raises no TypeError (all --help paths exit 0 on both interpreters; the real submit line plus --bogus exits 2 naming only --bogus on both). Clause (b) 'a case that runs those printed spellings through each parser in-process and asserts the parsed namespace': ap1-ap3 (tests/test_drive_phase.py ap-block), run once on 3.9: 3/3 pass; 'plus a lint over the AST that refuses a new nargs=\"?\" positional ... unless exempted with a reason': optional_positional_violations (tools/lints/_output_lints.py) refuses every optional positional read plainly - a superset of the clause, its docstring says so - with no exemption table since none is needed; prove-gates --only optional_positional: 2 of 2 red, 3 of 3 quiet; on the tree it returns [] on 3.9 and 3.14. 'Red-first on 3.9 locally: the submit spelling fails before, parses after': the filed redFirst is could-not-prove; I reproduced the property itself (3.9 old parser exit 2 'unrecognized arguments: docs/m.json', new parses). Claim vs diff: the outcome ('nine files', six intermixed + two parser_class + audit-task unchanged, build_parser extracted in three, 0 differences on contiguous spellings, prove-gates 2/2 and 3/3) describes the diff; stamp-verification compare: current. Hook import budget (tools/bench-hooks.py --gate --python /usr/bin/python3) exit 0 on 3.14.7 and 3.9.6. Not findings, noted: on python >= 3.12 (the gate's and CI's interpreter) plain parse_args already reads these spellings, and ap1's flat-parser rows call parse_intermixed_args themselves (tests/test_drive_phase.py:32927) rather than each main's parse, so reverting a flat main to parse_args leaves ap1 green on every interpreter - that revert is caught by op5 (lint, proven red by prove-gates); and a nested IntermixedParser (sub-sub-parser) raises TypeError on both interpreters - none exists in the tree.",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "Executor's word could-not-prove, source red-first-helper; its basis holds verbatim: the helper's run at HEAD exited 1 with 'AttributeError: module 'argv_floor_audit_lock_py' has no attribute 'build_parser'' for every introduced symbol it tried, ''build_parser' is not introduced by this task: HEAD already carries it in ...drive-phase.py, verify-invariants.py, manage-worktrees.py, audit-usage.py, audit-status.py', and 'the second run could not be made: the run timed out after 114 s and its process group was torn down'. No run shows a task case failing an assertion. Independently (not a red of the test): /usr/bin/python3 3.9.6 with the HEAD parse path refuses 'submit P1.1 --role executor docs/m.json' ('unrecognized arguments: docs/m.json') and the new path parses it.",
+            "inheritedTests": "flagged",
+            "inheritedTestsBasis": "tests.gate is `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__output_lints.py`, selecting both suites whole. Shape: an assertion the behaviour never reaches on the gate's interpreter. The inherited submit spellings with the manifest after --role (tests/test_drive_phase.py:494, :507, :554, :6053, :6352; 16 such literals) run under python3 >= 3.12 here and in CI, where argparse reads that order without the intermixed reading, so they would stay green with parser_class / parse_intermixed_args deleted. Read, not watched. The one selected case that does go red on such a deletion is op5 (tests/test__output_lints.py), proven by prove-gates --only optional_positional (2 of 2 red); the floor interpreter itself is P195.6's subject."
+          },
+          "verdict": "clean",
+          "reviewedRecord": {
+            "start": "2026-11-30T09:03:20Z",
+            "round": 1,
+            "tag": "2026-11-30T09:03:20Z round 1 sha256:8d17cb83600f786223024503719959faef348fd3c7d785f81fcc4bcabd7bb9c3",
+            "returnDigest": "sha256:a10e6fe8e8424f6c08f2c74a8f0ab84a6875c79da8b67c708076d484d2163d4e"
+          }
+        }
+      }
     },
     {
       "id": "P195.6-fj9",
@@ -699,6 +1131,87 @@
       "startedAt": null,
       "completedAt": null,
       "verifiedBy": []
+    },
+    {
+      "id": "P195.7-fj9",
+      "title": "The killed-writer and duplicate-tree cases hold on windows, with a portable case for the untrusted-edits report",
+      "status": "pending",
+      "description": "CI run 46361321361 (ci/P194) was red on windows only: tests/test_drive_phase.py rfs4/5/6/7/8/11 and tests/test_audit_lookup.py tu1. Diagnosed as test-only - the product is right: (1) the writer stub in test_drive_phase kills its session runner with os.kill(os.getppid(), signal.SIGKILL); windows has no SIGKILL and the stub's parent there is the claude.cmd wrapper, so the stub dies with AttributeError and the drive correctly prints a no-writer-result decision where the cases expected a wait (reproduced on macOS by renaming SIGKILL in a scratch copy: exactly the windows set fails). (2) tu1 asserted `/one and /two` while the message names trees through native_spelling, the rule every drive-printed path follows.\n\nChange (tests only): killed-writer cases run only where SIGKILL exists and skip with a named reason elsewhere; a portable case (rfs12: a writer session handed out and never started, edit left in the tree) exercises diff_paths and untrusted_said on every platform; tu1 reads the expected names through native_spelling, tu2 pins the ntpath spelling. Regression mode: the cases guard the product's existing behaviour on every platform; proof is by mutation (native_spelling as identity -> tu2 red; git_to_plan returning backslashes -> rfs12 red).",
+      "files": [
+        "tests/test_drive_phase.py",
+        "tests/test_audit_lookup.py",
+        "changelog.d/P195.7.fixed.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_drive_phase.py: rfs12 a handed-out writer never started names the edit untrusted on every platform; tests/test_audit_lookup.py: tu2 the duplicate-tree message under windows path rules"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_lookup.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [
+        "no-silent-pass"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P195.1"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P195.8-fj9",
+      "title": "The files-half invariant holds over the drive after its marks moved out of the state file",
+      "status": "pending",
+      "description": "tests/test__config.py dg8, dg9, dg10 are red at HEAD (a8d0a649, after P195.1): the files-half invariant walks the scripts for every call that reads a task's `files` alone and holds `_FILES_ALONE_EXEMPT` (tests/test__config.py) to them both ways. P195.1 rewrote drive-phase.py, so a real call is now unexcused (e.g. drive-phase.py `follow_red_gate`, `in` over files) and some rows are stale. P195.1's task gate ran only its own suites (affected suites are deferred to the phase gate), which is why it landed green.\n\nFor each finding decide on the code, not on the table: a new files-alone reader in drive-phase.py should pair the outputs half through `declared_git_rels` like the rest (fix the code) unless it genuinely needs the files half alone (then a row with a reason that states why); a stale row is deleted. Show dg8-dg10 red before, green after; run the whole tests/test__config.py.",
+      "files": [
+        "tests/test__config.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "PLUGIN-BUILD-GUIDE.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__config.py"
+        ],
+        "gateBasis": "files"
+      },
+      "model": "sonnet",
+      "skills": [
+        "writing-python",
+        "no-silent-pass"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P195.5-fj9"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
     }
   ],
   "reviewPerTask": "signals",
@@ -710,10 +1223,10 @@
   "startedAt": "2026-11-30T05:46:37Z",
   "drive": {
     "stop": {
-      "at": "2026-11-30T08:42:14Z",
+      "at": "2026-11-30T09:57:34Z",
       "decision": "high-risk",
-      "subject": "P195.1",
-      "basis": "decide high-risk P195.1: risk is high, so a human confirms before its commit",
+      "subject": "P195.5-fj9",
+      "basis": "decide high-risk P195.5-fj9: risk is high, so a human confirms before its commit",
       "options": [
         "confirm",
         "block"
@@ -721,8 +1234,8 @@
     },
     "answer": {
       "word": "confirm",
-      "reason": "standing high-risk approval (owner, 2026-10-14); round-2 gate green (186 s); opus re-check: all review findings fixed, no high or regression, three lows to F970",
-      "at": "2026-11-30T08:42:18Z"
+      "reason": "standing high-risk approval (owner, 2026-10-14); gate green (196 s); opus review clean: 92 argv rows parse identically on 3.9 and 3.14, hook budget held, lint proven both ways",
+      "at": "2026-11-30T09:57:39Z"
     }
   }
 }

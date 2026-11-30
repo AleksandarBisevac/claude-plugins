@@ -51,6 +51,7 @@ counts.
 This module carries no `--selftest`; its cases live in `tests/test__output.py`.
 """
 
+import argparse
 import contextlib
 import errno
 import io
@@ -240,6 +241,34 @@ CLIPPED_MARK = " ... [clipped; --verbose prints all of it]"
 # Flags under which the long form is the contract rather than a habit: a machine
 # payload, and the help text argparse prints with exit 0.
 LONG_FORM_FLAGS = ("--json", "-h", "--help")
+
+
+class IntermixedParser(argparse.ArgumentParser):
+    """A sub-parser that reads its words the intermixed way on every python.
+
+    WHY A CLASS: argparse before 3.12 matches an optional positional (`nargs="?"`,
+    `"*"`) that follows another positional against the words before the first
+    option, finds nothing for it there, and then refuses the value that comes
+    after the option - `submit <id> --role executor <manifest>` exits 2 with
+    "unrecognized arguments". `parse_intermixed_args` matches the options first
+    and the positionals after, and reads that spelling everywhere, but it refuses
+    a parser that holds sub-parsers, so a command with verbs cannot use it at the
+    top. The one place argv reaches a sub-parser is the sub-parser's own
+    `parse_known_args`, which the subparsers action calls on the class it
+    constructs: `add_subparsers(parser_class=IntermixedParser)` is the seam.
+    The guard on `_reading` is because the intermixed reading itself calls
+    `parse_known_args` twice."""
+
+    _reading = False
+
+    def parse_known_args(self, args=None, namespace=None):
+        if self._reading:
+            return super().parse_known_args(args, namespace)
+        self._reading = True
+        try:
+            return self.parse_known_intermixed_args(args, namespace)
+        finally:
+            self._reading = False
 
 
 def own_args(argv):
