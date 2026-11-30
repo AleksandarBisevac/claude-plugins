@@ -23,7 +23,30 @@
     "tool": null,
     "model": "sonnet",
     "status": "pending",
-    "findings": []
+    "findings": [
+      {
+        "id": "P195-R1",
+        "severity": "low",
+        "file": "plugins/audit/scripts/governance/drive-phase.py:7966-8002, 8027-8035",
+        "issue": "scope_run_current calls _tree_stamp.field_state('scopeDigest', ..., True) with `declared` always True. The commit's own binding (_verdict_binding.digest_binding:713) passes `list_now is not None`, the declared list with the recorder's paths left out. Take a task whose declared files are all paths the recorder writes. claim_digest is None for it, so scope_gate stops at SCOPE_SETTLED on every `next` once its scope changes, and the stop says \"a close over it is refused by the commit for the same reason\". That is false: the commit reads such a task as not-declared and binds it. By reading.",
+        "resolution": "Compute declared as digest_binding does: _tree_stamp.scope_list_digest(files, excluded=recorded_paths) is not None. Pass that as field_state's fourth argument, so this task gets NOT_DECLARED and passes, as it does at the commit."
+      },
+      {
+        "id": "P195-R2",
+        "severity": "low",
+        "file": "plugins/audit/scripts/governance/drive-phase.py:9588-9596, 6333-6337",
+        "issue": "The close notes REVIEW_ASKED on the task it has just closed. If that note is refused, note_mark's stop says \"next asks again once the refusal is cleared\". But the task is done, the close is not run again, and review_answers_owed reads only that note. So the review-answer question this close found is never asked, and the stop's promise is false in this one place. By reading.",
+        "resolution": "Note REVIEW_ASKED before close_carrying closes the task, so a refused note stops a task that is still in progress and the next close asks again. Or word this stop to say that the review answer must be given by hand."
+      },
+      {
+        "id": "P195-R3",
+        "severity": "low",
+        "file": "plugins/audit/scripts/manifest/_filed_returns.py:1206-1239",
+        "issue": "_mark_notes parses every note of the requested kinds, whatever its start, before mark_order filters by start. One unparseable `drive mark:` note, even of an earlier start, therefore raises MarkUnreadable on every read of that kind, and one_next stops on every `next`. Notes are append-only, so no verb removes it, and the message names no way out. The drive's own writes cannot produce such a note any more (_stable_json, plus the pre-write scrub check). Only a note written by hand or corrupted another way reaches this, so this is an edge with no exit, not a regression in normal use.",
+        "resolution": "Filter by start before parsing in mark_order, so an earlier start's note cannot stop the current one. Name the remedy in the MarkUnreadable message (the shard file and the note's position)."
+      }
+    ],
+    "outcome": "[findings: 3 - 0 high, 0 med, 3 low; 0 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -88,6 +111,10 @@
         {
           "at": "2026-11-30T07:33:46Z",
           "text": "the executor's red-first proof ran for 480.8 s"
+        },
+        {
+          "at": "2026-11-30T08:34:27Z",
+          "text": "the executor's red-first proof ran for 481.2 s"
         }
       ],
       "timing": {
@@ -111,6 +138,26 @@
             "ms": 153144,
             "basis": "durationMs in run 2026-11-30T07:37:06Z.e5ebc3's record (run-test-gate --record)",
             "runId": "2026-11-30T07:37:06Z.e5ebc3"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 337.69 s, task 338.20 s, fix 132.03 s (the helper's own seconds); run by the executor's submit, so on the Agent route it lies inside the writer's hand-out-to-filing window, which the writer stage leaves it out of",
+            "kind": "proof",
+            "ms": 481185,
+            "startedAt": "2026-11-30T08:26:26Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-11-30T08:35:09Z",
+            "ms": 19693,
+            "basis": "selectionMs in run 2026-11-30T08:38:14Z.d3adf9's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-11-30T08:38:14Z.d3adf9"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-11-30T08:35:29Z",
+            "ms": 164514,
+            "basis": "durationMs in run 2026-11-30T08:38:14Z.d3adf9's record (run-test-gate --record)",
+            "runId": "2026-11-30T08:38:14Z.d3adf9"
           }
         ],
         "firstStartedAt": "2026-11-30T05:46:37Z"
@@ -118,9 +165,9 @@
       "reviewPerTask": "signals",
       "writerClaim": {
         "start": "2026-11-30T05:46:37Z",
-        "round": 1,
-        "at": "2026-11-30T07:33:48Z",
-        "scopeDigest": "sha256:b263fd9ab6138ae90b7f9f66efd4a51d7466b233d50509bb62475b5b38f63dc9",
+        "round": 2,
+        "at": "2026-11-30T08:34:29Z",
+        "scopeDigest": "sha256:115c144d973766f353eb6ba0e93ec5460229bfe5fb4a557fdb62fb7ca4a64948",
         "scope": [
           "plugins/audit/scripts/governance/drive-phase.py",
           "plugins/audit/scripts/manifest/_filed_returns.py",
@@ -135,7 +182,7 @@
         ],
         "return": {
           "gates": {
-            "python3 tools/sweep-selftests.py (the 13 suites the brief lists)": "pass",
+            "python3 tools/sweep-selftests.py (13 listed suites)": "pass",
             "python3 tools/sweep-selftests.py --spaced tests/test_drive_phase.py": "pass",
             "python3 tools/gate-parity.py": "pass",
             "python3 tools/check-git-pipeline.py": "pass",
@@ -144,27 +191,40 @@
             "python3 tools/lints/_deps.py --register-citations": "pass"
           },
           "redFirst": {
-            "at": "2026-11-30T07:33:44Z",
-            "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__filed_returns.py` in a throwaway tree at HEAD exited 1 with failing cases w1 (house FAIL), zv5 (house FAIL), vc3 (house FAIL), bm4 (house FAIL), bm3 (house FAIL), rcd1 (house FAIL), rcd2 (house FAIL), wb3 (house FAIL) and 30 more, but the fix run could not be made: the run timed out after 147 s and its process group was torn down - SELFTEST FAILED: 931/989 cases passed; run without CLAUDE_PROJECT_DIR, OLDPWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:de2e0d7f64c84b7e12834808b161be720ceaff6a20df09179ebf42df45359130; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "at": "2026-11-30T08:34:26Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__filed_returns.py` in a throwaway tree at HEAD exited 1 with failing cases pv10 (house FAIL), w1 (house FAIL), zv5 (house FAIL), vc3 (house FAIL), ar3l (house FAIL), ta1d (house FAIL), bm4 (house FAIL), bm3 (house FAIL) and 33 more, but the fix run could not be made: the run timed out after 132 s and its process group was torn down - SELFTEST FAILED: 889/953 cases passed; run without CLAUDE_PROJECT_DIR, OLDPWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:696a426db395b7e843b02d6cb3c323c9a008f58cd6e397d2b1a21f2d8c298f95; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
             "status": "could-not-prove",
             "source": "red-first-helper"
           },
           "outcome": {
-            "technical": "Deleted _mark/_marked/_spend/_marked_any_start and every task-level read/write of the drive state file in drive-phase.py; phase-level fields untouched (part 2). CLASSIFICATION - DERIVED: gated (green) and STORED_RED (red) = the task's lastRun of the current start (held_run/start_run), set aside by a rerun/spent note or by a writer record filed past it (_fr.run_current, writerClaim.outdatesRun); rerun = RERUN_MARK note naming the newest run (rerun_owed/ask_rerun; spent by any newer run); writer/REVIEWER_KEY/VALIDATE_KEY/dispatched-reviewer = rebuilt from hand-outs under <state>/sessions/drive and session records each read (writer_state), with what a reading adds kept on the newest hand-out (keep_writer, now also the HEAD a `file` answer rewrites); reviewer out = its stop note naming the round (reviewer_out, handed_out_at agent-only); followed = every owed follower already in the task's files; decision_mark/open_mark = the phase's pending decision record (unchanged); mark_keeper/base_mark/settle_mark/decided_mark/BASE_TRIED = the start's base launch file <task>.<start>.base.json beside the gate launch file (base_file/put_base/base_held/base_any_start), which now also keeps the base run's built stages (keep_base_stage) because the green record replacing the red takes the base row with it; integrated re-gate = newest green whose runId differs from the run the INTEGRATED note names (regate_held, `over`), replacing a tree test that an empty-gate run could not answer. RECORDED as `drive mark:` notes on the current start via audit-task.py note (note_mark/task_mark, _fr.mark_note_text/start_mark/mark_order): confirmed, scopeAccepted, undeclared, shotFollow (no tree path - the save scrubs it; tree re-derived via member_tree), straysSettled (once-only), integrated, commitRefusal, commitOverride, integrationRefusal, reviewAsked, retryReason (audit-lookup brief reads it), spent. DELETED: BASE_MEASURED (unreferenced constant, replaced by the base file), STORED_RED/COMMIT_REFUSAL spends on a green (derived: a newer run voids them), TIMING_KEY in state (queue is per call; close_carrying re-reads every recorded session stage, kept proof stages and kept base stages; a close refused after the commit says on its did-line that the commit stage is not recorded - the one stage no record holds). Spend sites audited against HEAD: scope_gate (ask_rerun), regate_moved_green (spend_run - a real gap found by fbm), recut_tree (spend_run added), commit-refused answers (refusal noted false, override noted), integration refusal (facts compared), review answer (reviewAsked false). PROPERTY: lm1 drives one task through red, rerun, reviewer out, accepted scope, high-risk confirm and refused commit with the state file deleted before every call and prints the identical sequence to the kept run, the kept file holding no task entry; lm2 pins that sequence. Test rewrites: tm15 now expects the lost commit stage to be said; zv5 rewritten - a red recorded by hand is the drive's red (no divergence between the drive's green and the verb's newest row can arise any more), measured again once and committed; bz6 twin also removes stored_red; dsr2m answers without requiring a state file to exist. Scope widened to tools/lints/_deps.py (pw1 needs OTHER_WRITERS rows for keep_base_stage, keep_writer, put_base, sweep_base_trees - each writes a file under the drive's state dir). CODE LINES (K-poc linekinds 'code', HEAD vs tree, measured once): drive-phase.py 11175 -> 11257 (+82); _filed_returns.py 1578 -> 1621 (+43); audit-lookup.py 2031 -> 2025 (-6); test_drive_phase.py 25357 -> 25561 (+204); test__filed_returns.py 1976 -> 2033 (+57); test_audit_lookup.py 3471 -> 3473 (+2); tools/lints/_deps.py 4042 -> 4051 (+9). Net growth, not the target decrease: the deleted helpers were one-liners over a dict, while deriving needs readers that did not exist - lastRun/note readers (held_run, start_run, spend_run, ask_rerun, note_mark, task_mark; mark_note_text/start_marks/mark_order and run_current/outdatesRun in _filed_returns), writer_state rebuilt from disk, the base launch file family, and per-call stage re-reading at the close; tests grew with rigs that record verb effects into the plan (_recording_verbs) instead of a state dict. GATES: sweep of the 13 listed suites exit 0 (13/13 files ok, 5086 cases); test_audit_lookup re-swept after a ruff import fix, exit 0 (223 cases); --spaced test_drive_phase exit 0 (1303 cases); gate-parity exit 0; check-git-pipeline exit 0; ruff exit 0; changelog-check exit 0; register-citations exit 0 (0 found). DEPENDANTS: drive-without-model.py (hook) - reads no drive mark; its suite uses test_drive_phase._base_mark, now reading the base file, 74 cases ok. _worktrees.py - unchanged contract (task_trees/markers), member_tree reads it; test__worktrees not run (not in the brief's list). test__filed_returns ok; test__invariants not in the list, not run; test_audit_lookup ok (retry reason off the note); test_audit_status ok; test_commit_task_work ok. _filed_returns dependants (close-phase, _evidence_io, commit-task-work, stamp-verification, audit-task, _status_facts, audit-lookup): additions only (mark notes, outdatesRun/run_current); review_marked (phase-level) unchanged; their suites in the list are green. OPEN RISKS: the base launch file is a file beside the gate launch file, not a note - judged a launch record rather than an ad hoc mark; start_run compares whole-second stamps; a session reviewer is read as out only with disk records.",
-            "descriptive": "The drive keeps no per-task fact in its state file: each is derived from the plan, git and launch/hand-out records, or noted on the task's start, and deleting the state file between calls changes no task-level outcome."
+            "technical": "Round 2 (replaces round 1). M1: note_mark returns the named stop when the note is refused or the save's scrub would change it; every caller returns that stop. commit_refused decides from the refusal just given (refusal_decision); the close's review-answer from the items it read. M2: ask_rerun notes nothing while the start has no recorded run; the ask is kept for the call in ctx FRESH_ASKED (measure_fresh), which keeps --no-reuse through rerun_owed and held_run. M3: mark_note_text(project, task, kind, value) scrubs the value's strings first and spells every character the scrub reads a path by as a \\u escape (_stable_json), so the text survives redaction. A note that does not parse raises MarkUnreadable (a ValueError, so one_next stops naming it); audit-lookup brief says the retry reason is 'not known'. mn3 now pins the error; mn4 round-trips a quoted home path, a quoted windows path and a UNC path through redacted_free_text. M4: RECUTS deleted; recut_path(ctx, task_id) reads origin and n off the kept trees' paths. REBIND_OWED is a note on the start (the head), noted before the marker moves, taken back when the marker write fails or undo_recut runs, and spent (false) after rebind_claim. REVIEW_FIX_FIELD, KEPT_AT_TASK_CLOSE and resolve_fixed's state edits deleted: a hand-back is a REVIEW_FIX note (findings, head, from, session/seq/startedAt/treeKey) on the start the re-open closes, read with marks_any_start; each dispatch notes REVIEW_FIX_SENT first; the stream is recomputed (fix_stream); the closed-at-no-new-commit guard also needs the journal's re-open row. L1: the override is spent (false) before the commit it was given for. L2: scope_run_current returns (word, why) with the commit's field_state words: not-declared for no files or no gate entries; moved re-measures; unanswerable with no digest over the current list (scopeListDigest), or no digest takeable now, is a named stop (SCOPE_SETTLED). L3: put_claim_digest sets filedOverRun None before the drive names the green; claim_record drops the field from every return, stamped or not. Tests: dd3 fixture given a recorded run; dd3m relaxed to the spending verb; ns1 stub; pv10/pv12, rw3 (state lost), rw7, hr10-14, ta1d, ta20/b/c, ro3 stamped; new ro3b, mn4, mn5-mn8, ar3l (run dies between recut and re-binding, state deleted before every step, record still re-bound). Code lines (K-poc linekinds, code kind, HEAD -> round 2): drive-phase.py 11175->11336; _filed_returns.py 1578->1644; audit-lookup.py 2031->2027; test_drive_phase.py 25357->25668; test__filed_returns.py 1976->2072; test_audit_lookup.py 3471->3473; _deps.py 4042->4051. Checks, all exit 0: 13-suite sweep 13/13 files, 5093 cases; --spaced test_drive_phase 1308 cases; gate-parity; check-git-pipeline; ruff; changelog-check; register-citations (0); vermin -t=3.8- on the changed .py.",
+            "descriptive": "The drive's state file holds no per-task fact. A mark that cannot be recorded is a named stop. Mark notes survive the save's scrub and fail loudly when unreadable."
           },
           "testsAdded": [
-            "lm1: one task through red, rerun, reviewer out, accepted scope, high-risk confirm and refused commit, with the state file deleted before every call, prints the same sequence as with it kept, and the kept file holds no entry for the task",
-            "lm2: the twin pinning that kept sequence, so an equal pair is not two drives losing the same facts alike"
+            "lm1/lm2: one task's start with the state file deleted before every call prints the kept sequence, and the file never holds a task entry",
+            "ar3l: a redo's run dies between the recut and the re-binding, the state is deleted before every step, and the writer record is still re-bound and the member closes",
+            "mn4 (_filed_returns): quoted home, windows and UNC paths in a mark value survive redacted_free_text and read back",
+            "mn3 (_filed_returns): an unparseable mark raises MarkUnreadable",
+            "ro3b (_filed_returns): an unstamped return's filedOverRun makes no run current and is dropped",
+            "mn5/mn6: a refused commit-refusal note is a named stop; recorded, the decision comes from memory",
+            "mn7/mn8: no rerun note while no run is recorded, and --no-reuse is kept; a recorded run's rerun is noted"
           ],
           "casesAdded": [
             [
               "lm1",
-              "lm2"
+              "lm2",
+              "ar3l",
+              "mn5",
+              "mn6",
+              "mn7",
+              "mn8",
+              "mn3",
+              "mn4",
+              "ro3b"
             ]
           ],
-          "claims": "claims:\n1 drive-phase.py held_run (lastRun of the start, rerun/spent notes) is what stored_green/stored_red read; note_mark/task_mark write and read the drive-mark notes; queue_recorded_stages/queue_base_stage are called from close_carrying; regate_held compares runId with the INTEGRATED note's `over`; _after_shot_follow reads member_tree\n2 lm2 is the twin of lm1 (the kept sequence pinned). The helper run by submit gives the red. Earlier red for the gaps: tm5 red (base stage missing) until keep_base_stage, tm15 red, fbm red until spend_run in regate_moved_green, ge6 red until regate_held used `over`, fm3 red until the shot follow stopped keeping a scrubbed tree, wi1 red until keep_writer kept the head - each seen red in a block run and green after\n3 grep `_mark(state|_marked|_spend(|_marked_any_start` over plugins/audit, tests, tools and PLUGIN-BUILD-GUIDE.md: no hits; the remaining hits are review_marked (phase-level, left for part 2) and ci_marked (phase-level CI mark, left for part 2). Every HEAD _spend site was compared: scope_gate, regate_moved_green (fixed), recut_tree (fixed), commit override/refusal, integration refusal, shot follow, review asked\n4 the rule that a task fact is never kept in the state file is held by lm1 (state deleted before every call: same sequence, no task entry in the kept file); nothing stops a future write of a task-level key except that case\n5 n/a - no property recorded beyond the tests; code-line figures are measured once and say so\n6 n/a - no guard\n7 code-line figures carry their command (K-poc linekinds.py over a scratch copy of HEAD and of the tree); no number written into a document",
-          "stamp": "audit-stamp: {\"content\":\"sha256:55bc95612c02a899d77e4c5706c1e2365a32dc25553f969f5eebe92b2d00efd8\",\"dirtyDigest\":\"sha256:2bcaeab3f84857c4c5be9a521f2eb0f7c2236a7ec481a60154af2c9fa4f91df7\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"15dc5283e116de51\",\"changelog.d/P195.1.changed.md\":\"d573a0f2307e4a2b\",\"plugins/audit/schema/audit-plan.schema.json\":\"e7f1c876497d1745\",\"plugins/audit/scripts/governance/drive-phase.py\":\"874b314ebfc6e8e7\",\"plugins/audit/scripts/manifest/_filed_returns.py\":\"1cbf063773419a64\",\"plugins/audit/scripts/status/audit-lookup.py\":\"984e8d8f5ff37659\",\"tests/test__filed_returns.py\":\"f4be0aee9cc53df5\",\"tests/test_audit_lookup.py\":\"b30cf897facfbe7d\",\"tests/test_drive_phase.py\":\"d78fc77af6ef478f\",\"tools/lints/_deps.py\":\"c23b5dd43bf211d1\"},\"head\":\"ef54fe97\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P195.1.changed.md\",\"plugins/audit/schema/audit-plan.schema.json\",\"plugins/audit/scripts/governance/drive-phase.py\",\"plugins/audit/scripts/manifest/_filed_returns.py\",\"plugins/audit/scripts/status/audit-lookup.py\",\"tests/test__filed_returns.py\",\"tests/test_audit_lookup.py\",\"tests/test_drive_phase.py\",\"tools/lints/_deps.py\"],\"scopeDigest\":\"sha256:b263fd9ab6138ae90b7f9f66efd4a51d7466b233d50509bb62475b5b38f63dc9\",\"v\":2}",
+          "claims": "claims:\n- note_mark returns a stop on a refused note: mn5 (refusing note_task -> E_STOPPED naming the commitRefusal mark, no decision asked).\n- mark values survive the scrub: mn4, observed saved == text for all four values.\n- no per-task state entry: lm1 keyed == [] and ar3l keyed == set(); rw3 kept == {} with no state file.\n- the re-binding survives a lost state: ar3l, the second step re-bound with act 'redo stopped part way'.\n- number claims in this return come from the commands named beside them.",
+          "stamp": "audit-stamp: {\"content\":\"sha256:cea8c2592002ced1d14ddb4e42cadd0985ebcf3b561844502eb4584931260269\",\"dirtyDigest\":\"sha256:2bcaeab3f84857c4c5be9a521f2eb0f7c2236a7ec481a60154af2c9fa4f91df7\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"6a635f49a434202f\",\"changelog.d/P195.1.changed.md\":\"0de5f727236c9a9d\",\"plugins/audit/schema/audit-plan.schema.json\":\"e7f1c876497d1745\",\"plugins/audit/scripts/governance/drive-phase.py\":\"cedff0b01edd4fe8\",\"plugins/audit/scripts/manifest/_filed_returns.py\":\"21e5eed804b13a6e\",\"plugins/audit/scripts/status/audit-lookup.py\":\"e14fadb113e6b7c3\",\"tests/test__filed_returns.py\":\"ed8cb0b81f94a510\",\"tests/test_audit_lookup.py\":\"f4ddd87f057db53c\",\"tests/test_drive_phase.py\":\"dc7657d4dffbfb5a\",\"tools/lints/_deps.py\":\"c23b5dd43bf211d1\"},\"head\":\"21487e46\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P195.1.changed.md\",\"plugins/audit/schema/audit-plan.schema.json\",\"plugins/audit/scripts/governance/drive-phase.py\",\"plugins/audit/scripts/manifest/_filed_returns.py\",\"plugins/audit/scripts/status/audit-lookup.py\",\"tests/test__filed_returns.py\",\"tests/test_audit_lookup.py\",\"tests/test_drive_phase.py\",\"tools/lints/_deps.py\"],\"scopeDigest\":\"sha256:115c144d973766f353eb6ba0e93ec5460229bfe5fb4a557fdb62fb7ca4a64948\",\"v\":2}",
           "diffPaths": [
             "PLUGIN-BUILD-GUIDE.md",
             "changelog.d/P195.1.changed.md",
@@ -182,9 +242,9 @@
         }
       },
       "lastRun": {
-        "runId": "2026-11-30T07:37:09Z.a93974",
+        "runId": "2026-11-30T08:38:17Z.2e7e5c",
         "status": "passed",
-        "durationMs": 383,
+        "durationMs": 425,
         "failed": [],
         "observations": {
           "ranTotal": null,
@@ -198,27 +258,27 @@
         "gateSource": "task",
         "gateDigest": "sha256:c17e22ef0ca548e4e15097d29d2b3f4d9716a2be408a7e1a4a3589c2071fbb5b",
         "deferredDropped": 154,
-        "reuseKey": "1:sha256:6e2e26007e03a257594f78a7a94db5e89e1d768154922d4c29c167b6a41205c3",
+        "reuseKey": "1:sha256:f10e625d435a9bfb88a867ffbdeff60681a9c7cc06832ed6e8277e4bb549fde0",
         "verdictSource": "reused",
         "reusedFrom": {
-          "runId": "2026-11-30T07:37:06Z.e5ebc3",
-          "ts": "2026-11-30T07:37:06Z",
+          "runId": "2026-11-30T08:38:14Z.d3adf9",
+          "ts": "2026-11-30T08:38:14Z",
           "status": "passed"
         },
         "attempt": 1,
         "via": "cli",
         "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
-        "selectionMs": 130,
-        "at": "2026-11-30T07:37:09Z",
+        "selectionMs": 139,
+        "at": "2026-11-30T08:38:17Z",
         "machine": "this run had the machine to itself",
         "repeatedRun": {
-          "runId": "2026-11-30T07:37:06Z.e5ebc3",
-          "startedAt": "2026-11-30T07:34:33Z",
-          "durationMs": 153144,
-          "selectionMs": 22924,
+          "runId": "2026-11-30T08:38:14Z.d3adf9",
+          "startedAt": "2026-11-30T08:35:29Z",
+          "durationMs": 164514,
+          "selectionMs": 19693,
           "status": "passed",
           "failed": [],
-          "reuseKey": "1:sha256:6e2e26007e03a257594f78a7a94db5e89e1d768154922d4c29c167b6a41205c3",
+          "reuseKey": "1:sha256:f10e625d435a9bfb88a867ffbdeff60681a9c7cc06832ed6e8277e4bb549fde0",
           "gateDigest": "sha256:c17e22ef0ca548e4e15097d29d2b3f4d9716a2be408a7e1a4a3589c2071fbb5b",
           "gateSource": "task",
           "deferred": [
@@ -266,7 +326,7 @@
           "deferredDropped": 154,
           "banners": [],
           "machine": "this run had the machine to itself",
-          "launch": "2026-11-30T07:34:09Z-eb0d7524",
+          "launch": "2026-11-30T08:35:09Z-3e69f1fc",
           "gateReach": {
             "gaps": [
               {
@@ -294,15 +354,15 @@
           "via": "cli",
           "attempt": 1,
           "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
-          "at": "2026-11-30T07:37:06Z",
+          "at": "2026-11-30T08:38:14Z",
           "testedState": {
-            "head": "ef54fe97",
+            "head": "21487e46",
             "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
-            "scopeDigest": "sha256:b263fd9ab6138ae90b7f9f66efd4a51d7466b233d50509bb62475b5b38f63dc9",
+            "scopeDigest": "sha256:115c144d973766f353eb6ba0e93ec5460229bfe5fb4a557fdb62fb7ca4a64948",
             "scopeBasis": "10 declared file(s); 10 read, 0 missing",
             "scopeListDigest": "sha256:217aa6da74c7839074d3452fb96f47c3588e7ded0f91ec626956bec37c235557",
-            "dirtyDigest": "sha256:6c7b834cd402878bd8c4f5d2e0ba0b777a7cca270ea402fbf0cd8c57560fc1f9",
-            "dirtyBasis": "git described the tree before the run; 13 dirty path(s)"
+            "dirtyDigest": "sha256:4cc5c610ac23a2f5846e94b9e78d5109a57104bb21014fabb80d8ecc70a388d4",
+            "dirtyBasis": "git described the tree before the run; 12 dirty path(s)"
           },
           "steps": [
             {
@@ -310,7 +370,7 @@
               "exit": 0,
               "ran": null,
               "measured": "not-knowable",
-              "durationMs": 8130,
+              "durationMs": 8352,
               "suiteReader": "none",
               "command": "python3 tools/lints/_deps.py --register-citations"
             },
@@ -319,24 +379,24 @@
               "exit": 0,
               "ran": null,
               "measured": "not-knowable",
-              "durationMs": 144969,
+              "durationMs": 156112,
               "suiteReader": "none",
               "sweepCases": {
-                "total": 1454,
+                "total": 1461,
                 "files": [
                   {
                     "path": "tests/test_drive_phase.py",
-                    "cases": 1303,
-                    "seconds": 1127.7
+                    "cases": 1308,
+                    "seconds": 1214.7
                   },
                   {
                     "path": "tests/test__filed_returns.py",
-                    "cases": 151,
-                    "seconds": 4.1
+                    "cases": 153,
+                    "seconds": 4.3
                   }
                 ]
               },
-              "sweepBasis": "longest files by the seconds the sweep printed (2 timed); tests/test_drive_phase.py 1127.7s; tests/test__filed_returns.py 4.1s",
+              "sweepBasis": "longest files by the seconds the sweep printed (2 timed); tests/test_drive_phase.py 1214.7s; tests/test__filed_returns.py 4.3s",
               "command": "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__filed_returns.py"
             }
           ]
@@ -348,6 +408,12 @@
         ],
         "replacedLaunches": [
           {
+            "runId": "2026-11-30T08:38:14Z.d3adf9",
+            "launch": "2026-11-30T08:35:09Z-3e69f1fc",
+            "status": "passed",
+            "at": "2026-11-30T08:38:14Z"
+          },
+          {
             "runId": "2026-11-30T07:37:06Z.e5ebc3",
             "launch": "2026-11-30T07:34:09Z-eb0d7524",
             "status": "passed",
@@ -356,82 +422,53 @@
         ]
       },
       "testEvidence": {
-        "runId": "2026-11-30T07:37:09Z.a93974",
+        "runId": "2026-11-30T08:38:17Z.2e7e5c",
         "status": "passed",
-        "at": "2026-11-30T07:37:09Z"
+        "at": "2026-11-30T08:38:17Z"
       },
       "reviewerRecord": {
         "start": "2026-11-30T05:46:37Z",
-        "at": "2026-11-30T07:51:31Z",
+        "at": "2026-11-30T08:41:45Z",
         "return": {
           "findings": [
             {
               "id": 1,
-              "severity": "med",
-              "file": "plugins/audit/scripts/governance/drive-phase.py:8608-8636, 9490-9495, 11116-11127; plugins/audit/scripts/manifest/_filed_returns.py:1153-1171",
-              "issue": "Decisions that HEAD read from the in-memory mark are now worked out by reading back a note just written through a subprocess, and nothing checks that the read-back matches. commit_refused() notes COMMIT_REFUSAL and returns refused_commit(), which reads only the plan. If the note is refused (note_mark only warns) or its JSON payload does not survive the redaction note_task applies, refused_commit returns None. writer_commit/executor_commit then return (None, None), and close_task's _commit_turn reaches the `no-change` decision for work the commit verb refused. That is a false outcome, and it offers `no-change` as an answer. Reproduced in-process for the redaction case: when a refusal's `words` hold a double-quoted absolute path under a home directory (spelled here as \"<home>/a.py\" in double quotes), _machine_paths.redacted_free_text over mark_note_text's text swallows the JSON escape before the closing quote. The result is `...\"words\":\"\\\"<outside-repo>\"\"}`, which is invalid JSON. _mark_value then returns the raw string, so isinstance(held, dict) is False. A double-quoted Windows drive path under Users breaks the same way. The REVIEW_ASKED note at 9494 has the same shape: when it does not land, review_answer_owed returns None and the review-answer question is never asked. When INTEGRATION_REFUSAL does not read back, the integration is re-run and its refusal journaled on every `next`, which is the churn that record exists to prevent. The mn3 case pins the non-JSON fallback, and no case passes a mark through note_task's redaction.",
-              "resolution": "Decide over the value just given, as integration_refused already does at 11259-11262. commit_refused should return the decision built from its own code/words/verdict, and the close should return the review-answer decision over `items`, not over a re-read. Make the payload safe under redaction: run redacted_free_text over each string inside the value before json.dumps in mark_note_text, so the whole-text scrub finds nothing to rewrite. Add a case that sends a dict mark holding a double-quoted outside path through note_task's redaction and reads it back as a dict."
+              "severity": "low",
+              "file": "plugins/audit/scripts/governance/drive-phase.py:7966-8002, 8027-8035",
+              "issue": "scope_run_current calls _tree_stamp.field_state('scopeDigest', ..., True) with `declared` always True. The commit's own binding (_verdict_binding.digest_binding:713) passes `list_now is not None`, the declared list with the recorder's paths left out. Take a task whose declared files are all paths the recorder writes. claim_digest is None for it, so scope_gate stops at SCOPE_SETTLED on every `next` once its scope changes, and the stop says \"a close over it is refused by the commit for the same reason\". That is false: the commit reads such a task as not-declared and binds it. By reading.",
+              "resolution": "Compute declared as digest_binding does: _tree_stamp.scope_list_digest(files, excluded=recorded_paths) is not None. Pass that as field_state's fourth argument, so this task gets NOT_DECLARED and passes, as it does at the commit."
             },
             {
               "id": 2,
-              "severity": "med",
-              "file": "plugins/audit/scripts/governance/drive-phase.py:6337-6341, 7953-7956",
-              "issue": "ask_rerun() with no lastRun notes `drive mark: rerun for the start of <s>` with no value, which reads back as True. rerun_owed() compares newest_run_id (None) against the marks and never matches. So the note does nothing, and ask_rerun's own guard (`None not in [True, ...]`) writes it again every time. scope_gate reaches ask_rerun on every `next` while the scope point is open and no green is held, including while the start's first gate is out in the background (held_run is None while a launch is out). That is one shard write and one task.note journal row per poll. HEAD set an idempotent dict entry. The first run is also no longer asked with --no-reuse, which HEAD's `rerun` mark did through task_gate. By reading.",
-              "resolution": "Do not note a rerun when newest_run_id is None. The first run of a start has no verdict to repeat, so either pass no_reuse for a start with no lastRun from scope_gate directly, or note the rerun against the start and have rerun_owed treat it as owed until a run of this start records. Add a case that polls scope_gate with a launched gate and counts the rerun notes."
+              "severity": "low",
+              "file": "plugins/audit/scripts/governance/drive-phase.py:9588-9596, 6333-6337",
+              "issue": "The close notes REVIEW_ASKED on the task it has just closed. If that note is refused, note_mark's stop says \"next asks again once the refusal is cleared\". But the task is done, the close is not run again, and review_answers_owed reads only that note. So the review-answer question this close found is never asked, and the stop's promise is false in this one place. By reading.",
+              "resolution": "Note REVIEW_ASKED before close_carrying closes the task, so a refused note stops a task that is still in progress and the next close asks again. Or word this stop to say that the review answer must be given by hand."
             },
             {
               "id": 3,
               "severity": "low",
-              "file": "plugins/audit/scripts/governance/drive-phase.py:9447-9454, 8956-8959",
-              "issue": "The comment still says \"AN OVERRIDE IS ONE ASK'S ... goes to this commit only\", but the override is now the newest of (commitRefusal, commitOverride) notes and is never spent by use. HEAD spent it at the close (HEAD:9205). On the writer path, the commit with the override is refused for undeclared paths, settle_aside re-proves and re-gates, and the gate stops (red, or a wait) with no new refusal noted. A later `next` then commits with --override-verdict carrying the earlier reason, over a verdict the human never saw. This is a regression from HEAD, by reading.",
-              "resolution": "Spend the override when it is used: note `commitOverride` false, or a spent entry, before commit_verb runs with it. Or bind the override note to the run id it was answered over, and read it only while that run is newest."
-            },
-            {
-              "id": 4,
-              "severity": "low",
-              "file": "plugins/audit/scripts/manifest/_filed_returns.py:831-839; plugins/audit/scripts/governance/drive-phase.py:17232-17272",
-              "issue": "claim_record takes FILED_OVER_FIELD (`filedOverRun`) from the return body, but only the drive's session filing (7724) is meant to set it. The agent submit path passes the executor's own JSON through without removing it. An executor return carrying `\"filedOverRun\": \"<lastRun id>\"` makes its filing outdate no run, so the previous round's run (green or red) stays current for the new round. verdict_basis catches moved bytes, but when the basis cannot be established the run is kept.",
-              "resolution": "In submit's executor branch, pop _fr.FILED_OVER_FIELD from the agent's body, next to the digest fields put_claim_digest overwrites."
-            },
-            {
-              "id": 5,
-              "severity": "low",
-              "file": "plugins/audit/scripts/governance/drive-phase.py:7924-7939",
-              "issue": "scope_run_current used to compare the declared list (HEAD: mark scope == declared_scope(files)). It now requires the run's testedState.scopeDigest to be truthy and equal to claim_digest. _tree_stamp.scope_digest returns None for a task that declares no file outside the recorder's paths, so scope_run_current is always False there. Every `next` at scope-changed then re-measures with --no-reuse, and `--answer close` is always refused with \"no gate run stands under the files it declares now\". By reading.",
-              "resolution": "Fall back to testedState.scopeListDigest (the declared-list digest the run already records), or treat None == None as current when both the run and the claim digest are None for the same list, matching the writerClaim rule."
-            },
-            {
-              "id": 6,
-              "severity": "med",
-              "file": "plugins/audit/scripts/governance/drive-phase.py:10760, 11588, 11613, 12838-12846, 15244-15276, 15394",
-              "issue": "contradicts task clause \"the `_mark` helpers and every task-level state read/write are deleted in this change\". The state file still holds per-task entries keyed by task id: RECUTS[task] (the first tree path and the highest redo), REBIND_OWED[task] (a recut whose writer-record re-binding is owed), and REVIEW_FIX_FIELD[tid]. The executor's outcome says \"Deleted ... every task-level read/write of the drive state file\". Deleting the state file between a recut and its re-bind drops the re-bind, so the close later refuses on the digest: a task-level outcome that changes. lm1's `keyed` check cannot see this because its fixture makes no recut.",
-              "resolution": "Either derive or record these three here, as the other kinds are (the recut's re-bind is visible as the writer record's REBOUND_FIELD and its digest against the recut tree), or name them in the outcome as part 2's (wave) and part 3's (phase review) and correct the claim."
+              "file": "plugins/audit/scripts/manifest/_filed_returns.py:1206-1239",
+              "issue": "_mark_notes parses every note of the requested kinds, whatever its start, before mark_order filters by start. One unparseable `drive mark:` note, even of an earlier start, therefore raises MarkUnreadable on every read of that kind, and one_next stops on every `next`. Notes are append-only, so no verb removes it, and the message names no way out. The drive's own writes cannot produce such a note any more (_stable_json, plus the pre-write scrub check). Only a note written by hand or corrupted another way reaches this, so this is an edge with no exit, not a regression in normal use.",
+              "resolution": "Filter by start before parsing in mark_order, so an earlier start's note cannot stop the current one. Name the remedy in the MarkUnreadable message (the shard file and the note's position)."
             }
           ],
-          "preExisting": [
-            {
-              "id": 1,
-              "severity": "med",
-              "file": "plugins/audit/scripts/governance/drive-phase.py (submit subparser)",
-              "issue": "On Python 3.9 (the macOS system python3), `drive-phase.py submit P1.1 --role executor <manifest> --project-dir <dir>`, the spelling every brief prints, exits 2 with `unrecognized arguments: <manifest>`. Python 3.14 parses it. Reproduced at HEAD in a git-archive copy. The repo's floor is 3.8, and vermin checks syntax only.",
-              "resolution": "Make the manifest positional parse when it follows an option on argparse before 3.12, for example by declaring it before the optionals or using parse_intermixed_args, and add a case run under the floor interpreter."
-            }
-          ],
+          "preExisting": [],
           "intent": {
-            "answer": "diverges",
-            "note": "Task clause: each listed kind is \"either derived from the plan and git ... or ... recorded on the task's current start in the shard\", and \"with the state file deleted before any `next`, the task-level outcome is the same as with it intact\". The diff matches for the listed kinds: _mark/_marked/_marked_any_start/_spend, restore_dispatches, restamp_filed_green, ROUND_BOUND_MARKS, BASE_MEASURED and STORED_RED are gone (grep finds no reference). Green and red are held_run over lastRun with writerClaim.outdatesRun. Rerun and spent are notes naming a run id. The writer and reviewer are rebuilt from hand-outs and stop notes. The base mark is <task>.<start>.base.json. The human answers are `drive mark:` notes. Measured: lm-block on a git-archive HEAD copy with the new tests/test_drive_phase.py fails lm1 on the sequence itself, not only the keyed check. With the state lost, HEAD redispatches the reviewer at `reviewer-out`, asks scope-changed again at `risk-again` and `refused-again`, and exits 2 at `confirm`. The same block on the working tree passes 2/2 (exit 0). Where it diverges: the clause \"every task-level state read/write are deleted in this change\" against RECUTS/REBIND_OWED/REVIEW_FIX_FIELD, which are still keyed by task id (finding 6). The executor's claim \"Deleted ... every task-level read/write of the drive state file\" therefore does not describe the diff. The rest of the claim does: the classification, the deleted helpers, and the reported growth (drive-phase.py +82, _filed_returns.py +43 code lines, against the \"aiming at a net decrease\" clause, reported rather than met). The old paths for the listed kinds are deleted, and no unused function is left (AST scan: every new def is referenced). Schema: writerClaim has additionalProperties false, so a 3.9.0 validator meeting outdatesRun gives a 3.x warning, not a finding (COMPATIBILITY.md 'Not promised: Forward compatibility'). Adding a key is free under the contract. A whole-.claude/state loss: the base file and hand-outs moved from one .claude/state file to another, and the answers moved into the plan, so part 1 does not make that case worse.",
+            "answer": "matches",
+            "note": "Clause \"the per-task marks the drive keeps in its state file ... are each either derived from the plan and git ... or, where a fact is a human answer or a once-only notice, recorded on the task's current start in the shard\": met. Each listed kind is now a derived read or a `drive mark:` start note. Round 2 also moved RECUTS out (now derived from the kept trees' paths) and moved REBIND_OWED, REVIEW_FIX and REVIEW_FIX_SENT to start notes. A grep finds no drive-state entry keyed by task id, which satisfies \"every task-level state read/write are deleted in this change\".\nClause \"with the state file deleted before any `next`, the task-level outcome is the same as with it intact, for every kind\": lm-block exited 0 (2/2 cases) on the working tree under python 3.14. In round 1 the same block failed lm1 on a git-archive HEAD copy.\nClause \"aiming at a net decrease\": not met, and reported as not met. The claim gives drive-phase.py 11175 -> 11336 and _filed_returns.py 1578 -> 1644, so the claim describes the diff.\nRound-1 findings, each checked:\n- M1 (commit refusal read back from a note) is fixed: commit_refused decides from the refusal it was just given (refusal_decision, 8704-8709), and every caller returns the stop a failed note is.\n- M2 (rerun note per poll) is fixed: ask_rerun notes nothing while no run is recorded, and --no-reuse is kept through FRESH_ASKED.\n- M3 (JSON corrupted by redaction) is fixed: re-probed 23 values in three shapes with python 3.14, including round 1's double-quoted home and Windows paths. Every note is byte-stable under redacted_free_text and scrubbed_values and reads back as its own type.\n- L1 (override not spent) is fixed: the override is noted spent before its commit.\n- L2 (scope digest None) now ends in a named stop, which leaves finding 1.\n- L3 (filedOverRun from the agent) is fixed: put_claim_digest sets filedOverRun to None before the drive names the green.\nSCOPE_SETTLED is reached only from scope_gate and the scope-changed `close` answer, never by a task whose scope did not change. A failed note stops the step, and the next call repeats it. Exceptions: findings 2 and 3.",
             "missing": [],
             "redFirst": "could-not-prove",
-            "redFirstBasis": "The executor's word, and its basis holds as written: the red-first helper's fix run timed out after 147 s, so the helper could not see the fix go green (\"SELFTEST FAILED: 931/989 ... the run timed out\"). Separately, the reviewer ran `python3 tests/test_drive_phase.py --selftest --stage lm-block` (python 3.14, HOME and TMPDIR in <scratchpad>) on a git-archive HEAD copy with the new test file in place. It exited 1 with `FAIL lm1`, an assertion on the sequence: the lost run redispatched the reviewer, asked scope-changed again and exited 2 at confirm, while the kept run printed the expected sequence. lm2 passed on HEAD, as its twin should. The same block on the working tree exited 0 with 2/2 cases passed. A first tree run under the system python 3.9 is discarded: there, submit refused its argv (preExisting 1).",
+            "redFirstBasis": "The executor's word, and its basis holds as written: the helper's fix run timed out after 132 s (\"SELFTEST FAILED: 889/953 ... the run timed out\"). Round 1 had a red-first run by this reviewer: lm-block on a git-archive HEAD copy, with the new test file in place, failed lm1 on the drive's sequence. This round, lm-block on the working tree exited 0 (2/2 cases), and tests/test__filed_returns.py --selftest exited 0 (153/153 cases), both under python 3.14.",
             "inheritedTests": "none-found",
-            "inheritedTestsBasis": "tests.gate is `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__filed_returns.py`, which selects those two files whole. Read: test_drive_phase.py's lm-block (_lost_marks_cases/_lm_drive) and ls-block (_lost_state_cases, _lose_state, _forget_handouts), and test__filed_returns.py's ro-block and mn-block. No assertion there passes with the behaviour deleted. lm1 alone passes when both drives fail alike (seen under python 3.9), and lm2 is the twin that catches that. The remaining blocks of the two files were not read."
+            "inheritedTestsBasis": "tests.gate is `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__filed_returns.py`. Read: lm-block, the ar3l case's preamble, and _filed_returns's mn and ro blocks. No assertion found there that passes with the behaviour deleted. mn3 now pins MarkUnreadable rather than the raw-text fallback. The remaining blocks of the two files were not read."
           },
           "verdict": "findings",
           "reviewedRecord": {
             "start": "2026-11-30T05:46:37Z",
-            "round": 1,
-            "tag": "2026-11-30T05:46:37Z round 1 sha256:6a158896f5eb1e6052d9538d26c650981762a6f780bbed70042d3acdf16f6d9a",
-            "returnDigest": "sha256:6f3bbf44c0880ab8720937836558d2c93318e67f03787f0ac8aa0ee12c7a9104"
+            "round": 2,
+            "tag": "2026-11-30T05:46:37Z round 2 sha256:1578e3b253687f19681782c344c26c75dca5604197b5e33a138a7557b3a10ffd",
+            "returnDigest": "sha256:2740ae4a89b9878ee3b6755a25dc30cb31b2ad29e438997007418bac05e0e5cb"
           }
         }
       }
@@ -670,5 +707,22 @@
     "branch": "audit/p195-the-drive-keeps-no-state-of-it",
     "at": "2026-11-30T05:46:37Z"
   },
-  "startedAt": "2026-11-30T05:46:37Z"
+  "startedAt": "2026-11-30T05:46:37Z",
+  "drive": {
+    "stop": {
+      "at": "2026-11-30T08:42:14Z",
+      "decision": "high-risk",
+      "subject": "P195.1",
+      "basis": "decide high-risk P195.1: risk is high, so a human confirms before its commit",
+      "options": [
+        "confirm",
+        "block"
+      ]
+    },
+    "answer": {
+      "word": "confirm",
+      "reason": "standing high-risk approval (owner, 2026-10-14); round-2 gate green (186 s); opus re-check: all review findings fixed, no high or regression, three lows to F970",
+      "at": "2026-11-30T08:42:18Z"
+    }
+  }
 }

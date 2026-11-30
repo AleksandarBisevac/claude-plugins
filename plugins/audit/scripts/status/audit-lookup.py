@@ -520,17 +520,12 @@ def previous_filed_return(ctx, task, role):
 
 def retry_reason(ctx, phase, task):
     """The operator's own `--reason` beside the `--answer retry` that started
-    this attempt, as `drive-phase.py` recorded it in the driver's state - or
-    None when the driver recorded none (no reason was given, or this attempt
-    was never reached through a retry). Keyed to THIS attempt's own start, so
-    an earlier retry's reason is never read as this one's."""
-    body, _problem = _fr.drive_state(ctx["state"], str(phase.get("id")))
-    entry = (body.get("retryReason") or {}).get(str(task.get("id"))) or {}
-    if not isinstance(entry, dict):
-        return None
-    if entry.get("start") != _fr.return_start_key(task.get("startedAt")):
-        return None
-    value = entry.get("value")
+    this attempt, as `drive-phase.py` noted it on the task for that start
+    (`_filed_returns.RETRY_REASON_MARK`) - or None when it noted none (no
+    reason was given, or this attempt was never reached through a retry). The
+    note names THIS attempt's own start, so an earlier retry's reason is never
+    read as this one's."""
+    value = _fr.start_mark(task, _fr.RETRY_REASON_MARK)
     return value if isinstance(value, str) and value.strip() else None
 
 
@@ -809,11 +804,15 @@ def compose_executor_brief(manifest, phase, task, ctx, files, gate):
         # `outcome` params), so a retried attempt that was never closed leaves
         # them exactly as an EARLIER attempt left them, which reads as "none
         # recorded" over a return that proved its red-first.
-        reason = retry_reason(ctx, phase, task)
+        # A reason noted in a shape that does not read is said as not known,
+        # never as "none recorded": the operator may well have given one.
+        try:
+            reason = retry_reason(ctx, phase, task) or "none recorded"
+        except _fr.MarkUnreadable as exc:
+            reason = "not known - %s" % (exc,)
         lines += _section("Retry - what attempt %d left on the record"
                           % (attempts - 1,), [
-            "operator's reason for --answer retry: %s"
-            % (reason or "none recorded"),
+            "operator's reason for --answer retry: %s" % (reason,),
             "outcome.technical (verbatim):",
             prior_outcome.get("technical") or "none recorded",
             "testEvidence: runId %s, status %s, at %s"

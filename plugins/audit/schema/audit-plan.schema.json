@@ -1804,6 +1804,13 @@
               "type": "string",
               "description": "ISO timestamp of the filing that wrote this record."
             },
+            "outdatesRun": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The run id of the task's newest recorded run (`lastRun`) when this filing was made - the run that graded the round this filing replaced, which no reader takes as a verdict on this one (`_filed_returns.run_current`). Null when the task held none, or when the filing was made over that very run (the drive files a writer session's return at its green gate). Absent on a record written before the field existed, which outdates no run."
+            },
             "scopeDigest": {
               "type": [
                 "string",

@@ -29,6 +29,7 @@ import _evidence_io as _evio                        # noqa: E402
 import _manifest_phases                             # noqa: E402  (own_gate_entries, swapped in bf31)
 import _gate_feed                                   # noqa: E402  (review_asks: the sentence the brief must carry)
 import _clause_coverage as _cc                      # noqa: E402  (the one numbering the drive reads a writer's answer against)
+import _filed_returns as _fr                        # noqa: E402  (the note a retry's reason is kept in)
 
 M = _loader.load_script("audit-lookup.py", modname="audit_lookup")
 
@@ -752,7 +753,6 @@ def _brief_cases(check):
     # The brief's sentence is read off what `case_binding_gaps` accepts: the
     # binding it asks for is shown to draw no gap, an entry left unbound is
     # shown to draw one, and only then is the brief asked to name that binding.
-    import _filed_returns as _fr
     bound_clean = _fr.case_binding_gaps(task, ["bf1"], ["bf1 any title at all"]) == []
     unbound_gap = len(_fr.case_binding_gaps(task, None, None)) == 1
     unprinted_gap = len(_fr.case_binding_gaps(task, ["bf2"], ["bf1 x"])) == 1
@@ -958,17 +958,20 @@ def _brief_cases(check):
           and cut.index("narrow it to your cases") < cut.index("```sh"))
 
     # ---- the retry section quotes the operator's own `--reason` -------------
-    # `drive-phase.py` keys the reason it recorded to the attempt it belongs
-    # to - the driver's state file, written the same way the wave tree's
-    # state is (bf40) - so the brief reads it rather than inventing a second
-    # place to carry it.
-    projr, mpathr = project("bf-retry-reason", retry)
-    reason_state = os.path.join(projr, ".claude", "state", "drive", "P1.json")
-    os.makedirs(os.path.dirname(reason_state))
-    with open(reason_state, "w", encoding="utf-8") as fh:
-        json.dump({"retryReason": {"P1.1": {
-            "start": "20260101T000000Z",
-            "value": "flaky infra the first time; rerun as-is"}}}, fh)
+    # `drive-phase.py` notes the reason on the task, for the start the retry
+    # began (`_filed_returns.RETRY_REASON_MARK`), so the brief reads it off the
+    # plan rather than inventing a second place to carry it. A reason noted for
+    # an earlier start is that start's, and is never quoted for this one.
+    reasoned = json.loads(json.dumps(retry))
+    task_r = reasoned["phases"][0]["tasks"][0]
+    task_r["notes"] = list(task_r.get("notes") or []) + [
+        {"at": "z", "text": _fr.mark_note_text(None,
+            dict(task_r, startedAt="2025-12-31T00:00:00Z"),
+            _fr.RETRY_REASON_MARK, "an earlier start's reason")},
+        {"at": "z", "text": _fr.mark_note_text(None,
+            task_r, _fr.RETRY_REASON_MARK,
+            "flaky infra the first time; rerun as-is")}]
+    projr, mpathr = project("bf-retry-reason", reasoned)
     brief(projr, mpathr, "P1.1", "executor")
     textr = read(brief_file(projr, "P1.1", "20260101T000000Z.executor.md")) or ""
     check("bf53 a retry brief over an attempt whose answer carried --reason "
@@ -3577,7 +3580,6 @@ def _reviewer_filed_return_cases(check):
     """`filed_return` for the reviewer role reads the reviewer record the task
     holds in its shard, and only for its current start; with none it falls
     back to the file an older plugin filed."""
-    import _filed_returns as _fr
     root = _harness.fixture_root("lookup-fr-")
     try:
         ctx = {"evidence": os.path.join(root, "evidence")}

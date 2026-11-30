@@ -826,13 +826,22 @@ def claim_record(held, task, body, at):
                       "to record the writer's claim under"
                       % ((task or {}).get("id") if isinstance(task, dict) else task,))
     returned = dict(body or {})
+    stamped = TREE_DIGEST_FIELD in returned
     digest = returned.pop(TREE_DIGEST_FIELD, None)
     scope = returned.pop(TREE_SCOPE_FIELD, None)
+    # The run a filing is filed over is the drive's word, put beside the digest
+    # it stamps (`put_claim_digest`); a return the drive did not stamp names
+    # none, so no agent's word can make an older run read as current.
+    over = returned.pop(FILED_OVER_FIELD, None)
+    over = over if stamped else None
     prior = held if isinstance(held, dict) and held.get("start") == start else None
+    newest = ((task or {}).get(LAST_RUN_FIELD) or {}).get("runId") \
+        if isinstance((task or {}).get(LAST_RUN_FIELD), dict) else None
     return {"start": start, "round": _round_of(prior) + 1, "at": at,
             "scopeDigest": digest if isinstance(digest, str) and digest else None,
             "scope": ([str(f) for f in scope] if isinstance(scope, list)
                       and all(isinstance(f, str) for f in scope) else None),
+            OUTDATES_RUN_FIELD: newest if newest and newest != over else None,
             "return": returned}, None
 
 
@@ -1102,6 +1111,152 @@ def verdict_current(task, verdict):
     if VERDICT_CLAIM_FIELD not in verdict:
         return True
     return verdict[VERDICT_CLAIM_FIELD] == claim_identity(task)
+
+
+# THE RUN A FILING OUTDATES. A task gate's verdict is its newest recorded run (the
+# task's `LAST_RUN_FIELD`, written by the gate verb and replaced by the next run),
+# so the round it grades is told by the record, not by a mark beside it: a filing
+# names the run that was the task's newest when it was made (`OUTDATES_RUN_FIELD`,
+# put on the record by `claim_record`), and that run graded the round the filing
+# replaced. Every later run is of this round. A filing made over the very run it
+# is filed at - the drive files a writer session's return at its green gate -
+# names that run under `FILED_OVER_FIELD`, and outdates none. Compared by run id,
+# never by clock: a run and a filing in one second are still told apart.
+LAST_RUN_FIELD = "lastRun"
+OUTDATES_RUN_FIELD = "outdatesRun"
+FILED_OVER_FIELD = "filedOverRun"
+
+
+def run_current(task, run_id):
+    """Whether the run `run_id` - the task's newest - grades the writer round
+    `task` holds: not when the record of the current start names it as the run
+    its filing outdates. A start with no record, or a record that names none,
+    holds no round the run could be older than."""
+    record = writer_record(task)
+    return not (record is not None and run_id
+                and record.get(OUTDATES_RUN_FIELD) == run_id)
+
+
+# --- what a start records on its task, beside the brief -----------------------------
+# A HUMAN'S ANSWER, OR A NOTICE GIVEN ONCE, IS A NOTE ON THE TASK. Every other fact
+# the drive acts on is read off the plan, git and the records it writes beside its
+# dispatches. What none of them holds - `--answer confirm`, a scope accepted, the
+# reason given beside a retry, a refusal the drive asked about once - is noted on
+# the task through `audit-task.py note`, for the start it belongs to:
+# `drive mark: <kind> for the start of <startedAt>`, the value after it as one
+# line of JSON. A note names its start, so one of an earlier start is history and
+# is never read as this one's; notes are append-only, so the newest of a kind is
+# the last one.
+#
+# THE VALUE SURVIVES THE SAVE'S SCRUB BY CONSTRUCTION. A note's text is free text,
+# and the save rewrites every machine path in it; run over JSON, that rewrite
+# could take a closing quote with the path and leave a value that no longer
+# parses. So the value's strings are scrubbed FIRST (`scrubbed_values`, the
+# save's own walk), and every character a path is spelled with is written as an
+# escape (`_stable_json`), leaving the scrub nothing to match. A value that
+# still does not parse is a named error (`MarkUnreadable`), never read as text.
+MARK_NOTE_PREFIX = "drive mark: "
+# The human's words beside `--answer retry`, noted on the start the retry began:
+# what that attempt's brief quotes (`audit-lookup.py`'s `retry_reason`).
+RETRY_REASON_MARK = "retryReason"
+_MARK_NOTE_RE = re.compile(r"^drive mark: ([A-Za-z][\w-]*) for the start of "
+                           r"(\S+?)(?:: (.*))?$")
+
+
+# The characters a machine path is spelled with - its separators, a drive's
+# colon, a home's tilde, a percent-escape's sign and a slug's dash - each written
+# inside a mark's strings as a JSON escape, so no path shape can be read there.
+_UNSPELLED = dict((c, "\\u%04x" % (ord(c),)) for c in "/\\:~%-")
+
+
+class MarkUnreadable(ValueError):
+    """A `drive mark:` note whose value does not parse: the fact it records is
+    lost, and no reader goes on as if it had read one."""
+
+
+def _stable_json(value):
+    """`value` as one line of JSON whose strings hold no character a path is
+    spelled with (`_UNSPELLED`), keys sorted - which `json.loads` reads back as
+    written."""
+    if isinstance(value, str):
+        return '"%s"' % ("".join(_UNSPELLED.get(c) or json.dumps(c)[1:-1]
+                                 for c in value),)
+    if isinstance(value, dict):
+        return "{%s}" % (",".join("%s:%s" % (_stable_json(str(k)), _stable_json(v))
+                                  for k, v in sorted(value.items(),
+                                                     key=lambda kv: str(kv[0]))),)
+    if isinstance(value, (list, tuple)):
+        return "[%s]" % (",".join(_stable_json(v) for v in value),)
+    return json.dumps(value)
+
+
+def mark_note_text(project, task, kind, value=None):
+    """The note recording `kind` for `task`'s current start, `value` - any
+    JSON - after it, its strings scrubbed of machine paths under `project`
+    before it is written (`_stable_json`); a value of None or True writes
+    none."""
+    text = "%s%s for the start of %s" % (MARK_NOTE_PREFIX, kind,
+                                        (task or {}).get("startedAt"))
+    if value is None or value is True:
+        return text
+    return "%s: %s" % (text, _stable_json(_machine_paths.scrubbed_values(
+        project, value)))
+
+
+def _mark_value(kind, start, raw):
+    """A note's value: True for none, else the JSON it holds - `MarkUnreadable`,
+    naming the mark, for one that does not parse."""
+    if raw is None:
+        return True
+    try:
+        return json.loads(raw)
+    except ValueError as exc:
+        raise MarkUnreadable("the `%s` mark noted for the start of %s does not "
+                             "read as JSON (%s), so what it recorded is not "
+                             "known: %s" % (kind, start, exc, raw[:120]))
+
+
+def _mark_notes(task, kinds):
+    """`[(kind, start, value)]` - every mark note of one of `kinds` on `task`,
+    any start, in the order noted."""
+    found = []
+    for note in (task or {}).get("notes") or []:
+        text = note.get("text") if isinstance(note, dict) else None
+        hit = _MARK_NOTE_RE.match(text) if isinstance(text, str) else None
+        if hit and hit.group(1) in kinds:
+            found.append((hit.group(1), hit.group(2),
+                          _mark_value(hit.group(1), hit.group(2), hit.group(3))))
+    return found
+
+
+def mark_order(task, kinds):
+    """`[(kind, value)]` - every note of one of `kinds` `task` carries for its
+    current start, in the order they were noted (`_mark_value` reads each),
+    which is how a fact answered by a later one - a refusal by the answer to
+    it - is told."""
+    start = str((task or {}).get("startedAt"))
+    return [(kind, value) for kind, at, value in _mark_notes(task, kinds)
+            if at == start]
+
+
+def marks_any_start(task, kind):
+    """`[(start, value)]` - every `kind` note on `task`, whatever start it was
+    noted for, in the order noted: a fact the drive records before a re-open
+    and reads under the start after it."""
+    return [(at, value) for _kind, at, value in _mark_notes(task, (kind,))]
+
+
+def start_marks(task, kind):
+    """The values of every `kind` note `task` carries for its current start,
+    in the order they were noted."""
+    return [value for _kind, value in mark_order(task, (kind,))]
+
+
+def start_mark(task, kind):
+    """The newest `kind` value `task` carries for its current start
+    (`start_marks`), or None when it carries none."""
+    held = start_marks(task, kind)
+    return held[-1] if held else None
 
 
 def executor_return(evidence_dir, task, rows, checkout):

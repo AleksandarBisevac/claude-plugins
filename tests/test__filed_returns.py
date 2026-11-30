@@ -1046,6 +1046,8 @@ def _selftest():
         _harness.stage(check, "wc-block", _writer_claim_cases)
         _harness.stage(check, "hn-block", _human_cases)
         _harness.stage(check, "dm-block", _drive_mark_cases)
+        _harness.stage(check, "ro-block", _run_outdated_cases)
+        _harness.stage(check, "mn-block", _mark_note_cases)
         _harness.stage(check, "rd-block", _read_set_cases)
         _harness.stage(check, "rj-block", _journaled_cases)
         _harness.stage(check, "pr-block", _plain_read_cases)
@@ -1055,6 +1057,115 @@ def _selftest():
         _harness.stage(check, "tsp-block", _support_path_cases)
         _harness.stage(check, "rw-block", _reviewer_record_cases)
     return _harness.run(body)
+
+
+def _run_outdated_cases(check):
+    """(ro) A filing names the task's newest run as the run it outdates, so that
+    run is not read as a verdict on the round the filing made; a filing made
+    over the very run it is filed at names none, and every run after a filing
+    is of the round it made. Compared by run id, never by clock."""
+    start = _START
+    task = {"id": "P1.1", "startedAt": start,
+            "lastRun": {"runId": "R1", "status": "failed", "at": start}}
+    first, _why = M.claim_record(None, task, {"x": 1}, start)
+    task[M.WRITER_CLAIM_FIELD] = first
+    check("ro1 a filing made while run R1 is the task's newest names R1 as the "
+          "run it outdates, and R1 is not current for the round it made: %r"
+          % ((first.get(M.OUTDATES_RUN_FIELD), M.run_current(task, "R1")),),
+          first.get(M.OUTDATES_RUN_FIELD) == "R1"
+          and M.run_current(task, "R1") is False)
+    check("ro2 THE TWIN: a run recorded after that filing - in the same second "
+          "as it - is current for its round: %r" % (M.run_current(task, "R2"),),
+          M.run_current(task, "R2") is True)
+    at_r2 = dict(task, lastRun={"runId": "R2", "status": "passed", "at": start})
+    # The agent's own return naming the run: no stamp of the drive's beside it.
+    claimed, _why = M.claim_record(first, at_r2, {"x": 2, M.FILED_OVER_FIELD: "R2"},
+                                   start)
+    check("ro3b a return naming the run it is filed over, unstamped by the "
+          "drive, makes no run current - the newest is outdated as by any "
+          "filing - and the field is dropped from the return: %r" % (claimed,),
+          claimed.get(M.OUTDATES_RUN_FIELD) == "R2"
+          and M.FILED_OVER_FIELD not in claimed["return"])
+    over, _why = M.claim_record(first, at_r2, {
+        "x": 2, M.FILED_OVER_FIELD: "R2", M.TREE_DIGEST_FIELD: None}, start)
+    task[M.WRITER_CLAIM_FIELD] = over
+    check("ro3 a filing made over the green it is filed at names no run it "
+          "outdates, keeps that green current, and leaves the field out of the "
+          "writer's return: %r" % (over,),
+          over.get(M.OUTDATES_RUN_FIELD) is None and over["round"] == 2
+          and M.run_current(task, "R2") is True
+          and M.FILED_OVER_FIELD not in over["return"])
+    check("ro4 a start with no record holds no round a run could be older than: "
+          "%r" % (M.run_current({"id": "P1.1", "startedAt": start}, "R1"),),
+          M.run_current({"id": "P1.1", "startedAt": start}, "R1") is True)
+
+
+def _mark_note_cases(check):
+    """(mn) A human's answer or a notice given once is a note naming its start:
+    read back newest-last for the current start only, its value as JSON."""
+    task = {"id": "P1.1", "startedAt": _START, "notes": []}
+    earlier = dict(task, startedAt="2025-01-01T00:00:00Z")
+
+    def add(on, kind, value=None):
+        task["notes"].append({"at": "z", "text": M.mark_note_text(None, on, kind, value)})
+    add(earlier, "confirmed")
+    check("mn1 a note of an earlier start is that start's, never this one's: %r"
+          % (M.start_mark(task, "confirmed"),),
+          M.start_mark(task, "confirmed") is None
+          and M.start_mark(earlier, "confirmed") is True)
+    add(task, "commitRefusal", {"run": "R1", "words": "refused: a: b"})
+    add(task, "commitOverride", "the human's reason")
+    add(task, "commitRefusal", False)
+    check("mn2 values read back as written, the newest of a kind last, and the "
+          "order across kinds kept: %r"
+          % ((M.start_marks(task, "commitRefusal"),
+              M.mark_order(task, ("commitRefusal", "commitOverride"))),),
+          M.start_marks(task, "commitRefusal")
+          == [{"run": "R1", "words": "refused: a: b"}, False]
+          and [k for k, _v in M.mark_order(task, ("commitRefusal",
+                                                  "commitOverride"))]
+          == ["commitRefusal", "commitOverride", "commitRefusal"]
+          and M.start_mark(task, "commitRefusal") is False)
+    task["notes"].append({"at": "z", "text": "drive mark: x for the start of %s"
+                          ": not json" % (_START,)})
+    try:
+        read, raised = M.start_mark(task, "x"), None
+    except M.MarkUnreadable as exc:
+        read, raised = None, str(exc)
+    check("mn3 a value that does not read as JSON is an error naming the mark, "
+          "never a value taken from the raw text: %r" % ((read, raised),),
+          read is None and raised is not None and "`x` mark" in raised
+          and "not json" in raised)
+    # The save scrubs every note (`_journal_io.redacted_free_text`), and a
+    # quoted path in a value spelled as plain JSON came back as text that no
+    # longer parsed. Each value below held one in the shape that broke it.
+    home = os.path.expanduser("~")
+    values = {"quoted home": {"words": 'refused: "%s/x/y.py" moved' % (home,)},
+              "windows": {"words": 'at "C:\\Users\\a\\b.py" and C:/x'},
+              "unc": ["\\\\host\\share\\f", "~/notes", "%2Fetc"],
+              "plain": {"n": -3, "ok": True, "s": "a-b: c/d \u00e9 \U0001f600\n"}}
+    root = _harness.fixture_root("mn4")
+    survived = {}
+    for label, value in values.items():
+        text = M.mark_note_text(root, task, "y", value)
+        saved = _journal_io.redacted_free_text(root, text)
+        held = {"id": "P1.1", "startedAt": _START,
+                "notes": [{"at": "z", "text": saved}]}
+        try:
+            back = M.start_mark(held, "y")
+        except M.MarkUnreadable as exc:
+            back = "unreadable: %s" % (exc,)
+        survived[label] = (saved == text, back)
+    check("mn4 a noted value comes through the save's scrub unchanged - a quoted "
+          "home path, a quoted windows path, a UNC path - and reads back as "
+          "JSON, its machine paths scrubbed before it was spelled: %r"
+          % (survived,),
+          all(same for same, _b in survived.values())
+          and survived["plain"][1] == values["plain"]
+          and isinstance(survived["quoted home"][1], dict)
+          and home not in json.dumps(survived["quoted home"][1])
+          and isinstance(survived["windows"][1], dict)
+          and isinstance(survived["unc"][1], list))
 
 
 def _reviewer_record_cases(check):

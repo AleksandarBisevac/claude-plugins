@@ -2471,9 +2471,37 @@ refusal naming both rounds, which `reviewer_return` turns into setting the revie
 reader - the close, the commit, the drive - is handed it; a review naming none is said as not
 compared
 (`wc12`). `verdict_current(task, verdict)` is the one question every stored verdict of a start
-is asked - the drive's green, red and base marks by the claim identity they were taken beside
+is asked - the drive's base mark by the claim identity it was taken beside
 (`VERDICT_CLAIM_FIELD`, `claim_identity`), a reviewer return through `review_record_binding` - and
-answers whether it is about the writer round the task holds now. **The reviewer's return is a record in the shard too**: on the task
+answers whether it is about the writer round the task holds now. The gate run a writer record was
+filed past is named on the record (`OUTDATES_RUN_FIELD`, `outdatesRun`, the task's `lastRun` at the
+filing, null when the drive filed it over that run's own green, `FILED_OVER_FIELD`), and
+`run_current(task, runId)` reads a run outdated by it, so the drive's green and red need no mark of
+their own to be spent by a newer round (`ro1`-`ro4`). **What the drive must remember about a start
+and cannot derive is a note on the task**, in one shape: `mark_note_text(project, task, kind,
+value)` writes `drive mark: <kind> for the start of <startedAt>: <JSON>`, and `start_marks`/
+`start_mark`/`mark_order` read back the current start's notes of a kind, oldest first, a note of
+an earlier start never read as this one's (`mn1`, `mn2`); `marks_any_start` reads a kind across
+starts, for the one mark a later start reads (a review hand-back). The JSON is stable under the
+save's scrub by construction: the value's strings are scrubbed of machine paths first
+(`_machine_paths.scrubbed_values`), and every character the scrub reads a path by is spelled as a
+`\uXXXX` escape (`_stable_json`), so the save leaves the text as written and it reads back as the
+value (`mn4`). A note that does not parse is `MarkUnreadable`, naming the mark - never a value
+taken from the raw text (`mn3`); the drive stops on it, and the brief says the retry reason is not
+known rather than "none recorded". `RETRY_REASON_MARK` is the one `audit-lookup.py
+brief` reads, the reason a `retry` was answered with. `drive-phase.py` notes only a human's
+answer or a notice given once this way - an integration (`INTEGRATED`, naming the run it found the
+member standing on, so the re-gate on the phase tree is any newer green, `regate_held`), a browser
+follow and the bytes it found (`SHOT_FOLLOW`, with no tree: the save scrubs a machine path, and
+the member's tree is git's to name again), a start whose stray paths the follower owners all
+claimed (`STRAYS_SETTLED`) - never a fact a record, a gate row or git can answer. **A step
+decides from what it just learned and records it, and a record that failed is a stop**: `note_mark`
+returns the stop naming the mark and the refusal (or the scrub that would have changed it), every
+caller returns that stop, and no caller decides by reading the note back - a commit refusal is the
+decision built from the refusal just given, a review answer from the items the close just read
+(`mn5`, `mn6`). A `rerun` asked while the start has no run recorded yet - its first gate still in
+the background - notes nothing; the ask is held for that call alone (`FRESH_ASKED`, `measure_fresh`),
+which keeps `--no-reuse` on the run it launches (`mn7`, `mn8`). **The reviewer's return is a record in the shard too**: on the task
 (`REVIEWER_RECORD_FIELD`, `reviewerRecord`, once per writer round of a start, `task_reviewer_record`,
 which replaces a record of an older round) and on the
 phase (`PHASE_REVIEW_RECORDS_FIELD`, `reviewerRecords`, once per head,
@@ -5869,21 +5897,29 @@ them (`session_entry`) - written by `note_sessions` before the note, under the s
 scrub, and replaced whole when a new start records its first (`record_session`). The drive's state
 file holds no copy: every reader of a session asks the task - the session a resume goes to
 (`recorded_session`), the earlier rounds of a resumed one (`session_rounds`), the writer's claim
-(`writer_claim`), the hand-back's warm session (`last_writer_session`) and the cap's note
+(`writer_claim`), the hand-back's warm session (`last_writer_session`, noted with the findings on
+the start a phase review's hand-back re-opens - `REVIEW_FIX`, read by the start after it - by
+session, dispatch and start, its stream read again through `fix_stream`, its tree by key; each
+dispatch that carries the findings notes `REVIEW_FIX_SENT` first, so only the first resumes) and the
+cap's note
 (`session_runs`). A path on the record is never opened: the runner's record is recomputed from the
 entry's sequence (`session_record`) and read again (`session_stream`). An outcome reaches the task
 only when a step reads it (`note_sessions`), so the task alone cannot rebuild a session that is
 still out, or one that ended after the last step. **Every dispatch therefore leaves a hand-out on
 disk before its command is printed**: `open_dispatch` writes the dispatch it keeps - sequence,
 round, command, HEAD, stamp, kind - to `<record stem>.dispatch.json` beside the record
-(`handout_path`), since the runner writes the record itself only when its session ends. A lost
-state file is rebuilt, for the writer and the reviewer alike, from every hand-out and record of the
-current start under `.claude/state/sessions/drive/` and from the task's entries
-(`dispatches_on_disk`, `restore_dispatches`): an outcome no step has read is read by the next one,
+(`handout_path`), since the runner writes the record itself only when its session ends. The state
+file keeps no copy of a dispatch: every reading of them, for the writer and the reviewer alike, is
+rebuilt from every hand-out and record of the current start under `.claude/state/sessions/drive/`
+and from the task's entries (`dispatches_on_disk`, `writer_state`), and what a reading adds that
+the disk cannot rebuild - the cap's note asked for, the settled dispatch, the held proof, the
+locked test digest, each re-proof - is kept on the newest hand-out (`keep_writer`, under
+`KEPT_FIELD`): an outcome no step has read is read by the next one,
 so a finished session is settled, proved, gated or filed rather than dispatched again; a dispatch
 whose record holds no outcome is waited on (`wait`, naming that record, its command printed again
 from the hand-out); the counter goes on past the highest sequence found, so no dispatch is handed a
-record that exists; the reviewer's dispatch mark is put back and its redispatch cap read off the
+record that exists; the reviewer's dispatch is the stop note it was handed out under, naming the
+writer round it reviews (`REVIEW_NOTE`, `reviewer_out`), and its redispatch cap is read off the
 records (`restored_unread`). **What the disk cannot say** is whether a dispatch with no outcome yet
 is running, was never started, or died before its runner wrote anything: the drive waits on it in
 all three cases, as it does with its state intact, and its `run:` line is the way on when the main
@@ -5951,44 +5987,53 @@ text the last signal kept, else the open stop as history (`explain`). The `rcm-b
 the invariant end to end: a scope-gap removed by `--gate-drop` is not asked again, and an answer to
 it is not applied once it no longer comes out.
 
-**A newer writer round spends every verdict the start stored over an older one, in one place.**
-`advance` asks `spend_older_round` once, after the writer's turn and before any step reads a
-stored verdict: each mark of `ROUND_BOUND_MARKS` - the green (`gated`), the red (`STORED_RED`) and
-the base mark a red's base run is measured and waited on under (`BASE_MEASURED`, dropped through
-`drop_base`, as `measure-base` drops it) - carries the claim identity it was taken beside, and one
-that `_filed_returns.verdict_current` says is of an older round is spent, so the gate is measured
-again and no base run owed for the older red is waited on; the reviewer's dispatch is a mark of the
-same kind, so a dispatch of an older round is spent and the reviewer dispatched for the round the
-task holds, once. The review itself is set aside by its one reader, `_filed_returns.reviewer_return`,
+**A newer writer round outdates every verdict the start holds over an older one, and the drive
+keeps none of them itself.** The green and the red are the task's newest recorded run (`lastRun`),
+read through `held_run`: it holds only while it is of the current start (its attempt, and a moment
+no earlier than the start's), no `rerun` or `spent` note on the start names it (`RERUN_MARK`,
+`SPENT_MARK`, written through `note_task` by `ask_rerun` and `spend_run`), and no writer record
+filed after it outdates it (`_filed_returns.run_current`: a record carries `outdatesRun`, the
+newest run it was filed past, unless the drive filed it over that run's green - `FILED_OVER_FIELD`).
+So a newer writer round makes the gate measured again with nothing spent by hand. The base mark a
+red's base run is measured and waited on under is the one verdict kept outside the plan - on the
+start's base launch file beside its gate launch file (`base_file`, `put_base`, `base_held`), since
+it is a running process's bookkeeping, neither a human's answer nor a notice - and it carries the
+claim identity it was taken beside: `advance` asks `spend_older_round` once, after the writer's
+turn, and a base mark `_filed_returns.verdict_current` says is of an older round is dropped
+(`drop_base`, as `measure-base` drops it), so no base run owed for the older red is waited on. The
+reviewer's dispatch is read current only when the round its stop note names is the round the task
+holds now (`reviewer_out`), so a dispatch of an older round is not one and the reviewer is
+dispatched for the round the task holds, once. The review itself is set aside by its one reader, `_filed_returns.reviewer_return`,
 which hands back no review `verdict_current` says is of an older round - so neither the commit nor
 `done` binds one, and a `not-asked` answered to a reviewer that files nothing for the new round
 closes. A review the start already asked is owed again whatever that round's `signals` say, and the
 close reads whether a review of the current round is in the shard (`reviewed`, `_close_turn`) rather
-than whether one was due. Every mark takes its round off the plan as it stands (`round_now`), so a
-filing or re-binding earlier in the same step is the round it records; the drive's own filing of a
-writer's record at its green gate restamps that green (`restamp_filed_green`), a base run joined from
-an earlier start is this start's round (`join_base`), and a reviewer dispatch rebuilt from disk is of
-the round the shard's review reviewed (`restored_review_round`). The `vc` cases in
-`tests/test_drive_phase.py` hold each spend.
+than whether one was due. Every round is taken off the plan as it stands (`round_now`), so a
+filing or re-binding earlier in the same step is the round it records, and a base run joined from
+an earlier start is this start's round (`join_base`). The `vc` cases in `tests/test_drive_phase.py`
+hold each reading; `lm1`/`lm2` drive one task through a red gate and its rerun, a high-risk
+confirm, an accepted scope change and a reviewer dispatch with the state file deleted before every
+`next`, and print the same drive lines as with it intact.
 
 **A decision raised once by an act is computed from what that act recorded**, never from the
-decision: a red gate from the run it stands on (`STORED_RED`, `stored_red`, asked through
-`verdict_basis` as the green mark is, and spent also when a declared file's bytes differ from the
+decision: a red gate from the run it stands on (`stored_red`, the newest red run `held_run`
+reads, asked through `verdict_basis` as the green is, and spent also when a declared file's bytes differ from the
 ones its run read (`red_outdated`), so the next call measures the gate again with no answer asked,
 while a red over the same tree and record is read back by the gate step on every `next`. That
 holds past a filed reviewer too, because `_gate_turn` reads the green mark alone: with no green
 held for the start - spent, moved, or a red standing in its place - the turn is the gate step,
 before the reviewer and past one alike, and the step reads a standing red back and measures a
-spent one, once, the green it marks then holding; a turn that went on from there would reach the
-commit over the old red row, which the verb refuses), a refused commit from the verb's refusal (`COMMIT_REFUSAL`,
-`refused_commit`, spent by a green gate measured later on the same start - and a `rerun` answered
-to one refused over the gate verdict spends the green mark and marks the gate to be measured with
-`--no-reuse`, since asking the same commit of the same red row again changes nothing), a refused integration
-from the verb's refusal and the facts it read - both trees' HEAD and content, the member's base and
-its declared files, the drive's own record paths left out (`INTEGRATION_REFUSAL`,
-`refused_integration`, `integration_facts`), so the integration runs again, and its refusal is
-journaled again, only once one of those has moved - a per-task reviewer answer from the close that
-asked it (`REVIEW_ASKED`, `review_answer_owed`), and sign-off's later decisions from the triage's
+spent one, once, the green it records then holding; a turn that went on from there would reach the
+commit over the old red row, which the verb refuses), a refused commit from the verb's refusal (a
+`COMMIT_REFUSAL` note on the start naming the run it was refused over, `refused_commit`, standing
+only while that run is the task's newest - so a gate measured later on the same start spends it -
+and a `rerun` answered to one refused over the gate verdict notes the green spent and a rerun owed,
+so the gate is measured with `--no-reuse`, since asking the same commit of the same red row again
+changes nothing), a refused integration from the verb's refusal and the facts it read - both trees'
+HEAD and content, the member's base and its declared files, the drive's own record paths left out
+(an `INTEGRATION_REFUSAL` note, `refused_integration`, `integration_facts`), so the integration runs
+again, and its refusal is journaled again, only once one of those has moved - a per-task reviewer
+answer from the close that asked it (a `REVIEW_ASKED` note, `review_answer_owed`), and sign-off's later decisions from the triage's
 `sign-off` bound to the head it was given at (`SIGNOFF_ANSWERED`). A base measurement taken for a
 red decides that red the same way each time it is decided (`decided_mark`). A wave member's
 decision is computed again on every walk and held only for the rest of it (`MEMBER_STEP`,
@@ -6149,7 +6194,7 @@ as live. A run killed after it recorded that it ran has its claim given back whe
 record (`drop_progress`); one killed before it recorded that it ran leaves a claim that only its
 own launch's next `base-run` takes over, so when that launch is replaced - dropped by
 `measure-base`, or launched again over the mark, whatever start of the task the mark was taken
-under (`_marked_any_start`) - its claim is given back (`release_replaced`), through
+under (`base_any_start`) - its claim is given back (`release_replaced`), through
 `_locks.release`, which refuses a claim whose recorded process still runs. A run still measuring
 when its launch is replaced keeps its claim; killed after that, nothing names its launch, so the
 drive's start-of-run sweep gives back every `base-` claim of the phase whose launch no mark names
@@ -6334,7 +6379,8 @@ whose measurement stopped without a reading (`stopped_unread`); a red whose step
 at the base (`base_unrunnable`) is neither, so it goes to the writer every time until the start
 reaches the bound below, bounded by the writer rounds. The start's mark counts them up to it
 (`unmeasuredBefore`, `unmeasured_before`; the stopped ones `stoppedBefore`), `measure-base`
-carries both counts across the mark it drops (`baseTried`, `tried_before`), and a start that has
+carries both counts across the mark it drops (`baseTried` on the start's base launch file,
+`tried_before`), and a start that has
 reached `UNMEASURED_BOUND` of them (`unmeasurable_bound`) is decided with a sentence saying the
 base was never measured and by how many tries (`bound_said`), its spending answers open (`bz5`),
 and stops a red whose own reading names no base
@@ -6380,9 +6426,13 @@ head off the slice itself, in slice order, and names the slice it could not read
 **A scope change is closed only over a run of the scope.** A filing stamped under another file
 list is the `scope-changed` decision, and before it is printed the drive measures the gate
 under the list the task holds now (`scope_gate`, `--no-reuse`): the commit binds the run's
-declared-scope digest, so a `close` over a green of the old list was refused at the commit. The
-green mark carries the list it was measured under, and `--answer close` accepts nothing unless
-that list is the task's now (`scope_run_current`) - the step then measures and asks again
+declared-scope digest, so a `close` over a green of the old list was refused at the commit.
+`scope_run_current` asks the commit's own question of the held green (`_tree_stamp.field_state`):
+`agrees` and `not-declared` (no files declared, or a gate with no entries) close; `moved` measures
+again; a digest either side lacks is said - measured once more when the run recorded none over
+another list, and a stop naming why when the run recorded none over the list as it stands, or the
+digest cannot be taken now, since every further run would answer the same (`SCOPE_SETTLED`).
+`--answer close` accepts nothing unless the run agrees - the step then measures and asks again
 (`sd6`-`sd8`).
 
 **A task the drive can run comes before any decision that stands on the phase's tasks.**
@@ -6415,8 +6465,8 @@ runner's reading of the stream where it has one (`phase_review_body`); a session
 file is dispatched once more, a second one is a stop. A return the filing refuses is recorded
 against its dispatch and handed to one more session's prompt (`phase_review_redispatch`), and a
 second refusal is the `no-phase-review-return` decision (`refused_review_decision`) - a session
-that has ended cannot submit again. The dispatches are read back from disk when the state holds
-none (`restore_dispatches`, and `phase_review_resumed` in the triage), so a lost state never
+that has ended cannot submit again. The dispatches are read back from disk on every reading
+(`writer_state`, and `phase_review_resumed` in the triage), so a lost state never
 starts a second session beside one still out nor hands a new one an old record; a slice's record
 is named by its number and the slice total. `session_outcome` is the one reading of a
 reviewer session's record and stream, shared by the per-task reviewer, the phase reviewer and
@@ -6563,11 +6613,11 @@ no kept tree of it (`ta21c`). A marker that cannot be written is a stop with not
 (`ar6d`). The recut tree is cut at a FRESH PATH beside the
 first one (`recut_path`): the n-th redo of a task cuts at `<first tree>.redo-<n>` - the first at
 `.redo-1`, a second at `.redo-2`, a third at `.redo-3` - n one past the highest any redo of the
-task has cut, recorded under `recuts` in the drive state, and past any path a directory or git's
-record of a worktree still holds, so no path either holds is cut at (`ta20`, `ta20b`). A path gone
-from both may be cut at again once the state forgets it - `recuts` goes with a task's other marks
-when a task-scoped drive closes it, and with the whole state at the phase's finish; a task no redo
-has kept a tree for is cut where it always was (`ta20c`). From then on git lists the recut tree
+task has cut, read off the paths of the trees its redos keep (`asides_of`, `_recut_origin`): a
+redo keeps the tree it replaces before it cuts, so the newest kept tree names the highest cut
+whatever older ones were taken down, and past any path a directory or git's record of a worktree
+still holds, so no path either holds is cut at (`ta20`, `ta20b`). Nothing of it is in the drive
+state; a task no redo has kept a tree for is cut where it always was (`ta20c`). From then on git lists the recut tree
 under the task's marker (`member_tree`), the one the carry, the brief, the retirement and the
 wave's close read, none of which assumes a task's tree is at the default path (`ta1d`, `ta21b`).
 Status names a remover beside each kept tree that acts on it: `task-remove` for a task of the
@@ -6602,14 +6652,17 @@ because the work was not what failed (`wd1`-`wd4`, `ar2`). Once the recut tree h
 kept tree is offered to the one remover, which takes it down when it holds nothing but that work
 (`ta2`) and otherwise keeps it, the did-line naming where and why (`ta1`, `ar18b`).
 **A recut re-binds the writer's claim record, because the drive moved those bytes.** Keeping the
-old tree (`record_kept`) marks the re-binding owed
-under `rebindOwed` in the drive state; the end of the recut, or the first step that finds a
+old tree (`keep_old_tree`) notes the re-binding owed on the task's start (`REBIND_OWED`, the head
+it recuts at), before the marker moves, and takes the note back when the marker cannot be
+written; the end of the recut, or the first step that finds a
 stopped redo's patch taken away, files the task's record again over the recut tree
 (`rebind_owed`, `rebind_claim`): the same return with the recut tree's digest and files, and a
 `reboundByDrive` block naming the act, the head and the digest the writer's own filing named, as
 the next round of the start - so the commit holds claims about the merged bytes the re-gate
 grades rather than refusing them as claims about bytes that no longer exist (`ar2`, `ta21b`). A
-record whose digest already holds over the recut tree is left as it is.
+record whose digest already holds over the recut tree is left as it is. The re-binding made, the
+note is spent (`false`); a run that dies between the recut and the re-binding, its drive state
+lost, still re-binds at the next step (`ar3l`).
 
 **One remover, and it keeps a tree on any doubt.** `remove_task_tree` is the only place the drive
 force-removes a task tree; the recut's kept tree, the recut tree a refused redo undoes, and
@@ -6709,7 +6762,8 @@ every change in its tree past the records is read against the task's own declara
 the filing's line and filed in the return (`undeclaredPaths`), and asked about by the drive as
 `undeclared-change` at the step after the member's gate, before its reviewer is dispatched
 (`stray_step`) - less a path declared since, a follower the gated run's row owes, and a path a
-follower owner in the member's tree claims (`_evidence_io.claimed_followers`, asked once per start),
+follower owner in the member's tree claims (`_evidence_io.claimed_followers`, asked once per start:
+a start whose paths the owners all claimed notes `STRAYS_SETTLED` and is not asked again),
 which the integration reproduces or sends to a browser follow. A `widen` is applied there, so the
 reviewer reads the widened scope; the integration then passes the answer's word only when its own
 question is within the paths that answer was given for, and asks again otherwise
@@ -6748,8 +6802,9 @@ not counted inside it as well. A writer or
 reviewer dispatch is stamped when it is handed out (`at` on its entry), as a gate's launch is,
 and the gap to the step's own start is a `wait` stage (`wait_stage`; a start floored into the
 hand-out's own second is a wait of 0 that says so). An executor or reviewer dispatched as an
-Agent has no session record, so its hand-out is stamped under the same key
-(`agent_handed_out`, leaving the `dispatched-<role>` marks as they were) and its writer or
+Agent has no session record, so its hand-out is the stop note the drive writes on the task when it
+prints the dispatch, stamped by that note's own moment (`handed_out_at`, which reads only a note
+of the Agent route, so a session's hand-out is never timed as one), and its writer or
 reviewer stage runs from that stamp to the filing (`agent_stage`, `filed_moment`): for an
 executor, the moment its writer's claim record was recorded (the record's `at`), or - for a
 start filed before the record existed - the journal row that filed its return file, or the filed
@@ -6758,9 +6813,15 @@ for a reviewer always the modification time, since no row files one. The basis s
 when the file is written again and never earlier. That route writes no wait stage, because no
 record says when the agent began, and the stage's basis says its length holds the wait too. The
 queue rides writes the drive already makes - each session's note and the close, through
-`audit-task.py`'s `--stage` - and never a write or a commit of its own; a refused note leaves it
-queued for the next one. Every close the drive makes goes through `close_carrying`, the commit's
-and the no-change answer's alike, so no route of a close leaves the queue behind. A wave member's
+`audit-task.py`'s `--stage` - and never a write or a commit of its own. The queue is the call's,
+so a stage is read again from its record by each write that may carry it: every close the drive
+makes goes through `close_carrying`, the commit's and the no-change answer's alike, which queues
+again every session outcome already noted (`queue_recorded_stages`), the proof stages the
+writer's hand-out keeps, and the base run's stages the start's base launch file keeps
+(`keep_base_stage`, `queue_base_stage` - kept as built, because the green record that replaces
+the red takes the base run's row with it); `stage_args` leaves out what the task's timing
+already records. The commit's length is the one stage no record holds, so a close refused after
+the commit landed says on its did-line that the commit stage is not recorded (`tm15`). A wave member's
 notes and close are the phase tree's writes, so its stages land in the phase tree's shard. A
 source that cannot be read queues nothing, and `_task_timing.summarize` then carries that time
 as unattributed; the step says so on its did-line (`stage_unread`) - the ledger or a row
@@ -6805,14 +6866,14 @@ path, red after the filing to a commit over round 2.
 `red --fix-by-gate` (`red_args`' `fix_by_gate`, which `submit` never sets), so the held proof
 made the baseline and the task's run only, and keeps the helper's `fixLegOwes` - the task run's
 collected count and each file a sweep graded red - beside it. `file_writer_return` files it bound
-to the green run the return is filed over - the `gated` mark's run, read back from the ledger -
+to the green run the return is filed over - the run `held_run` reads, read back from the ledger -
 and only when that run still holds for the tree being filed, asked at the filing rather than at
 the gate (`held_green_moved`): the gate resolves to what the run measured (`stored_green`, which
 reads no bytes), and the declared files as they stand match the digest the run recorded of them
 (`testedState.scopeDigest`, through `_verdict_binding.digest_binding`, the committer's own
 comparison). The helper runs for minutes after the gate, so an implementation edited in that
-window is exactly what the second question sees; a run that does not hold has its `gated` mark
-spent and the gate measured again before anything binds (`regate_moved_green`), a red re-gate
+window is exactly what the second question sees; a run that does not hold is noted spent
+(`spend_run`) and the gate measured again before anything binds (`regate_moved_green`), a red re-gate
 filing nothing - `fbm1`-`fbm3` hold each arm, `fbm4` the twin that binds the held run untouched.
 Past that, the run must hold a step of the proof's own command (`writer_test_text`, matched
 verbatim or by the digest a row keeps for an unpublished command: `proof_steps`) that passed with
@@ -7022,8 +7083,8 @@ some of their reads act. Its cases are `tests/test__decide.py`.
 **A refused task commit is the decision `commit-refused`**, offering `rerun`, `override` and
 `block`, `override` and `block` needing `--reason`. It is a `judge` step, so it exits as every instruction
 does; the drive never asks the same commit again without an answer, because the verb's refusal is
-recorded for the task's start (`COMMIT_REFUSAL`) and the next `next` computes the decision from that
-record (`refused_commit`) rather than asking the verb. `rerun` asks the commit once more, `override` carries the reason to
+noted on the task's start (`COMMIT_REFUSAL`, naming the run it was refused over) and the next
+`next` computes the decision from that note (`refused_commit`) rather than asking the verb. `rerun` asks the commit once more, `override` carries the reason to
 `commit-task-work.py --override-verdict=<reason>` (the `Audit-Override` trailer), and `block` stops the
 task as every decision's `block` does. `override` is offered only when the verb's `--json` answer to
 the refusal carries a refused gate verdict, since the verb reads the flag at that check alone, after
