@@ -677,6 +677,25 @@ is still true of a nested key.
   `tests/test__config.py` (`jrc1`, `jrc2`), `tests/test__journal_io.py` (`vr1`, `vr2`)
   and `tests/test_meter_usage.py` (`sw1`-`sw4`) hold the behaviour this paragraph
   describes; nothing checks the paragraph itself against them.
+
+  **`executor.writerModel` keeps being read, and what its absence means changes in 4.0.0,
+  a major.** Absent used to mean the executor Agent; it now means each task's own model,
+  resolved through the shipped model table (`_config_rules.MODEL_TABLE`), whose date every
+  dispatch prints - a task model the table lacks stops the drive before the task starts,
+  naming it, and a phase's `review.model` resolves through the same table. Set, it still
+  names the one model every writer runs on.
+
+  **`executor.writerBudgetUsd` becomes required for any run that writes, in 4.0.0, a
+  major.** A config that set neither key used to run its writers as subagents with no
+  per-session ceiling; it now stops before a task starts, naming the key, with the
+  recommended amount and the measured sessions it rests on. There is no default, and
+  `/audit:init` asks for it.
+
+  **`executor.driveWithoutModel` takes effect on every config from 4.0.0.** It used to
+  apply only beside `writerModel`; `false` still sends every typed run verb to the model.
+  `tests/test__config_rules.py` (`mt1`-`mt8`), `tests/test_drive_phase.py` (`om1`-`om4`)
+  and `tests/test_drive_without_model.py` (`dm23`, `dm24`, `dm78`, `dm79`) hold the
+  behaviour these three paragraphs describe; nothing checks the paragraphs against them.
 - **When two keys can express the same thing, which one wins is written down.**
   `planGate` beats `enforce`, and that precedence does not change without a major
   release. A superseded key is kept and documented, never silently reinterpreted.

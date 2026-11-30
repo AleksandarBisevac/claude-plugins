@@ -433,9 +433,6 @@ def _pass_through_cases(check, root, real):
             ("dm20 /audit:phase with no id", "/audit:phase", {}),
             ("dm21 /audit:phase <id> --dry-run", "/audit:phase P2 --dry-run", {}),
             ("dm22 a verb of another plugin", "/other:run P1.1", {}),
-            ("dm23 no executor.writerModel", "/audit:run P1.1", {"config": {}}),
-            ("dm24 an empty executor.writerModel", "/audit:run P1.1",
-             {"config": {"executor": {"writerModel": ""}}}),
             ("dm25 the opt-out key set false", "/audit:run P1.1",
              {"config": dict(WRITER, executor=dict(
                  WRITER["executor"], driveWithoutModel=False))}),
@@ -509,6 +506,20 @@ def _pass_through_cases(check, root, real):
 
 def _drive_answer_cases(check, root, real):
     """The cases past the pass-through table that need the hook to reach auto."""
+    # THE KEY TAKES EFFECT ON EVERY CONFIG. Every writer is a session whether or
+    # not executor.writerModel names its model, so a config naming none - or an
+    # empty one - drives as a config naming one does; driveWithoutModel false
+    # (dm25) is the one way to send a typed run verb to the model.
+    for label, config in (("dm23 no executor.writerModel", {}),
+                          ("dm24 an empty executor.writerModel",
+                           {"executor": {"writerModel": ""}})):
+        fx = _make(root, label.split()[0], {"out": "t\n", "exit": real.AUTO_DONE},
+                   config=config)
+        code, out, _err = _run(fx, _payload(fx, "/audit:run P1.1"))
+        check("%s still runs the drive: driveWithoutModel applies on every config"
+              % (label,), code == 0 and _blocks_with(out, "t")
+              and len(_calls(fx)) == 1,
+              "code=%r out=%r calls=%r" % (code, out, _calls(fx)))
     # THE ALLOW DIRECTION OF THE OPT-OUT: a mutation reading the key as off by
     # default is red here and green in every case above.
     fx = _make(root, "opt-in", {"out": "t\n", "exit": real.AUTO_DONE},
@@ -818,18 +829,20 @@ def _worktree_cases(check, root, real):
 
     # BOTH DIRECTIONS of "read from that same tree": a hook reading CLAUDE_PROJECT_DIR
     # is red in dm78 and in dm79, and one that ignores the setting is red only in dm78.
+    off = {"executor": {"driveWithoutModel": False}}
     config(main, WRITER)
-    config(nested, {})
+    config(nested, off)
     fx, answer = drive("wt-setting-off", nested)
-    check("dm78 the worktree's writerModel decides, not the main checkout's: "
-          "none in the worktree, so no drive",
+    check("dm78 the worktree's driveWithoutModel decides, not the main "
+          "checkout's: false in the worktree, so no drive",
           answer[0] == 0 and answer[1] == "" and _calls(fx) == [],
           "answer=%r calls=%r" % (answer, _calls(fx)))
 
-    config(main, {})
-    config(nested, WRITER)
+    config(main, off)
+    config(nested, {})
     fx, answer = drive("wt-setting-on", nested)
-    check("dm79 and a writerModel only the worktree sets drives there",
+    check("dm79 and a worktree that leaves the key at its default drives there, "
+          "though the main checkout turned it off",
           len(_calls(fx)) == 1 and _command_tree(real, _calls(fx)[0]) == nested,
           "answer=%r calls=%r" % (answer, _calls(fx)))
 

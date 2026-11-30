@@ -20,7 +20,7 @@ step is `next <phaseId> --explain <subject>`.
 - `dispatch` → an Agent per subject (`subagent_type`, `model`: the basis), the prompt
   `Follow the brief this prints: python3 "${CLAUDE_PLUGIN_ROOT}/scripts/governance/drive-phase.py" brief --manifest "<manifest>" --project-dir "<project>" --role <role> <id>`.
   Wait for its one-line hand-back, then `next <phaseId> --signal`.
-  With `executor.writerModel` set, a writer's `dispatch` - and a reviewer's, the phase
+  On every config, a writer's `dispatch` - and a reviewer's, the phase
   reviewer's included - is a `run:` line under `--explain` instead: run it in background Bash
   and call next after it exits. The session is its own
   process under its own --budget-usd, set by executor.writerBudgetUsd; it is not drawn from this

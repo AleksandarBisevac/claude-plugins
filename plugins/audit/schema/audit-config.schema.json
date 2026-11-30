@@ -497,17 +497,17 @@
         "writerModel": {
           "type": "string",
           "pattern": "^claude-[a-z][a-z0-9-]*[0-9][a-z0-9-]*$",
-          "description": "Set: each task's writer runs as a headless session through run-agent-session.py on this FULL model id, at high effort, instead of the executor Agent; a red task gate resumes that session. An alias (opus, sonnet) is refused: it names whatever is newest on the day. Absent: the executor Agent, as before. Needs writerBudgetUsd beside it."
+          "description": "Every task's writer runs as a headless session through run-agent-session.py, at high effort; a red task gate resumes that session. Set: every writer runs on this FULL model id, whatever its task names. An alias (opus, sonnet) is refused: it names whatever is newest on the day. Absent: each writer runs on its task's own model, resolved through the plugin's dated model table (_config_rules.MODEL_TABLE), whose date and alias every dispatch prints; a task model the table lacks stops the drive by name."
         },
         "writerBudgetUsd": {
           "type": "number",
           "exclusiveMinimum": 0,
-          "description": "The per-session budget in USD every writer session runs under (run-agent-session.py --budget-usd, enforced by the CLI). A finite positive number; required when writerModel is set."
+          "description": "The per-session budget in USD every writer session runs under (run-agent-session.py --budget-usd, enforced by the CLI). A finite positive number, required for any run that writes: absent, the drive stops before a task starts, naming this key. There is no default; the refusal names the recommended amount and the measured sessions it rests on (_config_rules.WRITER_BUDGET_RECOMMENDED_USD)."
         },
         "driveWithoutModel": {
           "type": "boolean",
           "default": true,
-          "description": "Whether a typed /audit:run <id>, /audit:next or /audit:phase <id> may run drive-phase.py auto from the UserPromptSubmit hook, blocking the prompt on done and on stop so no model request is made. It takes effect only with writerModel set; false sends every such prompt to the model, as a project with no writerModel does."
+          "description": "Whether a typed /audit:run <id>, /audit:next or /audit:phase <id> may run drive-phase.py auto from the UserPromptSubmit hook, blocking the prompt on done and on stop so no model request is made. It takes effect on every config, writerModel set or not; false sends every such prompt to the model."
         },
         "phaseGateOnly": {
           "type": "array",

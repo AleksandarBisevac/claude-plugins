@@ -98,6 +98,24 @@ KNOWN_EXECUTOR = {"runsGate", "maxHours", "waveWidth", "worktreeSetup",
 # this layer - and `wm6` in `tests/test__config_rules.py` holds the two equal
 # on every probe.
 FULL_MODEL_ID = re.compile(r"^claude-[a-z][a-z0-9-]*[0-9][a-z0-9-]*$")
+# THE ONE SHIPPED MODEL TABLE: what each alias a plan writes (`task.model`,
+# `review.model`) names as a full id, as of `MODEL_TABLE_DATE`. A writer with no
+# `executor.writerModel` runs on its task's model through this table, and every
+# dispatch prints the alias and the date, so a run read back later says which
+# model the table meant that day. An alias missing here is refused by name
+# (`resolve_model`), never guessed. Moving an alias to a newer model is an edit
+# of this table and of its date together.
+MODEL_TABLE_DATE = "2026-11-30"
+MODEL_TABLE = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5",
+               "haiku": "claude-haiku-5-5", "fable": "claude-fable-5-2"}
+# Every run that writes needs `executor.writerBudgetUsd`; there is no default.
+# The refusal recommends an amount and says what it rests on: the writer
+# sessions this plugin's own drive had measured when the key became required.
+WRITER_BUDGET_RECOMMENDED_USD = "2.5"
+WRITER_BUDGET_MEASURED = (
+    "measured 2026-11 on this plugin's own drive: the costliest writer session "
+    "1.69 USD, the costliest sonnet writer 1.57 USD, and no opus writer yet "
+    "measured as a session")
 # The one word `executor.waveWidth` takes besides a whole number: as many tasks
 # at once as the machine has cores less two, resolved by the driver.
 WAVE_WIDTH_AUTO = "auto"
@@ -278,29 +296,58 @@ def _positive_amount(value):
             and value == value and value != float("inf") and value > 0)
 
 
+def resolve_model(value, key):
+    """`(model, basis, problem)` for the model `key` names as `value`: a full id
+    as written, or an alias through `MODEL_TABLE` - the basis naming the key,
+    the alias and the table's date. `(None, None, problem)` for an alias the
+    table lacks or a key left unset, naming both; never a default model."""
+    if is_full_model_id(value):
+        return value, "%s names the full id" % (key,), None
+    if isinstance(value, str) and value in MODEL_TABLE:
+        return MODEL_TABLE[value], "%s %s, model table %s" % (
+            key, value, MODEL_TABLE_DATE), None
+    if value is None or value == "":
+        return None, None, ("%s is unset, and no executor.writerModel names the "
+                            "model instead" % (key,))
+    return None, None, ("%s is %r, which the model table of %s does not hold "
+                        "(%s) and is no full model id" % (
+                            key, value, MODEL_TABLE_DATE,
+                            ", ".join(sorted(MODEL_TABLE))))
+
+
 def writer_session_setting(config):
-    """`(setting, problem)` for a writer run as a headless session:
+    """`(setting, problem)` for every writer, which runs as a headless session:
     `{"model", "budget"}` from `executor.writerModel` and
-    `executor.writerBudgetUsd`, the budget as the runner's argv spells it;
-    `(None, None)` when no writer model is set, which keeps the executor Agent;
-    `(None, problem)` naming the key that is not a full model id or not a
-    positive finite amount - never a default standing in for either."""
+    `executor.writerBudgetUsd`, the budget as the runner's argv spells it and
+    the model None when no writer model is set - each task's own model is then
+    resolved (`writer_model`). `(None, problem)` naming the key that is not a
+    full model id, or a budget that is absent or no positive finite amount -
+    never a default standing in for either."""
     block = (config or {}).get("executor")
     block = block if isinstance(block, dict) else {}
-    if "writerModel" not in block:
-        return None, None
-    model = block["writerModel"]
-    if not is_full_model_id(model):
+    model = block.get("writerModel")
+    if "writerModel" in block and not is_full_model_id(model):
         return None, ("executor.writerModel is %r, not a full model id "
                       "(claude-<family>-<version>); an alias names whatever is "
                       "newest on the day" % (model,))
     budget = block.get("writerBudgetUsd")
     if not _positive_amount(budget):
-        return None, ("executor.writerBudgetUsd is %s: a writer session runs under "
-                      "a per-session budget, so it needs a positive number of USD "
-                      "beside executor.writerModel" % (
-                          "absent" if budget is None else "%r" % (budget,)))
+        return None, ("executor.writerBudgetUsd is %s: every run that writes "
+                      "runs its writer as a session under a per-session budget, "
+                      "so it needs a positive number of USD - %s is recommended "
+                      "(%s)" % ("absent" if budget is None else "%r" % (budget,),
+                                WRITER_BUDGET_RECOMMENDED_USD,
+                                WRITER_BUDGET_MEASURED))
     return {"model": model, "budget": "%s" % (budget,)}, None
+
+
+def writer_model(setting, task_model):
+    """`(model, basis, problem)` a writer under `setting` runs on: the set
+    `executor.writerModel`, whatever the task says, else `task_model` resolved
+    through the table (`resolve_model`)."""
+    if setting.get("model"):
+        return setting["model"], "executor.writerModel", None
+    return resolve_model(task_model, "task.model")
 
 
 PHASE_GATE_ONLY_KEY = "executor.phaseGateOnly"
@@ -764,10 +811,6 @@ def _check_executor(executor, findings, warnings):
         _setting, problem = writer_session_setting({"executor": executor})
         if problem:
             findings.append(problem)
-        elif "writerBudgetUsd" in executor \
-                and not _positive_amount(executor["writerBudgetUsd"]):
-            findings.append("executor.writerBudgetUsd must be a positive number "
-                            "of USD")
     if ("driveWithoutModel" in executor
             and not isinstance(executor["driveWithoutModel"], bool)):
         findings.append("executor.driveWithoutModel must be true or false (a "

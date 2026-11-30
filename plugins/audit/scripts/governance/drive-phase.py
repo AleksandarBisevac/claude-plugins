@@ -591,11 +591,12 @@ SESSION_BUDGET_RULE = ("The session is its own process under its own --budget-us
 STEPS = {
     "dispatch-writer": {
         "line": "dispatch run-agent-session.py --role writer --task %(task)s "
-                "--model %(model)s prompt=%(prompt)s",
+                "--model %(model)s (%(why)s) prompt=%(prompt)s",
         "rule": (WRITER_RULE, SESSION_BUDGET_RULE)},
     "resume-writer": {
         "line": "dispatch run-agent-session.py --role writer --task %(task)s "
-                "--model %(model)s --resume %(session)s prompt=%(prompt)s",
+                "--model %(model)s (%(why)s) --resume %(session)s "
+                "prompt=%(prompt)s",
         "rule": (WRITER_RULE, SESSION_BUDGET_RULE)},
     "wait-writer": {
         "line": "wait %(task)s: the writer session has written no record at "
@@ -623,7 +624,7 @@ STEPS = {
                  "the run: line --explain prints, in the background.",)},
     "dispatch-reviewer-session": {
         "line": "dispatch run-agent-session.py --role reviewer --task %(task)s "
-                "--model %(model)s prompt=%(prompt)s",
+                "--model %(model)s (%(why)s) prompt=%(prompt)s",
         "rule": (WRITER_RULE, SESSION_BUDGET_RULE)},
     "wait-reviewer-session": {
         "line": "wait %(task)s: the reviewer session has written no record at "
@@ -632,7 +633,7 @@ STEPS = {
                  "run: line --explain prints, in the background.",)},
     "dispatch-validation": {
         "line": "dispatch run-agent-session.py --role reviewer --task %(phase)s "
-                "--model %(model)s validates %(ids)s prompt=%(prompt)s",
+                "--model %(model)s (%(why)s) validates %(ids)s prompt=%(prompt)s",
         "rule": (WRITER_RULE, SESSION_BUDGET_RULE)},
     "wait-validation": {
         "line": "wait %(task)s: the validation session has written no record at "
@@ -2275,10 +2276,12 @@ def dispatch_said(ctx, role, node_id, agent, model, brief):
         prompts=[dispatch_prompt(ctx, role, node_id)]))
 
 
-def writer_said(ctx, task_id, model, prompt, argv, resume=None, round_n=0,
+def writer_said(ctx, task_id, setting, prompt, argv, resume=None, round_n=0,
                 role="writer"):
     """The dispatch of a writer session for `task_id`: the line naming the
-    runner, the role, the task and the full model id, and the command itself,
+    runner, the role, the task, the full model id `setting` names and the basis
+    it was read on (`task_writer`, `reviewer_session_setting`) - the key, and
+    for an alias the model table's date - and the command itself,
     whole, as the `run:` line `--explain` prints - too long for any line the
     bound allows. `resume` is the recorded session a red gate goes back to, in
     round `round_n` - round 0 is a phase review's confirmed findings going
@@ -2286,8 +2289,9 @@ def writer_said(ctx, task_id, model, prompt, argv, resume=None, round_n=0,
     reviewer's session, which is never resumed."""
     step = ("dispatch-reviewer-session" if role == "reviewer"
             else "resume-writer" if resume else "dispatch-writer")
-    lines = step_text(step, task=task_id, model=model, prompt=prompt,
-                      session=resume or "")
+    model = setting["model"]
+    lines = step_text(step, task=task_id, model=model, why=setting["basis"],
+                      prompt=prompt, session=resume or "")
     basis = "%s --role %s model=%s%s" % (
         WRITER_RUNNER, role, model, "" if not resume
         else " --resume %s round %d/%d" % (resume[:8], round_n, MAX_RESUME_ROUNDS)
@@ -3052,7 +3056,12 @@ def settle_stale_gate(ctx, task):
 
 
 def start_task(ctx, task):
-    """Start (or re-start) `task` through the verb; None, or the stop."""
+    """Start (or re-start) `task` through the verb; None, or the stop - the
+    writer preflight's first (`writer_preflight`), so a task whose writer could
+    not run is never started and spends no attempt."""
+    stop = writer_preflight(ctx, task)
+    if stop is not None:
+        return stop
     settle_stale_gate(ctx, task)
     _out, stop = _verb_or_stop(ctx, "audit-task.py", _task_args(ctx, "start", task["id"]))
     if stop is None:
@@ -3069,7 +3078,7 @@ def dispatch(ctx, phase, task, role, tree=None):
     stop = unsettled_stop(ctx, task, tree)
     if stop is not None:
         return stop
-    session, problem = writer_setting(ctx["config"]) if role in (
+    session, problem = task_writer(ctx, task) if role in (
         "executor", "reviewer") else (None, None)
     if problem:
         return _stopped(ctx, problem)
@@ -3118,7 +3127,7 @@ def dispatch(ctx, phase, task, role, tree=None):
         prompt = os.path.abspath(os.path.join(ctx["project"], found.group(1).strip()))
         _record, argv = open_dispatch(ctx, task, 0, lambda record: writer_argv(
             ctx, task, writer, prompt, record, tree), tree)
-        return writer_said(ctx, task["id"], writer["model"], brief, argv)
+        return writer_said(ctx, task["id"], writer, brief, argv)
     if session:
         return reviewer_dispatch(ctx, phase, task, session, brief, tree)
     model = (task.get("model") if role == "executor"
@@ -3132,6 +3141,31 @@ def writer_setting(config):
     """`(setting, problem)` - `_config_rules.writer_session_setting`, the one
     reading of `executor.writerModel` and `executor.writerBudgetUsd`."""
     return _config_rules.writer_session_setting(config)
+
+
+def task_writer(ctx, task):
+    """`(writer, problem)`: the writer setting with the model `task`'s writer
+    runs on and the basis it was read on - `executor.writerModel` when set,
+    else the task's own `model` through the shipped model table
+    (`_config_rules.writer_model`). `(None, problem)` for a setting or a model
+    that does not read; `(None, None)` only where no setting is given at all."""
+    setting, problem = writer_setting(ctx["config"])
+    if problem or not setting:
+        return None, problem
+    held = _mio.tasks_by_id(load_phase(ctx)[0]).get(task["id"]) or task
+    model, basis, problem = _config_rules.writer_model(setting, held.get("model"))
+    if problem:
+        return None, "%s's writer has no model to run on: %s" % (task["id"], problem)
+    return dict(setting, model=model, basis=basis), None
+
+
+def writer_preflight(ctx, task):
+    """THE WRITER PREFLIGHT, asked before a task starts: None when its writer
+    session could run, else the stop naming what keeps it from running - no
+    `executor.writerBudgetUsd`, a writer model that is no full id, or a task
+    model the model table lacks (`task_writer`)."""
+    _writer, problem = task_writer(ctx, task)
+    return _stopped(ctx, problem) if problem else None
 
 
 def sessions_dir(ctx):
@@ -3217,21 +3251,32 @@ def writer_argv(ctx, task, writer, prompt, record, tree=None, resume=None,
 
 
 def reviewer_session_setting(phase, session):
-    """The writer session's setting with the reviewer's model: the phase's
-    `review.model` when it is a full id, which the runner insists on, else the
-    writer's model - an alias such as `sonnet` names whatever is newest that
-    day, and a reviewer priced against a different model than the one the plan
-    names is still one whose cost is its own session's."""
+    """`(setting, problem)`: the writer session's setting with the reviewer's
+    model - the phase's `review.model` through the shipped model table when it
+    is set, else the writer's own: a task's resolved model for a per-task
+    reviewer, `executor.writerModel` at phase scope. `(None, problem)` for a
+    `review.model` the table lacks, or with neither to run on."""
     model = (phase.get("review") or {}).get("model")
-    return dict(session, model=model if _config_rules.is_full_model_id(model)
-                else session["model"])
+    if model not in (None, ""):
+        full, basis, problem = _config_rules.resolve_model(model, "review.model")
+        if problem:
+            return None, problem
+        return dict(session, model=full, basis=basis), None
+    if session.get("model"):
+        return dict(session, basis=session.get("basis")
+                    or "executor.writerModel"), None
+    return None, ("review.model is unset for %s and no executor.writerModel "
+                  "names a model, so its reviewer session has none to run on"
+                  % (phase.get("id"),))
 
 
 def reviewer_dispatch(ctx, phase, task, session, brief, tree=None):
     """The dispatch of `task`'s per-task reviewer as a session: its prompt is
     the Agent dispatch's own words, then `REVIEWER_SESSION_RULE`, written to
     the task's scratch; the command names the reviewer role."""
-    setting = reviewer_session_setting(phase, session)
+    setting, problem = reviewer_session_setting(phase, session)
+    if problem:
+        return _stopped(ctx, problem)
     seq = writer_state(ctx, task, REVIEWER_KEY)["seq"]
     prompt = os.path.join(sessions_dir(ctx), "scratch", task["id"],
                           "reviewer-%s.%d.prompt" % (start_key(task), seq))
@@ -3243,7 +3288,7 @@ def reviewer_dispatch(ctx, phase, task, session, brief, tree=None):
         ctx, task, 0, lambda record: writer_argv(
             ctx, task, setting, prompt, record, tree, role="reviewer"),
         tree, REVIEWER_KEY)
-    return writer_said(ctx, task["id"], setting["model"], brief, argv,
+    return writer_said(ctx, task["id"], setting, brief, argv,
                        role="reviewer")
 
 
@@ -4076,7 +4121,7 @@ def resume_writer(ctx, task, pending, tree=None):
     stop = unsettled_stop(ctx, task, tree)
     if stop is not None:
         return stop
-    writer, problem = writer_setting(ctx["config"])
+    writer, problem = task_writer(ctx, task)
     if problem or not writer:
         return _stopped(ctx, problem or "executor.%s is no longer set, so there "
                         "is no writer session to resume; %s" % (
@@ -4098,7 +4143,7 @@ def resume_writer(ctx, task, pending, tree=None):
     held = writer_state(ctx, task)
     held["resumes"] = round_n
     keep_writer(ctx, task, "writer", held)
-    return writer_said(ctx, task["id"], writer["model"],
+    return writer_said(ctx, task["id"], writer,
                        project_relative(ctx, prompt), argv,
                        resume=pending["session"], round_n=round_n)
 
@@ -14242,7 +14287,9 @@ def phase_review_session_dispatch(ctx, phase, head, session, parts,
                         "writer session (%s)" % (
                             phase["id"], writer_setting(ctx["config"])[1]
                             or "no writer session is set"))
-    setting = reviewer_session_setting(phase, session)
+    setting, problem = reviewer_session_setting(phase, session)
+    if problem:
+        return _stopped(ctx, problem)
     said = []
     for part in parts:
         node, key, held = phase_review_held(ctx, phase, head, part)
@@ -14269,7 +14316,7 @@ def phase_review_session_dispatch(ctx, phase, head, session, parts,
             ctx, node, 0, lambda record, node=node, prompt=prompt: writer_argv(
                 ctx, node, setting, prompt, record, role="reviewer",
                 phase_review=True), None, key)
-        said.append(writer_said(ctx, phase["id"], setting["model"],
+        said.append(writer_said(ctx, phase["id"], setting,
                                 project_relative(ctx, prompt), argv,
                                 role="reviewer"))
     _skill, left_out = runner_review_skill(ctx, load_phase(ctx)[0], phase,
@@ -15433,7 +15480,11 @@ def validation_dispatch(ctx, phase, head, candidates):
     """The validation session's dispatch: its prompt - every candidate, then
     `VALIDATE_RULE` - written beside the sessions, the reviewer's runner role on
     the reviewer session's model, and the ids it was asked about kept."""
-    setting = reviewer_session_setting(phase, writer_setting(ctx["config"])[0])
+    session, problem = writer_setting(ctx["config"])
+    setting, problem = (reviewer_session_setting(phase, session) if session
+                        else (None, problem))
+    if problem:
+        return _stopped(ctx, problem)
     node = validation_node(phase, head)
     ids = [f["id"] for f in candidates]
     seq = writer_state(ctx, node, VALIDATE_KEY)["seq"]
@@ -15462,17 +15513,18 @@ def validation_dispatch(ctx, phase, head, candidates):
     held = writer_state(ctx, node, VALIDATE_KEY)
     held["asked"] = ids
     keep_writer(ctx, node, VALIDATE_KEY, held)
-    return validation_said(ctx, phase["id"], setting["model"], ids,
+    return validation_said(ctx, phase["id"], setting, ids,
                            project_relative(ctx, prompt), argv)
 
 
-def validation_said(ctx, phase_id, model, ids, prompt, argv):
+def validation_said(ctx, phase_id, setting, ids, prompt, argv):
     """The validation session's dispatch print: the runner, the phase, the
-    model and the finding ids it validates, and the command as its `run:`
-    line."""
+    model `setting` names and its basis, the finding ids it validates, and the
+    command as its `run:` line."""
     command = " ".join(shlex.quote(word) for word in argv)
+    model = setting["model"]
     return instruction("dispatch", step_text(
-        "dispatch-validation", phase=phase_id, model=model,
+        "dispatch-validation", phase=phase_id, model=model, why=setting["basis"],
         ids=finding_list(ids), prompt=prompt), signal_of(
         "dispatch-validation", phase_id, "%s --role reviewer model=%s; "
         "validates %s" % (WRITER_RUNNER, model, finding_list(ids)),
@@ -15765,7 +15817,7 @@ def review_fix_dispatch(ctx, phase, task, writer, brief, fix, tree=None):
     _record, argv = open_dispatch(ctx, task, 0, lambda record: writer_argv(
         ctx, task, writer, prompt, record, tree, resume=session), tree)
     ctx["did"].append(_clip(said, 120))
-    return writer_said(ctx, task["id"], writer["model"],
+    return writer_said(ctx, task["id"], writer,
                        project_relative(ctx, prompt), argv, resume=session)
 
 

@@ -111,7 +111,7 @@ Config keys (all optional; defaults in DEFAULTS below):
         — a typo here would otherwise make the cheap default look like a
         deliberate choice.
   executor.driveWithoutModel bool — whether the UserPromptSubmit hook may run
-        the drive for a typed run verb (default true, with writerModel set).
+        the drive for a typed run verb (default true, on every config).
   executor.maxHours      number — how many hours a single spawned executor may
         be CONTINUED onto further tasks (never re-spawned) before the
         orchestrator stops preferring that and hands it back instead. Default 3
@@ -5139,7 +5139,8 @@ def executor_context_bound_hours(cfg):
 def drive_without_model_enabled(cfg):
     """`executor.driveWithoutModel`, default true (a non-bool is ignored, not
     trusted): whether a typed run verb may start `drive-phase.py auto` from the
-    prompt hook. It takes effect only where `executor.writerModel` is also set."""
+    prompt hook. It takes effect on every config, `executor.writerModel` set or
+    not: every writer is a session either way."""
     try:
         block = (cfg or {}).get("executor")
         reading = block.get("driveWithoutModel") if isinstance(block, dict) else None

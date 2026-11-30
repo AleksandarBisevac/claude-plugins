@@ -25,15 +25,15 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/governance/drive-phase.py" next <taskId> 
 ```
 
 Its one line is `audit <phase> <verb> <subject> ... | <basis> | next: <command>`; the whole
-step is `next <taskId> --explain <subject>`. With `executor.writerModel` set, the
-`drive-without-model.py` hook may already have driven this task before this prompt reached you,
-stopping at a step that needs you: `next` continues from where it stands.
+step is `next <taskId> --explain <subject>`. The `drive-without-model.py` hook may already
+have driven this task before this prompt reached you, stopping at a step that needs you: `next`
+continues from where it stands.
 
 - `dispatch` → an Agent (`subagent_type`, `model`: the basis), the prompt
   `Follow the brief this prints: python3 "${CLAUDE_PLUGIN_ROOT}/scripts/governance/drive-phase.py" brief --manifest "<manifest>" --project-dir "<project>" --role <role> <id>`.
   Wait for its one-line hand-back, then `next <taskId> --task --signal`.
-  With `executor.writerModel` set, a writer's `dispatch` is a `run:` line under `--explain`
-  instead: run it in background Bash and call next after it exits. The session is its own
+  On every config, a writer's `dispatch` is a `run:` line under `--explain` instead:
+  run it in background Bash and call next after it exits. The session is its own
   process under its own --budget-usd, set by executor.writerBudgetUsd; it is not drawn from this
   session's budget, so launch the run: line as printed.
 - `judge`, `wait` → do `next:`; `ask` → the human first (AskUserQuestion), then `next:` with

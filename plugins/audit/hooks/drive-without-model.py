@@ -2,8 +2,8 @@
 """
 UserPromptSubmit hook - runs the drive itself when the prompt is a typed run verb.
 
-WHY THIS EXISTS. With `executor.writerModel` set, every writer is a headless
-session, so what a typed `/audit:run <id>` or `/audit:phase <id>` asks of the main
+WHY THIS EXISTS. Every writer is a headless session - on `executor.writerModel`
+when it is set, else on its task's own model - so what a typed `/audit:run <id>` or `/audit:phase <id>` asks of the main
 loop is mostly to relay a script's output and launch the next `run:` line, and each
 of those relays is a paid model turn. `drive-phase.py auto` does the mechanical
 steps with no model; this hook is what starts it. On done and on stop it blocks the
@@ -122,15 +122,12 @@ def parse_verb(prompt):
 
 
 def drive_applies(cfg):
-    """True when this project asked for a headless writer and has not turned the
-    hook off. A config that could not be read yields the defaults, which name no
-    writer, so a broken one answers no here too."""
+    """True unless this project turned the hook off (`executor.driveWithoutModel`
+    false). Every writer is a session whatever `executor.writerModel` says, so
+    the key decides alone; a config with no writer budget is the drive's own
+    stop to name, which this hook shows rather than pre-empts."""
     import _config
-    if not _config.drive_without_model_enabled(cfg):
-        return False
-    executor = cfg.get("executor")
-    model = executor.get("writerModel") if isinstance(executor, dict) else None
-    return isinstance(model, str) and bool(model)
+    return _config.drive_without_model_enabled(cfg)
 
 
 def signals_reach_children():
@@ -264,6 +261,10 @@ def answer(raw, parent):
     if tree is None:
         return None
     cfg = _config.load(tree)
+    if cfg.get("_configError"):
+        say("the config could not be read (%s); the prompt goes on"
+            % (cfg["_configError"],))
+        return None
     manifest = os.path.join(tree, cfg.get("manifestPath")
                             or _config.DEFAULTS["manifestPath"])
     if not drive_applies(cfg) or not manifest_of_this_tree(tree, manifest):

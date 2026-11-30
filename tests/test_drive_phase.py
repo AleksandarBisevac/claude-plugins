@@ -90,7 +90,7 @@ _FIXTURE_IDENTITY = ("[user]\n\temail = fixture@example.com\n\tname = Fixture\n"
                      "[commit]\n\tgpgsign = false\n")
 
 
-def _load(modname, real_gate_choice=False):
+def _load(modname, real_gate_choice=False, real_writer_setting=False):
     """A fresh copy of the driver, or `(None, why)` when it cannot be loaded -
     a driver that is not there yet is a failing case, never a raise that ends
     the suite before any case ran. Its `run_verb` runs each verb in this
@@ -106,7 +106,17 @@ def _load(modname, real_gate_choice=False):
 
     Each decision the copy computes is kept, in order, on `module.computed` -
     where a case reads the decision a step came to (`_computed`), since the
-    drive itself keeps none."""
+    drive itself keeps none.
+
+    THE EXECUTOR AGENT NO CONFIG REACHES. A writer is a session on every
+    config: a task's own model resolved through the shipped table, or
+    `executor.writerModel`, under `executor.writerBudgetUsd`, and a config
+    naming no budget stops at the start. The Agent dispatch is still in the
+    driver until it is deleted, and most cases here drive it, so a copy reads a
+    config naming neither key the way an absent writer model used to read -
+    no session (`_agent_writer_setting`). The cases about the writer setting
+    itself load the driver with `real_writer_setting` and read the shipped
+    reading."""
     try:
         module = _loader.load_script(DRIVER, modname, cache=False)
     except Exception as exc:                                   # noqa: BLE001
@@ -114,8 +124,24 @@ def _load(modname, real_gate_choice=False):
     module.run_verb = _in_process_verbs(module)
     if not real_gate_choice and hasattr(module, "gate_in_background"):
         module.gate_in_background = lambda ctx, names, joins=None: (False, None)
+    if not real_writer_setting and hasattr(module, "writer_setting"):
+        module.writer_setting = _agent_writer_setting(module.writer_setting)
     _record_computed(module)
     return module, None
+
+
+def _agent_writer_setting(real):
+    """`real` - the driver's `writer_setting` - except that a config whose
+    `executor` names neither writer key reads as no session, `(None, None)`:
+    the executor Agent dispatch the cases loaded without `real_writer_setting`
+    drive (`_load`)."""
+    def writer_setting(config):
+        block = (config or {}).get("executor")
+        block = block if isinstance(block, dict) else {}
+        if "writerModel" not in block and "writerBudgetUsd" not in block:
+            return None, None
+        return real(config)
+    return writer_setting
 
 
 def _record_computed(module):
@@ -955,6 +981,13 @@ def _attempts(mpath, task_id):
 WRITER_MODEL = "claude-sonnet-4-5"
 WRITER_SESSION = "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
 WRITER_EXECUTOR = {"writerModel": WRITER_MODEL, "writerBudgetUsd": 2.5}
+
+
+def _session_setting(model, basis="task.model sonnet, model table 2026-11-30"):
+    """A session dispatch's setting as the drive hands it to `writer_said`: the
+    model and the basis it was read on - the longest basis the drive prints by
+    default, so a bound read over it holds for the shorter ones."""
+    return {"model": model, "basis": basis, "budget": "2.5"}
 WRITER_COSTS = ("0.4242", "0.5151", "0.6161")
 # The phase reviewer session `_file_phase_review` plays under a writer session:
 # an id of its own, so no case reading the writer's session can meet it.
@@ -1389,12 +1422,7 @@ def _writer_session_cases(check):
           and "run-agent-session.py --role writer" in line
           and _flag(fresh, "--role") == "writer" and "--resume" not in fresh)
 
-    off_root, off_mpath = _repo("writer-off", task_ids=TASKS[:1])
-    code, line = _signal_next(M, off_root, off_mpath)
-    check("ws8 THE ROLLBACK TWIN: with no executor.writerModel the dispatch is the "
-          "executor Agent, as before, and names no session runner: %r" % ((code, line),),
-          code == 0 and M.EXECUTOR_AGENT in line
-          and "run-agent-session.py" not in line)
+    _writer_own_model_cases(check)
     bad_root, bad_mpath = _repo("writer-nobudget", task_ids=TASKS[:1],
                                 executor={"writerModel": WRITER_MODEL})
     code, line = _signal_next(M, bad_root, bad_mpath)
@@ -1406,6 +1434,113 @@ def _writer_session_cases(check):
     _writer_no_result_cases(check, M, bindir, log)
     _writer_twice_cases(check, M, bindir, log)
     _resume_excerpt_cases(check, M)
+
+
+def _set_task_model(root, mpath, model):
+    """Commit the fixture's plan with its first task's `model` set to `model`."""
+    def edit(plan):
+        plan["phases"][0]["tasks"][0]["model"] = model
+    _commit_plan(root, mpath, edit, "task model %s" % (model,))
+
+
+def _dispatch_head(text):
+    """The first `dispatch ` line of an explain, or ""."""
+    return ([ln for ln in text.splitlines() if ln.startswith("dispatch ")]
+            or [""])[0]
+
+
+def _writer_own_model_cases(check):
+    """Without `executor.writerModel` every writer is a session on its task's
+    own model, resolved through the one shipped table whose date and the alias
+    it resolved the dispatch prints; a set `executor.writerModel` still applies
+    to every task; an alias the table lacks and an absent
+    `executor.writerBudgetUsd` each stop the drive before the task starts, so
+    no attempt is spent on a session that could not run."""
+    M, why = _load("drive_phase_writer_own", real_writer_setting=True)
+    if M is None:
+        check("om1 the driver loads", False, why)
+        return
+    dated = getattr(M._config_rules, "MODEL_TABLE_DATE", None) or "(no table)"
+    budget = {"writerBudgetUsd": 2.5}
+    root, mpath = _repo("writer-own", task_ids=TASKS[:1], executor=budget)
+    code, line = _signal_next(M, root, mpath)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    argv = _run_argv(block) or []
+    head = _dispatch_head(block)
+    check("om1 with a budget and no executor.writerModel, a task whose model is "
+          "sonnet is dispatched as a writer session on the table's full id, the "
+          "dispatch line naming the alias and the table's date, and no executor "
+          "agent: %r" % ((code, line, head, argv),),
+          code == 0 and "run-agent-session.py --role writer" in line
+          and head.startswith("dispatch run-agent-session.py --role writer "
+                              "--task P1.1 --model claude-sonnet-5-5 ")
+          and "sonnet" in head.split("--model claude-sonnet-5-5", 1)[-1]
+          and dated in head
+          and _flag(argv, "--model") == "claude-sonnet-5-5"
+          and _flag(argv, "--budget-usd") == "2.5"
+          and "audit-executor" not in line + block)
+    foo_root, foo_mpath = _repo("writer-foo", task_ids=TASKS[:1], executor=budget)
+    _set_task_model(foo_root, foo_mpath, "foo")
+    code, line = _signal_next(M, foo_root, foo_mpath)
+    _c, block = _explain_of(M, foo_root, foo_mpath, PHASE)
+    task = tasks_of(foo_mpath).get("P1.1") or {}
+    check("om2 a task model the table lacks is a stop naming it, before the task "
+          "starts: nothing dispatched and no attempt spent: %r"
+          % ((code, line, block, task.get("status"), task.get("attempts")),),
+          code == 1 and "'foo'" in line + block and "task.model" in line + block
+          and "run-agent-session.py --role" not in line + block
+          and "audit-executor" not in line + block
+          and task.get("status") == "pending" and not task.get("attempts"))
+    none_root, none_mpath = _repo("writer-nobudget-own", task_ids=TASKS[:1])
+    code, line = _signal_next(M, none_root, none_mpath)
+    _c, block = _explain_of(M, none_root, none_mpath, PHASE)
+    task = tasks_of(none_mpath).get("P1.1") or {}
+    check("om3 a config naming no executor.writerBudgetUsd is a stop naming the "
+          "key before the task starts, never a dispatch of any kind: %r"
+          % ((code, line, block, task.get("status"), task.get("attempts")),),
+          code == 1 and "executor.writerBudgetUsd" in line + block
+          and "run-agent-session.py --role" not in line + block
+          and "audit-executor" not in line + block
+          and task.get("status") == "pending" and not task.get("attempts"))
+    pin_root, pin_mpath = _repo("writer-pinned", task_ids=TASKS[:1],
+                                executor=WRITER_EXECUTOR)
+    _set_task_model(pin_root, pin_mpath, "foo")
+    code, line = _signal_next(M, pin_root, pin_mpath)
+    _c, block = _explain_of(M, pin_root, pin_mpath, "P1.1")
+    head = _dispatch_head(block)
+    check("om4 a set executor.writerModel applies to every task, even one whose "
+          "own model the table lacks, and the dispatch says the model came from "
+          "that key: %r" % ((code, line, head),),
+          code == 0 and _flag(_run_argv(block), "--model") == WRITER_MODEL
+          and head.startswith("dispatch run-agent-session.py --role writer "
+                              "--task P1.1 --model %s " % (WRITER_MODEL,))
+          and "executor.writerModel" in head)
+    task_writer = {"model": "claude-sonnet-5-5", "budget": "2.5",
+                   "basis": "task.model sonnet, model table %s" % (dated,)}
+    phase_scope = {"model": None, "budget": "2.5"}
+    def _reviewer(phase, session):
+        # A reading that is no `(setting, problem)` pair, or one that raises, is
+        # a failed case here rather than a block that stops building.
+        try:
+            out = M.reviewer_session_setting(phase, session)
+        except Exception as exc:                               # noqa: BLE001
+            return None, "raised %r" % (exc,)
+        return out if isinstance(out, tuple) else (None, "not a pair: %r" % (out,))
+    got = [_reviewer(phase, session) for phase, session in (
+        ({"review": {"model": "opus"}}, task_writer),
+        ({"review": {"model": "foo"}}, task_writer),
+        ({"id": "P1"}, task_writer),
+        ({"id": "P1"}, phase_scope))]
+    check("om5 a phase's review.model alias resolves through the same table; one "
+          "the table lacks, or none with no writer model to fall back on, is a "
+          "refusal naming review.model; unset beside a task's writer, the "
+          "reviewer runs on the writer's model and basis: %r" % (got,),
+          got[0][0] is not None and got[0][0]["model"] == "claude-opus-5-5"
+          and "review.model opus" in got[0][0]["basis"] and got[0][1] is None
+          and got[1][0] is None and "'foo'" in (got[1][1] or "")
+          and "review.model" in (got[1][1] or "")
+          and got[2] == (task_writer, None)
+          and got[3][0] is None and "review.model" in (got[3][1] or ""))
 
 
 def _resume_excerpt_cases(check, M):
@@ -3400,7 +3535,7 @@ def _wave_rule_cases(check):
     ctx = {"phase": PHASE, "only": None}
     gates = [M.gate_said(ctx, tid, ["python3", "run-test-gate.py", "--task", tid])
              for tid in ("P1.1", "P1.2")]
-    writer = M.writer_said(ctx, "P1.3", WRITER_MODEL, "p.md",
+    writer = M.writer_said(ctx, "P1.3", _session_setting(WRITER_MODEL), "p.md",
                            ["python3", "run-agent-session.py"])
     agent = M.instruction("dispatch", ["dispatch Agent P1.4", "an agent's rule"],
                           M.signal_of("dispatch-executor", "P1.4", "Agent",
@@ -13890,9 +14025,11 @@ def _signal_corpus(M, mpath):
     session_argv = ["python3", "/a/long/plugin/path/" * 8 + "run-agent-session.py",
                     "--role", "writer", "--task", "P125.55-0h5"]
     out.append(("dispatch-writer", M.writer_said(
-        ctx, "P125.55-0h5", "claude-sonnet-4-5-20250929", brief, session_argv), {}))
+        ctx, "P125.55-0h5", _session_setting("claude-sonnet-4-5-20250929"), brief,
+        session_argv), {}))
     out.append(("resume-writer", M.writer_said(
-        ctx, "P125.55-0h5", "claude-sonnet-4-5-20250929", brief, session_argv,
+        ctx, "P125.55-0h5", _session_setting("claude-sonnet-4-5-20250929"), brief,
+        session_argv,
         resume=WRITER_SESSION, round_n=2), {}))
     out.append(("wait-writer", M.wait_said(
         ctx, "P125.55-0h5", ".claude/state/sessions/drive/P125.55-0h5."
@@ -13912,7 +14049,7 @@ def _signal_corpus(M, mpath):
     out.append(("wait-base", M.base_wait_said(
         ctx, "P125.55-0h5", "2026-10-14T18:24:20Z", base_argv), {}))
     out.append(("dispatch-reviewer-session", M.writer_said(
-        ctx, "P125.55-0h5", "claude-sonnet-4-5-20250929", brief,
+        ctx, "P125.55-0h5", _session_setting("claude-sonnet-4-5-20250929"), brief,
         session_argv[:2] + ["--role", "reviewer", "--task", "P125.55-0h5"],
         role="reviewer"), {}))
     out.append(("wait-reviewer-session", M.wait_said(
@@ -13920,7 +14057,7 @@ def _signal_corpus(M, mpath):
         "20261014T182420Z.reviewer.1.jsonl", session_argv,
         "wait-reviewer-session"), {}))
     out.append(("dispatch-validation", M.validation_said(
-        ctx, "P125", "claude-sonnet-4-5-20250929",
+        ctx, "P125", _session_setting("claude-sonnet-4-5-20250929"),
         ["P125-R%d" % (n,) for n in range(1, 30)],
         ".claude/state/sessions/scratch/P125/validate-ef37f58e1234.0.prompt",
         session_argv[:2] + ["--role", "reviewer", "--task", "P125"]), {}))
@@ -14041,13 +14178,14 @@ def _signal_cases(check):
     # The child is a separate process; one sentence, from one constant, says so.
     rule = getattr(M, "SESSION_BUDGET_RULE", None)
     argv = ["python3", "run-agent-session.py", "--role", "writer", "--task", "P1.1"]
-    said = [("dispatch-writer", M.writer_said(None, "P1.1", "claude-x", "p", argv)),
-            ("resume-writer", M.writer_said(None, "P1.1", "claude-x", "p", argv,
+    claude_x = _session_setting("claude-x")
+    said = [("dispatch-writer", M.writer_said(None, "P1.1", claude_x, "p", argv)),
+            ("resume-writer", M.writer_said(None, "P1.1", claude_x, "p", argv,
                                             resume=WRITER_SESSION, round_n=1)),
             ("dispatch-reviewer-session", M.writer_said(
-                None, "P1.1", "claude-x", "p", argv, role="reviewer")),
+                None, "P1.1", claude_x, "p", argv, role="reviewer")),
             ("dispatch-validation", M.validation_said(
-                None, "P1", "claude-x", ["P1-R1"], "p", argv))]
+                None, "P1", claude_x, ["P1-R1"], "p", argv))]
     held = [(step, got["lines"].count(rule)) for step, got in said]
     agent = M.step_text("dispatch-executor", agent=M.EXECUTOR_AGENT, task="P1.1",
                         model="opus", brief="b")
@@ -14086,9 +14224,9 @@ def _signal_cases(check):
     # several sessions said nothing about whose money they spend. Once, whatever
     # the number of session members; none when no member is a session.
     where = {"manifest": os.path.join("proj", "plan.json"), "project": "proj"}
-    sessions = [M.writer_said(where, "P1.%d" % (n,), "claude-x", "p", argv)
+    sessions = [M.writer_said(where, "P1.%d" % (n,), claude_x, "p", argv)
                 for n in (1, 2)]
-    sessions.append(M.writer_said(where, "P1.3", "claude-x", "p", argv,
+    sessions.append(M.writer_said(where, "P1.3", claude_x, "p", argv,
                                   role="reviewer"))
     agents = [M.dispatch_said(where, "executor", "P1.%d" % (n,), M.EXECUTOR_AGENT,
                               "opus", "b") for n in (4, 5)]
@@ -14122,13 +14260,13 @@ def _signal_cases(check):
     def _budgets(mod):
         session = mod.writer_setting({"executor": {
             "writerModel": "claude-opus-4-1", "writerBudgetUsd": 7.5}})[0]
-        return [mod.reviewer_session_setting(phase, session).get("budget")
+        return [(mod.reviewer_session_setting(phase, session)[0] or {}).get("budget")
                 for phase in ({"review": {"model": "claude-sonnet-4-5"}},
                               {"review": {"model": "sonnet"}}, {})]
     mutant, _why = _load("budget_mod_gap")
     if mutant is not None:
-        mutant.reviewer_session_setting = lambda phase, session: {
-            "model": session["model"]}
+        mutant.reviewer_session_setting = lambda phase, session: ({
+            "model": session["model"]}, None)
     check("sn4r a reviewer or validation session's --budget-usd is the writer "
           "setting's, for a full-id review model, an alias and none, and a "
           "reviewer_session_setting that dropped it is seen: %r"
@@ -15212,21 +15350,19 @@ def _auto_real_cases(check):
           code == AUTO_STOP and "executor.writerBudgetUsd" in out
           and out.strip() == said.strip())
 
+    # No config names a writer key here: a writer is a session on every config,
+    # so the run the executor Agent used to take is the budget's stop, made
+    # before the task starts, in a real process the test seam does not reach.
     agent, agent_mpath = _repo("auto-agent", task_ids=TASKS[:1])
+    runs = len(_stub_runs(log))
     code, out, err = _auto_process(agent, agent_mpath, PHASE, bindir, log)
-    before = _attempts(agent_mpath, "P1.1")
-    next_code, line = _signal_raw(M, agent, agent_mpath)
-    filed_code, filed = _file_executor(agent, agent_mpath, "P1.1")
-    after_code, after = _signal_raw(M, agent, agent_mpath)
-    check("au22 with no writer model the executor is an Agent: auto ends needs-model "
-          "having started no session and the signal line in hand, and the recorded "
-          "state lets next carry on - the same step again, no attempt spent, and "
-          "the filed return moves the drive to the next step: %r"
-          % ((code, out, err[-400:], next_code, line, filed_code, after_code, after),),
-          code == AUTO_NEEDS_MODEL and out.startswith("audit P1 dispatch P1.1")
-          and next_code == 0 and " P1.1 " in line
-          and _attempts(agent_mpath, "P1.1") == before
-          and filed_code == 0 and after_code == 0 and after != line)
+    task = tasks_of(agent_mpath).get("P1.1") or {}
+    check("au22 with neither writer key a real auto stops naming "
+          "executor.writerBudgetUsd, having started no session and no task: %r"
+          % ((code, out, err[-400:], task.get("status"), task.get("attempts")),),
+          code == AUTO_STOP and "executor.writerBudgetUsd" in out
+          and len(_stub_runs(log)) == runs
+          and task.get("status") == "pending" and not task.get("attempts"))
 
     red, red_mpath = _repo("auto-red", task_ids=TASKS[:1], gate=("false",),
                            executor=WRITER_EXECUTOR)

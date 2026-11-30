@@ -1,0 +1,723 @@
+{
+  "id": "P196",
+  "title": "A writer runs on its task's own model unless one model is configured, under a budget it must be given",
+  "status": "in_progress",
+  "description": "S2b.17 of the S2 at-HEAD plan, carrying owner decision OD1 (option 1 + A): task.model (sonnet low/med, opus high) through a shipped alias->full-id table, writerBudgetUsd 2.5 USD as the documented recommendation, a major change recorded in COMPATIBILITY.md for 4.0.0.",
+  "desiredOutcome": "With no executor.writerModel, every writer session runs on its task's model resolved through one shipped, dated alias table whose basis every dispatch prints; an unknown alias is refused by name; executor.writerBudgetUsd is required for any run that writes; driveWithoutModel applies on every config.",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [],
+  "baseRef": "e05ef6cc76402ecbaa49584ab2ab8f2b48f1dedd",
+  "branch": "audit/p196-a-writer-runs-on-its-task-s-ow",
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P196.1",
+      "title": "Without a configured writer model each writer runs on its task's model through one shipped dated alias table, and a run that writes needs a writer budget",
+      "status": "cancelled",
+      "description": "Property (owner decision OD1): without executor.writerModel the writer's model is task.model resolved through ONE shipped table alias->full model id (dated; the basis - table date and the alias it resolved - printed on every dispatch); an alias the table lacks is a refusal naming it; a set writerModel still applies to every task. executor.writerBudgetUsd absent -> a preflight refusal naming the key and the measured figures (never a silent default; docs recommend 2.5 USD, measured from the first two opus sessions). review.model aliases resolve through the same table. executor.driveWithoutModel applies regardless of writerModel. Red-first: config without writerModel, task.model sonnet, budget set -> the dispatch is run-agent-session.py --model <full id from the table> with its basis (today an Agent dispatch); task.model foo -> refusal naming it; no budget -> preflight refusal naming executor.writerBudgetUsd. Dependants to keep correct: /audit:init (writes config - must ask for the budget), hooks/drive-without-model.py, _config_rules.config_vocab_drift (README/schema), panel Settings coverage, commands/next|run|phase|review|resume.md. COMPATIBILITY.md section 2 (major, 4.0.0) gets three sentences: writerModel keeps being read and its absence now means each task's own model through the shipped table; writerBudgetUsd becomes required for any run that writes; driveWithoutModel takes effect on every config. Delete any path the change retires in this task; report measured code lines. Changelog fragment changelog.d/<task-id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/config/_config_rules.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/schema/audit-config.schema.json",
+        "plugins/audit/scripts/panel/_panel_settings.py",
+        "plugins/audit/README.md",
+        "COMPATIBILITY.md",
+        "tests/test__config_rules.py",
+        "tests/test_drive_phase.py",
+        "tests/test__panel_settings.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: without writerModel a sonnet task dispatches run-agent-session.py --model <the table's full id> and prints the table's date and alias as its basis",
+          "tests/test__config_rules.py: an alias the shipped table lacks is refused by name, and a run that writes with no writerBudgetUsd is refused at preflight naming the key"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__config_rules.py tests/test__panel_settings.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": "Cancelled: re-added at opus/high: the plan form gave it the default model and risk, which scope cannot change"
+      },
+      "startedAt": null,
+      "completedAt": "2026-11-30T18:35:07Z",
+      "verifiedBy": []
+    },
+    {
+      "id": "P196.2",
+      "title": "Without a configured writer model each writer runs on its task's model through one shipped dated alias table, and a run that writes needs a writer budget",
+      "status": "in_progress",
+      "description": "Property (owner decision OD1): without executor.writerModel the writer's model is task.model resolved through ONE shipped table alias->full model id (dated; the basis - table date and the alias it resolved - printed on every dispatch); an alias the table lacks is a refusal naming it; a set writerModel still applies to every task. executor.writerBudgetUsd absent -> a preflight refusal naming the key and the measured figures (never a silent default; docs recommend 2.5 USD, measured from the first two opus sessions). review.model aliases resolve through the same table. executor.driveWithoutModel applies regardless of writerModel. Red-first: config without writerModel, task.model sonnet, budget set -> the dispatch is run-agent-session.py --model <full id from the table> with its basis (today an Agent dispatch); task.model foo -> refusal naming it; no budget -> preflight refusal naming executor.writerBudgetUsd. Dependants to keep correct: /audit:init (writes config - must ask for the budget), hooks/drive-without-model.py, _config_rules.config_vocab_drift (README/schema), panel Settings coverage, commands/next|run|phase|review|resume.md. COMPATIBILITY.md section 2 (major, 4.0.0) gets three sentences: writerModel keeps being read and its absence now means each task's own model through the shipped table; writerBudgetUsd becomes required for any run that writes; driveWithoutModel takes effect on every config. Delete any path the change retires in this task; report measured code lines. Changelog fragment changelog.d/<task-id>.changed.md.",
+      "files": [
+        "plugins/audit/scripts/config/_config_rules.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/schema/audit-config.schema.json",
+        "plugins/audit/scripts/panel/_panel_settings.py",
+        "plugins/audit/README.md",
+        "COMPATIBILITY.md",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__config_rules.py",
+        "tests/test_drive_phase.py",
+        "tests/test__panel_settings.py",
+        "plugins/audit/hooks/drive-without-model.py",
+        "tests/test_drive_without_model.py",
+        "plugins/audit/hooks/_config.py",
+        "changelog.d/P196.2.changed.md",
+        "plugins/audit/commands/init.md",
+        "plugins/audit/commands/next.md",
+        "plugins/audit/commands/run.md",
+        "plugins/audit/commands/review.md",
+        "plugins/audit/commands/resume.md",
+        "docs/screenshots/areas.png",
+        "docs/screenshots/authors.png",
+        "docs/screenshots/captured-at.json",
+        "docs/screenshots/dark.png",
+        "docs/screenshots/expanded.png",
+        "docs/screenshots/filtered.png",
+        "docs/screenshots/filters.png",
+        "docs/screenshots/mobile.png",
+        "docs/screenshots/overview.png",
+        "docs/screenshots/panel-appearance.png",
+        "docs/screenshots/panel-blocks.png",
+        "docs/screenshots/panel-composition-expanded.png",
+        "docs/screenshots/panel-composition.png",
+        "docs/screenshots/panel-confirm.png",
+        "docs/screenshots/panel-dark.png",
+        "docs/screenshots/panel-gate.png",
+        "docs/screenshots/panel-guards.png",
+        "docs/screenshots/panel-help.png",
+        "docs/screenshots/panel-mobile.png",
+        "docs/screenshots/panel-monthly.png",
+        "docs/screenshots/panel-overview.png",
+        "docs/screenshots/panel-person.png",
+        "docs/screenshots/panel-policy-expanded.png",
+        "docs/screenshots/panel-policy.png",
+        "docs/screenshots/panel-proposals.png",
+        "docs/screenshots/panel-usage.png"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: without executor.writerModel and with a budget, a sonnet task is dispatched as run-agent-session.py on the model table's full id with the alias and table date printed",
+          "tests/test_drive_phase.py: a task model the table lacks is a stop naming it before the task starts",
+          "tests/test_drive_phase.py: a config with no executor.writerBudgetUsd is a stop naming the key before the task starts",
+          "tests/test__config_rules.py: the shipped dated model table resolves aliases, refuses an unknown one by name, and a missing writer budget is a refusal naming the key and the measured figures"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__config_rules.py tests/test_drive_phase.py tests/test__panel_settings.py tests/test_drive_without_model.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-11-30T18:35:18Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-11-30T18:35:09Z",
+          "text": "quotes the README's decide-high-risk step row, which this task does not change",
+          "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-11-30T18:35:09Z",
+          "text": "quotes a COMPATIBILITY sentence this task does not change; it only adds section-2 sentences",
+          "waives": "plugins/audit/hooks/_config.py"
+        },
+        {
+          "at": "2026-11-30T18:35:09Z",
+          "text": "quotes COMPATIBILITY's 'which one wins', untouched",
+          "waives": "plugins/audit/scripts/manifest/_branch.py"
+        },
+        {
+          "at": "2026-11-30T18:35:09Z",
+          "text": "quotes COMPATIBILITY's 'Validation stays additive', untouched",
+          "waives": "plugins/audit/scripts/manifest/_manifest_vocab.py"
+        },
+        {
+          "at": "2026-11-30T18:35:09Z",
+          "text": "quotes COMPATIBILITY's 'names no file', untouched",
+          "waives": "tests/test__manifest_phases.py"
+        },
+        {
+          "at": "2026-11-30T18:35:23Z",
+          "text": "drive stop: handed out the executor (agent) for the start of 2026-11-30T18:35:18Z over scope 4bc223b901fa"
+        },
+        {
+          "at": "2026-11-30T18:56:59Z",
+          "text": "the executor's red-first proof ran for 41.7 s"
+        },
+        {
+          "at": "2026-11-30T19:12:56Z",
+          "text": "drive mark: scopeAccepted for the start of 2026-11-30T18:35:18Z: {\"scope\":[\"COMPATIBILITY.md\",\"PLUGIN\\u002dBUILD\\u002dGUIDE.md\",\"changelog.d\\u002fP196.2.changed.md\",\"docs\\u002fscreenshots\\u002fareas.png\",\"docs\\u002fscreenshots\\u002fauthors.png\",\"docs\\u002fscreenshots\\u002fcaptured\\u002dat.json\",\"docs\\u002fscreenshots\\u002fdark.png\",\"docs\\u002fscreenshots\\u002fexpanded.png\",\"docs\\u002fscreenshots\\u002ffiltered.png\",\"docs\\u002fscreenshots\\u002ffilters.png\",\"docs\\u002fscreenshots\\u002fmobile.png\",\"docs\\u002fscreenshots\\u002foverview.png\",\"docs\\u002fscreenshots\\u002fpanel\\u002dappearance.png\",\"docs\\u002fscreenshots\\u002fpanel\\u002dblocks.png\",\"docs\\u002fscreenshots\\u002fpanel\\u002dcomposition\\u002dexpanded.png\",\"docs\\u002fscreenshots\\u002fpanel\\u002dcomposition.png\",\"docs\\u002fscreenshots\\u002fpanel\\u002dconfirm.png\",\"docs\\u002fscreenshots\\u002fpanel\\u002ddark.png\",\"docs\\u002fscreenshots\\u002fpanel\\u002dgate.png\",\"docs\\u002fscreenshots\\u002fpanel\\u002dguards.png\",\"docs\\u002fscreenshots\\u002fpanel\\u002dhelp.png\",\"docs\\u002fscreenshots\\u002fpanel\\u002dmobile.png\",\"docs\\u002fscreenshots\\u002fpanel\\u002dmonthly.png\",\"docs\\u002fscreenshots\\u002fpanel\\u002doverview.png\",\"docs\\u002fscreenshots\\u002fpanel\\u002dperson.png\",\"docs\\u002fscreenshots\\u002fpanel\\u002dpolicy\\u002dexpanded.png\",\"docs\\u002fscreenshots\\u002fpanel\\u002dpolicy.png\",\"docs\\u002fscreenshots\\u002fpanel\\u002dproposals.png\",\"docs\\u002fscreenshots\\u002fpanel\\u002dusage.png\",\"plugins\\u002faudit\\u002fREADME.md\",\"plugins\\u002faudit\\u002fcommands\\u002finit.md\",\"plugins\\u002faudit\\u002fcommands\\u002fnext.md\",\"plugins\\u002faudit\\u002fcommands\\u002fresume.md\",\"plugins\\u002faudit\\u002fcommands\\u002freview.md\",\"plugins\\u002faudit\\u002fcommands\\u002frun.md\",\"plugins\\u002faudit\\u002fhooks\\u002f_config.py\",\"plugins\\u002faudit\\u002fhooks\\u002fdrive\\u002dwithout\\u002dmodel.py\",\"plugins\\u002faudit\\u002fschema\\u002faudit\\u002dconfig.schema.json\",\"plugins\\u002faudit\\u002fscripts\\u002fconfig\\u002f_config_rules.py\",\"plugins\\u002faudit\\u002fscripts\\u002fgovernance\\u002fdrive\\u002dphase.py\",\"plugins\\u002faudit\\u002fscripts\\u002fpanel\\u002f_panel_settings.py\",\"tests\\u002ftest__config_rules.py\",\"tests\\u002ftest__panel_settings.py\",\"tests\\u002ftest_drive_phase.py\",\"tests\\u002ftest_drive_without_model.py\"],\"why\":\"the added paths are the committed screenshots and their captured\\u002dat.json, re\\u002dcaptured by the orchestrator with tools\\u002fcapture\\u002dscreenshots.mjs (a browser gate agents do not run) because the task's panel hint text moved the panel digest; tests\\u002ftest__refs.py 292\\u002f292 and capture \\u002d\\u002dcheck green after\"}"
+        },
+        {
+          "at": "2026-11-30T19:13:14Z",
+          "text": "drive mark: confirmed for the start of 2026-11-30T18:35:18Z"
+        }
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 11.71 s, task 12.78 s, fix 11.58 s (the helper's own seconds); run by the executor's submit, so on the Agent route it lies inside the writer's hand-out-to-filing window, which the writer stage leaves it out of",
+            "kind": "proof",
+            "ms": 41735,
+            "startedAt": "2026-11-30T18:56:16Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-11-30T19:09:03Z",
+            "ms": 22689,
+            "basis": "selectionMs in run 2026-11-30T19:12:34Z.a74323's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-11-30T19:12:34Z.a74323"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-11-30T19:09:26Z",
+            "ms": 188813,
+            "basis": "durationMs in run 2026-11-30T19:12:34Z.a74323's record (run-test-gate --record)",
+            "runId": "2026-11-30T19:12:34Z.a74323"
+          }
+        ],
+        "firstStartedAt": "2026-11-30T18:35:18Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-11-30T18:35:18Z",
+        "dirtyPaths": 3,
+        "record": "0f2b76a2b548328065f1e6e28cabea89"
+      },
+      "writerClaim": {
+        "start": "2026-11-30T18:35:18Z",
+        "round": 1,
+        "at": "2026-11-30T18:57:01Z",
+        "scopeDigest": "sha256:db6aa589a57b2d8bcab42e46173a5cad84f2180f735fab62058491f79b2c2808",
+        "scope": [
+          "plugins/audit/scripts/config/_config_rules.py",
+          "plugins/audit/scripts/governance/drive-phase.py",
+          "plugins/audit/schema/audit-config.schema.json",
+          "plugins/audit/scripts/panel/_panel_settings.py",
+          "plugins/audit/README.md",
+          "COMPATIBILITY.md",
+          "PLUGIN-BUILD-GUIDE.md",
+          "tests/test__config_rules.py",
+          "tests/test_drive_phase.py",
+          "tests/test__panel_settings.py",
+          "plugins/audit/hooks/drive-without-model.py",
+          "tests/test_drive_without_model.py",
+          "plugins/audit/hooks/_config.py",
+          "changelog.d/P196.2.changed.md",
+          "plugins/audit/commands/init.md",
+          "plugins/audit/commands/next.md",
+          "plugins/audit/commands/run.md",
+          "plugins/audit/commands/review.md",
+          "plugins/audit/commands/resume.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {
+            "python3 tools/sweep-selftests.py tests/test__config_rules.py tests/test_drive_phase.py tests/test__panel_settings.py tests/test_drive_without_model.py": "pass"
+          },
+          "redFirst": {
+            "at": "2026-11-30T18:56:52Z",
+            "basis": "`python3 tests/test_drive_phase.py --selftest --stage ws-block` in a throwaway tree at HEAD exited 1 with 5 of 26 collected tests failing an assertion, the task's own among them (named by --case, HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - om1 (house FAIL), om2 (house FAIL), om3 (house FAIL): SELFTEST FAILED: 21/26 cases passed; run without CLAUDE_PROJECT_DIR, OLDPWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - the command is not a sweep naming suites, so there is no recorded cost to size it from; task leg keyed on the declared tests' code without comments (sha256:6c4b44f91fc816f3c6c34ad99ca0e52d1a9c2589a6e9ffa8c02602fbf80a03bf; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "status": "proved",
+            "source": "red-first-helper"
+          },
+          "outcome": {
+            "technical": "_config_rules.py: one shipped dated model table (MODEL_TABLE, MODEL_TABLE_DATE=2026-11-30: opus->claude-opus-5-5, sonnet->claude-sonnet-5-5, haiku->claude-haiku-5-5, fable->claude-fable-5-2; ids checked against the claude-api skill's model table), resolve_model(value, key) -> (model, basis, problem) refusing an alias the table lacks or an unset key by name, writer_session_setting(config) now never (None, None): (setting, None) with model None when no writerModel, or (None, problem) when executor.writerBudgetUsd is absent/invalid - the refusal names the key, WRITER_BUDGET_RECOMMENDED_USD (2.5) and WRITER_BUDGET_MEASURED (dated measured figures); writer_model(setting, task_model). validate_config no longer flags a lone budget; a config with neither key still validates clean. drive-phase.py: task_writer(ctx, task) resolves each writer's model (writerModel, else task.model through the table) with its basis; writer_preflight runs first in start_task so a missing budget or an unknown task model stops before the task starts (no attempt spent); dispatch/resume_writer use task_writer; reviewer_session_setting returns (setting, problem) and resolves review.model through the same table (it used to drop an alias for the writer's model); validation and phase-review dispatches stop on its problem; writer_said/validation_said take the setting and the dispatch-writer/resume-writer/dispatch-reviewer-session/dispatch-validation lines print `--model <id> (<basis>)`. hooks/drive-without-model.py: drive_applies is driveWithoutModel alone (every config); an unreadable config now passes on explicitly with a stderr line (it used to pass only because defaults named no writer). hooks/_config.py docstrings. Schema, panel hints (amount derived from the constant), README config rows (writerModel, writerBudgetUsd added; driveWithoutModel and hook bullet), COMPATIBILITY section 2 three paragraphs, PLUGIN-BUILD-GUIDE (hook, drive-phase, _config_rules sections), commands/init.md new step asking for the budget, commands next/run/review/resume.md condition 'With executor.writerModel set' -> 'On every config', changelog.d/P196.2.changed.md. Tests: test__config_rules.py wm5 rewritten, mt1-mt8 added (red on HEAD: 8 FAIL, 184/192); test_drive_phase.py om1-om5 added (om1-om4 red on HEAD: 21/25), ws8 (Agent rollback twin) replaced, au22 rewritten to the real-process budget stop, sn4r/gw/sn corpus calls pass a setting, _load gained a seam (_agent_writer_setting) so the cases driving the Agent dispatch still reach it; test_drive_without_model.py dm23/dm24 flipped to drive (red on HEAD), dm78/dm79 now about driveWithoutModel. Gate: sweep over the four suites exit 0, 4/4 files ok, 1685 cases. Also green: test__config 429/429, test__panel_settings 83/83, test_hooks 235/235, test__help 84/84, test__panel_page 493/493, test_validate_config 13/13, test__worktrees 188/188, test__output_lints 189/189, test__deps 313/313, test__config_rules_lints 20/20, pre-gate --register-citations 0 found, ruff and vermin clean, bench-hooks --gate within budget, measure-context --gate OK, changelog-check clean. Measured code lines (linekinds/agg over plugins/audit, HEAD archive vs working tree, measured once on fixed trees): code 99879 -> 99937 (+58), total 188310 -> 188409. NOT DELETED, per the orchestrator: the executor and per-task/phase reviewer Agent dispatches (dispatch_said with EXECUTOR_AGENT/REVIEWER_AGENT in dispatch() and dispatch_phase_review, the `not writer` branches of resume_writer/without_writer_way/writer_path_on/noted_now/review_findings_step, auto's Agent needs-model path, the executor submit) are unreachable from any config now - writer_session_setting never returns (None, None) - and only the test seam reaches them. Outside my files: tests/test__refs.py sc1/sc2 go red because the panel hint edits move the panel page digest (a3ece5c22247 -> dc3fd9aaf6e8, measured with _surface_digest.py --json on a HEAD archive vs the tree); the committed panel screenshots need `node tools/capture-screenshots.mjs`, a browser gate this agent did not run.",
+            "descriptive": "Without executor.writerModel each writer is a session on its task's model through one dated alias table printed on every dispatch; a missing writer budget or unknown alias stops before the task starts; driveWithoutModel applies on every config."
+          },
+          "testsAdded": [
+            "om1-om4 (test_drive_phase.py ws-block): budget-only config dispatches a sonnet task as run-agent-session.py --model claude-sonnet-5-5 with the alias and table date on the line; task.model foo stops naming it before start; no budget stops naming executor.writerBudgetUsd before start; a set writerModel applies to a task whose model is foo",
+            "om5: review.model alias resolves through the table, unknown or unresolvable is a refusal naming review.model",
+            "mt1-mt8 (test__config_rules.py): the table and its date, alias resolution and basis, unknown alias refusal, full id passthrough and unset refusal, writer_model precedence, budget refusal naming key/recommended amount/measured figures, budget-only config valid, non-positive budget alone a finding",
+            "dm23/dm24 flipped and dm78/dm79 rewritten in test_drive_without_model.py: driveWithoutModel applies on every config"
+          ],
+          "casesAdded": [
+            "om1",
+            "om2",
+            "om3",
+            [
+              "mt1",
+              "mt2",
+              "mt3",
+              "mt4",
+              "mt5",
+              "mt6"
+            ]
+          ],
+          "claims": "claims:\n1 _config_rules.py resolve_model / writer_session_setting / writer_model; drive-phase.py task_writer, writer_preflight (called first in start_task), reviewer_session_setting, writer_said printing setting['basis']; drive-without-model.py drive_applies returns drive_without_model_enabled alone; the docs (schema, README rows, COMPATIBILITY s2, BUILD-GUIDE, init.md, commands) describe only those lines\n2 om1-om4 red on HEAD code (ws-block 21/25), mt1-mt6 red on HEAD (184/192), dm23/dm24 red on HEAD hook (72/74), all green after; dm27 went red when drive_applies stopped reading writerModel and green once the explicit _configError pass-on was added (that check's mutation); submit's helper proves the om red on a HEAD tree\n3 grep writerModel over plugins/, tools/, tests/, docs: hook, hooks/_config, schema, panel, README, commands next/run/review/resume, BUILD-GUIDE, COMPATIBILITY updated; left: reference/orchestrator.md, phase-signoff.md, execute-task.md still say 'under executor.writerModel' (not in scope; their sentences remain true but read as conditional - a later docs task owns reference/), test__worktrees.py:2605 config already carries both keys\n4 rule 'every run that writes needs executor.writerBudgetUsd' is enforced by writer_preflight in start_task and the dispatch's own check, named in the README row, the schema description and COMPATIBILITY; init.md's ask-for-budget step is prose to the agent, enforced only by the drive's stop it names\n5 code-line figure measured once on fixed trees (deterministic linekinds over archives); no timing recorded\n6 n/a - no guard reads a command; the hook decides on the config key alone\n7 2.5 lives once as WRITER_BUDGET_RECOMMENDED_USD; the panel hint derives it; README and schema name the constant; the measured figures are dated history in WRITER_BUDGET_MEASURED; changelog/COMPATIBILITY cite no number",
+          "stamp": "audit-stamp: {\"content\":\"sha256:c9c8745cf315efed1b5d0cddf81cbbb38970e212861df64789f59bbb9ca3d17c\",\"dirtyDigest\":\"sha256:e32c452cc95e96cf5bfec399936ff3d93ac2446fe07243af16146df744b49c80\",\"dirtyPaths\":{\"COMPATIBILITY.md\":\"6da24ecc21ab9ae3\",\"PLUGIN-BUILD-GUIDE.md\":\"8caa0414dc844707\",\"changelog.d/P196.2.changed.md\":\"f4bb88d79613d69d\",\"plugins/audit/README.md\":\"4e0845a5fc9f975f\",\"plugins/audit/commands/init.md\":\"78d1d3ac785404d0\",\"plugins/audit/commands/next.md\":\"d0d7996fab2bf333\",\"plugins/audit/commands/resume.md\":\"77ef53f02394a415\",\"plugins/audit/commands/review.md\":\"07a364d42cf95dd2\",\"plugins/audit/commands/run.md\":\"edb692a6a969151a\",\"plugins/audit/hooks/_config.py\":\"78b1fdeccdffd8bb\",\"plugins/audit/hooks/drive-without-model.py\":\"bc522a6f9ea732af\",\"plugins/audit/schema/audit-config.schema.json\":\"43c70915a1420d3f\",\"plugins/audit/scripts/config/_config_rules.py\":\"7085f63828db0191\",\"plugins/audit/scripts/governance/drive-phase.py\":\"00d975e5efa62181\",\"plugins/audit/scripts/panel/_panel_settings.py\":\"507292e8781021d1\",\"tests/test__config_rules.py\":\"5dffc2e0cf6dccb6\",\"tests/test_drive_phase.py\":\"6500b7c58f61a4ef\",\"tests/test_drive_without_model.py\":\"6ee72b4ad34f3ac8\"},\"head\":\"e05ef6cc\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"COMPATIBILITY.md\",\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P196.2.changed.md\",\"plugins/audit/README.md\",\"plugins/audit/commands/init.md\",\"plugins/audit/commands/next.md\",\"plugins/audit/commands/resume.md\",\"plugins/audit/commands/review.md\",\"plugins/audit/commands/run.md\",\"plugins/audit/hooks/_config.py\",\"plugins/audit/hooks/drive-without-model.py\",\"plugins/audit/schema/audit-config.schema.json\",\"plugins/audit/scripts/config/_config_rules.py\",\"plugins/audit/scripts/governance/drive-phase.py\",\"plugins/audit/scripts/panel/_panel_settings.py\",\"tests/test__config_rules.py\",\"tests/test__panel_settings.py\",\"tests/test_drive_phase.py\",\"tests/test_drive_without_model.py\"],\"scopeDigest\":\"sha256:db6aa589a57b2d8bcab42e46173a5cad84f2180f735fab62058491f79b2c2808\",\"v\":2}",
+          "diffPaths": [
+            "COMPATIBILITY.md",
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P196.2.changed.md",
+            "plugins/audit/README.md",
+            "plugins/audit/commands/init.md",
+            "plugins/audit/commands/next.md",
+            "plugins/audit/commands/resume.md",
+            "plugins/audit/commands/review.md",
+            "plugins/audit/commands/run.md",
+            "plugins/audit/hooks/_config.py",
+            "plugins/audit/hooks/drive-without-model.py",
+            "plugins/audit/schema/audit-config.schema.json",
+            "plugins/audit/scripts/config/_config_rules.py",
+            "plugins/audit/scripts/governance/drive-phase.py",
+            "plugins/audit/scripts/panel/_panel_settings.py",
+            "tests/test__config_rules.py",
+            "tests/test_drive_phase.py",
+            "tests/test_drive_without_model.py"
+          ],
+          "testsAddGaps": [],
+          "testsAddUnchecked": [
+            "tests/test__config_rules.py: the shipped dated model table resolves aliases, refuses an unknown one by name, and a missing writer budget is a refusal naming the key and the measured figures - not checked: the submit's command did not run `tests/test__config_rules.py`, so the ids bound to it were not compared with any printed label"
+          ]
+        }
+      },
+      "lastRun": {
+        "runId": "2026-11-30T19:12:39Z.531dad",
+        "status": "passed",
+        "durationMs": 445,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateSource": "task",
+        "gateDigest": "sha256:cadf40e49cf6f614915e22d434ce4f7455e8f7927d13caa85ce16a83886556e7",
+        "deferredDropped": 152,
+        "reuseKey": "1:sha256:514be4f97269ad84c0711a3c4ece1e56b15f94573b92e95d84edf74049497cf8",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-11-30T19:12:34Z.a74323",
+          "ts": "2026-11-30T19:12:34Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 156,
+        "at": "2026-11-30T19:12:39Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-11-30T19:12:34Z.a74323",
+          "startedAt": "2026-11-30T19:09:26Z",
+          "durationMs": 188813,
+          "selectionMs": 22689,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:514be4f97269ad84c0711a3c4ece1e56b15f94573b92e95d84edf74049497cf8",
+          "gateDigest": "sha256:cadf40e49cf6f614915e22d434ce4f7455e8f7927d13caa85ce16a83886556e7",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__deps.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py",
+            "tests/test__id_refs.py"
+          ],
+          "deferredDropped": 152,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-11-30T19:09:02Z-c8a5c75c",
+          "gateReach": {
+            "gaps": [
+              {
+                "path": "plugins/audit/README.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              },
+              {
+                "path": "COMPATIBILITY.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              },
+              {
+                "path": "PLUGIN-BUILD-GUIDE.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              },
+              {
+                "path": "plugins/audit/commands/init.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              },
+              {
+                "path": "plugins/audit/commands/next.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              },
+              {
+                "path": "plugins/audit/commands/run.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              },
+              {
+                "path": "plugins/audit/commands/review.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              },
+              {
+                "path": "plugins/audit/commands/resume.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              },
+              {
+                "path": "docs/screenshots/areas.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/authors.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/captured-at.json",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/dark.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/expanded.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/filtered.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/filters.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/mobile.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/overview.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-appearance.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-blocks.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-composition-expanded.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-composition.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-confirm.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-dark.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-gate.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-guards.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-help.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-mobile.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-monthly.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-overview.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-person.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-policy-expanded.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-policy.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-proposals.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-usage.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              }
+            ]
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 1 more), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__config_rules.py",
+              "tests/test__panel_settings.py",
+              "tests/test_drive_phase.py",
+              "tests/test_drive_without_model.py"
+            ],
+            "coverageBasis": "the runner named 11 path(s); the work under test declares 45 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 4/4 and 6 more; declared but not named by the run: COMPATIBILITY.md, PLUGIN-BUILD-GUIDE.md, changelog.d/P196.2.changed.md, docs/screenshots/areas.png, docs/screenshots/authors.png and 36 more; breadth: the run named 6 suite path(s) and this task declares 45 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-11-30T19:12:34Z",
+          "testedState": {
+            "head": "e05ef6cc",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:5284c8203d7f5861f08304b17f9f0813254f8e843d160f5dd7c0610f519a7f07",
+            "scopeBasis": "45 declared file(s); 45 read, 0 missing",
+            "scopeListDigest": "sha256:1bbc27b120bea09dfaa3a9be8f1b51b1c07fc4131ea1e1a818945f6f9cbd383d",
+            "dirtyDigest": "sha256:6e5299e6200df5cdd172b957c64e1631c9dbe7e5554b3cdb0cb3e7e917eb3f6c",
+            "dirtyBasis": "git described the tree before the run; 29 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 8072,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test__config_rules.py tests/test_drive_phase.py tests/test__panel_settings.py tests/test_drive_without_model.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 180686,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 1685,
+                "files": [
+                  {
+                    "path": "tests/test__config_rules.py",
+                    "cases": 192,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test_drive_phase.py",
+                    "cases": 1336,
+                    "seconds": 1354.0
+                  },
+                  {
+                    "path": "tests/test__panel_settings.py",
+                    "cases": 83,
+                    "seconds": 0.5
+                  },
+                  {
+                    "path": "tests/test_drive_without_model.py",
+                    "cases": 74,
+                    "seconds": 10.2
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (4 timed); tests/test_drive_phase.py 1354.0s; tests/test_drive_without_model.py 10.2s; tests/test__panel_settings.py 0.5s",
+              "command": "python3 tools/sweep-selftests.py tests/test__config_rules.py tests/test_drive_phase.py tests/test__panel_settings.py tests/test_drive_without_model.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "gateReach",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-11-30T19:12:34Z.a74323",
+            "launch": "2026-11-30T19:09:02Z-c8a5c75c",
+            "status": "passed",
+            "at": "2026-11-30T19:12:34Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-11-30T19:12:39Z.531dad",
+        "status": "passed",
+        "at": "2026-11-30T19:12:39Z"
+      }
+    }
+  ],
+  "request": "S2b.17 writer-model-default (owner decision OD1, 2026-11-29)",
+  "openChoices": [],
+  "reviewPerTask": "signals",
+  "claim": {
+    "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+    "branch": "audit/p196-a-writer-runs-on-its-task-s-ow",
+    "at": "2026-11-30T18:35:18Z"
+  },
+  "startedAt": "2026-11-30T18:35:18Z",
+  "drive": {
+    "stop": {
+      "at": "2026-11-30T19:12:59Z",
+      "decision": "high-risk",
+      "subject": "P196.2",
+      "basis": "decide high-risk P196.2: risk is high, so a human confirms before its commit",
+      "options": [
+        "confirm",
+        "block"
+      ]
+    },
+    "answer": {
+      "word": "confirm",
+      "reason": "standing high-risk approval (owner, 2026-10-14)",
+      "at": "2026-11-30T19:13:12Z"
+    }
+  }
+}

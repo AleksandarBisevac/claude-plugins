@@ -1241,6 +1241,12 @@
       "title": "The drive keeps no state of its own",
       "status": "done",
       "shard": "phases/P195.json"
+    },
+    {
+      "id": "P196",
+      "title": "A writer runs on its task's own model unless one model is configured, under a budget it must be given",
+      "status": "in_progress",
+      "shard": "phases/P196.json"
     }
   ],
   "fileIndex": {
@@ -1760,7 +1766,9 @@
       "P191.1-9lx",
       "P191.2-l8h",
       "P195.3",
-      "P195.13-fj9"
+      "P195.13-fj9",
+      "P196.1",
+      "P196.2"
     ],
     "CONTRIBUTING.md": [
       "P2.2",
@@ -2446,7 +2454,8 @@
       "P195.18-fj9",
       "P195.16-fj9",
       "P195.17-fj9",
-      "P195.19-fj9"
+      "P195.19-fj9",
+      "P196.2"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -2770,7 +2779,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P175.4-i91"
+      "P175.4-i91",
+      "P196.2"
     ],
     "examples/acme-store/acme-store-audit.html": [
       "P13.3",
@@ -3023,7 +3033,9 @@
       "P193.1",
       "P195.6-fj9",
       "P195.9-fj9",
-      "P195.19-fj9"
+      "P195.19-fj9",
+      "P196.1",
+      "P196.2"
     ],
     "plugins/audit/SECURITY.md": [
       "P72.1"
@@ -3214,7 +3226,8 @@
       "P132.3",
       "P148.10-xpz",
       "P148.21-xpz",
-      "P156.8-3st"
+      "P156.8-3st",
+      "P196.2"
     ],
     "plugins/audit/commands/layout.md": [
       "P57.1",
@@ -3256,7 +3269,8 @@
       "P139.1",
       "P159.2",
       "P159.4-pue",
-      "P159.5-pue"
+      "P159.5-pue",
+      "P196.2"
     ],
     "plugins/audit/commands/panel.md": [
       "P57.3",
@@ -3349,7 +3363,8 @@
       "P131.5",
       "P139.1",
       "P142.1",
-      "P194.1"
+      "P194.1",
+      "P196.2"
     ],
     "plugins/audit/commands/review.md": [
       "P7.1",
@@ -3367,7 +3382,8 @@
       "P125.82-0h5",
       "P131.5",
       "P139.1",
-      "P187.1"
+      "P187.1",
+      "P196.2"
     ],
     "plugins/audit/commands/run.md": [
       "P7.1",
@@ -3385,7 +3401,8 @@
       "P125.82-0h5",
       "P131.5",
       "P139.1",
-      "P159.2"
+      "P159.2",
+      "P196.2"
     ],
     "plugins/audit/commands/status.md": [
       "P7.1",
@@ -3661,7 +3678,8 @@
       "P169.9",
       "P169.32-6l3",
       "P176.1",
-      "P176.2-ihj"
+      "P176.2-ihj",
+      "P196.2"
     ],
     "plugins/audit/hooks/detect-plan-skip.py": [
       "P1.1",
@@ -4307,7 +4325,9 @@
       "P132.4",
       "P159.2",
       "P168.4",
-      "P169.9"
+      "P169.9",
+      "P196.1",
+      "P196.2"
     ],
     "plugins/audit/schema/audit-plan.schema.json": [
       "P1.5",
@@ -4646,7 +4666,9 @@
       "P156.20-3st",
       "P159.2",
       "P168.4",
-      "P172.2"
+      "P172.2",
+      "P196.1",
+      "P196.2"
     ],
     "plugins/audit/scripts/config/_help.py": [
       "P10.2",
@@ -6508,7 +6530,9 @@
       "P132.4",
       "P159.2",
       "P168.4",
-      "P169.9"
+      "P169.9",
+      "P196.1",
+      "P196.2"
     ],
     "plugins/audit/scripts/panel/_panel_state.py": [
       "P12.3",
@@ -10533,7 +10557,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P175.4-i91"
+      "P175.4-i91",
+      "P196.2"
     ],
     "docs/screenshots/authors.png": [
       "P84.7-791",
@@ -10563,7 +10588,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P175.4-i91"
+      "P175.4-i91",
+      "P196.2"
     ],
     "docs/screenshots/dark.png": [
       "P84.7-791",
@@ -10593,7 +10619,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P175.4-i91"
+      "P175.4-i91",
+      "P196.2"
     ],
     "docs/screenshots/demo-gate.gif": [
       "P84.7-791",
@@ -10634,7 +10661,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P175.4-i91"
+      "P175.4-i91",
+      "P196.2"
     ],
     "docs/screenshots/filtered.png": [
       "P84.7-791",
@@ -10664,7 +10692,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P175.4-i91"
+      "P175.4-i91",
+      "P196.2"
     ],
     "docs/screenshots/filters.png": [
       "P84.7-791",
@@ -10694,7 +10723,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P175.4-i91"
+      "P175.4-i91",
+      "P196.2"
     ],
     "docs/screenshots/mobile.png": [
       "P84.7-791",
@@ -10720,7 +10750,8 @@
       "P125.99-0h5",
       "P169.9",
       "P169.16-6l3",
-      "P169.35-6l3"
+      "P169.35-6l3",
+      "P196.2"
     ],
     "docs/screenshots/overview.png": [
       "P84.7-791",
@@ -10750,7 +10781,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P175.4-i91"
+      "P175.4-i91",
+      "P196.2"
     ],
     "docs/screenshots/panel-appearance.png": [
       "P80.8",
@@ -10785,7 +10817,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P175.4-i91"
+      "P175.4-i91",
+      "P196.2"
     ],
     "docs/screenshots/panel-blocks.png": [
       "P80.8",
@@ -10819,7 +10852,8 @@
       "P125.135-0h5",
       "P169.9",
       "P169.16-6l3",
-      "P169.35-6l3"
+      "P169.35-6l3",
+      "P196.2"
     ],
     "docs/screenshots/panel-composition-expanded.png": [
       "P80.8",
@@ -10853,7 +10887,8 @@
       "P125.135-0h5",
       "P169.9",
       "P169.16-6l3",
-      "P169.35-6l3"
+      "P169.35-6l3",
+      "P196.2"
     ],
     "docs/screenshots/panel-composition.png": [
       "P80.8",
@@ -10887,7 +10922,8 @@
       "P125.135-0h5",
       "P169.9",
       "P169.16-6l3",
-      "P169.35-6l3"
+      "P169.35-6l3",
+      "P196.2"
     ],
     "docs/screenshots/panel-confirm.png": [
       "P80.8",
@@ -10921,7 +10957,8 @@
       "P125.135-0h5",
       "P169.9",
       "P169.16-6l3",
-      "P169.35-6l3"
+      "P169.35-6l3",
+      "P196.2"
     ],
     "docs/screenshots/panel-dark.png": [
       "P80.8",
@@ -10955,7 +10992,8 @@
       "P125.135-0h5",
       "P169.9",
       "P169.16-6l3",
-      "P169.35-6l3"
+      "P169.35-6l3",
+      "P196.2"
     ],
     "docs/screenshots/panel-gate.png": [
       "P80.8",
@@ -10989,7 +11027,8 @@
       "P125.135-0h5",
       "P169.9",
       "P169.16-6l3",
-      "P169.35-6l3"
+      "P169.35-6l3",
+      "P196.2"
     ],
     "docs/screenshots/panel-guards.png": [
       "P80.8",
@@ -11023,7 +11062,8 @@
       "P125.135-0h5",
       "P169.9",
       "P169.16-6l3",
-      "P169.35-6l3"
+      "P169.35-6l3",
+      "P196.2"
     ],
     "docs/screenshots/panel-help.png": [
       "P80.8",
@@ -11057,7 +11097,8 @@
       "P125.135-0h5",
       "P169.9",
       "P169.16-6l3",
-      "P169.35-6l3"
+      "P169.35-6l3",
+      "P196.2"
     ],
     "docs/screenshots/panel-mobile.png": [
       "P80.8",
@@ -11091,7 +11132,8 @@
       "P125.135-0h5",
       "P169.9",
       "P169.16-6l3",
-      "P169.35-6l3"
+      "P169.35-6l3",
+      "P196.2"
     ],
     "docs/screenshots/panel-monthly.png": [
       "P80.8",
@@ -11125,7 +11167,8 @@
       "P125.135-0h5",
       "P169.9",
       "P169.16-6l3",
-      "P169.35-6l3"
+      "P169.35-6l3",
+      "P196.2"
     ],
     "docs/screenshots/panel-overview.png": [
       "P80.8",
@@ -11159,7 +11202,8 @@
       "P125.135-0h5",
       "P169.9",
       "P169.16-6l3",
-      "P169.35-6l3"
+      "P169.35-6l3",
+      "P196.2"
     ],
     "docs/screenshots/panel-person.png": [
       "P80.8",
@@ -11193,7 +11237,8 @@
       "P125.135-0h5",
       "P169.9",
       "P169.16-6l3",
-      "P169.35-6l3"
+      "P169.35-6l3",
+      "P196.2"
     ],
     "docs/screenshots/panel-policy-expanded.png": [
       "P80.8",
@@ -11228,7 +11273,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P175.4-i91"
+      "P175.4-i91",
+      "P196.2"
     ],
     "docs/screenshots/panel-policy.png": [
       "P80.8",
@@ -11263,7 +11309,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P175.4-i91"
+      "P175.4-i91",
+      "P196.2"
     ],
     "docs/screenshots/panel-proposals.png": [
       "P80.8",
@@ -11298,7 +11345,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P175.4-i91"
+      "P175.4-i91",
+      "P196.2"
     ],
     "docs/screenshots/panel-usage.png": [
       "P80.8",
@@ -11332,7 +11380,8 @@
       "P125.135-0h5",
       "P169.9",
       "P169.16-6l3",
-      "P169.35-6l3"
+      "P169.35-6l3",
+      "P196.2"
     ],
     "tools/ui-tests/evidence-read-error.test.mjs": [
       "P80.15-rtb"
@@ -12233,7 +12282,9 @@
       "P195.5-fj9",
       "P195.8-fj9",
       "P195.10-fj9",
-      "P195.17-fj9"
+      "P195.17-fj9",
+      "P196.1",
+      "P196.2"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -13664,7 +13715,9 @@
       "P156.18-3st",
       "P156.20-3st",
       "P168.4",
-      "P172.2"
+      "P172.2",
+      "P196.1",
+      "P196.2"
     ],
     "tests/test__demo_cast.py": [
       "P131.1",
@@ -14071,7 +14124,9 @@
       "P131.2",
       "P132.4",
       "P168.4",
-      "P169.9"
+      "P169.9",
+      "P196.1",
+      "P196.2"
     ],
     "tests/test__panel_state.py": [
       "P131.1",
@@ -14830,7 +14885,9 @@
       "P195.7-fj9",
       "P195.8-fj9",
       "P195.10-fj9",
-      "P195.17-fj9"
+      "P195.17-fj9",
+      "P196.1",
+      "P196.2"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -15508,7 +15565,8 @@
     "plugins/audit/hooks/drive-without-model.py": [
       "P159.2",
       "P159.4-pue",
-      "P159.5-pue"
+      "P159.5-pue",
+      "P196.2"
     ],
     "tests/test_drive_without_model.py": [
       "P159.2",
@@ -15521,7 +15579,8 @@
       "P162.1",
       "P162.2-zz6",
       "P169.37-6l3",
-      "P195.3"
+      "P195.3",
+      "P196.2"
     ],
     "plugins/audit/scripts/ui/report/filters.js": [
       "P163.1",
@@ -15975,6 +16034,9 @@
     ],
     "changelog.d/P195.19.fixed.md": [
       "P195.19-fj9"
+    ],
+    "changelog.d/P196.2.changed.md": [
+      "P196.2"
     ]
   },
   "bugs": [

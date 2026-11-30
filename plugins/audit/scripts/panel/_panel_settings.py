@@ -337,20 +337,22 @@ FIELD_HELP = {
         "uses the directory above the git root. A directory inside the project is "
         "refused, because a tree there would be judged as the project itself.",
     "executor.writerModel":
-        "Set, each task's writer runs as a headless session through "
-        "run-agent-session.py on this model, at high effort, instead of the "
-        "executor agent, and a red task gate resumes that session. A full model "
-        "id (claude-<family>-<version>): an alias such as opus names whatever is "
-        "newest on the day and is refused. Unset keeps the executor agent. Needs "
-        "the writer session budget beside it.",
+        "Every task's writer runs as a headless session through "
+        "run-agent-session.py, at high effort, and a red task gate resumes that "
+        "session. Set, every writer runs on this model, whatever its task names. "
+        "A full model id (claude-<family>-<version>): an alias such as opus names "
+        "whatever is newest on the day and is refused. Unset, each writer runs on "
+        "its task's own model, resolved through the plugin's dated model table, "
+        "which every dispatch names.",
     "executor.writerBudgetUsd":
         "The most one writer session may spend, in USD, passed to the session as "
-        "its budget and enforced by the CLI. A positive number; required when the "
-        "writer session model is set.",
+        "its budget and enforced by the CLI. A positive number, required for any "
+        "run that writes: without it the drive stops before a task starts. %s "
+        "is the recommended amount." % (_config_rules.WRITER_BUDGET_RECOMMENDED_USD,),
     "executor.driveWithoutModel":
-        "With a writer session model set, a typed run verb runs the drive from "
-        "the prompt hook and ends the turn with no model request when the drive "
-        "finishes or stops. Off sends every such prompt to the model.",
+        "A typed run verb runs the drive from the prompt hook and ends the turn "
+        "with no model request when the drive finishes or stops. Off sends every "
+        "such prompt to the model.",
     "executor.phaseGateOnly":
         "Gate commands left to the phase gate: a writer session is told not to "
         "run them, and a task's recorded gate does not run them either. That "
@@ -716,7 +718,7 @@ SETTINGS_GROUPS = (
             {"path": "executor.worktreeRoot", "label": "Where task trees are made",
              "kind": "text", "placeholder": "beside the git root"},
             {"path": "executor.writerModel", "label": "Writer session model (full id)",
-             "kind": "text", "placeholder": "unset: the executor agent"},
+             "kind": "text", "placeholder": "unset: each task's own model"},
             {"path": "executor.writerBudgetUsd", "label": "Writer session budget (USD)",
              "kind": "number", "min": 0},
             {"path": "executor.driveWithoutModel",

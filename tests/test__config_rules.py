@@ -37,6 +37,7 @@ Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 
 import json
 import os
+import re
 import sys
 
 import _harness                                    # sets sys.path for scripts/ + hooks/
@@ -431,18 +432,81 @@ def _cases(check):
     f, w = M.validate_config({"executor": {"writerModel": "claude-opus-5-5"}})
     check("wm4 a writer model with no budget at all is a FINDING naming the "
           "missing key: %r" % (f,), any("executor.writerBudgetUsd" in x for x in f))
+    runner = _loader.load_script("run-agent-session.py", modname="ras_for_wm6")
     setting = M.writer_session_setting(
         {"executor": {"writerModel": "claude-opus-5-5", "writerBudgetUsd": 3}})
-    absent = M.writer_session_setting({"executor": {"waveWidth": 2}})
+    own = M.writer_session_setting({"executor": {"writerBudgetUsd": 3}})
     alias = M.writer_session_setting(
         {"executor": {"writerModel": "opus", "writerBudgetUsd": 3}})
-    check("wm5 writer_session_setting reads the pair as the drive passes it, is "
-          "(None, None) with no writer model, and refuses an alias: %r"
-          % ((setting, absent, alias),),
+    check("wm5 writer_session_setting reads the pair as the drive passes it; with "
+          "no writer model it names no model, since each task's own is resolved "
+          "(writer_model); an alias in writerModel is refused: %r"
+          % ((setting, own, alias),),
           setting == ({"model": "claude-opus-5-5", "budget": "3"}, None)
-          and absent == (None, None) and alias[0] is None
-          and "executor.writerModel" in (alias[1] or ""))
-    runner = _loader.load_script("run-agent-session.py", modname="ras_for_wm6")
+          and own == ({"model": None, "budget": "3"}, None)
+          and alias[0] is None and "executor.writerModel" in (alias[1] or ""))
+    # --- the model table and the writer budget ---------------------------------
+    # Without executor.writerModel each writer runs on its task's own model,
+    # resolved through ONE shipped table of alias -> full id, dated; an alias the
+    # table lacks is refused by name, and every run that writes needs a budget.
+    table = getattr(M, "MODEL_TABLE", None)
+    dated = getattr(M, "MODEL_TABLE_DATE", "")
+    check("mt1 the shipped model table maps the four aliases to the full ids of "
+          "its date, each one the session runner accepts: %r" % ((dated, table),),
+          table == {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5",
+                    "haiku": "claude-haiku-5-5", "fable": "claude-fable-5-2"}
+          and bool(re.match(r"^\d{4}-\d{2}-\d{2}$", dated or ""))
+          and all(runner.is_full_model_id(v) for v in table.values()))
+    resolve = getattr(M, "resolve_model", None)
+    got = resolve("sonnet", "task.model") if resolve else None
+    check("mt2 an alias resolves to the table's full id, its basis naming the key, "
+          "the alias and the table's date: %r" % (got,),
+          got is not None and got[0] == "claude-sonnet-5-5" and got[2] is None
+          and "task.model" in got[1] and "sonnet" in got[1] and dated in got[1])
+    foo = resolve("foo", "task.model") if resolve else None
+    check("mt3 an alias the table lacks is a refusal naming it and the key, never "
+          "a model: %r" % (foo,),
+          foo is not None and foo[0] is None and "'foo'" in (foo[2] or "")
+          and "task.model" in (foo[2] or ""))
+    full = resolve("claude-opus-4-8", "review.model") if resolve else None
+    unset = resolve(None, "task.model") if resolve else None
+    check("mt4 a full model id needs no table and is taken as written; an unset "
+          "key is a refusal naming it, never a default model: %r" % ((full, unset),),
+          full is not None and full[0] == "claude-opus-4-8" and full[2] is None
+          and "review.model" in full[1]
+          and unset is not None and unset[0] is None
+          and "task.model" in (unset[2] or ""))
+    writer_model = getattr(M, "writer_model", None)
+    pinned = writer_model(setting[0], "foo") if writer_model else None
+    task_own = writer_model(own[0], "haiku") if writer_model else None
+    refused = writer_model(own[0], "foo") if writer_model else None
+    check("mt5 a set executor.writerModel applies to every task whatever its own "
+          "model says; without it the task's model resolves through the table, "
+          "and an unknown one is refused by name: %r" % ((pinned, task_own, refused),),
+          pinned is not None and pinned[:1] == ("claude-opus-5-5",)
+          and "executor.writerModel" in pinned[1] and pinned[2] is None
+          and task_own is not None and task_own[0] == "claude-haiku-5-5"
+          and dated in task_own[1]
+          and refused is not None and refused[0] is None
+          and "'foo'" in (refused[2] or ""))
+    for _cfg in ({}, {"executor": {"waveWidth": 2}}):
+        nobudget = M.writer_session_setting(_cfg)
+        check("mt6 with no executor.writerBudgetUsd the writer setting is a "
+              "refusal naming the key, the recommended amount and the measured "
+              "figures behind it - never a session on a default budget: %r"
+              % ((_cfg, nobudget),),
+              nobudget[0] is None
+              and "executor.writerBudgetUsd" in (nobudget[1] or "")
+              and M.WRITER_BUDGET_RECOMMENDED_USD in (nobudget[1] or "")
+              and M.WRITER_BUDGET_MEASURED in (nobudget[1] or ""))
+    f, w = M.validate_config({"executor": {"writerBudgetUsd": 2.5}})
+    check("mt7 a budget with no writer model is a whole writer config - each task "
+          "runs on its own model - and validates clean: %r" % ((f, w),),
+          not f and not w)
+    f, w = M.validate_config({"executor": {"writerBudgetUsd": 0}})
+    check("mt8 a budget that is no positive amount is a FINDING on its own too, "
+          "not only beside a writer model: %r" % (f,),
+          any("executor.writerBudgetUsd" in x for x in f))
     ids = ("claude-opus-5-5", "claude-sonnet-4-5-20250929", "opus", "claude-x",
            "claude-3", "Claude-opus-5")
     check("wm6 the config's full-model-id rule and the session runner's agree on "

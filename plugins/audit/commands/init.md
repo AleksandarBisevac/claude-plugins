@@ -713,6 +713,14 @@ which layout was written and why the question was not worth asking yet.
    already has would change what their runs do. Then run
    `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/config/validate-config.py" .claude/audit.config.json`
    and say in the report that waves are on and that `"waveWidth": 1` turns them off.
+6. **Ask for the writer budget when the config names no `executor.writerBudgetUsd`**
+   (AskUserQuestion): every run that writes runs its writer as a headless session under that
+   per-session ceiling in USD, and the drive stops before a task starts while it is absent -
+   there is no default. Offer the recommended amount and the measured sessions it rests on, as
+   `grep -n "WRITER_BUDGET_" "${CLAUDE_PLUGIN_ROOT}/scripts/config/_config_rules.py"` prints
+   them, write the answer into `.claude/audit.config.json`'s `executor` block - an existing
+   config included, since without the key no task of it runs - and validate again. A user who declines gets a report
+   line saying the plan cannot run until the key is set.
 
 ## 8. Report
 

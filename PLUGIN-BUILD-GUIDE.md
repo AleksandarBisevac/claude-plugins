@@ -610,8 +610,9 @@ rather than on the per-tool-call path the guards are on. `--selftest`.
 
 ### `plugins/audit/hooks/drive-without-model.py`
 UserPromptSubmit hook. When the prompt is exactly `/audit:run <id>` or `/audit:phase <id>` (one
-table, `VERBS`, whose rows each take exactly one id), `executor.writerModel` is set,
-`executor.driveWithoutModel` is not false and a plan exists, it starts `drive-phase.py auto`
+table, `VERBS`, whose rows each take exactly one id), `executor.driveWithoutModel` is not false
+on any config - every writer is a session whether or not `executor.writerModel` names its model -
+the config reads and a plan exists, it starts `drive-phase.py auto`
 (found by `_config.find_script`, which is how a hook reaches `scripts/`) and waits. Done and stop
 block the prompt with `auto`'s text and `suppressOriginalPrompt`, so the turn costs no model
 request; needs-model prints nothing and the prompt goes on, the command text continuing from
@@ -5910,13 +5911,20 @@ then (`_decide.withheld`), since the verb reads `--override-verdict` at its verd
 the one argument `--override-verdict=<reason>`, so a reason with a leading dash is not read as a flag. The decisions made on values alone are `_decide.decide`'s, below. The command body is the
 loop — run `next`, do what it prints, run `next` again — so a task costs the main loop four
 requests: dispatch the executor, `next`, dispatch the reviewer, `next`. `dp2` in
-`tests/test_drive_phase.py` counts them over a drive of a fixture plan. Under
-`executor.writerModel` both dispatches are `run-agent-session.py` sessions rather than Agents -
-the dispatch carries the session's command as its `run:` line, which the main loop starts in the
-background - and the reviewer's session files nothing: its prompt ends with
-`REVIEWER_SESSION_RULE`, which tells it not to run its brief's `submit`, and the drive files the
-JSON object its last message ends with through `submit` itself (`reviewer_session_step`), once
-the saved stream shows the session opened something.
+`tests/test_drive_phase.py` counts them over a drive of a fixture plan. On every config both
+dispatches are `run-agent-session.py` sessions - the dispatch carries the session's command as its
+`run:` line, which the main loop starts in the background - and the reviewer's session files
+nothing: its prompt ends with `REVIEWER_SESSION_RULE`, which tells it not to run its brief's
+`submit`, and the drive files the JSON object its last message ends with through `submit` itself
+(`reviewer_session_step`), once the saved stream shows the session opened something. A writer runs
+on `executor.writerModel` when it is set, else on its task's own `model` resolved through
+`_config_rules.MODEL_TABLE` (`task_writer`), and the dispatch line prints that basis beside the
+model; a reviewer runs on the phase's `review.model` through the same table, else on the writer's
+model (`reviewer_session_setting`). `start_task` asks `writer_preflight` first, so a config naming
+no `executor.writerBudgetUsd`, or a task model the table lacks, stops before the task starts and
+spends no attempt. The executor and reviewer Agent dispatches are still in the file and no config
+reaches them; the suite drives them through a seam in its own loader (`_agent_writer_setting`)
+until they are deleted.
 
 **Every verb's optional manifest parses wherever it is printed.** The sub-parsers are built with
 `_output.IntermixedParser`, so `submit <id> --role executor <manifest>` reads the same on python
@@ -7217,7 +7225,7 @@ whether each clause was answered and whether the cited path changed - never whet
 delivers the clause, which the recorded gate and the reviewer judge. `delivered: false` with a reason
 is an answer, listed as `declined`. A gap at a green gate is the drive's `clauses-uncovered-writer`
 decision, whose `resume` sends `resume_text` to the session and counts as a resume round; once the
-rounds are spent, or with `executor.writerModel` no longer set or no longer valid
+rounds are spent, or with the writer setting no longer valid
 (`drive-phase.py`'s `writer_path_on`), it is the plain `clauses-uncovered` - as a red the helper
 will not grade is `red-refused` rather than `red-refused-writer` then. Its cases are
 `tests/test__clause_coverage.py`.
@@ -9055,7 +9063,14 @@ was not, and `ui` was live in four files and missing from the schema for its who
 `root_vocab_drift()` is the comparison on plain arguments, so its own failure modes are tested
 from fixtures rather than by mutating the shipped vocabulary — the same split
 `_help.vocab_drift()` is on, and the reason this lives here rather than beside that one is that
-`_help` is a PEER, a layer-mate, so neither may import the other. It also owns the four enum tuples (`PLAN_GATE_MODES`,
+`_help` is a PEER, a layer-mate, so neither may import the other. It holds the one shipped model
+table (`MODEL_TABLE`, dated by `MODEL_TABLE_DATE`) that `resolve_model` reads a plan's alias
+through, and the writer setting (`writer_session_setting`, `writer_model`): every run that writes
+needs `executor.writerBudgetUsd`, refused by name with the recommended amount and the measured
+sessions behind it, and without `executor.writerModel` each writer runs on its task's own model.
+It sits here because the drive and the panel both read it and this is the lowest layer either
+imports; the session runner keeps its own full-id pattern, since it imports none of this layer.
+It also owns the four enum tuples (`PLAN_GATE_MODES`,
 `AUTHOR_MODES`, `IN_PROGRESS_POLICY`, `STRICT_MANIFEST_STATE`) the panel's Settings form
 reads, so the form can never offer a value the validator rejects. Three modules needed it
 and all three used to load `validate-config.py` through `_loader` — including
