@@ -5952,10 +5952,12 @@ record and the stream it read (`no_writer_result`), never `no-executor-return` a
 dispatch. The `ss-block` stage deletes the state file between a red gate and `--answer resume` and
 resumes the same session; the `ls-block` stage deletes it with a reviewer out, with a reviewer or a
 writer finished and unread, and over a reviewer whose redispatch is spent. The phase-scope
-validation session is not a task's: its dispatches stay in the state file and are not rebuilt.
+validation session is not a task's: its dispatches, and the verdicts it read, are kept on its
+hand-outs under a node of the HEAD it judged (`validation_node`, `held_verdicts`), never on a task.
 **A wave loses nothing to a lost state file either.** Which tree a member works in is read off
 git's worktree list and the marker in each tree (`_worktrees.marked_trees`, `member_tree`), and its
-base off that marker (`member_base`) - the state holds only which members the open wave holds; a
+base off that marker (`member_base`) - the phase's `drive` record holds which members the open wave
+holds (`WAVE_FIELD`, below); a
 tree a redo kept is one whose marker names its kept key (`asides_of`), listed by status from the
 same read; when two trees carry one key and neither stands where the drive cuts it (`cut_path`),
 `marked_trees` stops naming both rather than let git's listing order choose (`ta22c`). The phase lock is the drive's to give back when its lock file carries the note the
@@ -5986,8 +5988,8 @@ offers `resume` only when a session of the start recorded a result (`no_return_f
 goes to `resume_writer` as a round) and else `retry|block`, saying so (`session_no_return_rule`,
 `rfs7`, `rfs10`). `handed_out` reads it, `dispatch_out` answers the writer's `dispatched` fact from it,
 `stale_brief` compares its digest with the scope the task holds, and `lock_held_for` asks it for
-the executor - so no `dispatched-executor` mark is kept anywhere. The reviewer's dispatch mark is
-still the state file's. **A killed writer's edits are untrusted, and kept.** A step that waits on
+the executor - so no `dispatched-executor` mark is kept anywhere. The reviewer's dispatch is its
+stop note too (`REVIEW_NOTE`). **A killed writer's edits are untrusted, and kept.** A step that waits on
 a session which wrote no record, or asks `no-writer-result` or `no-executor-return`, first says
 (`untrusted_said`) which paths the tree changed since the hand-out - a wait once for each start and
 calling session, worded as a writer session still running or not started whose changes are not yet
@@ -6421,11 +6423,27 @@ then cut, killed, failed or left no row. `bq2` and `bq3` drive it, the `bdr` cas
 step's red. A recorded gate run while sibling executors edit the same tree measures their
 unfinished work, so the driver never has two tasks between dispatch and gate at once.
 
-**What the driver keeps.** `stateDir/drive/<phaseId>.json` holds what no verb records: the
-reviewer's dispatch mark, the findings it already filed, and the decision it waits on. Which brief
-the executor was handed for which start is not here: it is the task's stop note
-(`STOP_NOTE`, `handed_out`), so an agent that filed nothing becomes a decision, never a silent
-second dispatch, whether or not the state file is still there. A decision is printed again on every `next` until `--answer` gives one of
+**What the driver keeps is on the plan.** A phase-level fact no verb records is written on the
+phase's `drive` record, beside the stop, through `write_drive_record`: the wave in flight
+(`WAVE_FIELD` - its id, base, members, width and its basis, the members it holds a tree for, those
+retired and the record paths its refresh named) with the count of waves the phase opened
+(`WAVES_FIELD`), and what sign-off holds between two calls (`SIGNOFF_FIELD`, read by
+`signoff_held`, written by `hold_signoff`): the head the phase review was dispatched at
+(`REVIEW_HEAD_FIELD`), the head whose findings the plan records (`FINDINGS_AT_FIELD` - `finding`
+appends, and a fix task closing rewrites its finding, so the plan's review alone cannot say a
+return was recorded), the green phase gate run a later step may reuse, the lint probe's word, the
+summary, and every answer a human gave there (`declined`, `continued`, `noFf`, `leave`, the accepts
+bound to a head, the carries, the findings left open, the extra rounds). The verb's verdict spends
+it (`spend_signoff`), keeping only what the landing reads. Everything else is derived where it is
+read: the review rounds from the filed phase returns (`review_rounds`), a finding's validation
+verdict from its pass's hand-out, the sort's notes from that verdict (`finding_note`), and the
+round cap's note from the notes the task already carries (`cap_stop`). The one fact left in
+`stateDir/drive/<phaseId>.json` is the reviewer answers a human accepted (`_fr.SETTLED_FIELD`),
+because the sign-off verb and close-phase read that file. The `lpw-block` stage drives a two-member
+wave to sign-off with the state file deleted before every `next` and prints the same drive lines as
+its twin that keeps it (`lpw1`, `lpw2`), and neither drive writes the file (`lpw3`). Which brief
+the executor was handed for which start is the task's stop note (`STOP_NOTE`, `handed_out`), so an
+agent that filed nothing becomes a decision, never a silent second dispatch. A decision is printed again on every `next` until `--answer` gives one of
 its options; an option it does not offer, or one that records a reason given none, is exit 2.
 `_decide.DECISIONS` lists them: a red recorded gate, an agent that filed no return, a high-risk commit, a
 commit with nothing in it, a reviewer answer only a human settles, a phase with no ready task,
@@ -9004,7 +9022,9 @@ meta fields (`signOffChecklist`, `autoMode`, `modelPolicy`, `testPolicy`, `revie
 `phase.drive` (`$defs/drive`) is the drive's newest stop at a decision and its newest answer,
 written only by `drive-phase.py`; the validator knows the key through `_manifest_vocab.KNOWN_PHASE`,
 and the schema types each field the stop and the answer require (`parked`, the drive's own account
-of a waiting decision, stays undeclared, as `COMPATIBILITY.md` promises nothing of it).
+of a waiting decision, stays undeclared, as `COMPATIBILITY.md` promises nothing of it, and so do
+the drive's `wave`, `waves` and `signOff` records - its own bookkeeping between two calls, which
+`$defs/drive` admits since it closes no property set).
 A shape the plugin writes for itself carries `readOnly: true` - `lastRun`, `testEvidence`,
 `fullGateRun`, `fullGateRuns`, `ci`, `drive`, `timing`, `claim`, `adoLink`, `redFirst`,
 `intentCheck`, and inline `meta.evidenceSince`, a task's `sessions` (the sessions its start ran,

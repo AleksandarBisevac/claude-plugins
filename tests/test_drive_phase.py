@@ -5412,13 +5412,14 @@ def _pv_unit_cases(check):
         {"id": "P1-R5", "severity": "med", "file": "x.py:5", "issue": "i",
          "resolution": "r"}]
     phase = {"id": PHASE, "tasks": tasks, "review": {"findings": findings}}
-    state = {M.VERDICTS_FIELD: {
+    judged = dict(ctx, stateDir=os.path.join(root, "drive-state"))
+    _pv_keep_verdicts(M, judged, phase, head, {
         "P1-R2": {"verdict": "confirmed", "kind": "correctness", "basis": "b",
                   "head": head},
         "P1-R3": {"verdict": "withdrawn", "kind": None, "basis": "b", "head": head},
         "P1-R5": {"verdict": "confirmed", "kind": "requirement", "basis": "b",
-                  "head": head}}}
-    sorted_, why = M.sort_findings(ctx, state, phase, head, (commits, {}))
+                  "head": head}})
+    sorted_, why = M.sort_findings(judged, phase, head, (commits, {}))
     shape = (why, sorted((sorted_ or {}).get("notes") or {}),
              [f["id"] for f in (sorted_ or {}).get("candidates") or []],
              [f["id"] for f in (sorted_ or {}).get("unowned") or []],
@@ -5518,14 +5519,33 @@ def _pv_unit_cases(check):
     open_one = {"id": PHASE, "tasks": [], "review": {"findings": [
         {"id": "P1-R9", "severity": "med", "file": "x.py:5", "issue": "i",
          "resolution": "r"}]}}
-    stale = {M.NOTED_FIELD: {"head": head, "notes": {"P1-R9": "withdrawn"}}}
-    off = M.noted_now({"gitRoot": root, "config": {}}, stale, open_one, head)
-    on = M.noted_now({"gitRoot": root, "config": {"executor": WRITER_EXECUTOR}},
-                     stale, open_one, head)
-    check("pv15 a note an earlier writer-session run left in the drive's state is "
-          "not honoured once executor.writerModel is unset - the finding is "
-          "offered as before - and is while it is set (the twin): %r" % ((off, on),),
-          off == {} and on == {"P1-R9": "withdrawn"})
+    judged = {"project": root, "gitRoot": root, "phase": PHASE,
+              "stateDir": os.path.join(root, "drive-state-pv15")}
+    _pv_keep_verdicts(M, judged, open_one, head, {"P1-R9": {
+        "verdict": "withdrawn", "kind": None, "basis": "gone", "head": head}})
+    off = M.noted_now(dict(judged, config={}), open_one, head, True)
+    on = M.noted_now(dict(judged, config={"executor": WRITER_EXECUTOR}),
+                     open_one, head, True)
+    unreviewed = M.noted_now(dict(judged, config={"executor": WRITER_EXECUTOR}),
+                             open_one, head, False)
+    check("pv15 a note the validation pass's verdict makes at HEAD is not "
+          "honoured once executor.writerModel is unset - the finding is offered "
+          "as before - and is while it is set (the twin), and none is read while "
+          "no phase return is filed at the review's head: %r"
+          % ((off, on, unreviewed),),
+          off == {} and unreviewed == {}
+          and on == {"P1-R9": "the validation pass withdrew it at %s: gone"
+                     % (head[:12],)})
+
+
+def _pv_keep_verdicts(M, ctx, phase, head, verdicts):
+    """Leave `verdicts` where the validation pass at `head` keeps them: on its
+    first hand-out, as `validation_step` does once it read them."""
+    record = M.session_record(ctx, M.validation_node(phase, head), 0, "reviewer")
+    os.makedirs(os.path.dirname(record), exist_ok=True)
+    with open(M.handout_path(record), "w", encoding="utf-8") as fh:
+        json.dump({"seq": 0, "round": 0, "argv": [],
+                   M.KEPT_FIELD: {M.VERDICTS_FIELD: verdicts}}, fh)
 
 
 def _pv_validation_run(M, root, head, phase, finding, reads, answer):
@@ -5560,7 +5580,7 @@ def _pv_validation_run(M, root, head, phase, finding, reads, answer):
         json.dump({"seq": 0, "round": 0, "argv": [],
                    M.KEPT_FIELD: {"asked": [finding["id"]]}}, fh)
     done, said = M.validation_step(ctx, state, phase, head, [finding])
-    held = (state.get(M.VERDICTS_FIELD) or {}).get(finding["id"]) or {}
+    held = M.held_verdicts(ctx, phase, head).get(finding["id"]) or {}
     return done, said, held.get("verdict")
 
 
@@ -7838,6 +7858,27 @@ def _phase_of(mpath):
     return [p for p in _mio.load_manifest(mpath)["phases"] if p["id"] == PHASE][0]
 
 
+def _held_wave_of(mpath):
+    """The wave the fixture phase's `drive` record holds in flight, {} when
+    none."""
+    record = _phase_of(mpath).get("drive")
+    wave = record.get("wave") if isinstance(record, dict) else None
+    return wave if isinstance(wave, dict) else {}
+
+
+def _pop_wave_field(mpath, field):
+    """Take `field` off the wave the fixture's one-file plan records in flight,
+    as a wave that never wrote it holds it; -> the value taken, None when the
+    wave held none."""
+    with open(mpath, encoding="utf-8") as fh:
+        plan = json.load(fh)
+    phase = [p for p in plan["phases"] if p.get("id") == PHASE][0]
+    taken = ((phase.get("drive") or {}).get("wave") or {}).pop(field, None)
+    with open(mpath, "w", encoding="utf-8") as fh:
+        json.dump(plan, fh, indent=2)
+    return taken
+
+
 def _signoff_steps(run):
     """The instructions printed after the last task's executor dispatch."""
     steps = run["steps"]
@@ -8331,8 +8372,12 @@ def _probe_ctx(root, mpath):
 
 def _probe_direct(M, root, mpath, state, head, **pinned):
     """`(result, did, calls, seconds)` of one `lint_probe` call over the
-    fixture's phase with the `LP_PROBE_*` variables `pinned`."""
+    fixture's phase with the `LP_PROBE_*` variables `pinned`, the fields of
+    `state` first put in the phase's sign-off record, where the drive holds a
+    probe's run."""
     ctx = _probe_ctx(root, mpath)
+    if state:
+        M.hold_signoff(ctx, "the probe's held run", **state)
     with _probe_env(**pinned) as log:
         began = time.time()
         result = M.lint_probe(ctx, state, _phase_of(mpath), head)
@@ -8847,6 +8892,7 @@ def _landing_word_cases(check):
         return
     said = {"out": ""}
     M.run_verb = lambda ctx, script, args, stdin=None: (0, said["out"], "")
+    _sink_records(M)
     ctx = {"manifest": "m.json", "project": "/p", "phase": PHASE, "did": [],
            "log": []}
     said["out"] = ("[close-phase] P1 landed: audit/p1 fast-forwarded into main\n"
@@ -9718,7 +9764,9 @@ def _follower_retire_cases(check):
         M.tree_holds_only_integrated = (
             lambda c, t, records=(), followers=(): seen.append(list(followers)))
         task = {"id": "P1.2", "status": "done", "startedAt": "2026-10-15T00:00:00Z"}
-        state = {"wave": {"held": ["P1.2"]}}
+        _sink_records(M)
+        M.sunk_records[None] = {"wave": {"held": ["P1.2"]}}
+        state = {}
         # Which tree is the member's is git's and the markers' answer; this
         # fixture's member is a plain repository, so the answer is given.
         M.marked_trees = lambda c: {"P1.2": {"path": tree, "base": None,
@@ -10096,7 +10144,7 @@ def _wave_review_discard_cases(check):
     for t in _dispatched(first):
         _file_wave_executor(root, mpath, t)
     code, second = _next_wave(M, root, mpath)
-    base = (_drive_state(root).get("wave") or {}).get("base")
+    base = _held_wave_of(mpath).get("base")
     briefs = dict((t, _brief_of(root, second, t, role="reviewer"))
                   for t in ("P1.1", "P1.2"))
     trees = dict((t, _tree_of(root, t)) for t in ("P1.1", "P1.2"))
@@ -10329,9 +10377,8 @@ def _wave_redo_cases(check):
           _read(probe) == b"a\nb\n")
     os.remove(probe)
     check("wd3b the redo leaves no patch file behind once it applied: %r"
-          % (os.listdir(os.path.join(root, ".claude", "state", "drive")),),
-          not [n for n in os.listdir(os.path.join(root, ".claude", "state", "drive"))
-               if n.endswith(".patch")])
+          % (_drive_dir(root),),
+          not [n for n in _drive_dir(root) if n.endswith(".patch")])
     check("wd4 with the stray gone, the wave ends with both members closed, "
           "the carried work in, and no attempt past the first: %r" % (last,),
           code == 0 and all(tasks_of(mpath)[t].get("status") == "done"
@@ -10482,12 +10529,7 @@ def _wave_advance_cases(check):
     # kept tree, or a first gate - still knows which dirty paths are records:
     # the drive's refreshed plan and journal are not the task's work.
     root_r, mpath_r, head_r, tree_r = _ab_red_at_base(M, "waveadvancer")
-    state_file = os.path.join(root_r, ".claude", "state", "drive", "%s.json" % (PHASE,))
-    with open(state_file, encoding="utf-8") as fh:
-        state = json.load(fh)
-    cached = (state.get("wave") or {}).pop("records", None)
-    with open(state_file, "w", encoding="utf-8") as fh:
-        json.dump(state, fh, indent=2)
+    cached = _pop_wave_field(mpath_r, "records")
     # The tree holds records refreshed from the moved head - the state a kept
     # tree is adopted in - so they are dirty AND among the paths that moved.
     with _Env(root_r):
@@ -10966,9 +11008,7 @@ def _recut_refused_move_cases(check):
           and _git_out(tree_l, "rev-parse", "HEAD").strip() == base_l
           and _read(os.path.join(tree_l, "src", "f1.txt")) == _AR_WORK.encode()
           and len(_rows_of(root_l, mpath_l, "P1.1")) == rows_l
-          and not [n for n in os.listdir(os.path.join(root_l, ".claude", "state",
-                                                      "drive"))
-                   if n.endswith(".patch")])
+          and not [n for n in _drive_dir(root_l) if n.endswith(".patch")])
 
 
 # An `executor.worktreeSetup` that rewrites the member's own tracked file, but
@@ -11120,13 +11160,20 @@ def _kept_named(root, said):
     """Whether `said` names every patch a redo kept in `root`'s drive state,
     and at least one is kept."""
     drive = os.path.join(root, ".claude", "state", "drive")
-    kept = [os.path.join(drive, n) for n in os.listdir(drive) if n.endswith(".patch")]
+    kept = [os.path.join(drive, n) for n in _drive_dir(root) if n.endswith(".patch")]
     return bool(kept) and all(k in said for k in kept)
 
 
 def _no_patch(root):
-    return not [n for n in os.listdir(os.path.join(root, ".claude", "state", "drive"))
-                if n.endswith(".patch")]
+    return not [n for n in _drive_dir(root) if n.endswith(".patch")]
+
+
+def _drive_dir(root):
+    """What the fixture's drive state directory holds, sorted; [] when the
+    drive never made it - nothing it keeps of a phase is written there before
+    a redo keeps a patch."""
+    drive = os.path.join(root, ".claude", "state", "drive")
+    return sorted(os.listdir(drive)) if os.path.isdir(drive) else []
 
 
 def _redo_held(code, said):
@@ -11835,7 +11882,7 @@ def _recut_crash_cases(check, M):
     finally:
         M.run_verb = real_verb
     kept = [os.path.join(root_a, ".claude", "state", "drive", n)
-            for n in os.listdir(os.path.join(root_a, ".claude", "state", "drive"))
+            for n in _drive_dir(root_a)
             if n.endswith(".patch")]
     check("ar6 a redo that fails after the old tree came down stops, naming the "
           "patch it kept, which holds the work, and the carry ref is as it was: "
@@ -14648,6 +14695,7 @@ def _nested_project_cases(check):
         M.git_head = lambda ctx: "head"
         M.green_phase_gate = lambda ctx, state, phase, head: ([], None)
         M.runtime_boot_root = lambda manifest, phase: (False, None)
+        _sink_records(M)
         try:
             M.run_signoff(nested, {}, phase)
         except _Reached:
@@ -16488,28 +16536,53 @@ _HEAD_A, _HEAD_B = "a" * 40, "b" * 40
 def _unit_driver(modname):
     """A fresh copy of the driver whose state writes go nowhere - every case
     here reads the state dict it handed in - or `(None, why)`. Its record on
-    the phase goes nowhere too: the context names no plan on disk. Each
-    decision it computes is on `M.computed` (`_load`). The `dsr` cases write
-    the record for real."""
+    the phase is kept in memory (`_plan_sink`): the context names no plan on
+    disk. Each decision it computes is on `M.computed` (`_load`). The `dsr`
+    cases write the record for real."""
     M, why = _load(modname)
     if M is not None:
         M.write_state = lambda ctx, state: None
-        M.write_drive_record = _plan_sink()
+        _sink_records(M)
     return M, why
 
 
+def _sink_records(M):
+    """Keep `M`'s records in memory (`_plan_sink`) and have its reader of the
+    phase's `drive` record read the one kept there, so a step that records the
+    wave or a sign-off answer and a later step that reads it meet. -> the
+    records held, the phase's under None."""
+    sink = _plan_sink()
+    M.write_drive_record = sink
+    M.drive_held = lambda ctx: dict(sink.held.get(None) or {})
+    M.sunk_records = sink.held
+    return sink.held
+
+
 def _plan_sink():
-    """A `write_drive_record` that writes no plan: the phase's record goes
-    nowhere, and each task's session record is kept in memory by task id, so
-    a case that notes a session and reads it back meets the record it wrote."""
+    """A `write_drive_record` that writes no plan: the phase's `drive` record
+    is kept in memory under None, and each task's session record by task id, so
+    a case that writes a record and reads it back meets the record it wrote -
+    the phase's through the driver's `drive_held` (`_unit_driver`)."""
     held = {}
 
     def write(ctx, change, what, task_id=None):
-        if task_id is None:
-            return None
-        held[task_id] = change(list(held.get(task_id) or []))
+        held[task_id] = change(list(held.get(task_id) or []) if task_id is not None
+                               else dict(held.get(None) or {}))
         return held[task_id]
+    write.held = held
     return write
+
+
+def _signoff_seed(M, fields=None):
+    """Put `fields` - none when None - as the unit driver's whole sign-off
+    record, the one a sign-off step reads (`signoff_held`)."""
+    M.sunk_records[None] = dict(M.sunk_records.get(None) or {}, **{
+        M.SIGNOFF_FIELD: dict(fields or {})})
+
+
+def _signoff_of(M):
+    """The unit driver's sign-off record as its steps left it."""
+    return M.signoff_held(None)
 
 
 def _bounded_past_not_applied(text):
@@ -16743,11 +16816,12 @@ def _signoff_branch_units(check):
         M.load_phase = lambda ctx: ({"meta": {}, "phases": [capped]}, capped)
         M.owed_tasks = lambda ctx, phase: ([], None)
         M.fixes_after = lambda ctx, phase, head: []
-        M.review_rounds = lambda ctx, state, phase: (2, 2, None)
+        M.review_rounds = lambda ctx, phase: (2, 2, None)
         M.run_verb, _calls = _verb_rig({"audit-usage.py": (0, json.dumps(
             {"byTask": {}}), "")})
-        state = {"phaseReview": {"head": _HEAD_A, "findings": True}}
-        said = _caught(M.triage, _step_ctx(evidence=evidence), state, {}, capped)
+        _signoff_seed(M, {M.REVIEW_HEAD_FIELD: _HEAD_A,
+                          M.FINDINGS_AT_FIELD: _HEAD_A})
+        said = _caught(M.triage, _step_ctx(evidence=evidence), {}, {}, capped)
     finally:
         shutil.rmtree(evidence, ignore_errors=True)
     pending = _computed(M)
@@ -16791,9 +16865,9 @@ def _signoff_branch_units(check):
         M.derive_phase_gate = lambda ctx, phase: None
         M.lint_probe = lambda ctx, state, phase, head: None
         M.run_verb, calls = _verb_rig()
-        state = {"summary": SUMMARY}
+        _signoff_seed(M, {"summary": SUMMARY})
         said = _caught(M.run_signoff, _unit_ctx(manifest=mfile, project=tmp,
-                                                gitRoot=tmp), state, opened)
+                                                gitRoot=tmp), {}, opened)
     finally:
         _harness.remove_tree(tmp)
     signed = [a for s, a, _i in calls if s == "audit-task.py"
@@ -16808,10 +16882,11 @@ def _signoff_branch_units(check):
 
     states = []
     M.git_head = lambda ctx: _HEAD_B
-    M.signoff_step = lambda ctx, state, phase: states.append(dict(state))
+    M.signoff_step = lambda ctx, state, phase: states.append(_signoff_of(M))
     for name, answer in (("invariant-breach", "accept"), ("not-fast-forward",
                                                           "no-ff"),
                          ("not-fast-forward", "leave")):
+        _signoff_seed(M)
         _caught(M.apply_phase_answer, _unit_ctx(), {}, {}, _unit_phase(),
                 {"decision": name, "task": None, "why": "w"}, answer,
                 "the human: %s" % (answer,), ())
@@ -16825,9 +16900,10 @@ def _signoff_branch_units(check):
 
 
 def _signoff_with_gate(M, phase, gate, verbs=None):
-    """`(said, scripts run, state)` of `run_signoff` over `phase` whose phase
-    gate answers `gate` (`(code, out, err)`), every other verb answering
-    `verbs` or 0, with no lint probe configured."""
+    """`(said, scripts run, the sign-off record after)` of `run_signoff` over
+    `phase`, with no sign-off record before it, whose phase gate answers `gate`
+    (`(code, out, err)`), every other verb answering `verbs` or 0, with no lint
+    probe configured."""
     tmp, mfile = _with_manifest(phase)
     try:
         M.git_head = lambda ctx: _HEAD_A
@@ -16835,10 +16911,10 @@ def _signoff_with_gate(M, phase, gate, verbs=None):
         M.derive_phase_gate = lambda ctx, phase: None
         M.lint_probe = lambda ctx, state, phase, head: None
         M.run_verb, calls = _fake_verbs(verbs)
-        state = {}
+        _signoff_seed(M)
         said = M.run_signoff(_unit_ctx(manifest=mfile, project=tmp, gitRoot=tmp),
-                             state, phase)
-        return said, calls, state
+                             {}, phase)
+        return said, calls, _signoff_of(M)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -16863,22 +16939,24 @@ def _red_gate_units(check, M):
     M.signoff_step = lambda ctx, state, phase: (1, "the phase gate is red")
     real_head = M.git_head
     M.git_head = lambda ctx: _HEAD_A
+    _signoff_seed(M)
     try:
         stop = M.apply_answer(_unit_ctx(), state, {}, phase, _triage_pending(),
                               "sign-off", SUMMARY)
     finally:
         M.git_head = real_head
-    bound = (bool(M.held_at(state, M.SIGNOFF_ANSWERED, _HEAD_A)),
-             bool(M.held_at(state, M.SIGNOFF_ANSWERED, _HEAD_B)))
+    answered = _signoff_of(M)
+    bound = (bool(M.held_at(answered, M.SIGNOFF_ANSWERED, _HEAD_A)),
+             bool(M.held_at(answered, M.SIGNOFF_ANSWERED, _HEAD_B)))
     route = M._pending_turn("route", {
         "asked": None, "answer": None, "reason": None, "only": None,
         "fixes": [], "carryTo": None, "admissible": _never("admissible")})
     check("sg3b ...and the triage's sign-off is kept bound to the head it was "
           "given at, so the next `next` goes back to the re-gate there, and a "
           "fix that moves HEAD has the triage computed afresh; the drive keeps "
-          "no decision: %r" % ((stop, sorted(state), bound, route),),
+          "no decision: %r" % ((stop, sorted(answered), bound, route),),
           stop == (1, "the phase gate is red") and "pending" not in state
-          and state.get("summary") == SUMMARY and bound == (True, False)
+          and answered.get("summary") == SUMMARY and bound == (True, False)
           and route == ("drive", None))
     mutant, _w = _unit_driver("drive_phase_signoff_no_gate")
     said_m, calls_m, _s = _signoff_with_gate(
@@ -16891,20 +16969,20 @@ def _red_gate_units(check, M):
     held = {"head": _HEAD_A, "runId": "run-1", "banners": []}
     M.green_phase_gate = lambda ctx, state, phase, head: ([], None)
     M.run_verb, calls = _fake_verbs({"audit-task.py": (1, "a task is open\n", "")})
-    state = {"phaseGate": dict(held)}
+    _signoff_seed(M, {"phaseGate": dict(held)})
     tmp, mfile = _with_manifest(phase)
     try:
         said = M.run_signoff(_unit_ctx(manifest=mfile, project=tmp, gitRoot=tmp),
-                             state, phase)
+                             {}, phase)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     check("dc4b the sign-off verb refusing after a reused green gate drops the "
           "run the drive held, so the next sign-off measures again: %r"
-          % ((said, calls, sorted(state)),),
+          % ((said, calls, sorted(_signoff_of(M))),),
           isinstance(said, tuple) and said[0] == 1
           and "audit-task.py refused (exit 1)" in said[1]
           and calls == ["verify-invariants.py", "audit-task.py"]
-          and "phaseGate" not in state)
+          and "phaseGate" not in _signoff_of(M))
 
 
 def _advance_units(check, M):
@@ -16934,7 +17012,9 @@ def _advance_units(check, M):
     clean = {"verdict": "clean", "findings": []}
     calls = []
     M.signoff_step = lambda ctx, state, phase: calls.append(
-        (state.get("summary"), state.get("unreviewedFixes"))) or None
+        (_signoff_of(M).get("summary"), _signoff_of(M).get("unreviewedFixes"))) \
+        or None
+    _signoff_seed(M)
     sent = M._triage_plan("advance", {
         "advance": True,
         "advanceApplies": lambda: M.advance_applies(clean, _triage_pending())})
@@ -17041,16 +17121,16 @@ def _answer_units(check, M):
         M._verb_or_stop = lambda ctx, script, args, stdin=None: (
             "written: brief.md\n", None)
         state = {}
+        _signoff_seed(M)
         said = M.dispatch_phase_review(_unit_ctx(project=tmp), state,
                                        _unit_phase())
     finally:
         M._verb_or_stop = real_verb
         shutil.rmtree(tmp, ignore_errors=True)
-    check("sa1m the state the driver wrote on dispatching the phase review is "
-          "one `_filed_returns.review_marked` reads as marked - the reading the "
-          "sign-off verb's remedy rests on: %r" % ((state, _text_of(said)[:80]),),
-          state == {"phaseReview": {"head": _HEAD_B}}
-          and _fr.review_marked(state)
+    check("sa1m dispatching the phase review records the head its brief names "
+          "on the phase's sign-off record, and writes nothing in the drive's "
+          "state: %r" % ((state, _signoff_of(M), _text_of(said)[:80]),),
+          state == {} and _signoff_of(M) == {M.REVIEW_HEAD_FIELD: _HEAD_B}
           and _text_of(said).startswith("dispatch "))
     got = M.answer_refusal(_unit_ctx(), pending, "sign-off", SUMMARY)
     check("sa2 sign-off is refused while those answers wait on a human: %r"
@@ -17075,7 +17155,8 @@ def _answer_units(check, M):
     bare = M.answer_refusal(_unit_ctx(), pending, "accept", None)
     left = M._fr.needs_human(returns, bound=_fr.settlement_block(held, "state")
                              ["pairs"])
-    summary = M.signoff_summary(dict(state, summary=SUMMARY), _unit_phase(),
+    summary = M.signoff_summary({"summary": SUMMARY},
+                                state.get(_fr.SETTLED_FIELD), _unit_phase(),
                                 _HEAD_A)
     check("sa3 accept needs a reason; given one, the answers it settled are no "
           "longer put to a human, and the summary keeps the human's words: %r"
@@ -17138,12 +17219,12 @@ def _findings_units(check, M):
           stop is None and calls == ["audit-task.py"]
           and calls_m == ["audit-task.py"] * 3)
 
-    state = {}
     M.signoff_step = lambda ctx, state, phase: None
-    M.apply_phase_answer(_unit_ctx(), state, {}, _unit_phase(),
+    _signoff_seed(M)
+    M.apply_phase_answer(_unit_ctx(), {}, {}, _unit_phase(),
                          _triage_pending(fixesAfter=["P1.4"]), "sign-off",
                          SUMMARY, ())
-    summary = M.signoff_summary(state, _unit_phase(), _HEAD_A)
+    summary = M.signoff_summary(_signoff_of(M), None, _unit_phase(), _HEAD_A)
     check("sf4 a phase signed off over a fix task closed after the review's head "
           "records that in its summary: the fix's own diff went unreviewed, by "
           "name, beside the summary given: %r" % (summary,),
@@ -17211,64 +17292,63 @@ def _findings_units(check, M):
                        "--reason <the summary>"])
     evidence = _evidence_with({_HEAD_A: {"findings": []},
                                _HEAD_B: {"findings": []}})
+    raised = dict(_unit_phase(), drive={M.SIGNOFF_FIELD: {
+        M.EXTRA_ROUNDS_FIELD: 1}})
     try:
-        state = {}
-        rounds = M.review_rounds(_unit_ctx(evidence=evidence), state, _unit_phase())
+        rounds = M.review_rounds(_unit_ctx(evidence=evidence), _unit_phase())
+        more = M.review_rounds(_unit_ctx(evidence=evidence), raised)
         mutant.filed_review_rounds = lambda ctx, phase: 0
-        state_m = {}
-        rounds_m = mutant.review_rounds(_unit_ctx(evidence=evidence), state_m,
+        rounds_m = mutant.review_rounds(_unit_ctx(evidence=evidence),
                                         _unit_phase())
     finally:
         shutil.rmtree(evidence, ignore_errors=True)
     tail_m = M._triage_plan("tail", {"rounds": rounds_m, "still": still,
                                      "after": [], "answers": [], "said": "x"})
-    check("rc3 with the driver's state empty, the round count is re-derived "
-          "from the filed phase returns rather than starting again at zero, "
-          "and written back: %r" % ((rounds, state),),
-          rounds == (2, 2, None) and state == {"reviewRounds": 2, "roundCap": 2})
-    check("rc3m RED TWIN: a driver that counts rounds only in its state file "
-          "forgets them with it, and the round cap is not asked again: %r"
+    check("rc3 the round count is derived from the filed phase returns, with no "
+          "state to start again at zero, and the cap is review.maxRounds raised "
+          "by each one-more-round the phase's sign-off record counts: %r"
+          % ((rounds, more),),
+          rounds == (2, 2, None) and more == (2, 3, None))
+    check("rc3m RED TWIN: a driver that does not count the filed returns forgets "
+          "the rounds, and the round cap is not asked again: %r"
           % ((rounds_m, tail_m[0]),),
           rounds_m == (0, 2, None) and tail_m[0] == "triage")
 
     # A return already filed at HEAD is the review; its findings are recorded
-    # once, however many times the state that recorded them is lost.
+    # once: whether the plan's review holds them is what says so.
     recorded = [dict(f, id="P1-R%d" % (n,)) for n, f in enumerate(FINDINGS[:2], 1)]
     evidence = _evidence_with({_HEAD_A: {"verdict": "findings",
                                          "findings": FINDINGS[:2]}})
+    real_hold = M.hold_signoff
+    held = []
+    M.hold_signoff = lambda ctx, what, **fields: held.append(fields)
     try:
         M.git_head = lambda ctx: _HEAD_A
-        marks = []
-        for phase in (_unit_phase(findings=recorded), _unit_phase()):
-            state = {}
-            marks.append((M.filed_at_head(_unit_ctx(evidence=evidence), state,
-                                          phase), state))
+        mark = M.filed_at_head(_unit_ctx(evidence=evidence), _unit_phase())
+        marked = list(held)
+        del held[:]
         M.git_head = lambda ctx: _HEAD_B
-        none_state = {}
-        none = M.filed_at_head(_unit_ctx(evidence=evidence), none_state,
-                               _unit_phase())
+        none = M.filed_at_head(_unit_ctx(evidence=evidence), _unit_phase())
     finally:
+        M.hold_signoff = real_hold
         shutil.rmtree(evidence, ignore_errors=True)
-    check("rr1 the drive state lost after the phase review was filed: a return "
-          "filed at the current head is read as the review, and the mark is "
-          "recorded at that head - no second dispatch: %r" % (marks[1],),
-          marks[1] == ({"head": _HEAD_A}, {"phaseReview": {"head": _HEAD_A}}))
+    check("rr1 a phase return filed at the current head that the phase's "
+          "sign-off record names no head for is read as the review, and that "
+          "head is recorded on the phase - no second dispatch: %r"
+          % ((mark, marked),),
+          mark == _HEAD_A and marked == [{M.REVIEW_HEAD_FIELD: _HEAD_A}])
     check("rr2 THE TWIN: with no return filed at the current head, nothing is "
-          "marked - a reuse that read any filed return would mark one here: %r"
-          % ((none, none_state),),
-          none == {} and none_state == {})
-    check("rr3 the return reused at the head holds findings the plan already "
-          "records: they are marked recorded, so none is recorded again: %r"
-          % (marks[0],),
-          marks[0][0] == {"head": _HEAD_A, "findings": True}
-          and M.findings_held(_unit_phase(findings=recorded), FINDINGS[:2]))
-    check("rr4 THE TWIN: the same reused return with the plan holding none of "
-          "its findings is not marked recorded, and the plan is read as holding "
-          "none of them - a mark set whenever a return is reused would mark it: "
-          "%r"
-          % ((marks[1][0], M.findings_held(_unit_phase(), FINDINGS[:2])),),
-          "findings" not in marks[1][0]
-          and M.findings_held(_unit_phase(), FINDINGS[:2]) is False)
+          "recorded - a reuse that read any filed return would record one here: "
+          "%r" % ((none, held),),
+          none is None and held == [])
+    check("rr3 a review whose findings the plan already records reads as held, "
+          "so the triage records none of them again: %r"
+          % (M.findings_held(_unit_phase(findings=recorded), FINDINGS[:2]),),
+          M.findings_held(_unit_phase(findings=recorded), FINDINGS[:2]))
+    check("rr4 THE TWIN: with the plan holding none of its findings they read "
+          "as not held, so the triage records them: %r"
+          % (M.findings_held(_unit_phase(), FINDINGS[:2]),),
+          M.findings_held(_unit_phase(), FINDINGS[:2]) is False)
 
     # A task added after the review's head is owed its answers there.
     evidence = _evidence_with({_HEAD_A: {"tasks": [{"id": "P1.1",
@@ -17330,11 +17410,11 @@ def _decline_units(check, M):
     out = {}
     for name, why in (("runtime-boot", "src"), ("gate-coverage", "NO OVERLAP"),
                       ("invariant-breach", "BREACH src-untouched")):
-        state = {"phaseGate": {"head": _HEAD_A, "runId": "run-1"}}
-        said = M.apply_answer(_unit_ctx(), state, {}, phase, {
+        _signoff_seed(M, {"phaseGate": {"head": _HEAD_A, "runId": "run-1"}})
+        said = M.apply_answer(_unit_ctx(), {}, {}, phase, {
             "decision": name, "task": None, "start": None, "why": why},
             "decline", "the human: no")
-        out[name] = (said, state)
+        out[name] = (said, _signoff_of(M))
     remedy = ("the human declined %s; their words are kept for the summary. "
               "Add the task that answers it: audit-task.py add \"<the fix>\" "
               "--phase P1 --files <files>, then next P1")
@@ -17349,8 +17429,8 @@ def _decline_units(check, M):
     # The remedy added: a task is open, so the drive goes on to it.
     added = _unit_phase(tasks=[phase["tasks"][0], {"id": "P1.2",
                                                    "status": "pending"}])
-    state = {}
-    said = M.decline_answer(_unit_ctx(), state, added, "runtime-boot", "no")
+    _signoff_seed(M)
+    said = M.decline_answer(_unit_ctx(), {}, added, "runtime-boot", "no")
     route = M._pending_turn("route", {
         "asked": None, "answer": None, "reason": None, "only": "P1.2",
         "fixes": [], "carryTo": None, "admissible": _never("admissible")})
@@ -17358,16 +17438,17 @@ def _decline_units(check, M):
           "for a decision the human already answered: the decline goes on, and "
           "a drive held to the task drives: %r" % ((said, route),),
           said is None and route == ("drive", None))
-    state = {"declined": ["runtime-boot: the human: it crashes"],
-             "bootConfirmed": {"reason": "booted the old tree", "head": _HEAD_A},
-             "summary": SUMMARY}
-    asked = M.held_at(state, "bootConfirmed", _HEAD_B)
+    _signoff_seed(M, {
+        "declined": ["runtime-boot: the human: it crashes"],
+        "bootConfirmed": {"reason": "booted the old tree", "head": _HEAD_A},
+        "summary": SUMMARY})
+    asked = M.held_at(_signoff_of(M), "bootConfirmed", _HEAD_B)
     M.signoff_step = lambda ctx, state, phase: None
     M.git_head = lambda ctx: _HEAD_B
-    M.apply_phase_answer(_unit_ctx(), state, {}, phase, {
+    M.apply_phase_answer(_unit_ctx(), {}, {}, phase, {
         "decision": "runtime-boot", "task": None, "why": "src"}, "booted",
         "booted on the simulator; settings renders now", ())
-    summary = M.signoff_summary(state, phase, _HEAD_B)
+    summary = M.signoff_summary(_signoff_of(M), None, phase, _HEAD_B)
     check("db3 the sign-off after it asks the boot again, booted binds at the "
           "new head, and the summary keeps the human's no and their yes: %r"
           % ((asked, summary),),
@@ -17391,14 +17472,14 @@ def _decline_units(check, M):
     check("dc2 once the remedy task closes, the phase gate after it asks "
           "gate-coverage again: an accept holds only at the head and the run "
           "it was given over: %r" % (got,), got == ("yes", None, None))
-    state = {"declined": ["gate-coverage: the human: no - the suite never "
-                          "imports f1"], "summary": SUMMARY,
-             "phaseGate": dict(gate)}
+    _signoff_seed(M, {"declined": ["gate-coverage: the human: no - the suite "
+                                   "never imports f1"], "summary": SUMMARY,
+                      "phaseGate": dict(gate)})
     M.git_head = lambda ctx: _HEAD_A
-    M.apply_phase_answer(_unit_ctx(), state, {}, covered, {
+    M.apply_phase_answer(_unit_ctx(), {}, {}, covered, {
         "decision": "gate-coverage", "task": None, "why": "NO OVERLAP"},
         "accept", "the human: the new suite reaches f1", ())
-    summary = M.signoff_summary(state, covered, _HEAD_A)
+    summary = M.signoff_summary(_signoff_of(M), None, covered, _HEAD_A)
     check("dc3 THE TWIN: an accept then signs off, and the summary keeps the "
           "human's no beside their yes: %r" % (summary,),
           summary == "%s Declined on the way: gate-coverage: the human: no - "
@@ -17411,14 +17492,14 @@ def _decline_units(check, M):
     try:
         ctx = _unit_ctx(manifest=mfile, project=tmp, gitRoot=tmp)
         M.run_verb, calls = _fake_verbs({"verify-invariants.py": breach["BREACH"]})
-        state = {"declined": ["invariant-breach: the human: that invariant must "
-                              "hold"]}
-        asked = M.run_signoff(ctx, state, phase)
-        state["breachAccepted"] = {"reason": "the human: accepted after all",
-                                   "head": _HEAD_A}
+        _signoff_seed(M, {"declined": ["invariant-breach: the human: that "
+                                       "invariant must hold"]})
+        asked = M.run_signoff(ctx, {}, phase)
+        _signoff_seed(M, dict(_signoff_of(M), breachAccepted={
+            "reason": "the human: accepted after all", "head": _HEAD_A}))
         M.run_verb, calls_after = _fake_verbs(
             {"verify-invariants.py": breach["BREACH"]})
-        signed = M.run_signoff(dict(ctx, did=[]), state, phase)
+        signed = M.run_signoff(dict(ctx, did=[]), {}, phase)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     check("di2 THE TWIN: the breach is asked again at the next sign-off, and an "
@@ -17455,6 +17536,7 @@ def _landing_units(check, M):
     M.run_verb, calls = _fake_verbs(
         {"close-phase.py": (3, "[close-phase] the parent moved\n", "")})
     state = {}
+    _signoff_seed(M)
     said, stop = M.land(_unit_ctx(), state, phase)
     text = _text_of(stop)
     check("nf1 a moved parent offers no-ff and leave, with the rule that a "
@@ -17476,8 +17558,8 @@ def _landing_units(check, M):
     M._next_chain_phase = lambda ctx: None
     signed = dict(phase, review={"status": "passed"})
     ctx = _unit_ctx()
-    done = M.finish_signoff(ctx, {"leave": "the human merges it by hand "
-                                           "tomorrow"}, signed)
+    _signoff_seed(M, {"leave": "the human merges it by hand tomorrow"})
+    done = M.finish_signoff(ctx, {}, signed)
     check("nf2 leave needs a reason; given one, the drive is done with the phase "
           "signed off and not merged, close-phase never asked, and the lock "
           "released: %r" % ((bare, _text_of(done), ctx["did"], calls, released),),
@@ -17692,9 +17774,10 @@ def _reuse_gate_verb_cases(check, M):
     phase = _phase_of(mpath)
     head = _head(root)
     state = {}
+    _signoff_seed(M)
     with _Env(root):
         banners, stop = M.green_phase_gate(ctx, state, phase, head)
-    held = state.get("phaseGate") or {}
+    held = M.signoff_held(ctx).get("phaseGate") or {}
     project, config = _evio.project_config_for(mpath, root)
     named = _evio.row_by_run(_evio.read_rows(project, config, manifest_path=mpath)["rows"],
                              held.get("runId"))
@@ -17720,7 +17803,8 @@ def _reuse_gate_verb_cases(check, M):
           and _evio.row_by_run(_evio.read_rows(project, config, manifest_path=mpath)["rows"],
                                read_id) is not None)
     before = seen["runs"]
-    M.bind_coverage(state, phase, "the human: a yes over that run", head)
+    M.hold_signoff(ctx, "the accept", coverageAccepted=M.coverage_bound(
+        M.signoff_held(ctx), phase, "the human: a yes over that run", head))
     ctx_again = dict(ctx, did=[])
     with _Env(root):
         again, stop = M.green_phase_gate(ctx_again, state, phase, head)
@@ -17730,7 +17814,7 @@ def _reuse_gate_verb_cases(check, M):
           before == 1 and seen["runs"] == before and again == banners
           and ctx_again["did"] == ["phase gate green (reused %s)"
                                    % (held.get("runId"),)]
-          and M.coverage_held(state, phase, head)
+          and M.coverage_held(M.signoff_held(ctx), phase, head)
           == "the human: a yes over that run")
     # A run held at another head binds nothing even while the ledger would
     # still bind it, so the head clause is read on its own, apart from the
@@ -17749,8 +17833,8 @@ def _reuse_gate_verb_cases(check, M):
           % ((binds, seen["runs"], after, stop),),
           binds == (True, False)
           and seen["runs"] == before + 1 and stop is None and after
-          and (state.get("phaseGate") or {}).get("head") == moved
-          and M.coverage_held(state, phase, moved) is None)
+          and (M.signoff_held(ctx).get("phaseGate") or {}).get("head") == moved
+          and M.coverage_held(M.signoff_held(ctx), phase, moved) is None)
 
 
 def _blocked_verb_cases(check, M):
@@ -18379,7 +18463,8 @@ def _unfiled_phase_review_units(check, M, lookup, lctx):
     try:
         for verb in (read_brief, refuse_brief):
             M.run_verb = verb
-            state = {"phaseReview": {"head": _HEAD_A}}
+            _signoff_seed(M, {M.REVIEW_HEAD_FIELD: _HEAD_A})
+            state = {}
             got = _caught(M.triage, _step_ctx(evidence=evidence), state, {},
                           _unit_phase())
             said.append((_text_of(got), _take_computed(M)))
@@ -18462,7 +18547,8 @@ def _sliced_phase_review_units(check, M, lookup, lctx):
             json.dump({"verdict": "clean"}, fh)
         for refuse in ((), (3,)):
             M.run_verb, asked = reading(refuse)
-            state = {"phaseReview": {"head": head}}
+            _signoff_seed(M, {M.REVIEW_HEAD_FIELD: head})
+            state = {}
             got = _caught(M.triage, ctx_of(), state, {}, _unit_phase())
             said.append((_text_of(got), _take_computed(M), asked))
     finally:
@@ -18795,8 +18881,8 @@ def _continue_units(check):
     pending = _computed(M)
     went = _caught(M.apply_answer, _step_ctx(), state, plan_u, phase, pending, "continue",
                           words)
-    state["summary"] = SUMMARY
-    summary = M.signoff_summary(state, phase, _HEAD_A)
+    summary = M.signoff_summary(dict(_signoff_of(M), summary=SUMMARY), None,
+                                phase, _HEAD_A)
     check("ct2 ALLOW: continue with the human's words goes on - nothing is "
           "printed in its place - and the sign-off summary keeps those words "
           "beside the triage's: %r" % ((went, summary),),
@@ -20670,10 +20756,12 @@ def _banner_units(check):
     summaries = []
     M.git_head = lambda ctx_: _HEAD_A
     M.signoff_step = lambda ctx_, state_, phase_: summaries.append(
-        M.signoff_summary(dict(state_, summary=SUMMARY), phase_, _HEAD_A))
-    held = {"phaseGate": {"head": _HEAD_A, "runId": "r-1", "banners": ["NO OVERLAP"]}}
-    M.apply_phase_answer(_unit_ctx(), held, {}, done, {"decision": "gate-coverage",
-                                                       "task": None},
+        M.signoff_summary(dict(_signoff_of(M), summary=SUMMARY), None, phase_,
+                          _HEAD_A))
+    _signoff_seed(M, {"phaseGate": {"head": _HEAD_A, "runId": "r-1",
+                                    "banners": ["NO OVERLAP"]}})
+    M.apply_phase_answer(_unit_ctx(), {}, {}, done, {"decision": "gate-coverage",
+                                                     "task": None},
                          "accept", words, ())
     check("gb3 accepted with a reason, the answer is bound to the run it was "
           "given over and sign-off goes on, its summary keeping the reason: %r"
@@ -21929,7 +22017,9 @@ def _tree_spelling_units(check):
         if isinstance(path, str) and path.startswith("C:"):
             return real(path, ntpath)
         return real(path, flavour)
-    state = {"wave": {"held": [], "base": "a" * 40}}
+    _sink_records(M)
+    M.sunk_records[None] = {"wave": {"held": [], "base": "a" * 40}}
+    state = {}
     ctx = _step_ctx()
     native = "C:\\r\\wt-P1.1"
     answered = "C:/r/wt-P1.1"
@@ -21945,8 +22035,8 @@ def _tree_spelling_units(check):
           "gave it - under the windows path rules a git-spelled answer keeps its "
           "forward slashes - while a stop naming that tree to a reader names it "
           "natively, with no forward slash in it: %r"
-          % ((added, state["wave"].get("held"), stopped),),
-          added == (answered, None) and state["wave"].get("held") == ["P1.1"]
+          % ((added, _wave_of(M).get("held"), stopped),),
+          added == (answered, None) and _wave_of(M).get("held") == ["P1.1"]
           and native in text and "C:/" not in text
           and ("tree for P1.1" in ctx["did"]))
 
@@ -22348,6 +22438,7 @@ def _wave_plan_rig(M, tasks, answers=None):
             ("audit-task.py", "block"): moved("blocked")}
     both.update(answers or {})
     M.load_phase = lambda ctx: (plan_u, phase)
+    _sink_records(M)
     M.run_verb, calls = _verb_rig(both)
     rows, retired = [], []
     M.wave_row = lambda ctx, action, summary, details: rows.append(action)
@@ -22389,15 +22480,22 @@ def _trees_of(world):
 
 
 def _wave_state(M, trees, tasks=("P1.1", "P1.2"), **extra):
-    """A drive state holding an open wave over `tasks`, the members in
-    `trees` held and their trees seated on `M` (`_seat_trees`). -> (state,
-    the seated world)."""
+    """An open wave over `tasks` recorded on the phase `M` keeps in memory
+    (`_sink_records`), the members in `trees` held and their trees seated on
+    `M` (`_seat_trees`). -> (the drive state the steps are handed, empty since
+    the wave is not kept there, the seated world)."""
     world = _seat_trees(M, trees)
     wave = {"id": "P1-w1", "base": _WAVE_BASE, "tasks": list(tasks),
             "width": 2, "widthBasis": "executor.waveWidth 2",
             "held": sorted(trees)}
     wave.update(extra)
-    return {"wave": wave}, world
+    M.sunk_records[None] = dict(M.sunk_records.get(None) or {}, wave=wave)
+    return {}, world
+
+
+def _wave_of(M):
+    """The wave `M` records in flight (`_sink_records`), {} when none."""
+    return M.held_wave(None)
 
 
 def _first_line(said):
@@ -22799,18 +22897,18 @@ def _red_sibling_units(check):
           "in its own tree, and the red one's decision is what is printed, as a "
           "decision rather than among the dispatches; the drive's state keeps "
           "no decision: %r"
-          % ((said, seen, M.computed, sorted(state), sorted(state["wave"])),),
+          % ((said, seen, M.computed, sorted(state), sorted(_wave_of(M))),),
           isinstance(said, dict) and said.get("kind") == "decide"
           and _first_line(said) == _RED_LINE
           and seen == [("P1.1", _WAVE_TREE), ("P1.2", _WAVE_TREE2)]
           and set(d.get("decision") for d in M.computed) == {"gate-red"}
-          and "pending" not in state and "parked" not in state["wave"]
+          and "pending" not in state and "parked" not in _wave_of(M)
           and [t["status"] for t in phase["tasks"]] == ["in_progress", "done"])
     check("wr2 the red task's tree is kept for its retry: the wave still holds "
           "it and git still lists it, and only the closed sibling's tree is "
-          "taken down: %r" % ((state["wave"].get("held"), _trees_of(world),
+          "taken down: %r" % ((_wave_of(M).get("held"), _trees_of(world),
                                retired),),
-          "P1.1" in state["wave"].get("held", [])
+          "P1.1" in _wave_of(M).get("held", [])
           and _trees_of(world).get("P1.1") == _WAVE_TREE and retired == ["P1.2"])
     del seen[:]
     again = [_caught(M.drive_locked, ctx, state, None, None, ()) for _ in range(2)]
@@ -22858,11 +22956,11 @@ def _parked_units(check):
     check("wp0 the first member's reviewer is dispatched while the second's "
           "no-executor-return decision is computed and not printed, and the "
           "drive's state keeps none of it: %r"
-          % ((sent, M.computed, sorted(state["wave"])),),
+          % ((sent, M.computed, sorted(_wave_of(M))),),
           sent == ["dispatch audit-reviewer P1.1 model=sonnet "
                    "brief=.claude/state/briefs/P1.1/r.md"]
           and [d.get("decision") for d in M.computed] == ["no-executor-return"]
-          and "pending" not in state and "parked" not in state["wave"]
+          and "pending" not in state and "parked" not in _wave_of(M)
           and "decide " not in _text_of(said))
     filed["P1.2"] = True
     said = _caught(M.walk_wave, _step_ctx(), state)
@@ -22912,21 +23010,21 @@ def _tree_setup_units(check):
             check("wt1 the fixture crashes where it means to: the tree verb dies "
                   "inside the setup of P1.1's tree, after P1.1 was started once, "
                   "and the wave holds no tree: %r"
-                  % ((said, state["wave"].get("held"), starts, stepped),),
+                  % ((said, _wave_of(M).get("held"), starts, stepped),),
                   said == ("raised", "RuntimeError: the session died inside the "
                                      "setup of %s" % (_WAVE_TREE,))
-                  and state["wave"].get("held") == [] and len(starts) == 1
+                  and _wave_of(M).get("held") == [] and len(starts) == 1
                   and stepped == [] and rows == [])
         else:
             check("wt3 a setup that fails stops the drive as could-not-run, "
                   "dispatching nothing and holding no tree: %r"
-                  % ((said, state["wave"].get("held"), stepped),),
+                  % ((said, _wave_of(M).get("held"), stepped),),
                   said == ("stop", (1, "[drive-phase] P1: stopped - the tree of "
                                        "P1.1 is made, and its setup did not "
                                        "complete - could not run, not red, and no "
                                        "attempt is spent; the next run sets it up "
                                        "again: setup exited 1"))
-                  and state["wave"].get("held") == [] and stepped == []
+                  and _wave_of(M).get("held") == [] and stepped == []
                   and rows == [])
         del calls[:]
         again = _caught(M.step_member, ctx, state, "P1.1")
@@ -22935,12 +23033,12 @@ def _tree_setup_units(check):
               "task, holds the tree it hands back, dispatches in it, and starts "
               "nothing again - no attempt spent: %r"
               % ("wt2" if first == "crash" else "wt4",
-                 (again, adds, _scripts(calls), state["wave"].get("held"),
+                 (again, adds, _scripts(calls), _wave_of(M).get("held"),
                   stepped)),
               again[0] == "dispatch" and len(adds) == 1
               and adds[0][:2] == ["task-add", "audit-plan.json"]
               and adds[0][2:5] == ["P1.1", "--base", _WAVE_BASE]
-              and state["wave"].get("held") == ["P1.1"]
+              and _wave_of(M).get("held") == ["P1.1"]
               and _trees_of(world) == {"P1.1": _WAVE_TREE}
               and stepped == [_WAVE_TREE]
               and not [a for s, a, _i in calls if s == "audit-task.py"]
@@ -22961,15 +23059,15 @@ def _adopt_units(check):
           "git lists it and is named, the state records no copy of it, and the "
           "wave is dropped with its done row: %r"
           % ((said, state, ctx["did"], rows),),
-          said is None and "wave" not in state and "keptTrees" not in state
+          said is None and not _wave_of(M) and "keptTrees" not in state
           and _trees_of(world) == {"P1.1": _WAVE_TREE}
           and ctx["did"] == ["tree of P1.1 kept for a later wave at %s" % (_WAVE_TREE,),
                              "wave P1-w1 done"]
           and rows == ["wave.done"])
 
-    # The driver's own state writer runs here, into a scratch state dir, so
-    # what the drive leaves there is on disk beside the tree git lists: the
-    # brief's reader is asked below which base it names.
+    # The driver's own writers of its state run here, into a scratch state
+    # dir; the wave it opens is recorded on the phase (`_sink_records`), and
+    # the brief's reader is asked below which base it names.
     M, _w = _load("drive_phase_wave_adopt")
     held = _harness.fixture_root("drive-adopt-state-")
     adopted = json.dumps({"path": _WAVE_TREE, "adopted": True, "base": _WAVE_BASE,
@@ -22983,13 +23081,14 @@ def _adopt_units(check):
         stepped.append(tree) or M.dispatch_said(
             ctx, "executor", task_["id"], "audit-executor", "sonnet",
             ".claude/state/briefs/%s/b.md" % (task_["id"],)))
-    state = {"waves": 1}
+    M.sunk_records[None] = {M.WAVES_FIELD: 1}
+    state = {}
     ctx = _step_ctx(stateDir=held)
     opened = _caught(M.wave_step, ctx, state, _step_plan(phase), phase, 2,
                      "executor.waveWidth 2")
     said = _caught(M.wave_step, ctx, state, _step_plan(phase), phase, 2,
                    "executor.waveWidth 2")
-    wave = state.get("wave") or {}
+    wave = _wave_of(M)
     adds = [a for s, a, _i in calls if s == "manage-worktrees.py"]
     member_base = M.member_base(ctx, {"id": "P1.1"})
     check("wt6 a later wave over the member started again opens on its kept "
@@ -23009,14 +23108,13 @@ def _adopt_units(check):
           and stepped == [_WAVE_TREE]
           and rows == ["wave.start", "task.worktree"])
 
-    # The two bases differ (the wave's is the new one, on disk in the state),
+    # The two bases differ (the wave's is the new one, recorded on the phase),
     # so a reader that took the wave's base for every member names the wrong
     # commit here. The brief's reader asks git's list read with the markers -
     # the seated world - and nothing the drive wrote.
     lookup = _loader.load_script("audit-lookup.py", "lookup_adopted_base",
                                  cache=False)
-    on_disk, problem = _fr.drive_state(held, PHASE)
-    disk_wave = on_disk.get("wave") or {}
+    recorded = _wave_of(M)
     real_tt = lookup._worktrees.task_trees
     lookup._worktrees.task_trees = lambda root, phase_id, run=None, config=None: {
         "trees": dict(world) if phase_id == PHASE else {}, "duplicates": [],
@@ -23031,9 +23129,9 @@ def _adopt_units(check):
         lookup._worktrees.task_trees = real_tt
     check("wt6r the brief of the adopted member names the base its tree's "
           "marker records - the one it was cut at - and not the later wave's the "
-          "drive's state holds: %r" % ((problem, disk_wave, read, named),),
-          problem == "" and disk_wave.get("base") == _WAVE_NEW_BASE
-          and "bases" not in disk_wave and "trees" not in disk_wave
+          "phase's drive record holds: %r" % ((recorded, read, named),),
+          recorded.get("base") == _WAVE_NEW_BASE
+          and "bases" not in recorded and "trees" not in recorded
           and read == (_WAVE_TREE, _WAVE_BASE)
           and named == ["base: %s" % (_WAVE_BASE,)])
     # Two trees carrying the key with none where its tree is cut: the brief
@@ -23246,7 +23344,7 @@ def _phase_review_lost_state_units(check, M):
               "back from its hand-out: the review is marked at HEAD and the step "
               "waits on that session's own record, dispatching and filing "
               "nothing: %r" % ((mark, wait_text),),
-              rec0 is not None and mark == {"head": head}
+              rec0 is not None and mark == head
               and wait_text.startswith("wait %s:" % (PHASE,))
               and os.path.basename(rec0) in wait_text and submitted == [])
         # ENDED, THEN LOST: a fresh dispatch after the loss goes on past the
@@ -24002,7 +24100,7 @@ def _rf_wave_walk(blocked_by):
     sent = re.findall(r"^dispatch \S+ (P1\.\d) ", _text_of(said), re.M)
     # The did-lines about P1.1 other than its own start: what the walk said
     # about a member it did not start.
-    return (started, sent, list((state.get("wave") or {}).get("tasks") or []),
+    return (started, sent, list(_wave_of(M).get("tasks") or []),
             [d for d in ctx["did"] if "P1.1" in d and d != "started P1.1"],
             [t["status"] for t in phase["tasks"]])
 
@@ -25959,6 +26057,94 @@ def _lost_marks_cases(check):
           kept == expected)
 
 
+# --- a lost drive state, between every two calls of a wave driven to sign-off -------
+# A two-member wave through its dispatch, its integration, the phase review, the
+# triage answered `sign-off` and the landing. Every phase-level fact the drive
+# acts on - the wave and its trees, the review's head, the answers given at
+# sign-off - is read off the plan, git and the records beside the drive's
+# dispatches, so deleting the drive's state file before every `next` prints the
+# same lines as keeping it. The lines are compared with what differs between two
+# fixtures by construction - their paths, their commits, the clock - masked.
+_LPW_SHA = re.compile(r"\b[0-9a-f]{7,40}\b")
+_LPW_AT = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ|\d{8}T\d{6}Z")
+
+
+def _lpw_lines(text, roots):
+    """The lines of one print with each fixture path in `roots` - longest
+    first, so a path is never masked by a prefix of it - a commit and a stamp
+    masked."""
+    for where in roots:
+        text = text.replace(where, "<root>")
+    return _LPW_AT.sub("<at>", _LPW_SHA.sub("<sha>", text)).splitlines()
+
+
+def _lpw_drive(M, label, lose):
+    """Drive a two-member wave fixture to `done`, deleting the drive's state
+    file before every `next` when `lose`: `(seen, held)` - each call's code
+    and masked lines, and the keys the state file holds after each call."""
+    root, mpath = _wave_repo("lpw-" + label, 2)
+    with open(os.path.join(root, ".claude", "audit.config.json"),
+              encoding="utf-8") as fh:
+        trees = json.load(fh)["executor"]["worktreeRoot"]
+    roots = sorted(set([trees, os.path.realpath(trees), root,
+                        os.path.realpath(root)]), key=len, reverse=True)
+    seen, held, reply = [], [], []
+    for _ in range(12):
+        if lose:
+            _lose_state(root)
+        code, text = _next(M, root, mpath, *reply)
+        reply = []
+        seen.append((code, _lpw_lines(text, roots)))
+        held.append(sorted(_drive_state(root)))
+        kind = instruction(text)
+        if code != 0 or kind[0] != "dispatch":
+            if kind == TRIAGE:
+                reply = ["--answer", "sign-off", "--reason", SUMMARY]
+                continue
+            break
+        if kind[1] == "executor":
+            for task_id in _dispatched(text):
+                _file_wave_executor(root, mpath, task_id)
+        elif kind[2] == PHASE:
+            _file_phase_review(root, mpath, text)
+        else:
+            _file_reviewer(root, mpath, kind[2])
+    return seen, held
+
+
+def _lost_phase_wave_cases(check):
+    """(lpw) Every phase-level fact the drive acts on survives a lost state
+    file: a two-member wave driven to sign-off prints the same lines with the
+    drive's state file deleted before every `next` as with it kept, and the
+    file is never written."""
+    M, why = _load("drive_phase_lost_phase")
+    if M is None:
+        check("lpw1 the driver loads", False, why)
+        return
+    kept, kept_held = _lpw_drive(M, "kept", False)
+    lost, lost_held = _lpw_drive(M, "lost", True)
+    differ = [(n, k, l) for n, (k, l) in enumerate(zip(kept, lost)) if k != l]
+    check("lpw1 a two-member wave driven to sign-off with the drive's state file "
+          "deleted before every next prints the same lines as with it kept - "
+          "the wave, its integration, the phase review, the triage and the "
+          "landing: %r" % ((differ, len(kept), len(lost)),),
+          len(kept) == len(lost) and not differ)
+    steps = [next((ln.split()[0] for ln in lines
+                   if ln.split() and ln.split()[0] in ("dispatch", "decide", "done")),
+                  None) for _code, lines in kept]
+    check("lpw2 THE TWIN: the kept drive is the one the phase asks for - the "
+          "wave's two executors, the phase reviewer, the triage, done - so an "
+          "equal pair is not two drives that stopped alike: %r" % ((steps, kept),),
+          [c for c, _l in kept] == [0] * len(kept)
+          and steps == ["dispatch", "dispatch", "decide", "done"]
+          and any("decide triage" in ln and "returned `clean`" in ln
+                  for ln in kept[2][1]))
+    check("lpw3 the drive's state file is never written, in either drive: "
+          "every phase-level fact is on the plan, in git or beside the drive's "
+          "dispatches: %r" % ((kept_held, lost_held),),
+          all(h == [] for h in kept_held + lost_held))
+
+
 def _lost_wave_cases(check):
     """(lsw) A drive state file lost mid-wave loses nothing: the next `next`
     names the same member trees - read off git's worktree list and the markers
@@ -25984,7 +26170,7 @@ def _lost_wave_cases(check):
                                 _flag(lost["before"].get("P1.2"), "--launch"),
                                 _flag(wait, "--tree"), lost["git"],
                                 lost["measured"], lost["status"]),),
-          lost["lost"] is True and lost["ran"] == 0 and lost["code"] == 0
+          lost["lost"] is not None and lost["ran"] == 0 and lost["code"] == 0
           and _signal_head(lost["line"]) == ("dispatch", "P1.2")
           and "no gate row for P1.2 since" in lost["line"]
           and lost["status"] == {"P1.1": "done", "P1.2": "in_progress"}
@@ -26636,6 +26822,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("ls-block", "_lost_state_cases"),
           ("lm-block", "_lost_marks_cases"),
           ("lsw-block", "_lost_wave_cases"),
+          ("lpw-block", "_lost_phase_wave_cases"),
           ("rs-block", "_resume_from_shard_cases"),
           ("ap-block", "_argv_floor_cases"))
 
