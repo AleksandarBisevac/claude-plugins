@@ -1227,7 +1227,7 @@
     {
       "id": "P193",
       "title": "Wave and background-gate facts are read from git and the shard",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P193.json"
     }
   ],
