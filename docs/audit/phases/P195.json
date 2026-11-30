@@ -619,6 +619,49 @@
       "startedAt": null,
       "completedAt": null,
       "verifiedBy": []
+    },
+    {
+      "id": "P195.6-fj9",
+      "title": "CI runs the sweep on the oldest interpreter the plugin claims to support",
+      "status": "pending",
+      "description": "Owner decision 2026-11-30: the plugin publishes support for Python 3.8 and up, but CI runs every suite on 3.12 only (the 3.9/3.11 setup in the lint job measures hook imports; vermin checks syntax). A behavioural difference on an older interpreter - argparse before 3.12 not matching an optional positional after an option, which broke every `submit` on 3.8-3.11 - was invisible.\n\nProperty: one CI leg runs the sweep on the oldest interpreter actions/setup-python still provides (3.9 if 3.8 is not offered on the pinned runner image - check and say which; the published floor statement must say what is exercised), on linux, per-run. Add it as a verify.sh slice (e.g. `selftests-floor`, running tools/sweep-selftests.py under that interpreter) and a ci.yml matrix row/job, so tools/gate-parity.py holds the two together; respect the CI wall-time budget (it runs in parallel with the existing legs - measure, and shard it like the linux plain leg if it would become the critical path); every job keeps its pinned image and a time bound backed by a `longest` line (gate-parity enforces both). Suites that legitimately need a newer interpreter, if any, are named with a reason, never silently skipped. Red-first: the leg, run locally with /usr/bin/python3 (3.9.6) over tests/test_drive_phase.py before the P195.5 argparse fix lands, would go red on the submit spelling; state how that was shown.",
+      "files": [
+        ".github/workflows/ci.yml",
+        "tools/verify.sh",
+        "tools/gate-parity.py",
+        "tests/test_gate_parity.py",
+        "CONTRIBUTING.md",
+        "changelog.d/P195.6.changed.md"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_gate_parity.py"
+        ],
+        "gateBasis": "files"
+      },
+      "model": "sonnet",
+      "skills": [
+        "reproducing-ci-locally",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P195.5-fj9"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
     }
   ],
   "reviewPerTask": "signals",

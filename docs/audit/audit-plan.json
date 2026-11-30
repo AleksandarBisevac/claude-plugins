@@ -1369,7 +1369,8 @@
       "P169.11-6l3",
       "P169.14-6l3",
       "P169.17-6l3",
-      "P169.25-6l3"
+      "P169.25-6l3",
+      "P195.6-fj9"
     ],
     ".gitignore": [
       "P4.4",
@@ -1860,7 +1861,8 @@
       "P169.26-6l3",
       "P169.29-6l3",
       "P170.1",
-      "P176.2-ihj"
+      "P176.2-ihj",
+      "P195.6-fj9"
     ],
     "PLUGIN-BUILD-GUIDE.md": [
       "P2.4",
@@ -9724,7 +9726,8 @@
       "P169.29-6l3",
       "P170.1",
       "P186.2",
-      "P188.1"
+      "P188.1",
+      "P195.6-fj9"
     ],
     "tools/harvest-worktree.py": [
       "P43.3"
@@ -10035,7 +10038,8 @@
       "P169.14-6l3",
       "P169.17-6l3",
       "P169.25-6l3",
-      "P170.1"
+      "P170.1",
+      "P195.6-fj9"
     ],
     "plugins/audit/scripts/governance/_gate_derive.py": [
       "P79.2",
@@ -15802,6 +15806,12 @@
     ],
     "changelog.d/P195.5.fixed.md": [
       "P195.5-fj9"
+    ],
+    "tests/test_gate_parity.py": [
+      "P195.6-fj9"
+    ],
+    "changelog.d/P195.6.changed.md": [
+      "P195.6-fj9"
     ]
   },
   "bugs": [
