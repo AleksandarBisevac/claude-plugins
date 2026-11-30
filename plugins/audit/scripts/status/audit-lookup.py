@@ -612,20 +612,22 @@ def wave_tree_read(ctx, phase, task):
     base that marker records (a move of the tree rewrites it) - or
     `(None, None, None)` for a task with no tree (width 1, or a phase not
     driven in waves, or a git root in no repository, where no tree stands).
-    `error` is git's refusal to list its worktrees in a repository, or two
-    trees carrying the task's key with none where its tree is cut: which tree
-    the task works in is then not known."""
+    `error` is the sentence for the cause - git's refusal to list its
+    worktrees in a repository, or two trees carrying the task's key with none
+    where its tree is cut (the drive's words, `unresolved_trees_words`): which
+    tree the task works in is then not known."""
     read = _worktrees.task_trees(ctx["gitRoot"], str(phase.get("id")),
                                  config=ctx.get("config"))
     if read["trees"] is None and not _worktrees.in_a_repository(ctx["gitRoot"]):
         return None, None, None
     if read["trees"] is None:
-        return None, None, read["error"]
-    ambiguous = [d["path"] for d in read["duplicates"]
-                 if d["chosen"] is None and d["key"] == str(task.get("id"))]
+        return None, None, "git would not list the worktrees of %s (%s)" % (
+            ctx["gitRoot"], read["error"])
+    ambiguous = _worktrees.unresolved_trees_words(
+        ctx["gitRoot"], ctx.get("config"),
+        [d for d in read["duplicates"] if d["key"] == str(task.get("id"))])
     if ambiguous:
-        return None, None, ("%d trees carry its key and none stands where its "
-                            "tree is cut: %s" % (len(ambiguous), " and ".join(ambiguous)))
+        return None, None, ambiguous
     entry = read["trees"].get(str(task.get("id")))
     if not entry:
         return None, None, None
@@ -644,10 +646,9 @@ def wave_tree_lines(ctx, phase, task):
     task with no tree, and the refusal itself when git would not say."""
     tree, base, error = wave_tree_read(ctx, phase, task)
     if error is not None:
-        return ["tree: not known - the worktrees of %s could not be told apart (%s), "
-                "so whether this task works in a tree of its own is not known; "
-                "stop and say so rather than work in the project" % (
-                    ctx["gitRoot"], error)]
+        return ["tree: not known - %s, so whether this task works in a tree of its "
+                "own is not known; stop and say so rather than work in the "
+                "project" % (error,)]
     if tree is None:
         return []
     return ["tree: %s" % (tree,),

@@ -5654,9 +5654,12 @@ def _stop_note_cases(check):
         {"at": before, "text": drv.STOP_NOTE % ("executor", "agent", before, "aaaa1111")},
         {"at": now, "text": drv.STOP_NOTE % ("executor", "agent", now, "bbbb2222")},
         {"at": now, "text": "an operator's own note"}])
-    phase["drive"] = {"stop": {"at": "2026-11-02T10:05:00Z",
-                               "decision": "gate-red", "subject": "P2.1",
-                               "basis": "the gate is red", "options": ["retry"]}}
+    open_stop = {"at": "2026-11-02T10:05:00Z",
+                 "decision": "gate-red", "subject": "P2.1",
+                 "basis": "the gate is red", "options": ["retry"],
+                 drv.PARKED_FIELD: {"decision": "gate-red", "task": "P2.1",
+                                    "start": now}}
+    phase["drive"] = {"stop": open_stop}
     plain = M.render_status(_fixture(), M.rollup(_fixture(), [], []))
     text = M.render_status(plan, M.rollup(plan, [], []))
     lines = [ln for ln in text.splitlines() if "stop note" in ln]
@@ -5691,6 +5694,26 @@ def _stop_note_cases(check):
           "writes one in: %r" % ((shown, got),),
           got == ("reviewer", now) and M._stop_note_of("note") is None
           and M._stop_note_of(drv.STOP_NOTE_PREFIX + "something else") is None)
+    # An answer drops the identity the stop held (`unpark`) and keeps the stop
+    # and the answer as history: the same record, one field short, and the
+    # drive's own `unpark` is what makes it - so the fixture is not hand-built
+    # to agree with the reader.
+    answered = {"stop": dict(open_stop)}
+    drv.write_drive_record = lambda ctx, change, why: answered.update(change(answered))
+    drv.unpark({}, {}, answer="retry", reason="the gate was flaky")
+    closed = json.loads(json.dumps(phase))
+    closed["drive"] = answered
+    lines_open = M._stop_note_lines(dict(phase, tasks=[]))
+    lines_done = M._stop_note_lines(dict(closed, tasks=[]))
+    check("sn5 a stop that was ANSWERED (the drive's own `unpark`: the identity "
+          "dropped, the stop and the answer kept) prints no phase stop line, "
+          "and the same stop still open prints one - the pair, so a reader "
+          "that printed every stop or none fails one half: open %r, "
+          "answered %r (answer %r)" % (lines_open, lines_done,
+                                       (answered.get("answer") or {}).get("word")),
+          len(lines_open) == 1 and "gate-red" in lines_open[0]
+          and lines_done == [] and (answered.get("answer") or {}).get("word") == "retry"
+          and "stop" in answered and drv.PARKED_FIELD not in answered["stop"])
 
 
 def _selftest():

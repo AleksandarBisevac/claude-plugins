@@ -483,7 +483,7 @@
     {
       "id": "P194.2-4hm",
       "title": "Two trees carrying one task key are told apart by the task's default path, never by the order git lists them",
-      "status": "in_progress",
+      "status": "done",
       "description": "CI (linux, plain and stress legs) is red on tests/test_drive_phase.py ta22b; macOS passes. Cause: `_worktrees.task_trees` builds `dict((r[\"key\"], ...) for r in rows)`, so when two trees carry a marker with the same key (here the task's own tree and a stray tree marked plain `P1.1`), the one git lists LAST silently wins - and `git worktree list` order differs by platform. `keep_old_tree` then keeps the wrong tree (old-2) instead of the task's tree.\n\nProperty: no reader of task trees picks between two trees carrying one key by list order. Decide it once, in `task_trees`: the tree at the task's default path (`_worktrees.default_tree_path`, where task-add cuts it) is the key's tree; any other tree carrying the same key is reported as a duplicate (`duplicates` beside `trees`), and a drive reader that meets a duplicate it cannot resolve that way stops with a named message naming both paths. Red-first: a case that lists the two trees in each order (fake the git answer) and gets the same tree both times; ta22b green on linux order. Keep audit-status/audit-lookup readers consistent.",
       "files": [
         "plugins/audit/scripts/git/_worktrees.py",
@@ -516,14 +516,20 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "20ce6545752a",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "_worktrees.py: task_trees(git_root, phase_id, run=None, config=None) now groups the phase's marker rows by key; one tree carrying a key is that key's tree wherever it stands; with two or more, the tree standing where the key's tree is cut (new configured_tree_path of config's executor.worktreeRoot, else default_tree_path) is the key's, and every other candidate goes into a new `duplicates` list (marked_trees row plus `chosen`, the key's tree path, None when no candidate stands at the place so none is chosen and the key is absent from `trees`); duplicates sorted by path; duplicates None beside error. drive-phase.py: tree_path delegates to configured_tree_path; marked_trees(ctx) passes ctx config and raises ValueError (a stop at drive level) naming every path when a key is unresolved, which member_tree/keep_old_tree/asides_of/kept_members all go through. audit-lookup.py (scope widened by me with audit-task.py scope +plugins/audit/scripts/status/audit-lookup.py, since the brief's wave_tree reads task_trees): wave_tree_read passes config, and returns an error naming the paths for an unresolved key so wave_tree_lines says the tree is not known. audit-status kept_trees_block reads marked_trees rows (one per tree, no key collapse) so needed no edit. Tests: tests/test__worktrees.py tt4 (either order via a git runner that reverses the worktree list records, same tree, other named duplicate), tt5 (neither at default path: none chosen, both named, same either order; a lone-key tree anywhere is still its key's - the over-fire direction), tt6 (executor.worktreeRoot place wins); tests/test_drive_phase.py ta22b fixture now puts the task's tree where the drive cuts it (worktree move + worktreeRoot in ctx config) since its old fixture left both P1.1 trees off the cut path, ta22c (two P1.1 trees none at cut path: keep_old_tree raises naming both paths, marker untouched), wt6s (lookup brief for an unresolved key), wt6r mock widened for the new arg. PLUGIN-BUILD-GUIDE.md: _worktrees and drive sections say the rule. changelog.d/P194.2.fixed.md written; changelog.d/P194.1.changed.md stop-note shape now carries (<agent|session>). Sweeps: 6 files 2267 cases green (worktrees, drive_phase, audit_status, audit_lookup, manage_worktrees, tools/_suite.py); test_drive_phase+test__deps+test__worktrees green after the final edits (1300 + 313 + 188 cases); --spaced over test__worktrees and test_drive_phase green (1488 cases, exit 0). The helper's red-first run is on tests/test__worktrees.py alone (narrowed from the brief's two-file gate to avoid a ~20 CPU-minute replay of test_drive_phase; the full two-file command was run green above). Code lines (linekinds code) before->after: _worktrees.py 1366->1392; drive-phase.py 11181->11186; audit-lookup.py 2025->2031; tests/test__worktrees.py 2501->2563; tests/test_drive_phase.py 25307->25343. Dependants: drive-phase.py/test_drive_phase.py importers (test_drive_without_model, test_stamp_verification etc.) use names I did not rename - still correct (drive_phase suite ran in the sweep; the others untouched names); _worktrees importers (close-phase, integrate-task, manage-worktrees, _evidence_io, run-test-gate, stamp-verification, guard-release) call other functions, task_trees only gained an optional kwarg and result keys - still correct; manage-worktrees suite ran green. PLUGIN-BUILD-GUIDE dependants: only prose added. tools/affected.py names _worktrees.py:309 in prose - unchanged function. claims: 1 task_trees and marked_trees docstrings describe the grouping and ValueError the code does (task_trees loop, marked_trees unresolved branch); lookup docstring extended to the ambiguous error it returns. 2 tt4 red before fix (order-dependent answer shown), green after; tt5 is the over-fire allow case (a lone key tree anywhere stays that key's tree); ta22c covers the stop. 3 readers of task_trees/marked_trees: drive-phase marked_trees (fixed), lookup wave_tree_read (fixed), audit-status kept_trees_block reads rows not the dict (left, no collapse), test_drive_phase helpers call task_trees with single trees (unchanged, green). 4 the rule lives in a mechanism: task_trees, pinned by tt4-tt6. 5 n/a no property recorded. 6 n/a no guard. 7 no number written in prose; the stop message count is derived at runtime.",
+        "descriptive": "Two trees carrying one task key no longer resolve by git's platform-dependent list order: the tree at the key's cut path is the key's, others are duplicates, and an unresolvable pair stops the drive naming both paths."
       },
       "startedAt": "2026-11-30T04:18:20Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-11-30T04:39:55Z",
+      "verifiedBy": [
+        "tt4: a tree at the default path wins over a stray tree carrying the same key whichever order git lists them, other named duplicate",
+        "tt5: no tree at the default path -> none chosen, both named, same either order; lone key tree anywhere still chosen",
+        "tt6: executor.worktreeRoot place decides",
+        "ta22c: keep_old_tree stops naming both paths for an unresolved key",
+        "wt6s: lookup brief says tree not known for an unresolved key"
+      ],
       "notes": [
         {
           "at": "2026-11-30T04:18:17Z",
@@ -561,6 +567,24 @@
             "ms": 155164,
             "basis": "durationMs in run 2026-11-30T04:39:45Z.3be0db's record (run-test-gate --record)",
             "runId": "2026-11-30T04:39:45Z.3be0db"
+          },
+          {
+            "basis": "hand-out to the filed return (P194.2-4hm `writerClaim` (round 1 of start 2026-11-30T04:18:20Z), recorded at 2026-11-30T04:36:39Z), less 74994 ms of 1 proof stage noted inside it (the proof is recorded as a stage of its own); the agent's own start is not recorded, so any wait before it is inside this length",
+            "kind": "writer",
+            "ms": 1019006,
+            "startedAt": "2026-11-30T04:18:25Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-11-30T04:39:45Z.3be0db",
+            "kind": "wait",
+            "ms": 0,
+            "startedAt": "2026-11-30T04:36:50Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 20ce6545752a",
+            "kind": "commit",
+            "ms": 2234,
+            "startedAt": "2026-11-30T04:39:51Z"
           }
         ],
         "firstStartedAt": "2026-11-30T04:18:20Z"
@@ -810,6 +834,383 @@
         "runId": "2026-11-30T04:39:49Z.a9f5a9",
         "status": "passed",
         "at": "2026-11-30T04:39:49Z"
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "20ce6545752a",
+        "at": "2026-11-30T04:39:55Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-11-30T04:36:36Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test__worktrees.py` in a throwaway tree at HEAD exited 1 with 2 of 188 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - tt4 (house FAIL), tt5 (house FAIL): SELFTEST FAILED: 185/188 cases passed; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:a66bae1febcfdc3aab5f40e6d88fcd4516128f4ada60a2342a672c7d2d636f37; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "status": "proved",
+        "source": "red-first-helper"
+      }
+    },
+    {
+      "id": "P194.3-4hm",
+      "title": "Task-add adopts through the one tree decision, status prints only an open stop, and a running writer's wait is worded as running",
+      "status": "in_progress",
+      "description": "Phase-end review fixes for P194 (review probes in <scratchpad>/rev194/: rev_probe.py, adopt_probe.py, sn_probe.py).\n\n1 (med) plugins/audit/scripts/git/manage-worktrees.py ~600-610 do_task_add: its adopt loop takes the FIRST-listed tree whose marker names the task, while `_worktrees.task_trees` picks the tree at the default path; with two trees marked P1.1 the drive's add_tree uses task-add's path for one step and member_tree's for the rest. Route the adopt through task_trees (one decision, no second loop) and delete the loop; on an unresolvable duplicate, refuse naming both paths, same words as the drive. Case: both porcelain orders adopt the same tree.\n2 (med, user-visible) plugins/audit/scripts/status/audit-status.py ~1895-1903 _stop_note_lines prints phase.drive.stop whenever it holds a decision, but unpark keeps the stop after it is answered (drops parked, writes answer). Print it only while the stop is open (the drive's open_stop predicate, one definition shared, not a copy), so the RESUMABLE lines say where the run stopped. Case: an answered gate-red on a done task prints nothing; an open one prints.\n3 (low) drive-phase advance ~9321 untrusted_said(..., once=True) on writer_wait: a still-running writer is described as \"filed no return, so the changed paths are untrusted\". On a wait, word it as running (\"the writer session is still running or not started; its N changed path(s) are not yet filed\") and do not write a plan note for each path set seen during a wait - name it once per start.\n4 (low) plugins/audit/scripts/status/audit-lookup.py ~647 says \"could not be told apart\" for every error, including git refusing to list worktrees; word each by its cause.\nReport measured code lines before/after per changed .py.",
+      "files": [
+        "plugins/audit/scripts/git/manage-worktrees.py",
+        "plugins/audit/scripts/status/audit-status.py",
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_manage_worktrees.py",
+        "tests/test_audit_status.py",
+        "tests/test_audit_lookup.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P194.3.fixed.md",
+        "PLUGIN-BUILD-GUIDE.md",
+        "plugins/audit/scripts/git/_worktrees.py",
+        "plugins/audit/scripts/governance/_decide.py",
+        "tests/test__decide.py",
+        "tests/test__worktrees.py",
+        "changelog.d/P194.1.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_manage_worktrees.py: two trees marked with one task adopt the default-path tree in either listing order; tests/test_audit_status.py: an answered drive stop prints no stop line, an open one does"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_manage_worktrees.py tests/test_audit_status.py tests/test_audit_lookup.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-11-30T04:51:01Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-11-30T04:50:58Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/git/manage-worktrees.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/git/manage-worktrees.py - a section headed by its path"
+        },
+        {
+          "at": "2026-11-30T04:51:06Z",
+          "text": "drive stop: handed out the executor (agent) for the start of 2026-11-30T04:51:01Z over scope 3f64cf49afc7"
+        },
+        {
+          "at": "2026-11-30T05:19:59Z",
+          "text": "the executor's red-first proof ran for 54.6 s"
+        }
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 22.43 s, task 22.44 s, fix 21.11 s (the helper's own seconds); run by the executor's submit, so on the Agent route it lies inside the writer's hand-out-to-filing window, which the writer stage leaves it out of",
+            "kind": "proof",
+            "ms": 54624,
+            "startedAt": "2026-11-30T05:19:04Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-11-30T05:20:19Z",
+            "ms": 20069,
+            "basis": "selectionMs in run 2026-11-30T05:23:13Z.2bd236's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-11-30T05:23:13Z.2bd236"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-11-30T05:20:40Z",
+            "ms": 153248,
+            "basis": "durationMs in run 2026-11-30T05:23:13Z.2bd236's record (run-test-gate --record)",
+            "runId": "2026-11-30T05:23:13Z.2bd236"
+          }
+        ],
+        "firstStartedAt": "2026-11-30T04:51:01Z"
+      },
+      "reviewPerTask": "signals",
+      "writerClaim": {
+        "start": "2026-11-30T04:51:01Z",
+        "round": 1,
+        "at": "2026-11-30T05:20:01Z",
+        "scopeDigest": "sha256:3cf643d500ea3a357d73879c8f292ae899f540f7a13335ce5c0bdc063721ab84",
+        "scope": [
+          "plugins/audit/scripts/git/manage-worktrees.py",
+          "plugins/audit/scripts/status/audit-status.py",
+          "plugins/audit/scripts/status/audit-lookup.py",
+          "plugins/audit/scripts/governance/drive-phase.py",
+          "tests/test_manage_worktrees.py",
+          "tests/test_audit_status.py",
+          "tests/test_audit_lookup.py",
+          "tests/test_drive_phase.py",
+          "changelog.d/P194.3.fixed.md",
+          "PLUGIN-BUILD-GUIDE.md",
+          "plugins/audit/scripts/git/_worktrees.py",
+          "plugins/audit/scripts/governance/_decide.py",
+          "tests/test__decide.py",
+          "tests/test__worktrees.py",
+          "changelog.d/P194.1.changed.md"
+        ],
+        "return": {
+          "gates": {
+            "python3 tools/sweep-selftests.py tests/test_manage_worktrees.py tests/test_audit_status.py tests/test_audit_lookup.py tests/test_drive_phase.py tests/test__worktrees.py tests/test__decide.py tests/test__deps.py tests/test__output_lints.py tools/_suite.py": "pass",
+            "sweep --spaced tests/test_manage_worktrees.py tests/test_drive_phase.py": "pass",
+            "ruff check plugins/audit tools tests .claude/hooks": "pass",
+            "python3 tools/release.py changelog-check": "pass",
+            "python3 tools/lints/_deps.py --register-citations": "pass",
+            "python3 tools/gate-parity.py": "pass",
+            "python3 tools/check-git-pipeline.py": "pass"
+          },
+          "redFirst": {
+            "at": "2026-11-30T05:19:58Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_manage_worktrees.py tests/test_audit_status.py tests/test_audit_lookup.py tests/test__decide.py` in a throwaway tree at HEAD exited 1 with 3 of 77 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - sn5 (house FAIL), ad1 (house FAIL), ad2 (house FAIL): SELFTEST FAILED: 75/77 cases passed; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:15bbfb81d7064584580ae94c4289ad3b4f59b7a6ab356c9dcfa1c20645cd6c83; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "status": "proved",
+            "source": "red-first-helper"
+          },
+          "outcome": {
+            "technical": "All four review items done. (1) manage-worktrees.py do_task_add: adopt loop and its own list_worktrees call deleted; it asks _worktrees.task_trees (place from the project's executor.worktreeRoot via read_project_config, sharing _read_config with read_worktree_setup) and refuses an unresolvable duplicate (exit 1) with _worktrees.unresolved_trees_words, the drive's own sentence, moved out of drive-phase marked_trees into _worktrees and now also used by audit-lookup. adopt_probe.py before: forward 'adopts aaa-stray | task_trees picks repo-P1.1'; after: repo-P1.1 in both orders. Cases ad1, ad2. (2) The shared open-stop reading moved to _decide.py (DRIVE_KEY, PARKED_FIELD, open_stop, layer floor); drive-phase aliases the three names and its definition of open_stop is deleted; audit-status imports _decide and _stop_note_lines prints the phase stop only while _decide.open_stop holds it. sn_probe.py before printed the answered gate-red phase stop line; after prints only the task's stop note. Cases sn5 (answered stop built by the drive's own unpark prints nothing, the same stop open prints one; FAIL before, PASS after; sn1 fixture now carries a parked identity) and dc18 in test__decide (open, answered, empty identity, no record, wrong shapes). (3) drive-phase untrusted_said on a wait: 'the writer session is still running or not started; its N changed path(s) ... are not yet filed, so untrusted until they are'; a decision still says the executor filed no return; untrusted_key(session) no longer includes the paths, so a wait writes one note per start and session (rfs8 changed, rfs11 new). (4) audit-lookup wave_tree_read/wave_tree_lines: git refusal -> 'git would not list the worktrees of <root> (<git's answer>)', two trees -> the drive's sentence; 'could not be told apart' gone (tu1; wt6s now compares native_spelling). PLUGIN-BUILD-GUIDE.md updated (task_trees/unresolved_trees_words, rfs11, open_stop sharing), changelog.d/P194.3.fixed.md added, changelog.d/P194.1.changed.md sentences about the wait note and the status stop corrected. Gates: full sweep of the nine named suites rc=0 (2787 cases), --spaced over test_manage_worktrees and test_drive_phase rc=0 (1378 cases), ruff, changelog-check, register-citations, gate-parity, check-git-pipeline all rc=0. Code lines before->after (non-blank, non-comment, non-docstring, tokenize-counted): manage-worktrees.py 660->671, _worktrees.py 1392->1405, drive-phase.py 11186->11175, _decide.py 163->172, audit-lookup.py 2031->2031, audit-status.py 1472->1472. Dependants: task-add answer shape and exit codes for adopt unchanged; executor.worktreeSetup prose still correct (read_worktree_setup answers unchanged); drive-phase M.open_stop/PARKED_FIELD/DRIVE_KEY names kept for tests; tools/lints/_deps.py comment on _decide still says drive-phase is its consumer, audit-status now is too (file not in scope, comment only).",
+            "descriptive": "task-add adopts the tree the drive picks, status prints a drive stop only while it is open, a waiting writer is worded as running with one note per start, and the brief says why a tree is unknown."
+          },
+          "testsAdded": [
+            "two trees marked with one task: task-add adopts the default-path tree in both listing orders (ad1) and refuses naming both when neither stands there (ad2)",
+            "an answered drive stop prints no stop line and an open one does (sn5); open_stop shapes (dc18)",
+            "wait wording and one note per start (rfs8 changed, rfs11 new)",
+            "tree-unknown brief worded by cause (tu1)"
+          ],
+          "casesAdded": [
+            [
+              "ad1",
+              "ad2"
+            ],
+            [
+              "sn5"
+            ]
+          ],
+          "claims": "claims:\n1 manage-worktrees.py do_task_add (task_trees call, unresolved_trees_words refusal); _decide.py open_stop is what audit-status _stop_note_lines calls; drive-phase.py untrusted_said lead wording is what rfs11 asserts; audit-lookup.py wave_tree_read builds each cause sentence (tu1)\n2 ad1/ad2/tu1/sn5 FAIL on the unfixed tree, PASS after; adopt_probe.py and sn_probe.py red then green; allow case: sn5 asserts the open stop still prints, ad1 that the default-path tree is chosen in both orders, rfs8 that later polls stay quiet\n3 grep 'task_trees(' and 'could not be told apart' and 'open_stop' over plugins/ tests/: the adopt loop was the only second decision in manage-worktrees; audit-status was the only reader of drive.stop that did not ask open_stop; lookup duplicate sentence replaced by the shared one\n4 n/a - no rule addressed to an agent\n5 n/a - no property recorded\n6 n/a - no guard\n7 n/a - no number written",
+          "stamp": "audit-stamp: {\"content\":\"sha256:36aafe59a343082dbf6c1cafe53f963318c26429f5468a924359a1c262239d97\",\"dirtyDigest\":\"sha256:2d9792c7c3a95c4bf6c346bd54bb31dd0e666a856a5f945c6b337101f537af97\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"65cc91dd075d5fe8\",\"changelog.d/P194.1.changed.md\":\"c93e0219dc48d0c5\",\"changelog.d/P194.3.fixed.md\":\"a8d692e2f29c7ec4\",\"plugins/audit/scripts/git/_worktrees.py\":\"d46848d9fb3eadd3\",\"plugins/audit/scripts/git/manage-worktrees.py\":\"7fcea52232e24913\",\"plugins/audit/scripts/governance/_decide.py\":\"efc2fa69ec591a07\",\"plugins/audit/scripts/governance/drive-phase.py\":\"ca866dacab3b64ff\",\"plugins/audit/scripts/status/audit-lookup.py\":\"54d642365e37c234\",\"plugins/audit/scripts/status/audit-status.py\":\"01db96b9da564e22\",\"tests/test__decide.py\":\"eba9d981bb59c546\",\"tests/test_audit_lookup.py\":\"280b63dbedc8fde2\",\"tests/test_audit_status.py\":\"b3fe7100eaac58b5\",\"tests/test_drive_phase.py\":\"ba1f5f5943c8890b\",\"tests/test_manage_worktrees.py\":\"04dd35d56afa5824\"},\"head\":\"20ce6545\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P194.1.changed.md\",\"changelog.d/P194.3.fixed.md\",\"plugins/audit/scripts/git/_worktrees.py\",\"plugins/audit/scripts/git/manage-worktrees.py\",\"plugins/audit/scripts/governance/_decide.py\",\"plugins/audit/scripts/governance/drive-phase.py\",\"plugins/audit/scripts/status/audit-lookup.py\",\"plugins/audit/scripts/status/audit-status.py\",\"tests/test__decide.py\",\"tests/test__worktrees.py\",\"tests/test_audit_lookup.py\",\"tests/test_audit_status.py\",\"tests/test_drive_phase.py\",\"tests/test_manage_worktrees.py\"],\"scopeDigest\":\"sha256:3cf643d500ea3a357d73879c8f292ae899f540f7a13335ce5c0bdc063721ab84\",\"v\":2}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P194.1.changed.md",
+            "changelog.d/P194.3.fixed.md",
+            "plugins/audit/scripts/git/_worktrees.py",
+            "plugins/audit/scripts/git/manage-worktrees.py",
+            "plugins/audit/scripts/governance/_decide.py",
+            "plugins/audit/scripts/governance/drive-phase.py",
+            "plugins/audit/scripts/status/audit-lookup.py",
+            "plugins/audit/scripts/status/audit-status.py",
+            "tests/test__decide.py",
+            "tests/test_audit_lookup.py",
+            "tests/test_audit_status.py",
+            "tests/test_drive_phase.py",
+            "tests/test_manage_worktrees.py"
+          ],
+          "testsAddGaps": [],
+          "testsAddUnchecked": []
+        }
+      },
+      "lastRun": {
+        "runId": "2026-11-30T05:23:17Z.ad059e",
+        "status": "passed",
+        "durationMs": 378,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateSource": "task",
+        "gateDigest": "sha256:48d5e2ec14c767742f82839c41759d14a51c4efda9f6821ec3d02efbda210a74",
+        "deferredDropped": 152,
+        "reuseKey": "1:sha256:8a9186214bfefe14a2f6b976b53d90a01474f315061f19305ebe7de73f2a126e",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-11-30T05:23:13Z.2bd236",
+          "ts": "2026-11-30T05:23:13Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 126,
+        "at": "2026-11-30T05:23:17Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-11-30T05:23:13Z.2bd236",
+          "startedAt": "2026-11-30T05:20:40Z",
+          "durationMs": 153248,
+          "selectionMs": 20069,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:8a9186214bfefe14a2f6b976b53d90a01474f315061f19305ebe7de73f2a126e",
+          "gateDigest": "sha256:48d5e2ec14c767742f82839c41759d14a51c4efda9f6821ec3d02efbda210a74",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__deps.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py"
+          ],
+          "deferredDropped": 152,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-11-30T05:20:19Z-657f7665",
+          "gateReach": {
+            "gaps": [
+              {
+                "path": "PLUGIN-BUILD-GUIDE.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              }
+            ]
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 1 more), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test_audit_lookup.py",
+              "tests/test_audit_status.py",
+              "tests/test_drive_phase.py",
+              "tests/test_manage_worktrees.py"
+            ],
+            "coverageBasis": "the runner named 11 path(s); the work under test declares 15 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 4/4 and 6 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P194.1.changed.md, changelog.d/P194.3.fixed.md, plugins/audit/scripts/git/_worktrees.py and 7 more; breadth: the run named 6 suite path(s) and this task declares 15 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-11-30T05:23:13Z",
+          "testedState": {
+            "head": "20ce6545",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:3cf643d500ea3a357d73879c8f292ae899f540f7a13335ce5c0bdc063721ab84",
+            "scopeBasis": "15 declared file(s); 15 read, 0 missing",
+            "scopeListDigest": "sha256:b45d63b943837ce6d4e2aaa89886ff8dac0ea5b4a9f00a7467749e2194f0787f",
+            "dirtyDigest": "sha256:6dd5454bfa55799f16054a37a4d1d60fd8e3f72e3f72251e6ef2b06b84db7eff",
+            "dirtyBasis": "git described the tree before the run; 17 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 7969,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test_manage_worktrees.py tests/test_audit_status.py tests/test_audit_lookup.py tests/test_drive_phase.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 145233,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 2050,
+                "files": [
+                  {
+                    "path": "tests/test_manage_worktrees.py",
+                    "cases": 77,
+                    "seconds": 3.2
+                  },
+                  {
+                    "path": "tests/test_audit_lookup.py",
+                    "cases": 223,
+                    "seconds": 8.7
+                  },
+                  {
+                    "path": "tests/test_audit_status.py",
+                    "cases": 449,
+                    "seconds": 14.2
+                  },
+                  {
+                    "path": "tests/test_drive_phase.py",
+                    "cases": 1301,
+                    "seconds": 1108.2
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (4 timed); tests/test_drive_phase.py 1108.2s; tests/test_audit_status.py 14.2s; tests/test_audit_lookup.py 8.7s",
+              "command": "python3 tools/sweep-selftests.py tests/test_manage_worktrees.py tests/test_audit_status.py tests/test_audit_lookup.py tests/test_drive_phase.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "gateReach",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-11-30T05:23:13Z.2bd236",
+            "launch": "2026-11-30T05:20:19Z-657f7665",
+            "status": "passed",
+            "at": "2026-11-30T05:23:13Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-11-30T05:23:17Z.ad059e",
+        "status": "passed",
+        "at": "2026-11-30T05:23:17Z"
       }
     }
   ],
@@ -819,5 +1220,22 @@
     "branch": "audit/p194-resume-picks-the-next-task-fro",
     "at": "2026-11-30T03:15:42Z"
   },
-  "startedAt": "2026-11-30T03:15:42Z"
+  "startedAt": "2026-11-30T03:15:42Z",
+  "drive": {
+    "stop": {
+      "at": "2026-11-30T04:39:57Z",
+      "decision": "triage",
+      "subject": "P194",
+      "basis": "no phase review is due; no finding open",
+      "options": [
+        "sign-off",
+        "fix",
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
+      ]
+    }
+  }
 }

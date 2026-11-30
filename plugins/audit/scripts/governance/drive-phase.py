@@ -2323,8 +2323,11 @@ def decision(ctx, state, name, task, why, extra=None):
 # holds it, and nothing reads it as a decision to print. The record is written
 # scrubbed of machine paths (`_manifest_io.scrubbed_plan`), which costs nothing
 # here, since nothing the drive sends on is ever taken off it.
-DRIVE_KEY = "drive"
-PARKED_FIELD = "parked"
+DRIVE_KEY = _decide.DRIVE_KEY
+PARKED_FIELD = _decide.PARKED_FIELD
+# The open-stop reading is shared with `audit-status.py`, which cannot import
+# this file, so it lives in `_decide`; the name stays here for the calls below.
+open_stop = _decide.open_stop
 # The basis is the decision's own sentence, cut so one stop stays a line.
 STOP_BASIS_BYTES = 300
 
@@ -2552,18 +2555,6 @@ def unpark(ctx, state, answer=None, reason=None):
         return held
     write_drive_record(ctx, change, "the answer %s" % (answer,) if answer
                        else "the decision set aside")
-
-
-def open_stop(phase):
-    """The stop phase `phase` holds open - one still holding the identity an
-    answer is given to - else None. History, read for the answer and for
-    what `--explain` shows; never a decision to print."""
-    record = phase.get(DRIVE_KEY) if isinstance(phase, dict) else None
-    stop = record.get("stop") if isinstance(record, dict) else None
-    if not (isinstance(stop, dict) and isinstance(stop.get(PARKED_FIELD), dict)
-            and stop[PARKED_FIELD].get("decision")):
-        return None
-    return stop
 
 
 def session_no_return_rule(pending):
@@ -7596,14 +7587,13 @@ def stale_brief(task):
     return held is not None and held != scope_digest(task)
 
 
-def untrusted_key(paths, session):
-    """What a naming of untrusted edits is remembered by: the set of paths and
-    the session that said it (`paths` None: git could not list them), so a
-    poll of the same session over the same paths is quiet, while a session
-    that resumes the run - or a tree that changed - hears it again. A caller
-    with no session id is one caller."""
-    body = "unlisted" if paths is None else "\n".join(paths)
-    return hashlib.sha256(("%s\0%s" % (session or "", body)).encode("utf-8")
+def untrusted_key(session):
+    """What a wait's naming of untrusted edits is remembered by: the session
+    that said it, so every poll of one session within a start is quiet - the
+    paths a running writer has changed so far are no part of it, or each new
+    file would write a note of its own - while a session that resumes the run
+    hears it again. A caller with no session id is one caller."""
+    return hashlib.sha256(("%s" % (session or "",)).encode("utf-8")
                           ).hexdigest()[:12]
 
 
@@ -7629,17 +7619,20 @@ def untrusted_said(ctx, phase, task, tree=None, once=False):
     tree git cannot list is said so, never read as an unchanged one.
 
     `once` is a step that repeats while a session may still be running (a
-    wait): it says so once for each set of paths and calling session
+    wait): the disk cannot say whether it runs or was killed, so the line says
+    it is running or not started and its changes not yet filed - untrusted
+    until they are - and says it once for each start and calling session
     (`untrusted_key`), a note on the task being the memory - so a poll is quiet
     and the session that resumes the run is told - and a refused note is
     warned and the line said anyway. A decision says it on every print, since
-    it is what its human answers over."""
+    it is what its human answers over, and says the executor filed no
+    return."""
     if handed_out(task) is None or _fr.writer_record(task) is not None:
         return
     paths = diff_paths(ctx, phase, tree)
     if paths is not None and not paths:
         return
-    digest = untrusted_key(paths, os.environ.get("CLAUDE_CODE_SESSION_ID"))
+    digest = untrusted_key(os.environ.get("CLAUDE_CODE_SESSION_ID"))
     if once and untrusted_named(task, digest):
         return
     found, why = _commit_trail.task_verdicts(ctx["gitRoot"])
@@ -7652,19 +7645,21 @@ def untrusted_said(ctx, phase, task, tree=None, once=False):
         basis = "its newest verdict commit is %s (%s)" % (
             verdict["sha"][:7], verdict.get("status") or "no gate word")
     where = "its tree" if tree else "the project tree"
+    lead = ("the writer session is still running or not started" if once
+            else "the executor handed it filed no return")
     if paths is None:
         ctx["did"].append(
-            "%s: the executor handed it filed no return, and git could not "
-            "list the changes in %s, so whatever it holds is untrusted - left "
-            "as it is, never discarded; %s" % (task["id"], where, basis))
+            "%s: %s, and git could not list the changes in %s, so whatever it "
+            "holds is untrusted - left as it is, never discarded; %s"
+            % (task["id"], lead, where, basis))
     else:
         ctx["did"].append(
-            "%s: the executor handed it filed no return, so the %d changed "
-            "path(s) in %s are untrusted - left as they are, never discarded; "
-            "%s: %s%s" % (task["id"], len(paths), where, basis,
-                          ", ".join(paths[:5]),
-                          " (+%d more)" % (len(paths) - 5) if len(paths) > 5
-                          else ""))
+            "%s: %s; its %d changed path(s) in %s are %s - left as they are, "
+            "never discarded; %s: %s%s" % (
+                task["id"], lead, len(paths), where,
+                "not yet filed, so untrusted until they are" if once
+                else "untrusted", basis, ", ".join(paths[:5]),
+                " (+%d more)" % (len(paths) - 5) if len(paths) > 5 else ""))
     if once:
         refused = note_task(ctx, task, UNTRUSTED_NOTE % (task.get("startedAt"),
                                                         digest))
@@ -10465,16 +10460,10 @@ def marked_trees(ctx):
         raise ValueError("git would not list the worktrees of %s, so which task "
                          "trees stand is not known (%s)" % (ctx["gitRoot"],
                                                             read["error"]))
-    unresolved = sorted((d["key"], shown_tree(d["path"]))
-                        for d in read["duplicates"] if d["chosen"] is None)
+    unresolved = _worktrees.unresolved_trees_words(
+        ctx["gitRoot"], ctx["config"], read["duplicates"])
     if unresolved:
-        key = unresolved[0][0]
-        paths = [p for k, p in unresolved if k == key]
-        raise ValueError("%d trees carry the key %r and none stands where %s is "
-                         "cut (%s), so which is its tree is not known: %s; remove "
-                         "the one that is not, or move the right one there"
-                         % (len(paths), key, key, shown_tree(cut_path(ctx, key)),
-                            " and ".join(paths)))
+        raise ValueError(unresolved)
     return read["trees"]
 
 

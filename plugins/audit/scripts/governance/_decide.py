@@ -344,6 +344,24 @@ def _no_verdict_turn(facts):
 # with it; a decision whose identity differs is another question, and the
 # answer is not applied to it.
 IDENTITY = ("decision", "task", "start")
+# Where the drive writes its record on a phase, and the field of its `stop`
+# that holds the identity an answer is given to. An answer drops that field
+# (`unpark` in `drive-phase.py`) and keeps the stop as history.
+DRIVE_KEY = "drive"
+PARKED_FIELD = "parked"
+
+
+def open_stop(phase):
+    """The stop phase `phase` holds open - one still holding the identity an
+    answer is given to - else None. History, read for the answer and for
+    what `--explain` shows; never a decision to print. The one reading of
+    "open", for the drive and for `audit-status.py`, which may not import it."""
+    record = phase.get(DRIVE_KEY) if isinstance(phase, dict) else None
+    stop = record.get("stop") if isinstance(record, dict) else None
+    if not (isinstance(stop, dict) and isinstance(stop.get(PARKED_FIELD), dict)
+            and stop[PARKED_FIELD].get("decision")):
+        return None
+    return stop
 
 
 def same_decision(one, other):

@@ -106,6 +106,7 @@ import _evidence_io  # noqa: E402  (where a run's record lives - and WHEN this
 import _live_copy  # noqa: E402  (which copy holds a phase in flight live - the one
 #                                 reader the panel and the report read it through too)
 import _worktrees  # noqa: E402  (marked_trees: which task trees stand; refuse_unsettled: no remover offered over a move's copy)
+import _decide  # noqa: E402  (open_stop: the drive's own reading of which stop is still open)
 
 # --- the facts, under the names this command has always called them --------------
 # NOT copies. `_status_facts` owns every one of these; the aliases exist
@@ -1888,14 +1889,14 @@ def _stop_note_of(text):
 
 
 def _stop_note_lines(phase):
-    """Where the run stopped, read off the plan alone: the drive's newest stop
-    on `phase` (`drive.stop`) and, for each in-progress task, the newest stop
-    note it carries for the start it holds now. A note of an earlier start is
-    history and prints nothing; so does a phase holding neither."""
+    """Where the run stopped, read off the plan alone: the drive's stop on
+    `phase` while it is open (`_decide.open_stop` - an answered stop is history
+    and prints nothing) and, for each in-progress task, the newest stop note it
+    carries for the start it holds now. A note of an earlier start is history
+    and prints nothing; so does a phase holding neither."""
     out = []
-    stop = (phase.get("drive") or {}).get("stop") \
-        if isinstance(phase.get("drive"), dict) else None
-    if isinstance(stop, dict) and stop.get("decision"):
+    stop = _decide.open_stop(phase)
+    if stop and stop.get("decision"):
         out.append("    stop note  phase %s: %s on %s at %s%s" % (
             phase.get("id") or "?", stop["decision"], stop.get("subject") or "?",
             stop.get("at") or "?",

@@ -286,6 +286,23 @@ def _answer_cases(check):
           % (nothing,),
           nothing is not None)
 
+    # An answer drops the identity and keeps the stop: the one record that is
+    # open and the one that is history differ in that field alone, so a reader
+    # of the stop's presence, or of its decision, gets one of the two wrong.
+    parked = {"decision": "gate-red", "task": "P1.1", "start": "s"}
+    stop = {"decision": "gate-red", "subject": "P1.1", "basis": "red"}
+    opened = {M.DRIVE_KEY: {"stop": dict(stop, **{M.PARKED_FIELD: parked})}}
+    answered = {M.DRIVE_KEY: {"stop": dict(stop),
+                              "answer": {"word": "retry"}}}
+    blank = {M.DRIVE_KEY: {"stop": dict(stop, **{M.PARKED_FIELD: {}})}}
+    shapes = [M.open_stop(p) for p in (opened, answered, blank, {}, None,
+                                       {M.DRIVE_KEY: "x"}, {M.DRIVE_KEY: {"stop": 1}})]
+    check("dc18 a stop is open only while it holds the identity an answer is given "
+          "to: the open one is returned whole, and an answered one, one with an "
+          "empty identity, no drive record and a record of the wrong shape are "
+          "None: %r" % (shapes,),
+          shapes[0] == opened[M.DRIVE_KEY]["stop"] and shapes[1:] == [None] * 6)
+
 
 def _selftest():
     return _harness.run(_cases)

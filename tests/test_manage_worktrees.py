@@ -123,6 +123,7 @@ def _cases(check):
         _run_cases(check, root)
         _task_cases(check, root)
         _advance_cases(check, root)
+        _adopt_cases(check, root)
         _env_cases(check, root)
         _spelling_cases(check, root)
     finally:
@@ -406,6 +407,74 @@ def _py(code):
     """A shell command running `code` under this interpreter - the same spelling on
     a POSIX shell and on cmd, so the cases below hold on both CI platforms."""
     return '"%s" -c "%s"' % (sys.executable, code)
+
+
+def _listed_in(order):
+    """A git runner whose `worktree list` answers the linked trees in `order`
+    (`forward` as git printed them, `reversed` the other way round): the one
+    thing a platform may do differently, and what a decision must not read."""
+    def run(root, args, timeout=None):
+        code, out, err = M._wt._git(root, args)
+        if list(args[:2]) == ["worktree", "list"] and code == 0:
+            sep = "\0\0" if "\0\0" in out else "\n\n"
+            recs = [r for r in out.split(sep) if r]
+            if order == "reversed":
+                recs = recs[:1] + recs[1:][::-1]
+            out = "".join(r + sep for r in recs)
+        return code, out, err
+    return run
+
+
+def _adopt_cases(check, root):
+    """(ad) Two trees marked for one task: `task-add` adopts the one standing
+    where the task's tree is cut, whichever order git lists them in - the
+    decision the drive's own reading makes (`_worktrees.task_trees`), not a
+    second one - and with neither standing there it refuses, naming both."""
+    proj = os.path.join(root, "adoptproj")
+    os.makedirs(proj)
+    _g(proj, "init", "-q", "-b", "dev")
+    _g(proj, "commit", "-q", "--allow-empty", "-m", "base")
+    base = _g(proj, "rev-parse", "HEAD")[1]
+    at_default = M._wt.default_tree_path(proj, "P1.1")
+    stray = os.path.join(root, "aaa-adopt-stray")
+    for tree in (at_default, stray):
+        _g(proj, "worktree", "add", "-q", "--detach", tree, base)
+        M._wt.write_record(tree, {"createdBy": M._wt.PROVENANCE_MARK, "phaseId": "P1",
+                                  "taskId": "P1.1", "base": base, "setup": "none"})
+    got = {}
+    for order in ("forward", "reversed"):
+        code, ans = M.do_task_add(proj, TASK_PLAN, "P1.1", base, project=proj,
+                                  run=_listed_in(order))
+        chosen = M._wt.task_trees(proj, "P1", run=_listed_in(order))
+        got[order] = (code, os.path.realpath(ans.get("path") or ""),
+                      os.path.realpath(chosen["trees"]["P1.1"]["path"]))
+    check("ad1 two trees marked for one task: `task-add` adopts the tree standing "
+          "where the task's tree is cut, in BOTH listing orders, and the one "
+          "the drive's reading names - not the first one git lists: %r" % (got,),
+          all(c == 0 and a == os.path.realpath(at_default) and a == t
+              for c, a, t in got.values()))
+    # Neither tree stands at the cut place: nothing says which is the task's.
+    gone = os.path.realpath(at_default)
+    _g(proj, "worktree", "remove", "--force", at_default)
+    other = os.path.join(root, "bbb-adopt-stray")
+    _g(proj, "worktree", "add", "-q", "--detach", other, base)
+    M._wt.write_record(other, {"createdBy": M._wt.PROVENANCE_MARK, "phaseId": "P1",
+                               "taskId": "P1.1", "base": base, "setup": "none"})
+    said = {}
+    for order in ("forward", "reversed"):
+        code, ans = M.do_task_add(proj, TASK_PLAN, "P1.1", base, project=proj,
+                                  run=_listed_in(order))
+        said[order] = (code, ans.get("error") or "")
+    check("ad2 ...and with NEITHER standing where it is cut, the refusal exits 1 "
+          "in both orders, names both trees and the place, and creates nothing "
+          "- the drive's own words (`_worktrees.unresolved_trees_words`): %r"
+          % (said,),
+          all(c == M.E_FAIL and os.path.basename(stray) in e
+              and os.path.basename(other) in e and "P1.1" in e
+              and e == M._wt.unresolved_trees_words(
+                  proj, None, M._wt.task_trees(proj, "P1")["duplicates"])
+              for c, e in said.values())
+          and not os.path.exists(gone))
 
 
 def _env_cases(check, root):

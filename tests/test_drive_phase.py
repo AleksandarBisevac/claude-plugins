@@ -22764,7 +22764,9 @@ def _adopt_units(check):
     check("wt6s two trees carrying the member's key, none where its tree is cut, "
           "are named in the brief as an unknown tree - never either of them: %r"
           % ((said_n, none_n),),
-          none_n == (None, None) and len(said_n) == 1 and "/one and /two" in said_n[0]
+          none_n == (None, None) and len(said_n) == 1
+          and "%s and %s" % (lookup._worktrees.native_spelling("/one"),
+                             lookup._worktrees.native_spelling("/two")) in said_n[0]
           and said_n[0].startswith("tree: not known"))
 
 
@@ -25971,8 +25973,9 @@ def _resume_from_shard_cases(check):
           and "resume" not in asked.split("answer:")[-1]
           and code_a == 0 and _signal_head(line_a) == ("dispatch", "P1.1")
           and _flag(run_a, "--role") == "writer")
-    # (g) a wait is said once for the same paths and the same session, and again
-    # when the tree changed; a decision says it every time.
+    # (g) a wait is said once for each start and session, whatever the tree does
+    # meanwhile, and worded as a session that may be running; a decision says it
+    # every time, as an executor that filed nothing.
     root_o, mpath_o = _rs_killed_writer(M, bindir, log, "rs-once")
     _c, first = _next(M, root_o, mpath_o)
     _c, second = _next(M, root_o, mpath_o)
@@ -25980,15 +25983,27 @@ def _resume_from_shard_cases(check):
     _c, third = _next(M, root_o, mpath_o)
     named = [n for n in _notes(mpath_o, "P1.1") if "named the untrusted" in n]
     check("rfs8 a wait on a session that wrote no record names the untrusted edits "
-          "once - the second poll over the same paths says nothing, a note on the "
-          "task being the memory - and again once the tree changed: %r"
+          "once - the later polls say nothing, a note on the task being the "
+          "memory, and a file the writer adds meanwhile writes no second note: %r"
           % ((first[-200:], second[-200:], third[-200:], named),),
           "untrusted" in first and "untrusted" not in second
-          and "untrusted" in third and "extra.py" in third and len(named) == 2
-          and M.untrusted_key(["a"], "s1") == M.untrusted_key(["a"], "s1")
-          and M.untrusted_key(["a"], "s1") != M.untrusted_key(["a"], "s2")
-          and M.untrusted_key(["a"], "s1") != M.untrusted_key(["b"], "s1")
-          and M.untrusted_key(None, "s1") != M.untrusted_key([], "s1"))
+          and "untrusted" not in third and len(named) == 1
+          and M.untrusted_key("s1") == M.untrusted_key("s1")
+          and M.untrusted_key("s1") != M.untrusted_key("s2")
+          and M.untrusted_key(None) == M.untrusted_key(""))
+    root_d, mpath_d = _rs_killed_writer(M, bindir, log, "rs-wording")
+    _c, waited = _next(M, root_d, mpath_d)
+    _rs_drop_state(root_d)
+    _c, asked_d = _next(M, root_d, mpath_d)
+    check("rfs11 a wait words the edits as a writer session still running or not "
+          "started, whose changes are not yet filed - never as an executor that "
+          "filed no return, which a running writer has not done yet - and the "
+          "decision a lost state leaves says what it always did: %r"
+          % ((waited[-300:], asked_d[-300:]),),
+          "still running or not started" in waited
+          and "not yet filed" in waited and "filed no return" not in waited
+          and "filed no return" in asked_d
+          and "still running or not started" not in asked_d)
     # (h) git that cannot list the tree is said, never read as a clean one.
     root_u, mpath_u = _rs_killed_writer(M, bindir, log, "rs-unlisted")
     real_paths = M.diff_paths

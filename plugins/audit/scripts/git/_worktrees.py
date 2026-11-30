@@ -911,6 +911,26 @@ def task_trees(git_root, phase_id, run=None, config=None):
             "basis": read["basis"]}
 
 
+def unresolved_trees_words(git_root, config, duplicates):
+    """The refusal naming the trees carrying one key when none of them stands
+    where that key's tree is cut, or None when every duplicate has a chosen
+    tree (`task_trees`' `duplicates`). One sentence for the drive and for
+    `task-add`, so the two cannot word the same fact two ways; the key named is
+    the first in sorted order, and its paths are sorted, never git's order."""
+    unresolved = sorted((d["key"], native_spelling(d["path"]))
+                        for d in duplicates if d["chosen"] is None)
+    if not unresolved:
+        return None
+    key = unresolved[0][0]
+    paths = [p for k, p in unresolved if k == key]
+    place = configured_tree_path(git_root, config, key) \
+        or default_tree_path(git_root, key)
+    return ("%d trees carry the key %r and none stands where %s is cut (%s), so "
+            "which is its tree is not known: %s; remove the one that is not, or "
+            "move the right one there"
+            % (len(paths), key, key, native_spelling(place), " and ".join(paths)))
+
+
 def _rejected_z(err, out):
     """Did git refuse the `-z` FLAG, as opposed to failing at the job?
 

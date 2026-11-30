@@ -3505,6 +3505,48 @@ def _guide_section_cases(check):
     _harness.remove_tree(root)
 
 
+def _tree_unknown_cases(check):
+    """(tu) A task whose tree is not known says which cause - git would not list
+    its worktrees, or two trees carry its key with none where it is cut - in the
+    words of that cause, and the second in the drive's own words."""
+    lookup = _loader.load_script("audit-lookup.py", "lookup_tree_unknown", cache=False)
+    real = lookup._worktrees.task_trees
+    ctx, phase, task = ({"gitRoot": "/nowhere", "config": None}, {"id": "P1"},
+                        {"id": "P1.1"})
+    dup = [{"key": "P1.1", "path": "/one", "chosen": None},
+           {"key": "P1.1", "path": "/two", "chosen": None},
+           {"key": "P1.2", "path": "/three", "chosen": None}]
+    answers = {
+        "refused": {"trees": None, "duplicates": None, "basis": "git",
+                    "error": "git worktree list exited 128"},
+        "twins": {"trees": {}, "duplicates": dup, "error": None, "basis": "git"}}
+    said = {}
+    real_in = lookup._worktrees.in_a_repository
+    lookup._worktrees.in_a_repository = lambda root: True
+    try:
+        for name, answer in sorted(answers.items()):
+            lookup._worktrees.task_trees = lambda *a, **k: answer
+            said[name] = lookup.wave_tree_lines(ctx, phase, task)
+    finally:
+        lookup._worktrees.task_trees = real
+        lookup._worktrees.in_a_repository = real_in
+    refused, twins = (" ".join(said[k]) for k in ("refused", "twins"))
+    words = lookup._worktrees.unresolved_trees_words(
+        "/nowhere", None, [d for d in dup if d["key"] == "P1.1"])
+    check("tu1 a task whose tree is not known says why in the words of its cause: "
+          "git refusing to list the worktrees says so and carries git's answer, "
+          "and two trees carrying the key say so in the drive's own words, naming "
+          "both and neither of another task's - neither saying `could not be told "
+          "apart`: %r" % (said,),
+          all(len(v) == 1 and v[0].startswith("tree: not known - ")
+              for v in said.values())
+          and "would not list the worktrees of /nowhere" in refused
+          and "exited 128" in refused and "trees carry the key" not in refused
+          and words in twins and "/one and /two" in twins and "/three" not in twins
+          and "would not list" not in twins
+          and "told apart" not in refused + twins)
+
+
 def _selftest():
     def body(check):
         # Each block staged, so one that raises still lets the other run.
@@ -3527,6 +3569,7 @@ def _selftest():
         _harness.stage(check, "lu-block", _unreadable_latest_cases)
         _harness.stage(check, "pg-block", _pre_gate_cases)
         _harness.stage(check, "fr-block", _reviewer_filed_return_cases)
+        _harness.stage(check, "tu-block", _tree_unknown_cases)
     return _harness.run(body)
 
 

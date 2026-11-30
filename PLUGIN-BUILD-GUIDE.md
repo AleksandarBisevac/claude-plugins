@@ -1027,7 +1027,10 @@ its state file still names every member's tree (`tt1`-`tt3`). A key two trees ca
 and nowhere else, never by the order git lists them: the tree standing where the key's tree is cut
 (`configured_tree_path()`, else `default_tree_path()`) is the key's and the other a row of
 `duplicates`; with neither there no tree is chosen and the drive's `marked_trees` stops naming both
-paths (`tt4`-`tt6`, `ta22c`). A git root in no repository is
+paths (`tt4`-`tt6`, `ta22c`), in one sentence (`unresolved_trees_words()`) the drive, `task-add` and
+the brief all print; `task-add` adopts through `task_trees()` too and refuses an unresolved key in
+those words (`ad1`, `ad2`), and the brief words git refusing to list the worktrees apart from that
+(`tu1`). A git root in no repository is
 `in_a_repository()`'s to say, which every reader takes as "no trees" rather than a refusal; where
 a task's tree goes when nothing names one is `default_tree_path()`, the one copy
 `manage-worktrees.py` and the drive both read.
@@ -5929,17 +5932,19 @@ goes to `resume_writer` as a round) and else `retry|block`, saying so (`session_
 the executor - so no `dispatched-executor` mark is kept anywhere. The reviewer's dispatch mark is
 still the state file's. **A killed writer's edits are untrusted, and kept.** A step that waits on
 a session which wrote no record, or asks `no-writer-result` or `no-executor-return`, first says
-(`untrusted_said`) which paths the tree changed since the hand-out - a wait once for each set of
-paths and calling session, a second stop note being the memory (`untrusted_key`, `rfs8`); a tree
+(`untrusted_said`) which paths the tree changed since the hand-out - a wait once for each start and
+calling session, worded as a writer session still running or not started whose changes are not yet
+filed (`rfs11`), a second stop note being the memory (`untrusted_key`, `rfs8`); a tree
 git cannot list is said so (`rfs9`) - against the verdict commits git holds for the task (`_commit_trail.task_verdicts`: the newest one, or that none carries a verdict),
 and leaves them where they are: the drive neither restores nor commits them (`commit-task-work.py
 --state` stages the plan's records and never a task's `files`), and settling them is the human's
 confirmation, a rule `commands/resume.md` states and nothing else enforces. What the disk cannot say is whether the session still runs; with
 the hand-outs under `.claude/state/sessions/` also gone, the executor is asked about
 (`no-executor-return`) where it was dispatched again before the stop note. `audit-status.py`
-prints the phase's `drive.stop` and each in-progress task's stop note for its current start under
-the RESUMABLE line (`_stop_note_lines`; `_stop_note_of` holds the note's shape, which `sn4` pins to
-the driver's). The `rs-block` stage drives it: the state directory deleted after a hand-out and
+prints the phase's `drive.stop` while it is open - the one reading of open is `_decide.open_stop`,
+which the drive and status share (`dc18`, `sn5`) - and each in-progress task's stop note for its
+current start under the RESUMABLE line (`_stop_note_lines`; `_stop_note_of` holds the note's shape,
+which `sn4` pins to the driver's). The `rs-block` stage drives it: the state directory deleted after a hand-out and
 under a killed writer, against the same step with the state intact.
 `--explain` shows the
 text the last signal kept, else the open stop as history (`explain`). The `rcm-block` stage holds

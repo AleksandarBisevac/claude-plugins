@@ -2420,7 +2420,8 @@
       "P192.1",
       "P193.1",
       "P194.1",
-      "P194.2-4hm"
+      "P194.2-4hm",
+      "P194.3-4hm"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -4740,7 +4741,8 @@
       "P156.13-3st",
       "P156.16-3st",
       "P193.1",
-      "P194.2-4hm"
+      "P194.2-4hm",
+      "P194.3-4hm"
     ],
     "plugins/audit/scripts/git/close-phase.py": [
       "P18.3",
@@ -4839,7 +4841,8 @@
       "P142.18-6yq",
       "P155.28-gfj",
       "P156.3",
-      "P193.1"
+      "P193.1",
+      "P194.3-4hm"
     ],
     "plugins/audit/scripts/governance/_evidence_io.py": [
       "P29.4",
@@ -7066,7 +7069,8 @@
       "P187.1",
       "P188.1",
       "P193.1",
-      "P194.2-4hm"
+      "P194.2-4hm",
+      "P194.3-4hm"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -7145,7 +7149,8 @@
       "P169.34-6l3",
       "P175.4-i91",
       "P193.1",
-      "P194.1"
+      "P194.1",
+      "P194.3-4hm"
     ],
     "plugins/audit/scripts/status/audit-version.py": [
       "P67.1",
@@ -12130,7 +12135,8 @@
       "P192.1",
       "P193.1",
       "P194.1",
-      "P194.2-4hm"
+      "P194.2-4hm",
+      "P194.3-4hm"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14216,7 +14222,8 @@
       "P156.13-3st",
       "P156.16-3st",
       "P193.1",
-      "P194.2-4hm"
+      "P194.2-4hm",
+      "P194.3-4hm"
     ],
     "tests/test_ado_connect.py": [
       "P131.1",
@@ -14275,7 +14282,8 @@
       "P184.1",
       "P187.1",
       "P188.1",
-      "P193.1"
+      "P193.1",
+      "P194.3-4hm"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -14302,7 +14310,8 @@
       "P175.4-i91",
       "P193.1",
       "P193.2-lt7",
-      "P194.1"
+      "P194.1",
+      "P194.3-4hm"
     ],
     "tests/test_audit_task.py": [
       "P131.1",
@@ -14668,7 +14677,8 @@
       "P192.1",
       "P193.1",
       "P194.1",
-      "P194.2-4hm"
+      "P194.2-4hm",
+      "P194.3-4hm"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -14785,7 +14795,8 @@
       "P131.1",
       "P142.18-6yq",
       "P155.28-gfj",
-      "P156.3"
+      "P156.3",
+      "P194.3-4hm"
     ],
     "tests/test_materialize_proposal.py": [
       "P131.1"
@@ -15633,7 +15644,8 @@
       "P182.1",
       "P186.2",
       "P189.2-pr3",
-      "P192.1"
+      "P192.1",
+      "P194.3-4hm"
     ],
     "tests/test__decide.py": [
       "P177.1",
@@ -15643,7 +15655,8 @@
       "P181.1",
       "P186.2",
       "P189.2-pr3",
-      "P192.1"
+      "P192.1",
+      "P194.3-4hm"
     ],
     "changelog.d/P177.1.changed.md": [
       "P177.1",
@@ -15731,10 +15744,14 @@
     ],
     "changelog.d/P194.1.changed.md": [
       "P194.1",
-      "P194.2-4hm"
+      "P194.2-4hm",
+      "P194.3-4hm"
     ],
     "changelog.d/P194.2.fixed.md": [
       "P194.2-4hm"
+    ],
+    "changelog.d/P194.3.fixed.md": [
+      "P194.3-4hm"
     ]
   },
   "bugs": [

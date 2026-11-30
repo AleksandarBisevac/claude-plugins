@@ -452,6 +452,31 @@ def _find_task(manifest, task_id):
     return None, None
 
 
+def _config_path(project):
+    return os.path.join(project or ".", ".claude", "audit.config.json")
+
+
+def _read_config(project):
+    """(config, why) -- the project's config file: ({}, "") when there is none,
+    (None, why) when it exists and cannot be read."""
+    path = _config_path(project)
+    if not os.path.isfile(path):
+        return {}, ""
+    try:
+        with io.open(path, encoding="utf-8") as fh:
+            return json.load(fh), ""
+    except Exception as exc:
+        return None, str(exc)
+
+
+def read_project_config(project):
+    """The project's config, or None when it cannot be read. `task-add` asks it
+    for `executor.worktreeRoot` alone, to name the place a task's tree is cut
+    (the drive's own reading); `main` has already refused an unreadable file
+    through `read_worktree_setup` before any verb asks."""
+    return _read_config(project)[0]
+
+
 def read_worktree_setup(project):
     """(command, why) -- `executor.worktreeSetup` from the project's config.
 
@@ -461,21 +486,17 @@ def read_worktree_setup(project):
     handed out without the environment the operator asked for and nothing would say
     so. A value that is not a non-empty string is refused the same way.
     """
-    path = os.path.join(project or ".", ".claude", "audit.config.json")
-    if not os.path.isfile(path):
-        return None, ""
-    try:
-        with io.open(path, encoding="utf-8") as fh:
-            cfg = json.load(fh)
-    except Exception as exc:
+    cfg, why = _read_config(project)
+    if why:
         return None, "%s is unreadable (%s), so executor.worktreeSetup is unknown" % (
-            path, exc)
+            _config_path(project), why)
     block = cfg.get("executor") if isinstance(cfg, dict) else None
     if not isinstance(block, dict) or "worktreeSetup" not in block:
         return None, ""
     cmd = block["worktreeSetup"]
     if not isinstance(cmd, str) or not cmd.strip():
-        return None, "executor.worktreeSetup in %s must be a non-empty string" % (path,)
+        return None, "executor.worktreeSetup in %s must be a non-empty string" % (
+            _config_path(project),)
     return cmd, ""
 
 
@@ -594,20 +615,24 @@ def do_task_add(git_root, manifest, task_id, base, project=None, path=None, run=
                                      % (target, os.path.abspath(root)),
                             "remedy": "a task tree lives OUTSIDE the project "
                                       "directory; pass --path to a sibling of it"}
-    listing = _wt.list_worktrees(git_root, run=run)
-    if listing["error"]:
-        return E_NO_BASIS, {"error": listing["error"]}
     # A tree already marked for this task is ADOPTED, never refused and never
     # doubled: the marker is written before the environment goes in, so a run
     # that died in between, a setup that failed, and a tree a closed wave kept
-    # for a blocked task are all found here, by the marker, and resumed.
-    for rec in listing["trees"]:
-        if rec.get("isMain") or not rec.get("path"):
-            continue
-        held = _wt.read_provenance(rec.get("path"), run=run, expect_task=str(task_id))
-        if held["ours"] is True:
-            return adopt_task_tree(git_root, rec.get("path"), held, setup,
-                                   setup_timeout, run=run)
+    # for a blocked task are all found here, by the marker, and resumed. WHICH
+    # tree is the task's is `_worktrees.task_trees`' decision, the one the drive
+    # reads, never the order git lists the trees in.
+    config = read_project_config(project)
+    marked = _wt.task_trees(git_root, phase_id, run=run, config=config)
+    if marked["trees"] is None:
+        return E_NO_BASIS, {"error": marked["error"]}
+    unresolved = _wt.unresolved_trees_words(git_root, config, marked["duplicates"])
+    if unresolved:
+        return E_FAIL, {"error": unresolved}
+    held = marked["trees"].get(str(task_id))
+    if held:
+        return adopt_task_tree(git_root, held["path"], _wt.read_provenance(
+            held["path"], run=run, expect_task=str(task_id)),
+            setup, setup_timeout, run=run)
     if os.path.isdir(target) and os.listdir(target):
         return E_FAIL, {"error": "%s already exists and is not empty" % (target,),
                         "remedy": "pass --path to name somewhere else, or clear it "
