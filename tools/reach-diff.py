@@ -1795,7 +1795,11 @@ def _is_main_guard(node):
 
 
 def _site(owner, node, what):
-    return "%s line %d: %s" % (owner, node.lineno, what)
+    """`ast.keyword` carries no position before 3.9, so a keyword is placed by
+    its value, which has one on every version: the site reads the same line on
+    the floor interpreter as on a newer one."""
+    placed = node.value if isinstance(node, ast.keyword) else node
+    return "%s line %d: %s" % (owner, placed.lineno, what)
 
 
 def _exit_named(node):

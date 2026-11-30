@@ -4137,10 +4137,14 @@ def _located_cases(check):
         ("import test_x.sub", "test_x", True),
         ("from m import *", "test_x", True),
         ("del test_x", "test_x", True),
-        ("@(test_x := deco)\ndef f():\n    pass", "test_x", True),
         ("if True:\n    (test_x := 1)", "test_x", False),
         ("try:\n    (test_x := 1)\nexcept Exception:\n    pass", "test_x", False),
     ]
+    if sys.version_info >= (3, 9):
+        # A decorator may be any expression only from 3.9; 3.8 cannot parse it.
+        binds += [
+            ("@(test_x := deco)\ndef f():\n    pass", "test_x", True),
+        ]
     if sys.version_info >= (3, 10):
         binds += [
             ("match v:\n    case [test_x, *_]:\n        pass", "test_x", True),

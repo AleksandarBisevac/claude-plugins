@@ -4387,7 +4387,8 @@
       "P184.1",
       "P188.1",
       "P195.1",
-      "P195.3"
+      "P195.3",
+      "P195.13-fj9"
     ],
     "plugins/audit/scripts/_deps.py": [
       "P15.1",
@@ -5206,7 +5207,8 @@
       "P169.2",
       "P169.38-6l3",
       "P175.1",
-      "P195.3"
+      "P195.3",
+      "P195.13-fj9"
     ],
     "plugins/audit/scripts/governance/_tree_stamp.py": [
       "P43.4",
@@ -5825,7 +5827,8 @@
       "P182.1",
       "P184.1",
       "P188.1",
-      "P195.3"
+      "P195.3",
+      "P195.13-fj9"
     ],
     "plugins/audit/scripts/manifest/_manifest_phases.py": [
       "P22.4",
@@ -6266,7 +6269,8 @@
       "P191.2-l8h",
       "P192.1",
       "P195.10-fj9",
-      "P195.3"
+      "P195.3",
+      "P195.13-fj9"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -13925,7 +13929,8 @@
       "P179.1",
       "P182.1",
       "P188.1",
-      "P195.3"
+      "P195.3",
+      "P195.13-fj9"
     ],
     "tests/test__manifest_phases.py": [
       "P131.1",
@@ -14190,7 +14195,8 @@
       "P156.4",
       "P169.2",
       "P175.1",
-      "P195.3"
+      "P195.3",
+      "P195.13-fj9"
     ],
     "tests/test__status_facts.py": [
       "P131.1",
@@ -14483,7 +14489,8 @@
       "P191.3-l8h",
       "P192.1",
       "P195.10-fj9",
-      "P195.3"
+      "P195.3",
+      "P195.13-fj9"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -15869,7 +15876,8 @@
       "P195.2"
     ],
     "changelog.d/P195.3.removed.md": [
-      "P195.3"
+      "P195.3",
+      "P195.13-fj9"
     ],
     "changelog.d/P195.4.fixed.md": [
       "P195.4-fj9"
@@ -15897,6 +15905,9 @@
     ],
     "changelog.d/P195.12.fixed.md": [
       "P195.12-fj9"
+    ],
+    "changelog.d/P195.13.fixed.md": [
+      "P195.13-fj9"
     ]
   },
   "bugs": [

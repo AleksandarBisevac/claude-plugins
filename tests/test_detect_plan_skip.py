@@ -622,6 +622,15 @@ def _writer_session_cases(check):
         _sh.rmtree(str(proj), ignore_errors=True)
 
 
+def _subscript_key(node):
+    """The key node of a subscript. Python 3.8 wraps a literal key in an
+    `ast.Index`; 3.9 dropped the wrapper. Unwrapped by the class's name rather
+    than by importing it, so the same tree reads the same on the 3.8 floor and
+    on a newer interpreter."""
+    key = node.slice
+    return key.value if type(key).__name__ == "Index" else key
+
+
 def prompt_readers(source, fields=_PROMPT_FIELDS):
     """Names of every place `source` reads a prompt field off a payload itself:
     a `.get("prompt")`-shaped call or a `["prompt"]` subscript on any of the
@@ -636,9 +645,10 @@ def prompt_readers(source, fields=_PROMPT_FIELDS):
                 and node.args[0].value in fields):
             found.append("line %d: .get(%r)" % (node.lineno, node.args[0].value))
         elif (isinstance(node, ast.Subscript)
-              and isinstance(node.slice, ast.Constant)
-              and node.slice.value in fields):
-            found.append("line %d: [%r]" % (node.lineno, node.slice.value))
+              and isinstance(_subscript_key(node), ast.Constant)
+              and _subscript_key(node).value in fields):
+            found.append("line %d: [%r]" % (node.lineno,
+                                            _subscript_key(node).value))
         elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
               and node.func.id == "_prompt_text"):
             found.append("line %d: _prompt_text()" % node.lineno)
