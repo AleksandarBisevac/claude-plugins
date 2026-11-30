@@ -6,7 +6,8 @@
       "capture-screenshots.mjs",
       "check-report-interactive.mjs",
       "verify.sh"
-    ]
+    ],
+    "writerBudgetUsd": 2.5
   },
   "review": {
     "perTask": "signals"
