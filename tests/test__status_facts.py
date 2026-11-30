@@ -2100,11 +2100,12 @@ def _exempt_plan(sibling_status="pending"):
 _AMBIENT_TASK_VAR = "AUDIT_GATE_TASK"
 
 
-def _gate_cli(plan, task=None, env_task=None):
+def _gate_cli(plan, task=None, env_task=None, extra=()):
     """`(exit, stdout)` of `audit-status.py --gate --fail-on open-high-bugs` over
     `plan`, written to a scratch directory removed afterwards. `task` is passed
     as `--task`; `env_task`, when given, is exported in the environment the
-    command inherits, as a shell or a CI job might."""
+    command inherits, as a shell or a CI job might; `extra` is appended to
+    the command line as given."""
     scratch = tempfile.mkdtemp(prefix="gx-")
     try:
         path = os.path.join(scratch, "audit-plan.json")
@@ -2115,6 +2116,7 @@ def _gate_cli(plan, task=None, env_task=None):
                 path, "--gate", "--fail-on", "open-high-bugs"]
         if task is not None:
             argv += ["--task", task]
+        argv += list(extra)
         env = dict((k, v) for k, v in os.environ.items()
                    if k != _AMBIENT_TASK_VAR)
         if env_task is not None:
@@ -2244,10 +2246,23 @@ def _ci_filed_plan(person_bug=True):
             "bugs": bugs, "fileIndex": {}}
 
 
+def _ci_job_gate(summary, conditions, exempt=None):
+    """`evaluate_gate` as the CI job's own status step asks it (`ci_job`), or
+    the exception's words on a copy that takes no such argument - a case
+    then reads a word where it wants a list, and is red."""
+    try:
+        return M.evaluate_gate(summary, conditions, exempt, ci_job=True)
+    except TypeError as exc:
+        return "TypeError: %s" % (exc,)
+
+
 def _ci_filed_cases(check):
-    """A bug the CI cadence filed is CI's own verdict on an earlier run, so no
-    gate condition counting open bugs counts it; every other open bug still
-    counts, and the summary still shows it open."""
+    """A bug the CI cadence filed is CI's own verdict on an earlier run. The
+    CI job's own status step (`--ci-job`) sets it aside, since a CI run that
+    counted it would be red on that bug alone and its read would file
+    another; every other gate - a task's, sign-off's, a local one - counts it,
+    so a red CI run holds the phase. Every other open bug counts everywhere,
+    and the summary still shows the cadence's bug open."""
     both = ("open-high-bugs", "open-bugs")
     mixed = M.rollup(_ci_filed_plan(), [], [])
     alone = _ci_filed_plan(person_bug=False)
@@ -2255,43 +2270,60 @@ def _ci_filed_cases(check):
     only_ci = M.rollup(alone, [], [])
     check("cf1 RED-FIRST: the rollup names the open bugs the CI cadence filed "
           "(any severity, never a closed one, never a reporter that only "
-          "contains its name), still counts them open, and a gate over a plan "
-          "whose only open bugs are those passes open-high-bugs and open-bugs: "
-          "%r" % ((mixed["bugs"], only_ci["bugs"],
-                   M.evaluate_gate(only_ci, both)),),
+          "contains its name) and still counts them open; over a plan whose "
+          "only open bugs are those, the CI job's own gate passes "
+          "open-high-bugs and open-bugs, and every other gate - the one a "
+          "task, sign-off or a person runs - FAILS both, so the red run "
+          "holds the phase: %r" % ((mixed["bugs"], only_ci["bugs"],
+                                    _ci_job_gate(only_ci, both),
+                                    M.evaluate_gate(only_ci, both)),),
           mixed["bugs"].get("ciFiledIds") == ["BUG-1", "BUG-6"]
           and mixed["bugs"]["openHighSeverity"] == 3
           and only_ci["bugs"]["open"] == 2
           and only_ci["bugs"]["openHighSeverity"] == 1
-          and M.evaluate_gate(only_ci, both) == [])
-    check("cf2 SECOND DIRECTION: beside them, a person's open high bug and a "
-          "reporter merely naming the cadence still fail both conditions, and "
-          "a summary that names no cadence bugs counts every open bug: %r"
-          % (M.evaluate_gate(mixed, both),),
-          M.evaluate_gate(mixed, both) == list(both)
-          and M.evaluate_gate({"bugs": {"open": 1, "openHighSeverity": 1,
-                                        "openHighIds": ["BUG-1"]}}, both)
+          and _ci_job_gate(only_ci, both) == []
+          and M.evaluate_gate(only_ci, both) == list(both))
+    check("cf2 SECOND DIRECTION: in the CI job's own gate, a person's open "
+          "high bug and a reporter merely naming the cadence beside them "
+          "still fail both conditions, and a summary that names no cadence "
+          "bugs counts every open bug: %r" % (_ci_job_gate(mixed, both),),
+          _ci_job_gate(mixed, both) == list(both)
+          and _ci_job_gate({"bugs": {"open": 1, "openHighSeverity": 1,
+                                     "openHighIds": ["BUG-1"]}}, both)
           == list(both))
     one_high = _ci_filed_plan()
     one_high["bugs"] = [b for b in one_high["bugs"]
                         if b["id"] in ("BUG-1", "BUG-2")]
     twice = M.rollup(one_high, [], [])
-    check("cf3 a cadence bug a task gate also exempts is set aside once, not "
-          "twice: with one other open high bug the gate still fails: %r"
-          % (M.evaluate_gate(twice, ("open-high-bugs",),
-                             {"BUG-1": "linked to the task"}),),
-          M.evaluate_gate(twice, ("open-high-bugs",),
-                          {"BUG-1": "linked to the task"})
+    check("cf3 a cadence bug the CI job's gate sets aside and an exemption "
+          "also names is set aside once, not twice: with one other open high "
+          "bug the gate still fails: %r"
+          % (_ci_job_gate(twice, ("open-high-bugs",),
+                          {"BUG-1": "linked to the task"}),),
+          _ci_job_gate(twice, ("open-high-bugs",),
+                       {"BUG-1": "linked to the task"})
           == ["open-high-bugs"])
-    pass_exit, pass_out = _gate_cli(alone)
-    fail_exit, fail_out = _gate_cli(_ci_filed_plan())
-    check("cf4 the command passes over a plan whose only open high bug the "
-          "cadence filed and NAMES it as set aside; beside a person's bug it "
-          "fails, counting that bug alone and still naming the set-aside one: "
-          "%r / %r" % ((pass_exit, pass_out), (fail_exit, fail_out)),
+    pass_exit, pass_out = _gate_cli(alone, extra=("--ci-job",))
+    held_exit, held_out = _gate_cli(alone)
+    fail_exit, fail_out = _gate_cli(_ci_filed_plan(), extra=("--ci-job",))
+    check("cf4 RED-FIRST: `--gate --ci-job` passes over a plan whose only open "
+          "high bug the cadence filed and NAMES it as set aside, and beside a "
+          "person's bug fails counting that bug alone; the same plan under a "
+          "plain `--gate` fails on the cadence's bug and sets nothing aside: "
+          "%r / %r / %r" % ((pass_exit, pass_out), (held_exit, held_out),
+                            (fail_exit, fail_out)),
           pass_exit == 0 and "BUG-1" in pass_out and "set aside" in pass_out
+          and held_exit == 1 and "set aside" not in held_out
+          and "GATE FAILED: open-high-bugs (1 open" in held_out
           and fail_exit == 1 and "BUG-1" in fail_out
           and "GATE FAILED: open-high-bugs (2 open" in fail_out)
+    task_exit, task_out = _gate_cli(alone, task="P1.1", extra=("--ci-job",))
+    check("cf5 RED-FIRST: `--ci-job` beside `--task` is refused exit 2 in the "
+          "verb's own words - a task's gate is never the CI job's own status "
+          "step - and grades nothing: %r" % ((task_exit, task_out),),
+          task_exit == 2 and "--ci-job" in task_out
+          and "never the CI job" in task_out
+          and "GATE" not in task_out)
 
 
 def _held_plan(word):

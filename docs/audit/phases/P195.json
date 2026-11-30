@@ -6753,11 +6753,16 @@
         "changelog.d/P195.11.fixed.md",
         "changelog.d/P195.16.fixed.md",
         "PLUGIN-BUILD-GUIDE.md",
-        "tools/gate-parity.py"
+        "tools/gate-parity.py",
+        "plugins/audit/reference/config.md"
       ],
       "tests": {
         "mode": "tdd",
-        "add": [],
+        "add": [
+          "tests/test__status_facts.py: only the CI job's own gate (--ci-job) sets the cadence's bug aside; every other gate counts it, and --ci-job is refused beside --task",
+          "tests/test_full_gate.py: a red run's bug passes the CI job's status step yet fails the gate a task or sign-off runs, and a hand-typed cadence reporter is refused",
+          "tests/test_audit_task.py: bug-add writes the cadence's reporter only under --ci-run for a run the phase's ci records red, and refuses it from --reported-by"
+        ],
         "expectRedFirst": true,
         "gate": [
           "python3 tools/sweep-selftests.py tests/test__status_facts.py tests/test_audit_status.py tests/test_full_gate.py tests/test_audit_task.py"
@@ -6800,10 +6805,39 @@
         {
           "at": "2026-11-30T15:41:21Z",
           "text": "drive stop: handed out the executor (agent) for the start of 2026-11-30T15:41:17Z over scope 95b81777801c"
+        },
+        {
+          "at": "2026-11-30T16:07:26Z",
+          "text": "the executor's red-first proof ran for 94.0 s"
+        },
+        {
+          "at": "2026-11-30T16:09:16Z",
+          "text": "drive mark: confirmed for the start of 2026-11-30T15:41:17Z"
         }
       ],
       "timing": {
-        "stages": [],
+        "stages": [
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 42.11 s, task 43.13 s, fix 39.28 s (the helper's own seconds); run by the executor's submit, so on the Agent route it lies inside the writer's hand-out-to-filing window, which the writer stage leaves it out of",
+            "kind": "proof",
+            "ms": 93981,
+            "startedAt": "2026-11-30T16:05:51Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-11-30T16:07:59Z",
+            "ms": 22002,
+            "basis": "selectionMs in run 2026-11-30T16:09:02Z.9fdabc's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-11-30T16:09:02Z.9fdabc"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-11-30T16:08:22Z",
+            "ms": 40094,
+            "basis": "durationMs in run 2026-11-30T16:09:02Z.9fdabc's record (run-test-gate --record)",
+            "runId": "2026-11-30T16:09:02Z.9fdabc"
+          }
+        ],
         "firstStartedAt": "2026-11-30T15:41:17Z"
       },
       "reviewPerTask": "signals",
@@ -6812,6 +6846,304 @@
         "startedAt": "2026-11-30T15:41:17Z",
         "dirtyPaths": 3,
         "record": "b70bd290a2b80863c9be4a6c2f839f73"
+      },
+      "writerClaim": {
+        "start": "2026-11-30T15:41:17Z",
+        "round": 1,
+        "at": "2026-11-30T16:07:27Z",
+        "scopeDigest": "sha256:f9b7b6e3a579077b1bc1fd3e9a203e76ab3dd94e47763e7d11105eb52174967a",
+        "scope": [
+          "plugins/audit/scripts/status/_status_facts.py",
+          "plugins/audit/scripts/status/audit-status.py",
+          "plugins/audit/scripts/governance/full-gate.py",
+          "plugins/audit/scripts/manifest/audit-task.py",
+          "tools/verify.sh",
+          "tests/test__status_facts.py",
+          "tests/test_audit_status.py",
+          "tests/test_full_gate.py",
+          "tests/test_audit_task.py",
+          "plugins/audit/commands/status.md",
+          "changelog.d/P195.11.fixed.md",
+          "changelog.d/P195.16.fixed.md",
+          "PLUGIN-BUILD-GUIDE.md",
+          "tools/gate-parity.py",
+          "plugins/audit/reference/config.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {
+            "python3 tools/sweep-selftests.py tests/test__status_facts.py tests/test_audit_status.py tests/test_full_gate.py tests/test_audit_task.py": "pass",
+            "python3 tools/lints/_deps.py --register-citations": "pass",
+            "python3 tools/gate-parity.py": "pass",
+            "python3 tests/test__config.py --selftest": "pass",
+            "python3 tools/sweep-selftests.py (full sweep, before the config.md prose edit)": "pass"
+          },
+          "redFirst": {
+            "at": "2026-11-30T16:07:24Z",
+            "basis": "`python3 tests/test_full_gate.py --selftest` in a throwaway tree at HEAD exited 1 with 4 of 80 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - fgcl1 (house FAIL), fgcl3 (house FAIL), fgcl2 (house FAIL), fgcl4 (house FAIL): SELFTEST FAILED: 76/80 cases passed; run without CLAUDE_PROJECT_DIR, OLDPWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - the command is not a sweep naming suites, so there is no recorded cost to size it from; task leg keyed on the declared tests' code without comments (sha256:51fc7345af98eae64b15898d767469ac037fe271564e0b3b1fadbf11da50d000; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "status": "proved",
+            "source": "red-first-helper"
+          },
+          "outcome": {
+            "technical": "MECHANISM: the cadence's bug is set aside only in the CI job's own status step, which asks for it with an explicit argv flag. _status_facts: ci_filed_ids/open_high_counted/open_counted/evaluate_gate take ci_job (default False), so every gate counts the cadence bug unless it is asked with ci_job; gate_set_aside wording changed; CI_RED moved here (full-gate aliases it). audit-status.py: new --ci-job (needs --gate; refused beside --task, exit 2, because a task's gate is never CI's own step); the setAside block and lines appear only under it; CONDITION_HELP updated. tools/verify.sh status_gate_and_render passes --ci-job only when CI=true. MARK: reportedBy == CI_BUG_REPORTER is kept, so the open cadence bugs already in this plan still carry it. audit-task bug-add refuses that reporter from --reported-by (exact or padded, exit 2, 'reserved') and writes it only under new --ci-run RUNID --phase P. That flag is refused unless the phase's ci records that runId with a conclusion in CI_RED, and also when --phase is missing, the phase is not in the plan, or --reported-by is given beside it. VERB_FLAGS bug-add += ci_run, phase. full-gate.file_ci_bug now files via --ci-run/--phase (the record is written first, so the check holds). SIGN-OFF HOLD: no drive-phase change. The cadence bug is the plan's own form of the red run, and it fails every gate except CI's own step: the task gate (run-test-gate --task, which exempts only bugs linked to the phase's tasks) and the sign-off gate (meta.buildCommands.gate here). A second hold on phase.ci would be two homes for one fact, and phase.ci is replaced by the next run anyway. NOT FIXED: (a) a project whose gate has no audit-status --gate step gets no hold, as before P195.11. (b) A run that turns red only at the at_commit read (ci_before_signoff at_commit=True, after the gate) files its bug and the commit still goes ahead. This was already so before P195.11; it is drive-phase's to close. DOCS: commands/status.md --ci-job paragraph, which says nothing stops a plan's own gate step from carrying the flag; PLUGIN-BUILD-GUIDE audit-status/full-gate/bug-add sections; reference/config.md (scope widened with audit-task scope --files +, edit accepted) tells cadence users that the workflow's status step should pass --ci-job; changelog.d P195.11 rewritten (unreleased, its old text was now false) and P195.16 added (changelog-check ok). TESTS: cf1-cf4 rewritten to be stronger, cf5 new; fgcl1/fgcl2 now use the --ci-job step, fgcl3/fgcl4 new; cbm1-cbm4 new stage cbm-block. MUTATIONS, in a scratch copy of the tree: set-aside on every gate -> cf1,cf4,fgcl3 red; on no gate -> cf1,cf4,fgcl1,fgcl2 red; reserved reporter accepted -> cbm1,cbm2,fgcl4 red; any --ci-run accepted -> cbm3 red; --ci-job beside --task accepted -> cf5 red. Each was restored with __pycache__ purged. Gate sweep 4/4 files, 2086 cases; full sweep 197/197 files, exit 0; ruff and vermin clean on the changed files. DEPENDANTS: full-gate importers (test__evidence_io, test_close_phase, test_drive_phase) still correct: CI_RED is still exported and E_* is unchanged, and the full sweep is green. docs/examples/azure-pipelines.yml is unchanged and correct, because ci.cadence dispatches through gh workflow run (GitHub only), so the loop cannot arise there. drive-phase prose (full-gate.py, ci.cadence) is still true. README ci.cadence row is still true; the detail moved into reference/config.md. _status_facts importers (drive-phase, full-gate, run-test-gate, _manifest_rules, audit-task, panel, report) still correct: the new arguments default to the old non-CI reading, and render-report's verdict now counts the cadence bug, which is right for a report. audit-status importers: render-report and the test suites are green. verify.sh readers (gate-parity, affected, ci.yml): gate-parity exits 0 and its selftest is 138/138; the step name is unchanged. reference/verbs-in-full.md (outside scope) does not mention --ci-run.",
+            "descriptive": "The CI cadence's bug is set aside only in the CI job's own status step (--ci-job), so a red CI run holds task and sign-off gates again. Its mark can be written only through bug-add --ci-run for a run the plan records red."
+          },
+          "testsAdded": [
+            "test__status_facts cf1-cf5: CI job's gate sets the cadence bug aside, every other gate counts it, --ci-job refused beside --task",
+            "test_full_gate fgcl1-fgcl4: loop stays fixed under the CI step, the plain gate holds on the red run's bug, a hand-typed reserved reporter is refused",
+            "test_audit_task cbm1-cbm4: bug-add writes the mark only under --ci-run for a red recorded run"
+          ],
+          "casesAdded": [
+            [
+              "cf1",
+              "cf2",
+              "cf3",
+              "cf4",
+              "cf5"
+            ],
+            [
+              "fgcl1",
+              "fgcl2",
+              "fgcl3",
+              "fgcl4"
+            ],
+            [
+              "cbm1",
+              "cbm2",
+              "cbm3",
+              "cbm4"
+            ]
+          ],
+          "claims": "claims:\n1 _status_facts.ci_filed_ids reads ciFiledIds only when ci_job; audit-status.py passes args.ci_job to evaluate_gate and gate_set_aside; refusals beside --task / without --gate in main; audit-task _reporter_refusal + _ci_run_bug_refusal; full-gate file_ci_bug argv --ci-run/--phase; verify.sh status_gate_and_render CI=true branch\n2 five mutations in a scratch copy, each red (M1 every gate -> cf1,cf4,fgcl3; M2 no gate -> cf1,cf4,fgcl1,fgcl2; M3 -> cbm1,cbm2,fgcl4; M4 -> cbm3; M5 -> cf5), restored with pycache purged; allow cases cbm4 (other reporters written) and cf2/fgcl2 (person's bug counted in CI step) pass\n3 grep of evaluate_gate/open_high_counted/open_counted/gate_set_aside/CI_BUG_REPORTER readers: audit-status (fixed), render-report verdict (counts now, correct), full-gate (fixed); every --gate in verify.sh: one, fixed; docs/examples/azure-pipelines.yml status step left because the cadence dispatches on GitHub alone\n4 'never in task gates' enforced by audit-status refusing --ci-job beside --task (cf5); 'never in sign-off/local gates' is unenforced and status.md says so about itself; 'no hand-filed bug carries the mark' enforced by bug-add (cbm1, fgcl4)\n5 n/a - no property recorded\n6 the set-aside reads an argv flag of the gate's own command line, not env or text; the mark check reads the plan's phase.ci record, not the title; allow case cbm4 and plain-gate pass on plans with no cadence bug proven quiet\n7 n/a - no number written",
+          "stamp": "audit-stamp: {\"content\":\"sha256:24d089551ffbb3fcaf5ec9f2781621739b90bb3429d8c7ad03b2324c9c86dcff\",\"dirtyDigest\":\"sha256:d3fb696b0d2a09b639d20d218a03f93662689878d3862652b9d5d555c815e7e7\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"5f7d0ac21a87bd6a\",\"changelog.d/P195.11.fixed.md\":\"61bae49d2164439e\",\"changelog.d/P195.16.fixed.md\":\"2a999c723e9c4ca9\",\"plugins/audit/commands/status.md\":\"c14ffdf22cf7ed5f\",\"plugins/audit/reference/config.md\":\"6eacb21a78fa7446\",\"plugins/audit/scripts/governance/full-gate.py\":\"ad44248da7cc6ba4\",\"plugins/audit/scripts/manifest/audit-task.py\":\"3f3bd6be44a00039\",\"plugins/audit/scripts/status/_status_facts.py\":\"22b9c996a4c6b99e\",\"plugins/audit/scripts/status/audit-status.py\":\"6730e10f80f6ebb8\",\"tests/test__status_facts.py\":\"99ffb7b855a9c05e\",\"tests/test_audit_task.py\":\"f3f8d0a1fb738a4d\",\"tests/test_full_gate.py\":\"da6935a16f0adbd4\",\"tools/verify.sh\":\"34eee38c164ff6c9\"},\"head\":\"83ad298c\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P195.11.fixed.md\",\"changelog.d/P195.16.fixed.md\",\"plugins/audit/commands/status.md\",\"plugins/audit/reference/config.md\",\"plugins/audit/scripts/governance/full-gate.py\",\"plugins/audit/scripts/manifest/audit-task.py\",\"plugins/audit/scripts/status/_status_facts.py\",\"plugins/audit/scripts/status/audit-status.py\",\"tests/test__status_facts.py\",\"tests/test_audit_status.py\",\"tests/test_audit_task.py\",\"tests/test_full_gate.py\",\"tools/gate-parity.py\",\"tools/verify.sh\"],\"scopeDigest\":\"sha256:f9b7b6e3a579077b1bc1fd3e9a203e76ab3dd94e47763e7d11105eb52174967a\",\"v\":2}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P195.11.fixed.md",
+            "changelog.d/P195.16.fixed.md",
+            "plugins/audit/commands/status.md",
+            "plugins/audit/reference/config.md",
+            "plugins/audit/scripts/governance/full-gate.py",
+            "plugins/audit/scripts/manifest/audit-task.py",
+            "plugins/audit/scripts/status/_status_facts.py",
+            "plugins/audit/scripts/status/audit-status.py",
+            "tests/test__status_facts.py",
+            "tests/test_audit_task.py",
+            "tests/test_full_gate.py",
+            "tools/verify.sh"
+          ],
+          "testsAddGaps": [],
+          "testsAddUnchecked": [
+            "tests/test__status_facts.py: only the CI job's own gate (--ci-job) sets the cadence's bug aside; every other gate counts it, and --ci-job is refused beside --task - not checked: the submit's command did not run `tests/test__status_facts.py`, so the ids bound to it were not compared with any printed label",
+            "tests/test_audit_task.py: bug-add writes the cadence's reporter only under --ci-run for a run the phase's ci records red, and refuses it from --reported-by - not checked: the submit's command did not run `tests/test_audit_task.py`, so the ids bound to it were not compared with any printed label"
+          ]
+        }
+      },
+      "lastRun": {
+        "runId": "2026-11-30T16:09:07Z.fccd80",
+        "status": "passed",
+        "durationMs": 429,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateSource": "task",
+        "gateDigest": "sha256:407361c485841c868b25207ebdc41bf29afd1bdbb21f378091da9aaf73cfd8bc",
+        "deferredDropped": 152,
+        "reuseKey": "1:sha256:10b0441a40ec6f8abd966465f0ac6884a1a18811ed6eb4a5c20081048be30e04",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-11-30T16:09:02Z.9fdabc",
+          "ts": "2026-11-30T16:09:02Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 144,
+        "at": "2026-11-30T16:09:07Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-11-30T16:09:02Z.9fdabc",
+          "startedAt": "2026-11-30T16:08:22Z",
+          "durationMs": 40094,
+          "selectionMs": 22002,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:10b0441a40ec6f8abd966465f0ac6884a1a18811ed6eb4a5c20081048be30e04",
+          "gateDigest": "sha256:407361c485841c868b25207ebdc41bf29afd1bdbb21f378091da9aaf73cfd8bc",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__deps.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py"
+          ],
+          "deferredDropped": 152,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-11-30T16:07:59Z-e438c509",
+          "gateReach": {
+            "gaps": [
+              {
+                "path": "tools/verify.sh",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__refs.py",
+                  "tools/gate-parity.py"
+                ]
+              },
+              {
+                "path": "plugins/audit/commands/status.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              },
+              {
+                "path": "PLUGIN-BUILD-GUIDE.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              }
+            ]
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test__status_facts.py tests/test_audit_status.py tests/test_full_gate.py tests/test_audit_task.py), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__status_facts.py",
+              "tests/test_audit_status.py",
+              "tests/test_audit_task.py",
+              "tests/test_full_gate.py"
+            ],
+            "coverageBasis": "the runner named 11 path(s); the work under test declares 15 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 4/4 and 6 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P195.11.fixed.md, changelog.d/P195.16.fixed.md, plugins/audit/commands/status.md, plugins/audit/reference/config.md and 6 more; breadth: the run named 6 suite path(s) and this task declares 15 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-11-30T16:09:02Z",
+          "testedState": {
+            "head": "83ad298c",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:f9b7b6e3a579077b1bc1fd3e9a203e76ab3dd94e47763e7d11105eb52174967a",
+            "scopeBasis": "15 declared file(s); 15 read, 0 missing",
+            "scopeListDigest": "sha256:77f22f479f5c7ec05cd1b550de11cc373a387b7df8148b5d3c249b2e6f146618",
+            "dirtyDigest": "sha256:03d592a0f5ed132544624265f65f7d7835d98565df105137e133cfe3f47fcc04",
+            "dirtyBasis": "git described the tree before the run; 16 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 8113,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test__status_facts.py tests/test_audit_status.py tests/test_full_gate.py tests/test_audit_task.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 31931,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 2086,
+                "files": [
+                  {
+                    "path": "tests/test__status_facts.py",
+                    "cases": 225,
+                    "seconds": 5.1
+                  },
+                  {
+                    "path": "tests/test_audit_task.py",
+                    "cases": 1332,
+                    "seconds": 179.2
+                  },
+                  {
+                    "path": "tests/test_full_gate.py",
+                    "cases": 80,
+                    "seconds": 26.7
+                  },
+                  {
+                    "path": "tests/test_audit_status.py",
+                    "cases": 449,
+                    "seconds": 15.7
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (4 timed); tests/test_audit_task.py 179.2s; tests/test_full_gate.py 26.7s; tests/test_audit_status.py 15.7s",
+              "command": "python3 tools/sweep-selftests.py tests/test__status_facts.py tests/test_audit_status.py tests/test_full_gate.py tests/test_audit_task.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "gateReach",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-11-30T16:09:02Z.9fdabc",
+            "launch": "2026-11-30T16:07:59Z-e438c509",
+            "status": "passed",
+            "at": "2026-11-30T16:09:02Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-11-30T16:09:07Z.fccd80",
+        "status": "passed",
+        "at": "2026-11-30T16:09:07Z"
       }
     },
     {
@@ -6905,24 +7237,19 @@
   "startedAt": "2026-11-30T05:46:37Z",
   "drive": {
     "stop": {
-      "at": "2026-11-30T15:31:37Z",
-      "decision": "triage",
-      "subject": "P195",
-      "basis": "no phase review is due; no finding open",
+      "at": "2026-11-30T16:09:09Z",
+      "decision": "high-risk",
+      "subject": "P195.16-fj9",
+      "basis": "decide high-risk P195.16-fj9: risk is high, so a human confirms before its commit",
       "options": [
-        "sign-off",
-        "fix",
-        "carry",
-        "leave",
-        "accept",
-        "decline",
-        "re-review"
+        "confirm",
+        "block"
       ]
     },
     "answer": {
-      "word": "leave",
-      "reason": "red-first of the floor leg was shown by its first executor (P195.6) on a8d0a649 under /usr/bin/python3 3.9.6 - tests/test_drive_phase.py 965/1271, 'unrecognized arguments' - and the leg itself went red on 3.8 in CI run 46415967937 over three real 3.8 failures, fixed by P195.12 and green on 3.8 in run 46445611877",
-      "at": "2026-11-30T15:31:32Z"
+      "word": "confirm",
+      "reason": "standing high-risk approval (owner, 2026-10-14)",
+      "at": "2026-11-30T16:09:14Z"
     },
     "waves": 3,
     "signOff": {

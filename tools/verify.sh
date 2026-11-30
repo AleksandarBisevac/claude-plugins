@@ -693,8 +693,17 @@ doctor_json_clean() {
   printf '%s' "$_doctor_json" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["checks"]; assert d["counts"]["FINDING"] == 0, d["counts"]; print("OK: doctor json clean")'
 }
 
+# In a CI job (CI=true), and only there, this is the CI job's own status step, so the
+# gate is asked with --ci-job: it sets aside the bugs the CI cadence filed for an
+# earlier red run, which this run counting would turn it red on alone, and reading
+# it would file another. Every other gate - a task's, sign-off's, this file run
+# locally - counts them, so a red CI run holds the phase.
 status_gate_and_render() {
-  python3 plugins/audit/scripts/status/audit-status.py docs/audit/audit-plan.json --gate || return 1
+  if [ "${CI:-}" = "true" ]; then
+    python3 plugins/audit/scripts/status/audit-status.py docs/audit/audit-plan.json --gate --ci-job || return 1
+  else
+    python3 plugins/audit/scripts/status/audit-status.py docs/audit/audit-plan.json --gate || return 1
+  fi
   python3 plugins/audit/scripts/report/render-report.py docs/audit/audit-plan.json \
     --out-dir "$WORKDIR/audit-report" || return 1
   test -s "$WORKDIR/audit-report/audit-report.html" || { echo "no html rendered"; return 1; }

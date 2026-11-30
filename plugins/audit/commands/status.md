@@ -207,14 +207,23 @@ meanings, rendered from the same tuple the gate evaluates:
   not establish ancestry, or the evidence ledger could not be read or located —
   and the gate line names each phase with the basis saying which — see below
 
-Both bug conditions **set aside a bug the CI cadence filed**: the one
-`full-gate.py --ci-run` files for a red CI run, under the reporter
-`_status_facts.CI_BUG_REPORTER`. A `GATE: ... set aside` line names each one with why, and
-`--json` carries them as `gate.setAside`. That bug is CI's own verdict on an earlier run.
-The next close commits it, so a CI run grading the plan that holds it would be red on that
-bug alone, and reading that run would file another. It stays open everywhere else: listed,
-rendered, recorded beside the red run on `phase.ci`, and counted by any release check that
-reads the plan's open bugs rather than this gate.
+`--ci-job`, with `--gate`, says **this gate is the CI job's own status step**, grading
+the plan a `ci.cadence` dispatch pushed. There, and only there, both bug conditions set
+aside the bug the cadence filed for an earlier red run — the one `full-gate.py --ci-run`
+files, marked with the reporter `_status_facts.CI_BUG_REPORTER`. A `GATE: ... set aside`
+line names each one with why, and `--json` carries them as `gate.setAside`. The next close
+commits that bug, so a CI run counting it would be red on CI's own earlier verdict, and
+reading that run would file another. **Every other gate counts it**: a task's, sign-off's
+and yours, so a red CI run holds the phase until the bug is closed, and a release check
+reading the plan's open bugs counts it too. The verb refuses `--ci-job` beside `--task`
+(a task's gate is never CI's own step) and without `--gate`. Which command carries it is
+the CI job's to decide — this repository's `tools/verify.sh` passes it when `CI=true` —
+and nothing stops a plan's own gate step from carrying it; a step that does no longer
+holds a phase over a red run, and says so on its `set aside` line.
+
+The mark is one no hand-filed bug carries: `bug-add` refuses that reporter from
+`--reported-by`, and writes it only under `--ci-run <run> --phase <P>`, for a run that
+phase's `ci` records red — the record `full-gate.py --ci-run` writes before it files.
 
 `--task <id>`, with `--gate`, grades **one task's gate**. `open-high-bugs` then sets aside
 the open high bugs linked to that task or to a not-yet-finished task of its phase — the

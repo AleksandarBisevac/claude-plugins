@@ -25115,6 +25115,116 @@ def _sharing_record_cases(check):
             _harness.remove_tree(os.path.join(root, name + "-ev"))
 
 
+# The reporter `full-gate.py --ci-run` files a red run's bug under, read off
+# the module so a case runs (and fails) on a copy that has none.
+_CBM_REPORTER = getattr(M._status_facts, "CI_BUG_REPORTER",
+                        "full-gate.py --ci-run")
+
+
+def _ci_bug_mark_cases(check):
+    """The mark the CI job's own status step sets a bug aside by is written by
+    `bug-add --ci-run <run> --phase <P>` alone, and only for a run the phase
+    records as red: a person's `--reported-by` cannot carry it, so no
+    hand-filed bug is ever set aside."""
+    tmp = tempfile.mkdtemp(prefix="audit-task-cbm-")
+    (run, run_on_stdin, base_manifest, mk, mk_empty, task_in, _pin, _unpin,
+     _PD_SHA, pd_fixture, pd_repo, git) = _at_kit(tmp)
+
+    def bugs_of(mpath):
+        try:
+            return _mio.load_manifest(mpath).get("bugs") or []
+        except Exception as exc:
+            return "unreadable: %s" % (exc,)
+
+    def plan_bytes(mpath):
+        with open(mpath, "rb") as fh:
+            return fh.read()
+
+    def fixture(ci):
+        fx = base_manifest()
+        fx["phases"][1]["ci"] = ci
+        return fx
+
+    red = {"runId": "901", "sha": _PD_SHA, "conclusion": "failure",
+           "at": "2026-01-01T00:00:00Z"}
+    try:
+        proj, mpath = mk("cbm-red", fixture(red))
+        before = plan_bytes(mpath)
+        refused = {}
+        for what, reporter in (("exact", _CBM_REPORTER),
+                               ("padded", " %s " % (_CBM_REPORTER,))):
+            code, txt = run(["bug-add", "A defect", "--severity", "high",
+                             "--description", "d", "--reported-by", reporter,
+                             "--project-dir", proj])
+            refused[what] = (code, "reserved" in txt)
+        check("cbm1 RED-FIRST: `bug-add --reported-by` naming the CI cadence's "
+              "reporter - as typed or padded - is refused exit 2 in the verb's "
+              "own words and writes nothing: %r" % (refused,),
+              sorted(refused.values()) == [(2, True)] * 2
+              and plan_bytes(mpath) == before)
+
+        code, txt = run(["bug-add", "CI red on ci/p2 at 0123456 (run 901)",
+                         "--severity", "high", "--description", "d",
+                         "--ci-run", "901", "--phase", "P2",
+                         "--project-dir", proj])
+        filed = bugs_of(mpath)
+        bug = filed[0] if isinstance(filed, list) and len(filed) == 1 else {}
+        check("cbm2 RED-FIRST: `bug-add --ci-run 901 --phase P2`, the run P2's "
+              "ci records red, files the bug under the cadence's reporter: %r"
+              % ((code, txt[-200:], filed),),
+              code == 0 and bug.get("reportedBy") == _CBM_REPORTER
+              and bug.get("title") == "CI red on ci/p2 at 0123456 (run 901)")
+
+        cases = (
+            ("another run", fixture(red), ["--ci-run", "902", "--phase", "P2"],
+             "records no red run 902"),
+            ("a green run", fixture(dict(red, conclusion="success")),
+             ["--ci-run", "901", "--phase", "P2"], "records no red run 901"),
+            ("a run not reported",
+             fixture({"runId": "901", "sha": _PD_SHA, "at": red["at"],
+                      "basis": "run 901 was in_progress when read"}),
+             ["--ci-run", "901", "--phase", "P2"], "records no red run 901"),
+            ("no phase", fixture(red), ["--ci-run", "901"], "--phase"),
+            ("a phase the plan lacks", fixture(red),
+             ["--ci-run", "901", "--phase", "P9"], "no phase P9"),
+            ("beside --reported-by", fixture(red),
+             ["--ci-run", "901", "--phase", "P2", "--reported-by", "alice"],
+             "--reported-by"))
+        said = {}
+        for index, (what, fx, extra, words) in enumerate(cases):
+            cproj, cmp_ = mk("cbm-no-%d" % (index,), fx)
+            cbefore = plan_bytes(cmp_)
+            ccode, ctxt = run(["bug-add", "T", "--severity", "high",
+                               "--description", "d"] + extra
+                              + ["--project-dir", cproj])
+            said[what] = (ccode, "--ci-run" in ctxt and words in ctxt,
+                          plan_bytes(cmp_) == cbefore)
+        check("cbm3 RED-FIRST: `--ci-run` is refused exit 2, in the verb's own "
+              "words, for a run the phase does not record, one it records "
+              "green or not reported, with no --phase or a phase the plan "
+              "lacks, and beside --reported-by - each writing nothing: %r"
+              % (said,),
+              sorted(said.values()) == [(2, True, True)] * len(cases))
+
+        aproj, ampath = mk("cbm-allow", fixture(red))
+        allowed = {}
+        for what, reporter in (("a person", "alice"),
+                               ("naming the cadence", "not " + _CBM_REPORTER)):
+            acode, _atxt = run(["bug-add", "T " + what, "--severity", "high",
+                                "--description", "d", "--reported-by",
+                                reporter, "--project-dir", aproj])
+            allowed[what] = acode
+        reporters = sorted(str(b.get("reportedBy"))
+                           for b in bugs_of(ampath) or [])
+        check("cbm4 SECOND DIRECTION: any other reporter - a person, or one "
+              "that only contains the cadence's name - is written as given: "
+              "%r" % ((allowed, reporters),),
+              sorted(allowed.values()) == [0, 0]
+              and reporters == sorted(["alice", "not " + _CBM_REPORTER]))
+    finally:
+        _harness.remove_tree(tmp)
+
+
 STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("at2-block", "_reshape_cases"),
           ("at3-block", "_flag_cases"), ("at4-block", "_start_cases"),
           ("at5-block", "_close_cases"), ("at6-block", "_group_cases"),
@@ -25155,7 +25265,8 @@ STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("
           ("dsr-block", "_deferred_verb_cases"),
           ("wg-block", "_stale_wide_gate_cases"),
           ("wgt-block", "_settle_task_scope_cases"),
-          ("cis-block", "_ci_schema_cases"))
+          ("cis-block", "_ci_schema_cases"),
+          ("cbm-block", "_ci_bug_mark_cases"))
 
 
 if __name__ == "__main__":

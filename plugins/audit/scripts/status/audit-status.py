@@ -631,11 +631,12 @@ def _exemption_lines(task_id, exempt, known):
                for bug_id in sorted(exempt)])
 
 
-def _open_high_detail(summary, exempt):
+def _open_high_detail(summary, exempt, ci_job=False):
     """The `open-high-bugs` failure detail: the count the condition read, and
     how many it set aside when a task gate exempted some. The CI cadence's
-    own bugs are named on lines of their own (`_set_aside_lines`)."""
-    counted = _status_facts.open_high_counted(summary["bugs"], exempt)
+    own bugs, which the CI job's own step (`ci_job`) sets aside, are named on
+    lines of their own (`_set_aside_lines`)."""
+    counted = _status_facts.open_high_counted(summary["bugs"], exempt, ci_job)
     if not exempt:
         return "%d open high-severity bug(s)" % counted
     return ("%d open high-severity bug(s) after %d exempted for this task"
@@ -644,7 +645,8 @@ def _open_high_detail(summary, exempt):
 
 def _set_aside_lines(aside):
     """The lines naming the open bugs the CI cadence filed, which the bug
-    conditions did not count, each with why - nothing when there are none."""
+    conditions of the CI job's own step (`--ci-job`) did not count, each with
+    why - nothing when there are none."""
     if not aside:
         return []
     return (["GATE: open-high-bugs and open-bugs set aside %d bug(s) the CI "
@@ -2003,9 +2005,10 @@ CONDITION_HELP = {
     # is the schema's enum and `/audit:bug close`; what this line owes the reader
     # is which bugs the condition counts.
     "open-high-bugs": "high-or-worse severity bugs not yet closed "
-                      "(high/critical/blocker/severe/fatal/urgent/sev0-1/s0-1/p0-1), "
-                      "save those the CI cadence filed",
-    "open-bugs": "ANY bug not yet closed, save those the CI cadence filed",
+                      "(high/critical/blocker/severe/fatal/urgent/sev0-1/s0-1/p0-1); "
+                      "with --ci-job, save those the CI cadence filed",
+    "open-bugs": "ANY bug not yet closed (with --ci-job, save those the CI "
+                 "cadence filed)",
     "blocked-tasks": 'any task with status "blocked"',
     "in-progress": 'any phase or task "in_progress" (for release-freeze gates)',
     "over-budget": "a phase at or past 100% of its `budgetUSD`",
@@ -2228,6 +2231,19 @@ def build_parser():
                         "sets aside the bugs that task and the open tasks of "
                         "its phase are fixing, and names each; without it, "
                         "every open high bug counts")
+    # --ci-job: this gate is the CI job's OWN status step, grading the plan the
+    # CI cadence dispatched. There alone both bug conditions set aside the bugs
+    # the cadence filed (`_status_facts.gate_set_aside`): that run counting
+    # them would be red on its own earlier verdict, and reading it would file
+    # another. Every other gate - a task's, sign-off's, a person's - counts
+    # them, so a red run holds the phase. A FLAG, for `--task`'s reason: an
+    # environment variable would reach every `--gate` in the shell. Refused
+    # beside `--task` (a task's gate is never CI's own step) and without
+    # `--gate`. This repository's `tools/verify.sh` passes it when `CI=true`.
+    p.add_argument("--ci-job", dest="ci_job", action="store_true",
+                   help="with --gate: this is the CI job's own status step - "
+                        "set aside the open bugs the CI cadence filed for a "
+                        "red run, which every other gate counts")
     # --phase <id>: scope the HUMAN render to one phase. /audit:phase and
     # /audit:next need a deterministic entry view; their per-task progress lines are
     # emitted as the work happens and cannot be pre-rendered, so this covers the
@@ -2531,6 +2547,15 @@ def main(argv):
         sys.stderr.write("usage: --section requires --json (it projects the "
                          "machine payload, and a render has no sections)\n")
         return 2
+    if args.ci_job and not want_gate:
+        sys.stderr.write("usage: --ci-job requires --gate (it says which gate "
+                         "this is, and nothing else is graded)\n")
+        return 2
+    if args.ci_job and args.task:
+        sys.stderr.write("usage: --ci-job is refused beside --task: a task's "
+                         "gate is never the CI job's own status step, so the "
+                         "bugs the CI cadence filed are counted there\n")
+        return 2
 
     gitmodules = args.submodules
     git_root_prefix = args.git_root or ""
@@ -2760,7 +2785,7 @@ def main(argv):
     exempt = (_status_facts.gate_exemptions(manifest, gate_task)
               if want_gate and "open-high-bugs" in conditions else {})
     if want_gate:
-        failed = evaluate_gate(gate_view, conditions, exempt)
+        failed = evaluate_gate(gate_view, conditions, exempt, args.ci_job)
         summary["gate"] = {
             "conditions": conditions,
             "failed": failed,
@@ -2770,8 +2795,8 @@ def main(argv):
             summary["gate"]["task"] = gate_task
             summary["gate"]["exempted"] = exempt
         aside = (_status_facts.gate_set_aside(gate_view)
-                 if set(conditions) & set(("open-high-bugs", "open-bugs"))
-                 else {})
+                 if args.ci_job and set(conditions)
+                 & set(("open-high-bugs", "open-bugs")) else {})
         if aside:
             summary["gate"]["setAside"] = aside
 
@@ -2869,9 +2894,11 @@ def main(argv):
             for c in failed:
                 detail = {
                     "invalid": "%d validator finding(s)" % gv["findings"],
-                    "open-high-bugs": _open_high_detail(gv, exempt),
+                    "open-high-bugs": _open_high_detail(gv, exempt,
+                                                        args.ci_job),
                     "open-bugs": "%d open bug(s)"
-                                 % _status_facts.open_counted(gv["bugs"]),
+                                 % _status_facts.open_counted(gv["bugs"],
+                                                              args.ci_job),
                     "blocked-tasks": "%d blocked task(s)"
                                      % gv["tasks"]["byStatus"].get("blocked", 0),
                     "in-progress": "work in progress",

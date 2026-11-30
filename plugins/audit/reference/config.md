@@ -62,6 +62,14 @@ What the driver does, at a close that makes a dispatch due:
    repair or the rerun, then that the next `next` reads the run again and that
    taking `ci.cadence` out of the config goes on without CI.
 
+The bug a red run files is marked as the cadence's own, and **the workflow's
+own `audit-status.py --gate` step should pass `--ci-job`**: that step alone
+sets such a bug aside, because the next close commits it and the next run,
+counting it, would be red on CI's earlier verdict and file another bug about
+itself. Every other gate - a task's, sign-off's, yours - counts it, so a red run
+holds the phase until the bug is closed. `/audit:status`'s `--ci-job` paragraph
+says what the flag refuses.
+
 After the sign-off commit nothing reads CI again: a run that ends red after
 it, or one whose word could not be read at it, stays in the plan as a record
 with a basis and files no bug.

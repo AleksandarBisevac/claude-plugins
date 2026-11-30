@@ -98,7 +98,8 @@ Usage:
                 [--project-dir DIR] [--takeover] [--json]
   audit-task.py bug-add "<title>|-" [manifest] --severity low|med|high
                 --description TEXT|- [--files a,b] [--repro TEXT|-]
-                [--expected TEXT|-] [--actual TEXT|-] [--reported-by NAME]
+                [--expected TEXT|-] [--actual TEXT|-]
+                [--reported-by NAME | --ci-run RUNID --phase P]
                 [--ado JSON] [--ado-parent JSON]
                 [--project-dir DIR] [--takeover] [--json]
   audit-task.py bug-close <bugId> [manifest] --status wontfix|not_a_bug|fixed
@@ -15474,6 +15475,11 @@ def _locked_bug_add(args, project, config, mpath, out):
     the operator's text, because a bug's repro is quoted verbatim into the
     fix task `/audit:bug fix` materializes.
 
+    THE CI CADENCE'S REPORTER IS A MARK, NOT A NAME. The CI job's own status
+    step sets a bug carrying `_status_facts.CI_BUG_REPORTER` aside, so
+    `--reported-by` may not write it; `--ci-run <run> --phase <P>` writes it,
+    and only for a run that phase's `ci` records red (`_ci_run_bug_refusal`).
+
     INDEX-ONLY: `bugs` lives in the index, so no shard is touched.
     """
     title = args.title or ""
@@ -15505,11 +15511,20 @@ def _locked_bug_add(args, project, config, mpath, out):
     if refusal:
         out(refusal)
         return E_USAGE
+    refusal = _reporter_refusal(args)
+    if refusal:
+        out(refusal)
+        return E_USAGE
 
     plan = _read_plan(mpath, out)
     if isinstance(plan, int):
         return plan
     raw_index, assembled, vm = plan
+    if args.ci_run is not None:
+        refusal = _ci_run_bug_refusal(assembled, args.ci_run, args.phase)
+        if refusal:
+            out(refusal)
+            return E_USAGE
     if ado is not None:
         holders = _ado_linked(assembled, ado["id"])
         if holders:
@@ -15520,7 +15535,9 @@ def _locked_bug_add(args, project, config, mpath, out):
     bug_id = _id_shape.next_bug_id(assembled, _mint_suffix(mpath, assembled))
     values = {"id": bug_id, "title": title, "status": "open",
               "severity": severity, "reportedAt": now,
-              "reportedBy": args.reported_by, "description": description,
+              "reportedBy": (_status_facts.CI_BUG_REPORTER
+                             if args.ci_run is not None else args.reported_by),
+              "description": description,
               "repro": args.repro, "expected": args.expected,
               "actual": args.actual, "files": files, "taskId": None,
               "fixedIn": None, "notes": None}
@@ -15554,6 +15571,57 @@ def _locked_bug_add(args, project, config, mpath, out):
     _report_tail(out, jres, "bug.add", warnings, written_manifest, written,
                  index_note)
     return 0
+
+
+def _reporter_refusal(args):
+    """The refusal of a reporter `bug-add` may not write as asked, or None:
+    the CI cadence's reporter through `--reported-by` (a mark the CI job's
+    own status step sets aside, so a hand-filed bug may not carry it), and
+    `--ci-run` with no `--phase` or beside `--reported-by`."""
+    reporter = _status_facts.CI_BUG_REPORTER
+    if args.ci_run is None:
+        if (args.reported_by or "").strip() == reporter:
+            return ("[audit-task] --reported-by %r is reserved: it marks the "
+                    "bug the CI cadence files for a red run, which the CI "
+                    "job's own status step sets aside, so a bug filed by hand "
+                    "may not carry it. Name who found the bug, or leave "
+                    "--reported-by out. Nothing written." % (reporter,))
+        return None
+    if not str(args.ci_run).strip():
+        return "[audit-task] --ci-run needs the run id. Nothing written."
+    if args.reported_by is not None:
+        return ("[audit-task] --ci-run writes the CI cadence's own reporter, "
+                "so --reported-by cannot be given beside it. Nothing written.")
+    if not (args.phase or "").strip():
+        return ("[audit-task] --ci-run %s needs --phase <P>, the phase whose "
+                "ci records that run. Nothing written." % (args.ci_run,))
+    return None
+
+
+def _ci_run_bug_refusal(plan, run_id, phase_id):
+    """Why `bug-add --ci-run <run_id> --phase <phase_id>` may not write the CI
+    cadence's reporter, or None: the phase must be in `plan` and its `ci` must
+    record that run with a conclusion in `_status_facts.CI_RED` - the record
+    `full-gate.py --ci-run` writes from GitHub's answer before it files the
+    bug. So the mark is only ever on a bug about a run CI really failed."""
+    phases = [p for p in plan.get("phases") or []
+              if isinstance(p, dict) and str(p.get("id")) == str(phase_id)]
+    if not phases:
+        return ("[audit-task] --ci-run %s: the plan holds no phase %s. Nothing "
+                "written." % (run_id, phase_id))
+    record = phases[0].get("ci")
+    record = record if isinstance(record, dict) else {}
+    if (str(record.get("runId") or "") == str(run_id).strip()
+            and record.get("conclusion") in _status_facts.CI_RED):
+        return None
+    held = ("no ci at all" if not record else "run %s, %s" % (
+        record.get("runId") or "with no id",
+        record.get("conclusion") or "not reported"))
+    return ("[audit-task] --ci-run %s: phase %s's ci records no red run %s "
+            "(it holds %s), so the CI cadence's reporter is not written. "
+            "`full-gate.py --ci-run %s --phase %s` records the run and files "
+            "its bug. Nothing written." % (run_id, phase_id, run_id, held,
+                                            run_id, phase_id))
 
 
 def _imported_link(raw, flag, provenance, moment, now):
@@ -16943,7 +17011,8 @@ VERB_FLAGS = {
     # title is the positional and the id is allocated, so neither is a flag.
     # `--severity` is shared with `finding`, whose field takes the same words.
     "bug-add": ("severity", "description", "files", "repro", "expected",
-                "actual", "reported_by", "ado", "ado_parent"),
+                "actual", "reported_by", "ado", "ado_parent", "ci_run",
+                "phase"),
     # `bug-close` takes the bug id as its positional, the closing word, the
     # reason that becomes `notes`, and - for `fixed` alone - the commit.
     "bug-close": ("status", "reason", "commit"),
@@ -17338,6 +17407,12 @@ def build_parser():
     p.add_argument("--reported-by", dest="reported_by", default=None,
                    metavar="NAME",
                    help="bug-add: who reported the bug (the ledger identity)")
+    # `bug-add` only, for `full-gate.py --ci-run`: the red CI run this bug is
+    # filed for, and `--phase` the phase whose `ci` records it. The one way
+    # to write the CI cadence's reporter (`_ci_run_bug_refusal`).
+    p.add_argument("--ci-run", dest="ci_run", default=None, metavar="RUNID",
+                   help="bug-add: file the CI cadence's bug for this red run, "
+                        "which --phase's ci records")
     p.add_argument("--ado", default=None, metavar="JSON",
                    help="bug-add: the board card this bug imports, "
                         "'{\"id\": <int>, \"url\": ...}'")

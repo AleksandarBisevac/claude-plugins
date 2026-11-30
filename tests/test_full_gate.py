@@ -1733,31 +1733,33 @@ def _ci_run_cases(check):
         _harness.remove_tree(root)
 
 
-def _status_gate(root, mpath):
+def _status_gate(root, mpath, ci_job=False):
     """`(exit, output)` of `audit-status.py <plan> --gate` with its default
-    conditions - the step a CI run of this plan grades the plan with."""
+    conditions - with `ci_job`, as the CI job's own status step grades the
+    plan (`--ci-job`); without, as a task's, sign-off's or a person's gate."""
     proc = subprocess.run(
         [sys.executable, _loader.script_path("audit-status.py"),
-         os.path.abspath(mpath), "--gate"], cwd=root,
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+         os.path.abspath(mpath), "--gate"] + (["--ci-job"] if ci_job else []),
+        cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         universal_newlines=True)
     return proc.returncode, proc.stdout
 
 
 def _ci_loop_cases(check):
     """The loop a cadence fed itself: a red run files a high bug, the next
-    close commits it, CI's status gate grades the plan holding it - and when
-    that gate counts it, the run is red on the bug alone and its read files
-    another. The "next run" below is CI's conclusion as that gate decides it,
-    so the case is red exactly while the gate still counts the cadence's own
-    bug."""
+    close commits it, CI's status step grades the plan holding it - and when
+    that step counts it, the run is red on the bug alone and its read files
+    another. The "next run" below is CI's conclusion as that step decides it,
+    so the case is red exactly while CI's own step still counts the cadence's
+    bug. Every other gate counts it, so the red run holds the phase."""
     root, mpath = _full_repo("ci-loop", fullgate=None)
     try:
         code1, _l1, _v1 = _ci(root, mpath, ["--ci-run", "777", "--phase", "P1"],
                               (0, _ci_json(777), ""))
         _c, bugs1, _a = _plan_facts(root, mpath)
         filed = bugs1[0] if len(bugs1) == 1 else {}
-        gate_exit, gate_out = _status_gate(root, mpath)
+        gate_exit, gate_out = _status_gate(root, mpath, ci_job=True)
+        held_exit, held_out = _status_gate(root, mpath)
         next_sha = "fedcba9876543210fedcba9876543210fedcba98"
         conclusion = "success" if gate_exit == 0 else "failure"
         code2, lines2, _v2 = _ci(root, mpath, ["--ci-run", "778", "--phase",
@@ -1766,12 +1768,12 @@ def _ci_loop_cases(check):
                                               sha=next_sha), ""))
         _c, bugs2, actions2 = _plan_facts(root, mpath)
         check("fgcl1 RED-FIRST: the bug a red run files is the cadence's own - "
-              "its reporter is the --ci-run verb - and CI's status gate over "
-              "the plan holding it passes, naming it as set aside, so the next "
-              "run is not red on that bug alone and its read files no second "
-              "bug: %r" % ((code1, filed.get("reportedBy"), gate_exit,
-                            gate_out[-400:], code2, len(bugs2),
-                            _prefixed(lines2)),),
+              "its reporter is the --ci-run verb - and the CI job's own status "
+              "step over the plan holding it passes, naming it as set aside, so "
+              "the next run is not red on that bug alone and its read files no "
+              "second bug: %r" % ((code1, filed.get("reportedBy"), gate_exit,
+                                   gate_out[-400:], code2, len(bugs2),
+                                   _prefixed(lines2)),),
               code1 == M.E_OK and filed.get("id")
               and filed.get("reportedBy") == getattr(
                   M._status_facts, "CI_BUG_REPORTER", "<none>")
@@ -1779,6 +1781,13 @@ def _ci_loop_cases(check):
               and "set aside" in gate_out
               and code2 == M.E_OK and len(bugs2) == 1
               and actions2.count("bug.add") == 1)
+        check("fgcl3 RED-FIRST: the gate a task, sign-off or a person runs - "
+              "`--gate` with no `--ci-job` - FAILS over the same plan on "
+              "open-high-bugs, counting the cadence's bug, so a red CI run "
+              "holds the phase: %r" % ((held_exit, held_out[-400:]),),
+              bool(filed.get("id")) and held_exit == 1
+              and "GATE FAILED: open-high-bugs (1 open" in held_out
+              and "set aside" not in held_out)
 
         # A high bug no CI read filed - the verb a person types - so a gate
         # that stopped counting open high bugs at all goes red here.
@@ -1788,13 +1797,33 @@ def _ci_loop_cases(check):
              "high", "--description", "found by reading the code"],
             cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             universal_newlines=True)
-        held_exit, held_out = _status_gate(root, mpath)
+        ci_exit, ci_out = _status_gate(root, mpath, ci_job=True)
         check("fgcl2 SECOND DIRECTION: a high bug the cadence did not file is "
-              "still counted - the gate over the same plan fails on "
-              "open-high-bugs, its count the person's bug alone: %r"
-              % ((proc.returncode, held_exit, held_out[-400:]),),
-              proc.returncode == 0 and held_exit == 1
-              and "GATE FAILED: open-high-bugs (1 open" in held_out)
+              "still counted by the CI job's own step - the gate over the same "
+              "plan fails on open-high-bugs, its count the person's bug alone: "
+              "%r" % ((proc.returncode, ci_exit, ci_out[-400:]),),
+              proc.returncode == 0 and ci_exit == 1
+              and "GATE FAILED: open-high-bugs (1 open" in ci_out)
+
+        # A person typing the cadence's reporter: the mark the CI job's step
+        # reads must not be one a hand-filed bug can carry.
+        _c, bugs_before, _a = _plan_facts(root, mpath)
+        forged = subprocess.run(
+            [sys.executable, _loader.script_path("audit-task.py"), "bug-add",
+             "a real defect under the cadence's name", os.path.abspath(mpath),
+             "--severity", "high", "--description", "found by reading",
+             "--reported-by", getattr(M._status_facts, "CI_BUG_REPORTER",
+                                      "full-gate.py --ci-run")],
+            cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            universal_newlines=True)
+        _c, bugs_after, _a = _plan_facts(root, mpath)
+        check("fgcl4 RED-FIRST: `bug-add --reported-by` naming the cadence's "
+              "reporter is refused and files nothing, so no hand-filed bug "
+              "carries the mark the CI job's step sets aside: %r"
+              % ((forged.returncode, forged.stdout[-300:], len(bugs_before),
+                  len(bugs_after)),),
+              forged.returncode == 2 and "reserved" in forged.stdout
+              and len(bugs_after) == len(bugs_before))
     finally:
         _harness.remove_tree(root)
 

@@ -3363,7 +3363,12 @@ conditions — default `invalid,open-high-bugs,blocked-tasks`, tunable with `--f
 (also `open-bugs`, `in-progress` for release freezes, and `failing-tests` /
 `no-test-evidence` over the manifest's `testEvidence` pointers — both opt-in, because a
 plan that has never recorded a run must not start failing builds on upgrade, and both
-read phases as well as tasks). The human render carries the same words in a `tests`
+read phases as well as tasks). `--gate --ci-job` is the CI job's own status step, and only
+there do `open-high-bugs` and `open-bugs` set aside the bugs the CI cadence filed
+(`_status_facts.gate_set_aside`, read off the mark `CI_BUG_REPORTER`): a run counting them
+would be red on CI's earlier verdict and its read would file another. Every other gate counts
+them, so a red run holds the phase; the flag is refused beside `--task` and without `--gate`,
+and `tools/verify.sh` passes it when `CI=true`. The human render carries the same words in a `tests`
 column, which — like the report's optional columns — is drawn only when a task in view
 has recorded a run, so an unchanged plan renders exactly as it did before. The run-record read
 (`unreadable_records_block`) runs before the rollup and is handed to it, so the table cell, the
@@ -5855,7 +5860,9 @@ case stubs) - reads it with `read_ci_run`, and writes the phase's `ci` record th
 revalidated with the record in place by `_manifest_rules.bound_validator`, and a finding or a
 schema line the record adds - including a keyword the reader could not check - refuses the write,
 exit 1, with the refusal naming the repair and the way on without CI. A red run (`CI_RED`) files one
-high bug through `audit-task.py bug-add`, its description on stdin, naming the run, the branch, the
+high bug through `audit-task.py bug-add --ci-run RUNID --phase P` - the one writer of the cadence's
+mark, `_status_facts.CI_BUG_REPORTER`, which the CI job's own status step (`audit-status.py --gate
+--ci-job`) sets aside and every other gate counts - its description on stdin, naming the run, the branch, the
 head and the failed jobs; the jobs are a second call (`read_ci_jobs`), so jobs `gh` cannot list
 put `gh`'s words in the bug and never refuse the run. A bug with that title in any status is the
 one it owes, so reading the same run again files nothing. A run whose core cannot be read - `gh`
@@ -8238,7 +8245,11 @@ paragraph the model re-typed by hand on every report, and nothing checked that e
 the file. `--reported-by`, `--ado '<json>'` and `--ado-parent '<json>'` are the import
 `/audit:sync pull bugs` makes: the verb stamps the link `origin: imported` and the parent
 `source: imported` with their moments, writes no `adoParent` key for a card with none, and
-refuses by name a card any record already links.
+refuses by name a card any record already links. `--reported-by` refuses the CI cadence's
+reporter (`_status_facts.CI_BUG_REPORTER`), a mark the CI job's own status step sets aside, so
+no hand-filed bug carries it; `--ci-run RUNID --phase P` writes it, refused unless that phase's
+`ci` records the run with a conclusion in `_status_facts.CI_RED` - the record `full-gate.py
+--ci-run` writes before it files.
 
 `bug-close <bugId> --status wontfix|not_a_bug|fixed --reason TEXT [--commit <sha>]` is the one
 writer of a human close: the word, the reason as `notes`, `fixedIn` for a `fixed` close given a
