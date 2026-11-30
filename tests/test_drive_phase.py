@@ -12351,6 +12351,13 @@ def _kept_key_cases(M, check):
     no two trees ever carry one key."""
     def keep_with(prefix, keys):
         root, mpath, tree = _retire_fixture(prefix)
+        # The task's tree stands where the drive cuts it, so a stray tree
+        # carrying the task's own key is told from it by place and not by the
+        # order git lists the two in, which differs by platform.
+        where = os.path.dirname(tree)
+        cut = os.path.join(where, "%s-P1.1" % (os.path.basename(root),))
+        _harness.git(root, "worktree", "move", tree, cut)
+        tree = cut
         head = _git_out(root, "rev-parse", "HEAD").strip()
         for n, key in enumerate(keys):
             other = os.path.join(os.path.dirname(tree), "old-%d" % (n,))
@@ -12358,7 +12365,7 @@ def _kept_key_cases(M, check):
             M._worktrees.write_record(other, {
                 "createdBy": "audit", "taskId": key, "phaseId": PHASE,
                 "setAsideFrom": key.split(" set aside ")[0], "base": head})
-        ctx = _drive_ctx(root, mpath)
+        ctx = dict(_drive_ctx(root, mpath), config={"executor": {"worktreeRoot": where}})
         state = {"wave": {"held": ["P1.1"], "base": head}}
         with _Env(root):
             kept, stop = M.keep_old_tree(ctx, state, "P1.1")
@@ -12384,6 +12391,26 @@ def _kept_key_cases(M, check):
           % ((kept_o, stop_o, marker_o, recorded_o),),
           stop_o is None and kept_o == {"key": "P1.1 set aside 1", "path": tree_o}
           and marker_o == "P1.1 set aside 1")
+    # Neither tree stands where the task's tree is cut: nothing says which is
+    # the task's, so keeping one stops naming both paths and writes no marker.
+    root_n, mpath_n, tree_n = _retire_fixture("takeyambig")
+    twin = os.path.join(os.path.dirname(tree_n), "twin")
+    _harness.git(root_n, "worktree", "add", "-q", "--detach", twin)
+    M._worktrees.write_record(twin, {
+        "createdBy": "audit", "taskId": "P1.1", "phaseId": PHASE,
+        "base": _git_out(root_n, "rev-parse", "HEAD").strip()})
+    with _Env(root_n):
+        try:
+            M.keep_old_tree(_drive_ctx(root_n, mpath_n), {"wave": {"held": ["P1.1"]}},
+                            "P1.1")
+            said = None
+        except ValueError as exc:
+            said = str(exc)
+    marker_n = (M._worktrees.read_provenance(tree_n).get("record") or {}).get("taskId")
+    check("ta22c two trees carrying the task's key, neither where its tree is "
+          "cut, stop naming both paths and keep nothing: %r" % ((said, marker_n),),
+          said is not None and M.shown_tree(tree_n) in said
+          and M.shown_tree(twin) in said and marker_n == "P1.1")
 
 
 def _text_cases(check):
@@ -22705,9 +22732,9 @@ def _adopt_units(check):
     on_disk, problem = _fr.drive_state(held, PHASE)
     disk_wave = on_disk.get("wave") or {}
     real_tt = lookup._worktrees.task_trees
-    lookup._worktrees.task_trees = lambda root, phase_id, run=None: {
-        "trees": dict(world) if phase_id == PHASE else {}, "error": None,
-        "basis": "seated"}
+    lookup._worktrees.task_trees = lambda root, phase_id, run=None, config=None: {
+        "trees": dict(world) if phase_id == PHASE else {}, "duplicates": [],
+        "error": None, "basis": "seated"}
     try:
         where = ({"state": held, "gitRoot": "/nowhere"}, {"id": PHASE},
                  {"id": "P1.1"})
@@ -22723,6 +22750,22 @@ def _adopt_units(check):
           and "bases" not in disk_wave and "trees" not in disk_wave
           and read == (_WAVE_TREE, _WAVE_BASE)
           and named == ["base: %s" % (_WAVE_BASE,)])
+    # Two trees carrying the key with none where its tree is cut: the brief
+    # says the tree is not known, naming both, rather than name either.
+    lookup._worktrees.task_trees = lambda root, phase_id, run=None, config=None: {
+        "trees": {}, "error": None, "basis": "seated", "duplicates": [
+            {"key": "P1.1", "path": "/one", "chosen": None},
+            {"key": "P1.1", "path": "/two", "chosen": None}]}
+    try:
+        said_n = lookup.wave_tree_lines(*where)
+        none_n = lookup.wave_tree(*where)
+    finally:
+        lookup._worktrees.task_trees = real_tt
+    check("wt6s two trees carrying the member's key, none where its tree is cut, "
+          "are named in the brief as an unknown tree - never either of them: %r"
+          % ((said_n, none_n),),
+          none_n == (None, None) and len(said_n) == 1 and "/one and /two" in said_n[0]
+          and said_n[0].startswith("tree: not known"))
 
 
 def _writer_off_units(check):

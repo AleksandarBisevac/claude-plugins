@@ -1023,7 +1023,11 @@ judged. The task trees are joined the same way, by the marker `task-add` writes 
 admin directory: `marked_trees()` is every listed tree whose marker says the pipeline cut it, with
 the key, phase and base the marker records, and `task_trees()` narrows it to one phase - the one
 read the drive, the brief's `wave_tree` and status's kept-tree list share, so a drive that lost
-its state file still names every member's tree (`tt1`-`tt3`). A git root in no repository is
+its state file still names every member's tree (`tt1`-`tt3`). A key two trees carry is decided there
+and nowhere else, never by the order git lists them: the tree standing where the key's tree is cut
+(`configured_tree_path()`, else `default_tree_path()`) is the key's and the other a row of
+`duplicates`; with neither there no tree is chosen and the drive's `marked_trees` stops naming both
+paths (`tt4`-`tt6`, `ta22c`). A git root in no repository is
 `in_a_repository()`'s to say, which every reader takes as "no trees" rather than a refusal; where
 a task's tree goes when nothing names one is `default_tree_path()`, the one copy
 `manage-worktrees.py` and the drive both read.
@@ -5893,7 +5897,8 @@ validation session is not a task's: its dispatches stay in the state file and ar
 git's worktree list and the marker in each tree (`_worktrees.marked_trees`, `member_tree`), and its
 base off that marker (`member_base`) - the state holds only which members the open wave holds; a
 tree a redo kept is one whose marker names its kept key (`asides_of`), listed by status from the
-same read. The phase lock is the drive's to give back when its lock file carries the note the
+same read; when two trees carry one key and neither stands where the drive cuts it (`cut_path`),
+`marked_trees` stops naming both rather than let git's listing order choose (`ta22c`). The phase lock is the drive's to give back when its lock file carries the note the
 drive's own acquire writes (`DRIVE_LOCK_NOTE`), which a re-entry leaves as it was, so a lock the
 operator took by hand outlives a drive that only re-entered it (`lk1`); it is this run's when
 `_locks.held_by_us` says so, or when neither the claim nor the run names a session or pid - a

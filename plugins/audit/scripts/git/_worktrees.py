@@ -853,19 +853,62 @@ def marked_trees(git_root, run=None):
     return {"rows": rows, "error": None, "basis": listed["basis"]}
 
 
-def task_trees(git_root, phase_id, run=None):
-    """{"trees", "error", "basis"} - the task trees of `phase_id`
-    (`marked_trees` narrowed to the markers naming that phase), the one
-    reading a drive's wave and its kept trees come from: `trees` maps the key
-    each marker names to {"path", "base", "record"}. `trees` is None beside
-    `error` when git would not list its worktrees."""
+def configured_tree_path(git_root, config, key):
+    """`<root>/<repo>-<key>` when `executor.worktreeRoot` of `config` names a
+    root (a relative one is read from `git_root`), else None - the path a
+    drive hands `task-add` when it cuts a task's tree, which composes
+    `default_tree_path` for itself when it is handed none."""
+    root = ((config or {}).get("executor") or {}).get("worktreeRoot")
+    if not isinstance(root, str) or not root.strip():
+        return None
+    safe = "".join(c if (c.isalnum() or c in "._-") else "-"
+                   for c in str(key)).strip(".-") or "task"
+    return os.path.join(os.path.abspath(os.path.join(git_root, root)),
+                        "%s-%s" % (os.path.basename(os.path.abspath(git_root)), safe))
+
+
+def _same_place(left, right):
+    return (os.path.normcase(os.path.realpath(left))
+            == os.path.normcase(os.path.realpath(right)))
+
+
+def task_trees(git_root, phase_id, run=None, config=None):
+    """{"trees", "duplicates", "error", "basis"} - the task trees of
+    `phase_id` (`marked_trees` narrowed to the markers naming that phase),
+    the one reading a drive's wave and its kept trees come from: `trees` maps
+    the key each marker names to {"path", "base", "record"}. `trees` is None
+    beside `error` when git would not list its worktrees.
+
+    A key that two or more trees carry is decided here and nowhere else, never
+    by the order git lists them (which differs by platform): the tree standing
+    where the key's tree is cut (`configured_tree_path` of `config`, else
+    `default_tree_path`) is the key's, and each other tree carrying the key is
+    a row of `duplicates`, the `marked_trees` row with `chosen` - the path of
+    the tree `trees` names for the key, None when no candidate stands at the
+    place and so none is chosen and the key is absent from `trees`. A key one
+    tree carries is that tree's wherever it stands."""
     read = marked_trees(git_root, run=run)
     if read["rows"] is None:
-        return {"trees": None, "error": read["error"], "basis": read["basis"]}
-    found = dict((r["key"], {"path": r["path"], "base": r["base"],
-                             "record": r["record"]})
-                 for r in read["rows"] if r["phaseId"] == phase_id)
-    return {"trees": found, "error": None, "basis": read["basis"]}
+        return {"trees": None, "duplicates": None, "error": read["error"],
+                "basis": read["basis"]}
+    by_key = {}
+    for row in read["rows"]:
+        if row["phaseId"] == phase_id:
+            by_key.setdefault(row["key"], []).append(row)
+    found, duplicates = {}, []
+    for key, rows in by_key.items():
+        place = (configured_tree_path(git_root, config, key)
+                 or default_tree_path(git_root, key))
+        chosen = rows[0] if len(rows) == 1 else next(
+            (r for r in rows if _same_place(r["path"], place)), None)
+        if chosen:
+            found[key] = {"path": chosen["path"], "base": chosen["base"],
+                          "record": chosen["record"]}
+        duplicates += [dict(r, chosen=chosen["path"] if chosen else None)
+                       for r in sorted(rows, key=lambda r: r["path"])
+                       if r is not chosen]
+    return {"trees": found, "duplicates": duplicates, "error": None,
+            "basis": read["basis"]}
 
 
 def _rejected_z(err, out):

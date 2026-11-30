@@ -1108,6 +1108,79 @@ def _task_trees_cases(check):
     check("tt3 git refusing the list is an error beside no trees - never an "
           "empty answer that reads as 'no tree stands'",
           refused.get("error") and refused.get("trees") is None, repr(refused))
+    _tt_duplicate_cases(check, root, repo, base)
+
+
+def _tt_listed_as(order):
+    """A `run` for git whose `worktree list` answer has its records in `order`
+    ("forward" as git printed them, "reversed" the other way round) and every
+    other call real: the platforms differ in which of two trees git prints
+    last, and a fixture cannot make one platform print the other's order."""
+    def run(git_root, args, timeout=None):
+        code, out, err = M._git(git_root, args)
+        if args[:2] != ["worktree", "list"] or code != 0:
+            return code, out, err
+        records = [r for r in out.split("\0\0") if r]
+        if order == "reversed":
+            records.reverse()
+        return code, "".join(r + "\0\0" for r in records), err
+    return run
+
+
+def _tt_duplicate_cases(check, root, repo, base):
+    """Two trees whose markers carry one key: the tree standing where the key's
+    tree is cut is the key's, whichever of the two git lists last; the other is
+    a duplicate; with neither there, no tree is chosen and both are named."""
+    real = os.path.realpath
+    want_at = M.default_tree_path(repo, "P1.4")
+    mine = os.path.join(root, os.path.basename(want_at))
+    stray = os.path.join(root, "stray-4")
+    for tree in (mine, stray):
+        _harness.git(repo, "worktree", "add", "-q", "--detach", tree, base)
+        _tt_mark(tree, {"phaseId": "P1", "taskId": "P1.4", "base": base})
+    seen = {}
+    for order in ("forward", "reversed"):
+        read = M.task_trees(repo, "P1", run=_tt_listed_as(order))
+        seen[order] = (real(read["trees"]["P1.4"]["path"]),
+                       [(d["key"], real(d["path"]), real(d["chosen"]))
+                        for d in read.get("duplicates") or []])
+    want = (real(mine), [("P1.4", real(stray), real(mine))])
+    check("tt4 two trees carrying one key resolve to the tree at the key's default "
+          "path in either order git lists them, and the other is named a duplicate "
+          "beside `trees`",
+          seen["forward"] == want and seen["reversed"] == want, repr((seen, want)))
+    open_ = [os.path.join(root, "open-5a"), os.path.join(root, "open-5b")]
+    for tree in open_:
+        _harness.git(repo, "worktree", "add", "-q", "--detach", tree, base)
+        _tt_mark(tree, {"phaseId": "P1", "taskId": "P1.5", "base": base})
+    lone = os.path.join(root, "lone-6")
+    _harness.git(repo, "worktree", "add", "-q", "--detach", lone, base)
+    _tt_mark(lone, {"phaseId": "P1", "taskId": "P1.6", "base": base})
+    heard = {}
+    for order in ("forward", "reversed"):
+        read = M.task_trees(repo, "P1", run=_tt_listed_as(order))
+        heard[order] = ("P1.5" in read["trees"],
+                        sorted((d["key"], real(d["path"]), d["chosen"])
+                               for d in read.get("duplicates") or [] if d["key"] == "P1.5"),
+                        real(read["trees"]["P1.6"]["path"]))
+    both = (False, sorted(("P1.5", real(p), None) for p in open_), real(lone))
+    check("tt5 with no tree at the key's default path, two candidates choose none - "
+          "the key is no tree's and both are named, the same either order - while "
+          "a key one tree carries is that tree's wherever it stands",
+          heard["forward"] == both and heard["reversed"] == both, repr((heard, both)))
+    rooted = os.path.join(root, "rooted")
+    cfg = {"executor": {"worktreeRoot": rooted}}
+    os.makedirs(rooted)
+    at_root = os.path.join(rooted, "%s-P1.5" % (os.path.basename(repo),))
+    _harness.git(repo, "worktree", "move", open_[1], at_root)
+    pinned = {}
+    for order in ("forward", "reversed"):
+        read = M.task_trees(repo, "P1", run=_tt_listed_as(order), config=cfg)
+        pinned[order] = real(read["trees"]["P1.5"]["path"])
+    check("tt6 with `executor.worktreeRoot` set, the key's tree is the one at the "
+          "path the drive cuts it at (`<root>/<repo>-<key>`), not the default path",
+          pinned == {"forward": real(at_root), "reversed": real(at_root)},
+          repr(pinned))
 
 
 # --- a task tree brought to the phase head with its work carried ------------------

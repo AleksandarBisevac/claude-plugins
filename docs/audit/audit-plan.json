@@ -2419,7 +2419,8 @@
       "P191.2-l8h",
       "P192.1",
       "P193.1",
-      "P194.1"
+      "P194.1",
+      "P194.2-4hm"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -7064,7 +7065,8 @@
       "P184.1",
       "P187.1",
       "P188.1",
-      "P193.1"
+      "P193.1",
+      "P194.2-4hm"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -15728,7 +15730,11 @@
       "P193.1"
     ],
     "changelog.d/P194.1.changed.md": [
-      "P194.1"
+      "P194.1",
+      "P194.2-4hm"
+    ],
+    "changelog.d/P194.2.fixed.md": [
+      "P194.2-4hm"
     ]
   },
   "bugs": [

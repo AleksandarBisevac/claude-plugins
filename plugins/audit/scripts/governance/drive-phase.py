@@ -10434,12 +10434,7 @@ def tree_path(ctx, task_id):
     """`--path` for a task's tree when `executor.worktreeRoot` names a root -
     `<root>/<repo>-<taskId>`, a relative root read from the git root - else None,
     and `task-add` places it beside the git root."""
-    root = ((ctx["config"] or {}).get("executor") or {}).get("worktreeRoot")
-    if not isinstance(root, str) or not root.strip():
-        return None
-    root = os.path.abspath(os.path.join(ctx["gitRoot"], root))
-    safe = re.sub(r"[^A-Za-z0-9._-]", "-", str(task_id)).strip(".-") or "task"
-    return os.path.join(root, "%s-%s" % (os.path.basename(ctx["gitRoot"]), safe))
+    return _worktrees.configured_tree_path(ctx["gitRoot"], ctx["config"], task_id)
 
 
 # --- which trees stand: git and the markers, never the drive's state ---------------
@@ -10457,14 +10452,29 @@ def marked_trees(ctx):
     or the key a redo keeps an old tree under (`ASIDE_KEY`). Raises ValueError
     when git will not list the worktrees of a repository: which trees stand is
     then not known, and the drive stops on it rather than reading it as none.
-    A git root in no repository (`_worktrees.in_a_repository`) holds none."""
-    read = _worktrees.task_trees(ctx["gitRoot"], ctx["phase"])
+    A git root in no repository (`_worktrees.in_a_repository`) holds none.
+
+    A key two trees carry belongs to the one standing where the drive cuts it
+    (`cut_path`), the other being a duplicate; with neither there, nothing says
+    which is the task's, and a ValueError names both paths rather than let the
+    order git lists them choose."""
+    read = _worktrees.task_trees(ctx["gitRoot"], ctx["phase"], config=ctx["config"])
     if read["trees"] is None and not _worktrees.in_a_repository(ctx["gitRoot"]):
         return {}
     if read["trees"] is None:
         raise ValueError("git would not list the worktrees of %s, so which task "
                          "trees stand is not known (%s)" % (ctx["gitRoot"],
                                                             read["error"]))
+    unresolved = sorted((d["key"], shown_tree(d["path"]))
+                        for d in read["duplicates"] if d["chosen"] is None)
+    if unresolved:
+        key = unresolved[0][0]
+        paths = [p for k, p in unresolved if k == key]
+        raise ValueError("%d trees carry the key %r and none stands where %s is "
+                         "cut (%s), so which is its tree is not known: %s; remove "
+                         "the one that is not, or move the right one there"
+                         % (len(paths), key, key, shown_tree(cut_path(ctx, key)),
+                            " and ".join(paths)))
     return read["trees"]
 
 
