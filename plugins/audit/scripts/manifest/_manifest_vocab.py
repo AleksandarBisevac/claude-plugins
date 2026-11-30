@@ -837,6 +837,11 @@ KNOWN_TASK = {"id", "title", "status", "model", "skills", "blockedBy",
               # `audit-task.py finding --role reviewer`; `_filed_returns` makes
               # and reads it, and the schema alone states its shape.
               "reviewerRecord",
+              # The marker of the task's current start: its moment, a count
+              # and the name of the record of the tree's dirty paths this
+              # clone keeps - `_scoped_commit` writes and reads it, and the
+              # schema alone states its shape.
+              "startSnapshot",
               # not in the schema; reason in `OFF_SCHEMA` below:
               "details"}
 KNOWN_BUG = {"id", "title", "status", "severity", "reportedAt", "reportedBy",

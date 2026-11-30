@@ -760,7 +760,8 @@ depending on an implementation:
   that diagnosis away,
 - what the step driver writes under `stateDir` — a signal's explanation, a redo's held
   patch, a base run's progress record, its hand-outs and briefs. The start snapshot that
-  tells a task's change from older dirt is on the task (`startSnapshot`). An earlier
+  tells a task's change from older dirt is not under `stateDir`: its marker is on the task
+  (`startSnapshot`) and its record in git's own directory for the working tree. An earlier
   release also kept a state file per phase (`drive/<phase>.json`) and a start record per
   task (`attempts/<taskId>.json`) there; neither is written now, and one left on disk is
   not read,

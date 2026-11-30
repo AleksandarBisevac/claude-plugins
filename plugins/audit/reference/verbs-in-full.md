@@ -677,14 +677,18 @@ step 2 prescribes as an orchestrator `Edit`:
 
 - `status: "in_progress"`, `startedAt` stamped at the moment of the call, and
   `attempts` incremented.
-- **a start snapshot**, on the task as `startSnapshot`, in the same write: every path
-  `git status --porcelain -z` lists, with a digest of its bytes. It is what tells this
-  attempt's change from older dirt when the task commits and closes, and git cannot rebuild
-  it, so it lives in the plan rather than under the state directory - a start record an
-  earlier version left there is not read. A re-start keeps the snapshot the first start
-  wrote, because an earlier attempt's edits are the task's own, and `done` removes it. The
-  output names it, or says git could not describe the tree and that the commit and the close
-  will date changes by mtime instead.
+- **a start snapshot**: every path `git status --porcelain -z` lists, with a digest of its
+  bytes. It is what tells this attempt's change from older dirt when the task commits and
+  closes, and git cannot rebuild it. The record is kept in this clone, under `git rev-parse
+  --git-path audit-start-records`, which git never commits and which is not the state
+  directory; the task carries only its marker, `startSnapshot`, in the same write - the
+  attempt, the moment, a count and the record's random name, so the committed plan names no
+  untracked file and holds no digest of one. A start record an earlier version left under the
+  state directory is not read. A re-start keeps the snapshot the first start wrote, because an
+  earlier attempt's edits are the task's own; `done` and `cancel` remove the marker and drop
+  the record. The output names it, or says git could not describe the tree and that the
+  commit and the close will date changes by mtime instead - as they do, saying so, in a clone
+  that does not hold the record.
 
 A start of a task that is not already `in_progress` is **refused** when one of the task's
 declared files holds an uncommitted change and another not-done task that has spent an attempt

@@ -15460,6 +15460,31 @@ def _held_cases(check):
                       % ((got[0], got[1][-300:]),),
                       got[0] == M.E_USAGE and read(mpath) == before
                       and "intent diverges" in got[1])
+        # THE PLAN INSIDE THE PROJECT: every checkout holds its own copy, and
+        # the settlement sits only on the worktree's - which the parent's
+        # sign-off reaches by reading every checkout's copy, not its own.
+        for cid, settled in (("hs3i", True), ("hs3ib", False)):
+            proj, mpath, wt = inside_worktree("signoff-inside-%s" % (cid,))
+            if settled:
+                settle(wt, [hd_rel + "#phase"])
+            own = signoff_record(proj)
+            before = read(mpath)
+            got = signoff(proj, "P1", "skipped")
+            if settled:
+                check("hs3i A PLAN INSIDE THE PROJECT, the branch in a linked "
+                      "worktree, a phase return recorded on the worktree's "
+                      "copy of the plan and committed at the branch's tip, "
+                      "settled on that copy alone: the sign-off run from the "
+                      "parent checkout - whose own copy holds no settlement - "
+                      "reads the worktree's and signs off: %r"
+                      % ((own, got[0], got[1][-300:]),),
+                      own is None and got[0] == 0 and read(mpath) != before)
+            else:
+                check("hs3ib THE TWIN: ...and with no copy settling it, the "
+                      "same sign-off is refused, writing nothing: %r"
+                      % ((got[0], got[1][-300:]),),
+                      got[0] == M.E_USAGE and read(mpath) == before
+                      and "intent diverges" in got[1])
         unreadable_record_cases(settle)
         tip_remedy_cases()
 
@@ -15626,6 +15651,56 @@ def _held_cases(check):
         git(wt, "add", "-A")
         git(wt, "commit", "-q", "-m", "the phase return")
         return proj, mpath, wt, rel
+
+    def inside_worktree(name):
+        """`(proj, mpath, wt)` - a git checkout `proj` holding its plan at
+        `docs/audit/audit-plan.json`, P1 on `audit/p1-in` checked out in the
+        linked worktree `wt`, and a phase return answering `diverges` for the
+        phase recorded by the verb on the worktree's copy of the plan and
+        committed at that branch's tip."""
+        import subprocess
+        proj = os.path.join(root, name)
+        os.makedirs(os.path.join(proj, ".claude"))
+        mpath = os.path.join(proj, "docs", "audit", "audit-plan.json")
+        os.makedirs(os.path.dirname(mpath))
+        _mio.raw_atomic_write_json(
+            os.path.join(proj, ".claude", "audit.config.json"),
+            {"manifestPath": "docs/audit/audit-plan.json",
+             "evidence": {"dir": "docs/audit/evidence"},
+             "review": {"perTask": "always"}})
+        phases = [ph("P1", [done_tk("P1.1", _FR_SHA, key="always", intentCheck={
+            "answer": "matches", "commit": _FR_SHA})],
+            reviewPerTask="always", branch="audit/p1-in")]
+        index = {}
+        for t in phases[0]["tasks"]:
+            for f in t["files"]:
+                index.setdefault(f, []).append(t["id"])
+        _panel_write._atomic_write_json(mpath, {
+            "meta": {"version": 2, "buildCommands": {"test": "true"}},
+            "phases": phases, "fileIndex": index, "bugs": []})
+        with open(os.path.join(proj, ".gitignore"), "w") as fh:
+            fh.write(".claude/state/\n")
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+
+        def git(where, *a):
+            return subprocess.run(["git", "-C", where] + list(a), env=env,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        git(proj, "init", "-q", "-b", "main")
+        git(proj, "add", "-A")
+        git(proj, "commit", "-q", "-m", "base")
+        wt = proj + "-wt"
+        git(proj, "worktree", "add", "-q", "-b", "audit/p1-in", wt)
+        body = json.loads(_hd_return([]))
+        body["intent"] = {"answer": "diverges", "missing": [],
+                          "note": "the phase missed its outcome"}
+        filed = verb(wt, "finding", "P1", "--role", "reviewer", "--head",
+                     _HD_HEAD, stdin=json.dumps(body))
+        assert filed[0] == 0, "the worktree's copy records the return: %r" % (
+            filed[1][-300:],)
+        git(wt, "add", "-A")
+        git(wt, "commit", "-q", "-m", "the phase return")
+        return proj, mpath, wt
 
     human_answer_cases()
 
@@ -16813,6 +16888,8 @@ def _leftover_cases(check):
                        backdate)
         _held_work_cases(check, project, task, write, start, read, git,
                          run_in)
+        _start_record_lifecycle_cases(check, project, task, write, close,
+                                      start, read, run_in)
         _close_evidence_cases(check, project, task, write, close, read, git)
         proj, mpath = project("clean", [task("P1.1", ["src/a.ts"])])
         code, text = close(proj)
@@ -17351,6 +17428,95 @@ def _remedies_pass(verdict):
             and "guard-history-rewrite.py" in verdict["guards"])
 
 
+def _start_record_lifecycle_cases(check, project, task, write, close, start,
+                                  read, run_in):
+    """The record a start writes on the task lives exactly as long as the run
+    it describes: a re-start of the same work keeps it, `done` and `cancel`
+    take it off the plan and drop what it pointed at in this clone, a reopened
+    task's start records its own, and a move carries it to the new id. The
+    plan holding it is committed, so no file it names - and no digest of one -
+    may reach the plan or the journal beside it."""
+    sc = M._scoped_commit
+    key = sc.START_SNAPSHOT_KEY
+    secret = "notes/private-plan.txt"
+
+    def held(mpath, tid="P1.1"):
+        return (_mio.tasks_by_id(_mio.load_manifest(mpath)).get(tid) or {}).get(key)
+
+    def decides(proj, record):
+        """Whether `record` still tells older dirt from the attempt's own in
+        this clone: with `startedAt` in the future an mtime reading calls the
+        untouched file older dirt too, so only the basis tells them apart."""
+        told = sc.attribute(proj, [secret], record, "2099-01-01T00:00:00Z")
+        return told.get("basis") == sc.BASIS_SNAPSHOT
+
+    def published(proj):
+        """Every byte under the project's `docs/`, where the plan and its
+        journal are committed from."""
+        found = []
+        for base, _dirs, files in os.walk(os.path.join(proj, "docs")):
+            for name in files:
+                found.append(read(os.path.join(base, name)))
+        return b"\n".join(found)
+
+    proj, mpath = project("sl-life", [
+        task("P1.1", ["src/a.ts"], status="pending", attempts=0)])
+    write(proj, secret, "pin 4321\n")
+    c1, t1 = start(proj, "P1.1")
+    first = held(mpath)
+    check("srl1 a start writes its record on the task, and neither the plan nor "
+          "the journal beside it names the untracked file the tree held: %r"
+          % ((c1, first, t1[-200:]),),
+          c1 == 0 and isinstance(first, dict) and decides(proj, first)
+          and b"private-plan" not in published(proj))
+    c2, t2 = start(proj, "P1.1")
+    check("srl2 a re-start of the same unfinished work keeps the record it "
+          "has, and it still decides: %r" % ((c2, held(mpath), t2[-200:]),),
+          c2 == 0 and held(mpath) == first and decides(proj, first))
+    c3, t3 = close(proj)
+    check("srl3 `done` takes the record off the task and drops what it pointed "
+          "at in this clone: %r" % ((c3, held(mpath), t3[-300:]),),
+          c3 == 0 and held(mpath) is None and not decides(proj, first))
+    c4, t4 = run_in(proj, ["reopen", "P1.1", "--reason", "once more"])
+    write(proj, "notes/second.txt", "another\n")
+    c5, t5 = start(proj, "P1.1")
+    again = held(mpath)
+    check("srl4 a reopened task's start records its own, never the closed "
+          "run's: %r" % ((c4, t4[-200:], c5, t5[-200:], again, first),),
+          c4 == 0 and c5 == 0 and isinstance(again, dict) and again != first
+          and decides(proj, again))
+
+    proj, mpath = project("sl-cancel", [
+        task("P1.1", ["src/a.ts"], status="pending", attempts=0)])
+    write(proj, secret, "pin 4321\n")
+    start(proj, "P1.1")
+    kept = held(mpath)
+    c6, t6 = run_in(proj, ["cancel", "P1.1", "--reason", "not needed"])
+    check("srl5 `cancel` takes the record off the task as `done` does, and "
+          "drops what it pointed at in this clone: %r"
+          % ((c6, held(mpath), t6[-200:]),),
+          isinstance(kept, dict) and c6 == 0 and held(mpath) is None
+          and not decides(proj, kept))
+
+    proj, mpath = project("sl-move", [
+        task("P1.1", ["src/a.ts"], status="pending", attempts=0)])
+    body = _mio.read_json(mpath)
+    body["phases"].append({"id": "P2", "title": "P2", "status": "pending",
+                           "testGate": ["test"], "tasks": []})
+    _panel_write._atomic_write_json(mpath, body)
+    write(proj, secret, "pin 4321\n")
+    start(proj, "P1.1")
+    kept = held(mpath)
+    c7, t7 = run_in(proj, ["block", "P1.1", "--reason", "waits"])
+    c8, t8 = run_in(proj, ["move", "P1.1", "--to", "P2"])
+    moved = [t.get(key) for p in _mio.load_manifest(mpath)["phases"]
+             if p.get("id") == "P2" for t in p.get("tasks") or []]
+    check("srl6 a move carries the record to the task's new id, where it "
+          "still decides: %r" % ((c7, c8, t8[-200:], moved),),
+          isinstance(kept, dict) and c7 == 0 and c8 == 0
+          and moved == [kept] and decides(proj, kept))
+
+
 def _held_work_cases(check, project, task, write, start, read, git, run_in):
     """`start` charges a held change to its other declarer unless the
     evidence shows, path by path, that the bytes are the starting task's own
@@ -17591,18 +17757,27 @@ def _held_work_cases(check, project, task, write, start, read, git, run_in):
     def moved(proj, mpath):
         write(proj, "src/a.ts", "a change made after the filing\n")
 
-    def start_snapshot_edit(mpath, change):
-        # The snapshot the start took is on the task, in the plan.
+    def start_snapshot_edit(proj, mpath, change):
+        # The start's marker is on the task, in the plan; the paths it saw are
+        # in the record this clone keeps. `change(marker, record)` edits both,
+        # and both are written back.
+        sc = M._scoped_commit
         body = _mio.read_json(mpath)
-        key = M._scoped_commit.START_SNAPSHOT_KEY
         held = [t for p in body.get("phases") or [] for t in p.get("tasks") or []
-                if t.get("id") == "P1.1" and isinstance(t.get(key), dict)]
+                if t.get("id") == "P1.1"
+                and isinstance(t.get(sc.START_SNAPSHOT_KEY), dict)]
         assert held, "the hw fixture's task carries the snapshot its start took"
-        change(held[0][key])
+        marker = held[0][sc.START_SNAPSHOT_KEY]
+        where, why = sc.start_record_path(proj, marker)
+        assert where and os.path.isfile(where), "the clone keeps it: %s" % (why,)
+        record = _mio.read_json(where)
+        change(marker, record)
+        marker["dirtyPaths"] = len(record["paths"])
         _panel_write._atomic_write_json(mpath, body)
+        _mio.raw_atomic_write_json(where, record)
 
     def dirty_at_start(proj, mpath):
-        start_snapshot_edit(mpath, lambda rec: rec["paths"].update(
+        start_snapshot_edit(proj, mpath, lambda marker, rec: rec["paths"].update(
             {"src/a.ts": "0123456789abcdef"}))
 
     def edited_return(proj, mpath):
@@ -17618,8 +17793,9 @@ def _held_work_cases(check, project, task, write, start, read, git, run_in):
     def snapshot_after_filing(proj, mpath):
         # The kept snapshot was taken after this return was filed - the
         # return then speaks for bytes from before the start that vouches.
-        start_snapshot_edit(mpath, lambda rec: rec.update(
-            {"startedAt": "2099-01-01T00:00:00Z"}))
+        later = {"startedAt": "2099-01-01T00:00:00Z"}
+        start_snapshot_edit(proj, mpath, lambda marker, rec: (
+            marker.update(later), rec.update(later)))
 
     seen = []
     for name, then in (("hw-moved", moved),

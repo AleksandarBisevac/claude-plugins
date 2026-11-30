@@ -1677,9 +1677,10 @@
         "startSnapshot": {
           "readOnly": true,
           "type": "object",
-          "description": "What the tree held when this task's current run began, written by `/audit:task start` in the same write that starts it: every path `git status` listed then, with the first characters of a digest of its bytes (null for a path whose bytes were not there to read). It is the one thing that tells a commit its own change from older dirt afterwards - a path dirty then at the same bytes now predates the attempt, a path absent from it or at other bytes changed during it - and git cannot rebuild it, which is why it lives on the task rather than under the state directory. A re-start of the same unfinished work keeps the one it has; the close removes it, so a reopened task records its own. Absent, the commit and the close date each change by its mtime against `startedAt` and say so.",
+          "description": "The marker of this task's current run, written by `/audit:task start` in the same write that starts it. The plan is committed, so it holds no path and nothing computed from a file's bytes: the attempt, the moment, how many paths `git status` listed then, and the random name of the record holding those paths with a digest prefix of each one's bytes - which stays in this clone, under git's own directory for the working tree (`git rev-parse --git-path audit-start-records`), never committed and not under the plugin's state directory. That record is the one thing that tells a commit its own change from older dirt afterwards - a path dirty then at the same bytes now predates the attempt, a path absent from it or at other bytes changed during it - and git cannot rebuild it. A re-start of the same unfinished work keeps the marker it has; `done` and `cancel` remove it and drop its record, so a reopened task records its own; a move carries it. Absent, or naming a record this clone does not hold, the commit and the close date each change by its mtime against `startedAt` and say which.",
           "required": [
-            "paths"
+            "record",
+            "dirtyPaths"
           ],
           "additionalProperties": true,
           "properties": {
@@ -1697,15 +1698,15 @@
               ],
               "description": "The start this snapshot was taken at."
             },
-            "paths": {
-              "type": "object",
-              "description": "Each dirty path, git-root relative, to the digest prefix of its bytes then.",
-              "additionalProperties": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              }
+            "dirtyPaths": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many paths `git status` listed at the start - the count the record this clone keeps must hold."
+            },
+            "record": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "description": "The random name of the record this clone keeps of the start's dirty paths; it names no path and is derived from nothing in the tree."
             }
           }
         },

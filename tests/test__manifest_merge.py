@@ -387,6 +387,7 @@ def _cases(check):
     _drive_record_cases(check)
     _session_record_cases(check)
     _review_record_cases(check)
+    _start_record_cases(check)
     _schema_table_cases(check)
     _co_write_cases(check)
 
@@ -601,6 +602,42 @@ def _session_record_cases(check):
                                                                held(r)),),
           r["conflicts"] == [] and sorted(counted) == ["sess-a", "sess-b"]
           and _dump(r["doc"]) == _dump(rev["doc"]))
+
+
+# --- one start's record merges whole ------------------------------------------------
+# What a start writes on a task describes that one start: two branches each
+# re-recording it hold two starts' accounts, and a record pieced together from
+# both describes a start that never happened. Its removal by a close is one
+# side's whole change, and survives a side that left the record alone.
+def _with_start(record):
+    doc = _base()
+    if record is not None:
+        _phase(doc, "P1")["tasks"][0]["startSnapshot"] = record
+    return doc
+
+
+def _start_record_cases(check):
+    first = {"attempt": 1, "startedAt": "2026-11-20T09:00:00Z", "dirtyPaths": 2}
+    ours = {"attempt": 2, "startedAt": "2026-11-20T09:00:00Z", "dirtyPaths": 2}
+    theirs = {"attempt": 1, "startedAt": "2026-11-20T10:00:00Z", "dirtyPaths": 2}
+
+    def held(r):
+        return _phase(r["doc"], "P1")["tasks"][0].get("startSnapshot", "absent")
+
+    r = M.merge3(_with_start(first), _with_start(ours), _with_start(theirs))
+    check("mss1 two branches each re-recording one task's start record - one "
+          "changing the attempt, the other the moment - are one conflict on the "
+          "record, never a record taking a field from each: %r"
+          % ((r["conflicts"], held(r)),),
+          len(r["conflicts"]) == 1
+          and r["conflicts"][0]["path"].endswith("startSnapshot"))
+    r = M.merge3(_with_start(first), _with_start(None), _with_start(first))
+    rev = M.merge3(_with_start(first), _with_start(first), _with_start(None))
+    check("mss2 a close that took the record off on one branch, beside a branch "
+          "that left it alone, merges as removed in either direction: %r"
+          % ((r["conflicts"], held(r), held(rev)),),
+          r["conflicts"] == [] and rev["conflicts"] == []
+          and held(r) == "absent" and held(rev) == "absent")
 
 
 # --- the phase reviews recorded, merged by head ------------------------------------

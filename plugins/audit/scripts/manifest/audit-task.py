@@ -4777,10 +4777,12 @@ def _find_target(assembled, tid):
 
 
 def _cancel_task(task, reason, now):
-    """Mark one task cancelled. The reason goes where the report already reads
-    from — outcome.descriptive — so it shows up in the detail row without a
-    field invented for it, and `completedAt` is the moment it stopped being
-    work rather than the moment it landed (it never landed)."""
+    """Mark one task cancelled, and return the start marker it carried, which
+    a cancel spends as a close does. The reason goes where the report already
+    reads from — outcome.descriptive — so it shows up in the detail row
+    without a field invented for it, and `completedAt` is the moment it
+    stopped being work rather than the moment it landed (it never landed)."""
+    spent = _spend_start_marker(task)
     task["status"] = "cancelled"
     if not task.get("completedAt"):
         task["completedAt"] = now
@@ -4791,7 +4793,29 @@ def _cancel_task(task, reason, now):
     prev = (outcome.get("descriptive") or "").strip()
     outcome["descriptive"] = ("%s (was: %s)" % (prefix, prev)) if prev else prefix
     task["outcome"] = outcome
-    return task
+    return spent
+
+
+def _spend_start_marker(task):
+    """Take the start marker off `task` and return it, or None. Apart from
+    the close's and the cancel's own writes: the marker is one account of one
+    start, merged whole on its own (`_manifest_merge`), not a field of the
+    status change that spends it."""
+    return task.pop(_scoped_commit.START_SNAPSHOT_KEY, None)
+
+
+def _drop_start_records(git_root, markers):
+    """Drop from this clone the start records `markers` name, after the write
+    that took them off the plan: dropped first, a failed write would leave a
+    marker naming nothing. A record that cannot be removed is said on stderr,
+    beside a `--json` answer rather than inside it, and decides nothing - no
+    marker names it any more."""
+    for marker in markers:
+        if marker is None:
+            continue
+        why = _scoped_commit.drop_start_record(git_root, marker)
+        if why:
+            sys.stderr.write("[audit-task] %s\n" % (why,))
 
 
 def _release_findings(assembled, tids):
@@ -4868,8 +4892,9 @@ def _locked_cancel(args, project, config, mpath, tid, reason, out):
     # the fact is gone from the manifest as well as from the row.
     cascade = []
     stub_claim = False
+    spent = []
     if kind == "task":
-        _cancel_task(node, reason, now)
+        spent.append(_cancel_task(node, reason, now))
     else:
         node["status"] = "cancelled"
         prev = (node.get("summary") or "").strip()
@@ -4883,7 +4908,8 @@ def _locked_cancel(args, project, config, mpath, tid, reason, out):
         for t in (node.get("tasks") or []):
             if isinstance(t, dict) and t.get("status") not in ("done", "cancelled"):
                 cascade.append({"id": t.get("id"), "was": t.get("status")})
-                _cancel_task(t, "phase %s cancelled: %s" % (tid, reason), now)
+                spent.append(_cancel_task(
+                    t, "phase %s cancelled: %s" % (tid, reason), now))
 
     cascaded = _cascade_ids(cascade)
     freed_in, released = _release_findings(
@@ -4923,6 +4949,7 @@ def _locked_cancel(args, project, config, mpath, tid, reason, out):
     index_note = _index_dirty_note(written, mpath, project, phase_id)
     git_root = os.path.abspath(os.path.join(project,
                                             (config or {}).get("gitRoot") or "."))
+    _drop_start_records(git_root, spent)
     branch_note = _phase_branch_note(git_root, phase, cwd=git_root)
     # The phase's claim was dropped above, so the lock a start took for it goes too.
     lock_note = (_release_start_lock(git_root, phase_id)
@@ -6309,8 +6336,10 @@ def _own_work_paths(project, git_root, mpath, config, plan, node, held, rows):
         from `_tree_stamp.take` on each side, the filed one and one taken
         now, so the two are the same arithmetic;
       * the path was clean in the task's start snapshot, the one `start` kept
-        from its first attempt - so nothing written before the task began is
-        inside those bytes;
+        from its first attempt, read from the record this clone keeps
+        (`_scoped_commit.start_paths`) - so nothing written before the task
+        began is inside those bytes; a clone not holding that record releases
+        nothing;
       * every other declarer holding the path works in a task tree of its own
         (`_tree_resident`) AND was not in_progress at any moment from that
         start to the filing, by the journal's status rows - so nothing written
@@ -6332,7 +6361,9 @@ def _own_work_paths(project, git_root, mpath, config, plan, node, held, rows):
     record, _why = _scoped_commit.start_snapshot(node)
     since = (_journal_io.row_moment({"ts": record.get("startedAt")})
              if record is not None else None)
-    if since is None:
+    dirty_then = (_scoped_commit.start_paths(git_root, record)[0]
+                  if since is not None else None)
+    if dirty_then is None:
         return {}
     found = _vouching_return(project, mpath, node, rows, since)
     if found is None:
@@ -6353,7 +6384,7 @@ def _own_work_paths(project, git_root, mpath, config, plan, node, held, rows):
     out = {}
     for rel in sorted(set(h[0] for h in held)):
         others = sorted(set(h[1] for h in held if h[0] == rel))
-        if rel in record["paths"] or then.get(rel) is None \
+        if rel in dirty_then or then.get(rel) is None \
                 or then.get(rel) != now.get(rel):
             continue
         if any(o not in trees for o in others):
@@ -8553,8 +8584,9 @@ def _locked_done(args, project, config, mpath, tid, out):
                      no_change=no_change, red_first=red_first,
                      intent_return=intent_return)
     # The run is closed, so its start snapshot is spent: a reopened task starts
-    # over and records its own, where a retry of this one kept it.
-    node.pop(_scoped_commit.START_SNAPSHOT_KEY, None)
+    # over and records its own, where a retry of this one kept it. The record
+    # the marker names goes once the plan no longer carries it.
+    spent = _spend_start_marker(node)
     # The key this close was held to, kept where nothing recorded one: a task
     # blocked from `pending` reaches here with no `start` having written it.
     _record_key(node, phase, key)
@@ -8606,6 +8638,7 @@ def _locked_done(args, project, config, mpath, tid, out):
                 "rolled back and nothing kept. The verdict: %s" % (refused,))
             return E_INVALID
 
+    _drop_start_records(git_root, [spent])
     jres = _journal_done(project, config, mpath, tid, phase_id, was, node,
                          finding_changes)
     index_note = _index_dirty_note(written, mpath, project, phase_id)

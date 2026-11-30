@@ -1206,7 +1206,8 @@ recorded with no signature settles nothing, the refusal naming it (`settled_by_n
 `hs1`-`hs2b`). The sign-off verb and the landing read one set of records, the plan copy in every
 worktree git lists and does not report prunable (`_filed_returns.settlement_checkouts`,
 `phase_settlement`, `settlements`), so a sign-off from the parent checkout honours a settlement made
-where the branch is checked out (`hs3`, `hs3b`). The landing's stamp spends the sign-off record in
+where the branch is checked out - a plan outside the project, one file every checkout reads
+(`hs3`, `hs3b`), and a plan inside it, settled on the worktree's copy alone (`hs3i`, `hs3ib`). The landing's stamp spends the sign-off record in
 the write that stamps the merge, counted as the stamp's own change (`_bare`; `vr10s`).
 Where a return sits no longer decides:
 one filed after the verdict is refused in a sibling worktree, in the signing checkout after a
@@ -5067,14 +5068,21 @@ an attempt's change from older dirt afterwards is a record taken when it began.
 `take_start_snapshot()` is what `/audit:task start` calls: every path `status_paths()` lists —
 `git status --porcelain -z`, so a name with a space or a non-ASCII byte is read verbatim and a
 rename gives both names — with the first characters of its `file_hash`, the stamp's `dirtyPaths`
-spelling, written on the task as `startSnapshot` by the same write that starts it, since git
-cannot rebuild it and the state directory can be deleted. `start_snapshot()` is its one reader. A
-re-start keeps the record (an earlier attempt's own edits are the task's) and `/audit:task done`
-drops it in the close's own write; a start record an earlier version left under the state
-directory is not read. `attribute()` then sorts paths into `predates` (dirty at the start
-at the same bytes), `during`, and `mixed` (dirty then and changed since, which no commit can
-split); with no record it falls back to each file's mtime against `startedAt` and says so in its
-`basis`. `undeclared_changes()` is that sort over every path no in_progress task covers, and the one
+spelling. That record is written in this clone, under `git rev-parse --git-path
+audit-start-records` (`start_record_path()`), and the task carries only its marker,
+`startSnapshot`, written by the same write that starts it: the attempt, the moment, a count and
+the record's random name. The plan is committed and pushed, so it names no untracked file and
+holds no digest a guess could invert (`sc-ss1`, `sc-ss2`); the record is not under the state
+directory either, because git cannot rebuild it and that directory can be deleted (`sc-ss3`).
+`start_snapshot()` reads the marker and `start_paths()` the record it names. A re-start keeps
+both (an earlier attempt's own edits are the task's); `/audit:task done` and `cancel` take the
+marker off in their own write and `drop_start_record()` removes the record after it; a move
+carries the marker (`srl1`-`srl6`). A start record an earlier version left under the state
+directory, or a marker holding its paths in the plan, is not read. `attribute()` then sorts paths
+into `predates` (dirty at the start at the same bytes), `during`, and `mixed` (dirty then and
+changed since, which no commit can split); with no marker, or one naming a record this clone does
+not hold, it falls back to each file's mtime against `startedAt` and says which in its `basis`
+(`sc-ss4`). `undeclared_changes()` is that sort over every path no in_progress task covers, and the one
 function the task commit, the close and the writer's set-aside all ask: the plugin's runtime
 directories and every row of `_manifest_io.PLUGIN_OWNED_IN_CLAUDE` are taken out there and named
 apart (`pluginOwned`), so a path the commit leaves out as plugin-owned is never one the close
@@ -6463,7 +6471,7 @@ no state file at all**, and one an earlier version left under `.claude/state/dri
 read. The `lsd-block` stage drives a two-task
 phase from its start to sign-off with the whole `.claude/state` deleted before every `next` - an
 undeclared file edited before the start, its clock ahead of every start, told from the attempt's
-own by the task's `startSnapshot` - and prints the same lines as its twin that keeps it (`lsd1`,
+own by the start's record the task's `startSnapshot` names - and prints the same lines as its twin that keeps it (`lsd1`,
 `lsd2`); neither writes a per-phase state file or a per-task start record there (`lsd3`), and the
 files an earlier version left, planted before every `next`, change no line (`lsd4`). What the drive
 still writes under `.claude/state/drive/` (`_filed_returns.drive_dir`) is working files - a
@@ -8424,7 +8432,9 @@ head, so changed on both sides it is the union by head, the base's records in th
 and each side's additions after them sorted by moment and head, so the merge reads the same
 whichever side is ours; one head recorded differently on the two sides, or a head the base held
 that a side dropped, is a conflict (`_merge_by_head`, `mh1`-`mh3`). A task's `reviewerRecord` is
-`newest`. A group of sibling
+`newest`. A task's `startSnapshot` is `whole`: two branches re-recording one start are one
+conflict, never a marker taking a field from each, and a close's removal on one side survives a
+side that left it alone (`mss1`, `mss2`). A group of sibling
 keys - a task's status with the start, block or close that moved it, a gate derivation with its
 basis, a finding's disposition - is no schema object, so the suite finds those by their WRITERS:
 an AST scan of every `.py` under `scripts/` for the constant keys one function writes to one

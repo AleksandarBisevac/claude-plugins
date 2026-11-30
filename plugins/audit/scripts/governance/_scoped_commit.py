@@ -1258,25 +1258,33 @@ def commit_message(header, coauthor, claims=None, trailers=None):
 # --- what this attempt changed ------------------------------------------------
 # A task commit carries exactly its attempt: nothing that was in the tree before
 # the attempt began, and nothing made during it left out in silence. The only
-# way to tell the two apart afterwards is a record taken AT THE START, so `start`
-# writes one on the task, in the same write that starts it - every dirty path
-# with a digest of its bytes - and the committer and `done` compare the tree
-# against it. A path dirty then at the same bytes now PREDATES the attempt; a
-# path absent from it, or at other bytes, changed DURING it.
+# way to tell the two apart afterwards is a record taken AT THE START - every
+# dirty path with a digest of its bytes - which the committer and `done`
+# compare the tree against. A path dirty then at the same bytes now PREDATES the
+# attempt; a path absent from it, or at other bytes, changed DURING it.
 #
-# ON THE TASK, NEVER UNDER THE STATE DIRECTORY. Git cannot say what was dirty
-# before a start, so nothing else can rebuild the record; a copy under the state
-# directory was lost with it, and a copy an earlier version left there is not
-# read at all.
+# TWO HALVES, BECAUSE THE PLAN IS PUBLISHED. The plan is committed and pushed,
+# so the task carries only the start's marker (`startSnapshot`): the attempt,
+# the moment, how many paths were dirty, and a random name for the record. The
+# paths and their digests stay in this clone, in git's own directory for this
+# working tree (`START_RECORDS_DIR` under `git rev-parse --git-path`), which git
+# never commits: an untracked file's name is the user's, and a short digest of
+# a low-entropy file is a guess away from its bytes. Not under the plugin's
+# state directory either: the drive promises that deleting it changes no
+# outcome, and git cannot rebuild what was dirty before a start. A clone that
+# never took the record - a fresh one, another machine - has the marker and
+# not the record, and says so in its fallback's basis.
 #
 # THE DIGEST IS THE STAMP'S SPELLING (`_tree_stamp._dirty_paths`): the first
 # characters of `_journal_io.file_hash`, null for a path whose bytes are not
 # there to read.
 #
-# KEPT ACROSS A RE-START, REMOVED BY THE CLOSE. A retry - and an unblock followed
-# by a start - continues the same unfinished work, and an earlier attempt's own
-# edits are this task's; a fresh record there would call them older dirt. A
-# reopened task starts over, which is why `done` removes the record.
+# KEPT ACROSS A RE-START, SPENT BY THE CLOSE AND THE CANCEL. A retry - and an
+# unblock followed by a start - continues the same unfinished work, and an
+# earlier attempt's own edits are this task's; a fresh record there would call
+# them older dirt. A reopened task starts over, which is why `done` and
+# `cancel` take the marker off and drop the record (`drop_start_record`). A
+# move carries the marker, and the record's name does not depend on the id.
 #
 # WITH NO RECORD, a file's mtime against `startedAt` is the fallback, said as
 # such wherever it decides anything. A re-start re-stamps `startedAt`, so a
@@ -1285,6 +1293,7 @@ def commit_message(header, coauthor, claims=None, trailers=None):
 # read as exactly that. An unblock resets the count, and there the fallback can
 # still be wrong in that direction - the record is what does not.
 START_SNAPSHOT_KEY = "startSnapshot"
+START_RECORDS_DIR = "audit-start-records"
 ATTEMPT_DIGEST_CHARS = 16
 
 BASIS_SNAPSHOT = "the snapshot `start` recorded of every dirty path's bytes"
@@ -1292,6 +1301,7 @@ BASIS_MTIME = ("no start snapshot, so each file's mtime against the task's "
                "`startedAt` %s")
 BASIS_NONE = ("no start snapshot and no `startedAt`, so which changes this "
               "attempt made is not asked")
+BASIS_MISSING = "%s; so each file's mtime against the task's `startedAt` %s"
 
 
 def status_paths(git_root, pathspec=()):
@@ -1330,35 +1340,114 @@ def path_marks(git_root, paths):
     return marks
 
 
+def _record_name(marker):
+    """The record name `marker` carries, or None when it is not one this
+    module wrote - a random hex string, so it can never name a path."""
+    name = marker.get("record") if isinstance(marker, dict) else None
+    if isinstance(name, str) and re.match(r"^[0-9a-f]{32}$", name):
+        return name
+    return None
+
+
 def start_snapshot(task):
-    """`(record, why)` - the start snapshot `task` carries, or None and why not."""
-    record = task.get(START_SNAPSHOT_KEY)
-    if record is None:
+    """`(marker, why)` - the start marker `task` carries, or None and why not.
+    A marker an earlier version wrote, holding the paths in the plan itself,
+    names no record and is not read."""
+    marker = task.get(START_SNAPSHOT_KEY)
+    if marker is None:
         return None, "no start snapshot was recorded for %s" % (task.get("id"),)
-    if not isinstance(record, dict) or not isinstance(record.get("paths"), dict):
-        return None, ("the start snapshot on %s is not a record of paths"
-                      % (task.get("id"),))
-    return record, ""
+    if _record_name(marker) is None:
+        return None, ("the start snapshot on %s names no record this clone "
+                      "keeps" % (task.get("id"),))
+    return marker, ""
+
+
+def start_record_path(git_root, marker):
+    """`(path, why)` - where this working tree keeps the record `marker`
+    names, inside git's own directory; None and why when git will not say."""
+    name = _record_name(marker)
+    if name is None:
+        return None, "the start marker names no record"
+    code, out, err = run_git(git_root, ["rev-parse", "--git-path",
+                                        START_RECORDS_DIR])
+    if code != 0 or not out.strip():
+        return None, ("git would not name its directory (%s)"
+                      % (_excerpt.reason_of(err, out),))
+    return os.path.join(git_root, out.strip(), name + ".json"), ""
+
+
+def start_paths(git_root, marker):
+    """`({path: digest}, why)` - the dirty paths the start `marker` describes
+    recorded, read from this clone; None and why when this clone does not
+    hold that record whole - absent, unreadable, or one describing another
+    start than the marker's."""
+    path, why = start_record_path(git_root, marker)
+    if path is None:
+        return None, why
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            record = json.load(fh)
+    except FileNotFoundError:
+        return None, ("the start's record %s is missing in this clone"
+                      % (marker["record"],))
+    except (OSError, ValueError) as exc:
+        return None, ("the start's record %s is missing in this clone: it "
+                      "cannot be read (%s: %s)"
+                      % (marker["record"], type(exc).__name__, exc))
+    paths = record.get("paths") if isinstance(record, dict) else None
+    if not isinstance(paths, dict) or len(paths) != marker.get("dirtyPaths") \
+            or record.get("startedAt") != marker.get("startedAt"):
+        return None, ("the start's record in this clone describes another "
+                      "start than the task's marker, so it is treated as "
+                      "missing")
+    return paths, ""
 
 
 def take_start_snapshot(git_root, task):
-    """`(record, said, why)` - the start snapshot a start writes on `task`: the
-    one a re-start of the same unfinished work already carries, else the
-    tree's dirty paths read now. `said` is the sentence for the start's
-    output; `record` None, and `why` set, when git would not describe the
-    tree."""
+    """`(marker, said, why)` - the start marker a start writes on `task`: the
+    one a re-start of the same unfinished work already carries, else a new
+    record of the tree's dirty paths, written in this clone, and the marker
+    naming it. `said` is the sentence for the start's output; `marker` None,
+    and `why` set, when git would not describe the tree or the record could
+    not be written."""
     held, _problem = start_snapshot(task)
     if held is not None:
-        return held, ("start snapshot kept from attempt %s (%d dirty path(s) "
+        return held, ("start snapshot kept from attempt %s (%s dirty path(s) "
                       "then): a re-start continues the same work"
-                      % (held.get("attempt"), len(held["paths"]))), ""
+                      % (held.get("attempt"), held.get("dirtyPaths"))), ""
     paths, why = status_paths(git_root)
     if paths is None:
         return None, "", why
-    record = {"attempt": task.get("attempts"), "startedAt": task.get("startedAt"),
+    marker = {"attempt": task.get("attempts"), "startedAt": task.get("startedAt"),
+              "dirtyPaths": len(set(paths)),
+              "record": binascii.hexlify(os.urandom(16)).decode("ascii")}
+    where, why = start_record_path(git_root, marker)
+    if where is None:
+        return None, "", why
+    record = {"startedAt": marker["startedAt"],
               "paths": path_marks(git_root, paths)}
-    return record, ("start snapshot recorded: %d dirty path(s) predate this "
-                    "attempt" % (len(paths),)), ""
+    try:
+        _mio.atomic_write_text(where, json.dumps(record, sort_keys=True))
+    except OSError as exc:
+        return None, "", ("the start's record could not be written at %s (%s)"
+                          % (where, exc))
+    return marker, ("start snapshot recorded: %d dirty path(s) predate this "
+                    "attempt" % (marker["dirtyPaths"],)), ""
+
+
+def drop_start_record(git_root, marker):
+    """Remove from this clone the record `marker` names, once the plan no
+    longer carries the marker; the reason it could not be, or ""."""
+    path, why = start_record_path(git_root, marker)
+    if path is None:
+        return why
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        return ""
+    except OSError as exc:
+        return "the start's record at %s could not be removed (%s)" % (path, exc)
+    return ""
 
 
 def _iso_seconds(text):
@@ -1371,30 +1460,36 @@ def _iso_seconds(text):
 
 def attribute(git_root, paths, record, started_at):
     """`{"during", "predates", "undated", "basis"}` over `paths` - which changes
-    this attempt made, by `record` when there is one, else by mtime.
+    this attempt made, by the record the start marker `record` names when this
+    clone holds it, else by mtime, the basis saying why.
 
     `predates` with a record holds only paths at the SAME bytes as at the
     start; a path dirty then and changed since is `during` AND listed in
-    `mixed`, because its diff holds both and no commit can carry one half."""
-    out = {"during": [], "predates": [], "undated": [], "mixed": []}
-    if record is not None:
+    `mixed`, because its diff holds both and no commit can carry one half.
+    `cleanAtStart` is the rest of `during` - clean when the attempt began, so
+    HEAD's bytes are the ones it began from - and empty with no record: no
+    other basis shows a path clean at the start."""
+    out = {"during": [], "predates": [], "undated": [], "mixed": [],
+           "cleanAtStart": []}
+    then, missing = (start_paths(git_root, record) if record is not None
+                     else (None, ""))
+    if then is not None:
         out["basis"] = BASIS_SNAPSHOT
-        then = record["paths"]
         now = path_marks(git_root, paths)
         for path in paths:
             if path in then and then[path] == now[path]:
                 out["predates"].append(path)
             else:
                 out["during"].append(path)
-                if path in then:
-                    out["mixed"].append(path)
+                out["mixed" if path in then else "cleanAtStart"].append(path)
         return out
     start = _iso_seconds(started_at)
     if start is None:
-        out["basis"] = BASIS_NONE
+        out["basis"] = "%s; %s" % (missing, BASIS_NONE) if missing else BASIS_NONE
         out["undated"] = list(paths)
         return out
-    out["basis"] = BASIS_MTIME % (started_at,)
+    out["basis"] = (BASIS_MISSING % (missing, started_at) if missing
+                    else BASIS_MTIME % (started_at,))
     for path in paths:
         try:
             mtime = os.lstat(os.path.join(git_root, path)).st_mtime

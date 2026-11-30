@@ -1097,6 +1097,14 @@ SCHEMA_EXEMPTIONS = {
         "no writer filed a return, and a record carried here would be a claim "
         "nobody made over a digest no gate computed; no rendered surface reads "
         "the key - `done` and the commit do, and the demo runs neither.",
+    "task.startSnapshot":
+        "the marker of a task's current start, which only `/audit:task start` "
+        "writes - naming a record of the tree's dirty paths kept in git's own "
+        "directory of the clone that started it - and `done` and `cancel` "
+        "remove. The demo's tasks were never started against a tree, so a "
+        "marker carried here would name a record no clone holds; no rendered "
+        "surface reads the key - the commit and the close do, and the demo "
+        "runs neither.",
     "task.reviewerRecord":
         "the reviewer's answer for a task's current start - its findings, "
         "intent answer and the writer's record round it reviewed - which the "

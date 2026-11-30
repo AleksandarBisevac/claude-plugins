@@ -23,7 +23,9 @@ Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
 
 import io
+import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -221,11 +223,106 @@ def _cases(check):
     _close_evidence_cases(check, tmp)
     _earlier_attempt_cases(check, tmp)
     _undeclared_changes_cases(check, tmp, outside)
+    _harness.stage(check, "sc-ss", lambda c: _start_record_cases(c, tmp))
     _readers_share_the_question_cases(check)
     _harness.stage(check, "sc-hd", lambda c: _head_memo_cases(c, tmp))
     _harness.stage(check, "sc-tb", lambda c: _tracking_batch_cases(c, tmp))
     _harness.stage(check, "sc-sh", _start_head_cases)
     _harness.stage(check, "sc-ct", lambda c: _commit_limit_cases(c, tmp))
+
+
+# --- what a start leaves in the plan --------------------------------------------
+# The plan is committed and pushed, so the record a start writes on the task is
+# published: it may say when the start was and how much it saw, never which
+# untracked files the tree held or anything computed from a file's bytes - a
+# short digest of a low-entropy file is a guess away from its content. What the
+# commit check compares stays in this clone, and survives the plugin's state
+# directory being deleted, because the drive promises that deletion changes no
+# outcome.
+FUTURE = "2099-01-01T00:00:00Z"
+
+
+def _digest_spellings(path):
+    """Every spelling of `path`'s content digest a record could carry: the
+    whole hex and each prefix of it from eight characters up."""
+    full = (_journal_io.file_hash(path) or "").split(":", 1)[-1]
+    return [full[:n] for n in range(8, len(full) + 1)]
+
+
+def _record_of(repo, rels):
+    """A start marker whose record, kept in `repo`'s clone as a start keeps
+    it, holds exactly `rels` at their bytes now - a narrower record than a
+    start would take of the whole tree, for a case about one path."""
+    marker = {"attempt": 1, "startedAt": None, "dirtyPaths": len(rels),
+              "record": "5a" * 16}
+    where, why = M.start_record_path(repo, marker)
+    assert where, why
+    _write(where, json.dumps({"startedAt": None,
+                              "paths": M.path_marks(repo, rels)}))
+    return marker
+
+
+def _start_record_cases(check, tmp):
+    repo = _repo(tmp, "start-record")
+    secret = os.path.join(repo, "notes", "private-plan.txt")
+    _write(secret, "pin 4321\n")
+    _write(os.path.join(repo, "keep", "a.txt"), "an edit from before\n")
+    task = {"id": "P1.1", "attempts": 1, "startedAt": FUTURE}
+    record, _said, why = M.take_start_snapshot(repo, task)
+    text = json.dumps(record, sort_keys=True)
+    leaked = [s for p in (secret, os.path.join(repo, "keep", "a.txt"))
+              for s in _digest_spellings(p) if s in text]
+    check("sc-ss1 the record a start writes on the task names no untracked "
+          "path and carries no digest of any dirty path's bytes, at any "
+          "prefix length: %r" % ((text[:300], leaked, why),),
+          isinstance(record, dict) and why == ""
+          and "private-plan" not in text and "notes/" not in text
+          and leaked == [])
+
+    many = _repo(tmp, "start-record-many")
+    for n in range(40):
+        _write(os.path.join(many, "scratch", "f%02d.txt" % (n,)), "%d\n" % (n,))
+    wide, _s, _w = M.take_start_snapshot(many, dict(task))
+    narrow = json.dumps(record, sort_keys=True)
+    grown = json.dumps(wide, sort_keys=True)
+    # The size of the published record is not the size of the dirt: forty
+    # untracked files against two cost a few characters of a count at most.
+    check("sc-ss2 the published record does not grow with the dirty tree - "
+          "forty untracked files against two: %r" % ((len(narrow), len(grown)),),
+          isinstance(wide, dict) and abs(len(grown) - len(narrow)) <= 4)
+
+    # The commit check still tells older dirt from the attempt's own by the
+    # record, after the plugin's whole state directory is deleted. `startedAt`
+    # lies in the future, so an mtime fallback would call every path older
+    # dirt: only the record can put the new and the changed paths in `during`.
+    state = os.path.join(repo, ".claude", "state")
+    _write(os.path.join(state, "attempts", "P1.1.json"), "{}\n")
+    _write(os.path.join(repo, "keep", "a.txt"), "an edit from before\nand mine\n")
+    _write(os.path.join(repo, "src", "made.txt"), "made during the attempt\n")
+    shutil.rmtree(state)
+    paths = ["keep/a.txt", "notes/private-plan.txt", "src/made.txt"]
+    told = M.attribute(repo, paths, record, FUTURE)
+    check("sc-ss3 with the state directory deleted, the record still decides: "
+          "the untouched untracked file predates the attempt, the new file and "
+          "the edited one are during, and the edited one is mixed: %r" % (told,),
+          told.get("basis") == M.BASIS_SNAPSHOT
+          and told["predates"] == ["notes/private-plan.txt"]
+          and told["during"] == ["keep/a.txt", "src/made.txt"]
+          and told["mixed"] == ["keep/a.txt"])
+
+    # The same published record read in a clone that never took it - what a
+    # fresh clone, or another machine, holds - decides nothing by it: the
+    # fallback dates by mtime and says the start's record is missing there.
+    other = _repo(tmp, "start-record-elsewhere")
+    _write(os.path.join(other, "notes", "private-plan.txt"), "pin 4321\n")
+    there = M.attribute(other, ["notes/private-plan.txt"], record, FUTURE)
+    check("sc-ss4 the record read in a clone that never took it falls back to "
+          "the mtime and says the start's record is missing there: %r"
+          % (there,),
+          there.get("basis") != M.BASIS_SNAPSHOT
+          and "mtime" in str(there.get("basis"))
+          and "missing" in str(there.get("basis"))
+          and there["predates"] == ["notes/private-plan.txt"])
 
 
 # --- which paths an attempt changed that no task declares ----------------------
@@ -284,7 +381,7 @@ def _undeclared_changes_cases(check, tmp, outside):
 
     # A START SNAPSHOT DECIDES WHEN ONE EXISTS: the restore point's bytes at the
     # start do not matter - plugin-owned state is never attributed at all.
-    record = {"paths": {"stray.txt": M.path_marks(repo, ["stray.txt"])["stray.txt"]}}
+    record = _record_of(repo, ["stray.txt"])
     kept, _w = (("missing", "") if asked is None else
                 asked(repo, repo, {}, record, LONG_AGO, ["src"], ["docs/book"]))
     check("sc-ua4 with a start snapshot, a path dirty at the same bytes predates "
@@ -693,9 +790,9 @@ def _directions_of(source, name):
 # outside the followed set on purpose: it is work in flight, and the close
 # narrows it to its own task's files.
 RESULT_KEYS = ("during", "predates", "undated", "strays", "covered", "mixed",
-               "pluginOwned", "basis")
+               "cleanAtStart", "pluginOwned", "basis")
 UNDECLARED_KEYS = ("during", "predates", "undated", "strays", "mixed",
-                   "pluginOwned")
+                   "cleanAtStart", "pluginOwned")
 # Callees a followed list may be handed to: each counts, orders, copies or
 # prints it, and none chooses which paths count.
 PRESENTATION_CALLS = ("len", "sorted", "set", "list", "tuple", "str", "join")

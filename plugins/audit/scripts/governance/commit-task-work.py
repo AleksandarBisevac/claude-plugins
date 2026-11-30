@@ -720,12 +720,16 @@ def attempt_refusal(manifest, task, project, git_root, config, targets,
     first question: its re-start re-stamped `startedAt`, and its own earlier
     edit would read as older dirt."""
     record, _why = _scoped_commit.start_snapshot(task)
+    # The marker is in the plan, the record it names in the clone that took
+    # it: a clone without that record has none to decide by.
+    held = (record is not None
+            and _scoped_commit.start_paths(git_root, record)[0] is not None)
     started = task.get("startedAt")
     parts, notes = [], []
     declared = [p for p in pending
                 if _scoped_commit.under_any(p, targets["declared"])]
     mine = {"predates": [], "mixed": [], "basis": None}
-    if record is not None or (_mio.recorded_attempt(task) or 0) <= 1:
+    if held or (_mio.recorded_attempt(task) or 0) <= 1:
         mine = _scoped_commit.attribute(git_root, declared, record, started)
     if mine["predates"]:
         parts.append("%s %s - %s (basis: %s). %s" % (
@@ -786,7 +790,7 @@ def attempt_refusal(manifest, task, project, git_root, config, targets,
                         if guarded else "",
                         task.get("id"), _them(during)))
     undated = strays["undated"]
-    if undated and record is None and started:
+    if undated and not held and started:
         notes.append("%s could not be dated - no file to read an mtime from - "
                      "so whether this attempt changed %s is not asked"
                      % (", ".join(undated), _them(undated)))
@@ -796,8 +800,7 @@ def attempt_refusal(manifest, task, project, git_root, config, targets,
     # edit that is not the attempt's, and with no snapshot no path is shown
     # clean at the start - so the list is empty, never `during` by default. A
     # caller that puts a path back to HEAD reads this list and no other.
-    clean = (sorted(p for p in during if p not in record["paths"])
-             if record is not None else [])
+    clean = sorted(strays["cleanAtStart"])
     attribution = {"basis": strays["basis"], "during": during,
                    "predates": strays["predates"],
                    "pluginOwned": sorted(set(path for path, _why in named)),
