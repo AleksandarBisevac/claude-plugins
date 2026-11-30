@@ -3384,8 +3384,9 @@ def _reach_remedy(said, folders, branch):
     """The refusal's remedy for the places in `folders` (joined by " and "):
     a file is moved out of where it sits once a human judges it settled; a
     review recorded in the plan is the plan's own record, which nothing moves,
-    so it is settled the way the sign-off verb asks - a human's word in a
-    settlement record of a checkout reading that plan."""
+    so it is settled by a human's `accept` answer to the drive's triage, which
+    records it as `drive.signOff.answersAccepted` in the plan copies; nothing
+    is read from a driver's state file."""
     parts = [f for f in folders.split(" and ") if f]
     files = [f for f in parts if not f.startswith(_RECORD_PLACE)]
     records = [f[len(_RECORD_PLACE):] for f in parts
@@ -3394,10 +3395,12 @@ def _reach_remedy(said, folders, branch):
     if files:
         ways.append("move it out of %s" % (" and ".join(files),))
     if records:
-        ways.append("record their word as a settlement in the driver's state "
-                    "of a checkout reading the plan at %s (the record the "
-                    "triage's accept writes - a review recorded in the plan "
-                    "is not moved or edited by hand)" % (" and ".join(records),))
+        ways.append("answer the drive's sign-off triage with `accept` when "
+                    "it asks (`drive-phase.py next <phase> --answer accept "
+                    "--reason <their word>`), which records the settlement in "
+                    "`drive.signOff.answersAccepted` of the plan at %s (a "
+                    "review recorded in the plan is not moved or edited by "
+                    "hand)" % (" and ".join(records),))
     return ("%s. That verdict is not re-decided and the filing verb refuses "
             "after it: put it to a human, and where they judge it settled, %s "
             "and run this again; where it stands, leave %s unmerged and report "

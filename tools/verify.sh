@@ -107,9 +107,12 @@ done
 # for, which every other slice leaves unexercised: they run on whatever `python3` is, and
 # CI sets that to 3.12. FLOOR_PYTHON names the interpreter (default `python3.8`, the
 # `vermin -t=3.8-` floor, and the name actions/setup-python puts on PATH for the version
-# the floor cells ask for); a machine without it gets a red step that says so, never a
-# skipped one, and `--fast` is the only way to leave the slice out. gate-parity.py
-# (`floor_leg_drift`) holds the cell that runs it to the floor `vermin -t=` pins.
+# the floor cells ask for). Where CI=true a machine without it gets a red step that says
+# so, never a skipped one. Anywhere else the slice is skipped when the interpreter does
+# not run, with a row naming FLOOR_PYTHON and why - a developer's machine seldom has the
+# oldest interpreter, and a plain run that could never be green there is a gate nobody
+# runs - and `--fast` leaves the slice out too. gate-parity.py (`floor_leg_drift`) holds
+# the cell that runs it to the floor `vermin -t=` pins.
 #
 # `selftests-cp1252` is the legacy-code-page leg alone, for the Windows cells: there
 # the runner refuses `--spaced`, so the stress leg cannot run, and a pipe on Windows is
@@ -219,6 +222,7 @@ trap 'exit 143' TERM
 # reads as a table rather than as scrollback.
 RESULTS=""
 FAILED=0
+UNRUN=0
 
 # A failing step's log, printed so the failure can be NAMED: every line shaped like
 # one (a cross, FAIL, ERR_, error) from the part the tail would drop, then the tail
@@ -304,6 +308,14 @@ skip() {
   fi
   printf '  %-44s%s\n' "$1" "skipped (--fast)"
   record "skip  $1 (--fast)"
+}
+
+# A step left out because the machine cannot run it, with the reason on the row and in
+# the summary: a slice that did not run is never printed as one that passed.
+skip_because() {
+  UNRUN=$((UNRUN + 1))
+  printf '  %-44s%s\n' "$1" "skipped ($2)"
+  record "skip  $1 (skipped: $2)"
 }
 
 # --- only what changed, when asked and only when it can be decided -------------------
@@ -411,8 +423,15 @@ slice_selftests() {
 # interpreter that is - path and version - so a log says what was exercised, and it
 # refuses an interpreter that does not run rather than letting the sweep step report a
 # bare "not found". The sweep reads `sys.executable` for every child, so one interpreter
-# runs the whole tree. It shards like the plain leg (`--shard I/N`).
+# runs the whole tree. It shards like the plain leg (`--shard I/N`). Where CI=true the
+# interpreter is required: its absence is a red step. Anywhere else its absence skips
+# the slice under a named reason (`skip_because`), so a plain `verify.sh` can be green
+# on a machine whose oldest interpreter is newer than the floor.
 FLOOR_PYTHON=${FLOOR_PYTHON:-python3.8}
+
+floor_interpreter_present() {
+  command -v "$FLOOR_PYTHON" >/dev/null 2>&1 && "$FLOOR_PYTHON" -c 'import sys' >/dev/null 2>&1
+}
 
 floor_interpreter_runs() {
   "$FLOOR_PYTHON" -c 'import sys; print("floor interpreter: %s %s" % (sys.executable, sys.version.split()[0]))' || {
@@ -424,6 +443,12 @@ floor_interpreter_runs() {
 slice_selftests_floor() {
   if [ "$FAST" -eq 1 ]; then
     skip "selftests on the floor interpreter"
+    return 0
+  fi
+  if [ "$LIST" -eq 0 ] && [ "${CI:-}" != "true" ] && ! floor_interpreter_present; then
+    why="floor interpreter $FLOOR_PYTHON does not run here, outside CI; name one with FLOOR_PYTHON=<interpreter> to run it"
+    skip_because "the floor interpreter runs, and which one it is" "$why"
+    skip_because "selftests on the floor interpreter" "$why"
     return 0
   fi
   run "the floor interpreter runs, and which one it is" floor_interpreter_runs
@@ -1205,6 +1230,11 @@ if [ "$FAILED" -gt 0 ]; then
   echo "VERIFY FAILED: $FAILED step(s) red. Every step above ran, so this is the"
   echo "complete list rather than the first thing that broke."
   exit 1
+fi
+if [ "$UNRUN" -gt 0 ]; then
+  echo "VERIFY OK, but NOT every gate CI runs: $UNRUN step(s) this machine cannot run were"
+  echo "skipped, each named in the summary above, and CI runs them. Every step that ran is green."
+  exit 0
 fi
 if [ -n "$ONLY" ]; then
   echo "VERIFY OK (--only $ONLY${SHARD:+ --shard $SHARD}): every step of the named"

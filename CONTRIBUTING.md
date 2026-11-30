@@ -449,8 +449,12 @@ Every other slice runs whatever `python3` is, which CI sets to 3.12, and `vermin
 reads syntax and the stdlib surface, not behaviour: argparse before 3.12 refused an optional
 positional after an option, which parsed everywhere vermin looked and broke every `submit`
 on 3.8 through 3.11. The slice's first step prints the interpreter it ran, so a log says
-what was exercised, and a machine without the interpreter gets a red step saying so rather
-than a skipped one; `--fast` is the one way to leave it out. CI runs it on Linux only, in
+what was exercised. Where `CI=true` a machine without the interpreter gets a red step saying
+so, never a skipped one. Anywhere else the slice is skipped when the interpreter does not run,
+on a row that names `FLOOR_PYTHON` and says why, repeated in the summary, and the closing line
+says the run was not every gate CI runs - a plain local `verify.sh` can be green on a machine
+whose oldest interpreter is newer than the floor, and never reads as having run the floor.
+`--fast` leaves it out too. CI runs it on Linux only, in
 the `selftests` matrix's `floor` leg, on the 3.8 that `actions/python-versions` offers for
 `ubuntu-24.04` (its `versions-manifest.json` was read for that on 2026-11-30, so 3.8 is
 the floor CI exercises, not 3.9), with the linux part count of the plain leg. The README's

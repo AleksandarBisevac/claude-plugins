@@ -4176,15 +4176,17 @@ def _verify_stub_bin(root):
     return bin_dir
 
 
-def run_verify(shell, root, args):
+def run_verify(shell, root, args, extra_env=None):
     """(exit code, output, what is left in the TMPDIR it was given) for the
-    shipped verify.sh run under `shell` with the stubs `root/bin` holds."""
+    shipped verify.sh run under `shell` with the stubs `root/bin` holds, and
+    `extra_env` added to the environment it is given."""
     scratch = os.path.join(root, "tmp")
     if os.path.isdir(scratch):
         shutil.rmtree(scratch)
     os.makedirs(scratch)
     env = {"PATH": os.path.join(root, "bin") + os.pathsep + "/usr/bin"
            + os.pathsep + "/bin", "TMPDIR": scratch, "HOME": root}
+    env.update(extra_env or {})
     done = subprocess.run([shell, os.path.join(REPO, VERIFY_REL)] + list(args),
                           cwd=root, env=env, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT)
@@ -4199,10 +4201,45 @@ def summary_labels(output):
         return None
     labels = []
     for line in tail[1].splitlines():
-        got = re.match(r"^  (?:ok|FAIL|skip)  +(.*?)(?: \(--fast\))?$", line)
+        got = re.match(r"^  (?:ok|FAIL|skip)  +(.*?)"
+                       r"(?: \(--fast\)| \(skipped: .*\))?$", line)
         if got:
             labels.append(got.group(1))
     return labels
+
+
+def _floor_skip_cases(check, shell, root, ran):
+    """The floor slice's two ways of meeting a missing interpreter: outside CI
+    it is skipped under a reason naming FLOOR_PYTHON and the run says it was not
+    every gate, in CI (`CI=true`) it is red. `FLOOR_PYTHON` names a program no
+    PATH holds, so no interpreter the machine happens to have decides the case."""
+    gone = {"FLOOR_PYTHON": "no-such-floor-python"}
+    steps = ["the floor interpreter runs, and which one it is",
+             "selftests on the floor interpreter"]
+    code, out, left = run_verify(shell, root, ["--only", "selftests-floor"], gone)
+    rows = [l for l in out.split("verify: summary", 1)[-1].splitlines()
+            if l.startswith("  skip  ")]
+    check("svr6 %s (outside CI a floor interpreter that does not run skips both "
+          "steps, each row naming `skipped:` and FLOOR_PYTHON's value, exits 0 "
+          "and does not claim every gate was green, under %s: exit %r, rows %r, "
+          "%r)" % (_SLICE_RUN_CLAUSE, ran, code, rows, _output_tail(out)),
+          code == 0 and summary_labels(out) == steps and len(rows) == 2
+          and all("skipped: " in r and "no-such-floor-python" in r for r in rows)
+          and "NOT every gate" in out and "every step of the named" not in out)
+    code, out, left = run_verify(shell, root, ["--only", "selftests-floor"],
+                                 dict(gone, CI="true"))
+    check("svr7 %s (with CI=true the same missing interpreter is red - both steps "
+          "FAIL, no row is skipped, exit 1, under %s: exit %r, %r)"
+          % (_SLICE_RUN_CLAUSE, ran, code, _output_tail(out)),
+          code == 1 and summary_labels(out) == steps
+          and "skip  " not in out.split("verify: summary", 1)[-1])
+    code, out, left = run_verify(shell, root, ["--only", "selftests-floor"],
+                                 {"FLOOR_PYTHON": "python3"})
+    check("svr8 %s (a floor interpreter that runs is not skipped outside CI - the "
+          "steps run, exit 0, no skip row, under %s: exit %r, %r)"
+          % (_SLICE_RUN_CLAUSE, ran, code, _output_tail(out)),
+          code == 0 and summary_labels(out) == steps
+          and "skip  " not in out.split("verify: summary", 1)[-1])
 
 
 def _verify_slice_run_cases(check):
@@ -4264,6 +4301,8 @@ def _verify_slice_run_cases(check):
               "steps, in the order `--list` prints them: %r vs %r, left %r)"
               % (_SLICE_RUN_CLAUSE, summary_labels(out), per_run, left),
               summary_labels(out) == per_run and left == [])
+
+        _floor_skip_cases(check, shell, root, ran)
 
         code, out, left = run_verify(shell, root, ["--only", "lnt"])
         code2, out2, left2 = run_verify(shell, root, ["--only", "lint",

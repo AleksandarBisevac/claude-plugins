@@ -6871,8 +6871,8 @@ triage and sign-off back). Exit 0 filed, 1 refused with nothing written, 2 a usa
 in `tests/test_drive_phase.py` hold each refusal beside the twin that files, and
 the drive's own cases play every agent through `submit`.
 
-**A task's timing is written as the drive reads each step back.** Each stage is queued in the
-drive's state under the record it was read from (`queue_stage`, once per source): a writer or
+**A task's timing is written as the drive reads each step back.** Each stage is queued on the
+call's context (`ctx`) under the record it was read from (`queue_stage`, once per source): a writer or
 reviewer session from the `startedAt` and `durationMs` its session record carries
 (`session_stages`, the writer's round counted from one); a gate run, and the time it spent
 choosing what to run, from its evidence row's `startedAt`, `durationMs` and `selectionMs`
@@ -6924,8 +6924,8 @@ set-aside's commit stage, the no-change close, the unread lines and the fallback
 not run with the helper's reason (`proof_legs_said`); a refused run or one that printed no block
 leaves a stage too, its basis saying no legs were reported, since the time was spent either way.
 The writer path queues it as every stage here (`queue_proof_stage`, source `proof:<start>`),
-whether or not the proof held. `submit` holds no lock on the drive's state, which a wave's members
-share, so it notes its own stage through the locked `note` verb instead (`note_proof_stage`) -
+whether or not the proof held. `submit` holds no lock on the plan, which a wave's members
+share, and the queue is the call's, so it notes its own stage through the locked `note` verb instead (`note_proof_stage`) -
 and on the Agent route that length lies inside the executor's hand-out-to-filing window, so
 `agent_stage` takes the proof stages noted inside the window (`proofs_inside`, a retried submit's
 each) out of the writer stage's length and says so in its basis: the writer's stage and the proofs
