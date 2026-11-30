@@ -1239,7 +1239,7 @@
     {
       "id": "P195",
       "title": "The drive keeps no state of its own",
-      "status": "pending",
+      "status": "in_progress",
       "shard": "phases/P195.json"
     }
   ],
@@ -4751,7 +4751,8 @@
       "P156.16-3st",
       "P193.1",
       "P194.2-4hm",
-      "P194.3-4hm"
+      "P194.3-4hm",
+      "P195.4-fj9"
     ],
     "plugins/audit/scripts/git/close-phase.py": [
       "P18.3",
@@ -7081,7 +7082,8 @@
       "P193.1",
       "P194.2-4hm",
       "P194.3-4hm",
-      "P195.3"
+      "P195.3",
+      "P195.4-fj9"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -12150,7 +12152,8 @@
       "P194.3-4hm",
       "P195.1",
       "P195.2",
-      "P195.3"
+      "P195.3",
+      "P195.4-fj9"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -13760,7 +13763,8 @@
       "P173.5",
       "P173.14-s6m",
       "P184.1",
-      "P188.1"
+      "P188.1",
+      "P195.1"
     ],
     "tests/test__fmt.py": [
       "P131.1"
@@ -14240,7 +14244,8 @@
       "P156.16-3st",
       "P193.1",
       "P194.2-4hm",
-      "P194.3-4hm"
+      "P194.3-4hm",
+      "P195.4-fj9"
     ],
     "tests/test_ado_connect.py": [
       "P131.1",
@@ -14300,7 +14305,8 @@
       "P187.1",
       "P188.1",
       "P193.1",
-      "P194.3-4hm"
+      "P194.3-4hm",
+      "P195.4-fj9"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -14698,7 +14704,8 @@
       "P194.3-4hm",
       "P195.1",
       "P195.2",
-      "P195.3"
+      "P195.3",
+      "P195.4-fj9"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -15781,6 +15788,9 @@
     ],
     "changelog.d/P195.3.removed.md": [
       "P195.3"
+    ],
+    "changelog.d/P195.4.fixed.md": [
+      "P195.4-fj9"
     ]
   },
   "bugs": [

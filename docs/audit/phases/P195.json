@@ -1,7 +1,7 @@
 {
   "id": "P195",
   "title": "The drive keeps no state of its own",
-  "status": "pending",
+  "status": "in_progress",
   "description": "S2b.16 (redesign chain B), split in three: task marks, phase fields, the file.",
   "desiredOutcome": "Every drive decision comes from the plan and git: deleting .claude/state between any two next calls changes no outcome, and the drive state file and its helpers are gone",
   "testGate": [
@@ -16,8 +16,8 @@
     "vitest"
   ],
   "blockedBy": [],
-  "baseRef": null,
-  "branch": null,
+  "baseRef": "76118d98902ee11a25b381c975a1e58973bbca1d",
+  "branch": "audit/p195-the-drive-keeps-no-state-of-it",
   "mergedAt": null,
   "review": {
     "tool": null,
@@ -30,14 +30,15 @@
     {
       "id": "P195.1",
       "title": "Every per-task drive mark is derived from the plan and git or recorded on the task's start, and the mark helpers are deleted",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Redesign step (S2b.16 part 1 of 3, drop-drive-state): the per-task marks the drive keeps in its state file (`_mark`/`_marked`/`_marked_any_start` over kinds such as confirmed, rerun, gated, writer, undeclared, scopeAccepted, followed, straysSettled, shotFollow, dispatched-reviewer, REVIEWER_KEY, VALIDATE_KEY, BASE_MEASURED, BASE_TRIED, STORED_RED, REVIEW_ASKED, COMMIT_REFUSAL, COMMIT_OVERRIDE, INTEGRATION_REFUSAL, and the decision/answer marks of decision_mark/decided_mark/settle_mark/open_mark/mark_keeper/base_mark) are each either derived from the plan and git (the task's record in the shard, its writer/reviewer records with their round, its gate rows, commit trailers) or, where a fact is a human answer or a once-only notice, recorded on the task's current start in the shard. Classify every kind in the change's outcome: derived (from what) / recorded (where) / deleted (why it is no longer needed).\n\nProperty: with the state file deleted before any `next`, the task-level outcome is the same as with it intact, for every kind. Owner rule: the `_mark` helpers and every task-level state read/write are deleted in this change (phase-level fields and the state file itself are parts 2 and 3); report measured code lines (K-poc linekinds.py \"code\") before/after per changed .py, aiming at a net decrease.\n\nRed-first: a fixture task driven through a red gate + rerun, a high-risk confirm, a scope change accepted and a reviewer dispatch, with the state file deleted between every two `next` calls, gives the same sequence of drive lines as without deletion (today: repeated dispatches/asks).",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
         "plugins/audit/scripts/manifest/_filed_returns.py",
         "tests/test_drive_phase.py",
         "PLUGIN-BUILD-GUIDE.md",
-        "changelog.d/P195.1.changed.md"
+        "changelog.d/P195.1.changed.md",
+        "tests/test__filed_returns.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -46,7 +47,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__filed_returns.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -59,16 +60,33 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-11-30T05:46:37Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-11-30T05:46:34Z",
+          "reader": "tests/test__filed_returns.py",
+          "reads": "plugins/audit/scripts/manifest/_filed_returns.py",
+          "text": "declared to answer a reading: tests/test__filed_returns.py reads plugins/audit/scripts/manifest/_filed_returns.py - its own suite"
+        },
+        {
+          "at": "2026-11-30T05:46:42Z",
+          "text": "drive stop: handed out the executor (agent) for the start of 2026-11-30T05:46:37Z over scope 9dea027cedd8"
+        }
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-11-30T05:46:37Z"
+      },
+      "reviewPerTask": "signals"
     },
     {
       "id": "P195.2",
@@ -101,7 +119,7 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [
-        "P195.1"
+        "P195.4-fj9"
       ],
       "attempts": 0,
       "maxAttempts": 3,
@@ -161,6 +179,59 @@
       "startedAt": null,
       "completedAt": null,
       "verifiedBy": []
+    },
+    {
+      "id": "P195.4-fj9",
+      "title": "The untrusted-edits report and the duplicate-tree message hold on windows",
+      "status": "pending",
+      "description": "CI run 46361321361 (ci/P194 at 844a804d) is red on windows only (plain and cp1252 legs): tests/test_drive_phase.py rfs4, rfs5, rfs6, rfs7, rfs8, rfs11 and tests/test_audit_lookup.py tu1; linux and macOS are green. The CI log is saved at <scratchpad>/ci194.log (grep \"Z FAIL rfs\" / \"Z FAIL tu1\").\n\nrfs4..rfs11: on windows the untrusted-edits line the cases expect is absent from the drive's output (the decision text is printed, the \"untrusted ... src/mine.py\" line is not) - find why untrusted_said (drive-phase.py, P194.1/P194.3) says nothing there: a path spelling (backslash vs slash) in diff_paths or in the comparison with the task's files, a git call that fails under windows, or a case that compares a forward-slash literal. tu1: the twins message names the trees as `\\one` and `\\two` and the cut path `C:\\nowhere-P1.1` (native spelling) while the case expects the posix spelling - decide which spelling the message owes the user (the drive prints native paths elsewhere through native_spelling; keep one rule) and make the case read it through the same helper.\n\nFix the cause in the code if the product is wrong on windows; fix only the case if the product is right. Prove it on this mac by forcing the windows path rules the suite already offers (look for the ns2 windows-rules case and how it fakes ntpath), red before, green after. Say which of the two it was for each case.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/git/_worktrees.py",
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "tests/test_drive_phase.py",
+        "tests/test_audit_lookup.py",
+        "tests/test__worktrees.py",
+        "changelog.d/P195.4.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: under windows path rules the untrusted-edits line names the changed path; tests/test_audit_lookup.py: the duplicate-tree message reads the same under windows path rules"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_lookup.py tests/test__worktrees.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [
+        "writing-python",
+        "no-silent-pass"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P195.1"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
     }
-  ]
+  ],
+  "reviewPerTask": "signals",
+  "claim": {
+    "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+    "branch": "audit/p195-the-drive-keeps-no-state-of-it",
+    "at": "2026-11-30T05:46:37Z"
+  },
+  "startedAt": "2026-11-30T05:46:37Z"
 }
