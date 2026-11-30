@@ -1233,7 +1233,7 @@
     {
       "id": "P194",
       "title": "Resume picks the next task from the shard and git",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P194.json"
     }
   ],
