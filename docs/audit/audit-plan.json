@@ -4368,7 +4368,8 @@
       "P182.1",
       "P182.2-jx2",
       "P184.1",
-      "P188.1"
+      "P188.1",
+      "P195.1"
     ],
     "plugins/audit/scripts/_deps.py": [
       "P15.1",
@@ -7083,7 +7084,8 @@
       "P194.2-4hm",
       "P194.3-4hm",
       "P195.3",
-      "P195.4-fj9"
+      "P195.4-fj9",
+      "P195.1"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -12153,7 +12155,8 @@
       "P195.1",
       "P195.2",
       "P195.3",
-      "P195.4-fj9"
+      "P195.4-fj9",
+      "P195.5-fj9"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -13230,7 +13233,8 @@
       "P186.1",
       "P187.1",
       "P188.1",
-      "P193.1"
+      "P193.1",
+      "P195.1"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -14306,7 +14310,8 @@
       "P188.1",
       "P193.1",
       "P194.3-4hm",
-      "P195.4-fj9"
+      "P195.4-fj9",
+      "P195.1"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -14705,7 +14710,8 @@
       "P195.1",
       "P195.2",
       "P195.3",
-      "P195.4-fj9"
+      "P195.4-fj9",
+      "P195.5-fj9"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -15157,7 +15163,8 @@
       "P148.6",
       "P148.12-xpz",
       "P152.10",
-      "P155.30-gfj"
+      "P155.30-gfj",
+      "P195.5-fj9"
     ],
     "tools/lints/_ui_theme_lints.py": [
       "P131.2",
@@ -15226,7 +15233,8 @@
       "P152.10",
       "P155.17-gfj",
       "P155.30-gfj",
-      "P161.5-toy"
+      "P161.5-toy",
+      "P195.5-fj9"
     ],
     "tests/test__ui_theme_lints.py": [
       "P131.2",
@@ -15791,6 +15799,9 @@
     ],
     "changelog.d/P195.4.fixed.md": [
       "P195.4-fj9"
+    ],
+    "changelog.d/P195.5.fixed.md": [
+      "P195.5-fj9"
     ]
   },
   "bugs": [
