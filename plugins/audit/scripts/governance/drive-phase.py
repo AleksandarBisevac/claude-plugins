@@ -354,6 +354,7 @@ Stdlib only, Python 3.8 compatible.
 """
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import pathlib
@@ -401,6 +402,7 @@ import _evidence_io as _evio  # noqa: E402  (project_config_for, evidence_dir)
 import _excerpt  # noqa: E402  (a failing verb's output is quoted both ends, never head-cut)
 import _invariants  # noqa: E402  (is_record_path: which changed paths are records)
 import _journal_io  # noqa: E402  (read_all: a high-risk answer given before the run; file_hash: the one file digest)
+import _commit_trail  # noqa: E402  (task_verdicts: the verdict commits git holds for a task an interrupted run left edits in)
 import _filed_returns as _fr  # noqa: E402  (where a filed return lives, and its read;
 #                                            the per-task review key a task holds;
 #                                            the driver's state path, needs_human)
@@ -434,6 +436,28 @@ PREFIX = "[drive-phase]"
 # The bound every print that is not a stop stays inside. A stop prints a verb's
 # own words whole, so it is the one print that may run longer.
 INSTRUCTION_BYTES = 300
+
+# THE STOP NOTE: what the drive writes on a task when it hands the task to an
+# executor and stops. It names the role, the kind of hand-out (`agent`: an
+# Agent the main loop dispatches; `session`: a headless writer session), the
+# start it belongs to (the task's `startedAt`) and a digest of the scope the
+# brief went out under, and it is the only record that a hand-out was made: a
+# resume reads it off the plan, so a lost state directory neither dispatches a
+# second executor beside the first one's edits nor forgets the brief went out
+# under an older scope, nor offers to message an agent that was a session.
+# `audit-status.py` reads the note by the same shape (`_stop_note_of`, pinned
+# by `sn4`) and prints it beside the RESUMABLE line. A second note, written
+# once per set of untrusted paths (`untrusted_said`), keeps a live writer's
+# waits from naming them again on every poll.
+STOP_NOTE_PREFIX = "drive stop: "
+STOP_NOTE = (STOP_NOTE_PREFIX
+             + "handed out the %s (%s) for the start of %s over scope %s")
+_STOP_NOTE_RE = re.compile(r"^drive stop: handed out the (\w+) \((agent|session)\) "
+                           r"for the start of (\S+) over scope (\S+)$")
+UNTRUSTED_NOTE = (STOP_NOTE_PREFIX
+                  + "named the untrusted edits for the start of %s (%s)")
+_UNTRUSTED_NOTE_RE = re.compile(r"^drive stop: named the untrusted edits for the "
+                                r"start of (\S+) \((\w+)\)$")
 
 EXECUTOR_AGENT = "audit:audit-executor"
 REVIEWER_AGENT = "audit:audit-reviewer"
@@ -2542,6 +2566,21 @@ def open_stop(phase):
     return stop
 
 
+def session_no_return_rule(pending):
+    """The rule lines of a `no-executor-return` whose executor was a headless
+    writer session: there is no agent id to message, so the line says what
+    is on offer instead - the recorded session resumed, or a fresh start."""
+    if pending.get("session"):
+        return ["The executor was a writer session, not an Agent: resume sends "
+                "the recorded session %s a round (it spends no attempt); retry "
+                "spends an attempt and recuts work that may be finished." % (
+                    str(pending["session"])[:8],)]
+    return ["The executor was a writer session, not an Agent, and no session of "
+            "this start recorded a result to resume: retry starts it afresh and "
+            "spends an attempt, leaving the edits it made in the tree; block "
+            "keeps the task."]
+
+
 def render_decision(ctx, pending, state=None):
     """The instruction for `pending`, offering what is open now
     (`answers_open`) against the start's base mark `state` holds. With no
@@ -2560,6 +2599,8 @@ def render_decision(ctx, pending, state=None):
     lines = step_text("decide-%s" % (name,), task=pending.get("task"),
                       phase=ctx["phase"], why=pending.get("why") or "",
                       run=verdict_said(pending))
+    if name == "no-executor-return" and pending.get("kind") == "session":
+        lines = lines[:1] + session_no_return_rule(pending)
     if name in UNFILED_SUBMIT_ROLE:
         lines += unfiled_submit_lines(pending, UNFILED_SUBMIT_ROLE[name])
     held_back = [o for o in every if base_refused(held, pending, o)]
@@ -2883,10 +2924,17 @@ def dispatch(ctx, state, phase, task, role, tree=None):
         return relay_refusal(ctx, "audit-lookup.py", 0,
                              "%s\n(the driver found no `written:` path in this)"
                              % (out,))
-    _mark(state, "dispatched-%s" % (role,), task,
-          {"scope": brief_scope(task)} if role == "executor" else
-          round_now(ctx, task))
-    write_state(ctx, state)
+    if role == "executor":
+        refused = note_task(ctx, task, stop_note_text(
+            task, role, "session" if writer else "agent"))
+        if refused is not None:
+            return _stopped(ctx, "the hand-out of %s's brief could not be "
+                            "recorded on the task (%s), and without it a resume "
+                            "cannot tell the executor was handed anything; "
+                            "nothing was dispatched" % (task["id"], refused))
+    else:
+        _mark(state, "dispatched-reviewer", task, round_now(ctx, task))
+        write_state(ctx, state)
     brief = project_relative(ctx, found.group(1).strip())
     fix, spent, why_fix = (standing_review_fix(ctx, state, task) if writer
                            else (None, None, None))
@@ -3841,6 +3889,13 @@ def gate_row_read(ctx, text):
 GATE_RED_HEAD = "The task gate the drive ran after your session is red. Its failing lines:"
 
 
+NO_RETURN_RESUME_HEAD = ("The drive found your earlier session ended without "
+                         "a return for this task:")
+NO_RETURN_RESUME_LINE = ("Its edits are still in the tree. Check them against the "
+                         "task, finish what is missing, and answer for every "
+                         "acceptance clause.")
+
+
 def resume_prompt(lines, head=None):
     return "\n".join([head or GATE_RED_HEAD, ""] + list(lines) + [
                          "", "Fix what fails. Leave the changes uncommitted: the "
@@ -4392,7 +4447,8 @@ def decided_elsewhere(held, runs, elsewhere):
 # none. Keyed by the answer, and by `(decision, answer)` where one word has a
 # cost of its own there: `resume` on `no-executor-return` has the executor
 # this start already dispatched run its submit block, and counts no round
-# (`answer_spends`). The rule lines of STEPS say the same in words, and the
+# (`answer_spends`; a session executor's `resume` is the writer's round like
+# any other, which `resume_writer` counts). The rule lines of STEPS say the same in words, and the
 # drive's suite holds each such word to this table through a reading built
 # from these words; the lines are not built from it, since each sits in a
 # sentence about its own decision.
@@ -4469,9 +4525,10 @@ def answers_open(held, pending):
     gone = _decide.withheld(pending)
     return tuple(o for o in options if not base_refused(held, pending, o)
                  and o not in gone
-                 and not (o == "resume" and pending["decision"]
-                          == "gate-red-base-unknown"
-                          and not pending.get("session")))
+                 and not (o == "resume" and not pending.get("session")
+                          and (pending["decision"] == "gate-red-base-unknown"
+                               or (pending["decision"] == "no-executor-return"
+                                   and pending.get("kind") == "session"))))
 
 
 def base_still_open(state, task, text, unknown):
@@ -7475,13 +7532,145 @@ def brief_scope(task):
                       sort_keys=True)
 
 
-def stale_brief(state, task):
-    """Whether `task`'s executor brief was printed under a scope the task no
-    longer holds - a widening between the print and any return. A mark from
-    before the scope was recorded beside it answers False: it says nothing
-    about which scope it was printed under."""
-    held = _marked(state, "dispatched-executor", task)
-    return isinstance(held, dict) and held.get("scope") != brief_scope(task)
+def scope_digest(task):
+    """A short digest of the scope an executor's brief is written over
+    (`brief_scope`), as the stop note carries it."""
+    return hashlib.sha256(brief_scope(task).encode("utf-8")).hexdigest()[:12]
+
+
+def stop_note_text(task, role, kind):
+    """The stop note for handing `task` to `role`, as `kind` (`agent` or
+    `session`), at its current start."""
+    return STOP_NOTE % (role, kind, task.get("startedAt"), scope_digest(task))
+
+
+def hand_out(task, role="executor"):
+    """`(kind, scope digest)` of the newest stop note `task` carries for `role`
+    at the start it holds now - the brief's - or None when none was written:
+    the task was never handed out for this start. A note of an earlier start
+    is history."""
+    held = None
+    for note in task.get("notes") or []:
+        found = _STOP_NOTE_RE.match(str((note or {}).get("text") or "")
+                                    if isinstance(note, dict) else "")
+        if found and found.group(1) == role \
+                and found.group(3) == str(task.get("startedAt")):
+            held = (found.group(2), found.group(4))
+    return held
+
+
+def handed_out(task, role="executor"):
+    """The scope digest of the newest hand-out `task` carries for `role` at its
+    current start (`hand_out`), or None when none was written."""
+    held = hand_out(task, role)
+    return held[1] if held else None
+
+
+def dispatch_out(state, task, role):
+    """Whether `role`'s dispatch for `task`'s current start is out: the
+    executor's read off the task's stop note, the reviewer's off the drive's
+    mark (the one dispatch fact that is still the state file's)."""
+    if role == "executor":
+        return handed_out(task, role) is not None
+    return bool(_marked(state, "dispatched-reviewer", task))
+
+
+def no_return_facts(state, task):
+    """The fields a `no-executor-return` decision carries: the kind of hand-out
+    its executor had (read off the stop note, never guessed from the config,
+    which may have changed since) and, for a session, the recorded session an
+    answer of `resume` goes to - None when no outcome of this start carried one
+    or its resume rounds are spent."""
+    kind = (hand_out(task) or ("agent", None))[0]
+    session = (recorded_session(task) if kind == "session"
+               and writer_state(state, task)["resumes"] < MAX_RESUME_ROUNDS
+               else None)
+    return {"kind": kind, "session": session}
+
+
+def stale_brief(task):
+    """Whether `task`'s executor brief was handed out under a scope the task no
+    longer holds - a widening between the hand-out and any return. A task
+    never handed out says nothing about which scope it was printed under."""
+    held = handed_out(task)
+    return held is not None and held != scope_digest(task)
+
+
+def untrusted_key(paths, session):
+    """What a naming of untrusted edits is remembered by: the set of paths and
+    the session that said it (`paths` None: git could not list them), so a
+    poll of the same session over the same paths is quiet, while a session
+    that resumes the run - or a tree that changed - hears it again. A caller
+    with no session id is one caller."""
+    body = "unlisted" if paths is None else "\n".join(paths)
+    return hashlib.sha256(("%s\0%s" % (session or "", body)).encode("utf-8")
+                          ).hexdigest()[:12]
+
+
+def untrusted_named(task, digest):
+    """Whether `task` carries a note saying the edits behind `digest` were named
+    untrusted at its current start."""
+    for note in task.get("notes") or []:
+        found = _UNTRUSTED_NOTE_RE.match(str((note or {}).get("text") or "")
+                                         if isinstance(note, dict) else "")
+        if found and found.group(1) == str(task.get("startedAt")) \
+                and found.group(2) == digest:
+            return True
+    return False
+
+
+def untrusted_said(ctx, phase, task, tree=None, once=False):
+    """Say that the edits left in `tree` (the phase's own when None) by an
+    executor handed `task` and never heard from are untrusted: no filed return
+    and no commit carrying a verdict stands behind them. They are named and
+    left where they are - never discarded, never committed here - against the
+    verdict commits git holds for the task. Nothing when the task was not
+    handed out for this start, has a return, or the tree holds no change; a
+    tree git cannot list is said so, never read as an unchanged one.
+
+    `once` is a step that repeats while a session may still be running (a
+    wait): it says so once for each set of paths and calling session
+    (`untrusted_key`), a note on the task being the memory - so a poll is quiet
+    and the session that resumes the run is told - and a refused note is
+    warned and the line said anyway. A decision says it on every print, since
+    it is what its human answers over."""
+    if handed_out(task) is None or _fr.writer_record(task) is not None:
+        return
+    paths = diff_paths(ctx, phase, tree)
+    if paths is not None and not paths:
+        return
+    digest = untrusted_key(paths, os.environ.get("CLAUDE_CODE_SESSION_ID"))
+    if once and untrusted_named(task, digest):
+        return
+    found, why = _commit_trail.task_verdicts(ctx["gitRoot"])
+    verdict = (found or {}).get(task["id"])
+    if found is None:
+        basis = "git could not be asked for its verdict commits (%s)" % (why,)
+    elif verdict is None:
+        basis = "no commit carries a verdict for %s" % (task["id"],)
+    else:
+        basis = "its newest verdict commit is %s (%s)" % (
+            verdict["sha"][:7], verdict.get("status") or "no gate word")
+    where = "its tree" if tree else "the project tree"
+    if paths is None:
+        ctx["did"].append(
+            "%s: the executor handed it filed no return, and git could not "
+            "list the changes in %s, so whatever it holds is untrusted - left "
+            "as it is, never discarded; %s" % (task["id"], where, basis))
+    else:
+        ctx["did"].append(
+            "%s: the executor handed it filed no return, so the %d changed "
+            "path(s) in %s are untrusted - left as they are, never discarded; "
+            "%s: %s%s" % (task["id"], len(paths), where, basis,
+                          ", ".join(paths[:5]),
+                          " (+%d more)" % (len(paths) - 5) if len(paths) > 5
+                          else ""))
+    if once:
+        refused = note_task(ctx, task, UNTRUSTED_NOTE % (task.get("startedAt"),
+                                                        digest))
+        if refused is not None:
+            warn(ctx, "the naming of %s's untrusted edits was not noted (%s), "
+                 "so a poll says it again" % (task["id"], refused))
 
 
 def scope_change(executor, task):
@@ -8945,9 +9134,9 @@ def _writer_facts(state, task, executor, holds, owed):
     reaches them."""
     return {"executorFiled": executor is not None, "writerHolds": holds,
             "refileOwed": owed,
-            "staleBrief": lambda: stale_brief(state, task),
+            "staleBrief": lambda: stale_brief(task),
             "writerNoResult": lambda: writer_no_result(state, task),
-            "dispatched": lambda: _marked(state, "dispatched-executor", task)}
+            "dispatched": lambda: dispatch_out(state, task, "executor")}
 
 
 def _reviewer_facts(state, task, due, reviewer, stepped):
@@ -9129,6 +9318,7 @@ def advance(ctx, state, manifest, phase, task, tree=None):
     note_sessions(ctx, state, task)
     waiting = writer_wait(ctx, state, task)
     if waiting is not None:
+        untrusted_said(ctx, phase, task, tree, once=True)
         return waiting
     settled = writer_settle(ctx, state, manifest, phase, task, tree)
     if settled is not None:
@@ -9166,9 +9356,12 @@ def advance(ctx, state, manifest, phase, task, tree=None):
                           "the last one was printed" % (task["id"],))
         return dispatch(ctx, state, phase, task, "executor", tree)
     if turn == "no-writer-result":
+        untrusted_said(ctx, phase, task, tree)
         return no_writer_result(ctx, state, task)
     if turn == "no-executor-return":
-        return decision(ctx, state, "no-executor-return", task, "")
+        untrusted_said(ctx, phase, task, tree)
+        return decision(ctx, state, "no-executor-return", task, "",
+                        no_return_facts(state, task))
     if turn == "dispatch":
         return dispatch(ctx, state, phase, task, "executor", tree)
     key, problem = review_key(ctx, phase, task)
@@ -12988,9 +13181,16 @@ def apply_answer(ctx, state, manifest, phase, pending, answer, reason,
         _spend(state, "gated", task)
         return resume_writer(ctx, state, task, pending,
                              member_tree(ctx, task["id"]))
+    if answer == "resume" and pending.get("kind") == "session":
+        # A session executor that returned nothing goes back to its recorded
+        # session as a round, like a red gate's writer: there is no Agent to
+        # message, and `answers_open` offers this only with a session recorded.
+        return resume_writer(ctx, state, task, dict(
+            pending, failing=[NO_RETURN_RESUME_LINE],
+            prompt=NO_RETURN_RESUME_HEAD), member_tree(ctx, task["id"]))
     if answer == "resume":
-        # The dispatch mark stays, so a return still unfiled is asked about
-        # again on the next `next`; no attempt is spent.
+        # The stop note stays on the task, so a return still unfiled is asked
+        # about again on the next `next`; no attempt is spent.
         return resume_said(ctx, task["id"])
     if answer == "measure-base":
         # The start's base mark is dropped (`drop_base`), so the red's base is
@@ -16046,8 +16246,8 @@ def lock_held_for(ctx, state):
     """`(held, why)`: whether the phase lock has somebody to answer for - a
     decision open on the phase (`open_stop`), whose answer the next `next`
     carries, or a task dispatched whose return is not filed: an in-progress
-    task holding a dispatch mark for its current start, with no filed return of
-    that role. A phase that has vanished has neither. `why` names the read
+    task handed out for its current start (`dispatch_out`), with no filed return
+    of that role. A phase that has vanished has neither. `why` names the read
     error when the plan could not be read, in which case `held` is False and
     means nothing."""
     try:
@@ -16062,7 +16262,7 @@ def lock_held_for(ctx, state):
         if task.get("status") != "in_progress":
             continue
         for role in ("executor", "reviewer"):
-            if (_marked(state, "dispatched-%s" % (role,), task)
+            if (dispatch_out(state, task, role)
                     and filed(ctx, task, role) == (None, None)):
                 return True, None
     return False, None

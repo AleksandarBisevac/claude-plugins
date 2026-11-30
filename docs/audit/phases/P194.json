@@ -72,10 +72,359 @@
       "completedAt": null,
       "verifiedBy": [],
       "timing": {
-        "stages": [],
+        "stages": [
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 327.48 s, task 325.28 s, fix 143.02 s (the helper's own seconds); run by the executor's submit, so on the Agent route it lies inside the writer's hand-out-to-filing window, which the writer stage leaves it out of",
+            "kind": "proof",
+            "ms": 480643,
+            "startedAt": "2026-11-30T03:37:32Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-11-30T03:46:06Z",
+            "ms": 22283,
+            "basis": "selectionMs in run 2026-11-30T03:49:00Z.7b90c4's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-11-30T03:49:00Z.7b90c4"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-11-30T03:46:29Z",
+            "ms": 151469,
+            "basis": "durationMs in run 2026-11-30T03:49:00Z.7b90c4's record (run-test-gate --record)",
+            "runId": "2026-11-30T03:49:00Z.7b90c4"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline not run (reused, key 88e42ef6c6c74f65, recorded at 2026-11-30T03:43:08Z), task 178.56 s, fix 182.49 s (the helper's own seconds); run by the executor's submit, so on the Agent route it lies inside the writer's hand-out-to-filing window, which the writer stage leaves it out of",
+            "kind": "proof",
+            "ms": 381534,
+            "startedAt": "2026-11-30T04:06:39Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-11-30T04:13:28Z",
+            "ms": 17784,
+            "basis": "selectionMs in run 2026-11-30T04:16:18Z.6e9316's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-11-30T04:16:18Z.6e9316"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-11-30T04:13:46Z",
+            "ms": 151865,
+            "basis": "durationMs in run 2026-11-30T04:16:18Z.6e9316's record (run-test-gate --record)",
+            "runId": "2026-11-30T04:16:18Z.6e9316"
+          }
+        ],
         "firstStartedAt": "2026-11-30T03:15:42Z"
       },
-      "reviewPerTask": "signals"
+      "reviewPerTask": "signals",
+      "notes": [
+        {
+          "at": "2026-11-30T03:45:33Z",
+          "text": "the executor's red-first proof ran for 480.6 s"
+        },
+        {
+          "at": "2026-11-30T04:13:01Z",
+          "text": "the executor's red-first proof ran for 381.5 s"
+        }
+      ],
+      "writerClaim": {
+        "start": "2026-11-30T03:15:42Z",
+        "round": 2,
+        "at": "2026-11-30T04:13:03Z",
+        "scopeDigest": "sha256:042c2c7c1c8520bce4c7c2ffa32dabafa3303c436ba0002f9f56eae4d6624064",
+        "scope": [
+          "plugins/audit/scripts/governance/drive-phase.py",
+          "plugins/audit/scripts/status/audit-status.py",
+          "plugins/audit/commands/resume.md",
+          "tests/test_drive_phase.py",
+          "tests/test_audit_status.py",
+          "PLUGIN-BUILD-GUIDE.md",
+          "changelog.d/P194.1.changed.md"
+        ],
+        "return": {
+          "gates": {
+            "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_status.py": "pass",
+            "sweep of test_drive_phase, test_audit_status, test_drive_without_model, test__commit_trail, test__filed_returns, test__evidence_io, test__manifest_io, test__deps, test__output (9/9 files, exit 0)": "pass",
+            "python3 tools/_suite.py --selftest": "pass",
+            "sweep --spaced tests/test_drive_phase.py": "pass",
+            "python3 tools/gate-parity.py": "pass",
+            "python3 tools/check-git-pipeline.py": "pass",
+            "ruff check plugins/audit tools tests .claude/hooks": "pass",
+            "python3 tools/release.py changelog-check": "pass",
+            "python3 tools/lints/_deps.py --register-citations": "pass",
+            "python3 tools/measure-context.py --gate": "pass",
+            "vermin -t=3.8- on the four changed .py": "pass"
+          },
+          "redFirst": {
+            "at": "2026-11-30T04:12:50Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_status.py` in a throwaway tree at HEAD exited 1 with 11 of 1122 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - w1 (house FAIL), rfs1 (house FAIL), rfs2 (house FAIL), rfs3 (house FAIL), rfs4 (house FAIL), rfs5 (house FAIL), rfs6 (house FAIL), rfs7 (house FAIL) and 3 more: SELFTEST FAILED: 1109/1122 cases passed; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:986c0e1a27c9f7f67af10b6458f2b7a019d5673e4cffd843b7873cfb9aa3d890; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "status": "proved",
+            "source": "red-first-helper"
+          },
+          "outcome": {
+            "technical": "ROUND 2, review findings 1-3. (1) The hand-out note now carries the kind: `drive stop: handed out the executor (agent|session) for the start of <startedAt> over scope <digest>` (STOP_NOTE takes role, kind, start, digest; dispatch() writes `session` when a writer session is dispatched, else `agent`; hand_out(task) returns (kind, digest), handed_out keeps returning the digest). no_return_facts(state, task) puts {kind, session} on the no-executor-return decision, kind read from the note (never the config) and session = recorded_session(task) while resume rounds are left. answers_open withholds `resume` for a session executor with no recorded session; render_decision swaps the Agent rule line for session_no_return_rule (says it was a writer session, not an Agent, and what is on offer: resume the recorded session, or retry/block); apply_answer sends `resume` on a session executor to resume_writer with NO_RETURN_RESUME_HEAD/LINE as the prompt (a writer round, no Agent message); the Agent path is untouched. In the whole-state-lost session case (rfs5 state) a recorded session is unreachable (the dispatch records go with the state), so the offer is retry|block and the line says so; rfs7 answers the recommended retry and it ends at `dispatch P1.1` of a fresh writer session, not the same question. (2) untrusted_said: a diff_paths of None now says `git could not list the changes in <tree>, so whatever it holds is untrusted` (never read as empty; rfs9, with an [] twin that stays quiet); a wait names the edits once per set of paths and calling session (untrusted_key over CLAUDE_CODE_SESSION_ID and the paths, remembered by a second note `drive stop: named the untrusted edits for the start of <start> (<key>)`; a refused note is warned and the line still said), so polls are quiet and a resuming session or a changed tree hears it again; the decision sites (no-writer-result, no-executor-return) print on every call (rfs8, rfs4-rfs6). The once is keyed by session on purpose: a per-start-only key would silence the session that resumes after the first one died; the cost is that behaviour is session-dependent, and with no session id all callers are one caller. (3) changelog.d/P194.1.changed.md states the upgrade limit (a run in flight across the upgrade holds only the old dispatched-executor mark; the first next dispatches that executor once more; finish or retry before upgrading) and no fallback reader was added. Also updated: audit-status.py _STOP_NOTE_RE (kind group), PLUGIN-BUILD-GUIDE.md (kind, once, session resume, unlisted), the ANSWER_SPENDS comment, tests ls8/status sn1-sn4 for the note format. Round-1 content stands (stop note replaces the dispatched-executor mark: handed_out/dispatch_out/stale_brief(task)/lock_held_for; untrusted_said at the three advance() sites; status prints drive.stop and the task's stop note). RUNS (all exit 0): tests/test_drive_phase.py 1298/1298 (spaced: 1/1 files, 1298 cases); nine-file sweep 9/9 files, 3261 cases (test_drive_phase, test_audit_status 448/448, test_drive_without_model, test__commit_trail, test__filed_returns, test__evidence_io, test__manifest_io, test__deps, test__output); tools/_suite.py --selftest 35/35; gate-parity, check-git-pipeline, ruff, changelog-check, register-citations (0 found), measure-context --gate, vermin on the four .py. CODE LINES (K-poc linekinds.py code, HEAD copies vs tree, command: python3 -I ../quality-gates-internal/reports/2026-10-14-cost-code-ci-analysis/studies/K-poc/linekinds.py <dir holding the four files>): drive-phase.py 11061 -> 11181 (+120; round 1 was 11114), audit-status.py 1446 -> 1472 (+26), tests/test_drive_phase.py 25105 -> 25307 (+202; round 1 was 25226), tests/test_audit_status.py 4544 -> 4595 (+51). The scripts grew: the kind-aware session answer, the once-note and the unlisted arm are new behaviour; what was deleted is the dispatched-executor mark's writer and its three reads. NOT MUTATED: the round-2 cases were not run against a deliberately broken driver (the tree rule forbids undoing the fix in place); each asserts both directions instead (rfs8 quiet second poll and loud third; rfs9 unlisted vs [] ; rfs10 with and without a recorded session). NOT TESTED LIVE: a real killed claude session. Dependants as in round 1: hooks/drive-without-model.py still correct (test_drive_without_model green, it reads `auto` output, and a session no-executor-return now reaches it with options retry|block); commands/next.md untouched and still correct; commands/resume.md as changed in round 1.",
+            "descriptive": "A killed session writer's no-executor-return no longer recommends messaging an agent it never had: it offers retry (or resume only when a session result is recorded) and says why; the untrusted-edits line is said once per set of paths and session on waits, and says so when git cannot list the tree."
+          },
+          "testsAdded": [
+            "rfs1: .claude/state deleted after an executor hand-out gives the same judge no-executor-return line as with state intact",
+            "rfs2: twin - hand-out is exactly one stop note on the task and no dispatched-executor key in the state file",
+            "rfs3: a scope widening after a hand-out reissues the brief after a loss, and the second hand-out is what the next loss reads",
+            "rfs4: a killed writer session - same wait with the drive state file lost before the first step or intact, edit named untrusted and still in the tree",
+            "rfs5: whole .claude/state deleted under a killed writer - same task, no second writer dispatch, edit untrusted",
+            "rfs6: the untrusted report names git's verdict commit for the task, none then the commit once trailers exist",
+            "rfs7: a killed session's no-executor-return is worded as a session, offers retry|block, and answering retry dispatches a fresh writer instead of asking again",
+            "rfs8: a wait names the untrusted edits once per paths and session, again when the tree changes; untrusted_key separates paths and sessions",
+            "rfs9: a tree git cannot list is named as such, an unchanged listing says nothing",
+            "rfs10: a session executor with a recorded session is offered resume first and apply_answer sends that session a round with the drive's prompt; without one the offer is retry|block",
+            "sn1-sn4 (test_audit_status.py): status prints the phase's stop and the task's stop note for the current start, not an earlier start's, nothing when none exist, shape pinned to the driver's"
+          ],
+          "casesAdded": [
+            [
+              "rfs1",
+              "rfs2",
+              "rfs3",
+              "rfs4",
+              "rfs5",
+              "rfs6",
+              "rfs7",
+              "rfs8",
+              "rfs9",
+              "rfs10"
+            ]
+          ],
+          "claims": "claims:\n1 drive-phase.py: hand_out/no_return_facts/session_no_return_rule/untrusted_key/untrusted_said and the apply_answer session branch are what the guide paragraph and the changelog fragment describe; nothing in them restores, deletes or commits a path (rfs4 reads the edit back)\n2 red before round 1: rfs1-rfs6 all FAIL and sn1-sn4 raised; round 2 cases rfs7-rfs10 are new behaviour and each asserts both directions in-suite (rfs7 retry ends at a writer dispatch; rfs8 quiet then loud; rfs9 unlisted vs empty; rfs10 with vs without a session); no deliberate source mutation this round (the tree rule forbids undoing the fix in place)\n3 grep dispatched-executor over tests, tools, plugins, guide: only rfs2's own assertion text remains; the reviewer's dispatched-reviewer mark is left on purpose (its consumers belong to the state-file drop)\n4 the resume.md rule never to discard untrusted edits is enforced by nothing but its own sentence, said there and in the guide; the drive-side behaviour (never restores or commits them) is pinned by rfs4\n5 n/a - no timing or measured property recorded\n6 n/a - no guard\n7 code-line numbers carry their command in the outcome; no number written into docs or comments",
+          "stamp": "audit-stamp: {\"content\":\"sha256:271a80db81f1d5d3a211a302d4c05db895f2c7156961e6f11fa74dfd51bab96e\",\"dirtyDigest\":\"sha256:85b7850a65880fa3ea6e34eef68cd309dad32ccbde99f2205528e57cca937c0d\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"048e03e8236e1859\",\"changelog.d/P194.1.changed.md\":\"09975e68a8079b36\",\"plugins/audit/commands/resume.md\":\"a83048ed03b31659\",\"plugins/audit/scripts/governance/drive-phase.py\":\"20afaf50e8d941bc\",\"plugins/audit/scripts/status/audit-status.py\":\"3462615e0329bba2\",\"tests/test_audit_status.py\":\"940dd4cc5131f314\",\"tests/test_drive_phase.py\":\"64ddf0d2437c6156\"},\"head\":\"5e627928\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P194.1.changed.md\",\"plugins/audit/commands/resume.md\",\"plugins/audit/scripts/governance/drive-phase.py\",\"plugins/audit/scripts/status/audit-status.py\",\"tests/test_audit_status.py\",\"tests/test_drive_phase.py\"],\"scopeDigest\":\"sha256:042c2c7c1c8520bce4c7c2ffa32dabafa3303c436ba0002f9f56eae4d6624064\",\"v\":2}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P194.1.changed.md",
+            "plugins/audit/commands/resume.md",
+            "plugins/audit/scripts/governance/drive-phase.py",
+            "plugins/audit/scripts/status/audit-status.py",
+            "tests/test_audit_status.py",
+            "tests/test_drive_phase.py"
+          ],
+          "testsAddGaps": [],
+          "testsAddUnchecked": []
+        }
+      },
+      "lastRun": {
+        "runId": "2026-11-30T04:16:21Z.831902",
+        "status": "passed",
+        "durationMs": 376,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateSource": "task",
+        "gateDigest": "sha256:d5b84ab970ae9d388d256cc795253964e7fec07bdb4cc4743302364d87c0aad2",
+        "deferredDropped": 154,
+        "reuseKey": "1:sha256:dd70666c038cf9cd1c59be7392d1a54267f18a11b7746711ab6e8f77c70b3888",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-11-30T04:16:18Z.6e9316",
+          "ts": "2026-11-30T04:16:18Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 121,
+        "at": "2026-11-30T04:16:21Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-11-30T04:16:18Z.6e9316",
+          "startedAt": "2026-11-30T04:13:46Z",
+          "durationMs": 151865,
+          "selectionMs": 17784,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:dd70666c038cf9cd1c59be7392d1a54267f18a11b7746711ab6e8f77c70b3888",
+          "gateDigest": "sha256:d5b84ab970ae9d388d256cc795253964e7fec07bdb4cc4743302364d87c0aad2",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__deps.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py"
+          ],
+          "deferredDropped": 154,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-11-30T04:13:27Z-d6773882",
+          "gateReach": {
+            "gaps": [
+              {
+                "path": "plugins/audit/commands/resume.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              },
+              {
+                "path": "PLUGIN-BUILD-GUIDE.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              }
+            ]
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_status.py), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test_audit_status.py",
+              "tests/test_drive_phase.py"
+            ],
+            "coverageBasis": "the runner named 9 path(s); the work under test declares 7 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 2/2 and 4 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P194.1.changed.md, plugins/audit/commands/resume.md, plugins/audit/scripts/governance/drive-phase.py and 1 more; breadth: the run named 4 suite path(s) and this task declares 7 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-11-30T04:16:18Z",
+          "testedState": {
+            "head": "5e627928",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:042c2c7c1c8520bce4c7c2ffa32dabafa3303c436ba0002f9f56eae4d6624064",
+            "scopeBasis": "7 declared file(s); 7 read, 0 missing",
+            "scopeListDigest": "sha256:4ffc3f61dbc6574751aa25881f63c3b6ed89176a040b09519e78a84ac35ea07c",
+            "dirtyDigest": "sha256:6c8452fdcc37cf4d45e3bcdfc8ecdf92aae4cd3092bf9eab321f8f2d81ce4847",
+            "dirtyBasis": "git described the tree before the run; 9 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 8001,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_status.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 143819,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 1746,
+                "files": [
+                  {
+                    "path": "tests/test_drive_phase.py",
+                    "cases": 1298,
+                    "seconds": 1109.1
+                  },
+                  {
+                    "path": "tests/test_audit_status.py",
+                    "cases": 448,
+                    "seconds": 14.2
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (2 timed); tests/test_drive_phase.py 1109.1s; tests/test_audit_status.py 14.2s",
+              "command": "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_status.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "gateReach",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-11-30T04:16:18Z.6e9316",
+            "launch": "2026-11-30T04:13:27Z-d6773882",
+            "status": "passed",
+            "at": "2026-11-30T04:16:18Z"
+          },
+          {
+            "runId": "2026-11-30T03:49:00Z.7b90c4",
+            "launch": "2026-11-30T03:46:06Z-c96ef303",
+            "status": "passed",
+            "at": "2026-11-30T03:49:00Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-11-30T04:16:21Z.831902",
+        "status": "passed",
+        "at": "2026-11-30T04:16:21Z"
+      },
+      "reviewerRecord": {
+        "start": "2026-11-30T03:15:42Z",
+        "at": "2026-11-30T04:17:44Z",
+        "return": {
+          "findings": [],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Task clause: 'a writer killed mid-task -> its tree changes are reported as untrusted, never discarded' and 'delete `.claude/state` -> resume names the same task as before the deletion'. Round 2 against round 1's three findings: (1) the hand-out note now carries the kind (agent|session); no_return_facts reads it off the note, answers_open withholds `resume` for a session executor with no recorded session, render_decision swaps in session_no_return_rule (no Agent id, offers retry|block or the recorded session), and apply_answer sends `resume` on a session executor to resume_writer with the drive's own prompt - the Agent path is untouched. I ran the rs-block stage once: rfs1-rfs10 pass, 10/10; rfs5's state prints the session wording and no SendMessage line, and rfs7 answers retry and ends at a fresh writer dispatch. (2) untrusted_said says when diff_paths is None (rfs9, with an empty-list twin staying quiet); a wait (once=True, the only such call site in advance) names the edits once per paths+session via a second note, while the decision sites print every call; edits are still only named, never restored or committed. (3) The upgrade limit is stated in changelog.d/P194.1.changed.md; no fallback reader, as the executor says. The second note adds no miscount: its text starts `drive stop: named the untrusted edits`, which neither handed-out regex (drive-phase _STOP_NOTE_RE, audit-status _STOP_NOTE_RE) matches, so handed_out, hand_out, dispatch_out and status's _stop_note_lines never read it; the adapted session-note filters (_session_notes) match by the `drive stop: ` prefix and drop both kinds. It is written only on a wait with new paths/session, not per poll; its refusal is warned and the line still said, so it cannot stop a step. The executor's outcome describes the diff. The changelog fragment's quoted note shape still shows the round-1 spelling without the (agent|session) kind - cosmetic, below med.",
+            "missing": [],
+            "redFirst": "proved",
+            "redFirstBasis": "Executor's redFirst record (source red-first-helper, status proved): `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_status.py` in a throwaway tree at HEAD exited 1 with 11 of 1122 collected tests failing an assertion, the task's own among them (w1, rfs1-rfs7 and 3 more), each passing with the working tree's implementation. The basis holds as stated: command, non-zero exit, tests collected, and a second run with the implementation. I did not re-run it; I ran only the rs-block stage on the tree (10/10 pass).",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "tests.gate is `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_status.py` (both files whole). Round 2 changed no previously-adapted case beyond ls8 and sn1-sn4 for the note format; I found no selected test that would pass unchanged with the kind-aware no-executor-return or the once-per-paths note deleted - rfs7, rfs8, rfs9 and rfs10 each assert both directions. Not read: the remaining cases of the two suites line by line."
+          },
+          "verdict": "clean",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-11-30T03:15:42Z",
+            "round": 2,
+            "tag": "2026-11-30T03:15:42Z round 2 sha256:89f68d880ec21f75ee031b5f79477ae8a321e264377e128f65cdf8f709ba9ce9",
+            "returnDigest": "sha256:0be2d249de449aeada7dcfaa96a47547bd30c4fb44b1a27d5ee4d7d5969bfc5a"
+          }
+        }
+      }
     },
     {
       "id": "P194.2-4hm",

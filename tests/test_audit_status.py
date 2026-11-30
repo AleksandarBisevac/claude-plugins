@@ -5635,6 +5635,64 @@ def _unreadable_door_cases(check):
           and set(("rollup", "evidence_row", "_evidence_cell")) <= set(names))
 
 
+def _stop_note_cases(check):
+    """(sn) What an interrupted run left on the plan is printed beside the line
+    that flags it: the drive's newest stop on the phase, and each in-progress
+    task's newest stop note for the start it holds now - the note the drive
+    writes when it hands a task out - so a resume reads it before it runs
+    anything. A note of an earlier start is history, and a plan holding
+    neither prints nothing."""
+    drv = _loader.load_script("drive-phase.py", "drive_phase_sn_note", cache=False)
+    now, before = "2026-11-02T10:00:00Z", "2026-11-01T09:00:00Z"
+    plan = _fixture()
+    phase = plan["phases"][1]
+    phase["status"] = "in_progress"
+    phase["branch"] = "audit/p2-next"
+    phase["blockedBy"] = []
+    task = phase["tasks"][0]
+    task.update(status="in_progress", startedAt=now, notes=[
+        {"at": before, "text": drv.STOP_NOTE % ("executor", "agent", before, "aaaa1111")},
+        {"at": now, "text": drv.STOP_NOTE % ("executor", "agent", now, "bbbb2222")},
+        {"at": now, "text": "an operator's own note"}])
+    phase["drive"] = {"stop": {"at": "2026-11-02T10:05:00Z",
+                               "decision": "gate-red", "subject": "P2.1",
+                               "basis": "the gate is red", "options": ["retry"]}}
+    plain = M.render_status(_fixture(), M.rollup(_fixture(), [], []))
+    text = M.render_status(plan, M.rollup(plan, [], []))
+    lines = [ln for ln in text.splitlines() if "stop note" in ln]
+    check("sn1 a resumable phase prints the drive's newest stop on it and the "
+          "task's newest stop note for the start it holds - once each, and not "
+          "the note of the start before: %r" % (lines,),
+          len(lines) == 2
+          and any("gate-red" in ln and "P2.1" in ln and "the gate is red" in ln
+                  for ln in lines)
+          and any("bbbb2222" in ln and now in ln and "P2.1" in ln for ln in lines)
+          and "aaaa1111" not in text and "operator's own note" not in text)
+    task["notes"] = task["notes"][:1]
+    stale = M.render_status(plan, M.rollup(plan, [], []))
+    check("sn2 THE TWIN: a task whose only stop note belongs to an earlier start "
+          "prints none - only the phase's stop is left: %r"
+          % ([ln for ln in stale.splitlines() if "stop note" in ln],),
+          len([ln for ln in stale.splitlines() if "stop note" in ln]) == 1
+          and "aaaa1111" not in stale)
+    quiet = json.loads(json.dumps(plan))
+    quiet["phases"][1].pop("drive")
+    quiet["phases"][1]["tasks"][0]["notes"] = []
+    out = M.render_status(quiet, M.rollup(quiet, [], []))
+    check("sn3 THE TWIN: an interrupted phase with neither a stop nor a stop "
+          "note prints no stop-note line, and a plan with no running phase "
+          "prints none either: %r" % ([ln for ln in out.splitlines()
+                                       if "stop note" in ln],),
+          "RESUMABLE" in out and "stop note" not in out
+          and "stop note" not in plain)
+    shown = drv.STOP_NOTE % ("reviewer", "session", now, "cccc3333")
+    got = M._stop_note_of(shown)
+    check("sn4 the shape status reads a stop note by is the shape the driver "
+          "writes one in: %r" % ((shown, got),),
+          got == ("reviewer", now) and M._stop_note_of("note") is None
+          and M._stop_note_of(drv.STOP_NOTE_PREFIX + "something else") is None)
+
+
 def _selftest():
     def body(record):
         _harness.stage(record, "ru", _unreadable_record_cases)
@@ -5652,6 +5710,7 @@ def _selftest():
         _harness.stage(record, "sl-block", _success_line_cases)
         _harness.stage(record, "kt-block", _kept_tree_cases)
         _harness.stage(record, "sa-block", _standing_approval_cases)
+        _harness.stage(record, "sn-block", _stop_note_cases)
     return _harness.run(body)
 
 

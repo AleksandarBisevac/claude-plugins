@@ -3320,6 +3320,9 @@ over the phase's done tasks with the unattributed share, and the JSON names ever
 left out under `leftOut` (cancelled, not finished, not readable, no window). `--gate` reads no timing
 figure, only the validator's verdict on the record: a malformed record is a finding, so the
 default `invalid` condition can trip on it.
+The line that flags a resumable phase is followed by what the run
+left on the plan: the phase's `drive.stop` and each in-progress task's stop note for the start it
+holds now, read off the plan alone.
 `--submodules <.gitmodules> [--git-root
 <prefix>]` (v0.6.2) is the submodule preflight guard — exit 1 when any `task.files` entry lives
 inside a git submodule (which the parent repo cannot stage/commit). Exit 0/1/2. `--selftest`
@@ -5906,6 +5909,33 @@ tasks the mark does not list, the hours since run from its moment (`ci_since`, `
 `lsw-block` stage deletes the state file mid-wave, with one member's gate read back and
 another's still running, and its twin keeps it: both give the same outcome, and neither file
 holds a tree, a launch, a lock or a CI run.
+
+**A resume is decided from the plan and git.** The next task is the one the shard's status names;
+that an executor was handed it, and under which scope, is the **stop note** `dispatch` writes on the
+task through the `note` verb before it prints the brief
+(`drive stop: handed out the <role> (<agent|session>) for the start of <startedAt> over scope
+<digest>`; a note of an earlier start is history, and a refused note stops the dispatch, since a
+resume could not tell it was made). The kind is what a `no-executor-return` is worded and answered
+by: an Agent's offers `resume` as a message to that agent; a session's has no agent id, so it
+offers `resume` only when a session of the start recorded a result (`no_return_facts`; the answer
+goes to `resume_writer` as a round) and else `retry|block`, saying so (`session_no_return_rule`,
+`rfs7`, `rfs10`). `handed_out` reads it, `dispatch_out` answers the writer's `dispatched` fact from it,
+`stale_brief` compares its digest with the scope the task holds, and `lock_held_for` asks it for
+the executor - so no `dispatched-executor` mark is kept anywhere. The reviewer's dispatch mark is
+still the state file's. **A killed writer's edits are untrusted, and kept.** A step that waits on
+a session which wrote no record, or asks `no-writer-result` or `no-executor-return`, first says
+(`untrusted_said`) which paths the tree changed since the hand-out - a wait once for each set of
+paths and calling session, a second stop note being the memory (`untrusted_key`, `rfs8`); a tree
+git cannot list is said so (`rfs9`) - against the verdict commits git holds for the task (`_commit_trail.task_verdicts`: the newest one, or that none carries a verdict),
+and leaves them where they are: the drive neither restores nor commits them (`commit-task-work.py
+--state` stages the plan's records and never a task's `files`), and settling them is the human's
+confirmation, a rule `commands/resume.md` states and nothing else enforces. What the disk cannot say is whether the session still runs; with
+the hand-outs under `.claude/state/sessions/` also gone, the executor is asked about
+(`no-executor-return`) where it was dispatched again before the stop note. `audit-status.py`
+prints the phase's `drive.stop` and each in-progress task's stop note for its current start under
+the RESUMABLE line (`_stop_note_lines`; `_stop_note_of` holds the note's shape, which `sn4` pins to
+the driver's). The `rs-block` stage drives it: the state directory deleted after a hand-out and
+under a killed writer, against the same step with the state intact.
 `--explain` shows the
 text the last signal kept, else the open stop as history (`explain`). The `rcm-block` stage holds
 the invariant end to end: a scope-gap removed by `--gate-drop` is not asked again, and an answer to
@@ -6314,10 +6344,11 @@ then cut, killed, failed or left no row. `bq2` and `bq3` drive it, the `bdr` cas
 step's red. A recorded gate run while sibling executors edit the same tree measures their
 unfinished work, so the driver never has two tasks between dispatch and gate at once.
 
-**What the driver keeps.** `stateDir/drive/<phaseId>.json` holds what no verb records: which
-brief it handed out for which start (so an agent that filed nothing becomes a decision, never a
-silent second dispatch), whether it took the phase lock, the findings it already filed, and the
-decision it waits on. A decision is printed again on every `next` until `--answer` gives one of
+**What the driver keeps.** `stateDir/drive/<phaseId>.json` holds what no verb records: the
+reviewer's dispatch mark, the findings it already filed, and the decision it waits on. Which brief
+the executor was handed for which start is not here: it is the task's stop note
+(`STOP_NOTE`, `handed_out`), so an agent that filed nothing becomes a decision, never a silent
+second dispatch, whether or not the state file is still there. A decision is printed again on every `next` until `--answer` gives one of
 its options; an option it does not offer, or one that records a reason given none, is exit 2.
 `_decide.DECISIONS` lists them: a red recorded gate, an agent that filed no return, a high-risk commit, a
 commit with nothing in it, a reviewer answer only a human settles, a phase with no ready task,

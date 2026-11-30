@@ -1870,8 +1870,48 @@ def _resumable_lines(manifest, summary, pt=None):
                 "run /audit:resume"
                 % (p.get("id") or "?",
                    (_theme.label("in_progress") or "in progress").lower(),
-                   where), "warn")]
+                   where), "warn")] + _stop_note_lines(p)
     return []
+
+
+# The note the driver writes on a task when it hands the task to an executor
+# and stops (`STOP_NOTE` in drive-phase.py). Status cannot import the driver, so
+# the shape is held here and `sn4` pins the two to agree.
+_STOP_NOTE_RE = re.compile(r"^drive stop: handed out the (\w+) \((?:agent|session)\) "
+                           r"for the start of (\S+) over scope \S+$")
+
+
+def _stop_note_of(text):
+    """`(role, start)` of a stop note's text, or None when `text` is not one."""
+    found = _STOP_NOTE_RE.match(str(text or ""))
+    return (found.group(1), found.group(2)) if found else None
+
+
+def _stop_note_lines(phase):
+    """Where the run stopped, read off the plan alone: the drive's newest stop
+    on `phase` (`drive.stop`) and, for each in-progress task, the newest stop
+    note it carries for the start it holds now. A note of an earlier start is
+    history and prints nothing; so does a phase holding neither."""
+    out = []
+    stop = (phase.get("drive") or {}).get("stop") \
+        if isinstance(phase.get("drive"), dict) else None
+    if isinstance(stop, dict) and stop.get("decision"):
+        out.append("    stop note  phase %s: %s on %s at %s%s" % (
+            phase.get("id") or "?", stop["decision"], stop.get("subject") or "?",
+            stop.get("at") or "?",
+            " - %s" % (stop["basis"],) if stop.get("basis") else ""))
+    for task in phase.get("tasks") or []:
+        if not isinstance(task, dict) or task.get("status") != "in_progress":
+            continue
+        held = None
+        for note in task.get("notes") or []:
+            read = _stop_note_of(note.get("text")) if isinstance(note, dict) else None
+            if read and read[1] == str(task.get("startedAt")):
+                held = note
+        if held is not None:
+            out.append("    stop note  %s: %s (noted %s)" % (
+                task.get("id") or "?", held["text"], held.get("at") or "?"))
+    return out
 
 
 def _unfinished_lines(summary, pt=None):
