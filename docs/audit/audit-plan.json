@@ -2469,7 +2469,8 @@
       "P155.6",
       "P167.5",
       "P168.4",
-      "P169.38-6l3"
+      "P169.38-6l3",
+      "P195.6-fj9"
     ],
     "SECURITY.md": [
       "P2.2",
@@ -3007,7 +3008,8 @@
       "P169.44-6l3",
       "P175.4-i91",
       "P192.1",
-      "P193.1"
+      "P193.1",
+      "P195.6-fj9"
     ],
     "plugins/audit/SECURITY.md": [
       "P72.1"
@@ -9891,7 +9893,8 @@
       "P169.18-6l3",
       "P169.26-6l3",
       "P170.4-yl6",
-      "P195.5-fj9"
+      "P195.5-fj9",
+      "P195.6-fj9"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -9981,7 +9984,8 @@
       "P156.7",
       "P156.8-3st",
       "P157.7-mwz",
-      "P176.2-ihj"
+      "P176.2-ihj",
+      "P195.6-fj9"
     ],
     "tools/ui-tests/evidence-badge.test.mjs": [
       "P32.7",
@@ -11877,7 +11881,8 @@
       "P118.16-v7t",
       "P119.1",
       "P125.2",
-      "P128.7-0h5"
+      "P128.7-0h5",
+      "P195.6-fj9"
     ],
     "docs/research/pipeline-cost-analysis.md": [
       "P117.1",
@@ -13251,7 +13256,8 @@
       "P187.1",
       "P188.1",
       "P193.1",
-      "P195.1"
+      "P195.1",
+      "P195.6-fj9"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -14732,7 +14738,8 @@
       "P195.3",
       "P195.4-fj9",
       "P195.5-fj9",
-      "P195.7-fj9"
+      "P195.7-fj9",
+      "P195.8-fj9"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -16602,6 +16609,22 @@
       ],
       "taskId": "P190.1",
       "fixedIn": "3bfd63e18f94",
+      "notes": null
+    },
+    {
+      "id": "BUG-38-fj9",
+      "title": "CI red on ci/p195 at a8d0a64 (run 46384013806)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-11-30T09:57:54Z",
+      "reportedBy": null,
+      "description": "CI run 46384013806 of phase P195 on ci/p195 at a8d0a64929ce5426ad0e1c21e127ee2f86371a3b ended failure. Failed jobs: selftests (windows, plain 1), selftests (windows, cp1252 3), selftests (linux, plain 2), selftests (windows, plain 3), selftests (windows, plain 2), selftests (windows, cp1252 2), selftests (linux, stress 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/46384013806 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
       "notes": null
     }
   ],
