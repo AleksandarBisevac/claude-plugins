@@ -5700,7 +5700,7 @@ def _stop_note_cases(check):
     # to agree with the reader.
     answered = {"stop": dict(open_stop)}
     drv.write_drive_record = lambda ctx, change, why: answered.update(change(answered))
-    drv.unpark({}, {}, answer="retry", reason="the gate was flaky")
+    drv.unpark({}, answer="retry", reason="the gate was flaky")
     closed = json.loads(json.dumps(phase))
     closed["drive"] = answered
     lines_open = M._stop_note_lines(dict(phase, tasks=[]))

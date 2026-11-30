@@ -2759,9 +2759,9 @@ _PW_HOOK_FILE = (
     "project's `.claude/` state or logs - which no plan reader opens and no "
     "plan path names")
 _PW_DRIVE_FILE = (
-    "a file of the drive's own state directory - its state, a slice, an "
-    "explanation, a kept patch or a prompt handed to a spawned agent - never a "
-    "plan file, which the drive changes only through the verbs")
+    "a file of the drive's own state directory - a slice, an explanation, a "
+    "kept patch or a prompt handed to a spawned agent - never a plan file, "
+    "which the drive changes only through the verbs")
 _PW_SCRATCH = (
     "a file in a scratch tree this run made for itself and removes, laid over "
     "or copied from the checkout, so no other writer can be writing it")
@@ -3067,9 +3067,6 @@ OTHER_WRITERS = (
       "_locks._take_over"), _PW_LOCK_FILE),
     ("scripts/governance/_locks.py", "refresh", "_locks._rerecord",
      _PW_LOCK_FILE),
-    ("scripts/governance/_scoped_commit.py", "record_attempt",
-     "_manifest_io.atomic_write_text",
-     "a task attempt's start record, in the drive's state directory"),
     ("scripts/governance/drive-phase.py", "aside_patch", "<write>", _PW_SCRATCH),
     ("scripts/governance/drive-phase.py", "auto_leave_owed",
      "drive-phase.write_json_atomic", _PW_DRIVE_FILE),
@@ -3114,8 +3111,6 @@ OTHER_WRITERS = (
      "drive-phase.write_json_atomic",
      "a background gate's launch hand-out, beside the session hand-outs under "
      "the drive's `<state-dir>/sessions/drive/` - never a plan file"),
-    ("scripts/governance/drive-phase.py", "write_state",
-     "drive-phase.write_json_atomic", _PW_DRIVE_FILE),
     ("scripts/governance/run-agent-session.py", "_run",
      "run-agent-session._in_session",
      "the spawned session's stream and its stderr file, both under "

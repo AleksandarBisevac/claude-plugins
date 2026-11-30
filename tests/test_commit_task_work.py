@@ -2932,7 +2932,7 @@ def _attempt_cases(check, repos):
     scode, said = _start(fx)
     _write(os.path.join(fx["root"], OWNED), "a = 2  # this attempt's work\n")
     _write(os.path.join(fx["root"], "src", "img.png"), "copied in\n")
-    state = M.attempt_state_dir(fx["root"], {})
+    state = M.guard_state_dir(fx["root"], {})
     os.makedirs(state, exist_ok=True)
     with open(os.path.join(state, "bash-writes-sess.json"), "w",
               encoding="utf-8") as fh:
@@ -3646,8 +3646,10 @@ def _clean_at_start_cases(check, repos):
     scode, said = _start(fx)
     _write(os.path.join(fx["root"], OWNED), "a = 2  # this attempt's work\n")
     _write(os.path.join(fx["root"], "src", "img.png"), "copied in\n")
-    os.remove(_scoped_commit.attempt_record_path(
-        M.attempt_state_dir(fx["root"], {}), TASK))
+    shard = _mio.read_json(fx["shard"])
+    snapshots = [task.pop(_scoped_commit.START_SNAPSHOT_KEY, None)
+                 for task in shard.get("tasks") or [] if task.get("id") == TASK]
+    TI._write_json(fx["shard"], shard)
     _gate(fx)
     code, attempt = _json_attempt(fx)
     attempt = attempt or {}
@@ -3657,6 +3659,7 @@ def _clean_at_start_cases(check, repos):
           "cleanAtStart is empty - present and [] - though the created file is "
           "in during: %r" % ((scode, code, attempt),),
           scode == 0 and code == 1 and "src/img.png" in (attempt.get("during") or [])
+          and len(snapshots) == 1 and isinstance(snapshots[0], dict)
           and attempt.get("cleanAtStart") == []
           and bool(attempt.get("basis"))
           and attempt.get("basis") != _scoped_commit.BASIS_SNAPSHOT)

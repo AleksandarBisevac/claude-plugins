@@ -230,6 +230,9 @@ MERGE_UNITS = (
     ("task", ("ado",), "whole", "one sync's link to the task's work item"),
     ("task", ("adoParent",), "whole", "one declaration of the parent work item"),
     ("task", ("timing",), "container", "a first start set once beside stages appended"),
+    ("task", ("startSnapshot",), "whole",
+     "one start's snapshot of the dirty tree, written by the start and kept by a "
+     "re-start of the same work"),
     ("task", ("sessions",), "by-start",
      "the sessions a start ran, replaced by each new start: the newer start's, "
      "every session either side recorded of it once"),

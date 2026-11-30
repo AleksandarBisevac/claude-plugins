@@ -6329,8 +6329,7 @@ def _own_work_paths(project, git_root, mpath, config, plan, node, held, rows):
     if rows is None:
         return {}
     tid = str(node.get("id"))
-    record, _why = _scoped_commit.read_attempt(_run_state_dir(project, config),
-                                               tid)
+    record, _why = _scoped_commit.start_snapshot(node)
     since = (_journal_io.row_moment({"ts": record.get("startedAt")})
              if record is not None else None)
     if since is None:
@@ -6747,7 +6746,7 @@ def _locked_start(args, project, config, mpath, tid, out):
     # ANOTHER STARTED TASK'S UNFINISHED EDIT is refused here, before it can be
     # read as this task's: a retry of an in_progress one continues its own
     # work, so only a start from another status is asked. On a RESTART this is
-    # the only check there is: `record_attempt` keeps the first attempt's
+    # the only check there is: `take_start_snapshot` keeps the first attempt's
     # snapshot, so a change written since reads as this attempt's at commit
     # time. A pairing it did not charge is said with its evidence.
     held, released = (([], []) if status == "in_progress"
@@ -6828,6 +6827,14 @@ def _locked_start(args, project, config, mpath, tid, out):
         # mid-phase, or a task moved to a phase that reads otherwise, keeps the
         # reading its work began under.
         _record_key(node, phase, start_key)
+        # WHAT THE TREE HELD WHEN THIS ATTEMPT BEGAN, which is the one thing
+        # that tells a commit its own change from older dirt afterwards -
+        # written on the task by this same write. Advisory to it: without one
+        # the commit and the close fall back to mtimes and say so.
+        snapshot, snap_said, snap_why = _scoped_commit.take_start_snapshot(
+            git_root, node)
+        if snapshot is not None:
+            node[_scoped_commit.START_SNAPSHOT_KEY] = snapshot
         if entry["state"] in ("cut", "adopt"):
             phase["branch"] = entry["branch"]
             if not phase.get("baseRef"):
@@ -6899,12 +6906,6 @@ def _locked_start(args, project, config, mpath, tid, out):
         undo_lock()
         raise
 
-    # WHAT THE TREE HELD WHEN THIS ATTEMPT BEGAN, which is the one thing that
-    # tells a commit its own change from older dirt afterwards. Advisory to this
-    # write: without it the commit and the close fall back to mtimes and say so.
-    snap_said, snap_why = _scoped_commit.record_attempt(
-        _run_state_dir(project, config), git_root, tid, node.get("attempts"),
-        node.get("startedAt"))
     jres = _journal_start(project, config, mpath, tid, phase_id, was, node,
                           healed, entry, forced, claim_rows,
                           _examined_head(git_root))
@@ -7714,8 +7715,8 @@ def _declared_rels(project, git_root, task):
 
 
 def _run_state_dir(project, config):
-    """The plugin's state directory for `project` - where a task's start
-    snapshot lives (`_scoped_commit.attempt_record_path`)."""
+    """The plugin's state directory for `project` - where the briefs record
+    what a phase brief showed."""
     hc = _loader.load_hooks_config(modname="audit__config")
     return str(hc.state_dir(pathlib.Path(project), config or {}))
 
@@ -7754,8 +7755,7 @@ def _uncommitted_leftovers(project, config, mpath, raw_index, git_root, plan,
                                 only=task.get("id"), changed=changed)
     declared = hc.declared_git_rels(plan, project, git_root,
                                     also=[task.get("id")], changed=changed)
-    record, _why = _scoped_commit.read_attempt(_run_state_dir(project, config),
-                                               task.get("id"))
+    record, _why = _scoped_commit.start_snapshot(task)
     changes, _why = _scoped_commit.undeclared_changes(
         git_root, project, config, record, task.get("startedAt"), declared,
         _bookkeeping_rels(project, config, mpath, raw_index, git_root))
@@ -8552,6 +8552,9 @@ def _locked_done(args, project, config, mpath, tid, out):
                      intent, intent_basis=intent_basis,
                      no_change=no_change, red_first=red_first,
                      intent_return=intent_return)
+    # The run is closed, so its start snapshot is spent: a reopened task starts
+    # over and records its own, where a retry of this one kept it.
+    node.pop(_scoped_commit.START_SNAPSHOT_KEY, None)
     # The key this close was held to, kept where nothing recorded one: a task
     # blocked from `pending` reaches here with no `start` having written it.
     _record_key(node, phase, key)
@@ -8605,9 +8608,6 @@ def _locked_done(args, project, config, mpath, tid, out):
 
     jres = _journal_done(project, config, mpath, tid, phase_id, was, node,
                          finding_changes)
-    # The run is closed, so its start snapshot is spent: a reopened task starts
-    # over and records its own, where a retry of this one kept it.
-    _scoped_commit.drop_attempt(_run_state_dir(project, config), tid)
     index_note = _index_dirty_note(written, mpath, project, phase_id)
     branch_note = _phase_branch_note(git_root, phase, cwd=git_root)
     open_left = _still_open(phase)

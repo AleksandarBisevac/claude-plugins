@@ -1674,10 +1674,45 @@
         "timing": {
           "$ref": "#/$defs/timing"
         },
+        "startSnapshot": {
+          "readOnly": true,
+          "type": "object",
+          "description": "What the tree held when this task's current run began, written by `/audit:task start` in the same write that starts it: every path `git status` listed then, with the first characters of a digest of its bytes (null for a path whose bytes were not there to read). It is the one thing that tells a commit its own change from older dirt afterwards - a path dirty then at the same bytes now predates the attempt, a path absent from it or at other bytes changed during it - and git cannot rebuild it, which is why it lives on the task rather than under the state directory. A re-start of the same unfinished work keeps the one it has; the close removes it, so a reopened task records its own. Absent, the commit and the close date each change by its mtime against `startedAt` and say so.",
+          "required": [
+            "paths"
+          ],
+          "additionalProperties": true,
+          "properties": {
+            "attempt": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "The attempt this snapshot was taken at."
+            },
+            "startedAt": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The start this snapshot was taken at."
+            },
+            "paths": {
+              "type": "object",
+              "description": "Each dirty path, git-root relative, to the digest prefix of its bytes then.",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
         "sessions": {
           "readOnly": true,
           "type": "array",
-          "description": "The sessions this task's current start ran, written by the step driver (`drive-phase.py`) as each one's outcome is read back - one entry per outcome a session runner recorded, the writer's and the per-task reviewer's - and replaced whole when a new start records its first. It is what a resume goes to: the drive reads the session to resume from here and from nothing in its own state file. An outcome is here only once a step has read it; until then it is in the runner's record under `.claude/state/sessions/drive/`, beside the hand-out the drive wrote when it printed the dispatch, and a deleted state file is rebuilt from those files and from this list, so a session one of them shows is read or waited on rather than dispatched again. Written through the drive record's locked write and scrubbed as that record is: a path in it is relative to the checkout, or the outside-repo token, and the drive never opens one - it recomputes the record a session wrote to and reads that again. Two branches that each recorded sessions merge to the newer start's, each session once (`_manifest_merge`'s `by-start`). Optional: a task no session ran has none.",
+          "description": "The sessions this task's current start ran, written by the step driver (`drive-phase.py`) as each one's outcome is read back - one entry per outcome a session runner recorded, the writer's and the per-task reviewer's - and replaced whole when a new start records its first. It is what a resume goes to: the drive reads the session to resume from here, never from a state file of its own. An outcome is here only once a step has read it; until then it is in the runner's record under `.claude/state/sessions/drive/`, beside the hand-out the drive wrote when it printed the dispatch, and every reading of the dispatches is rebuilt from those files and from this list, so a session one of them shows is read or waited on rather than dispatched again. Written through the drive record's locked write and scrubbed as that record is: a path in it is relative to the checkout, or the outside-repo token, and the drive never opens one - it recomputes the record a session wrote to and reads that again. Two branches that each recorded sessions merge to the newer start's, each session once (`_manifest_merge`'s `by-start`). Optional: a task no session ran has none.",
           "items": {
             "type": "object",
             "required": [

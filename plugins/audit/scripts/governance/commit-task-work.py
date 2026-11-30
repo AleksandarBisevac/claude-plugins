@@ -699,8 +699,9 @@ def _hooks_config():
     return _loader.load_hooks_config(modname="audit__config")
 
 
-def attempt_state_dir(project, config):
-    """The state directory a task's start record is read from."""
+def guard_state_dir(project, config):
+    """The state directory the bash-write guard records out-of-scope writes
+    in."""
     return str(_hooks_config().state_dir(pathlib.Path(project), config or {}))
 
 
@@ -718,8 +719,7 @@ def attempt_refusal(manifest, task, project, git_root, config, targets,
     A task recording more than one attempt with no record is not asked the
     first question: its re-start re-stamped `startedAt`, and its own earlier
     edit would read as older dirt."""
-    record, _why = _scoped_commit.read_attempt(
-        attempt_state_dir(project, config), task.get("id"))
+    record, _why = _scoped_commit.start_snapshot(task)
     started = task.get("startedAt")
     parts, notes = [], []
     declared = [p for p in pending
@@ -773,7 +773,7 @@ def attempt_refusal(manifest, task, project, git_root, config, targets,
     during = strays["during"]
     if during:
         recorded = set(_hooks_config().out_of_scope_record(
-            attempt_state_dir(project, config)))
+            guard_state_dir(project, config)))
         guarded = [p for p in during if p in recorded]
         parts.append("%s changed during this attempt and no in_progress task "
                      "declares %s (basis: %s), so this commit would leave %s "

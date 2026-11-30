@@ -677,12 +677,14 @@ step 2 prescribes as an orchestrator `Edit`:
 
 - `status: "in_progress"`, `startedAt` stamped at the moment of the call, and
   `attempts` incremented.
-- **a start snapshot**, under the state directory (`attempts/<taskId>.json`): every path
+- **a start snapshot**, on the task as `startSnapshot`, in the same write: every path
   `git status --porcelain -z` lists, with a digest of its bytes. It is what tells this
-  attempt's change from older dirt when the task commits and closes. A re-start keeps the
-  snapshot the first start wrote, because an earlier attempt's edits are the task's own, and
-  `done` removes it. The output names it, or says it could not be written and that the commit
-  and the close will date changes by mtime instead.
+  attempt's change from older dirt when the task commits and closes, and git cannot rebuild
+  it, so it lives in the plan rather than under the state directory - a start record an
+  earlier version left there is not read. A re-start keeps the snapshot the first start
+  wrote, because an earlier attempt's edits are the task's own, and `done` removes it. The
+  output names it, or says git could not describe the tree and that the commit and the close
+  will date changes by mtime instead.
 
 A start of a task that is not already `in_progress` is **refused** when one of the task's
 declared files holds an uncommitted change and another not-done task that has spent an attempt

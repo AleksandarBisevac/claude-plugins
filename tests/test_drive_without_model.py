@@ -930,10 +930,10 @@ def _auto_base_cases(check):
     world = {"root": None, "mpath": None, "commits": []}
     real_launch = M.launch_base
 
-    def _then_record(ctx, state, task, *rest, **kw):
+    def _then_record(ctx, task, *rest, **kw):
         # The record commit of the red lands once the base is launched, before
         # the child auto starts for it measures anything.
-        said = real_launch(ctx, state, task, *rest, **kw)
+        said = real_launch(ctx, task, *rest, **kw)
         world["commits"].append(dp._commit_records(world["root"],
                                                    world["mpath"]))
         return said

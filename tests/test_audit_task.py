@@ -17591,15 +17591,19 @@ def _held_work_cases(check, project, task, write, start, read, git, run_in):
     def moved(proj, mpath):
         write(proj, "src/a.ts", "a change made after the filing\n")
 
+    def start_snapshot_edit(mpath, change):
+        # The snapshot the start took is on the task, in the plan.
+        body = _mio.read_json(mpath)
+        key = M._scoped_commit.START_SNAPSHOT_KEY
+        held = [t for p in body.get("phases") or [] for t in p.get("tasks") or []
+                if t.get("id") == "P1.1" and isinstance(t.get(key), dict)]
+        assert held, "the hw fixture's task carries the snapshot its start took"
+        change(held[0][key])
+        _panel_write._atomic_write_json(mpath, body)
+
     def dirty_at_start(proj, mpath):
-        rec_path = M._scoped_commit.attempt_record_path(
-            M._run_state_dir(proj, _mio.read_json(os.path.join(
-                proj, ".claude", "audit.config.json"))), "P1.1")
-        with open(rec_path, "r", encoding="utf-8") as fh:
-            rec = json.load(fh)
-        rec["paths"]["src/a.ts"] = "0123456789abcdef"
-        with open(rec_path, "w", encoding="utf-8") as fh:
-            json.dump(rec, fh)
+        start_snapshot_edit(mpath, lambda rec: rec["paths"].update(
+            {"src/a.ts": "0123456789abcdef"}))
 
     def edited_return(proj, mpath):
         # The record changed after the row its filing appended named it: it
@@ -17614,14 +17618,8 @@ def _held_work_cases(check, project, task, write, start, read, git, run_in):
     def snapshot_after_filing(proj, mpath):
         # The kept snapshot was taken after this return was filed - the
         # return then speaks for bytes from before the start that vouches.
-        rec_path = M._scoped_commit.attempt_record_path(
-            M._run_state_dir(proj, _mio.read_json(os.path.join(
-                proj, ".claude", "audit.config.json"))), "P1.1")
-        with open(rec_path, "r", encoding="utf-8") as fh:
-            rec = json.load(fh)
-        rec["startedAt"] = "2099-01-01T00:00:00Z"
-        with open(rec_path, "w", encoding="utf-8") as fh:
-            json.dump(rec, fh)
+        start_snapshot_edit(mpath, lambda rec: rec.update(
+            {"startedAt": "2099-01-01T00:00:00Z"}))
 
     seen = []
     for name, then in (("hw-moved", moved),

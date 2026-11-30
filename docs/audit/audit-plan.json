@@ -4269,7 +4269,8 @@
       "P169.37-6l3",
       "P169.38-6l3",
       "P187.1",
-      "P188.1"
+      "P188.1",
+      "P195.3"
     ],
     "plugins/audit/schema/audit-config.schema.json": [
       "P41.1",

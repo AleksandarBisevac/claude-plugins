@@ -248,8 +248,8 @@ verb writes and refuses, and what the run commands leave behind, is
      read and takes `retry` or `block`. Every session a start runs is recorded on the task
      in the plan (`sessions`) once a step reads its outcome, and a resume goes to the
      session recorded there. Each dispatch also leaves a hand-out beside its record before
-     its command is printed, so a lost drive state file is rebuilt for both roles from
-     those files and the task (`restore_dispatches`): a finished outcome no step had read
+     its command is printed, so the dispatches are rebuilt for both roles from those
+     files and the task (`dispatches_on_disk`): a finished outcome no step had read
      is read and the drive goes on, and a dispatch whose record holds no outcome yet is
      waited on by that record - whether its session is running, never started or died
      before writing is not on disk, so the drive waits in all three cases and prints the

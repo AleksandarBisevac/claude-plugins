@@ -881,14 +881,12 @@ CLAUDE_LIVE_WRITES = (
      "state/running-plugin-0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d.json",
      "which plugin copy executes the hooks, rewritten on every prompt "
      "(RUNNING_STAMP in hooks/_config.py)"),
-    ("^state/attempts(?:/|$)", "state/attempts/P1.1-abc.json",
-     "the drive's per-task attempt record (ATTEMPT_DIR in "
-     "scripts/governance/_scoped_commit.py)"),
     ("^state/briefs(?:/|$)", "state/briefs/P1.1-abc/20260101T000000Z.executor.md",
      "the briefs the drive hands its agents (BRIEFS_DIRNAME in "
      "scripts/manifest/_filed_returns.py)"),
-    ("^state/drive(?:/|$)", "state/drive/P1.json",
-     "the drive's per-phase progress record (DRIVE_DIRNAME in "
+    ("^state/drive(?:/|$)", "state/drive/P1.explain",
+     "the drive's working files - a signal's explanation, a redo's held "
+     "patch, a base run's progress (DRIVE_DIRNAME in "
      "scripts/manifest/_filed_returns.py)"),
 )
 _LIVE_WRITES_RE = tuple(re.compile(row[0]) for row in CLAUDE_LIVE_WRITES)
@@ -3239,11 +3237,12 @@ def _claude_watch_cases(check):
                 "state/bash-writes-%s.json" % sid,
                 "state/tdd-reminder-%s.json" % sid,
                 "state/running-plugin-%s.json" % sid,
-                "state/attempts/P1.1-abc.json", "state/briefs/P1.1-abc/b.md",
-                "state/drive/P1.json", "state/bash-writes-plugin-%s.json" % sid,
+                "state/briefs/P1.1-abc/b.md",
+                "state/drive/P1.explain", "state/bash-writes-plugin-%s.json" % sid,
                 "state/bash-writes-plugin-cli.json",
                 "state/bash-writes-plugin-panel.json"]
         theirs = ["state/s.json", "state/writer-token.json", "state/release-run.json",
+                  "state/attempts/P1.1-abc.json",
                   "state/call-start-notauuid.json", "state/briefs-extra/x",
                   "state/bash-writes-plugin-suite.json"]
         for rel in live + theirs + [
@@ -3269,6 +3268,7 @@ def _claude_watch_cases(check):
               and sorted(k for k, v in snap.items() if v[0] == "file")
               == sorted([".gitignore", "audit-backups/p.bak", "hooks/h",
                          "settings.json", "skills/mine/state/kept",
+                         "state/attempts/P1.1-abc.json",
                          "state/call-start-notauuid.json",
                          "state/bash-writes-plugin-suite.json",
                          "state/release-run.json", "state/s.json",
@@ -3278,8 +3278,7 @@ def _claude_watch_cases(check):
                        or "__pycache__" in k or k.endswith("local.json")
                        or k.endswith("panel.json")]
               and not [k for k in snap if k in live
-                       or k.split("/")[:2] in (["state", "attempts"],
-                                               ["state", "drive"])])
+                       or k.split("/")[:2] == ["state", "drive"]])
 
         # -- cw10: the table's own rows, driven one by one -------------------------
         # Each row carries an example name; it must be skipped, and so must it not
@@ -3338,9 +3337,7 @@ def _claude_watch_cases(check):
         keys = [(jio, "CLI_JOURNAL_WRITER"),
                 ("plugins/audit/scripts/panel/_panel_write.py",
                  "PANEL_JOURNAL_WRITER")]
-        dirs = [("plugins/audit/scripts/governance/_scoped_commit.py",
-                 "ATTEMPT_DIR"),
-                ("plugins/audit/scripts/manifest/_filed_returns.py",
+        dirs = [("plugins/audit/scripts/manifest/_filed_returns.py",
                  "BRIEFS_DIRNAME"),
                 ("plugins/audit/scripts/manifest/_filed_returns.py",
                  "DRIVE_DIRNAME")]

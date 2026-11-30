@@ -42,8 +42,8 @@ Run only when **all** tasks in the phase are `done`. All review/test work runs o
    one. A return the filing refuses is never submitted again - the session has ended - but
    recorded against its dispatch, and the next session is dispatched once with the refusal's
    words in its prompt; a second refusal is the `no-phase-review-return` decision, whose
-   `redispatch` starts a new round. A drive state lost while a session is out is read back from
-   the dispatch's hand-out and record on disk (`restore_dispatches`), so that session is waited on
+   `redispatch` starts a new round. A drive directory lost while a session is out loses nothing:
+   the dispatch is read back from its hand-out and record on disk, so that session is waited on
    and a new one never writes over its record. On the drive
    route the phase brief carries that name and its basis in a
    `## Review skill` section, written by `audit-lookup.py`'s `review_skill_lines` only when a skill

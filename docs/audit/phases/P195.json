@@ -133,9 +133,37 @@
         "file": "plugins/audit/scripts/governance/drive-phase.py:13893-13902",
         "issue": "`finish()` now writes the plan (`spend_drive_record`) after `release_lock` and `drop_state`. A refused write raises ValueError, which becomes a stop with the lock already given back. The next `next` reaches the already-signed-off `finish` again, so it recovers.",
         "resolution": "Spend before releasing the lock, or say in the stop that the record is still on the phase and the next `next` spends it."
+      },
+      {
+        "id": "P195-R15",
+        "severity": "med",
+        "file": "changelog.d/P195.3.removed.md:1",
+        "issue": "User-visible falsehood: the fragment says unconditionally 'Every decision `drive-phase.py next` makes now comes from the plan and git, so deleting the whole `.claude/state` between two `next` calls changes no outcome.' The drive still decides from files under .claude/state: the session runner's records and hand-outs under state/sessions/drive/ (writer_state / dispatches_on_disk), and its working files under state/drive/ (redo patch, base-progress record). The executor's own filed outcome records the counter-case: 'with the WHOLE .claude/state deleted while a writer or reviewer session is out, the session's own records and hand-outs under state/sessions/drive go too, and the ls-block cases go red'. lsd proves the property only on the Agent path with each return filed before the deletion.",
+        "resolution": "Narrow the sentence to what lsd proves, matching the filed outcome's 'on the agent path': no decision reads a per-phase state file or a start record, and on the Agent route deleting .claude/state between two next calls changes no outcome. Name what is still read from state/ (session records and hand-outs, the drive's working files). File the session-out loss as a fault or task against the phase outcome ('between any two next calls')."
+      },
+      {
+        "id": "P195-R16",
+        "severity": "med",
+        "file": "plugins/audit/scripts/governance/_scoped_commit.py:1344-1361 (take_start_snapshot), plugins/audit/scripts/manifest/audit-task.py:6834-6837",
+        "issue": "Regression in what leaves the machine. The snapshot holds every path `git status --porcelain -z --untracked-files=all` lists (status_paths, _scoped_commit.py:1297), including untracked, non-ignored files one by one, each with a 16-hex (64-bit) sha256 prefix of its bytes. It now lives in the plan shard, which commit-task-work stages beside the task's work (its bookkeeping targets['paths']), and blocked or cancelled tasks keep it permanently. Before this change the record stayed in the self-ignoring state directory. So the names of a user's untracked files enter git history and the remote, along with a content digest an attacker can brute-force for a low-entropy untracked file. Its size has no bound: a non-ignored untracked directory adds a row per file to the committed shard. There are no absolute machine paths: every path is relative to the git root.",
+        "resolution": "Keep content digests out of the committed record for untracked paths. Either record an untracked path by name only and date it by mtime against startedAt (the existing fallback), or key the digest with a secret kept under the state dir, so losing the state dir degrades to the mtime fallback as today. Strip startSnapshot on cancel as done does. Optionally exclude run_state_rels from the snapshot as undeclared_changes already does."
+      },
+      {
+        "id": "P195-R17",
+        "severity": "low",
+        "file": "plugins/audit/scripts/manifest/audit-task.py:8557, _manifest_merge.py:233",
+        "issue": "No case pins the snapshot's lifecycle: kept on a re-start, popped by done so a reopened task records its own, or the whole-value merge row. Deleting the `node.pop(START_SNAPSHOT_KEY)` line likely turns no case red.",
+        "resolution": "Add a test_audit_task case: start, re-start (snapshot unchanged), done (key absent), reopen+start (new snapshot). Add a test__manifest_merge case for the row."
+      },
+      {
+        "id": "P195-R18",
+        "severity": "low",
+        "file": "plugins/audit/scripts/manifest/audit-task.py:4779 (_cancel_task)",
+        "issue": "A cancelled task keeps startSnapshot in the committed plan forever, while the schema description says 'the close removes it'.",
+        "resolution": "Pop START_SNAPSHOT_KEY in _cancel_task, or reword the schema description."
       }
     ],
-    "outcome": "[findings: 14 - 0 high, 5 med, 9 low; 4 with a recorded fix commit]"
+    "outcome": "[findings: 18 - 0 high, 7 med, 11 low; 4 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -1052,7 +1080,8 @@
         "tests/test_audit_status.py",
         "COMPATIBILITY.md",
         "plugins/audit/reference/verbs-in-full.md",
-        "plugins/audit/reference/execute-task.md"
+        "plugins/audit/reference/execute-task.md",
+        "plugins/audit/reference/phase-signoff.md"
       ],
       "tests": {
         "mode": "tdd",
@@ -1107,13 +1136,419 @@
         {
           "at": "2026-11-30T13:27:11Z",
           "text": "drive stop: handed out the executor (agent) for the start of 2026-11-30T13:02:18Z over scope 7851eb7098c7"
+        },
+        {
+          "at": "2026-11-30T13:50:44Z",
+          "text": "the executor's red-first proof ran for 18.3 s"
+        },
+        {
+          "at": "2026-11-30T13:55:14Z",
+          "text": "drive stop: handed out the reviewer (agent) for the start of 2026-11-30T13:02:18Z over round {\"at\":\"2026-11-30T13:50:45Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-11-30T14:02:35Z",
+          "text": "drive mark: confirmed for the start of 2026-11-30T13:02:18Z"
+        },
+        {
+          "at": "2026-11-30T14:02:40Z",
+          "text": "drive mark: integrated for the start of 2026-11-30T13:02:18Z: {\"followers\":[],\"over\":\"2026\\u002d11\\u002d30T13\\u003a55\\u003a07Z.115e56\",\"regate\":false}"
         }
       ],
       "timing": {
-        "stages": [],
+        "stages": [
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 0.47 s, task 3.10 s, fix not run (not owed: it follows a task run that showed a red over a sound baseline, and this one did not) (the helper's own seconds); run by the executor's submit, so on the Agent route it lies inside the writer's hand-out-to-filing window, which the writer stage leaves it out of",
+            "kind": "proof",
+            "ms": 18307,
+            "startedAt": "2026-11-30T13:50:24Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-11-30T13:51:36Z",
+            "ms": 29269,
+            "basis": "selectionMs in run 2026-11-30T13:55:03Z.0f9ef5's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-11-30T13:55:03Z.0f9ef5"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-11-30T13:52:06Z",
+            "ms": 176778,
+            "basis": "durationMs in run 2026-11-30T13:55:03Z.0f9ef5's record (run-test-gate --record)",
+            "runId": "2026-11-30T13:55:03Z.0f9ef5"
+          }
+        ],
         "firstStartedAt": "2026-11-30T13:02:18Z"
       },
-      "reviewPerTask": "signals"
+      "reviewPerTask": "signals",
+      "writerClaim": {
+        "start": "2026-11-30T13:02:18Z",
+        "round": 1,
+        "at": "2026-11-30T13:50:45Z",
+        "scopeDigest": "sha256:f751512e97d8b68df26301cbcc9e9622a14dffef31533052bd007bcbec429a2a",
+        "scope": [
+          "plugins/audit/scripts/governance/drive-phase.py",
+          "plugins/audit/scripts/manifest/_filed_returns.py",
+          "plugins/audit/scripts/status/audit-lookup.py",
+          "plugins/audit/scripts/status/_doctor_trail.py",
+          "tests/test_drive_phase.py",
+          "tests/test__doctor_trail.py",
+          "PLUGIN-BUILD-GUIDE.md",
+          "changelog.d/P195.3.removed.md",
+          "tests/test__filed_returns.py",
+          "tests/test_audit_lookup.py",
+          "tools/sweep-selftests.py",
+          "tools/lints/_deps.py",
+          "plugins/audit/scripts/governance/_scoped_commit.py",
+          "plugins/audit/scripts/manifest/audit-task.py",
+          "plugins/audit/scripts/governance/commit-task-work.py",
+          "plugins/audit/schema/audit-plan.schema.json",
+          "plugins/audit/scripts/manifest/_manifest_merge.py",
+          "tests/test__manifest_merge.py",
+          "tests/test_audit_task.py",
+          "tests/test_commit_task_work.py",
+          "tests/test__scoped_commit.py",
+          "tests/test_drive_without_model.py",
+          "tests/test_audit_status.py",
+          "COMPATIBILITY.md",
+          "plugins/audit/reference/verbs-in-full.md",
+          "plugins/audit/reference/execute-task.md",
+          "plugins/audit/reference/phase-signoff.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {
+            "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__doctor_trail.py tests/test__filed_returns.py tests/test_audit_lookup.py": "pass",
+            "python3 tools/lints/_deps.py --register-citations": "pass"
+          },
+          "redFirst": {
+            "at": "2026-11-30T13:50:40Z",
+            "basis": "`python3 tests/test_drive_phase.py --selftest --stage lsd-block` in a throwaway tree at HEAD exited 1, but no test was collected or none reached an assertion: SELFTEST FAILED: 0/1 cases passed; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names 'drive_dir': TypeError: _record_computed.<locals>.park() takes 2 positional arguments but 3 were given; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names 'START_SNAPSHOT_KEY': TypeError: _record_computed.<locals>.park() takes 2 positional arguments but 3 were given; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names 'start_snapshot': TypeError: _record_computed.<locals>.park() takes 2 positional arguments but 3 were given; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names 'take_start_snapshot': TypeError: _record_computed.<locals>.park() takes 2 positional arguments but 3 were given; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names 'guard_state_dir': TypeError: _record_computed.<locals>.park() takes 2 positional arguments but 3 were given; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - the command is not a sweep naming suites, so there is no recorded cost to size it from; task leg keyed on the declared tests' code without comments (sha256:1576c5d7a3d32824015d4760e425814cdfd13bd635dbf4f8cc34f7e174396898; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "status": "could-not-prove",
+            "source": "red-first-helper"
+          },
+          "outcome": {
+            "technical": "Deleted the drive's per-phase state file and its helpers (state_path, read_state, write_state, drop_state, give_back_lock) from drive-phase.py and removed the `state` parameter from every drive function and call site; the drive's remaining working files (explain, redo patch, base progress) are placed by drive_dir(ctx) -> _filed_returns.drive_dir(state_dir), which replaces drive_state_path (DRIVE_DIRNAME stays, the directory still holds those files). The start snapshot of dirty paths moved from .claude/state/attempts/<task>.json to the task as `startSnapshot` {attempt, startedAt, paths}: _scoped_commit.take_start_snapshot/start_snapshot replace record_attempt/read_attempt/drop_attempt/attempt_record_path/ATTEMPT_DIR; audit-task.py start writes it in the start's own shard write and keeps it on a re-start, done pops it in the close's write; commit-task-work.py and submit's strays reader read it off the task (attempt_state_dir renamed guard_state_dir). Schema gained the readOnly task property and _manifest_merge a whole-value row for it. restored_round no longer reads a resume prompt's existence to decide a round (the prompt is a log). tools/sweep-selftests.py dropped the state/attempts live-write row and ATTEMPT_DIR, its drive row now names the working files; _deps.py dropped the record_attempt/write_state writer rows. Old files an earlier version left (drive/<phase>.json, attempts/*.json) are never read: lsd4 plants them before every next and no line changes. Tests: new lsd-block (lsd1-lsd4) in tests/test_drive_phase.py; _lose_state now deletes the drive's own directory (it used to delete a file nothing writes any more, which made ls/lm/lsw/lpw/ss/dsr vacuous); bx4's state_of side effect restored after the rewrite; vacuous `state` dict assertions removed. Docs: PLUGIN-BUILD-GUIDE.md, COMPATIBILITY.md Outside, reference/verbs-in-full.md, execute-task.md, phase-signoff.md; changelog.d/P195.3.removed.md. Gate: python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__doctor_trail.py tests/test__filed_returns.py tests/test_audit_lookup.py -> exit 0, 4/4 files ok, 1879 cases (drive suite 1326 cases; HEAD's own run was 1321/1322 with lsw4 red, now green). Also green (sweep, exit 0): test__config 429, test__deps 313, test__invariants 149, test__output_lints 189, test__scoped_commit 93, test_audit_status 449, test_drive_without_model 74, test_audit_task 1320, test_commit_task_work 275, test__manifest_merge 76, test__refs, test__json_schema, test_validate_manifest; sweep-selftests.py --selftest 169/169; ruff exit 0; vermin -t=3.8- exit 0; release.py changelog-check clean; pre-gate exit 0. Code lines (linekinds 'code', 689be363 -> tree): _scoped_commit.py 1093->1069 (-24), commit-task-work.py 1212->1211 (-1), drive-phase.py 11366->11322 (-44), _filed_returns.py 1637->1637 (0), _manifest_merge.py 579->582 (+3), audit-task.py 10737->10736 (-1), _deps.py 4051->4046 (-5), sweep-selftests.py 4242->4239 (-3), test_drive_phase.py 26086->26045 (-41), test_audit_task.py 20557->20553 (-4), test_commit_task_work.py 4431->4434 (+3), test_audit_status.py and test_drive_without_model.py 0; net -117 (non-test -75). Dependants: /audit:doctor - its hooks row (_doctor_trail.check_hooks_fired) counts files directly under stateDir and never read drive/ or attempts/, still correct, unchanged; meter-usage.py - its SessionStart sweep (_config._sweepable) removes ended sessions' *.json files at the top of stateDir, never drive/ or attempts/, still correct, unchanged; tools/sweep-selftests.py - changed as above (attempts row and ATTEMPT_DIR gone, cw5 now treats an attempts file as a stray); _filed_returns.drive_state_path - replaced by drive_dir, DRIVE_DIRNAME kept with its comment updated; audit-lookup briefs/ - unchanged, the brief record under briefs/ is still read by submit and phase_review_shown, which is not drive state; _doctor_trail.py - no row over the drive's state file existed, unchanged. RISK FOUND, not fixed (out of scope): with the WHOLE .claude/state deleted while a writer or reviewer session is out, the session's own records and hand-outs under state/sessions/drive go too, and the ls-block cases go red (seen when _lose_state was briefly pointed at the whole directory); lsd proves the property on the Agent executor path only.",
+            "descriptive": "The step driver keeps no state file and the start snapshot lives on the task, so deleting .claude/state between next calls changes no outcome on the agent path"
+          },
+          "testsAdded": [
+            "tests/test_drive_phase.py lsd-block: a two-task fixture phase, with an undeclared file dirtied before the start and its mtime ahead of every start, driven from start to sign-off with .claude/state deleted before every next gives the same masked lines as its twin that keeps it (lsd1); the twin's steps are the expected dispatch/review/triage/done sequence (lsd2); neither drive writes drive/<phase>.json or attempts/ (lsd3); state files an earlier version left, planted before every next, change no line (lsd4)"
+          ],
+          "casesAdded": [
+            [
+              "lsd1",
+              "lsd2",
+              "lsd3",
+              "lsd4"
+            ]
+          ],
+          "claims": "claims:\n1 drive-phase.py drive_dir() and _filed_returns.drive_dir() are the only placers of state/drive files; audit-task.py start writes node[START_SNAPSHOT_KEY] before the shard write and done pops it; _scoped_commit.start_snapshot is the one reader (commit-task-work attempt_refusal, audit-task _held_reading/_uncommitted_leftovers, drive submit strays)\n2 lsd-block on HEAD code: exit 1, 1/4 (lsd1 commit refused 'no start snapshot', lsd3 attempts/ written, lsd4 stale record trusted); with the change 4/4. _lose_state was found vacuous (deleted a file nothing writes) and repointed at the drive's directory; bx4's lost side effect found red in the sweep and restored\n3 grep -rnE 'read_state|write_state|drop_state|drive_state_path|record_attempt|read_attempt|drop_attempt|attempt_record_path|ATTEMPT_DIR|attempt_state_dir|give_back_lock' over plugins tools tests .claude/hooks *.md: 0 hits after the change; 'state file' in docs: guide/reference sentences about the drive's file rewritten, the rest are hook/session state files, left because they are not the drive's\n4 n/a - no rule to an agent\n5 gate run twice with a gap (after bx4 fix and after the final edits): both exit 0, 4/4 files, 1879 cases\n6 n/a - no guard\n7 code-line deltas carry their command: python3 -I ../quality-gates-internal/reports/2026-10-14-cost-code-ci-analysis/studies/K-poc/linekinds.py <dir>, code kind, 689be363 vs the tree",
+          "stamp": "audit-stamp: {\"content\":\"sha256:3dd8305a171a5186f86a37005d6bce3770f395eee78a1ed825c5b4e6fa911367\",\"dirtyDigest\":\"sha256:60db130d00ca892189c1a2e6c9237e7b7f4af03346877aec29a3033c5bc775f2\",\"dirtyPaths\":{\"COMPATIBILITY.md\":\"28087e047db3bdb3\",\"PLUGIN-BUILD-GUIDE.md\":\"5f18c418200cf215\",\"changelog.d/P195.3.removed.md\":\"135c35b027518806\",\"plugins/audit/reference/execute-task.md\":\"06b1d2c368244f02\",\"plugins/audit/reference/phase-signoff.md\":\"e20148409fbeff9a\",\"plugins/audit/reference/verbs-in-full.md\":\"80081acfe7b0788f\",\"plugins/audit/schema/audit-plan.schema.json\":\"71e13cb344a204b5\",\"plugins/audit/scripts/governance/_scoped_commit.py\":\"996d3a5daeb4ba74\",\"plugins/audit/scripts/governance/commit-task-work.py\":\"c34fbc16dfe38334\",\"plugins/audit/scripts/governance/drive-phase.py\":\"94126afb19bac5c0\",\"plugins/audit/scripts/manifest/_filed_returns.py\":\"5edfaec55a65fc94\",\"plugins/audit/scripts/manifest/_manifest_merge.py\":\"50158f570df5d774\",\"plugins/audit/scripts/manifest/audit-task.py\":\"c9112d326294f1b1\",\"tests/test_audit_status.py\":\"62dffd60d3382d7c\",\"tests/test_audit_task.py\":\"da0b00ed9870cee4\",\"tests/test_commit_task_work.py\":\"e3643613b827f8da\",\"tests/test_drive_phase.py\":\"060428cae82d276d\",\"tests/test_drive_without_model.py\":\"867f061ac7b01ed8\",\"tools/lints/_deps.py\":\"ba8bbfcffae83180\",\"tools/sweep-selftests.py\":\"703428a5cb9689c2\"},\"head\":\"689be363\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"COMPATIBILITY.md\",\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P195.3.removed.md\",\"plugins/audit/reference/execute-task.md\",\"plugins/audit/reference/phase-signoff.md\",\"plugins/audit/reference/verbs-in-full.md\",\"plugins/audit/schema/audit-plan.schema.json\",\"plugins/audit/scripts/governance/_scoped_commit.py\",\"plugins/audit/scripts/governance/commit-task-work.py\",\"plugins/audit/scripts/governance/drive-phase.py\",\"plugins/audit/scripts/manifest/_filed_returns.py\",\"plugins/audit/scripts/manifest/_manifest_merge.py\",\"plugins/audit/scripts/manifest/audit-task.py\",\"plugins/audit/scripts/status/_doctor_trail.py\",\"plugins/audit/scripts/status/audit-lookup.py\",\"tests/test__doctor_trail.py\",\"tests/test__filed_returns.py\",\"tests/test__manifest_merge.py\",\"tests/test__scoped_commit.py\",\"tests/test_audit_lookup.py\",\"tests/test_audit_status.py\",\"tests/test_audit_task.py\",\"tests/test_commit_task_work.py\",\"tests/test_drive_phase.py\",\"tests/test_drive_without_model.py\",\"tools/lints/_deps.py\",\"tools/sweep-selftests.py\"],\"scopeDigest\":\"sha256:f751512e97d8b68df26301cbcc9e9622a14dffef31533052bd007bcbec429a2a\",\"v\":2}",
+          "diffPaths": [
+            "COMPATIBILITY.md",
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P195.3.removed.md",
+            "plugins/audit/reference/execute-task.md",
+            "plugins/audit/reference/phase-signoff.md",
+            "plugins/audit/reference/verbs-in-full.md",
+            "plugins/audit/schema/audit-plan.schema.json",
+            "plugins/audit/scripts/governance/_scoped_commit.py",
+            "plugins/audit/scripts/governance/commit-task-work.py",
+            "plugins/audit/scripts/governance/drive-phase.py",
+            "plugins/audit/scripts/manifest/_filed_returns.py",
+            "plugins/audit/scripts/manifest/_manifest_merge.py",
+            "plugins/audit/scripts/manifest/audit-task.py",
+            "tests/test_audit_status.py",
+            "tests/test_audit_task.py",
+            "tests/test_commit_task_work.py",
+            "tests/test_drive_phase.py",
+            "tests/test_drive_without_model.py",
+            "tools/lints/_deps.py",
+            "tools/sweep-selftests.py"
+          ],
+          "testsAddGaps": [
+            "tests/test_drive_phase.py: a fixture phase driven start to sign-off with .claude/state deleted between every two next calls gives the same outcomes as without deletion - bound to `lsd1`, which the suite did not print",
+            "tests/test_drive_phase.py: a fixture phase driven start to sign-off with .claude/state deleted between every two next calls gives the same outcomes as without deletion - bound to `lsd2`, which the suite did not print",
+            "tests/test_drive_phase.py: a fixture phase driven start to sign-off with .claude/state deleted between every two next calls gives the same outcomes as without deletion - bound to `lsd3`, which the suite did not print",
+            "tests/test_drive_phase.py: a fixture phase driven start to sign-off with .claude/state deleted between every two next calls gives the same outcomes as without deletion - bound to `lsd4`, which the suite did not print"
+          ],
+          "testsAddUnchecked": []
+        }
+      },
+      "lastRun": {
+        "runId": "2026-11-30T13:55:07Z.115e56",
+        "status": "passed",
+        "durationMs": 400,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateSource": "task",
+        "gateDigest": "sha256:7912f595b9d09e01ef427af361efa7140fc3daf3063002fb94c932d3cdae11b4",
+        "deferredDropped": 152,
+        "reuseKey": "1:sha256:35831739581f5ad41de83ee59fead13b1a5d160d4219c9d4854404d6c83a27a5",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-11-30T13:55:03Z.0f9ef5",
+          "ts": "2026-11-30T13:55:03Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 156,
+        "at": "2026-11-30T13:55:07Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-11-30T13:55:03Z.0f9ef5",
+          "startedAt": "2026-11-30T13:52:06Z",
+          "durationMs": 176778,
+          "selectionMs": 29269,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:35831739581f5ad41de83ee59fead13b1a5d160d4219c9d4854404d6c83a27a5",
+          "gateDigest": "sha256:7912f595b9d09e01ef427af361efa7140fc3daf3063002fb94c932d3cdae11b4",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__deps.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py",
+            "tests/test__id_refs.py",
+            "tests/test__id_shape.py"
+          ],
+          "deferredDropped": 152,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-11-30T13:51:36Z-68e53cb7",
+          "gateReach": {
+            "gaps": [
+              {
+                "path": "PLUGIN-BUILD-GUIDE.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              },
+              {
+                "path": "COMPATIBILITY.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              }
+            ]
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__doctor_trail.py tests/test__filed_returns.py tests/test_audit_lookup.py), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__doctor_trail.py",
+              "tests/test__filed_returns.py",
+              "tests/test_audit_lookup.py",
+              "tests/test_drive_phase.py"
+            ],
+            "coverageBasis": "the runner named 11 path(s); the work under test declares 27 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 4/4 and 6 more; declared but not named by the run: COMPATIBILITY.md, PLUGIN-BUILD-GUIDE.md, changelog.d/P195.3.removed.md, plugins/audit/reference/execute-task.md, plugins/audit/reference/phase-signoff.md and 18 more; breadth: the run named 6 suite path(s) and this task declares 27 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": false,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-11-30T13:55:03Z",
+          "testedState": {
+            "head": "542c764e",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:f751512e97d8b68df26301cbcc9e9622a14dffef31533052bd007bcbec429a2a",
+            "scopeBasis": "27 declared file(s); 27 read, 0 missing",
+            "scopeListDigest": "sha256:8055cf3a76242041b8d7c6dc558dd021a2ff2ccfe6dc666e365cd48a29a96d10",
+            "dirtyDigest": "sha256:60db130d00ca892189c1a2e6c9237e7b7f4af03346877aec29a3033c5bc775f2",
+            "dirtyBasis": "git described the tree before the run; 20 dirty path(s)",
+            "treeKey": "69b31d9647d0"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 8046,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__doctor_trail.py tests/test__filed_returns.py tests/test_audit_lookup.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 168687,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 1879,
+                "files": [
+                  {
+                    "path": "tests/test_drive_phase.py",
+                    "cases": 1326,
+                    "seconds": 1303.0
+                  },
+                  {
+                    "path": "tests/test__doctor_trail.py",
+                    "cases": 175,
+                    "seconds": 5.4
+                  },
+                  {
+                    "path": "tests/test__filed_returns.py",
+                    "cases": 154,
+                    "seconds": 4.1
+                  },
+                  {
+                    "path": "tests/test_audit_lookup.py",
+                    "cases": 224,
+                    "seconds": 9.7
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (4 timed); tests/test_drive_phase.py 1303.0s; tests/test_audit_lookup.py 9.7s; tests/test__doctor_trail.py 5.4s",
+              "command": "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__doctor_trail.py tests/test__filed_returns.py tests/test_audit_lookup.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "gateReach",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-11-30T13:55:03Z.0f9ef5",
+            "launch": "2026-11-30T13:51:36Z-68e53cb7",
+            "status": "passed",
+            "at": "2026-11-30T13:55:03Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-11-30T13:55:07Z.115e56",
+        "status": "passed",
+        "at": "2026-11-30T13:55:07Z"
+      },
+      "reviewerRecord": {
+        "start": "2026-11-30T13:02:18Z",
+        "at": "2026-11-30T14:01:45Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "med",
+              "file": "changelog.d/P195.3.removed.md:1",
+              "issue": "User-visible falsehood: the fragment says unconditionally 'Every decision `drive-phase.py next` makes now comes from the plan and git, so deleting the whole `.claude/state` between two `next` calls changes no outcome.' The drive still decides from files under .claude/state: the session runner's records and hand-outs under state/sessions/drive/ (writer_state / dispatches_on_disk), and its working files under state/drive/ (redo patch, base-progress record). The executor's own filed outcome records the counter-case: 'with the WHOLE .claude/state deleted while a writer or reviewer session is out, the session's own records and hand-outs under state/sessions/drive go too, and the ls-block cases go red'. lsd proves the property only on the Agent path with each return filed before the deletion.",
+              "resolution": "Narrow the sentence to what lsd proves, matching the filed outcome's 'on the agent path': no decision reads a per-phase state file or a start record, and on the Agent route deleting .claude/state between two next calls changes no outcome. Name what is still read from state/ (session records and hand-outs, the drive's working files). File the session-out loss as a fault or task against the phase outcome ('between any two next calls')."
+            },
+            {
+              "id": 2,
+              "severity": "med",
+              "file": "plugins/audit/scripts/governance/_scoped_commit.py:1344-1361 (take_start_snapshot), plugins/audit/scripts/manifest/audit-task.py:6834-6837",
+              "issue": "Regression in what leaves the machine. The snapshot holds every path `git status --porcelain -z --untracked-files=all` lists (status_paths, _scoped_commit.py:1297), including untracked, non-ignored files one by one, each with a 16-hex (64-bit) sha256 prefix of its bytes. It now lives in the plan shard, which commit-task-work stages beside the task's work (its bookkeeping targets['paths']), and blocked or cancelled tasks keep it permanently. Before this change the record stayed in the self-ignoring state directory. So the names of a user's untracked files enter git history and the remote, along with a content digest an attacker can brute-force for a low-entropy untracked file. Its size has no bound: a non-ignored untracked directory adds a row per file to the committed shard. There are no absolute machine paths: every path is relative to the git root.",
+              "resolution": "Keep content digests out of the committed record for untracked paths. Either record an untracked path by name only and date it by mtime against startedAt (the existing fallback), or key the digest with a secret kept under the state dir, so losing the state dir degrades to the mtime fallback as today. Strip startSnapshot on cancel as done does. Optionally exclude run_state_rels from the snapshot as undeclared_changes already does."
+            },
+            {
+              "id": 3,
+              "severity": "low",
+              "file": "plugins/audit/scripts/manifest/audit-task.py:8557, _manifest_merge.py:233",
+              "issue": "No case pins the snapshot's lifecycle: kept on a re-start, popped by done so a reopened task records its own, or the whole-value merge row. Deleting the `node.pop(START_SNAPSHOT_KEY)` line likely turns no case red.",
+              "resolution": "Add a test_audit_task case: start, re-start (snapshot unchanged), done (key absent), reopen+start (new snapshot). Add a test__manifest_merge case for the row."
+            },
+            {
+              "id": 4,
+              "severity": "low",
+              "file": "plugins/audit/scripts/manifest/audit-task.py:4779 (_cancel_task)",
+              "issue": "A cancelled task keeps startSnapshot in the committed plan forever, while the schema description says 'the close removes it'.",
+              "resolution": "Pop START_SNAPSHOT_KEY in _cancel_task, or reword the schema description."
+            }
+          ],
+          "preExisting": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "plugins/audit/scripts/git/close-phase.py:3397",
+              "issue": "User-facing remedy still says 'record their word as a settlement in the driver's state of a checkout reading the plan'. Accepted answers live on the phase record (P195.10), and no state file exists after this change.",
+              "resolution": "Reword it to name the phase's drive.signOff record that the triage's accept writes."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": "PLUGIN-BUILD-GUIDE.md:6708,6729; plugins/audit/scripts/governance/drive-phase.py:12843",
+              "issue": "Prose still says 'the drive state ... put back' or 'its drive state lost' about undo_recut. The code puts back the wave (put_wave) on the phase record.",
+              "resolution": "Say 'the wave on the phase record'."
+            },
+            {
+              "id": 3,
+              "severity": "low",
+              "file": ".claude/state/sessions/drive (runtime)",
+              "issue": "Deleting the whole .claude/state while a session-runner writer or reviewer is out loses its record and hand-out. This is the same at HEAD 542c764e, where those files sit under the same directory and the drive state file was lost too, so it is not a regression.",
+              "resolution": "Track it against the phase outcome, as in finding 1."
+            }
+          ],
+          "intent": {
+            "answer": "matches",
+            "note": "Clause by clause:\n(1) '`read_state`/`write_state`/`drop_state` and the drive's state file are deleted': state_path, read_state, write_state and give_back_lock are removed (drive-phase.py:1335 now drive_dir). A tree grep over plugins, tools, tests, .claude/hooks and *.md for read_state|write_state|drop_state|drive_state_path|record_attempt|read_attempt|drop_attempt|attempt_record_path|ATTEMPT_DIR|attempt_state_dir finds only unrelated names: _panel_runstate._open_state_path, release.py state_path, and the test helper _rs_drop_state.\n(2) 'The session prompt ... never read as a source of a decision': restored_round(handout, entry) no longer stats the .prompt.md. The prompt's location is unchanged (beside the record under state/sessions/drive).\n(3) 'the attempts/ snapshot ... moves to the task's start record in the shard (path + blob hash)': take_start_snapshot is written in the start's own locked write (audit-task.py:6834), after _start_task stamps attempts and startedAt. It is kept on re-start (held) and popped in done's write (8557). The schema adds a readOnly startSnapshot, and _manifest_merge adds a whole-value row. Old drive/<phase>.json and attempts/*.json have no reader left; lsd4 plants both.\n(4) Dependants: the executor's answers hold. _config._sweepable touches only top-level *.json; the sweep-selftests rows dropped attempts and repointed drive at the working files, which is correct since state/drive is still written by explain, redo patch and base progress; DRIVE_DIRNAME is kept.\n(5) COMPATIBILITY Outside and a `removed` fragment: present.\n(6) Property: lsd1-4 exist and pass (run once: exit 0, 4/4). lsd1/2 drive a two-task fixture to sign-off with the whole .claude/state deleted before each of 6 nexts, against a twin.\n(7) Net decrease: git numstat on non-test .py is -82 lines.\nThe claim describes the diff. Its descriptive line is honestly qualified ('on the agent path') and it reports the session-out risk. The changelog drops that qualifier (finding 1).",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "Executor's word could-not-prove, source red-first-helper, basis verbatim in part: '`python3 tests/test_drive_phase.py --selftest --stage lsd-block` in a throwaway tree at HEAD exited 1, but no test was collected or none reached an assertion: SELFTEST FAILED: 0/1 cases passed; ... TypeError: _record_computed.<locals>.park() takes 2 positional arguments but 3 were given'. The basis holds: the failure is the suite's patched park signature, not an error naming drive_dir, START_SNAPSHOT_KEY, start_snapshot, take_start_snapshot or guard_state_dir. The claims block's 'lsd-block on HEAD code: exit 1, 1/4' names no command showing how HEAD was made to load, so it is unverified. From reading, the cases do discriminate. At HEAD the attempts record is lost in drop mode and the dirty file's mtime is ahead of the start, so the commit reads it as 'during' and lsd1 differs. A drive/P1.json writer makes lsd3 red. A trusted planted attempts record at bytes '0'*16 makes lsd4 differ. lsd2 goes red if the snapshot is never written, because the kept twin then fails to reach 'done P1:'. Never seen red.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "tests.gate: `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__doctor_trail.py tests/test__filed_returns.py tests/test_audit_lookup.py`, which selects those four files. Read in test_drive_phase.py: the lsd block (26165-26280), _lose_state (25664, now deleting the drive's directory rather than a file nothing writes), _rs_drop_state (26572), the lm fixture's `keyed` read of drive/P1.json (25997), rfs1/rfs2's _rs_state_keys (26583, 26780), and _drive_state/_old_state_file (8641). The surviving reads of drive/<phase>.json are negative checks that go red if a writer returns, so they are not vacuous. The other three files are untouched by the diff and were not read for this question."
+          },
+          "verdict": "findings",
+          "reviewedRecord": {
+            "start": "2026-11-30T13:02:18Z",
+            "round": 1,
+            "tag": "2026-11-30T13:02:18Z round 1 sha256:fe2c5e36f44ca165f3b45e9d87c4d64d2276e8c5f0983676f6da2067e24e3286",
+            "returnDigest": "sha256:3f45c3208d3abb89ec0616179b28b102809af2402036a7503650ae809ee1def8"
+          }
+        }
+      }
     },
     {
       "id": "P195.4-fj9",
@@ -3856,7 +4291,7 @@
     {
       "id": "P195.11-fj9",
       "title": "A CI run the cadence reads is never red only because of a bug the cadence filed, and such a run files no new bug",
-      "status": "in_progress",
+      "status": "done",
       "description": "Observed on this phase: full-gate.py --ci-run files a HIGH bug 'CI red on <branch> at <sha> (run N)' for every red run the ci.cadence reads (file_ci_bug). The next task close commits that open bug and dispatches CI at a SHA holding it; CI's 'status --gate' step fails on open-high-bugs, so that run is red regardless of the code, and its read files another bug - an unbounded loop (BUG-39..41-fj9 were each red only on the previous bug; every selftests job was green). Property: a cadence-read run whose only red cause is plan state the cadence itself wrote (its own open CI bugs) neither reads as a code failure nor files a bug; a run red on code still files exactly one. Choose the mechanism by what is structurally right - e.g. one open CI bug per phase updated with each new red run rather than a bug per run, and/or the cadence's own bug not counted by the CI status gate while phase.ci records the red, and/or reading which job/step failed - and say why in the outcome. Red-first: a case reproducing the loop (red run -> bug filed -> next run red only on that bug -> another bug filed) that is red on HEAD.",
       "files": [
         "plugins/audit/scripts/governance/full-gate.py",
@@ -3887,14 +4322,21 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "542c764e056e",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Mechanism: the bug full-gate.py --ci-run files for a red run is filed under a reporter (bug-add --reported-by, the field the verb already takes), the constant _status_facts.CI_BUG_REPORTER = 'full-gate.py --ci-run', and the status gate's open-high-bugs and open-bugs conditions set aside open bugs carrying that reporter. Why this and not the alternatives: (a) reading which job/step failed cannot work - ci.yml runs every slice of the lint job in one `verify.sh --only lint,runner,e2e,manifests,js,plugin` step, so a step name cannot separate the status gate's red from a code red, and parsing logs for 'GATE FAILED' is a text guard; (b) one open CI bug per phase bounds the bug count, but CI stays red for as long as the bug is open, so a code fix can never show green and the bug can never be closed on evidence - the loop just stops filing; (c) the root is that CI's gate graded CI's own earlier verdict, so the bug is set aside by the gate, and the run's colour is the code's again. A real CI red still blocks the release: the bug stays open, phase.ci records the red run (unchanged, fgci1), and .claude/hooks/guard-release.py read_bugs (lines 885-935) plus tools/release.py release_verdict (via the hook's tree_verdict) count every open bug with no reporter filter. Changes: _status_facts.py - CI_BUG_REPORTER; rollup bugs gains ciFiledIds (open bugs with that reporter, any severity; openHighSeverity/open counts unchanged, so status, panel and report still show them open); ci_filed_ids, open_counted, gate_set_aside; open_high_counted sets aside exempt UNION cadence ids, each once; evaluate_gate open-bugs uses open_counted; gate_exemptions docstring amended. audit-status.py - gate.setAside in --json when any, a 'GATE: open-high-bugs and open-bugs set aside N bug(s) the CI cadence filed:' line plus one 'set aside BUG: why' line each, on pass and fail; open-bugs detail counts after set-aside; --help condition texts say 'save those the CI cadence filed'. full-gate.py - bug-add passes --reported-by CI_BUG_REPORTER; module docstring paragraph and file_ci_bug docstring say why. commands/status.md - one paragraph after the condition list. changelog.d/P195.11.fixed.md. Scope was widened first with audit-task.py scope (+_status_facts.py, +audit-status.py, +tests/test__status_facts.py, +commands/status.md, two tests.add entries, gate += sweep of test__status_facts.py). Tests: test_full_gate.py fgcl1/fgcl2 (78/78), test__status_facts.py cf1-cf4 (224/224). Mutations, run in a scratch copy (scratchpad/mut, __pycache__ purged each cycle): rollup never names cadence bugs -> cf1 cf4 fgcl1 fgcl2 red; every open bug set aside -> cf1-cf4, fgcl2 and the gx/g1 cases red; reporter matched by containment -> cf1 cf4 red; exempt and cadence subtracted separately (double count) -> cf3 red; open-bugs not setting aside -> cf1 red; full-gate without --reported-by -> fgcl1 fgcl2 red. ruff, vermin -t=3.8-, release.py changelog-check, register-citations: all exit 0; prose_number_claims / doc_prose_numbers / house_style_violations report nothing in the touched files. Dependants: tests/test__evidence_io.py, test_close_phase.py, test_drive_phase.py import full-gate.py - still correct, only the bug-add argv gained a flag and no case there pins that argv (grep for reportedBy/--reported-by in them: no hit). PLUGIN-BUILD-GUIDE.md full-gate section (5753+) still true ('a red run files one high bug through audit-task.py bug-add'), it does not mention the reporter; its audit-status section (3355+) names the conditions without defining them, still true - neither declared, neither edited. docs/examples/azure-pipelines.yml, the schema (bug.reportedBy already a nullable string) and _evidence_io.py: still correct, untouched names. drive-phase.py/README/reference/config.md/run-test-gate.py name full-gate.py or ci.cadence in prose, behaviour they describe unchanged. _unchanged, _said, bug_description, _newest_full_since, _plan_bytes, _selftest: unchanged. tests/test_audit_status.py hand-builds summaries without ciFiledIds; ci_filed_ids reads absence as none set aside, so they count as before (we5's exact 'GATE FAILED: open-bugs (2 open bug(s))' unchanged, no reporter on those bugs). Not changed and worth knowing: render-report._verdict's 'N high-severity bug(s) still open' counts openHighSeverity, so beside a person's bug the hero may say 2 still open while the gate counted 1 (true, but not the gate's count); BUG-42-fj9 and earlier CI bugs carry no reporter, so they are still counted until closed.",
+        "descriptive": "A CI run is no longer red only on the bug the CI cadence filed for an earlier run, so the cadence stops filing a bug per run; a code red still files its bug and still holds a release."
       },
       "startedAt": "2026-11-30T13:02:49Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-11-30T13:28:45Z",
+      "verifiedBy": [
+        "test_full_gate fgcl1: the loop - red run 777 files a bug under the cadence's reporter, status --gate over that plan passes naming it set aside, the next run (its conclusion the gate's exit) files no second bug",
+        "test_full_gate fgcl2: a person's high bug beside it still fails open-high-bugs, counting it alone",
+        "test__status_facts cf1: rollup names open cadence bugs (any severity, never closed, exact reporter) and both bug conditions pass when only those are open",
+        "test__status_facts cf2: a person's bug, a reporter merely containing the name, and a summary naming none are still counted",
+        "test__status_facts cf3: a bug both task-exempted and cadence-filed is set aside once",
+        "test__status_facts cf4: the CLI passes naming the set-aside bug, and fails beside a person's bug counting only the others"
+      ],
       "notes": [
         {
           "at": "2026-11-30T13:02:45Z",
@@ -3935,6 +4377,24 @@
             "ms": 33743,
             "basis": "durationMs in run 2026-11-30T13:28:27Z.cb865a's record (run-test-gate --record)",
             "runId": "2026-11-30T13:28:27Z.cb865a"
+          },
+          {
+            "basis": "hand-out to the filed return (P195.11-fj9 `writerClaim` (round 1 of start 2026-11-30T13:02:49Z), recorded at 2026-11-30T13:26:38Z), less 167515 ms of 1 proof stage noted inside it (the proof is recorded as a stage of its own); the agent's own start is not recorded, so any wait before it is inside this length",
+            "kind": "writer",
+            "ms": 1256485,
+            "startedAt": "2026-11-30T13:02:54Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-11-30T13:28:27Z.cb865a",
+            "kind": "wait",
+            "ms": 16000,
+            "startedAt": "2026-11-30T13:27:16Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 542c764e056e",
+            "kind": "commit",
+            "ms": 2261,
+            "startedAt": "2026-11-30T13:28:41Z"
           }
         ],
         "firstStartedAt": "2026-11-30T13:02:49Z"
@@ -4200,6 +4660,18 @@
         "runId": "2026-11-30T13:28:36Z.34a543",
         "status": "passed",
         "at": "2026-11-30T13:28:36Z"
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "542c764e056e",
+        "at": "2026-11-30T13:28:45Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-11-30T13:26:34Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_full_gate.py tests/test__status_facts.py` in a throwaway tree at HEAD exited 1 with 4 of 78 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code), each passing with the working tree's implementation - cf1 (house FAIL), cf4 (house FAIL), fgcl1 (house FAIL), fgcl2 (house FAIL): SELFTEST FAILED: 76/78 cases passed; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:6a2ce97417cf79bd446b6bfc8924f24a43b7b0d59b4c1e13ec00e8eefbf4551c; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "status": "proved",
+        "source": "red-first-helper"
       }
     },
     {
@@ -4249,20 +4721,19 @@
   "startedAt": "2026-11-30T05:46:37Z",
   "drive": {
     "stop": {
-      "at": "2026-11-30T13:04:30Z",
-      "decision": "no-executor-return",
+      "at": "2026-11-30T14:02:17Z",
+      "decision": "high-risk",
       "subject": "P195.3",
-      "basis": "decide no-executor-return P195.3: the executor was dispatched and filed no return for this start",
+      "basis": "decide high-risk P195.3: risk is high, so a human confirms before its commit",
       "options": [
-        "resume",
-        "retry",
+        "confirm",
         "block"
       ]
     },
     "answer": {
-      "word": "resume",
-      "reason": "",
-      "at": "2026-11-30T13:04:36Z"
+      "word": "confirm",
+      "reason": "standing high-risk approval (owner, 2026-10-14)",
+      "at": "2026-11-30T14:02:34Z"
     },
     "waves": 2,
     "signOff": {
@@ -4486,14 +4957,17 @@
         "docs/audit/phases/P194.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P195.11-fj9"
       ]
     }
   },
   "ci": {
-    "runId": "46415967937",
-    "sha": "8f38329b5ed295d87d99eaebc400b9899b12f189",
-    "at": "2026-11-30T13:02:04Z",
+    "runId": "46424354029",
+    "sha": "689be363836b7e8b6b9efb79054c25d964cb5a4a",
+    "at": "2026-11-30T13:28:47Z",
     "conclusion": "failure",
-    "supersedes": "46412533874"
+    "supersedes": "46415967937"
   }
 }

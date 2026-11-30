@@ -5063,12 +5063,15 @@ never may. A shared builder taking a flag would be one function holding several 
 which is the shape in which a widened list stops being noticed.
 
 **What one attempt changed.** A task commit carries exactly its attempt, and the only way to tell
-an attempt's change from older dirt afterwards is a record taken when it began. `record_attempt()`
-is what `/audit:task start` calls: every path `status_paths()` lists — `git status --porcelain -z`,
-so a name with a space or a non-ASCII byte is read verbatim and a rename gives both names — with
-the first characters of its `file_hash`, the stamp's `dirtyPaths` spelling, written under the
-state directory. A re-start keeps the record (an earlier attempt's own edits are the task's) and
-`/audit:task done` drops it. `attribute()` then sorts paths into `predates` (dirty at the start
+an attempt's change from older dirt afterwards is a record taken when it began.
+`take_start_snapshot()` is what `/audit:task start` calls: every path `status_paths()` lists —
+`git status --porcelain -z`, so a name with a space or a non-ASCII byte is read verbatim and a
+rename gives both names — with the first characters of its `file_hash`, the stamp's `dirtyPaths`
+spelling, written on the task as `startSnapshot` by the same write that starts it, since git
+cannot rebuild it and the state directory can be deleted. `start_snapshot()` is its one reader. A
+re-start keeps the record (an earlier attempt's own edits are the task's) and `/audit:task done`
+drops it in the close's own write; a start record an earlier version left under the state
+directory is not read. `attribute()` then sorts paths into `predates` (dirty at the start
 at the same bytes), `during`, and `mixed` (dirty then and changed since, which no commit can
 split); with no record it falls back to each file's mtime against `startedAt` and says so in its
 `basis`. `undeclared_changes()` is that sort over every path no in_progress task covers, and the one
@@ -5911,7 +5914,7 @@ print does. An applied answer writes `drive.answer` - `word`, `reason`, `at` - a
 sign-off` given in advance waits on no decision and writes none. Both writes go through
 `write_drive_record`, which is `_evidence_io.write_plan_file` - the plan-file lock every recorder
 takes - with the plan revalidated with the record in place; a record that cannot be written raises,
-and `drive` stops on it. A deleted `.claude/state/drive/<phase>.json` loses no answer, since the
+and `drive` stops on it. A deleted `.claude/state` loses no answer, since the
 identity is on the phase: the `dsr-block` stage of `tests/test_drive_phase.py` deletes it between a
 stop and each answer, and `dsr6` is the plan-writer case `_deps.PLAN_WRITERS` cites for
 `write_drive_record`. The record is written already scrubbed (`_manifest_io.scrubbed_plan`), which
@@ -5922,8 +5925,8 @@ costs the drive nothing: nothing it sends on is ever taken off the record.
 session runner recorded - `role`, `sessionId` (null for an outcome with no result), `model`, `seq`,
 `round`, `cost`, `record`, `stream`, `head`, `start`, and `startedAt`/`ms` when the record holds
 them (`session_entry`) - written by `note_sessions` before the note, under the same lock and the same
-scrub, and replaced whole when a new start records its first (`record_session`). The drive's state
-file holds no copy: every reader of a session asks the task - the session a resume goes to
+scrub, and replaced whole when a new start records its first (`record_session`). The drive keeps
+no copy: every reader of a session asks the task - the session a resume goes to
 (`recorded_session`), the earlier rounds of a resumed one (`session_rounds`), the writer's claim
 (`writer_claim`), the hand-back's warm session (`last_writer_session`, noted with the findings on
 the start a phase review's hand-back re-opens - `REVIEW_FIX`, read by the start after it - by
@@ -5950,18 +5953,20 @@ record that exists; the reviewer's dispatch is the stop note it was handed out u
 writer round it reviews (`REVIEW_NOTE`, `reviewer_out`), and its redispatch cap is read off the
 records (`restored_unread`). **What the disk cannot say** is whether a dispatch with no outcome yet
 is running, was never started, or died before its runner wrote anything: the drive waits on it in
-all three cases, as it does with its state intact, and its `run:` line is the way on when the main
-loop knows no session is running it. A record left by a drive that wrote no hand-outs is
-still found, and counted, with no command to print (`restored_round` reads its round). Deleting
+all three cases, and its `run:` line is the way on when the main loop knows no session is running
+it. A record left by a drive that wrote no hand-outs is still found, and counted, with no command
+to print; its round is the task's entry's, else 0 (`restored_round`) - the session's prompt beside
+it is a log and decides nothing. Deleting
 `.claude/state/sessions/drive/` as well loses whatever no step had read: the task holds only what
 was read. A writer round whose record holds no result is the `no-writer-result` decision naming the
 record and the stream it read (`no_writer_result`), never `no-executor-return` and never a fresh
-dispatch. The `ss-block` stage deletes the state file between a red gate and `--answer resume` and
-resumes the same session; the `ls-block` stage deletes it with a reviewer out, with a reviewer or a
+dispatch. The `ss-block` stage deletes the drive's own directory under `.claude/state` between a red
+gate and `--answer resume` and resumes the same session; the `ls-block` stage deletes it with a
+reviewer out, with a reviewer or a
 writer finished and unread, and over a reviewer whose redispatch is spent. The phase-scope
 validation session is not a task's: its dispatches, and the verdicts it read, are kept on its
 hand-outs under a node of the HEAD it judged (`validation_node`, `held_verdicts`), never on a task.
-**A wave loses nothing to a lost state file either.** Which tree a member works in is read off
+**A wave loses nothing to a lost drive directory either.** Which tree a member works in is read off
 git's worktree list and the marker in each tree (`_worktrees.marked_trees`, `member_tree`), and its
 base off that marker (`member_base`) - the phase's `drive` record holds which members the open wave
 holds (`WAVE_FIELD`, below); a
@@ -5980,7 +5985,7 @@ close made before the cadence was set is not counted (`cr1`); each dispatch writ
 (`ci_mark`), and the phase's finish takes it away (`ci_unmark`). A run is out while the phase's
 `ci` records no conclusion for the mark's commit (`ci_left_out`); the closes since are the done
 tasks the mark does not list, the hours since run from its moment (`ci_since`, `cr3`). The
-`lsw-block` stage deletes the state file mid-wave, with one member's gate read back and
+`lsw-block` stage deletes the drive's directory mid-wave, with one member's gate read back and
 another's still running, and its twin keeps it: both give the same outcome, and neither file
 holds a tree, a launch, a lock or a CI run.
 
@@ -6042,8 +6047,8 @@ than whether one was due. Every round is taken off the plan as it stands (`round
 filing or re-binding earlier in the same step is the round it records, and a base run joined from
 an earlier start is this start's round (`join_base`). The `vc` cases in `tests/test_drive_phase.py`
 hold each reading; `lm1`/`lm2` drive one task through a red gate and its rerun, a high-risk
-confirm, an accepted scope change and a reviewer dispatch with the state file deleted before every
-`next`, and print the same drive lines as with it intact.
+confirm, an accepted scope change and a reviewer dispatch with the drive's directory deleted before
+every `next`, and print the same drive lines as with it intact.
 
 **A decision raised once by an act is computed from what that act recorded**, never from the
 decision: a red gate from the run it stands on (`stored_red`, the newest red run `held_run`
@@ -6155,8 +6160,7 @@ inline run too, under `WRITER_RULE`, with the reason on the line below it, and a
 token (`launch_token()`) on it as `--launch` (`with_launch()`), and marks the launch with that
 token in a hand-out of its own written before the command is printed - `<task>.<start>.gate.json`,
 or `<phase>.phase.gate.json`, under `.claude/state/sessions/drive/` (`launch_path`, `write_launch`),
-never in the drive's state file, so a drive whose state was lost still waits on the gate it
-launched under the same token (`lsw1`). The run it started is the subject's run carrying the token, found through
+so the drive waits on the gate it launched under the same token (`lsw1`). The run it started is the subject's run carrying the token, found through
 `_evidence_io.run_by_launch` over `read_rows` - the records the plan holds as well as the
 ledger's rows, both carrying the token - never "a run the drive had not seen before", which a
 sibling's run of the same subject also is. When no run carries it because another run's record
@@ -6210,7 +6214,7 @@ The base measurement a red asks for is chosen the same way, over the red steps o
 run: past the bound, unmeasured, or under `auto` it is `dispatch-base`, whose `run:` line is this
 script's own `base-run` verb, and `wait-base` holds until that run has left its reading. Its
 reading is `run-test-gate.py`'s own `base_red` over the base run, which no recorded row carries,
-so the run keeps it in a record of its own, one per launch beside the drive's state
+so the run keeps it in a record of its own, one per launch in the drive's directory
 (`base_progress_path`), which `next` folds into the start's mark each time it reads the mark
 (`base_mark`). A `base-run` claims its launch before it reads whether the launch ran, and reads
 the mark again once it holds the claim (`claim_launch`, `measure_launch`) - so of two started for
@@ -6376,7 +6380,7 @@ on with that record named, to the bound its own gate steps set, then asked as `g
 clock and the process table stood in for, `bz10` holds those stand-ins to the real reading's
 shapes, and `bz9` drives the unreadable record. A
 base measured under the bound still runs inside `next` and decides before any round. The
-drive's state file has one writer, `next`, and every write of it or of a run's record replaces the
+start's base mark has one writer, `next`, and every write of it or of a run's record replaces the
 file whole (`write_json_atomic`), so neither a `next` running beside the base run nor a write cut
 half-way loses the reading; measured under the bound it runs inside `next`, held to `BASE_MEASURE_SECONDS`, and a
 run stopped there is handed to the background rather than read. The start's mark is written before
@@ -6449,12 +6453,21 @@ spends the rest, and `finish` takes the record and any wave left off once the dr
 Everything else is derived where it is read: the review rounds from the filed phase returns
 (`review_rounds`), a finding's validation verdict from its pass's hand-out, the sort's notes from
 that verdict (`finding_note`), and the round cap's note from the notes the task already carries
-(`cap_stop`). A triage's accept survives the state file deleted after it (`lpa1`, `lpa2`). A wave
+(`cap_stop`). A triage's accept survives the drive's directory deleted after it (`lpa1`, `lpa2`). A wave
 the plan does not hold - one an older driver kept in its state file alone - is resumed over the
 members whose work waits in carry refs or in the trees git lists (`carried_members`,
 `kept_members`; `lsw4`-`lsw6`). The `lpw-block` stage drives a two-member
-wave to sign-off with the state file deleted before every `next` and prints the same drive lines as
-its twin that keeps it (`lpw1`, `lpw2`), and neither drive writes the file (`lpw3`). Which brief
+wave to sign-off with the drive's directory deleted before every `next` and prints the same drive
+lines as its twin that keeps it (`lpw1`, `lpw2`), and neither drive writes a state file (`lpw3`). **The drive keeps
+no state file at all**, and one an earlier version left under `.claude/state/drive/` is never
+read. The `lsd-block` stage drives a two-task
+phase from its start to sign-off with the whole `.claude/state` deleted before every `next` - an
+undeclared file edited before the start, its clock ahead of every start, told from the attempt's
+own by the task's `startSnapshot` - and prints the same lines as its twin that keeps it (`lsd1`,
+`lsd2`); neither writes a per-phase state file or a per-task start record there (`lsd3`), and the
+files an earlier version left, planted before every `next`, change no line (`lsd4`). What the drive
+still writes under `.claude/state/drive/` (`_filed_returns.drive_dir`) is working files - a
+signal's explanation, a redo's held patch, a base run's progress record. Which brief
 the executor was handed for which start is the task's stop note (`STOP_NOTE`, `handed_out`), so an
 agent that filed nothing becomes a decision, never a silent second dispatch. A decision is printed again on every `next` until `--answer` gives one of
 its options; an option it does not offer, or one that records a reason given none, is exit 2.

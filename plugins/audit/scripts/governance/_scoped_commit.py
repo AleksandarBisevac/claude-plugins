@@ -1259,15 +1259,19 @@ def commit_message(header, coauthor, claims=None, trailers=None):
 # A task commit carries exactly its attempt: nothing that was in the tree before
 # the attempt began, and nothing made during it left out in silence. The only
 # way to tell the two apart afterwards is a record taken AT THE START, so `start`
-# writes one - every dirty path with a digest of its bytes - and the committer and
-# `done` compare the tree against it. A path dirty then at the same bytes now
-# PREDATES the attempt; a path absent from it, or at other bytes, changed DURING
-# it.
+# writes one on the task, in the same write that starts it - every dirty path
+# with a digest of its bytes - and the committer and `done` compare the tree
+# against it. A path dirty then at the same bytes now PREDATES the attempt; a
+# path absent from it, or at other bytes, changed DURING it.
+#
+# ON THE TASK, NEVER UNDER THE STATE DIRECTORY. Git cannot say what was dirty
+# before a start, so nothing else can rebuild the record; a copy under the state
+# directory was lost with it, and a copy an earlier version left there is not
+# read at all.
 #
 # THE DIGEST IS THE STAMP'S SPELLING (`_tree_stamp._dirty_paths`): the first
 # characters of `_journal_io.file_hash`, null for a path whose bytes are not
-# there to read. The record is a file rather than a stamp line, so it carries no
-# path bound.
+# there to read.
 #
 # KEPT ACROSS A RE-START, REMOVED BY THE CLOSE. A retry - and an unblock followed
 # by a start - continues the same unfinished work, and an earlier attempt's own
@@ -1280,8 +1284,7 @@ def commit_message(header, coauthor, claims=None, trailers=None):
 # a task recording more than one attempt: an earlier attempt's own edit would
 # read as exactly that. An unblock resets the count, and there the fallback can
 # still be wrong in that direction - the record is what does not.
-ATTEMPT_DIR = "attempts"
-ATTEMPT_RECORD_VERSION = 1
+START_SNAPSHOT_KEY = "startSnapshot"
 ATTEMPT_DIGEST_CHARS = 16
 
 BASIS_SNAPSHOT = "the snapshot `start` recorded of every dirty path's bytes"
@@ -1327,62 +1330,35 @@ def path_marks(git_root, paths):
     return marks
 
 
-def attempt_record_path(state_dir, task_id):
-    """Where the start record of `task_id` lives under the state directory."""
-    safe = re.sub(r"[^A-Za-z0-9_.-]", "_", str(task_id))
-    return os.path.join(str(state_dir), ATTEMPT_DIR, "%s.json" % (safe,))
-
-
-def read_attempt(state_dir, task_id):
-    """`(record, why)` - the start record of `task_id`, or None and why not."""
-    path = attempt_record_path(state_dir, task_id)
-    try:
-        with open(path, "r", encoding="utf-8") as fh:
-            record = json.load(fh)
-    except (OSError, IOError):
-        return None, "no start snapshot was recorded for %s" % (task_id,)
-    except ValueError as exc:
-        return None, "the start snapshot %s does not parse (%s)" % (path, exc)
-    if not isinstance(record, dict) or record.get("taskId") != str(task_id) \
-            or not isinstance(record.get("paths"), dict):
-        return None, ("the start snapshot %s is not one of %s's"
-                      % (path, task_id))
+def start_snapshot(task):
+    """`(record, why)` - the start snapshot `task` carries, or None and why not."""
+    record = task.get(START_SNAPSHOT_KEY)
+    if record is None:
+        return None, "no start snapshot was recorded for %s" % (task.get("id"),)
+    if not isinstance(record, dict) or not isinstance(record.get("paths"), dict):
+        return None, ("the start snapshot on %s is not a record of paths"
+                      % (task.get("id"),))
     return record, ""
 
 
-def record_attempt(state_dir, git_root, task_id, attempt, started_at):
-    """`(said, why)` - write the start record of `task_id`, or keep the one a
-    re-start of the same unfinished work already has. `said` is the sentence
-    for the start's output; `why` is set when nothing could be recorded."""
-    held, _problem = read_attempt(state_dir, task_id)
+def take_start_snapshot(git_root, task):
+    """`(record, said, why)` - the start snapshot a start writes on `task`: the
+    one a re-start of the same unfinished work already carries, else the
+    tree's dirty paths read now. `said` is the sentence for the start's
+    output; `record` None, and `why` set, when git would not describe the
+    tree."""
+    held, _problem = start_snapshot(task)
     if held is not None:
-        return ("start snapshot kept from attempt %s (%d dirty path(s) then): a "
-                "re-start continues the same work"
-                % (held.get("attempt"), len(held["paths"])), "")
+        return held, ("start snapshot kept from attempt %s (%d dirty path(s) "
+                      "then): a re-start continues the same work"
+                      % (held.get("attempt"), len(held["paths"]))), ""
     paths, why = status_paths(git_root)
     if paths is None:
-        return "", why
-    record = {"v": ATTEMPT_RECORD_VERSION, "taskId": str(task_id),
-              "attempt": attempt, "startedAt": started_at,
+        return None, "", why
+    record = {"attempt": task.get("attempts"), "startedAt": task.get("startedAt"),
               "paths": path_marks(git_root, paths)}
-    path = attempt_record_path(state_dir, task_id)
-    try:
-        _mio.atomic_write_text(path, json.dumps(record, indent=1,
-                                                sort_keys=True) + "\n")
-    except OSError as exc:
-        return "", "the start snapshot could not be written to %s (%s)" % (
-            path, exc)
-    return ("start snapshot recorded: %d dirty path(s) predate this attempt"
-            % (len(paths),), "")
-
-
-def drop_attempt(state_dir, task_id):
-    """Remove the start record of `task_id`; True when one was removed."""
-    try:
-        os.remove(attempt_record_path(state_dir, task_id))
-        return True
-    except OSError:
-        return False
+    return record, ("start snapshot recorded: %d dirty path(s) predate this "
+                    "attempt" % (len(paths),)), ""
 
 
 def _iso_seconds(text):
@@ -1431,7 +1407,7 @@ def attribute(git_root, paths, record, started_at):
 
 def run_state_rels(project, config, git_root):
     """The plugin's own runtime directories, git-root relative: the state
-    directory a start record lives in, and the logs beside it."""
+    directory and the logs beside it."""
     hc = _loader.load_hooks_config(modname="audit__config")
     root = pathlib.Path(project)
     rels = [_invariants._rel(str(hc.state_dir(root, config or {})), git_root),

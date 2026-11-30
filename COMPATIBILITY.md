@@ -758,6 +758,12 @@ depending on an implementation:
   on purpose: a slot missing a key this release writes is how it tells that the hooks
   in force came from an older copy. A promise that the shape held still would take
   that diagnosis away,
+- what the step driver writes under `stateDir` — a signal's explanation, a redo's held
+  patch, a base run's progress record, its hand-outs and briefs. The start snapshot that
+  tells a task's change from older dirt is on the task (`startSnapshot`). An earlier
+  release also kept a state file per phase (`drive/<phase>.json`) and a start record per
+  task (`attempts/<taskId>.json`) there; neither is written now, and one left on disk is
+  not read,
 - the hooks' payload handling, and every exit code except the validators' — the CI
   verdict `/audit:status --gate` returns is a fair thing to want promised and is not
   promised here, so pin the plugin version if you wire it into a pipeline,

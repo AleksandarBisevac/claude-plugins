@@ -2722,8 +2722,8 @@ ESCALATIONS = {"redFirst": HUMAN_RED_FIRST, "inheritedTests": HUMAN_INHERITED}
 # verdict records what it read. `keys` stays for a reader older than the
 # signatures, which reads them alone. The sign-off record also holds the head
 # the phase review was dispatched at (`REVIEW_HEAD_FIELD`), which the sign-off
-# verb's remedy reads. The drive's own state directory still holds its file
-# under `DRIVE_DIRNAME`, which no settlement reader asks.
+# verb's remedy reads. No settlement is read from the drive's working files
+# under `DRIVE_DIRNAME` (`drive_dir`).
 DRIVE_DIRNAME = "drive"
 DRIVE_KEY = _decide.DRIVE_KEY
 SIGNOFF_FIELD = "signOff"
@@ -2780,9 +2780,12 @@ def needs_human(returns, settled=(), bound=()):
             and (a["key"], a["sha256"]) not in pairs]
 
 
-def drive_state_path(state_dir, phase_id):
-    """The driver's state file for `phase_id` under `state_dir`."""
-    return os.path.join(str(state_dir), DRIVE_DIRNAME, "%s.json" % (phase_id,))
+def drive_dir(state_dir):
+    """The directory of the drive's working files under `state_dir`: a
+    signal's explanation, a redo's held patch, a base run's progress record.
+    The drive keeps no state file of a phase there; one an earlier version
+    left is never read."""
+    return os.path.join(str(state_dir), DRIVE_DIRNAME)
 
 
 def phase_signoff(phase):
