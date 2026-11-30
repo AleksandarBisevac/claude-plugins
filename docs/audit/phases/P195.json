@@ -1,0 +1,166 @@
+{
+  "id": "P195",
+  "title": "The drive keeps no state of its own",
+  "status": "pending",
+  "description": "S2b.16 (redesign chain B), split in three: task marks, phase fields, the file.",
+  "desiredOutcome": "Every drive decision comes from the plan and git: deleting .claude/state between any two next calls changes no outcome, and the drive state file and its helpers are gone",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P195.1",
+      "title": "Every per-task drive mark is derived from the plan and git or recorded on the task's start, and the mark helpers are deleted",
+      "status": "pending",
+      "description": "Redesign step (S2b.16 part 1 of 3, drop-drive-state): the per-task marks the drive keeps in its state file (`_mark`/`_marked`/`_marked_any_start` over kinds such as confirmed, rerun, gated, writer, undeclared, scopeAccepted, followed, straysSettled, shotFollow, dispatched-reviewer, REVIEWER_KEY, VALIDATE_KEY, BASE_MEASURED, BASE_TRIED, STORED_RED, REVIEW_ASKED, COMMIT_REFUSAL, COMMIT_OVERRIDE, INTEGRATION_REFUSAL, and the decision/answer marks of decision_mark/decided_mark/settle_mark/open_mark/mark_keeper/base_mark) are each either derived from the plan and git (the task's record in the shard, its writer/reviewer records with their round, its gate rows, commit trailers) or, where a fact is a human answer or a once-only notice, recorded on the task's current start in the shard. Classify every kind in the change's outcome: derived (from what) / recorded (where) / deleted (why it is no longer needed).\n\nProperty: with the state file deleted before any `next`, the task-level outcome is the same as with it intact, for every kind. Owner rule: the `_mark` helpers and every task-level state read/write are deleted in this change (phase-level fields and the state file itself are parts 2 and 3); report measured code lines (K-poc linekinds.py \"code\") before/after per changed .py, aiming at a net decrease.\n\nRed-first: a fixture task driven through a red gate + rerun, a high-risk confirm, a scope change accepted and a reviewer dispatch, with the state file deleted between every two `next` calls, gives the same sequence of drive lines as without deletion (today: repeated dispatches/asks).",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/manifest/_filed_returns.py",
+        "tests/test_drive_phase.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "changelog.d/P195.1.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a task through red gate+rerun, high-risk confirm, accepted scope change and reviewer dispatch with the state file deleted between every two next calls prints the same drive lines as without deletion"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P195.2",
+      "title": "Every phase-level drive field is derived from the plan and git or recorded on the phase, and the phase-level state reads are deleted",
+      "status": "pending",
+      "description": "Redesign step (S2b.16 part 2 of 3): the phase-level fields of the drive's state file (wave/waves incl. wave.held and wave.base, phaseReview, phaseGate, summary, leave, declined, continued, lintProbe, noFf, unreviewedFixes, integrated, answersAccepted, coverageAccepted, and a stopped redo's numbering and re-binding marks) are derived from the plan and git or recorded in the phase's record in the shard (phase.drive already holds the stop and its answer). Classify every field in the outcome: derived (from what) / recorded (where) / deleted (why).\n\nProperty: with the state file deleted before any `next`, a wave in flight, a phase review, the sign-off summary and every sign-off answer give the same outcome as with it intact. Delete the phase-level state reads/writes in the same change; report measured code lines before/after per changed .py, aiming at a net decrease.\n\nRed-first: a fixture phase of two wave members driven to sign-off with the state file deleted between every two `next` calls gives the same sequence of drive lines as without deletion.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "changelog.d/P195.2.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a two-member wave phase driven to sign-off with the state file deleted between every two next calls prints the same drive lines as without deletion"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P195.1"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P195.3",
+      "title": "The drive state file and its read, write and drop helpers are deleted; the start snapshot moves to the task's start record",
+      "status": "pending",
+      "description": "Redesign step (S2b.16 part 3 of 3): `read_state`/`write_state`/`drop_state` and the drive's state file are deleted. The session prompt is written to the session's scratch as a log, never read as a source of a decision; the `attempts/` snapshot of dirty paths at a start moves to the task's start record in the shard (path + blob hash), since git alone cannot say what was dirty before the start. Dependants: /audit:doctor (its state row), meter-usage.py (SessionStart cleanup of state families), tools/sweep-selftests.py (the list of names a live session writes under state/), `_filed_returns.drive_state_path`/`DRIVE_DIRNAME`, audit-lookup's `briefs/`, `_doctor_trail.py`. COMPATIBILITY \"Outside\": files under stateDir are already not a contract; changelog fragment `removed`.\n\nProperty and red-first: a fixture phase driven from start to sign-off with the whole `.claude/state` deleted between every two `next` calls gives the same sequence of outcomes as without deletion. Report measured code lines before/after per changed .py; this part must be a net decrease.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/manifest/_filed_returns.py",
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "plugins/audit/scripts/status/_doctor_trail.py",
+        "tests/test_drive_phase.py",
+        "tests/test__doctor_trail.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "changelog.d/P195.3.removed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a fixture phase driven start to sign-off with .claude/state deleted between every two next calls gives the same outcomes as without deletion"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__doctor_trail.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P195.2"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    }
+  ]
+}
