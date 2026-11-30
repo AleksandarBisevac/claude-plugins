@@ -4896,7 +4896,8 @@ def gate_task_step(command, task_id, project=None):
     the step is a lone `audit-status.py --gate` that was NOT given `--task`
     because the script it names does not declare that option or cannot be read
     (`_task_option_gap`). `note` is None when nothing was withheld for that
-    reason."""
+    reason, or the line saying a `--ci-job` was taken out of the command the
+    task's gate runs (`command` then no longer carries it)."""
     if task_id is None or any(c in command for c in _NOT_A_LONE_COMMAND):
         return command, None
     try:
@@ -4913,7 +4914,37 @@ def gate_task_step(command, task_id, project=None):
             "[run-test-gate] the task exemption was not applied: this step runs "
             "%s, which %s, so it is run as declared, without --task %s."
             % (scripts[0], gap, task_id))
+    if "--ci-job" in argv:
+        command, dropped = _without_ci_job(command)
+        if not dropped:
+            return command, (
+                "[run-test-gate] the task exemption was not applied: this "
+                "step carries --ci-job in a spelling that could not be taken "
+                "out, and audit-status refuses it beside --task, so it is run "
+                "as declared, without --task %s." % task_id)
+        note = (
+            "[run-test-gate] --ci-job was dropped from this step for task %s: "
+            "a task's gate is never the CI job's own status step "
+            "(audit-status refuses the flag beside --task), so it counts the "
+            "bugs the CI cadence filed, as every gate but that step does."
+            % task_id)
+        return "%s --task %s" % (command, shlex.quote(str(task_id))), note
     return "%s --task %s" % (command, shlex.quote(str(task_id))), None
+
+
+def _without_ci_job(command):
+    """`(command, dropped)`: `command` with every `--ci-job` word taken out,
+    and whether any was. The words are read raw - quotes kept, `$VAR` and `~`
+    unexpanded - so the rest of the line is the one the plan wrote and only
+    the flag leaves; a `--ci-job` inside a longer quoted word is that word's
+    text, not a flag, and stays."""
+    lexer = shlex.shlex(command, posix=False)
+    lexer.whitespace_split = True
+    words = list(lexer)
+    kept = [w for w in words if w.strip("'\"") != "--ci-job"]
+    if len(kept) == len(words):
+        return command, False
+    return " ".join(kept), True
 
 
 def with_gate_task(command, task_id, project=None):
@@ -4921,7 +4952,10 @@ def with_gate_task(command, task_id, project=None):
     an `audit-status.py` that declares `--task`, carrying `--gate` and no
     `--task` yet; otherwise `command` exactly as declared, and always so for a
     `task_id` of None. A copy that does not declare it, or cannot be read, gets
-    no flag (`gate_task_step` says so).
+    no flag (`gate_task_step` says so). A `--ci-job` the step carries is
+    dropped when `--task` is appended: that flag marks the CI job's own status
+    step, which a task's gate is never, and `audit-status.py` refuses the two
+    together (`gate_task_step` says so too).
 
     THE ARGV IS THE ONE CHANNEL. The task reaches the plan's gate step as a
     flag on that step's own command line because anything ambient - an

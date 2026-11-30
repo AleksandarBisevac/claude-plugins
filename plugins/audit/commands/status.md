@@ -218,8 +218,14 @@ and yours, so a red CI run holds the phase until the bug is closed, and a releas
 reading the plan's open bugs counts it too. The verb refuses `--ci-job` beside `--task`
 (a task's gate is never CI's own step) and without `--gate`. Which command carries it is
 the CI job's to decide — this repository's `tools/verify.sh` passes it when `CI=true` —
-and nothing stops a plan's own gate step from carrying it; a step that does no longer
-holds a phase over a red run, and says so on its `set aside` line.
+and nothing stops a plan's own gate step from carrying it. Such a step sets the bug aside
+wherever the gate step runs as declared - a phase or sign-off run of `run-test-gate.py` - and
+no longer holds that phase over a red run, saying so on its `set aside` line. A **task's**
+gate is never CI's own step, so when `run-test-gate.py` scopes a lone `audit-status.py --gate`
+step to a task (it appends `--task`) it takes `--ci-job` out of the command it runs and prints
+a line saying so: the task's gate counts the bug, as every other gate does, instead of
+meeting the usage refusal above. The step recorded for the task keeps the command the plan
+declared.
 
 The mark is one no hand-filed bug carries: `bug-add` refuses that reporter from
 `--reported-by`, and writes it only under `--ci-run <run> --phase <P>`, for a run that

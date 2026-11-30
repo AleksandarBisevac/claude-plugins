@@ -16740,6 +16740,66 @@ def _gate_task_env_cases(check):
     check("gte4 `run-test-gate.py <plan> P1 --task P1.2` runs the plan's gate "
           "step as `... --gate --task P1.2`: exit=%r ran=%r" % (code, ran),
           code == M.E_OK and ran == [status + " --task P1.2"])
+    _gate_task_ci_job_cases(check, repo, status)
+
+
+def _gate_task_ci_job_cases(check, repo, status):
+    """A plan whose own gate step is the CI job's status step (`--ci-job`) still
+    has a task gate: the flag is the sign-off and CI run's alone, and the status
+    script refuses it beside `--task`, so a task-scoped run drops it - and says
+    so - rather than handing every task a usage error."""
+    plan = {"meta": {"version": 3, "buildCommands": {}},
+            "phases": [{"id": "P1", "title": "p", "status": "in_progress",
+                        "testGate": [], "tasks": [
+                            {"id": "P1.2", "title": "t", "status": "in_progress",
+                             "files": ["a.txt"]}]}],
+            "bugs": []}
+    _write(os.path.join(repo, "plan.json"), json.dumps(plan))
+    ci_step = status + " --ci-job"
+    # A quoted flag with a neighbour after it: the neighbour must survive.
+    quoted_step = status + " '--ci-job' --json"
+
+    def ran(command, task):
+        buf = _io.StringIO()
+        with _ctx.redirect_stdout(buf), _ctx.redirect_stderr(buf):
+            res = M.run_gate(repo, [("gate", command)], task=task)
+        return res["steps"][0], buf.getvalue()
+    scoped, scoped_out = ran(ci_step, "P1.2")
+    whole, _ = ran(ci_step, None)
+    plain, _ = ran(status, "P1.2")
+    quoted, _ = ran(quoted_step, "P1.2")
+    drop_cmd, drop_note = M.gate_task_step(ci_step, "P1.2")
+    keep_cmd, keep_note = M.gate_task_step(ci_step, None)
+    bare_cmd, bare_note = M.gate_task_step(status, "P1.2")
+    check("gte5 a gate step carrying --ci-job, scoped to a task, runs and exits "
+          "on the gate's verdict (0) instead of the status script's usage "
+          "refusal (2), whether the flag is bare or quoted; the same step for "
+          "no task keeps the flag; a step with no flag is unchanged: "
+          "scoped=%r whole=%r plain=%r "
+          "quoted=%r argv=%r/%r/%r"
+          % (scoped.get("exit"), whole.get("exit"),
+             plain.get("exit"), quoted.get("exit"), drop_cmd,
+             keep_cmd, bare_cmd),
+          scoped.get("exit") == 0 and plain.get("exit") == 0
+          and quoted.get("exit") == 0
+          and drop_cmd == status + " --task P1.2"
+          and "--ci-job" not in shlex.split(drop_cmd)
+          and "--ci-job" not in shlex.split(
+              M.gate_task_step(quoted_step, "P1.2")[0])
+          and "--json" in shlex.split(M.gate_task_step(quoted_step, "P1.2")[0])
+          and keep_cmd == ci_step and keep_note is None
+          and bare_cmd == status + " --task P1.2" and bare_note is None
+          and whole.get("exit") == 0)
+    check("gte6 the note names the dropped flag and why - once, in the output - "
+          "while the step's recorded command stays the one the plan declared, "
+          "and a step that had no flag prints no such note: note=%r out=%r "
+          "recorded=%r"
+          % (drop_note, scoped_out, scoped.get("command")),
+          drop_note is not None and "--ci-job" in drop_note
+          and "P1.2" in drop_note and "task" in drop_note
+          and scoped_out.count("--ci-job was dropped") == 1
+          and scoped.get("command") == ci_step
+          and "--ci-job was dropped" not in (bare_note or ""))
 
 
 def _foreign_status_cases(check):

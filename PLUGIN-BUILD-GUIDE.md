@@ -5298,6 +5298,17 @@ what still refuses is the half where a gate's verdict is a claim about bytes it 
 itself. With no declared files there is nothing to sort by, so both halves are `None` and the
 whole set is attributed to the gate — the direction a guard may be wrong in.
 
+**A task's run scopes the plan's own status step to the task, and drops the CI flag doing it.** A
+gate step that is one `audit-status.py ... --gate` command (no operator, no comment, no `--task`
+yet) whose script declares `--task` is run with `--task <id>` appended (`gate_task_step`); the
+recorded step keeps the declared command. The same step carrying `--ci-job` - a plan reusing the
+CI job's status command as its `gate` - has that word taken out of the command a task's gate
+runs (`_without_ci_job`, which leaves every other word as written) and the run prints a line
+saying so: `audit-status.py` refuses `--ci-job` beside `--task`, so leaving it in would hand
+every task gate a usage error (exit 2) instead of the gate's verdict, and a task's gate counts
+the bug the CI cadence filed in any case. A phase or sign-off run (no task) runs the step as
+declared, `--ci-job` included, so there it sets that bug aside.
+
 **`-uall` is load-bearing, and its limit is stated rather than left to be assumed.**
 Without it git collapses a **wholly untracked** directory to one `?? dir/` entry, so a
 fix-in-place gate that *creates* a file inside one moves no porcelain line and the bracket

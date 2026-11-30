@@ -67,7 +67,11 @@ own `audit-status.py --gate` step should pass `--ci-job`**: that step alone
 sets such a bug aside, because the next close commits it and the next run,
 counting it, would be red on CI's earlier verdict and file another bug about
 itself. Every other gate - a task's, sign-off's, yours - counts it, so a red run
-holds the phase until the bug is closed. `/audit:status`'s `--ci-job` paragraph
+holds the phase until the bug is closed. A plan whose own `gate` build command is
+that step, `--ci-job` included, behaves the same way: `run-test-gate.py` runs it as
+declared for a phase or sign-off run, where it sets the bug aside, and for a task's
+gate drops the flag (printing a line that says so), so the task's gate counts the bug
+instead of failing on a usage error. `/audit:status`'s `--ci-job` paragraph
 says what the flag refuses.
 
 After the sign-off commit nothing reads CI again: a run that ends red after
