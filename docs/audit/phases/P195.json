@@ -6244,7 +6244,7 @@
     {
       "id": "P195.15-fj9",
       "title": "The start record's writer and the snapshot suite's tree removal satisfy the write and fixture-removal lints",
-      "status": "in_progress",
+      "status": "done",
       "description": "Red at aae475d after P195.13: (1) tests/test__deps.py pw1 - _scoped_commit.take_start_snapshot() decides a path it writes (via _manifest_io.atomic_write_text, the start record under git's per-worktree dir) and no table in tools/lints/_deps.py classifies it: add the OTHER_WRITERS row saying what it writes (or route it through an existing classified writer); (2) tools/_suite.py s23 - tests/test__scoped_commit.py builds a git repository and removes it with a bare shutil.rmtree (around line 302), which leaves git's read-only loose objects behind on windows: use the harness's tree removal (_harness.remove_tree or the staged-fixture helper the rule names) instead of adding an exemption. Prove both red before and green after.",
       "files": [
         "plugins/audit/scripts/governance/_scoped_commit.py",
@@ -6269,13 +6269,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "f9da7be318ee",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Added one OTHER_WRITERS row in tools/lints/_deps.py for scripts/governance/_scoped_commit.py take_start_snapshot via _manifest_io.atomic_write_text, with the reason (start record under audit-start-records in the working tree's git directory, untracked, no plan reader, gone when the task ends). In tests/test__scoped_commit.py replaced the bare shutil.rmtree(state) at the sc-ss3 setup with _harness.remove_tree(state) and dropped the now-unused shutil import (ruff flagged it). Wrote changelog.d/P195.15.fixed.md. After: python3 tests/test__deps.py --selftest exit 0, 313/313; python3 tools/_suite.py --selftest exit 0, 35/35; python3 tests/test__scoped_commit.py --selftest exit 0, 97/97; gate command python3 tools/sweep-selftests.py tests/test__deps.py tests/test__scoped_commit.py tools/_suite.py exit 0, 3/3 files ok, 445 cases; --register-citations exit 0 (0 found); release.py changelog-check exit 0; ruff exit 0. No exemption added; the row is a classification of a real writer and the rmtree was replaced, not excused. Dependants: _scoped_commit.py itself unchanged so its 15 importers and the PLUGIN-BUILD-GUIDE section stay correct; tools/lints/_deps.py gained only a table row, so its importers (tests/test__deps.py etc.) still correct - test__deps passes; tests/test__scoped_commit.py's names used by tools/affected.py unchanged. No documented section is made untrue.",
+        "descriptive": "The two reds left by the start-record change (writer unclassified, bare tree removal) are closed at the cause with a classified writer row and the harness's tree removal."
       },
       "startedAt": "2026-11-30T15:14:30Z",
-      "completedAt": null,
+      "completedAt": "2026-11-30T15:30:05Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -6313,17 +6313,29 @@
             "ms": 538787,
             "basis": "durationMs in run 2026-11-30T15:28:21Z.8fd905's record (run-test-gate --record)",
             "runId": "2026-11-30T15:28:21Z.8fd905"
+          },
+          {
+            "basis": "hand-out to the filed return (P195.15-fj9 `writerClaim` (round 1 of start 2026-11-30T15:14:30Z), recorded at 2026-11-30T15:18:46Z); the agent's own start is not recorded, so any wait before it is inside this length",
+            "kind": "writer",
+            "ms": 252000,
+            "startedAt": "2026-11-30T15:14:34Z"
+          },
+          {
+            "basis": "hand-out to the filed return (P195.15-fj9 `reviewerRecord` (start 2026-11-30T15:14:30Z), recorded at 2026-11-30T15:29:48Z); the agent's own start is not recorded, so any wait before it is inside this length",
+            "kind": "reviewer",
+            "ms": 79000,
+            "startedAt": "2026-11-30T15:28:29Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit f9da7be318ee",
+            "kind": "commit",
+            "ms": 2214,
+            "startedAt": "2026-11-30T15:30:01Z"
           }
         ],
         "firstStartedAt": "2026-11-30T15:14:30Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-11-30T15:14:30Z",
-        "dirtyPaths": 3,
-        "record": "97aecc2734475f78d3fc0ccc776009a9"
-      },
       "writerClaim": {
         "start": "2026-11-30T15:14:30Z",
         "round": 1,
@@ -6709,7 +6721,179 @@
             "returnDigest": "sha256:06c03abc5eb635499b3beac318c5afabd4b6ecf876504091b8bedaa15ae166f2"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "f9da7be318ee",
+        "at": "2026-11-30T15:30:05Z",
+        "return": "P195.15-fj9 `reviewerRecord` (start 2026-11-30T15:14:30Z)"
+      },
+      "redFirst": {
+        "status": "not-attempted",
+        "basis": "regression task, tests.add is none and expectRedFirst is false; the two existing reds were watched on the unchanged tree before the edit: `python3 tests/test__deps.py --selftest` printed FAIL pw1 (take_start_snapshot() decides a path it writes ... no table classifies it), 312/313; `python3 tools/_suite.py --selftest` printed FAIL s23 (tests/test__scoped_commit.py bare shutil.rmtree at line 302), 34/35.",
+        "at": "2026-11-30, before the edit"
       }
+    },
+    {
+      "id": "P195.16-fj9",
+      "title": "A red CI run still holds a phase's sign-off, and only the CI job's own status step sets the cadence's bug aside, by a mark no hand-filed bug can carry",
+      "status": "in_progress",
+      "description": "Whole-phase review of P195 found two defects in P195.11 (542c764e). (1) Regression: P195.11 sets the cadence-filed CI bug aside in EVERY audit-status --gate, but drive-phase's ci_settle turns a red run into a did-line and no stop, so that bug failing the status gate (this repo's meta.buildCommands.gate, run by task and sign-off gates) was the only thing holding a phase over red CI; now a phase signs off and lands over a red run (only guard-release still stops it). (2) The set-aside trusts the free-text reportedBy == 'full-gate.py --ci-run', which bug-add --reported-by accepts from anyone: a hand-filed high bug with that string passes every gate, and the gate prints that it was filed for a red CI run (verified on a copy of examples/acme-store). Property: the cadence's own bug is set aside only where the loop arises - the CI job's own status step (an explicit flag tools/verify.sh passes there), never in task, sign-off or local gates; a red phase.ci record (or the open cadence bug) holds the phase's sign-off; and the set-aside reads a mark only full-gate.py's filing can write (bug-add refuses the reserved reporter from a person, or the mark is a field the verb sets), so a hand-filed bug can never carry it. If drive-phase.py must change for the sign-off hold, widen scope (P195.17 also edits drive-phase.py and runs after this task). Red-first: cases for both defects, red on HEAD.",
+      "files": [
+        "plugins/audit/scripts/status/_status_facts.py",
+        "plugins/audit/scripts/status/audit-status.py",
+        "plugins/audit/scripts/governance/full-gate.py",
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tools/verify.sh",
+        "tests/test__status_facts.py",
+        "tests/test_audit_status.py",
+        "tests/test_full_gate.py",
+        "tests/test_audit_task.py",
+        "plugins/audit/commands/status.md",
+        "changelog.d/P195.11.fixed.md",
+        "changelog.d/P195.16.fixed.md",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tools/gate-parity.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__status_facts.py tests/test_audit_status.py tests/test_full_gate.py tests/test_audit_task.py"
+        ],
+        "gateBasis": "files"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-11-30T15:41:17Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-11-30T15:41:13Z",
+          "text": "quotes status.md's '[--view active|archived|all]' usage line, which this task does not change",
+          "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-11-30T15:41:13Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/status/_status_facts.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/status/_status_facts.py - a section headed by its path"
+        },
+        {
+          "at": "2026-11-30T15:41:13Z",
+          "reader": "tools/gate-parity.py",
+          "reads": "tools/verify.sh",
+          "text": "declared to answer a reading: tools/gate-parity.py reads tools/verify.sh - quotes its text beside its path: 'npx vitest run'"
+        },
+        {
+          "at": "2026-11-30T15:41:21Z",
+          "text": "drive stop: handed out the executor (agent) for the start of 2026-11-30T15:41:17Z over scope 95b81777801c"
+        }
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-11-30T15:41:17Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-11-30T15:41:17Z",
+        "dirtyPaths": 3,
+        "record": "b70bd290a2b80863c9be4a6c2f839f73"
+      }
+    },
+    {
+      "id": "P195.17-fj9",
+      "title": "A refusal the drive keeps on a task's start names no path and carries no command output into the committed plan",
+      "status": "pending",
+      "description": "Whole-phase review of P195: P195.1 moved the commit refusal (COMMIT_REFUSAL, drive-phase.py ~8761-8775, callers ~9067/9113/9143) and the integration refusal (INTEGRATION_REFUSAL ~11429) from the gitignored .claude/state into 'drive mark:' notes on the task, which are committed and pushed - with the whole commit-task-work.py output (out+err), which names undeclared changed paths (untracked file names) and carries git/commit-hook output, and the refused paths. The machine-path scrub removes neither names nor content. Property: what the plan keeps of a refusal is what a decision needs (exit code, the run it refused over, whether it is the verdict's refusal, a digest of the words), never paths or output; the words the human answers over are printed from the verb's live output or a re-run, or kept off the plan (e.g. under the state directory keyed by the start). Also: marks keyed by startedAt at one-second resolution - two starts in one second read the earlier start's marks; key by a start token if cheap. Red-first: a case where a refusal naming an untracked path lands in the plan, red on HEAD.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/manifest/_filed_returns.py",
+        "tests/test_drive_phase.py",
+        "tests/test__filed_returns.py",
+        "changelog.d/P195.17.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__filed_returns.py"
+        ],
+        "gateBasis": "files"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P195.16-fj9"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P195.18-fj9",
+      "title": "No changelog fragment, printed remedy or local default describes the drive state file or a gate this machine cannot run",
+      "status": "pending",
+      "description": "Whole-phase review of P195: (a) changelog.d/P195.2.changed.md says accepted reviewer answers are still kept in .claude/state/drive/<phase>.json and read from there, and that the sign-off refusal always adds the 'none marked there' sentence; changelog.d/P195.1.changed.md says the phase-level fields the state file holds are unchanged - P195.10 and P195.3 made all of these false; rewrite them to the shipped behaviour (the release appends every fragment into one section). (b) close-phase.py ~3397 _reach_remedy tells the user to record a settlement in the driver's state of a checkout - since P195.10 settlements are read only from phase.drive.signOff.answersAccepted in the plan copies; print the remedy that works. (c) tools/verify.sh: selftests-floor is per-run and red when FLOOR_PYTHON (default python3.8) does not run, so a plain local verify.sh can never be green on a machine without 3.8 (this one has 3.14 and 3.9); keep it required where CI=true and, outside CI, skip it with a printed named reason (never silently), and say so in CONTRIBUTING; keep gate-parity green. (d) PLUGIN-BUILD-GUIDE.md ~6866 and ~6918 still say stages are queued in / the lock is held on the drive's state - fix to the call's ctx.",
+      "files": [
+        "changelog.d/P195.1.changed.md",
+        "changelog.d/P195.2.changed.md",
+        "plugins/audit/scripts/git/close-phase.py",
+        "tests/test_close_phase.py",
+        "tools/verify.sh",
+        "CONTRIBUTING.md",
+        "PLUGIN-BUILD-GUIDE.md",
+        "changelog.d/P195.18.fixed.md"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_close_phase.py tools/gate-parity.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P195.16-fj9"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
     }
   ],
   "reviewPerTask": "signals",
@@ -6721,34 +6905,51 @@
   "startedAt": "2026-11-30T05:46:37Z",
   "drive": {
     "stop": {
-      "at": "2026-11-30T15:11:41Z",
-      "decision": "gate-red-base-unknown",
-      "subject": "P195.14-fj9",
-      "basis": "GATE RED: python3 tools/sweep-selftests.py tests/test__worktrees.py + affected/r; the base measured for this start was taken for run 2026-11-30T14:39:02Z.f96870, not for this red (2026-11-30T15:11:34Z.e99a71), and this red's own reading names no base run",
+      "at": "2026-11-30T15:31:37Z",
+      "decision": "triage",
+      "subject": "P195",
+      "basis": "no phase review is due; no finding open",
       "options": [
-        "rerun",
-        "measure-base",
-        "block"
+        "sign-off",
+        "fix",
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
       ]
     },
     "answer": {
-      "word": "measure-base",
-      "reason": "",
-      "at": "2026-11-30T15:12:01Z"
+      "word": "leave",
+      "reason": "red-first of the floor leg was shown by its first executor (P195.6) on a8d0a649 under /usr/bin/python3 3.9.6 - tests/test_drive_phase.py 965/1271, 'unrecognized arguments' - and the leg itself went red on 3.8 in CI run 46415967937 over three real 3.8 failures, fixed by P195.12 and green on 3.8 in run 46445611877",
+      "at": "2026-11-30T15:31:32Z"
     },
     "waves": 3,
     "signOff": {
       "continued": [
         "P195.2 intent diverges: owner: 'nastavi autonomno' - the divergence (accepted reviewer answers still in the state file) is finding 1, fixed in this phase by its fix task",
         "P195.9-fj9 intent diverges: owner: 'nastavi autonomno' - red-first was shown by the first executor of this work (P195.6) on a8d0a649 under /usr/bin/python3 3.9.6: tests/test_drive_phase.py 965/1271 with 'unrecognized arguments', green at eb990279; the whole-tree floor sweep is measured by the cadence's CI run"
-      ]
+      ],
+      "carried": {
+        "P195-R1": "BUG-35-icj",
+        "P195-R2": "BUG-35-icj",
+        "P195-R3": "BUG-35-icj",
+        "P195-R9": "BUG-35-icj",
+        "P195-R11": "BUG-35-icj",
+        "P195-R12": "BUG-35-icj",
+        "P195-R13": "BUG-35-icj",
+        "P195-R14": "BUG-35-icj"
+      },
+      "leftOpen": {
+        "P195-R8": "red-first of the floor leg was shown by its first executor (P195.6) on a8d0a649 under /usr/bin/python3 3.9.6 - tests/test_drive_phase.py 965/1271, 'unrecognized arguments' - and the leg itself went red on 3.8 in CI run 46415967937 over three real 3.8 failures, fixed by P195.12 and green on 3.8 in run 46445611877"
+      }
     }
   },
   "ci": {
-    "runId": "46434668079",
-    "sha": "6e1b344f95e23426ab1be812d154dbcc65e92f20",
-    "at": "2026-11-30T15:01:56Z",
+    "runId": "46445611877",
+    "sha": "aae475d73ba176d391ab97b507f9a91032548b97",
+    "at": "2026-11-30T15:30:07Z",
     "conclusion": "failure",
-    "supersedes": "46428830377"
+    "supersedes": "46434668079"
   }
 }

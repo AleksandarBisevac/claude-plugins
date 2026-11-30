@@ -1866,7 +1866,8 @@
       "P170.1",
       "P176.2-ihj",
       "P195.6-fj9",
-      "P195.9-fj9"
+      "P195.9-fj9",
+      "P195.18-fj9"
     ],
     "PLUGIN-BUILD-GUIDE.md": [
       "P2.4",
@@ -2441,7 +2442,9 @@
       "P195.5-fj9",
       "P195.8-fj9",
       "P195.10-fj9",
-      "P195.13-fj9"
+      "P195.13-fj9",
+      "P195.18-fj9",
+      "P195.16-fj9"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -3415,7 +3418,8 @@
       "P167.7-fge",
       "P169.31-6l3",
       "P175.4-i91",
-      "P195.11-fj9"
+      "P195.11-fj9",
+      "P195.16-fj9"
     ],
     "plugins/audit/commands/sync.md": [
       "P3.1",
@@ -4850,7 +4854,8 @@
       "P186.4-7kg",
       "P188.1",
       "P191.2-l8h",
-      "P195.10-fj9"
+      "P195.10-fj9",
+      "P195.18-fj9"
     ],
     "plugins/audit/scripts/git/manage-worktrees.py": [
       "P18.4",
@@ -6276,7 +6281,8 @@
       "P192.1",
       "P195.10-fj9",
       "P195.3",
-      "P195.13-fj9"
+      "P195.13-fj9",
+      "P195.16-fj9"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -6998,7 +7004,8 @@
       "P169.2",
       "P169.31-6l3",
       "P175.2",
-      "P195.11-fj9"
+      "P195.11-fj9",
+      "P195.16-fj9"
     ],
     "plugins/audit/scripts/status/audit-doctor.py": [
       "P10.3",
@@ -7208,7 +7215,8 @@
       "P194.1",
       "P194.3-4hm",
       "P195.5-fj9",
-      "P195.11-fj9"
+      "P195.11-fj9",
+      "P195.16-fj9"
     ],
     "plugins/audit/scripts/status/audit-version.py": [
       "P67.1",
@@ -9770,7 +9778,8 @@
       "P186.2",
       "P188.1",
       "P195.6-fj9",
-      "P195.9-fj9"
+      "P195.9-fj9",
+      "P195.16-fj9"
     ],
     "tools/harvest-worktree.py": [
       "P43.3"
@@ -10088,7 +10097,9 @@
       "P169.25-6l3",
       "P170.1",
       "P195.6-fj9",
-      "P195.9-fj9"
+      "P195.9-fj9",
+      "P195.16-fj9",
+      "P195.18-fj9"
     ],
     "plugins/audit/scripts/governance/_gate_derive.py": [
       "P79.2",
@@ -10229,7 +10240,8 @@
       "P169.7",
       "P169.16-6l3",
       "P169.41-6l3",
-      "P195.11-fj9"
+      "P195.11-fj9",
+      "P195.16-fj9"
     ],
     "plugins/audit/tests/test_full_gate.py": [
       "P80.10",
@@ -12214,7 +12226,8 @@
       "P195.4-fj9",
       "P195.5-fj9",
       "P195.8-fj9",
-      "P195.10-fj9"
+      "P195.10-fj9",
+      "P195.17-fj9"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -12401,7 +12414,8 @@
       "P192.1",
       "P195.1",
       "P195.3",
-      "P195.10-fj9"
+      "P195.10-fj9",
+      "P195.17-fj9"
     ],
     "plugins/audit/tests/test__filed_returns.py": [
       "P118.3",
@@ -13835,8 +13849,9 @@
       "P184.1",
       "P188.1",
       "P195.1",
+      "P195.10-fj9",
       "P195.3",
-      "P195.10-fj9"
+      "P195.17-fj9"
     ],
     "tests/test__fmt.py": [
       "P131.1"
@@ -14220,7 +14235,8 @@
       "P169.31-6l3",
       "P169.34-6l3",
       "P175.2",
-      "P195.11-fj9"
+      "P195.11-fj9",
+      "P195.16-fj9"
     ],
     "tests/test__surface_digest.py": [
       "P131.1",
@@ -14419,7 +14435,8 @@
       "P193.2-lt7",
       "P194.1",
       "P194.3-4hm",
-      "P195.3"
+      "P195.3",
+      "P195.16-fj9"
     ],
     "tests/test_audit_task.py": [
       "P131.1",
@@ -14502,7 +14519,8 @@
       "P192.1",
       "P195.10-fj9",
       "P195.3",
-      "P195.13-fj9"
+      "P195.13-fj9",
+      "P195.16-fj9"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -14534,7 +14552,8 @@
       "P186.4-7kg",
       "P188.1",
       "P191.2-l8h",
-      "P195.10-fj9"
+      "P195.10-fj9",
+      "P195.18-fj9"
     ],
     "tests/test_commit_audit_state.py": [
       "P131.1",
@@ -14801,7 +14820,8 @@
       "P195.5-fj9",
       "P195.7-fj9",
       "P195.8-fj9",
-      "P195.10-fj9"
+      "P195.10-fj9",
+      "P195.17-fj9"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -14815,7 +14835,8 @@
       "P169.7",
       "P169.16-6l3",
       "P169.41-6l3",
-      "P195.11-fj9"
+      "P195.11-fj9",
+      "P195.16-fj9"
     ],
     "tests/test_gen_demo_manifest.py": [
       "P131.1",
@@ -15885,10 +15906,12 @@
       "P194.3-4hm"
     ],
     "changelog.d/P195.1.changed.md": [
-      "P195.1"
+      "P195.1",
+      "P195.18-fj9"
     ],
     "changelog.d/P195.2.changed.md": [
-      "P195.2"
+      "P195.2",
+      "P195.18-fj9"
     ],
     "changelog.d/P195.3.removed.md": [
       "P195.3",
@@ -15916,7 +15939,8 @@
       "P195.10-fj9"
     ],
     "changelog.d/P195.11.fixed.md": [
-      "P195.11-fj9"
+      "P195.11-fj9",
+      "P195.16-fj9"
     ],
     "changelog.d/P195.12.fixed.md": [
       "P195.12-fj9"
@@ -15929,6 +15953,15 @@
     ],
     "changelog.d/P195.15.fixed.md": [
       "P195.15-fj9"
+    ],
+    "changelog.d/P195.16.fixed.md": [
+      "P195.16-fj9"
+    ],
+    "changelog.d/P195.17.fixed.md": [
+      "P195.17-fj9"
+    ],
+    "changelog.d/P195.18.fixed.md": [
+      "P195.18-fj9"
     ]
   },
   "bugs": [
@@ -16704,7 +16737,7 @@
     {
       "id": "BUG-38-fj9",
       "title": "CI red on ci/p195 at a8d0a64 (run 46384013806)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-11-30T09:57:54Z",
       "reportedBy": null,
@@ -16714,8 +16747,56 @@
       "actual": null,
       "files": [],
       "taskId": null,
+      "fixedIn": "058eb7a4",
+      "notes": "the CI red at a8d0a64 (run 46384013806) was exactly test__config dg8-dg10, fixed by P195.8-fj9 at 058eb7a4, and windows rfs4-rfs11/tu1, fixed by P195.7-fj9 at b5b7a41e; the cadence's own CI at 058eb7a re-checks both"
+    },
+    {
+      "id": "BUG-39-fj9",
+      "title": "CI red on ci/p195 at eb99027 (run 46395503795)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-11-30T10:52:21Z",
+      "reportedBy": null,
+      "description": "CI run 46395503795 of phase P195 on ci/p195 at eb9902791017ab245379e0f5fef3430f6b5be2d0 ended failure. Failed jobs: selftests (windows, cp1252 3), selftests (windows, plain 4), selftests (windows, cp1252 1), selftests (linux, stress 1), selftests (windows, plain 2), selftests (linux, plain 1). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/46395503795 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": "058eb7a4",
+      "notes": "the reds at eb99027 (run 46395503795) were test__config dg8-dg10, windows rfs4-rfs11/tu1 and test__deps; every selftests job is green at 058eb7a (run 46404028937), after P195.7-fj9 (b5b7a41e) and P195.8-fj9 (058eb7a4)"
+    },
+    {
+      "id": "BUG-40-fj9",
+      "title": "CI red on ci/p195 at 058eb7a (run 46404028937)",
+      "status": "not_a_bug",
+      "severity": "high",
+      "reportedAt": "2026-11-30T11:47:23Z",
+      "reportedBy": null,
+      "description": "CI run 46404028937 of phase P195 on ci/p195 at 058eb7a40f8c18c56f316196d3a6191e07332897 ended failure. Failed jobs: lint + manifests + e2e (linux). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/46404028937 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "run 46404028937 at 058eb7a: every selftests job green; the one red step is status --gate failing on open-high-bugs (BUG-38-fj9, filed by the CI cadence itself) and blocked-tasks (P195.6-fj9, since cancelled) - plan state, not code; the self-feeding filing is a recorded cadence defect being fixed in this phase"
+    },
+    {
+      "id": "BUG-41-fj9",
+      "title": "CI red on ci/p195 at 82103c5 (run 46412533874)",
+      "status": "not_a_bug",
+      "severity": "high",
+      "reportedAt": "2026-11-30T12:09:51Z",
+      "reportedBy": null,
+      "description": "CI run 46412533874 of phase P195 on ci/p195 at 82103c5142025e1280205c8e4cd2bfc51e74b3e6 ended failure. Failed jobs: lint + manifests + e2e (linux). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/46412533874 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "run 46412533874 at 82103c5: the one red step is status --gate on open-high-bugs, which were BUG-39-fj9/BUG-40-fj9 filed by the CI cadence itself - plan state, not code; the self-feeding filing is a recorded cadence defect being fixed in this phase"
     },
     {
       "id": "BUG-42-fj9",
@@ -16732,6 +16813,70 @@
       "taskId": "P195.12-fj9",
       "fixedIn": "3587908e",
       "notes": null
+    },
+    {
+      "id": "BUG-43-fj9",
+      "title": "CI red on ci/p195 at 689be36 (run 46424354029)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-11-30T13:28:51Z",
+      "reportedBy": null,
+      "description": "CI run 46424354029 of phase P195 on ci/p195 at 689be363836b7e8b6b9efb79054c25d964cb5a4a ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (linux, floor 1), selftests (linux, floor 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/46424354029 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": "f9da7be3",
+      "notes": "every code red its run named (floor and windows/linux selftests: detect_plan_skip one1, stamp_verification, probe_stub, _deps, worktrees ut4/ut5, manifest_vocab, gen_demo_manifest, _suite s23, validate_manifest sp1) is green at f9da7be3 in CI run 46451069794, whose only red is the status gate on an open bug whose close had not been committed"
+    },
+    {
+      "id": "BUG-44-fj9",
+      "title": "CI red on ci/p195 at 542c764 (run 46428830377)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-11-30T14:02:53Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 46428830377 of phase P195 on ci/p195 at 542c764e056e39ef9eb5bf866853b8d395a748a3 ended failure. Failed jobs: selftests (linux, floor 1), selftests (linux, floor 2), lint + manifests + e2e (linux). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/46428830377 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": "f9da7be3",
+      "notes": "every code red its run named (floor and windows/linux selftests: detect_plan_skip one1, stamp_verification, probe_stub, _deps, worktrees ut4/ut5, manifest_vocab, gen_demo_manifest, _suite s23, validate_manifest sp1) is green at f9da7be3 in CI run 46451069794, whose only red is the status gate on an open bug whose close had not been committed"
+    },
+    {
+      "id": "BUG-45-fj9",
+      "title": "CI red on ci/p195 at 6e1b344 (run 46434668079)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-11-30T15:02:01Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 46434668079 of phase P195 on ci/p195 at 6e1b344f95e23426ab1be812d154dbcc65e92f20 ended failure. Failed jobs: selftests (linux, floor 2), lint + manifests + e2e (linux), selftests (linux, stress 1), selftests (linux, plain 2), selftests (windows, plain 1), selftests (linux, plain 1), selftests (windows, plain 2), selftests (windows, plain 3), selftests (linux, floor 1), selftests (linux, stress 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/46434668079 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": "f9da7be3",
+      "notes": "every code red its run named (floor and windows/linux selftests: detect_plan_skip one1, stamp_verification, probe_stub, _deps, worktrees ut4/ut5, manifest_vocab, gen_demo_manifest, _suite s23, validate_manifest sp1) is green at f9da7be3 in CI run 46451069794, whose only red is the status gate on an open bug whose close had not been committed"
+    },
+    {
+      "id": "BUG-46-fj9",
+      "title": "CI red on ci/p195 at aae475d (run 46445611877)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-11-30T15:30:12Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 46445611877 of phase P195 on ci/p195 at aae475d73ba176d391ab97b507f9a91032548b97 ended failure. Failed jobs: selftests (linux, stress 1), selftests (linux, stress 2), lint + manifests + e2e (linux), selftests (linux, plain 1), selftests (linux, plain 2), selftests (linux, floor 1), selftests (windows, plain 2), selftests (windows, plain 3), selftests (windows, plain 1), selftests (linux, floor 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/46445611877 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": "f9da7be3",
+      "notes": "every code red its run named (floor and windows/linux selftests: detect_plan_skip one1, stamp_verification, probe_stub, _deps, worktrees ut4/ut5, manifest_vocab, gen_demo_manifest, _suite s23, validate_manifest sp1) is green at f9da7be3 in CI run 46451069794, whose only red is the status gate on an open bug whose close had not been committed"
     }
   ],
   "deferred": {
