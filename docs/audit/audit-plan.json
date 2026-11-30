@@ -16890,6 +16890,22 @@
       "taskId": null,
       "fixedIn": "f9da7be3",
       "notes": "every code red its run named (floor and windows/linux selftests: detect_plan_skip one1, stamp_verification, probe_stub, _deps, worktrees ut4/ut5, manifest_vocab, gen_demo_manifest, _suite s23, validate_manifest sp1) is green at f9da7be3 in CI run 46451069794, whose only red is the status gate on an open bug whose close had not been committed"
+    },
+    {
+      "id": "BUG-47-fj9",
+      "title": "CI red on ci/p195 at f9da7be (run 46451069794)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-11-30T16:09:31Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 46451069794 of phase P195 on ci/p195 at f9da7be318ee78db6ca948b05640ddac505044e0 ended failure. Failed jobs: lint + manifests + e2e (linux). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/46451069794 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": "83ad298c",
+      "notes": "run 46451069794 at f9da7be was red only on the status gate over BUG-38, whose close had not been committed; 83ad298c committed it, and CI is green since at 65dd5ff (46458625436), e76bb5a (46463116644), 2410b01 (46466721145) and d5cdcd1 (46472765883)"
     }
   ],
   "deferred": {
