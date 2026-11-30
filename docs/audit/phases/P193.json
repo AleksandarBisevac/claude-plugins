@@ -1,0 +1,76 @@
+{
+  "id": "P193",
+  "title": "Wave and background-gate facts are read from git and the shard",
+  "status": "pending",
+  "description": "S2b.14 (redesign chain B).",
+  "desiredOutcome": "A lost drive state file mid-wave loses nothing: member trees from git worktree list and the shard, the running gate from lastRun plus a live pid",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P193.1",
+      "title": "Kept trees, the background gate, the lock and CI are read from git, the shard and lock files; the state-file copies are deleted",
+      "status": "pending",
+      "description": "Redesign step (S2b, chain B): the drive's wave and background-gate facts are read from git and the shard, not from the drive's state file. Today the drive's state file holds which member worktrees a wave keeps, which background gate is running and the lock/CI facts; when that file is lost mid-wave the wave is lost (the drive no longer names the members' trees and does not wait for the live gate).\n\nProperty: kept trees come from `git worktree list` plus the member status in the shard; a background gate comes from the task's `lastRun` launch key plus whether its pid is alive; the lock from the lock file; CI from `phase.ci`. The one exception kept on purpose: waiting on a live process, said as such in the line the drive prints. Owner rule: the new readers replace the state-file reads in the same change - delete the state fields and the code that writes them for these facts (not the whole state file; that is a later step), and report measured code lines before/after per changed .py (K-poc linekinds.py \"code\").\n\nRed-first: mid-wave, delete the drive's state file -> the next `next` names the same member trees and waits on the live gate (today: the wave is lost). Twin: with the state intact the outcomes are identical. Dependants to check and keep green: manage-worktrees.py, integrate-task.py, audit-status.py (its list of kept trees).",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/_wave.py",
+        "plugins/audit/scripts/git/_worktrees.py",
+        "tests/test_drive_phase.py",
+        "tests/test__wave.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "changelog.d/P193.1.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: mid-wave with the drive state file deleted, next names the same member trees and waits on the live gate; with the state intact the outcomes are identical"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__wave.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    }
+  ]
+}
