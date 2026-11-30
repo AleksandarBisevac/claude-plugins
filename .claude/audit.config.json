@@ -2,9 +2,19 @@
   "executor": {
     "waveWidth": 3,
     "worktreeSetup": "npm ci --no-audit --no-fund",
-    "phaseGateOnly": ["capture-screenshots.mjs", "check-report-interactive.mjs", "verify.sh"]
+    "phaseGateOnly": [
+      "capture-screenshots.mjs",
+      "check-report-interactive.mjs",
+      "verify.sh"
+    ]
   },
   "review": {
     "perTask": "signals"
+  },
+  "ci": {
+    "cadence": {
+      "closes": 1
+    },
+    "workflow": "ci.yml"
   }
 }
