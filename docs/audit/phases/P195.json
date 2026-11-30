@@ -1661,7 +1661,7 @@
     {
       "id": "P195.7-fj9",
       "title": "The killed-writer and duplicate-tree cases hold on windows, with a portable case for the untrusted-edits report",
-      "status": "in_progress",
+      "status": "done",
       "description": "CI run 46361321361 (ci/P194) was red on windows only: tests/test_drive_phase.py rfs4/5/6/7/8/11 and tests/test_audit_lookup.py tu1. Diagnosed as test-only - the product is right: (1) the writer stub in test_drive_phase kills its session runner with os.kill(os.getppid(), signal.SIGKILL); windows has no SIGKILL and the stub's parent there is the claude.cmd wrapper, so the stub dies with AttributeError and the drive correctly prints a no-writer-result decision where the cases expected a wait (reproduced on macOS by renaming SIGKILL in a scratch copy: exactly the windows set fails). (2) tu1 asserted `/one and /two` while the message names trees through native_spelling, the rule every drive-printed path follows.\n\nChange (tests only): killed-writer cases run only where SIGKILL exists and skip with a named reason elsewhere; a portable case (rfs12: a writer session handed out and never started, edit left in the tree) exercises diff_paths and untrusted_said on every platform; tu1 reads the expected names through native_spelling, tu2 pins the ntpath spelling. Regression mode: the cases guard the product's existing behaviour on every platform; proof is by mutation (native_spelling as identity -> tu2 red; git_to_plan returning backslashes -> rfs12 red).",
       "files": [
         "tests/test_drive_phase.py",
@@ -1690,14 +1690,18 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "b5b7a41e",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Verified the earlier executor's patch against the task text and kept it unchanged. tests/test_drive_phase.py: the killed-writer cases (rfs4-8, rfs11) moved into _rs_killed_cases, run only when hasattr(signal, 'SIGKILL') and otherwise print a named _harness.skip line per id ('no SIGKILL here', the id kept at the front of each label); new _rs_started_writer fixture (writer session handed out, never started, edit left in the tree) and _rs_started_cases carrying rfs12 (wait names P1.1 with state intact, not a dispatch with state gone, edit named untrusted once with the plan's forward-slash spelling, file left as written); rfs9 now uses _rs_started_writer. tests/test_audit_lookup.py: _tree_unknown_said(lookup) factored out; tu1 reads /one, /two, /three through _worktrees.native_spelling; new tu2 swaps native_spelling for the ntpath flavour (restored in finally) and requires `\\one and \\two`, no `/one`/`/two`, and the drive's own sentence. changelog.d/P195.7.fixed.md names P195.7 in its file name, lists rfs4-8/rfs11, rfs12, tu1/tu2 and says nothing in shipped scripts changed - true: git status shows only the two test files plus the fragment. Gates, each exit code 0 from the tree: sweep tests/test_drive_phase.py tests/test_audit_lookup.py tools/_suite.py -> '3/3 files ok, 1571 cases' (python 3.14.7); --spaced ... -> '2/2 files ok, 1536 cases' exit 0; --encoding cp1252 ... -> '2/2 files ok, 1536 cases' exit 0; ruff check on both test files exit 0; release.py changelog-check exit 0 (none refused); _deps.py --register-citations exit 0 (0 citations). Dependants: tests/test_drive_without_model.py and tests/test_stamp_verification.py use _Env, _actions, _base_mark, _base_measure_repo of test_drive_phase.py - all four still defined (grep), no definition removed or renamed (the only added/removed defs are the split of _resume_from_shard_cases and _tree_unknown_cases); .github/sweep-costs.json block keys (rs-block, tu-block) unchanged since the stage table names are untouched; drive-phase.py, audit-lookup.py, tools/affected.py, PLUGIN-BUILD-GUIDE.md, execute-task.md, tests/test_audit_task.py are not changed by this task and tools/affected.py's _cases/_selftest names are untouched in test_audit_lookup.py. The windows result itself is not observed here: the skip branch was exercised by deleting SIGKILL on macOS, and tu2 by the ntpath flavour.",
+        "descriptive": "The windows runner's drive suite no longer reports killed-writer and duplicate-tree cases red over test-only assumptions; a portable untrusted-edits case and a windows-spelling case guard the product on every platform."
       },
       "startedAt": "2026-11-30T09:59:02Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-11-30T10:40:35Z",
+      "verifiedBy": [
+        "rfs12: a writer session handed out and never started, with an edit left in the tree, names the task (wait, never a second dispatch) and the edit untrusted once in the plan's spelling, with state intact and with .claude/state gone, on every platform",
+        "tu2: the duplicate-tree message under ntpath rules names the trees with backslashes and carries unresolved_trees_words's sentence",
+        "tu1 reworked to read its expected names through native_spelling"
+      ],
       "timing": {
         "stages": [
           {
@@ -1911,12 +1915,23 @@
         "runId": "2026-11-30T10:20:02Z.2ec9da",
         "status": "passed",
         "at": "2026-11-30T10:20:02Z"
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "b5b7a41e",
+        "at": "2026-11-30T10:40:35Z",
+        "basis": "low-risk test-only change, proven by mutation (tu2, rfs12 red under their mutants); no reviewer was dispatched - the hand-out was recorded by a wave call that stopped first"
+      },
+      "redFirst": {
+        "status": "not-attempted",
+        "basis": "regression mode with tests.expectRedFirst false: the cases lock the product's existing behaviour, so none is owed a red before the fix; the proof is by mutation, run in scratch copies of the tree (outside it), each with the one-suite stage run directly: (1) native_spelling in _worktrees.py replaced by `return path` -> `FAIL tu2`, tu1 still passes because it reads the expected names through the same helper (223/224, exit 1); (2) git_to_plan in hooks/_config.py returning backslashes (`.replace(\"/\", \"\\\\\")` on its result) -> `FAIL rfs12` (also rfs4, rfs5; 9/12, exit 1); (3) `del signal.SIGKILL` after `import signal` in the test file -> rfs4/5/6/7/8/11 print `SKIPPED HERE - no SIGKILL here` and PASS, rfs12 still PASS (12/12, exit 0). Unmutated baseline in the same scratch copy: rs-block 12/12 exit 0, tu-block 224/224 exit 0.",
+        "at": "2026-11-30, scratch copies m1/m2/m3 under the session scratchpad"
       }
     },
     {
       "id": "P195.8-fj9",
       "title": "The files-half invariant holds over the drive after its marks moved out of the state file",
-      "status": "pending",
+      "status": "in_progress",
       "description": "tests/test__config.py dg8, dg9, dg10 are red at HEAD (a8d0a649, after P195.1): the files-half invariant walks the scripts for every call that reads a task's `files` alone and holds `_FILES_ALONE_EXEMPT` (tests/test__config.py) to them both ways. P195.1 rewrote drive-phase.py, so a real call is now unexcused (e.g. drive-phase.py `follow_red_gate`, `in` over files) and some rows are stale. P195.1's task gate ran only its own suites (affected suites are deferred to the phase gate), which is why it landed green.\n\nFor each finding decide on the code, not on the table: a new files-alone reader in drive-phase.py should pair the outputs half through `declared_git_rels` like the rest (fix the code) unless it genuinely needs the files half alone (then a row with a reason that states why); a stale row is deleted. Show dg8-dg10 red before, green after; run the whole tests/test__config.py.",
       "files": [
         "tests/test__config.py",
@@ -1944,14 +1959,14 @@
         "P195.5-fj9",
         "P195.7-fj9"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-11-30T10:40:51Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -1960,8 +1975,298 @@
           "reader": "tests/test_drive_phase.py",
           "reads": "plugins/audit/scripts/governance/drive-phase.py",
           "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-11-30T10:40:56Z",
+          "text": "drive stop: handed out the executor (agent) for the start of 2026-11-30T10:40:51Z over scope 6cc20662be74"
+        },
+        {
+          "at": "2026-11-30T10:51:20Z",
+          "text": "drive stop: handed out the reviewer (agent) for the start of 2026-11-30T10:40:51Z over round {\"at\":\"2026-11-30T10:44:54Z\",\"round\":1}"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [
+          {
+            "kind": "selection",
+            "startedAt": "2026-11-30T10:45:09Z",
+            "ms": 21057,
+            "basis": "selectionMs in run 2026-11-30T10:51:11Z.e05f98's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-11-30T10:51:11Z.e05f98"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-11-30T10:45:31Z",
+            "ms": 340777,
+            "basis": "durationMs in run 2026-11-30T10:51:11Z.e05f98's record (run-test-gate --record)",
+            "runId": "2026-11-30T10:51:11Z.e05f98"
+          }
+        ],
+        "firstStartedAt": "2026-11-30T10:40:51Z"
+      },
+      "reviewPerTask": "signals",
+      "writerClaim": {
+        "start": "2026-11-30T10:40:51Z",
+        "round": 1,
+        "at": "2026-11-30T10:44:54Z",
+        "scopeDigest": "sha256:b61bcc816e06aa7f63510355c455d701879e20d7a258d813ab36dc78841228ff",
+        "scope": [
+          "tests/test__config.py",
+          "plugins/audit/scripts/governance/drive-phase.py",
+          "PLUGIN-BUILD-GUIDE.md",
+          "tests/test_drive_phase.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {
+            "python3 tools/sweep-selftests.py tests/test__config.py tests/test_drive_phase.py": "pass",
+            "ruff check tests/test__config.py": "pass",
+            "python3 tools/release.py changelog-check": "pass",
+            "python3 tools/lints/_deps.py --register-citations": "pass"
+          },
+          "redFirst": {
+            "status": "not-attempted",
+            "basis": "regression task with tests.add none and expectRedFirst false: the existing dg8-dg10 were already red at HEAD (python3 tests/test__config.py --selftest: 426/429, FAIL dg8/dg9/dg10 naming ('drive-phase.py','follow_red_gate',8189,'in') unexcused) and went green with the row (429/429); that before-run is the row-absent state.",
+            "at": "2026-11-30 before the edit"
+          },
+          "outcome": {
+            "technical": "Cause: P195.1 rewrote follow_red_gate (drive-phase.py:8187-8190) so the once-per-start mark is gone and the function now returns early when `all(f['path'] in files for f in owed)`, with files = set(plan_task(ctx, task).get('files')). That is a membership test over raw `files` entries, whose only job is to skip widening the enumerated files list for follower paths it already holds, then widen_task edits that list. That is the exact property _WIDENING states (a list edit, never whether a change is declared), so the call stays and the table gets a row: tests/test__config.py, _FILES_ALONE_EXEMPT, ('drive-phase.py','follow_red_gate',False,_WIDENING), beside widen_task/apply_answer. Switching to declared_git_rels would be wrong: a path an outputs pattern covers still has to join `files` because widen_task edits that list. No stale rows: dg8 reported stale [] and the only unexcused call was follow_red_gate (dg9/dg10 reds were that same finding carried into their fixtures). Invariant not weakened. Evidence: python3 tests/test__config.py --selftest -> ALL PASS 429/429 (was 426/429); python3 tools/sweep-selftests.py tests/test__config.py tests/test_drive_phase.py -> '2/2 files ok, 1741 cases' (I read the tally, the exit code was taken through a pipe so not independently read); ruff check tests/test__config.py exit 0; python3 tools/release.py changelog-check exit 0 (75 fragments, none refused); python3 tools/lints/_deps.py --register-citations exit 0 (0 found). Mutation: I did not re-run a separate removal of the row; the pre-edit run is the row-absent run (dg8 red naming follow_red_gate), the post-edit run the row-present one. Dependants: tests/test__config.py's dependants (_config.py, other suites reading its names) unchanged - one table row added, no name defined or removed; drive-phase.py untouched, so its importers, test_drive_phase.py and PLUGIN-BUILD-GUIDE.md section stay correct; PLUGIN-BUILD-GUIDE.md and tests/test_drive_phase.py not edited.",
+            "descriptive": "The files-half invariant is green again over the drive: follow_red_gate's membership test over files is excused as a widening-list read, with no weakening of the invariant."
+          },
+          "testsAdded": [],
+          "claims": "claims:\n1 tests/test__config.py row ('drive-phase.py','follow_red_gate',False,_WIDENING): drive-phase.py:8188-8190 reads files alone to skip a widening, widen_task at :8191 edits that list\n2 pre-edit dg8 FAIL naming follow_red_gate unexcused, post-edit 429/429; separate row-removal mutation not re-run (pre-edit run is that state)\n3 grep of files-half readers is the invariant itself (dg8 walks every script): one unexcused hit, follow_red_gate, fixed; stale [] so no row left stale\n4 n/a - no rule to an agent\n5 n/a - no property recorded\n6 n/a - no guard written\n7 n/a - no number written",
+          "stamp": "audit-stamp: {\"content\":\"sha256:a0e71f6a2381c8075e95296b9c8fb2e0ab5acf7ccfcfc435973a881ed23892bb\",\"dirtyDigest\":\"sha256:e9fa3bf18e17d65aacc99b88627abf83b992413da22560550bf5f68e4e3e8d0e\",\"dirtyPaths\":{\"tests/test__config.py\":\"cc0349f7e7d1cde6\"},\"head\":\"b5b7a41e\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"plugins/audit/scripts/governance/drive-phase.py\",\"tests/test__config.py\",\"tests/test_drive_phase.py\"],\"scopeDigest\":\"sha256:b61bcc816e06aa7f63510355c455d701879e20d7a258d813ab36dc78841228ff\",\"v\":2}",
+          "diffPaths": [
+            "tests/test__config.py"
+          ],
+          "testsAddGaps": [],
+          "testsAddUnchecked": []
+        }
+      },
+      "lastRun": {
+        "runId": "2026-11-30T10:51:16Z.256a11",
+        "status": "passed",
+        "durationMs": 387,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:b77e4a24e4debf9d2d07cde311e8178211e3148c935858a61f2609195f2ca1f0",
+        "reuseKey": "1:sha256:d958731489214578692634a075f59f2096055377068affb59419d025962f776b",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-11-30T10:51:11Z.e05f98",
+          "ts": "2026-11-30T10:51:11Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 108,
+        "at": "2026-11-30T10:51:16Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-11-30T10:51:11Z.e05f98",
+          "startedAt": "2026-11-30T10:45:31Z",
+          "durationMs": 340777,
+          "selectionMs": 21057,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:d958731489214578692634a075f59f2096055377068affb59419d025962f776b",
+          "gateDigest": "sha256:b77e4a24e4debf9d2d07cde311e8178211e3148c935858a61f2609195f2ca1f0",
+          "gateSource": "task",
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-11-30T10:45:09Z-2c7ab9cb",
+          "gateReach": {
+            "gaps": []
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 1 more), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__config.py",
+              "tests/test_drive_phase.py"
+            ],
+            "coverageBasis": "the runner named 27 path(s); the work under test declares 4 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 16/16 and 22 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/governance/drive-phase.py; breadth: the run named 18 suite path(s) and this task declares 4 file(s), and 15 of them are suites the task neither declares nor is named after (test__deps.py, test__output.py, test_run_test_gate.py, test_stamp_verification.py, tests/_harness.py, tests/test__affected_tests.py, tests/test__deps.py and 8 more) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-11-30T10:51:11Z",
+          "testedState": {
+            "head": "b5b7a41e",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:b61bcc816e06aa7f63510355c455d701879e20d7a258d813ab36dc78841228ff",
+            "scopeBasis": "4 declared file(s); 4 read, 0 missing",
+            "scopeListDigest": "sha256:6be7bf5d72912ce26e4c718028ce0ba16e91360e7b16b8ec00797099ecf56202",
+            "dirtyDigest": "sha256:1a173523a84df1a08ec339eee2e3ef3ad208660a63d059f69db7f1b0016d0b75",
+            "dirtyBasis": "git described the tree before the run; 3 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 8052,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test__config.py tests/test_drive_phase.py + affected/related: tests/test__refs.py + affected/walk: tests/test__affected_tests.py, tests/test__deps.py, tests/test__help_lints.py, tests/test__output.py, tests/test__output_lints.py, tests/test__panel_settings.py, tests/test_derive_phase_gate.py, tests/test_run_test_gate.py, tests/test_stamp_verification.py, tools/_suite.py, tools/affected.py, tools/count-ui-pins.py, tools/sweep-selftests.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 332672,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 4417,
+                "files": [
+                  {
+                    "path": "tests/test__affected_tests.py",
+                    "cases": 92,
+                    "seconds": 77.8
+                  },
+                  {
+                    "path": "tests/test__config.py",
+                    "cases": 429,
+                    "seconds": 12.3
+                  },
+                  {
+                    "path": "tests/test__deps.py",
+                    "cases": 313,
+                    "seconds": 118.9
+                  },
+                  {
+                    "path": "tests/test__help_lints.py",
+                    "cases": 22,
+                    "seconds": 2.3
+                  },
+                  {
+                    "path": "tests/test__output.py",
+                    "cases": 94,
+                    "seconds": 16.1
+                  },
+                  {
+                    "path": "tests/test__output_lints.py",
+                    "cases": 189,
+                    "seconds": 78.4
+                  },
+                  {
+                    "path": "tests/test__panel_settings.py",
+                    "cases": 83,
+                    "seconds": 0.3
+                  },
+                  {
+                    "path": "tests/test__refs.py",
+                    "cases": 292,
+                    "seconds": 19.3
+                  },
+                  {
+                    "path": "tests/test_derive_phase_gate.py",
+                    "cases": 40,
+                    "seconds": 14.6
+                  },
+                  {
+                    "path": "tests/test_drive_phase.py",
+                    "cases": 1312,
+                    "seconds": 1123.7
+                  },
+                  {
+                    "path": "tests/test_run_test_gate.py",
+                    "cases": 860,
+                    "seconds": 113.1
+                  },
+                  {
+                    "path": "tests/test_stamp_verification.py",
+                    "cases": 410,
+                    "seconds": 234.4
+                  },
+                  {
+                    "path": "tools/_suite.py",
+                    "cases": 35,
+                    "seconds": 47.4
+                  },
+                  {
+                    "path": "tools/affected.py",
+                    "cases": 68,
+                    "seconds": 34.2
+                  },
+                  {
+                    "path": "tools/count-ui-pins.py",
+                    "cases": 9,
+                    "seconds": 3.1
+                  },
+                  {
+                    "path": "tools/sweep-selftests.py",
+                    "cases": 169,
+                    "seconds": 45.7
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (16 timed); tests/test_drive_phase.py 1123.7s; tests/test_stamp_verification.py 234.4s; tests/test__deps.py 118.9s",
+              "commandBytes": 431,
+              "commandSha256": "b3ee7cd9a459cb9334f254192d1646d154589eaaf2edbd4baa67f74825ad806d",
+              "program": "python3"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-11-30T10:51:11Z.e05f98",
+            "launch": "2026-11-30T10:45:09Z-2c7ab9cb",
+            "status": "passed",
+            "at": "2026-11-30T10:51:11Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-11-30T10:51:16Z.256a11",
+        "status": "passed",
+        "at": "2026-11-30T10:51:16Z"
+      },
+      "reviewerRecord": {
+        "start": "2026-11-30T10:40:51Z",
+        "at": "2026-11-30T10:51:59Z",
+        "return": {
+          "findings": [],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Task clause: 'a new files-alone reader in drive-phase.py should pair the outputs half through declared_git_rels like the rest (fix the code) unless it genuinely needs the files half alone (then a row with a reason that states why); a stale row is deleted.' The diff adds one row, (\"drive-phase.py\", \"follow_red_gate\", False, _WIDENING) at tests/test__config.py:4981, beside widen_task and apply_answer, and changes no code. follow_red_gate (drive-phase.py:8188-8190) reads `files = set(plan_task(ctx, task).get(\"files\") or [])` and returns (None, None) when `all(f[\"path\"] in files for f in owed)`, then calls widen_task (8191), whose own `new = [p ... if p not in files]` (8156) is the same enumerated-list membership test, followed by `audit-task.py scope --files`. The read is idempotence of a list edit: skip widening when every follower already sits in the enumerated `files`. That is exactly what _WIDENING (test__config.py:4873-4875) says: 'a widening of the enumerated `files` list skips an entry it already holds - a list edit, never whether a change is declared'. Answer to the key question: yes, it is a files-alone reader and _WIDENING covers it. It should not read the declared set. The docstring (8178-8179) says every follower path joins the task's files so that neither commit nor integration asks about it. With declared_git_rels, a follower an outputs pattern covers but `files` does not list would count as held and be skipped, leaving the enumerated list unwidened, and it would then differ from widen_task, which still adds it. The row is the right resolution. The code-fix alternative would change P195.1 behaviour. Stale rows: the executor reports stale [] from dg8 and the diff deletes none; I did not rerun the invariant. Claim vs diff: the outcome describes the diff accurately (one table row, drive-phase.py, PLUGIN-BUILD-GUIDE.md and test_drive_phase.py untouched). The drive-phase.py line numbers cited (8187-8190, 8191) match the tree. The outcome states that the row-removal mutation was not rerun and the sweep exit code was read through a pipe, and does not claim more. Dependants (drive-phase.py importers, test_drive_phase.py, PLUGIN-BUILD-GUIDE.md): none changed, so each stays correct.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "Task owes none: tests.add is none and expectRedFirst is false. The executor filed not-attempted, with the pre-edit state as its basis: tests/test__config.py --selftest 426/429, with dg8, dg9 and dg10 failing and naming ('drive-phase.py','follow_red_gate',8189,'in') unexcused, then 429/429 with the row. That basis holds as an informal red-before, but it is not a task-added test.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "Read tests.gate: `python3 tools/sweep-selftests.py tests/test__config.py tests/test_drive_phase.py`, which selects those two suites. The only change is one exemption row, read by the files-half invariant (dg8-dg10), which holds the table both ways: an unexcused call fails, and a stale row fails. Deleting the row would make dg8 name follow_red_gate (per the executor's pre-edit run), so the row is guarded. I did not trace test_drive_phase.py cases against follow_red_gate's early return (8189) or its widening step, because the diff does not touch behaviour there."
+          },
+          "verdict": "clean",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-11-30T10:40:51Z",
+            "round": 1,
+            "tag": "2026-11-30T10:40:51Z round 1 sha256:cffb82ec7feff1dd44b49bd5927d2009e25d873a6c9ca787fef3374a95c2f396",
+            "returnDigest": "sha256:a0a27138a5e639c8b0175118286502c93d9eb1038c18c961b7125f94bcdb12e0"
+          }
+        }
+      }
     }
   ],
   "reviewPerTask": "signals",
@@ -1973,24 +2278,19 @@
   "startedAt": "2026-11-30T05:46:37Z",
   "drive": {
     "stop": {
-      "at": "2026-11-30T10:39:29Z",
-      "decision": "no-reviewer-return",
+      "at": "2026-11-30T10:40:00Z",
+      "decision": "commit-refused",
       "subject": "P195.7-fj9",
-      "basis": "decide no-reviewer-return P195.7-fj9: the reviewer was dispatched and filed no return for this start",
+      "basis": "exit 1: degraded: the task's declared file changelog.d/P195.7.fixed.md is neither in the working tree nor tracked by git, so there is nothing of it to commit yet [commit-task-work] REFUSED: the task's declared files (tests/test_drive_phase.py, tests/test_audit_lookup.py, changelog.d/P195.7.fixed....",
       "options": [
-        "redispatch",
-        "not-asked"
-      ],
-      "parked": {
-        "decision": "no-reviewer-return",
-        "task": "P195.7-fj9",
-        "start": "20261130T095902Z"
-      }
+        "rerun",
+        "block"
+      ]
     },
     "answer": {
       "word": "not-asked",
       "reason": "low-risk test-only change, proven by mutation (tu2, rfs12 red under their mutants); no reviewer was dispatched - the hand-out was recorded by a wave call that stopped first",
-      "at": "2026-11-30T10:39:17Z"
+      "at": "2026-11-30T10:39:59Z"
     }
   },
   "ci": {

@@ -4978,6 +4978,7 @@ _FILES_ALONE_EXEMPT = (
      _WORK_NAMES + "the attempt's own commit is the one changing one of them"),
     ("drive-phase.py", "widen_task", False, _WIDENING),
     ("drive-phase.py", "apply_answer", False, _WIDENING),
+    ("drive-phase.py", "follow_red_gate", False, _WIDENING),
     ("drive-phase.py", "stray_step", False,
      "the executor's named strays minus the enumerated `files`: the names "
      "come from its submit, which counts a path the task's own outputs cover "
