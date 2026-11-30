@@ -25,7 +25,6 @@ Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 import io
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -299,7 +298,7 @@ def _start_record_cases(check, tmp):
     _write(os.path.join(state, "attempts", "P1.1.json"), "{}\n")
     _write(os.path.join(repo, "keep", "a.txt"), "an edit from before\nand mine\n")
     _write(os.path.join(repo, "src", "made.txt"), "made during the attempt\n")
-    shutil.rmtree(state)
+    _harness.remove_tree(state)
     paths = ["keep/a.txt", "notes/private-plan.txt", "src/made.txt"]
     told = M.attribute(repo, paths, record, FUTURE)
     check("sc-ss3 with the state directory deleted, the record still decides: "

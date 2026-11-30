@@ -3034,6 +3034,11 @@ OTHER_WRITERS = (
      "content: one `.facts` file under `audit-selection` in the "
      "repository's common git directory - never the working tree, never "
      "tracked, and no plan reader opens it"),
+    ("scripts/governance/_scoped_commit.py", "take_start_snapshot",
+     "_manifest_io.atomic_write_text",
+     "a task's start record, one file under `audit-start-records` in the "
+     "working tree's own git directory - never tracked, no plan reader opens "
+     "it, and it is gone once the task ends"),
     ("scripts/governance/_evidence_io.py", "append_row",
      "<write>",
      "one ledger row appended to the evidence shard of this run - a ledger "
