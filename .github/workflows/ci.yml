@@ -201,11 +201,15 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2025]
-        leg: [plain, stress, cp1252]
+        leg: [plain, floor, stress, cp1252]
         shard: [1, 2, 3, 4, 5]
         exclude:
           - os: windows-2025
             leg: stress
+          # The floor leg is the linux interpreter question alone: windows runs the
+          # one interpreter every other cell does.
+          - os: windows-2025
+            leg: floor
           - os: ubuntu-24.04
             leg: cp1252
           # The linux legs run the parts their `parts` row below names, and no more.
@@ -227,6 +231,20 @@ jobs:
             slice: selftests
           - leg: stress
             slice: selftests-stress
+          # THE OLDEST INTERPRETER THE PLUGIN PUBLISHES SUPPORT FOR. Every other cell
+          # runs the version setup-python names below, 3.12; this one runs 3.8, which
+          # actions/python-versions offers for ubuntu-24.04 (its versions-manifest.json
+          # lists 3.8.18 for that image, read 2026-11-30). A behavioural difference
+          # between interpreters - argparse before 3.12 refusing an optional positional
+          # after an option broke every `submit` on 3.8 through 3.11 - is invisible to
+          # vermin, which reads syntax and the stdlib surface, and to a sweep on 3.12.
+          # `python` is read by setup-python's `python-version` below and names the
+          # version verify.sh's FLOOR_PYTHON (`python3.8`) resolves to;
+          # tools/gate-parity.py (`floor_leg_drift`) holds it to the `vermin -t=`
+          # floor. It takes the linux `parts` row, so it ends with the linux plain leg.
+          - leg: floor
+            slice: selftests-floor
+            python: "3.8"
           # THE ONE SLICE THAT DEPENDS ON THE TIER. Per run the code-page leg sweeps
           # only the suites the pass is about (the runner derives them from what the
           # pass sets); a release-tier run sweeps the whole tree under it, in the
@@ -261,7 +279,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python || '3.12' }}
       - name: verify slice
         shell: bash
         run: sh tools/verify.sh --only ${{ matrix.slice }} --shard ${{ matrix.shard }}/${{ matrix.parts }}

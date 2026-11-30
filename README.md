@@ -143,7 +143,7 @@ a breach. [SECURITY.md](SECURITY.md) has the fail modes and the accepted bypass 
 > prints the active tier), so installing it does not start denying edits in repos
 > that never opted in. See
 > [installing arms global hooks](plugins/audit/README.md#installing-arms-global-hooks).
-> Requirements: Python 3.8+ reachable as `python3`, `python` or `py` (CI verifies on 3.12)
+> Requirements: Python 3.8+ reachable as `python3`, `python` or `py` (CI sweeps every suite on 3.12, and on Linux on 3.8, the floor)
 > (on Windows: run inside Git Bash).
 
 ## Try it with no setup

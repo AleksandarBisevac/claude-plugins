@@ -1074,8 +1074,17 @@ TABLE = (
  # cell still runs, so nothing else notices that the Windows code-page leg is gone
  # from CI; only holding the matrix to the list does.
  ("slice_drift", ".github/workflows/ci.yml", "replace",
-  "        leg: [plain, stress, cp1252]",
-  "        leg: [plain, stress]",
+  "        leg: [plain, floor, stress, cp1252]",
+  "        leg: [plain, floor, stress]",
+  "tools/gate-parity.py", "sv7"),
+ # THE FLOOR CELL ON ANOTHER INTERPRETER. The slice is still named, every part
+ # still runs and the job still pins its image, so no slice rule notices that the
+ # cell sweeping the tree for "supported from 3.8" now runs a newer version; only
+ # reading the cell's version against the `vermin -t=` claim does. `sv7` reads the
+ # real workflow through `slice_verdict()`, which carries the floor rule.
+ ("floor_leg_drift", ".github/workflows/ci.yml", "replace",
+  '            python: "3.8"',
+  '            python: "3.9"',
   "tools/gate-parity.py", "sv7"),
  # ...and the other direction: a job naming a slice the runner does not list,
  # which the runner refuses the day the job runs - a red CI run with every local
@@ -1818,6 +1827,13 @@ ALLOW = (
   "                if \"per-run\" in run[\"tiers\"]:",
   "                if True:",
   "tools/gate-parity.py", "el3"),
+ # THE FLOOR RULE'S OVER-FIRE: compare the cell against a version typed into the
+ # rule rather than against the claim, and moving the claim and the cell together
+ # - the day the floor is raised - is convicted. `fl1` is that pair.
+ ("floor_leg_drift", "tools/gate-parity.py", "replace",
+  "            if python != floor:",
+  "            if python != \"3.8\":",
+  "tools/gate-parity.py", "fl1"),
  # THE JOB-CAP RULE'S TWO OVER-FIRES, both convicting a run that asks for exactly
  # the cap. Read the cap as a strict bound, and the run GitHub starts whole is
  # reported as held; count the gate job every other job needs beside the jobs

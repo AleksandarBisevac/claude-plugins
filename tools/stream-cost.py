@@ -805,7 +805,10 @@ def apportion_output(session, reqs):
     usage = result.get("modelUsage") or {}
     for model in sorted(usage):
         pool = int(usage[model].get("outputTokens") or 0)
-        pool -= sum(out[r["id"]] for r in main if r["model"] == model)
+        # Rounded: a float `sum()` is compensated only from Python 3.12, so before it the
+        # remainder can land a hair off the pool - 299.9999999999999, which `%d` prints as
+        # 299, or a hair below zero, which is the "exceeds the model's" refusal below.
+        pool = round(pool - sum(out[r["id"]] for r in main if r["model"] == model), 6)
         members = [r for r in reqs if r["context"] != MAIN and r["model"] == model]
         if pool < 0:
             notes.append("%s: the main loop's output exceeds the model's; subagent output "

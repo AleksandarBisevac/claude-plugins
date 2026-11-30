@@ -30,7 +30,9 @@ hold it against `verify.sh --list`, asked of the real runner:
   * every per-run slice is run by a job outside the release tier;
   * a sharded slice's matrix runs every part 1..N on every runner it runs on;
   * the windows code-page leg sweeps the suites the pass is about on a per-run
-    run and the whole tree on a release-tier run (`encoding_leg_drift()`).
+    run and the whole tree on a release-tier run (`encoding_leg_drift()`);
+  * a per-run cell sweeps the tree on the oldest interpreter the plugin publishes
+    support for, the one `vermin -t=X.Y-` pins (`floor_leg_drift()`).
 
 The documents point at `verify.sh --list` instead of listing commands, so there is
 no document side left to compare.
@@ -1223,6 +1225,79 @@ def encoding_leg_drift(text, listed):
                          "dropped every suite the per-run selection leaves out"
                          % (_ENCODING_FAMILY,)))
     return findings
+
+
+# --- the oldest interpreter the plugin supports, exercised -------------------------
+# The plugin publishes support for the version `vermin -t=X.Y-` pins, and vermin reads
+# syntax and the stdlib surface, not behaviour: argparse before 3.12 refusing an
+# optional positional after an option parses everywhere vermin looks and broke every
+# `submit` on the versions in between. Only running the sweep on that interpreter sees
+# a difference like that, so the claim "supported from X.Y" needs a cell whose
+# interpreter IS X.Y - read from the same vermin line that makes the claim, so moving
+# one without the other is named. A floor that cannot be read, a runner with no floor
+# slice and a workflow with no cell for it each report: none of them may read as "the
+# floor is covered".
+FLOOR_SLICE = "selftests-floor"
+_FLOOR_TARGET = re.compile(r"\bvermin\b[^\n]*?\s-t=([0-9]+\.[0-9]+)-")
+_SETUP_MATRIX_PYTHON = re.compile(
+    r"python-version:\s*\$\{\{\s*matrix\.python\b")
+
+
+def claimed_floor(listed):
+    """The `X.Y` that `vermin -t=X.Y-` pins in `verify.sh --list`, or None when no
+    printed command names one, or two name different ones."""
+    found = set(got.group(1)
+                for cmds in listed["commands"].values() for cmd in cmds
+                for got in [_FLOOR_TARGET.search(cmd)] if got)
+    return found.pop() if len(found) == 1 else None
+
+
+def floor_leg_drift(text, listed):
+    """[(subject, why)] when no per-run cell sweeps the tree on the interpreter the
+    plugin claims as its floor.
+
+    The claim is `claimed_floor`; the cell is every run of the `FLOOR_SLICE` slice
+    a per-run run starts. Each such cell must carry a `python` key equal to the
+    floor, and its job's setup-python must read that key - a cell whose key nothing
+    reads runs the version every other cell runs."""
+    floor = claimed_floor(listed)
+    if floor is None:
+        return [("floor", "no single `vermin -t=X.Y-` in `verify.sh --list` names "
+                 "the floor, so which interpreter the floor leg must run is "
+                 "unknown")]
+    if listed["tiers"].get(FLOOR_SLICE) != "per-run":
+        return [(FLOOR_SLICE, "`verify.sh --list` prints no per-run slice of this "
+                 "name, so nothing sweeps the tree on the %s the plugin "
+                 "publishes support for" % (floor,))]
+    got = job_slices(text)
+    if got["problem"] is not None:
+        return [("ci.yml", got["problem"])]
+    every = [n for n in listed["order"] if listed["tiers"][n] == "per-run"]
+    bodies = dict((job, "\n".join(lines)) for job, lines in _workflow_jobs(text))
+    findings, cells = [], 0
+    for job in got["jobs"]:
+        for run in job["runs"]:
+            names = every if run["slices"] is None else run["slices"]
+            if FLOOR_SLICE not in names or "per-run" not in run["tiers"]:
+                continue
+            cells += 1
+            python = run["cell"].get("python")
+            if python != floor:
+                findings.append((
+                    "%s (%s)" % (job["job"], FLOOR_SLICE),
+                    "a cell sweeping the floor slice sets python %r, but the "
+                    "plugin publishes support for %s" % (python, floor)))
+            elif not _SETUP_MATRIX_PYTHON.search(bodies.get(job["job"], "")):
+                findings.append((
+                    "%s (%s)" % (job["job"], FLOOR_SLICE),
+                    "its cells name python %s, but the job's setup-python does "
+                    "not read `matrix.python`, so they run the version every "
+                    "other cell runs" % (floor,)))
+    if not cells:
+        findings.append((FLOOR_SLICE, "no job a per-run run starts runs it, so "
+                         "the %s the plugin publishes support for is never "
+                         "exercised" % (floor,)))
+    return sorted(set(findings))
 
 
 # --- how many jobs one run asks GitHub for at once --------------------------------
@@ -2470,7 +2545,8 @@ def slice_verdict(repo=None):
         return [("ci.yml", "could not be read: %s" % (exc,))], listed, 0
     findings = ([("verify.sh --list", problem)] if listed is None
                 else slice_drift(text, listed["tiers"])
-                + encoding_leg_drift(text, listed))
+                + encoding_leg_drift(text, listed)
+                + floor_leg_drift(text, listed))
     return (findings + shard_matrix_drift(text), listed,
             len(_workflow_jobs(text)))
 
@@ -2522,7 +2598,8 @@ def render(result, stream=None):
         out.write("  every slice ci.yml names is one verify.sh lists, every "
                   "per-run slice has a job, every sharded slice runs all its "
                   "parts, the windows code-page leg sweeps its selection per "
-                  "run and the whole tree on the release tier, SECURITY.md's fail modes are the ones hooks.json "
+                  "run and the whole tree on the release tier, a per-run cell sweeps the tree on the "
+                  "floor interpreter vermin's `-t=` claims, SECURITY.md's fail modes are the ones hooks.json "
                   "registers, every CI job carries a time bound two to three "
                   "times its longest recorded run (or the floor for a "
                   "sub-minute job, or the sweep's deadline for a sweep job "
@@ -3753,6 +3830,97 @@ def _encoding_leg_cases(check):
           and _run_tiers("per-run", None) == ("per-run", "release"))
 
 
+# --- the floor interpreter leg: the cases ---------------------------------------------
+_FL_CLAUSE = ("a per-run cell sweeps the tree on the interpreter `vermin -t=X.Y-` "
+              "claims as the floor, and a cell on another version, a setup that "
+              "does not read it, a missing cell, a missing slice or an unreadable "
+              "claim is named")
+_FL_PYTHON = 'python: "3.8"'
+_FL_SETUP = "python-version: ${{ matrix.python || '3.12' }}"
+
+
+def _with_floor(listed, floor):
+    """`listed` with every `vermin -t=` pin read as `floor`, a copy."""
+    moved = dict(listed, commands=dict(
+        (n, [re.sub(r"-t=[0-9.]+-", "-t=%s-" % (floor,), c) for c in cmds])
+        for n, cmds in listed["commands"].items()))
+    return moved
+
+
+def _floor_leg_cases(check):
+    listed, problem = verify_list()
+    try:
+        with io.open(os.path.join(REPO, CI_REL), encoding="utf-8") as fh:
+            text = fh.read()
+    except (IOError, OSError, UnicodeDecodeError) as exc:
+        text, problem = None, problem or "ci.yml could not be read: %s" % (exc,)
+    if listed is None or text is None:
+        check("fl0 %s (the runner's list or the workflow could not be read, so "
+              "nothing was compared: %r)" % (_FL_CLAUSE, problem), False)
+        return
+    floor = claimed_floor(listed)
+    cells = [run["cell"] for job in job_slices(text)["jobs"]
+             for run in job["runs"]
+             if FLOOR_SLICE in (run["slices"] or []) and "per-run" in run["tiers"]]
+    live = floor_leg_drift(text, listed)
+    check("fl0 %s (THE LIVE CLAIM, the allow case over the real pair: vermin "
+          "claims %r, the floor slice runs in %d cell(s) naming python %r, and "
+          "the findings are %r)"
+          % (_FL_CLAUSE, floor, len(cells),
+             sorted(set(c.get("python") for c in cells)), live),
+          live == [] and floor is not None and len(cells) >= 1
+          and set(c.get("python") for c in cells) == set([floor]))
+
+    # THE OVER-FIRE DIRECTION: the rule reads the pin, not the literal 3.8. Move
+    # the claim and the cells together and it stays quiet; a rule comparing against
+    # a typed-in version would convict this pair.
+    moved = _with_floor(listed, "3.9")
+    moved_text = text.replace(_FL_PYTHON, 'python: "3.9"')
+    # ...and each way the claim and the cell part: the cells on another version,
+    # the claim moved alone, the setup ignoring the key, the cell gone.
+    other = floor_leg_drift(moved_text, listed)
+    claim_only = floor_leg_drift(text, moved)
+    unread = floor_leg_drift(text.replace(_FL_SETUP, 'python-version: "3.12"'),
+                             listed)
+    gone = floor_leg_drift(text.replace("leg: [plain, floor,", "leg: [plain,"),
+                           listed)
+    check("fl1 %s (the pin and the cells moved together are clean; the cells "
+          "alone on another version, the pin alone, a setup that ignores the "
+          "key and a workflow with no floor cell are each named: %r / %r / %r / "
+          "%r / %r)"
+          % (_FL_CLAUSE, floor_leg_drift(moved_text, moved), other, claim_only,
+             unread, gone),
+          moved_text != text and text.count(_FL_SETUP) == 1
+          and "leg: [plain, floor," in text
+          and floor_leg_drift(moved_text, moved) == []
+          and [s for s, _w in other] == ["selftests (selftests-floor)"]
+          and "sets python '3.9'" in other[0][1]
+          and [s for s, _w in claim_only] == ["selftests (selftests-floor)"]
+          and "sets python '3.8'" in claim_only[0][1]
+          and [s for s, _w in unread] == ["selftests (selftests-floor)"]
+          and "does not read `matrix.python`" in unread[0][1]
+          and [s for s, _w in gone] == [FLOOR_SLICE]
+          and "never exercised" in gone[0][1])
+
+    # THE CLAIM'S OWN GAPS: a runner whose list pins no floor, or two, and one
+    # without the floor slice, are named - none of them reads as a covered floor.
+    unpinned = dict(listed, commands=dict(
+        (n, [c.replace("-t=", "-x=") for c in cmds])
+        for n, cmds in listed["commands"].items()))
+    split = dict(listed, commands=dict(listed["commands"]))
+    split["commands"]["lint"] = listed["commands"]["lint"] + [
+        "vermin -t=3.9- --no-tips tests"]
+    noslice = dict(listed, tiers=dict((n, t) for n, t in listed["tiers"].items()
+                                      if n != FLOOR_SLICE))
+    gaps = [floor_leg_drift(text, lst) for lst in (unpinned, split, noslice)]
+    check("fl2 %s (a list pinning no floor, a list pinning two, and a list "
+          "without the slice are each named: %r)" % (_FL_CLAUSE, gaps),
+          [[s for s, _w in g] for g in gaps]
+          == [["floor"], ["floor"], [FLOOR_SLICE]]
+          and unpinned["commands"] != listed["commands"]
+          and len(split["commands"]["lint"]) == len(listed["commands"]["lint"]) + 1)
+
+
 # --- how many jobs a run asks for at once, against the cap: the cases -----------
 _JC_CLAUSE = ("a tier whose run starts more jobs at once than the concurrent-job "
               "cap is named, and one starting exactly the cap is not")
@@ -4959,6 +5127,7 @@ def _cases(check):
     _slice_cases(check)
     _ci_shape_cases(check)
     _encoding_leg_cases(check)
+    _floor_leg_cases(check)
     _job_cap_cases(check)
     _wiring_cases(check)
     _verify_slice_run_cases(check)

@@ -442,6 +442,24 @@ the words that decided it. The release tier's **`selftests-cp1252-whole`** sweep
 tree in the same cells, and `gate-parity.py`'s `encoding_leg_drift()` fails the build when
 a per-run cell sweeps the whole tree or no release-tier cell does.
 
+**`selftests-floor`** is the sweep on the OLDEST interpreter the plugin publishes support for:
+`FLOOR_PYTHON`, `python3.8` unless the environment names another (`FLOOR_PYTHON=/usr/bin/python3
+sh tools/verify.sh --only selftests-floor` on a machine whose oldest interpreter is newer).
+Every other slice runs whatever `python3` is, which CI sets to 3.12, and `vermin -t=3.8-`
+reads syntax and the stdlib surface, not behaviour: argparse before 3.12 refused an optional
+positional after an option, which parsed everywhere vermin looked and broke every `submit`
+on 3.8 through 3.11. The slice's first step prints the interpreter it ran, so a log says
+what was exercised, and a machine without the interpreter gets a red step saying so rather
+than a skipped one; `--fast` is the one way to leave it out. CI runs it on Linux only, in
+the `selftests` matrix's `floor` leg, on the 3.8 that `actions/python-versions` offers for
+`ubuntu-24.04` (its `versions-manifest.json` was read for that on 2026-11-30, so 3.8 is
+the floor CI exercises, not 3.9), with the linux part count of the plain leg. The README's
+requirement sentence says exactly that - 3.12 everywhere, 3.8 on Linux - and
+`gate-parity.py`'s `floor_leg_drift()` fails the build when the cell's version is not the
+one `vermin -t=` pins, when the job's setup does not read it, or when no per-run cell runs
+the slice. The leg has no exclusion list: a suite that cannot run on the floor is red there, by name,
+and keeping it out of the leg would be an entry made here with its reason, not a skip.
+
 The mutation probe (`tools/prove-gates.py`) never writes the checkout: every row mutates
 and restores a worker tree of its own — a detached `git worktree` at HEAD carrying the
 checkout's uncommitted edits and the untracked files git does not ignore (an untracked nested

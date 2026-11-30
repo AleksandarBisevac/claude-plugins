@@ -500,7 +500,7 @@ the report, and `scripts/manifest/validate-manifest.py` runs the referential val
 ## Requirements
 
 - **Claude Code** (plugin support).
-- **Python 3.8+** reachable on PATH as `python3`, `python`, or `py` (CI verifies on 3.12) — the hooks and the
+- **Python 3.8+** reachable on PATH as `python3`, `python`, or `py` (CI sweeps every suite on 3.12, and on Linux on 3.8, the floor) — the hooks and the
   validator are dependency-free stdlib scripts.
 - **POSIX `sh`** for the hook launcher. On **Windows** that means running Claude Code
   inside **Git Bash** (which also provides `sh`); with `cmd`/PowerShell-only sessions the

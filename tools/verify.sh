@@ -103,6 +103,14 @@ done
 # `--release` here, and `resample` draws the suites with a Windows intermittent record
 # again and again, which CI's release tier runs on a Windows runner.
 #
+# `selftests-floor` is the sweep on the OLDEST interpreter the plugin publishes support
+# for, which every other slice leaves unexercised: they run on whatever `python3` is, and
+# CI sets that to 3.12. FLOOR_PYTHON names the interpreter (default `python3.8`, the
+# `vermin -t=3.8-` floor, and the name actions/setup-python puts on PATH for the version
+# the floor cells ask for); a machine without it gets a red step that says so, never a
+# skipped one, and `--fast` is the only way to leave the slice out. gate-parity.py
+# (`floor_leg_drift`) holds the cell that runs it to the floor `vermin -t=` pins.
+#
 # `selftests-cp1252` is the legacy-code-page leg alone, for the Windows cells: there
 # the runner refuses `--spaced`, so the stress leg cannot run, and a pipe on Windows is
 # already that code page. Per run it sweeps only the suites the pass is about, which
@@ -112,7 +120,7 @@ done
 # intermittents are shown gone from the plain cells; the deletion waits on that
 # evidence. `--release` here does not add the whole leg: on POSIX the per-run
 # `selftests-stress` already sweeps the whole tree with the codec pinned.
-PER_RUN_SLICES="selftests selftests-stress selftests-cp1252 runner e2e lint js manifests plugin report panel"
+PER_RUN_SLICES="selftests selftests-floor selftests-stress selftests-cp1252 runner e2e lint js manifests plugin report panel"
 RELEASE_SLICES="release resample selftests-cp1252-whole"
 ALL_SLICES="$PER_RUN_SLICES $RELEASE_SLICES"
 
@@ -156,7 +164,7 @@ if [ -n "$SHARD" ]; then
   fi
   for s in $SELECTED; do
     case "$s" in
-      selftests|selftests-stress|selftests-cp1252|selftests-cp1252-whole) ;;
+      selftests|selftests-floor|selftests-stress|selftests-cp1252|selftests-cp1252-whole) ;;
       *) echo "verify: --shard splits a sweep slice, and '$s' is not one" >&2; exit 2 ;;
     esac
   done
@@ -396,6 +404,31 @@ fi
 slice_selftests() {
   run "selftests (hooks + scripts + tests + tools)" \
     python3 tools/sweep-selftests.py $SHARD_ARGS
+}
+
+# --- slice: selftests-floor, the sweep on the oldest interpreter the plugin supports -----
+# The same runner as `selftests`, under FLOOR_PYTHON. The first step names which
+# interpreter that is - path and version - so a log says what was exercised, and it
+# refuses an interpreter that does not run rather than letting the sweep step report a
+# bare "not found". The sweep reads `sys.executable` for every child, so one interpreter
+# runs the whole tree. It shards like the plain leg (`--shard I/N`).
+FLOOR_PYTHON=${FLOOR_PYTHON:-python3.8}
+
+floor_interpreter_runs() {
+  "$FLOOR_PYTHON" -c 'import sys; print("floor interpreter: %s %s" % (sys.executable, sys.version.split()[0]))' || {
+    echo "floor: $FLOOR_PYTHON does not run here, so the floor leg could not run. Install it, or name one with FLOOR_PYTHON=<interpreter>."
+    return 1
+  }
+}
+
+slice_selftests_floor() {
+  if [ "$FAST" -eq 1 ]; then
+    skip "selftests on the floor interpreter"
+    return 0
+  fi
+  run "the floor interpreter runs, and which one it is" floor_interpreter_runs
+  run "selftests on the floor interpreter" \
+    "$FLOOR_PYTHON" tools/sweep-selftests.py $SHARD_ARGS
 }
 
 # --- slice: selftests-stress, both stress conditions in one execution -----------------
