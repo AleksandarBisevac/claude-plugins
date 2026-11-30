@@ -2215,6 +2215,85 @@ def _gate_exemption_cases(check):
                               unknown) == ["open-high-bugs"])
 
 
+# The reporter `full-gate.py --ci-run` files a red run's bug under, read off the
+# module so a case runs (and fails) on a copy that has none.
+_CI_REPORTER = getattr(M, "CI_BUG_REPORTER", "full-gate.py --ci-run")
+
+
+def _ci_filed_plan(person_bug=True):
+    """One running phase and four bugs the cadence filed - an open high one, an
+    open low one, a fixed one, and one whose reporter only CONTAINS the
+    cadence's name - plus, when `person_bug`, an open high bug a person filed."""
+    bugs = [
+        {"id": "BUG-1", "title": "CI red on ci/p1 at 0123456 (run 7)",
+         "severity": "high", "status": "open", "reportedBy": _CI_REPORTER},
+        {"id": "BUG-4", "title": "CI red on ci/p1 at 89abcde (run 6)",
+         "severity": "high", "status": "fixed", "reportedBy": _CI_REPORTER},
+        {"id": "BUG-6", "title": "b", "severity": "low", "status": "open",
+         "reportedBy": _CI_REPORTER},
+        {"id": "BUG-7", "title": "b", "severity": "high", "status": "open",
+         "reportedBy": "not " + _CI_REPORTER},
+    ]
+    if person_bug:
+        bugs.append({"id": "BUG-2", "title": "b", "severity": "high",
+                     "status": "open"})
+    return {"meta": {"version": 2},
+            "phases": [{"id": "P1", "title": "one", "status": "in_progress",
+                        "tasks": [{"id": "P1.1", "title": "t",
+                                   "status": "pending"}]}],
+            "bugs": bugs, "fileIndex": {}}
+
+
+def _ci_filed_cases(check):
+    """A bug the CI cadence filed is CI's own verdict on an earlier run, so no
+    gate condition counting open bugs counts it; every other open bug still
+    counts, and the summary still shows it open."""
+    both = ("open-high-bugs", "open-bugs")
+    mixed = M.rollup(_ci_filed_plan(), [], [])
+    alone = _ci_filed_plan(person_bug=False)
+    alone["bugs"] = [b for b in alone["bugs"] if b["id"] != "BUG-7"]
+    only_ci = M.rollup(alone, [], [])
+    check("cf1 RED-FIRST: the rollup names the open bugs the CI cadence filed "
+          "(any severity, never a closed one, never a reporter that only "
+          "contains its name), still counts them open, and a gate over a plan "
+          "whose only open bugs are those passes open-high-bugs and open-bugs: "
+          "%r" % ((mixed["bugs"], only_ci["bugs"],
+                   M.evaluate_gate(only_ci, both)),),
+          mixed["bugs"].get("ciFiledIds") == ["BUG-1", "BUG-6"]
+          and mixed["bugs"]["openHighSeverity"] == 3
+          and only_ci["bugs"]["open"] == 2
+          and only_ci["bugs"]["openHighSeverity"] == 1
+          and M.evaluate_gate(only_ci, both) == [])
+    check("cf2 SECOND DIRECTION: beside them, a person's open high bug and a "
+          "reporter merely naming the cadence still fail both conditions, and "
+          "a summary that names no cadence bugs counts every open bug: %r"
+          % (M.evaluate_gate(mixed, both),),
+          M.evaluate_gate(mixed, both) == list(both)
+          and M.evaluate_gate({"bugs": {"open": 1, "openHighSeverity": 1,
+                                        "openHighIds": ["BUG-1"]}}, both)
+          == list(both))
+    one_high = _ci_filed_plan()
+    one_high["bugs"] = [b for b in one_high["bugs"]
+                        if b["id"] in ("BUG-1", "BUG-2")]
+    twice = M.rollup(one_high, [], [])
+    check("cf3 a cadence bug a task gate also exempts is set aside once, not "
+          "twice: with one other open high bug the gate still fails: %r"
+          % (M.evaluate_gate(twice, ("open-high-bugs",),
+                             {"BUG-1": "linked to the task"}),),
+          M.evaluate_gate(twice, ("open-high-bugs",),
+                          {"BUG-1": "linked to the task"})
+          == ["open-high-bugs"])
+    pass_exit, pass_out = _gate_cli(alone)
+    fail_exit, fail_out = _gate_cli(_ci_filed_plan())
+    check("cf4 the command passes over a plan whose only open high bug the "
+          "cadence filed and NAMES it as set aside; beside a person's bug it "
+          "fails, counting that bug alone and still naming the set-aside one: "
+          "%r / %r" % ((pass_exit, pass_out), (fail_exit, fail_out)),
+          pass_exit == 0 and "BUG-1" in pass_out and "set aside" in pass_out
+          and fail_exit == 1 and "BUG-1" in fail_out
+          and "GATE FAILED: open-high-bugs (2 open" in fail_out)
+
+
 def _held_plan(word):
     """One phase not started, three tasks all carrying `word` as their status (with
     the reason a hold or a block records), and a fourth task that depends on the
@@ -2759,6 +2838,7 @@ def _selftest():
         _harness.stage(check, "st", _trail_cases)
         _harness.stage(check, "tt", _timing_cases)
         _harness.stage(check, "gx", _gate_exemption_cases)
+        _harness.stage(check, "cf", _ci_filed_cases)
         _harness.stage(check, "ho", _held_cases)
         _harness.stage(check, "iu", _intent_unanswered_cases)
         _harness.stage(check, "lf", _left_open_cases)

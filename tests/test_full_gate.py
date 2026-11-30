@@ -1733,6 +1733,72 @@ def _ci_run_cases(check):
         _harness.remove_tree(root)
 
 
+def _status_gate(root, mpath):
+    """`(exit, output)` of `audit-status.py <plan> --gate` with its default
+    conditions - the step a CI run of this plan grades the plan with."""
+    proc = subprocess.run(
+        [sys.executable, _loader.script_path("audit-status.py"),
+         os.path.abspath(mpath), "--gate"], cwd=root,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        universal_newlines=True)
+    return proc.returncode, proc.stdout
+
+
+def _ci_loop_cases(check):
+    """The loop a cadence fed itself: a red run files a high bug, the next
+    close commits it, CI's status gate grades the plan holding it - and when
+    that gate counts it, the run is red on the bug alone and its read files
+    another. The "next run" below is CI's conclusion as that gate decides it,
+    so the case is red exactly while the gate still counts the cadence's own
+    bug."""
+    root, mpath = _full_repo("ci-loop", fullgate=None)
+    try:
+        code1, _l1, _v1 = _ci(root, mpath, ["--ci-run", "777", "--phase", "P1"],
+                              (0, _ci_json(777), ""))
+        _c, bugs1, _a = _plan_facts(root, mpath)
+        filed = bugs1[0] if len(bugs1) == 1 else {}
+        gate_exit, gate_out = _status_gate(root, mpath)
+        next_sha = "fedcba9876543210fedcba9876543210fedcba98"
+        conclusion = "success" if gate_exit == 0 else "failure"
+        code2, lines2, _v2 = _ci(root, mpath, ["--ci-run", "778", "--phase",
+                                               "P1"],
+                                 (0, _ci_json(778, conclusion=conclusion,
+                                              sha=next_sha), ""))
+        _c, bugs2, actions2 = _plan_facts(root, mpath)
+        check("fgcl1 RED-FIRST: the bug a red run files is the cadence's own - "
+              "its reporter is the --ci-run verb - and CI's status gate over "
+              "the plan holding it passes, naming it as set aside, so the next "
+              "run is not red on that bug alone and its read files no second "
+              "bug: %r" % ((code1, filed.get("reportedBy"), gate_exit,
+                            gate_out[-400:], code2, len(bugs2),
+                            _prefixed(lines2)),),
+              code1 == M.E_OK and filed.get("id")
+              and filed.get("reportedBy") == getattr(
+                  M._status_facts, "CI_BUG_REPORTER", "<none>")
+              and gate_exit == 0 and filed["id"] in gate_out
+              and "set aside" in gate_out
+              and code2 == M.E_OK and len(bugs2) == 1
+              and actions2.count("bug.add") == 1)
+
+        # A high bug no CI read filed - the verb a person types - so a gate
+        # that stopped counting open high bugs at all goes red here.
+        proc = subprocess.run(
+            [sys.executable, _loader.script_path("audit-task.py"), "bug-add",
+             "a defect a person found", os.path.abspath(mpath), "--severity",
+             "high", "--description", "found by reading the code"],
+            cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            universal_newlines=True)
+        held_exit, held_out = _status_gate(root, mpath)
+        check("fgcl2 SECOND DIRECTION: a high bug the cadence did not file is "
+              "still counted - the gate over the same plan fails on "
+              "open-high-bugs, its count the person's bug alone: %r"
+              % ((proc.returncode, held_exit, held_out[-400:]),),
+              proc.returncode == 0 and held_exit == 1
+              and "GATE FAILED: open-high-bugs (1 open" in held_out)
+    finally:
+        _harness.remove_tree(root)
+
+
 # A `gh` of the case's own: `gh run view <id> --json <fields>` answers from the
 # JSON file `GH_STUB_SPEC` names - `{"core": [code, out, err], "jobs": [...]}`,
 # `jobs` when the fields asked for are exactly the jobs - and every call is
@@ -2120,6 +2186,7 @@ def _selftest():
         _stream_stdin_cases(check)
         _learning_stdin_route_cases(check)
         _ci_run_cases(check)
+        _ci_loop_cases(check)
     return _harness.run(body)
 
 

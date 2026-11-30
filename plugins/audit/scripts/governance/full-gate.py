@@ -55,6 +55,16 @@ reports it - and, for a red conclusion (`CI_RED`), files one bug naming the
 run and its failed jobs. The step driver hands every run its `ci.cadence`
 dispatched to this verb; it files no bug of its own.
 
+THE BUG IS FILED AS THE CADENCE'S OWN, so CI never grades it. Its reporter is
+`_status_facts.CI_BUG_REPORTER`, and every status gate sets such a bug aside
+under `open-high-bugs` and `open-bugs` (`_status_facts.gate_set_aside`). The
+next close commits the bug and the next dispatch runs CI on a plan holding
+it; a gate that counted it there would make that run red on the bug alone,
+and reading that run would file another - one bug per run, forever, while
+the code was green. Set aside, the next run's colour is the code's, while
+the bug stays open and `phase.ci` records the red run, so a release check
+reading the plan's open bugs rather than the gate still counts it.
+
 WHAT THE RECORD NEEDS IS READ APART FROM WHAT THE BUG ADDS. The run's id,
 head, status and conclusion are read first (`CI_CORE_FIELDS`); only they
 being unreadable is "the run cannot be read". The jobs are read in a second
@@ -197,7 +207,7 @@ import _loader  # noqa: E402  (script_path: resolves run-test-gate.py and
 #                              those edges are not counted by `_deps`)
 import _manifest_io as _mio  # noqa: E402  (dual-format loader; single-file OR shards)
 import _evidence_io as _ev  # noqa: E402  (row_by_run, named_failing_suites)
-import _status_facts  # noqa: E402  (CLOSED_BUG: the one reading of "not open")
+import _status_facts  # noqa: E402  (CLOSED_BUG: the one reading of "not open"; CI_BUG_REPORTER)
 import _panel_write  # noqa: E402  (project_of_manifest: the project a named manifest is in)
 import _manifest_rules as _rules  # noqa: E402  (bound_validator: the plan revalidated with a ci record in place)
 import _utc_stamp  # noqa: E402  (utc_stamp: when a CI run was read)
@@ -989,7 +999,8 @@ def file_ci_bug(run, phase_id, manifest_path, project, out):
     """`(clause, failed)` - the bug a red run owes, filed unless a bug of its
     title is already in the plan, open or not: the clause the summary line
     carries, and whether the bug verb failed. The jobs are read here, in their
-    own call, only when a bug is to be filed."""
+    own call, only when a bug is to be filed. It is filed under the cadence's
+    reporter, which every status gate sets aside (module docstring)."""
     title = ci_bug_title(run, phase_id)
     try:
         bugs = _mio.load_manifest(manifest_path).get("bugs") or []
@@ -1006,7 +1017,8 @@ def file_ci_bug(run, phase_id, manifest_path, project, out):
     jobs, jobs_why = read_ci_jobs(jcode, jtext, jerr)
     label, test, argv, stdin = _verb_with_text(
         "bug-add", "run %s" % (run["runId"],),
-        ["bug-add", title, "--severity", "high"], "--description",
+        ["bug-add", title, "--severity", "high", "--reported-by",
+         _status_facts.CI_BUG_REPORTER], "--description",
         ci_bug_description(run, phase_id, jobs, jobs_why))
     code = _run_verb(label, test, argv, stdin, manifest_path, project, out)
     if code != 0:

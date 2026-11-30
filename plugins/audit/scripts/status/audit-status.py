@@ -633,12 +633,24 @@ def _exemption_lines(task_id, exempt, known):
 
 def _open_high_detail(summary, exempt):
     """The `open-high-bugs` failure detail: the count the condition read, and
-    how many it set aside when a task gate exempted some."""
+    how many it set aside when a task gate exempted some. The CI cadence's
+    own bugs are named on lines of their own (`_set_aside_lines`)."""
     counted = _status_facts.open_high_counted(summary["bugs"], exempt)
     if not exempt:
         return "%d open high-severity bug(s)" % counted
     return ("%d open high-severity bug(s) after %d exempted for this task"
             % (counted, len(exempt)))
+
+
+def _set_aside_lines(aside):
+    """The lines naming the open bugs the CI cadence filed, which the bug
+    conditions did not count, each with why - nothing when there are none."""
+    if not aside:
+        return []
+    return (["GATE: open-high-bugs and open-bugs set aside %d bug(s) the CI "
+             "cadence filed:" % (len(aside),)]
+            + ["  set aside %s: %s" % (bug_id, aside[bug_id])
+               for bug_id in sorted(aside)])
 
 
 def _budget_detail(summary, threshold_pct):
@@ -1991,8 +2003,9 @@ CONDITION_HELP = {
     # is the schema's enum and `/audit:bug close`; what this line owes the reader
     # is which bugs the condition counts.
     "open-high-bugs": "high-or-worse severity bugs not yet closed "
-                      "(high/critical/blocker/severe/fatal/urgent/sev0-1/s0-1/p0-1)",
-    "open-bugs": "ANY bug not yet closed",
+                      "(high/critical/blocker/severe/fatal/urgent/sev0-1/s0-1/p0-1), "
+                      "save those the CI cadence filed",
+    "open-bugs": "ANY bug not yet closed, save those the CI cadence filed",
     "blocked-tasks": 'any task with status "blocked"',
     "in-progress": 'any phase or task "in_progress" (for release-freeze gates)',
     "over-budget": "a phase at or past 100% of its `budgetUSD`",
@@ -2756,6 +2769,11 @@ def main(argv):
         if gate_task is not None:
             summary["gate"]["task"] = gate_task
             summary["gate"]["exempted"] = exempt
+        aside = (_status_facts.gate_set_aside(gate_view)
+                 if set(conditions) & set(("open-high-bugs", "open-bugs"))
+                 else {})
+        if aside:
+            summary["gate"]["setAside"] = aside
 
     if want_json and want_section is not None:
         # A KEY THIS PAYLOAD DOES NOT HAVE IS AN ERROR, not a `null`. `usage` is
@@ -2844,13 +2862,16 @@ def main(argv):
                     gate_task, exempt,
                     gate_task in _mio.tasks_by_id(manifest)):
                 say(line)
+        for line in _set_aside_lines(summary["gate"].get("setAside")):
+            say(line)
         failed = summary["gate"]["failed"]
         if failed:
             for c in failed:
                 detail = {
                     "invalid": "%d validator finding(s)" % gv["findings"],
                     "open-high-bugs": _open_high_detail(gv, exempt),
-                    "open-bugs": "%d open bug(s)" % gv["bugs"]["open"],
+                    "open-bugs": "%d open bug(s)"
+                                 % _status_facts.open_counted(gv["bugs"]),
                     "blocked-tasks": "%d blocked task(s)"
                                      % gv["tasks"]["byStatus"].get("blocked", 0),
                     "in-progress": "work in progress",

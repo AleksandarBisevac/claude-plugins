@@ -207,6 +207,15 @@ meanings, rendered from the same tuple the gate evaluates:
   not establish ancestry, or the evidence ledger could not be read or located —
   and the gate line names each phase with the basis saying which — see below
 
+Both bug conditions **set aside a bug the CI cadence filed**: the one
+`full-gate.py --ci-run` files for a red CI run, under the reporter
+`_status_facts.CI_BUG_REPORTER`. A `GATE: ... set aside` line names each one with why, and
+`--json` carries them as `gate.setAside`. That bug is CI's own verdict on an earlier run.
+The next close commits it, so a CI run grading the plan that holds it would be red on that
+bug alone, and reading that run would file another. It stays open everywhere else: listed,
+rendered, recorded beside the red run on `phase.ci`, and counted by any release check that
+reads the plan's open bugs rather than this gate.
+
 `--task <id>`, with `--gate`, grades **one task's gate**. `open-high-bugs` then sets aside
 the open high bugs linked to that task or to a not-yet-finished task of its phase — the
 bugs that phase is open to fix — and a `GATE TASK <id> (--task)` line names each one with

@@ -143,6 +143,16 @@ BUDGET_WARN_PCT = 80.0
 # settled.
 CLOSED_BUG = ("fixed",) + _mio.HUMAN_BUG_VERDICT
 
+# The reporter `full-gate.py --ci-run` files a red CI run's bug under - the one
+# place both the verb that writes it and the gate that reads it take it from.
+# Such a bug is CI's own verdict on an earlier run, so no gate condition that
+# counts open bugs counts it (`gate_set_aside`): a CI run grading the plan that
+# holds it would otherwise be red on that bug alone, and the cadence reading
+# that run would file another - a loop that never ends on the code. It stays
+# open, and a release check reading the plan's open bugs rather than this gate
+# still counts it (this repository's `.claude/hooks/guard-release.py` does).
+CI_BUG_REPORTER = "full-gate.py --ci-run"
+
 # How many ready tasks /audit:status lists before folding. A wide-open plan can
 # have hundreds; the count is always stated so the fold is never mistaken for the
 # whole set.
@@ -1599,6 +1609,13 @@ def rollup(manifest, findings, warnings, usage=None, boundary=None,
                  "openHighIds": sorted(
                      str(b["id"]) for b in open_bugs
                      if _is_high_severity(b.get("severity"))
+                     and _mio.keyable_id(b.get("id"))),
+                 # The open bugs the CI cadence filed (`CI_BUG_REPORTER`), of
+                 # any severity: still open and still in every count above,
+                 # and set aside by the gate alone (`gate_set_aside`).
+                 "ciFiledIds": sorted(
+                     str(b["id"]) for b in open_bugs
+                     if b.get("reportedBy") == CI_BUG_REPORTER
                      and _mio.keyable_id(b.get("id")))},
         # What the plan's `testEvidence` pointers SAY, never what the ledger holds
         # - save a subject `unreadable` names, whose word is the read's.
@@ -1734,7 +1751,9 @@ def gate_exemptions(manifest, task_id):
     the phase is working on it.
 
     `{}` for no task (sign-off, CI and the release guard count every open high
-    bug; `audit-status.py` takes the task from an explicit `--task` alone, never
+    bug - save the CI cadence's own, which every gate sets aside apart from
+    this (`gate_set_aside`) and a release check reading open bugs still counts;
+    `audit-status.py` takes the task from an explicit `--task` alone, never
     from the environment) and for a task the plan does not hold - a gate step naming a task by
     mistake must not read as a gate whose bugs were fixed. A bug already closed,
     or not high, is never listed: it was not going to be counted."""
@@ -1771,15 +1790,41 @@ def gate_exemptions(manifest, task_id):
     return exempt
 
 
+def ci_filed_ids(bugs):
+    """The ids of the open bugs the CI cadence filed, off a summary's `bugs` -
+    none for a summary that names none, which then counts every open bug."""
+    ids = bugs.get("ciFiledIds")
+    return set(ids) if isinstance(ids, list) else set()
+
+
 def open_high_counted(bugs, exempt):
-    """How many open high bugs `open-high-bugs` counts once `exempt`'s are
-    set aside. A summary carrying no `openHighIds` cannot be matched against
-    an exemption, so it keeps its whole count."""
+    """How many open high bugs `open-high-bugs` counts once `exempt`'s and
+    the CI cadence's own are set aside - each bug once, whichever set names
+    it. A summary carrying no `openHighIds` cannot be matched against either,
+    so it keeps its whole count."""
     total = bugs["openHighSeverity"]
     ids = bugs.get("openHighIds")
-    if not exempt or not isinstance(ids, list):
+    aside = set(exempt or ()) | ci_filed_ids(bugs)
+    if not aside or not isinstance(ids, list):
         return total
-    return total - len([i for i in ids if i in exempt])
+    return total - len([i for i in ids if i in aside])
+
+
+def open_counted(bugs):
+    """How many open bugs `open-bugs` counts once the CI cadence's own are set
+    aside; a task gate's `exempt` is never read here."""
+    return bugs["open"] - len(ci_filed_ids(bugs))
+
+
+def gate_set_aside(summary):
+    """`{bugId: why}` - the open bugs the CI cadence filed, which neither
+    `open-high-bugs` nor `open-bugs` counts, each with the sentence a gate
+    prints for it. `{}` when the plan holds none."""
+    return dict(
+        (bug_id, "bug %s was filed by %s for a red CI run: CI's own verdict "
+                 "on an earlier run is not graded again by a later one; it "
+                 "stays open" % (bug_id, CI_BUG_REPORTER))
+        for bug_id in sorted(ci_filed_ids(summary.get("bugs") or {})))
 
 
 def evaluate_gate(summary, conditions, exempt=None):
@@ -1788,7 +1833,9 @@ def evaluate_gate(summary, conditions, exempt=None):
     `exempt` is `gate_exemptions`' `{bugId: why}` for a task gate, and it is
     read by `open-high-bugs` ALONE: `open-bugs` and every other condition
     count as they always have. None - the default every caller but a task's
-    gate passes - exempts nothing."""
+    gate passes - exempts nothing. Apart from it, both bug conditions set
+    aside the open bugs the CI cadence filed (`CI_BUG_REPORTER`), read off the
+    summary itself, on every path."""
     failed = []
     for c in conditions:
         if c == "invalid" and not summary["valid"]:
@@ -1796,7 +1843,7 @@ def evaluate_gate(summary, conditions, exempt=None):
         elif c == "open-high-bugs" and open_high_counted(
                 summary["bugs"], exempt) > 0:
             failed.append(c)
-        elif c == "open-bugs" and summary["bugs"]["open"] > 0:
+        elif c == "open-bugs" and open_counted(summary["bugs"]) > 0:
             failed.append(c)
         # `blocked` ALONE: a `held` task is parked on purpose with a recorded
         # reason, so it is not a task the gate is waiting on and is counted under
