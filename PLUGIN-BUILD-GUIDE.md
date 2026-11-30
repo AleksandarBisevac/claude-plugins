@@ -1019,7 +1019,14 @@ model typed. Nothing could enumerate what had been created, so nothing could cle
 truth that goes stale the moment somebody moves a directory. `git worktree list --porcelain`
 already gives the authoritative (path, branch) pair, and the phase is joined onto it through
 `phase.branch` — so a worktree made by hand, at a path nobody predicted, is still seen and still
-judged.
+judged. The task trees are joined the same way, by the marker `task-add` writes in each tree's
+admin directory: `marked_trees()` is every listed tree whose marker says the pipeline cut it, with
+the key, phase and base the marker records, and `task_trees()` narrows it to one phase - the one
+read the drive, the brief's `wave_tree` and status's kept-tree list share, so a drive that lost
+its state file still names every member's tree (`tt1`-`tt3`). A git root in no repository is
+`in_a_repository()`'s to say, which every reader takes as "no trees" rather than a refusal; where
+a task's tree goes when nothing names one is `default_tree_path()`, the one copy
+`manage-worktrees.py` and the drive both read.
 
 **Every question has three answers, and the third is loud.** `merged_into()` returns `contained`,
 `not-contained` or `unknown`; `ref_exists()` and `dirtiness()` return `True`/`False`/`None` on the
@@ -1100,12 +1107,13 @@ so a native join onto `admin_dir`'s raw answer named the copy as
 it. `admin_dir` returns its answer through `native_spelling` - the platform's alternative
 separator rewritten as its own, nothing collapsed or resolved, and a path left as written on
 posix, where a backslash is a character a name may hold - and `kept_where`, `refuse_unsettled`,
-`tree_unsettled`, `restore_copy` and the drive's `unsettled_said` and `unmarked_kept_stop` spell
+`tree_unsettled`, `restore_copy` and the drive's `unsettled_said` and `kept_tree_stop` spell
 the tree they name the same way, and so do `manage-worktrees.py`'s `remove` and `task-remove` in
 every refusal naming a tree git listed (`ns1` in `tests/test_manage_worktrees.py`). The drive
-records each task tree as the tree verb answered it (`add_tree`) and dispatches in that record,
-since every later comparison with the verb's answer reads it, and spells it natively only in
-a stop's words (`shown_tree`) - `ns1` in `tests/test_drive_phase.py` holds both halves, and
+records no task tree: it dispatches in the tree the tree verb answered (`add_tree`), reads every
+tree after that off git's list (`member_tree`, through `_worktrees.marked_trees`, which spells
+it natively), and spells a tree natively in a stop's words (`shown_tree`) - `ns1` in
+`tests/test_drive_phase.py` holds both halves, and
 `ns2` replays the cases over a wave member's tree under the windows rules. `admin_dir` and `kept_where` take the path module as `flavour`, so `sp1` feeds
 the windows rules a forward-slash admin directory joined with a backslash on any platform and
 holds every path in the words to one spelling, with the posix twin leaving a backslash alone.
@@ -3890,7 +3898,10 @@ by that process and by a child that inherited the token through `TOKEN_ENV`
 (`AUDIT_LOCK_TOKENS`); another process of the same session waits like any holder. A claim
 `audit-lock.py acquire` takes by hand is recorded `handedOff`, and its session still works under
 it - the take-then-run-the-verbs flow the commands prescribe - so parallel calls under a
-hand-held hold are not serialised. A claim taken with `per_call` (the panel's writes, one per
+hand-held hold are not serialised. A run with no session id and no `$CLAUDE_PID` - a
+terminal, a CI job - hands off a claim recording neither, which `held_by_us` cannot call any
+run's; `anonymous_caller()` says when this run is one, so a caller that took such a claim tells
+it apart by what else it wrote (`an1`; the drive reads its own note, `lock_held`). A claim taken with `per_call` (the panel's writes, one per
 request on the server's threads) is re-entered by nobody. A claim written before tokens existed
 keeps the session rule. A hand-off claim whose recorded pid is an ancestor of the caller, under
 a session id other than the caller's, is the caller's own process under an earlier session:
@@ -5875,6 +5886,26 @@ dispatch. The `ss-block` stage deletes the state file between a red gate and `--
 resumes the same session; the `ls-block` stage deletes it with a reviewer out, with a reviewer or a
 writer finished and unread, and over a reviewer whose redispatch is spent. The phase-scope
 validation session is not a task's: its dispatches stay in the state file and are not rebuilt.
+**A wave loses nothing to a lost state file either.** Which tree a member works in is read off
+git's worktree list and the marker in each tree (`_worktrees.marked_trees`, `member_tree`), and its
+base off that marker (`member_base`) - the state holds only which members the open wave holds; a
+tree a redo kept is one whose marker names its kept key (`asides_of`), listed by status from the
+same read. The phase lock is the drive's to give back when its lock file carries the note the
+drive's own acquire writes (`DRIVE_LOCK_NOTE`), which a re-entry leaves as it was, so a lock the
+operator took by hand outlives a drive that only re-entered it (`lk1`); it is this run's when
+`_locks.held_by_us` says so, or when neither the claim nor the run names a session or pid - a
+terminal or CI drive, which then gives back the lock it took (`lk3`) - and never after this
+call's acquire was refused (`lk5`; `lock_held`). What CI left out and what the cadence counts
+from is the mark `refs/audit/ci/<phase>` names, a blob holding the commit the last dispatch
+pushed, that dispatch's moment and the tasks done then (`ci_marked`). The first close under a
+cadence writes it with no commit, the phase's start and the tasks done before that close, so a
+close made before the cadence was set is not counted (`cr1`); each dispatch writes it again
+(`ci_mark`), and the phase's finish takes it away (`ci_unmark`). A run is out while the phase's
+`ci` records no conclusion for the mark's commit (`ci_left_out`); the closes since are the done
+tasks the mark does not list, the hours since run from its moment (`ci_since`, `cr3`). The
+`lsw-block` stage deletes the state file mid-wave, with one member's gate read back and
+another's still running, and its twin keeps it: both give the same outcome, and neither file
+holds a tree, a launch, a lock or a CI run.
 `--explain` shows the
 text the last signal kept, else the open stop as history (`explain`). The `rcm-block` stage holds
 the invariant end to end: a scope-gap removed by `--gate-drop` is not asked again, and an answer to
@@ -6007,7 +6038,10 @@ itself, which nothing knows before it runs, so it is weighed as unmeasured. The 
 `dispatch-gate`, whose `run:` line is the command `gate_args` (or `phase_gate_args`) spells for the
 inline run too, under `WRITER_RULE`, with the reason on the line below it, and a fresh launch
 token (`launch_token()`) on it as `--launch` (`with_launch()`), and marks the launch with that
-token. The run it started is the subject's run carrying the token, found through
+token in a hand-out of its own written before the command is printed - `<task>.<start>.gate.json`,
+or `<phase>.phase.gate.json`, under `.claude/state/sessions/drive/` (`launch_path`, `write_launch`),
+never in the drive's state file, so a drive whose state was lost still waits on the gate it
+launched under the same token (`lsw1`). The run it started is the subject's run carrying the token, found through
 `_evidence_io.run_by_launch` over `read_rows` - the records the plan holds as well as the
 ledger's rows, both carrying the token - never "a run the drive had not seen before", which a
 sibling's run of the same subject also is. When no run carries it because another run's record
@@ -6027,7 +6061,7 @@ saw, since it never sees the gate process start; a new `cancelled` row - a gate 
 under a new token, with no attempt spent, until `CANCELLED_BOUND` cancelled runs of that gate in a row: then
 `cancelled_gate`, the one decision the task's gate and the phase's share, asks instead (`gate-cancelled`, offering
 `rerun` and `block`; `phase-gate-cancelled`, offering `rerun` and `decline`), and the ask stays open until it is
-answered. The count is the launch mark's (`cancelledBefore`), carried onto the mark that replaces it; any verdict
+answered. The count is the launch file's (`cancelledBefore`), carried onto the one that replaces it; any verdict
 spends the mark and the count with it, and `rerun` drops the mark, so the gate is launched once more from zero;
 a `failed` row is the verdict acted on as the row holds it, with no gate asked again
 (`recorded_red`: its failed steps on a `GATE RED` line and its run on the `evidence: recorded`
@@ -6476,25 +6510,25 @@ state directory, and KEEPS THE OLD TREE WHERE IT STANDS rather than taking it do
 (`keep_old_tree`): git's record of the tree, its index, its submodule repositories and every file
 in it stay as they were - the same path, the same admin directory, no lock (`ta1c`) - so no prune
 names its record and no forced add is cut over it (`ta11`, `ta11b`). Only its marker is rewritten,
-to a `keptTrees` key - `<id> set aside <n>`, n one past every key of the task the state records
-or a kept tree's marker on disk carries, so a lost state never hands a key out twice (`ta22`,
-`ta22b`) - so `task-add`, which adopts a tree by its marker, never takes it for the task's again,
-and status lists it (`ta1`, `ta1b`). Two writes make it kept:
-the marker first, then the drive state. A run that dies between them leaves a marker naming the key
-while the state still names the tree the task's, and the next step settles that BY THE MARKER
-(`settle_kept_markers`), which is what `task-add` reads: the tree is recorded kept, a tree is cut
-for the task beside it, and the stop names the kept patch to apply there (`ta21`, `ta21b`); a
-marker naming the task, or another task's key, settles nothing (`ta21c`). A marker that cannot be
-written is a stop with nothing changed (`ar6d`). The recut tree is cut at a FRESH PATH beside the
+to a kept key - `<id> set aside <n>`, n one past every key a kept tree's marker on disk carries,
+so no key is handed out twice (`ta22`, `ta22b`) - so `task-add`, which adopts a tree by its marker,
+never takes it for the task's again, and status lists it off git's worktree list
+(`ta1`, `ta1b`). The marker is the ONE write that makes it kept: which trees a task has kept is
+read off git's list and the markers in it (`asides_of`), never off the drive's state. The drive
+then stops holding the task's tree (`record_kept`); a run that dies between the two finds no tree
+whose marker names the task, cuts it again beside the kept one, restores the work from its carry
+ref and offers the redo (`ta21`, `ta21b`); a marker naming the task, or another task's key, is
+no kept tree of it (`ta21c`). A marker that cannot be written is a stop with nothing changed
+(`ar6d`). The recut tree is cut at a FRESH PATH beside the
 first one (`recut_path`): the n-th redo of a task cuts at `<first tree>.redo-<n>` - the first at
 `.redo-1`, a second at `.redo-2`, a third at `.redo-3` - n one past the highest any redo of the
 task has cut, recorded under `recuts` in the drive state, and past any path a directory or git's
 record of a worktree still holds, so no path either holds is cut at (`ta20`, `ta20b`). A path gone
 from both may be cut at again once the state forgets it - `recuts` goes with a task's other marks
 when a task-scoped drive closes it, and with the whole state at the phase's finish; a task no redo
-has kept a tree for is cut where it always was (`ta20c`). From then on `wave.trees`
-names the recut tree, the one the carry, the brief, the retirement and the wave's close read, none
-of which assumes a task's tree is at the default path (`ta1d`, `ta21b`).
+has kept a tree for is cut where it always was (`ta20c`). From then on git lists the recut tree
+under the task's marker (`member_tree`), the one the carry, the brief, the retirement and the
+wave's close read, none of which assumes a task's tree is at the default path (`ta1d`, `ta21b`).
 Status names a remover beside each kept tree that acts on it: `task-remove` for a task of the
 plan, and for a tree a redo kept, whose key is no task, `git worktree remove --force <path>` -
 bare, git refuses a tree holding uncommitted or untracked files or a checked-out submodule
@@ -6527,7 +6561,7 @@ because the work was not what failed (`wd1`-`wd4`, `ar2`). Once the recut tree h
 kept tree is offered to the one remover, which takes it down when it holds nothing but that work
 (`ta2`) and otherwise keeps it, the did-line naming where and why (`ta1`, `ar18b`).
 **A recut re-binds the writer's claim record, because the drive moved those bytes.** Keeping the
-old tree (`record_kept`, which the settle by the marker reaches too) marks the re-binding owed
+old tree (`record_kept`) marks the re-binding owed
 under `rebindOwed` in the drive state; the end of the recut, or the first step that finds a
 stopped redo's patch taken away, files the task's record again over the recut tree
 (`rebind_owed`, `rebind_claim`): the same return with the recut tree's digest and files, and a
@@ -6596,8 +6630,10 @@ records name - define the task-tree binding the plan gate judges a wave's trees 
 lacks it runs the phase at width 1 and the print says which copy and why, a copy that carries it
 changes nothing, and no record at all leaves the width alone with a line saying the binding was
 not established (`wh1`-`wh3`). A task tree a wave leaves standing stays named in `/audit:status`
-(`kept_trees_block`) for as long as its directory exists, not only in the print of the run that
-kept it. A phase review's `submit` takes a `--head` and an entry commit written as any
+(`kept_trees_block`) for as long as git lists it, not only in the print of the run that
+kept it: status reads git's worktree list and the markers (`_worktrees.marked_trees`) and lists
+every tree a redo kept, and every task tree whose task the plan does not hold in progress, so a
+lost drive state hides none (`kt1`, `kt1b`). A phase review's `submit` takes a `--head` and an entry commit written as any
 unambiguous prefix of the whole one (`whole_head`, `agreed_commits`), since the plan records
 twelve characters and git prints forty.
 

@@ -3101,6 +3101,10 @@ OTHER_WRITERS = (
      "<write>", _PW_DRIVE_FILE),
     ("scripts/governance/drive-phase.py", "write_explain",
      "drive-phase.write_json_atomic", _PW_DRIVE_FILE),
+    ("scripts/governance/drive-phase.py", "write_launch",
+     "drive-phase.write_json_atomic",
+     "a background gate's launch hand-out, beside the session hand-outs under "
+     "the drive's `<state-dir>/sessions/drive/` - never a plan file"),
     ("scripts/governance/drive-phase.py", "write_state",
      "drive-phase.write_json_atomic", _PW_DRIVE_FILE),
     ("scripts/governance/run-agent-session.py", "_run",

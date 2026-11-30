@@ -4398,36 +4398,60 @@ def _success_line_cases(check):
           and "orchestrator context" not in p_held + p_full)
 
 
+def _kept_plant(repo, path, key, phase="P2"):
+    """A task tree of `repo` at `path` whose marker names `key` in `phase`, as
+    the tree verb writes one - git's list read with the markers is where
+    status finds a kept tree. A directory removed earlier is pruned from git's
+    records first, so the same path is cut again. -> `path` as git lists it."""
+    if not os.path.isdir(path):
+        _harness.git(repo, "worktree", "prune")
+        _harness.git(repo, "worktree", "add", "-q", "--detach", path)
+    M._worktrees.write_record(path, {
+        "createdBy": M._worktrees.PROVENANCE_MARK, "taskId": key,
+        "phaseId": phase, "base": _harness.git(repo, "rev-parse", "HEAD").strip()})
+    return os.path.realpath(path)
+
+
 def _kept_tree_cases(check):
     """A task tree a wave left standing - a discarded change's, a blocked
-    member's - is named by the bare render for as long as the directory is
-    there, not only in the print of the run that kept it."""
-    root = _harness.fixture_root("audit-status-kt-")
-    _harness.git(None, "init", "-q", root, prefix=("git",))
+    member's - is named by the bare render for as long as git lists it and the
+    directory is there, not only in the print of the run that kept it; no
+    driver record is read, so a lost one hides none."""
+    base = os.path.realpath(_harness.fixture_root("audit-status-kt-"))
+    root = os.path.join(base, "repo")
+    os.makedirs(root)
+    _harness.git(root, "init", "-q")
     mpath = os.path.join(root, "audit-plan.json")
     with open(mpath, "w", encoding="utf-8") as fh:
         json.dump(_fixture(), fh)
+    _harness.git(root, "add", "-A")
+    _harness.git(root, "commit", "-qm", "base")
     quiet = _cli([mpath], root)[1]
-    kept = os.path.join(root, "kept-tree")
-    gone = os.path.join(root, "gone-tree")
-    os.makedirs(kept)
-    drive = os.path.join(root, ".claude", "state", "drive")
-    os.makedirs(drive)
-    with open(os.path.join(drive, "P2.json"), "w", encoding="utf-8") as fh:
-        json.dump({"keptTrees": {"P2.1": kept, "P2.2": gone}}, fh)
+    kept = _kept_plant(root, os.path.join(base, "kept-tree"), "P2.1")
+    gone = _kept_plant(root, os.path.join(base, "gone-tree"), "P2.2")
+    shutil.rmtree(gone)
     code, named = _cli([mpath], root)
-    check("kt1 a tree the driver recorded as kept is named - its task, its "
-          "phase, where it is and the verb that takes it down - and a recorded "
-          "tree whose directory is gone is not: %r" % (named[-500:],),
+    check("kt1 a tree git lists whose marker names a task not in progress is "
+          "named - its task, its phase, where it is and the verb that takes it "
+          "down - and one whose directory is gone is not: %r" % (named[-500:],),
           code == 0 and "KEPT TREES" in named and kept in named
           and "P2.1" in named and "task-remove" in named and gone not in named)
+    running = _fixture()
+    for _ph, task in _mio.iter_tasks(running):
+        if task.get("id") == "P2.1":
+            task["status"] = "in_progress"
+    live = [t.get("taskId") for t in
+            M.kept_trees_block(mpath, root, manifest=running).get("trees") or []]
+    check("kt1b OVER-FIRE: the tree of a task in progress is the one its wave "
+          "works in, not a tree left standing, and is not listed: %r" % (live,),
+          live == [])
     check("kt2 ALLOW: a render with nothing kept is byte-identical to the one "
-          "before any state existed", quiet != named and "KEPT TREES" not in quiet)
+          "before any tree existed", quiet != named and "KEPT TREES" not in quiet)
     shutil.rmtree(kept)
     again = _cli([mpath], root)[1]
     check("kt3 once the directory is removed the render stops naming it: %r"
           % (again[-300:],), again == quiet)
-    os.makedirs(kept)
+    kept = _kept_plant(root, kept, "P2.1")
     as_json = _cli([mpath, "--json"], root)[1]
     check("kt4 --json carries no such block: it describes the plan, and the "
           "bare payload is pinned against the rollup",
@@ -4437,10 +4461,7 @@ def _kept_tree_cases(check):
     # recorded under a key that is no task. Each row names a verb that acts on
     # ITS tree: the plan's task keeps `task-remove`, a kept tree gets git's own
     # remover, forced - bare, git refuses a tree holding work or a submodule.
-    aside = os.path.join(root, "aside-tree")
-    os.makedirs(aside)
-    with open(os.path.join(drive, "P2.json"), "w", encoding="utf-8") as fh:
-        json.dump({"keptTrees": {"P2.1": kept, "P2.1 set aside 1": aside}}, fh)
+    aside = _kept_plant(root, os.path.join(base, "aside-tree"), "P2.1 set aside 1")
     rows = _cli([mpath], root)[1].splitlines()
 
     def row(path):
@@ -4482,7 +4503,7 @@ def _kept_tree_cases(check):
           and "gc" in warned[0] and "destroyed" in warned[0]
           and len(saves) == 2 and saves.count(pin) == 1 and len(pushes) == 1
           and "kept-trees/P2.1" not in task_row)
-    _kept_unreadable_plan_cases(check, root, mpath, drive, kept, aside)
+    _kept_unreadable_plan_cases(check, root, mpath, base, kept, aside)
     _kept_remedy_runs_cases(check)
     _kept_quoting_cases(check)
     _kept_stray_cases(check)
@@ -4510,10 +4531,7 @@ def _kept_stray_cases(check):
             fh.write(b"a marker half written\n")
         hour_ago = os.path.getmtime(stray) - 3600
         os.utime(stray, (hour_ago, hour_ago))
-    drive = os.path.join(repo, ".claude", "state", "drive")
-    os.makedirs(drive)
-    with open(os.path.join(drive, "P2.json"), "w", encoding="utf-8") as fh:
-        json.dump({"keptTrees": {"P2.1 set aside 1": tree}}, fh)
+    _kept_plant(repo, tree, "P2.1 set aside 1")
     block = M.kept_trees_block(mpath, repo)
     rows = [t for t in block.get("trees") or []
             if t.get("taskId") == "P2.1 set aside 1"]
@@ -4556,7 +4574,7 @@ def _kept_quoting_cases(check):
                        "-q", path])
 
 
-def _kept_unreadable_plan_cases(check, root, mpath, drive, kept, aside):
+def _kept_unreadable_plan_cases(check, root, mpath, base, kept, aside):
     """A plan that cannot be read says nothing about which keys are its tasks,
     so --force goes only to a key a redo keeps an old tree under - the one
     shape no task of any plan carries. A blocked task's tree a later wave
@@ -4564,11 +4582,7 @@ def _kept_unreadable_plan_cases(check, root, mpath, drive, kept, aside):
     broken = os.path.join(root, "broken-plan.json")
     with open(broken, "w", encoding="utf-8") as fh:
         fh.write("{ this is not json")
-    other = os.path.join(root, "other-tree")
-    os.makedirs(other, exist_ok=True)
-    with open(os.path.join(drive, "P2.json"), "w", encoding="utf-8") as fh:
-        json.dump({"keptTrees": {"P2.1": kept, "P2.1 set aside 1": aside,
-                                 "P9.9": other}}, fh)
+    other = _kept_plant(root, os.path.join(base, "other-tree"), "P9.9")
     block = M.kept_trees_block(broken, root)
     by_key = dict((t.get("taskId"), t.get("remedy") or "")
                   for t in block.get("trees") or [])
@@ -4601,9 +4615,8 @@ def _kept_unreadable_plan_cases(check, root, mpath, drive, kept, aside):
           pred is not None and all(pred(k) for k in shapes)
           and not any(pred(k) for k in
                       ("P2.1", "P2.1 set aside", "set aside 1", "P2.1 set aside x")))
-    with open(os.path.join(drive, "P2.json"), "w", encoding="utf-8") as fh:
-        json.dump({"keptTrees": {"P2.1": kept, "P2.1 set aside 1": aside}}, fh)
     shutil.rmtree(other)
+    _harness.git(root, "worktree", "prune")
 
 
 def _kept_remedy_runs_cases(check):
@@ -4637,11 +4650,8 @@ def _kept_remedy_runs_cases(check):
         fh.write("\n")
     with open(os.path.join(tree, "work.txt"), "w", encoding="utf-8") as fh:
         fh.write("the task's work, never committed\n")
-    drive = os.path.join(root, ".claude", "state", "drive")
-    os.makedirs(drive)
-    with open(os.path.join(drive, "P2.json"), "w", encoding="utf-8") as fh:
-        json.dump({"keptTrees": {"P2.1 set aside 1": tree,
-                                 "P2.2 set aside 1": twin}}, fh)
+    _kept_plant(root, tree, "P2.1 set aside 1")
+    _kept_plant(root, twin, "P2.2 set aside 1")
     printed = _cli([mpath], root)[1].splitlines()
     rows = [ln for ln in printed if " %s - " % (tree,) in ln]
     named = _remedy_after(rows[0], tree) if len(rows) == 1 else None

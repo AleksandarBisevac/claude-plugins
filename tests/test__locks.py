@@ -870,6 +870,24 @@ def _cases(check):
           and M.acquire("/nonexistent-audit-locks-xyz", "index",
                         out=lambda *_a: None) == M.E_ERR)
 
+    names = ("CLAUDE_CODE_SESSION_ID", "CLAUDE_PID")
+    held_env = dict((k, os.environ.pop(k, None)) for k in names)
+    try:
+        bare = M.anonymous_caller()
+        named = (M.anonymous_caller(session="sess-1"),
+                 M.anonymous_caller(pid=4242))
+        os.environ["CLAUDE_PID"] = "4242"
+        by_env = M.anonymous_caller()
+    finally:
+        for k, v in held_env.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+    check("an1 a run with no session id and no $CLAUDE_PID is anonymous, and one "
+          "naming either - by argument or by the environment - is not: %r"
+          % ((bare, named, by_env),),
+          bare is True and named == (False, False) and by_env is False)
+
     # `set-priority.py` refused with exit 3 and `pid N is running on this
     # host` — and that pid was the operator, mid take-lock / write / write /
     # release, which is the flow the lock exists for. `release` has always asked

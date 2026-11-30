@@ -57,7 +57,6 @@ groups from claiming one id letter.
 import argparse
 import json
 import os
-import pathlib
 import re
 import shlex
 import sys
@@ -104,10 +103,9 @@ import _invariants  # noqa: E402  (what GIT says: the post-hoc check behind --fa
 import _commit_trail  # noqa: E402  (the verdict a done task's own commit carries)
 import _evidence_io  # noqa: E402  (where a run's record lives - and WHEN this
 #                                   plan could first have recorded one at all)
-import _filed_returns as _fr  # noqa: E402  (where the phase driver keeps its state)
 import _live_copy  # noqa: E402  (which copy holds a phase in flight live - the one
 #                                 reader the panel and the report read it through too)
-import _worktrees  # noqa: E402  (refuse_unsettled: no remover offered over a move's copy)
+import _worktrees  # noqa: E402  (marked_trees: which task trees stand; refuse_unsettled: no remover offered over a move's copy)
 
 # --- the facts, under the names this command has always called them --------------
 # NOT copies. `_status_facts` owns every one of these; the aliases exist
@@ -2343,42 +2341,49 @@ def _kept_tree_remedy(task_id, path, task_ids, manifest_path, project):
 
 def kept_trees_block(manifest_path, project, manifest=None):
     """Task trees a wave left standing: `{"trees": [{"phase", "taskId",
-    "path", "remedy", "warning", "saveFirst"}]}` read from the driver's state
-    files, or `{"error": why}` when the state directory could not be asked.
-    `remedy` is the command that acts on that tree, `warning` what it destroys
-    when it forces and `saveFirst` the commands that save that first
-    (`_kept_tree_remedy`), read against `manifest`, or the plan at
-    `manifest_path` when none is given.
+    "path", "remedy", "warning", "saveFirst"}]}` read off git's worktree list
+    and the marker in each tree (`_worktrees.marked_trees`), or `{"error":
+    why}` when git, or the project, could not be asked. `remedy` is the
+    command that acts on that tree, `warning` what it destroys when it forces
+    and `saveFirst` the commands that save that first (`_kept_tree_remedy`),
+    read against `manifest`, or the plan at `manifest_path` when none is
+    given.
 
-    ONLY A TREE THAT IS STILL ON DISK IS LISTED. The driver names a kept tree
-    once, in the print of the run that kept it, and records it until a later
-    wave adopts it; a directory someone removed since is no longer a thing to
-    act on, and a record is not the tree. No state directory is an answer
-    (nothing kept), not an error."""
+    A TREE IS KEPT WHEN NO RUNNING TASK WORKS IN IT: one whose marker names a
+    key a redo keeps an old tree under, or a task of the plan that is not in
+    progress - blocked, or closed with its tree kept - or a task the plan does
+    not hold. An in-progress task's tree is the one its wave works in, not a
+    tree left standing. No driver record is asked: a drive whose state was
+    lost still has every kept tree listed here. A git root in no repository
+    (`_worktrees.in_a_repository`) holds no worktree: nothing kept, not an
+    error."""
     try:
         project_root, config = _evidence_io.project_config_for(manifest_path,
                                                                project)
-        hooks = _loader.load_hooks_config(modname="audit__config")
-        drive = os.path.join(str(hooks.state_dir(pathlib.Path(project_root),
-                                                 config or {})),
-                             _fr.DRIVE_DIRNAME)
-        names = sorted(os.listdir(drive)) if os.path.isdir(drive) else []
+        git_root = os.path.abspath(os.path.join(
+            project_root, (config or {}).get("gitRoot") or "."))
     except Exception as exc:                       # defensive; see the docstring
-        return {"error": "the driver's state could not be read: %s" % (exc,)}
+        return {"error": "the project could not be resolved: %s" % (exc,)}
+    read = _worktrees.marked_trees(git_root)
+    if read["rows"] is None and not _worktrees.in_a_repository(git_root):
+        return {"trees": []}
+    if read["rows"] is None:
+        return {"error": "git would not list the worktrees of %s: %s"
+                         % (git_root, read["error"])}
     plan = manifest if manifest is not None else _mio.load_manifest_safe(manifest_path)
-    task_ids = set(str(t.get("id")) for _ph, t in _mio.iter_tasks(plan)
-                   if isinstance(t, dict)) if plan else None
+    status = dict((str(t.get("id")), t.get("status"))
+                  for _ph, t in _mio.iter_tasks(plan) if isinstance(t, dict)) \
+        if plan else None
+    task_ids = set(status) if status is not None else None
     trees = []
-    for name in names:
-        if not name.endswith(".json"):
+    for row in sorted(read["rows"], key=lambda r: (str(r["phaseId"]), r["key"])):
+        key = row["key"]
+        if not _is_aside_key(key) and status is not None \
+                and status.get(key) == "in_progress":
             continue
-        phase = name[:-len(".json")]
-        body, _problem = _fr.drive_state(os.path.dirname(drive), phase)
-        for task_id, path in sorted((body.get("keptTrees") or {}).items()):
-            if isinstance(path, str) and os.path.isdir(path):
-                trees.append(dict(_kept_tree_remedy(task_id, path, task_ids,
-                                                    manifest_path, project),
-                                  phase=phase, taskId=task_id, path=path))
+        trees.append(dict(_kept_tree_remedy(key, row["path"], task_ids,
+                                            manifest_path, project),
+                          phase=str(row["phaseId"]), taskId=key, path=row["path"]))
     return {"trees": trees}
 
 

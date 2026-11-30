@@ -903,6 +903,15 @@ def _identity(session, pid):
     return sid, pid
 
 
+def anonymous_caller(session=None, pid=None):
+    """Whether this run goes by no name a claim could record - no session id
+    and no `$CLAUDE_PID` (`_identity`): a terminal, a CI job, a script. A claim
+    such a run hands off records neither, so `held_by_us` cannot call it this
+    run's, and a caller that took one tells it apart by what else the claim
+    says it wrote."""
+    return _identity(session, pid) == (None, None)
+
+
 def _holder_pid(pid, handed_off):
     """The pid to WRITE INTO a claim: the one whose death ends this hold.
 

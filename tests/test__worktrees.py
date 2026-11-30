@@ -1060,6 +1060,54 @@ def _cases(check):
           repr(_fallback[0]["argv"] if _fallback else None))
 
     _advance_cases(check)
+    _task_trees_cases(check)
+
+
+# --- the task trees of a phase, read off git and the markers ----------------------
+# A REAL repository: what is under test is the join from git's own worktree list
+# to the marker each tree's admin directory holds, which a fake list cannot make.
+def _tt_mark(tree, record):
+    path, why = M.write_record(tree, dict({"createdBy": M.PROVENANCE_MARK}, **record))
+    if not path:
+        raise AssertionError("fixture marker not written: %s" % (why,))
+
+
+def _task_trees_cases(check):
+    """`task_trees(git_root, phase)` names each worktree git lists whose marker
+    is the plugin's and names a task of `phase` - a task id or a key a redo
+    keeps a tree under - with the base the marker records; a tree of another
+    phase, one with no marker, one whose directory is gone and the main tree are
+    not in it, and git refusing the list is an error, never an empty answer."""
+    root, repo, base, head = _av_repo("tt-")
+    trees = {}
+    for name in ("t1", "t2", "aside", "other", "bare", "gone"):
+        trees[name] = os.path.join(root, name)
+        _harness.git(repo, "worktree", "add", "-q", "--detach", trees[name], base)
+    _tt_mark(trees["t1"], {"phaseId": "P1", "taskId": "P1.1", "base": base})
+    _tt_mark(trees["t2"], {"phaseId": "P1", "taskId": "P1.2", "base": head})
+    _tt_mark(trees["aside"], {"phaseId": "P1", "taskId": "P1.1 set aside 1",
+                              "setAsideFrom": "P1.1", "base": base})
+    _tt_mark(trees["other"], {"phaseId": "P2", "taskId": "P2.1", "base": base})
+    _tt_mark(trees["gone"], {"phaseId": "P1", "taskId": "P1.3", "base": base})
+    _harness.remove_tree(trees["gone"])
+    read = M.task_trees(repo, "P1")
+    got = dict((key, (os.path.realpath(entry["path"]), entry["base"]))
+               for key, entry in (read.get("trees") or {}).items())
+    want = {"P1.1": (os.path.realpath(trees["t1"]), base),
+            "P1.2": (os.path.realpath(trees["t2"]), head),
+            "P1.1 set aside 1": (os.path.realpath(trees["aside"]), base)}
+    check("tt1 task_trees names the phase's marked trees by the key each marker "
+          "carries, with the base it records - not another phase's, not an "
+          "unmarked one, not one whose directory is gone, not the main tree",
+          read.get("error") is None and got == want, repr((read, got)))
+    wide = M.task_trees(repo, "P2")
+    check("tt2 ...and asked for another phase it names that phase's alone",
+          sorted((wide.get("trees") or {})) == ["P2.1"], repr(wide))
+    refused = M.task_trees(repo, "P1", run=_run({"worktree list": (
+        128, "", "fatal: not a git repository")}))
+    check("tt3 git refusing the list is an error beside no trees - never an "
+          "empty answer that reads as 'no tree stands'",
+          refused.get("error") and refused.get("trees") is None, repr(refused))
 
 
 # --- a task tree brought to the phase head with its work carried ------------------

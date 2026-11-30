@@ -58,7 +58,7 @@ import _status_facts  # noqa: E402  (readiness_projection and the phase-lock pre
 import _invariants  # noqa: E402  (phase_of, manifest_files, git_root_for)
 import _locks  # noqa: E402  (which phase locks are held, and whether a holder is alive)
 import _branch  # noqa: E402  (what a phase's own branch is called - one answer for every surface)
-import _worktrees  # noqa: E402  (which worktree has a phase branch out, and the ref probe)
+import _worktrees  # noqa: E402  (which worktree has a phase branch out, the ref probe, in_a_repository)
 import _scoped_commit  # noqa: E402  (the stderr-keeping git runner a branch copy is read through)
 import _excerpt  # noqa: E402  (a failing git's output is quoted both ends, never head-cut)
 
@@ -377,23 +377,6 @@ def live_reads(manifest, manifest_path, git_root, phase_ids, view=None,
 
 
 # --- what is in flight ----------------------------------------------------------
-def _in_a_repository(path):
-    """Whether `path` or a directory above it holds a `.git` entry.
-
-    The fact `_lock_dir` separates its two Nones by: a `.git` file or
-    directory is what makes a directory part of a repository at all, so its
-    absence all the way up is the one None that means no repository.
-    """
-    here = os.path.realpath(path or ".")
-    while True:
-        if os.path.exists(os.path.join(here, ".git")):
-            return True
-        up = os.path.dirname(here)
-        if up == here:
-            return False
-        here = up
-
-
 def _lock_dir(git_root):
     """`(lock directory, None)`, `(None, None)` for no repository, or
     `(None, why)` when the lookup failed.
@@ -409,7 +392,7 @@ def _lock_dir(git_root):
     ld = _locks.lock_dir(git_root)
     if ld:
         return ld, None
-    if not _in_a_repository(git_root):
+    if not _worktrees.in_a_repository(git_root):
         return None, None
     code, out, err = _scoped_commit.run_git(
         git_root, ["rev-parse", "--git-common-dir"])

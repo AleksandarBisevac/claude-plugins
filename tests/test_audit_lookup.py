@@ -1850,29 +1850,42 @@ def _brief_cases(check):
                         {"id": "P1.6", "commit": "d" * 40}]})
 
     # ---- a wave task's brief says which tree it works in --------------------
-    # The tree comes from the driver's state, which is where `add_tree` records
-    # it; a task with no tree in that state (width 1) gets none of the lines.
+    # The tree is the one git lists whose marker names the task in this phase,
+    # where the drive reads it too, and the base is that marker's; a task with
+    # no such tree (width 1) gets none of the lines. No drive state is read, so
+    # a drive that lost its own still briefs the member into its tree.
     proj_w, mpath_w = project("bf-wave", _bf_manifest())
     plain_w = brief(proj_w, mpath_w, "P1.1", "executor")
     plain_text = read(brief_file(proj_w, "P1.1", "20260101T000000Z.executor.md")) or ""
-    state_w = os.path.join(proj_w, ".claude", "state", "drive", "P1.json")
-    os.makedirs(os.path.dirname(state_w))
-    with open(state_w, "w", encoding="utf-8") as fh:
-        json.dump({"wave": {"id": "P1-w1", "base": "b" * 40, "tasks": ["P1.1"],
-                            "trees": {"P1.1": "/work/tree-P1.1", "P1.9": "/work/other"}}},
-                  fh)
+    for argv in (("init", "-q"), ("add", "-A"), ("commit", "-qm", "base")):
+        git(proj_w, *argv)
+    import _worktrees
+    trees_w = {}
+    for key, phase_w in (("P1.1", "P1"), ("P1.9", "P1"), ("P1.1", "P9")):
+        where = os.path.realpath(os.path.join(root, "bf-tree-%s-%s" % (phase_w, key)))
+        git(proj_w, "worktree", "add", "-q", "--detach", where)
+        _worktrees.write_record(where, {
+            "createdBy": _worktrees.PROVENANCE_MARK, "taskId": key,
+            "phaseId": phase_w, "base": ("b" if phase_w == "P1" else "c") * 40})
+        trees_w[(key, phase_w)] = where
+    own_w = trees_w[("P1.1", "P1")]
     brief(proj_w, mpath_w, "P1.1", "executor")
     wave_text = read(brief_file(proj_w, "P1.1", "20260101T000000Z.executor.md")) or ""
     wave_lines = wave_text.splitlines()
-    check("bf40 a wave task's brief carries its own `tree:` and `base:` lines, "
-          "the `cd <tree> &&` rule for every command and the never-commit rule, "
-          "and not a sibling's tree: %r" % (plain_w[0],),
-          "tree: /work/tree-P1.1" in wave_lines and ("base: " + "b" * 40) in wave_lines
-          and "cd /work/tree-P1.1 &&" in wave_text
+    check("bf40 a wave task's brief carries its own `tree:` and `base:` lines - "
+          "the tree git lists whose marker names it in this phase, and that "
+          "marker's base - the `cd <tree> &&` rule for every command and the "
+          "never-commit rule, and neither a sibling's tree nor its own task id's "
+          "tree in another phase: %r" % ((plain_w[0], wave_lines[:40]),),
+          ("tree: %s" % (own_w,)) in wave_lines and ("base: " + "b" * 40) in wave_lines
+          and ("cd %s &&" % (own_w,)) in wave_text
           and "never commit" in wave_text.lower()
-          and "/work/other" not in wave_text)
-    check("bf41 the same task's brief at width 1 (no tree in the driver's state) "
-          "carries none of those lines: %r" % (plain_text[:80],),
+          and trees_w[("P1.9", "P1")] not in wave_text
+          and trees_w[("P1.1", "P9")] not in wave_text
+          and ("c" * 40) not in wave_text)
+    check("bf41 the same task's brief at width 1 (no tree git lists for it, in "
+          "a directory that is no repository) carries none of those lines: %r"
+          % (plain_text[:80],),
           plain_text != "" and not any(
               ln.startswith(("tree:", "base:")) for ln in plain_text.splitlines())
           and "cd " not in plain_text and "never commit" not in plain_text.lower())

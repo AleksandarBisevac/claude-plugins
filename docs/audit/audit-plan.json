@@ -1227,7 +1227,7 @@
     {
       "id": "P193",
       "title": "Wave and background-gate facts are read from git and the shard",
-      "status": "pending",
+      "status": "in_progress",
       "shard": "phases/P193.json"
     }
   ],
@@ -2983,7 +2983,8 @@
       "P169.38-6l3",
       "P169.44-6l3",
       "P175.4-i91",
-      "P192.1"
+      "P192.1",
+      "P193.1"
     ],
     "plugins/audit/SECURITY.md": [
       "P72.1"
@@ -4827,7 +4828,8 @@
       "P142.1",
       "P142.18-6yq",
       "P155.28-gfj",
-      "P156.3"
+      "P156.3",
+      "P193.1"
     ],
     "plugins/audit/scripts/governance/_evidence_io.py": [
       "P29.4",
@@ -5100,7 +5102,8 @@
       "P161.6-toy",
       "P161.7-toy",
       "P161.8-toy",
-      "P161.9-toy"
+      "P161.9-toy",
+      "P193.1"
     ],
     "plugins/audit/scripts/governance/_policy.py": [
       "P15.4",
@@ -7051,7 +7054,8 @@
       "P172.11-mrj",
       "P184.1",
       "P187.1",
-      "P188.1"
+      "P188.1",
+      "P193.1"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -7128,7 +7132,8 @@
       "P169.19-6l3",
       "P169.31-6l3",
       "P169.34-6l3",
-      "P175.4-i91"
+      "P175.4-i91",
+      "P193.1"
     ],
     "plugins/audit/scripts/status/audit-version.py": [
       "P67.1",
@@ -11782,7 +11787,8 @@
       "P130.8",
       "P131.1",
       "P131.2",
-      "P169.32-6l3"
+      "P169.32-6l3",
+      "P193.1"
     ],
     "plugins/audit/tests/test__live_copy.py": [
       "P115.3-4yc",
@@ -13184,7 +13190,8 @@
       "P184.1",
       "P186.1",
       "P187.1",
-      "P188.1"
+      "P188.1",
+      "P193.1"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -13788,7 +13795,8 @@
       "P161.6-toy",
       "P161.7-toy",
       "P161.8-toy",
-      "P161.9-toy"
+      "P161.9-toy",
+      "P193.1"
     ],
     "tests/test__machine_paths.py": [
       "P131.1",
@@ -14192,7 +14200,8 @@
       "P155.49-gfj",
       "P156.3",
       "P156.13-3st",
-      "P156.16-3st"
+      "P156.16-3st",
+      "P193.1"
     ],
     "tests/test_ado_connect.py": [
       "P131.1",
@@ -14250,7 +14259,8 @@
       "P172.11-mrj",
       "P184.1",
       "P187.1",
-      "P188.1"
+      "P188.1",
+      "P193.1"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -14274,7 +14284,8 @@
       "P169.31-6l3",
       "P169.32-6l3",
       "P169.34-6l3",
-      "P175.4-i91"
+      "P175.4-i91",
+      "P193.1"
     ],
     "tests/test_audit_task.py": [
       "P131.1",

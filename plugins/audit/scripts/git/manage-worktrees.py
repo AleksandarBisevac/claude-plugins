@@ -191,23 +191,10 @@ def phases_by_branch(manifest):
 
 
 def default_path(git_root, phase_id):
-    """`../<repo>-<phaseId>` -- the convention `commands/worktree.md` states in prose.
-
-    The phase id is used for the directory name and is SANITISED here, which the
-    prose never did: an id carrying a path separator would compose a path outside the
-    intended parent, and `migrate-manifest.py` already does the same check for shard
-    filenames. Anything that is not a plain identifier character becomes a hyphen.
-    """
-    safe = "".join(c if (c.isalnum() or c in "._-") else "-"
-                   for c in str(phase_id))
-    # A component made only of dots is the one shape that still travels: `..` as a
-    # WHOLE component walks up, and every other appearance of a dot is an ordinary
-    # character in an ordinary name. The prefix below already prevents it, and this
-    # says so rather than leaving a reader to work out why.
-    safe = safe.strip(".-") or "phase"
-    base = os.path.basename(os.path.abspath(git_root))
-    return os.path.join(os.path.dirname(os.path.abspath(git_root)),
-                        "%s-%s" % (base, safe))
+    """`../<repo>-<phaseId>` -- the convention `commands/worktree.md` states in
+    prose, composed by `_worktrees.default_tree_path`, where a drive asking
+    where a task's cut would land reads the same answer."""
+    return _wt.default_tree_path(git_root, phase_id)
 
 
 # --- the verbs -------------------------------------------------------------------

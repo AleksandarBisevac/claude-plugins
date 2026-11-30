@@ -783,6 +783,91 @@ def list_worktrees(git_root, run=None, nul=True):
             "basis": "git worktree list --porcelain%s" % (" -z" if nul else "",)}
 
 
+def default_tree_path(git_root, name):
+    """`../<repo>-<name>` -- where a phase's or a task's tree is cut when no
+    path is named, the convention `commands/worktree.md` states in prose.
+
+    The name is used for the directory name and is SANITISED here, which the
+    prose never did: an id carrying a path separator would compose a path outside the
+    intended parent, and `migrate-manifest.py` already does the same check for shard
+    filenames. Anything that is not a plain identifier character becomes a hyphen.
+    """
+    safe = "".join(c if (c.isalnum() or c in "._-") else "-"
+                   for c in str(name))
+    # A component made only of dots is the one shape that still travels: `..` as a
+    # WHOLE component walks up, and every other appearance of a dot is an ordinary
+    # character in an ordinary name. The prefix below already prevents it, and this
+    # says so rather than leaving a reader to work out why.
+    safe = safe.strip(".-") or "phase"
+    base = os.path.basename(os.path.abspath(git_root))
+    return os.path.join(os.path.dirname(os.path.abspath(git_root)),
+                        "%s-%s" % (base, safe))
+
+
+def in_a_repository(path):
+    """Whether `path` or a directory above it holds a `.git` entry.
+
+    The fact that tells a directory in no repository - where no worktree,
+    lock or task tree can stand, an answer - from a repository git could not
+    describe, a failure: a `.git` file or directory is what makes a directory
+    part of a repository at all, so its absence all the way up is the one
+    reading that means no repository.
+    """
+    here = os.path.realpath(path or ".")
+    while True:
+        if os.path.exists(os.path.join(here, ".git")):
+            return True
+        up = os.path.dirname(here)
+        if up == here:
+            return False
+        here = up
+
+
+def marked_trees(git_root, run=None):
+    """{"rows", "error", "basis"} - every task tree git lists, read with the
+    marker in it: `rows` holds one {"key", "phaseId", "path", "base",
+    "record"} per worktree whose directory stands and whose marker is the
+    plugin's (`read_provenance`) and names a key - a task id, or the key a
+    redo keeps an old tree under - the path in the platform's own spelling
+    (`native_spelling`), the one `os.path.abspath` gives the verb that cut it.
+    Nothing a caller recorded is asked, so a caller that lost its own records
+    still finds every tree; a phase tree's marker names no key and is left out.
+
+    `rows` is None beside `error` when git would not list its worktrees: an
+    unanswered question is not "no tree stands"."""
+    listed = list_worktrees(git_root, run=run)
+    if listed["error"]:
+        return {"rows": None, "error": listed["error"], "basis": listed["basis"]}
+    rows = []
+    for row in listed["trees"]:
+        path = row.get("path")
+        if row.get("isMain") or not path or not os.path.isdir(path):
+            continue
+        held = read_provenance(path, run=run)
+        record = held.get("record") or {}
+        if held.get("ours") is True and record.get("taskId"):
+            rows.append({"key": str(record["taskId"]),
+                         "phaseId": record.get("phaseId"),
+                         "path": native_spelling(path),
+                         "base": record.get("base"), "record": record})
+    return {"rows": rows, "error": None, "basis": listed["basis"]}
+
+
+def task_trees(git_root, phase_id, run=None):
+    """{"trees", "error", "basis"} - the task trees of `phase_id`
+    (`marked_trees` narrowed to the markers naming that phase), the one
+    reading a drive's wave and its kept trees come from: `trees` maps the key
+    each marker names to {"path", "base", "record"}. `trees` is None beside
+    `error` when git would not list its worktrees."""
+    read = marked_trees(git_root, run=run)
+    if read["rows"] is None:
+        return {"trees": None, "error": read["error"], "basis": read["basis"]}
+    found = dict((r["key"], {"path": r["path"], "base": r["base"],
+                             "record": r["record"]})
+                 for r in read["rows"] if r["phaseId"] == phase_id)
+    return {"trees": found, "error": None, "basis": read["basis"]}
+
+
 def _rejected_z(err, out):
     """Did git refuse the `-z` FLAG, as opposed to failing at the job?
 

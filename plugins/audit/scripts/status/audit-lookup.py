@@ -145,6 +145,7 @@ import _gate_feed  # noqa: E402  (review_asks: what the plan asks a reviewer to 
 import _impact  # noqa: E402  (who among the tracked files reads a task's files)
 import _scoped_commit  # noqa: E402  (head_sha: the one reader of HEAD)
 import _runner_collects as _collects  # noqa: E402  (which language a runner reads)
+import _worktrees  # noqa: E402  (task_trees: which tree a task works in, by its marker)
 
 E_OK = 0
 E_NOMATCH = 1
@@ -605,27 +606,41 @@ def _verbatim(text, absent):
     return [text] if isinstance(text, str) and text.strip() else [absent]
 
 
+def wave_tree_read(ctx, phase, task):
+    """`(tree, base, error)` of a task's own tree - the one git lists whose
+    marker names the task in this phase, where the drive reads it too, and the
+    base that marker records (a move of the tree rewrites it) - or
+    `(None, None, None)` for a task with no tree (width 1, or a phase not
+    driven in waves, or a git root in no repository, where no tree stands).
+    `error` is git's refusal to list its worktrees in a repository: which tree
+    the task works in is then not known."""
+    read = _worktrees.task_trees(ctx["gitRoot"], str(phase.get("id")))
+    if read["trees"] is None and not _worktrees.in_a_repository(ctx["gitRoot"]):
+        return None, None, None
+    if read["trees"] is None:
+        return None, None, read["error"]
+    entry = read["trees"].get(str(task.get("id")))
+    if not entry:
+        return None, None, None
+    return entry["path"], entry.get("base"), None
+
+
 def wave_tree(ctx, phase, task):
-    """`(tree, base)` of a wave member - its own tree and the commit that tree
-    was cut at - read from the driver's state, where `add_tree` records both;
-    `(None, None)` for a task with no tree there (width 1, or a phase not
-    driven in waves). The base is the task's own, since an adopted tree keeps
-    the base it was cut from while its wave was cut later."""
-    body, _problem = _fr.drive_state(ctx["state"], str(phase.get("id")))
-    wave = body.get("wave") if isinstance(body.get("wave"), dict) else {}
-    trees = wave.get("trees") if isinstance(wave.get("trees"), dict) else {}
-    tree = trees.get(str(task.get("id")))
-    if not isinstance(tree, str) or not tree:
-        return None, None
-    bases = wave.get("bases") if isinstance(wave.get("bases"), dict) else {}
-    return tree, bases.get(str(task.get("id"))) or wave.get("base")
+    """`(tree, base)` of `wave_tree_read`, `(None, None)` for no tree or none
+    known."""
+    return wave_tree_read(ctx, phase, task)[:2]
 
 
 def wave_tree_lines(ctx, phase, task):
     """The lines that tell a wave member where it works: its own tree, the
     commit the tree was cut at, and the rules that follow from it; none for a
-    task `wave_tree` finds no tree for."""
-    tree, base = wave_tree(ctx, phase, task)
+    task with no tree, and the refusal itself when git would not say."""
+    tree, base, error = wave_tree_read(ctx, phase, task)
+    if error is not None:
+        return ["tree: not known - git would not list the worktrees of %s (%s), "
+                "so whether this task works in a tree of its own is not known; "
+                "stop and say so rather than work in the project" % (
+                    ctx["gitRoot"], error)]
     if tree is None:
         return []
     return ["tree: %s" % (tree,),

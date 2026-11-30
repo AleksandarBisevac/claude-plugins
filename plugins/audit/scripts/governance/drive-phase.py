@@ -418,10 +418,10 @@ import _tree_stamp  # noqa: E402  (parse_stamp, declared_scope: the scope a fili
 import _clause_coverage as _cc  # noqa: E402  (check: whether the writer answered every clause)
 import _scope_companions  # noqa: E402  (derive: the runner config a widen declares)
 import _branch  # noqa: E402  (parent_branch: the branch a landed phase's checkout stands on)
-import _worktrees  # noqa: E402  (read_provenance: whether a kept tree's marker names its task; advance_task_tree: a member's tree brought to the phase head)
+import _worktrees  # noqa: E402  (task_trees: which tree each member and each kept key stands in, off git's list and the markers; read_provenance, write_record: a kept tree's marker; advance_task_tree: a member's tree brought to the phase head)
 import _scoped_commit  # noqa: E402  (plugin_owned_rels: the one table of what the plugin owns under .claude/)
 import _proc_group  # noqa: E402  (shell_invocation, stop_and_drain: the lint probe and the base run as one stoppable tree)
-import _locks  # noqa: E402  (pid_alive: whether the run a base tree's mark names still runs; acquire/release: the one claim on a base launch)
+import _locks  # noqa: E402  (pid_alive: whether the run a base tree's mark names still runs; acquire/release: the one claim on a base launch; lock_dir, claim_path, read_lock, held_by_us: whether this drive holds the phase lock)
 import _task_outputs  # noqa: E402  (covers: the one rule for whether a declared path covers a changed one)
 import _task_timing as _timing  # noqa: E402  (make_stage: the one shape of a timing stage)
 import _usage_core  # noqa: E402  (parse_ts: the one reading of an ISO stamp)
@@ -5968,11 +5968,6 @@ STORED_RED = "storedRed"
 RED_BASE_FIELD = "memberBase"
 
 
-def member_base(state, task):
-    """The base the wave's record holds for `task`'s tree, None off a wave."""
-    return ((state.get("wave") or {}).get("bases") or {}).get(task["id"])
-
-
 def red_outdated(ctx, manifest, task_id, held):
     """Why the red run `held` names is not the verdict on the work now - or
     None when it is, and when that cannot be established (a basis nobody can
@@ -6014,7 +6009,7 @@ def stored_red(ctx, state, manifest, task):
     if not (isinstance(held, dict) and held.get("runId")) \
             or _marked(state, "rerun", task):
         return None
-    if held.get(RED_BASE_FIELD) != member_base(state, task):
+    if held.get(RED_BASE_FIELD) != member_base(ctx, task):
         _spend(state, STORED_RED, task)
         write_state(ctx, state)
         return None
@@ -6142,7 +6137,7 @@ def gate_red_decision(ctx, state, manifest, phase, task, text, tree=None):
     if verdict["verdict"].get("runId"):
         _mark(state, STORED_RED, task, dict(
             verdict["verdict"], **dict(round_now(ctx, task), **{
-                RED_BASE_FIELD: member_base(state, task)})))
+                RED_BASE_FIELD: member_base(ctx, task)})))
         write_state(ctx, state)
     # Read off the start's mark by `base_refusal` when the decision is
     # answered, and by the printed decision, which offers no answer that
@@ -7784,7 +7779,19 @@ floor_contradicted_clause = _fr.floor_contradicted_clause
 # sign-off commit every outcome is recorded (`ci_settle`), so that commit
 # carries what CI had said by then and a CI read never leaves a phase with no
 # way on. Absent, the driver makes no CI call at all.
+#
+# WHAT IS OUT IS READ FROM GIT AND THE PHASE, never from the drive's state:
+# `refs/audit/ci/<phase>` (`CI_REF_NS`) names a blob holding the cadence's mark
+# (`ci_marked`) - the commit the last dispatch pushed, the moment of that
+# dispatch, and the tasks already done then. The first close under a cadence
+# writes it with no commit, the moment the phase started and the tasks done
+# before that close (`ci_after_close`); each dispatch writes it again
+# (`ci_dispatch`). A run is left out while the phase's `ci` records no
+# conclusion for the commit the mark names (`ci_left_out`), and the cadence
+# counts from the mark: the closes since are the done tasks it does not list,
+# the hours since run from its moment (`ci_since`).
 CI_TIMEOUT = 120
+CI_REF_NS = "refs/audit/ci/"
 CI_LIST_FIELDS = "databaseId,headSha,status,conclusion,url"
 
 
@@ -7819,13 +7826,102 @@ def ci_started(phase):
     return moment.replace(tzinfo=datetime.timezone.utc).timestamp()
 
 
-def ci_due(cadence, held, now):
+def ci_due(cadence, since, now):
     """Whether a dispatch is owed: `closes` task closes since the last one, or
-    `hours` of phase time since it. Either is enough; one left unset never is."""
+    `hours` of phase time since it - `since` is `ci_since`'s `(closes, at)`.
+    Either is enough; one left unset never is."""
     closes, hours = cadence.get("closes"), cadence.get("hours")
-    if closes and held.get("closes", 0) >= closes:
+    if closes and since[0] >= closes:
         return True
-    return bool(hours and now - held.get("at", now) >= hours * 3600)
+    return bool(hours and now - (since[1] if since[1] is not None else now)
+                >= hours * 3600)
+
+
+def ci_ref(phase_id):
+    """The ref a dispatch points at the commit it pushed for `phase_id`."""
+    return CI_REF_NS + _lock_alphabet(str(phase_id).lower())
+
+
+def ci_marked(ctx, phase_id):
+    """The cadence's mark for `phase_id` - `{"sha", "at", "done"}`, the blob
+    `ci_ref` names - or None when no close under a cadence wrote one here, or
+    the blob does not read as one."""
+    code, out, _err = carry_git(ctx["gitRoot"], [
+        "cat-file", "blob", ci_ref(phase_id)])
+    try:
+        mark = json.loads(out.decode("utf-8", "replace")) if code == 0 else None
+    except ValueError:
+        mark = None
+    return mark if isinstance(mark, dict) else None
+
+
+def ci_dispatched(ctx, phase_id):
+    """The commit the last dispatch of `phase_id` pushed, as its mark names it
+    (`ci_marked`), or None when no dispatch was made here."""
+    return str((ci_marked(ctx, phase_id) or {}).get("sha") or "") or None
+
+
+def ci_done(phase):
+    """The ids of `phase`'s done tasks, sorted - what a mark lists."""
+    return sorted(str(t["id"]) for t in _tasks(phase) if t.get("status") == "done")
+
+
+def ci_mark(ctx, phase_id, mark):
+    """Write `mark` as a blob and point `ci_ref` at it: `(True, "")`, or
+    `(False, why)` when git would not write either. A local ref, never
+    pushed."""
+    code, out, err = carry_git(ctx["gitRoot"], ["hash-object", "-w", "--stdin"],
+                               stdin=json.dumps(mark, sort_keys=True).encode("utf-8"))
+    blob = out.decode("utf-8", "replace").strip() if code == 0 else ""
+    if blob:
+        code, _out, err = carry_git(ctx["gitRoot"], ["update-ref", ci_ref(phase_id),
+                                                     blob])
+    return (True, "") if blob and code == 0 else (
+        False, err or "exit %d" % (code,))
+
+
+def ci_unmark(ctx, phase_id):
+    """Take `ci_ref` away once the phase is through: a did-line when git would
+    not, so a ref left behind is said rather than found later. Asked only
+    under a `ci.cadence`, the one setting that dispatches; a ref a cadence
+    since taken out of the config left stays, read by nothing."""
+    cadence, _problem = _config_rules.ci_cadence_setting(ctx.get("config"))
+    if cadence is None or ci_marked(ctx, phase_id) is None:
+        return
+    code, _out, err = carry_git(ctx["gitRoot"], ["update-ref", "-d",
+                                                 ci_ref(phase_id)])
+    if code != 0:
+        ctx["did"].append("%s left in place (%s)" % (
+            ci_ref(phase_id), err or "exit %d" % (code,)))
+
+
+def ci_left_out(ctx, phase):
+    """`{"sha", "branch"}` of the run the last dispatch left out, or None: the
+    commit the mark names (`ci_dispatched`) while the phase's `ci` records no
+    conclusion for that commit - the record `full-gate.py --ci-run` writes once
+    a run of it completed."""
+    sha = ci_dispatched(ctx, phase["id"])
+    if not sha:
+        return None
+    held = phase.get("ci") if isinstance(phase.get("ci"), dict) else {}
+    recorded = str(held.get("sha") or "")
+    if recorded and sha.startswith(recorded) and "conclusion" in held:
+        return None
+    return {"sha": sha, "branch": ci_branch(phase)}
+
+
+def ci_since(ctx, phase):
+    """`(closes, at)` since the mark (`ci_marked`): the done tasks it does not
+    list - each a close made under the cadence after it - and its moment, the
+    last dispatch's or, before any, the phase's start. `(0, None)` with no
+    mark: no close has been made under a cadence."""
+    mark = ci_marked(ctx, phase["id"])
+    if mark is None:
+        return 0, None
+    listed = set(str(t) for t in mark.get("done") or [])
+    at = mark.get("at")
+    return (len([t for t in ci_done(phase) if t not in listed]),
+            float(at) if isinstance(at, (int, float)) else None)
 
 
 def ci_branch(phase):
@@ -7888,7 +7984,7 @@ def _ci_unread_why(said, run_id):
     return _clip(body.split("; nothing was written")[0], CI_SAID_BYTES)
 
 
-def ci_settle(ctx, state, cadence, phase_id, at_commit=False):
+def ci_settle(ctx, phase, cadence, at_commit=False):
     """Find the run the last dispatch left out, without waiting for it, and hand
     it to the verb that records it: `(done, stop)`. `done` is False while it is
     unread or still going, so nothing is dispatched on top of it.
@@ -7903,11 +7999,12 @@ def ci_settle(ctx, state, cadence, phase_id, at_commit=False):
     run listed and not readable goes through `--ci-unreported` with a basis
     saying which read failed in the tool's own words (and `--run` when the
     list named the run). Only a refusal of the record itself, a usage error
-    or a lock stops, with the words that name the next step."""
-    held = state.get("ci") or {}
-    run = held.get("run")
+    or a lock stops, with the words that name the next step. The run is the
+    one `ci_left_out` reads off git and the phase."""
+    run = ci_left_out(ctx, phase)
     if not run:
         return True, None
+    phase_id = phase["id"]
     sha7 = run["sha"][:7]
 
     def unreported(basis, run_id=None):
@@ -7966,15 +8063,15 @@ def ci_settle(ctx, state, cadence, phase_id, at_commit=False):
         return False, None
     if not finished:
         return False, None
-    held.pop("run", None)
-    write_state(ctx, state)
     return True, None
 
 
-def ci_dispatch(ctx, state, phase, cadence, now):
+def ci_dispatch(ctx, phase, cadence):
     """Push the phase tip to its `ci/` branch and dispatch the workflow there;
-    the run is remembered for the next close. A failed push or dispatch is said
-    and tried again at the next close, since nothing was left out to read."""
+    the run is left out for the next close by pointing `ci_ref` at the commit
+    pushed. A failed push or dispatch is said and tried again at the next
+    close, since nothing was left out to read; a ref git would not write is
+    said too, and the next close then dispatches again."""
     sha = git_head(ctx)
     branch = ci_branch(phase)
     if not sha:
@@ -7989,46 +8086,64 @@ def ci_dispatch(ctx, state, phase, cadence, now):
         ctx["did"].append("CI not dispatched: %s" % (_clip(
             (err or out or "exit %d" % (code,)).strip(), 80),))
         return
-    state["ci"].update(run={"sha": sha, "branch": branch}, closes=0, at=now)
-    write_state(ctx, state)
+    marked, why = ci_mark(ctx, phase["id"], {"sha": sha, "at": ci_now(),
+                                             "done": ci_done(load_phase(ctx)[1])})
+    if not marked:
+        ctx["did"].append("CI dispatched on %s at %s, and %s not written (%s): "
+                          "the next close does not read it" % (
+                              branch, sha[:7], ci_ref(phase["id"]), why))
+        return
     ctx["did"].append("CI dispatched on %s at %s" % (branch, sha[:7]))
 
 
-def ci_after_close(ctx, state, phase):
-    """What `ci.cadence` owes a close: the verdict of the run left out, then -
-    when the cadence says so and nothing is out - a new dispatch. The stop, or
-    None. No cadence, no call."""
+def ci_after_close(ctx, state, phase, task=None):
+    """What `ci.cadence` owes a close of `task`: the verdict of the run left
+    out, then - when the cadence says so and nothing is out - a new dispatch.
+    The stop, or None. No cadence, no call. The first close under a cadence
+    marks where it counts from (`ci_mark`): the tasks done before this close,
+    so a close made before the cadence was set is never counted."""
     cadence, problem = _config_rules.ci_cadence_setting(ctx["config"])
     if problem:
         ctx["did"].append("ci.cadence unread: %s" % (_clip(problem, 100),))
         return None
     if cadence is None:
         return None
-    now = ci_now()
-    held = state.setdefault("ci", {})
-    held.setdefault("at", ci_started(phase) or now)
-    held["closes"] = held.get("closes", 0) + 1
-    settled, stop = ci_settle(ctx, state, cadence, phase["id"])
+    # Read fresh: the close just made is on the plan now, and the closes since
+    # the last dispatch are counted off it (`ci_since`).
+    _manifest, phase = load_phase(ctx)
+    if ci_marked(ctx, phase["id"]) is None:
+        closed = str((task or {}).get("id") or "")
+        marked, why = ci_mark(ctx, phase["id"], {
+            "sha": None, "at": ci_started(phase) or ci_now(),
+            "done": [t for t in ci_done(phase) if t != closed]})
+        if not marked:
+            ctx["did"].append("%s not written (%s): this close is not counted"
+                              % (ci_ref(phase["id"]), why))
+    settled, stop = ci_settle(ctx, phase, cadence)
     if stop is not None:
         return stop
-    if settled and ci_due(cadence, held, now):
-        ci_dispatch(ctx, state, phase, cadence, now)
-    else:
-        write_state(ctx, state)
+    if settled and ci_due(cadence, ci_since(ctx, phase), ci_now()):
+        ci_dispatch(ctx, phase, cadence)
     return None
 
 
-def ci_before_signoff(ctx, state, phase_id=None, at_commit=False):
+def ci_before_signoff(ctx, phase, at_commit=False):
     """Sign-off reads the run the last close left out, so a verdict that arrived
     after the final close is not dropped: once when sign-off begins, as a close
     reads it, and once more - `at_commit` - just before the sign-off commit,
     where a run CI has not concluded is recorded as not reported, so the commit
-    carries the run whatever CI had said by then. The stop, or None."""
+    carries the run whatever CI had said by then. The stop, or None. The run
+    left out is `ci_left_out`'s reading of `phase`; at the commit the phase is
+    read fresh, since a record the read as sign-off began made is on the plan
+    by then and the run it concluded is no longer out."""
     cadence, _problem = _config_rules.ci_cadence_setting(ctx["config"])
-    if cadence is None or not (state.get("ci") or {}).get("run"):
+    if cadence is None:
         return None
-    return ci_settle(ctx, state, cadence, phase_id or ctx["phase"],
-                     at_commit=at_commit)[1]
+    if at_commit:
+        phase = load_phase(ctx)[1]
+    if ci_left_out(ctx, phase) is None:
+        return None
+    return ci_settle(ctx, phase, cadence, at_commit=at_commit)[1]
 
 
 # --- a writer's edit outside the task's files -------------------------------------
@@ -8937,7 +9052,7 @@ def close_task(ctx, state, phase, task, intent_basis=None):
     if stop is not None:
         return stop
     ctx["did"].append("%s %s at %s" % (CLOSED, task["id"], sha[:7]))
-    stop = ci_after_close(ctx, state, phase)
+    stop = ci_after_close(ctx, state, phase, task)
     if stop is not None:
         return stop
     asked, items = _close_plan("answer", {"items": review_items(reviewer)})
@@ -9245,8 +9360,10 @@ def deferred_said(ctx, task_id):
 # site: the task gate on either path, the re-gate after a follower's recipe, the
 # re-gate on the phase tree, and sign-off's phase gate). The first call prints it
 # as a dispatch whose `run:` line the orchestrator runs in the background, and
-# marks the launch with the subject's ledger rows as they stood; a call before a
-# new row exists waits; a call after one reads it back (`read_back`): a red is
+# writes the launch - its moment, command and token - as a hand-out on disk
+# before it prints it (`write_launch`), never in the drive's state file, so a
+# lost state still knows the launch it is waiting on; a call before the run the
+# token names has recorded waits; a call after reads it back (`read_back`): a red is
 # the row's own verdict, asked nothing again, and a green is asked again through
 # the same run-test-gate call, which on unchanged content repeats every step
 # that grades the tree and measures again only an entry naming a path its
@@ -9257,8 +9374,51 @@ def deferred_said(ctx, task_id):
 # `bg3`, `bg3g` and `bg4` drive the real verb on each, `rd1`-`rd7` a gate holding
 # an entry that names the plan, `gs1`-`gs4` the words no repeat copies, and
 # `ge4`-`ge5` the empty gate's, which that verb exits 0 on - its green.
-GATE_LAUNCH_KEY = "gateLaunched"
-PHASE_GATE_LAUNCH_KEY = "phaseGateLaunched"
+LAUNCH_SUFFIX = ".gate.json"
+
+
+def launch_path(ctx, task=None):
+    """The hand-out of the background gate launched for `task`'s current
+    start - or, with `task` None, for the phase's gate - beside the session
+    hand-outs and named apart from them: a new start reads none."""
+    if task is None:
+        name = "%s.phase%s" % (_lock_alphabet(ctx["phase"]), LAUNCH_SUFFIX)
+    else:
+        name = "%s.%s%s" % (re.sub(r"[^A-Za-z0-9._-]", "_", task["id"]),
+                            start_key(task), LAUNCH_SUFFIX)
+    return os.path.join(sessions_dir(ctx), "drive", name)
+
+
+def read_launch(ctx, task=None):
+    """The launch `launch_path` names as a dict, or None when none was handed
+    out - or its file does not read as one, which is said as a warning: the
+    gate is then launched again under a token of its own."""
+    path = launch_path(ctx, task)
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            body = json.load(fh)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as exc:
+        warn(ctx, "the gate launch %s does not read (%s); launched again"
+                  % (path, exc))
+        return None
+    return body if isinstance(body, dict) else None
+
+
+def write_launch(ctx, task, body):
+    """Write the launch `body` whole as `launch_path`'s hand-out - before its
+    dispatch is printed, so it stands while the run does."""
+    write_json_atomic(launch_path(ctx, task), body)
+
+
+def spend_launch(ctx, task=None):
+    """Remove the hand-out once its run's verdict is read back, or an answer
+    asks for the gate once more. A file already gone is nothing to spend."""
+    try:
+        os.remove(launch_path(ctx, task))
+    except FileNotFoundError:
+        pass
 GATE_REPEATABLE = _evio.MEASURED_STATUSES
 GATE_PASSED = _evio.RUN_PASSED
 GATE_EMPTY = "empty-gate"
@@ -9384,7 +9544,7 @@ def chosen_task_gate(ctx, state, phase, task, tree=None, manifest=None):
     (`background_gate`). A launch already marked is always read back. The
     gate's steps are read off `manifest`, the plan as loaded from disk when
     the caller holds none."""
-    if not isinstance(_marked(state, GATE_LAUNCH_KEY, task), dict):
+    if not isinstance(read_launch(ctx, task), dict):
         if manifest is None:
             manifest = _mio.load_manifest(ctx["manifest"])
         # A setting the reader cannot use leaves nothing out here; the runner
@@ -9815,16 +9975,18 @@ def launch_gate(ctx, state, phase, task, tree, argv=None, why=None,
     `--no-reuse`. `cancelled` is the count of cancelled runs in a row the
     launch it replaces carried forward (`cancelled_gate`), and `replaced` the
     count of replaced runs in a row (`replaced_gate`)."""
-    if argv is None:
+    spent = argv is None
+    if spent:
         argv = ["python3", _loader.script_path("run-test-gate.py")] + gate_args(
             ctx, phase, task, tree, no_reuse=bool(_spend(state, "rerun", task)),
             absolute=True)
     token = launch_token()
     argv = with_launch(argv, token)
-    _mark(state, GATE_LAUNCH_KEY, task, {
+    write_launch(ctx, task, {
         "at": _utc_stamp(), "argv": list(argv), "launch": token,
         CANCELLED_BEFORE: int(cancelled), REPLACED_BEFORE: int(replaced)})
-    write_state(ctx, state)
+    if spent:
+        write_state(ctx, state)
     return gate_said(ctx, task["id"], argv, why=why)
 
 
@@ -9860,7 +10022,7 @@ def background_gate(ctx, state, phase, task, tree):
     asked again through `record_gate`. A cancelled row holds no verdict, so
     the gate is launched again; a row of another word that no repeat may copy
     is decided from as it stands, never measured again here."""
-    launched = _marked(state, GATE_LAUNCH_KEY, task)
+    launched = read_launch(ctx, task)
     if not isinstance(launched, dict):
         return launch_gate(ctx, state, phase, task, tree), None
     if not launched.get("launch"):
@@ -9892,8 +10054,7 @@ def background_gate(ctx, state, phase, task, tree):
             lambda count: launch_gate(ctx, state, phase, task, tree,
                                       launched.get("argv"),
                                       cancelled=count)), None
-    _spend(state, GATE_LAUNCH_KEY, task)
-    write_state(ctx, state)
+    spend_launch(ctx, task)
     queue_row(ctx, state, task, ledger_row(ctx, run_id), since=launched.get("at"))
     return None, read_back(ctx, run_id, status,
                            lambda verbose: record_gate(ctx, phase, task, tree,
@@ -10088,22 +10249,60 @@ def tree_path(ctx, task_id):
     return os.path.join(root, "%s-%s" % (os.path.basename(ctx["gitRoot"]), safe))
 
 
+# --- which trees stand: git and the markers, never the drive's state ---------------
+# A member's tree, its base and every tree a wave or a redo kept are read off
+# `git worktree list` and the marker in each tree (`_worktrees.task_trees`), so
+# a drive whose state file was lost still names every one of them. Which of them
+# a member works in is the member's status in the shard: an in-progress task's
+# tree is its own, any other's is kept. The wave's `held` names the members
+# this wave cut or adopted a tree for - an act, not a fact about the trees: a
+# wave rebuilt after a loss holds none and adopts each tree again by its marker,
+# which is the same tree.
+def marked_trees(ctx):
+    """`{key: {"path", "base", "record"}}` - the phase's task trees as git and
+    their markers name them, keyed by the key each marker carries: a task id,
+    or the key a redo keeps an old tree under (`ASIDE_KEY`). Raises ValueError
+    when git will not list the worktrees of a repository: which trees stand is
+    then not known, and the drive stops on it rather than reading it as none.
+    A git root in no repository (`_worktrees.in_a_repository`) holds none."""
+    read = _worktrees.task_trees(ctx["gitRoot"], ctx["phase"])
+    if read["trees"] is None and not _worktrees.in_a_repository(ctx["gitRoot"]):
+        return {}
+    if read["trees"] is None:
+        raise ValueError("git would not list the worktrees of %s, so which task "
+                         "trees stand is not known (%s)" % (ctx["gitRoot"],
+                                                            read["error"]))
+    return read["trees"]
+
+
+def member_tree(ctx, task_id):
+    """The tree whose marker names `task_id`, or None when none stands."""
+    entry = marked_trees(ctx).get(str(task_id))
+    return entry["path"] if entry else None
+
+
+def member_base(ctx, task):
+    """The base the marker of `task`'s tree records - the commit its work is
+    read against, which a move of the tree rewrites - or None for a task with
+    no tree of its own."""
+    entry = marked_trees(ctx).get(str(task["id"]))
+    return entry.get("base") if entry else None
+
+
 def add_tree(ctx, state, task):
     """`(path, None)` - the task's tree, made detached at the wave's base, or
-    the one already marked for it adopted at the base it was cut from, and
-    recorded with that base - or `(None, stop)`. A tree whose setup did not
-    complete is not recorded: the next step asks `task-add` again, which finds
-    it by its marker and runs the setup again before anything is dispatched.
-    Once a redo of the task has kept a tree, every tree cut for it goes to a
-    fresh path beside the first (`recut_path`), never where one stands.
+    the one already marked for it adopted at the base it was cut from - or
+    `(None, stop)`. The tree and its base are its marker's, which `task-add`
+    writes; the wave records only that it holds the member (`held`). A tree
+    whose setup did not complete is not held: the next step asks `task-add`
+    again, which finds it by its marker and runs the setup again before
+    anything is dispatched. Once a redo of the task has kept a tree, every tree
+    cut for it goes to a fresh path beside the first (`recut_path`), never
+    where one stands.
 
-    THE PATH IS RECORDED AS THE VERB ANSWERED IT, and dispatched in and handed
-    to the brief's reader as recorded: every later question about the tree -
-    the verb asked again, a kept tree matched to its marker, a recut beside it
-    - compares against that answer, and a record respelled for a reader is a
-    different string on a platform with two separators. The platform's own
-    spelling (`_worktrees.native_spelling`) is a stop's, applied where the stop
-    names the tree (`shown_tree`)."""
+    Every later reader takes the tree off git's list (`member_tree`), in the
+    platform's own spelling (`_worktrees.native_spelling`) - the spelling
+    `os.path.abspath` gives the verb's answer here."""
     wave = state["wave"]
     args = ["task-add", ctx["manifest"], task["id"], "--base", wave["base"],
             "--project", ctx["project"], "--json"]
@@ -10125,13 +10324,10 @@ def add_tree(ctx, state, task):
     if code != 0 or not path:
         return None, relay_refusal(ctx, "manage-worktrees.py", code, out + err)
     base = made.get("base") or wave["base"]
-    wave["trees"][task["id"]] = path
-    wave.setdefault("bases", {})[task["id"]] = base
+    if task["id"] not in wave.setdefault("held", []):
+        wave["held"].append(task["id"])
     if recut:
         state.setdefault(RECUTS, {})[task["id"]] = recut
-    (state.get("keptTrees") or {}).pop(task["id"], None)
-    if not state.get("keptTrees"):
-        state.pop("keptTrees", None)
     write_state(ctx, state)
     setup = (made.get("setup") or {}).get("status") or "none"
     adopted = "adopted, " if made.get("adopted") else ""
@@ -10145,10 +10341,10 @@ def add_tree(ctx, state, task):
 
 
 def shown_tree(tree):
-    """A recorded tree as a stop names it to a reader: in the platform's own
-    spelling (`_worktrees.native_spelling`), the way every path the platform
-    builds beside it is spelled. The record itself keeps the verb's spelling
-    (`add_tree`), and a command carrying the tree carries it as recorded."""
+    """A tree as a stop names it to a reader: in the platform's own spelling
+    (`_worktrees.native_spelling`), the way every path the platform builds
+    beside it is spelled. A command carrying the tree carries it as the tree
+    verb (`add_tree`) or git's list (`member_tree`) gave it."""
     return _worktrees.native_spelling(tree) if isinstance(tree, str) else tree
 
 
@@ -10298,9 +10494,10 @@ def advance_member(ctx, state, task, tree):
     the tree is read again after the move through `_worktrees.tree_unsettled`,
     the reading the drive's dispatch, resume, integration and retirement take
     too, and the stop
-    names where the work is and the verb that puts it back (`unsettled_said`)."""
-    wave = state.get("wave") or {}
-    base = (wave.get("bases") or {}).get(task["id"])
+    names where the work is and the verb that puts it back (`unsettled_said`).
+    The base it moves from is the one the tree's marker records
+    (`member_base`), and the move writes the new one there."""
+    base = member_base(ctx, task)
     head = git_head(ctx)
     if not base or not head or base == head:
         return None
@@ -10324,8 +10521,6 @@ def advance_member(ctx, state, task, tree):
                               "head %s: %s" % (task["id"], base[:12], head[:12],
                                                refusal.get("why") or said["error"]
                                                or "no reason given"), 400))
-    wave.setdefault("bases", {})[task["id"]] = head
-    write_state(ctx, state)
     if said["already"]:
         return None
     moved = [p for p in said["moved"] if not is_record(p)]
@@ -10463,13 +10658,13 @@ def integration_facts(ctx, state, task):
     itself writes on every `next` left out (the wave's `records`). None when
     any of it cannot be read: a refusal is then never reused, and the
     integration runs again."""
-    wave = state.get("wave") or {}
-    tree = (wave.get("trees") or {}).get(task["id"])
+    tree = member_tree(ctx, task["id"])
     if not tree:
         return None
-    records = [p for p in wave.get("records") or [] if isinstance(p, str)]
+    records = [p for p in (state.get("wave") or {}).get("records") or []
+               if isinstance(p, str)]
     parts = [sorted(str(f) for f in task.get("files") or []),
-             member_base(state, task)]
+             member_base(ctx, task)]
     for top, project in ((ctx["gitRoot"], ctx["project"]),
                          (tree, member_project(ctx, tree))):
         head = _scoped_commit.head_sha(top)
@@ -10517,8 +10712,7 @@ def integrate_member(ctx, state, phase, task):
     work."""
     held = _marked(state, "integrated", task)
     if held is None:
-        stop = unsettled_stop(ctx, task, ((state.get("wave") or {}).get("trees")
-                                          or {}).get(task["id"]))
+        stop = unsettled_stop(ctx, task, member_tree(ctx, task["id"]))
         if stop is not None:
             return stop
         refusal = refused_integration(ctx, state, task)
@@ -10798,63 +10992,63 @@ def retire_member(ctx, state, task):
     """Take down a closed member's tree, and each tree a redo of it set aside,
     through `remove_task_tree`, which keeps a tree on any doubt; a kept tree is
     named with why on a did-line and the drive goes on. A blocked member's tree
-    is kept for whoever unblocks it. None."""
+    is kept for whoever unblocks it. The tree is the one git lists with a
+    marker naming the task (`member_tree`); `retired` keeps a tree removal
+    refused from being offered again on every walk of the same wave. None."""
     wave = state["wave"]
-    tree = (wave.get("trees") or {}).get(task["id"])
-    if not tree or task["id"] in (wave.get("retired") or []):
+    if task["id"] in (wave.get("retired") or []):
         return None
     if task.get("status") not in _mio.TERMINAL:
         return None
-    wave.setdefault("retired", []).append(task["id"])
+    tree = member_tree(ctx, task["id"])
     held = (((state.get("integrated") or {}).get(task["id"]) or {}).get("value")
             or {})
     followers = (held.get("followers") if isinstance(held, dict) else None) or ()
     records = wave.get("records") or ()
-    if not os.path.isdir(tree):
-        wave["trees"].pop(task["id"], None)
-        ctx["did"].append("tree of %s was gone already from %s" % (task["id"], tree))
-    else:
+    if tree is None and not asides_of(ctx, task["id"]):
+        return None
+    wave.setdefault("retired", []).append(task["id"])
+    if tree is not None:
         removed, why = remove_task_tree(ctx, tree, task["id"], records, followers)
         if removed:
-            wave["trees"].pop(task["id"], None)
             ctx["did"].append("tree of %s removed" % (task["id"],))
         else:
             ctx["did"].append("tree of %s kept at %s (%s)" % (task["id"], tree, why))
-    retire_asides(ctx, state, task["id"], records, followers)
+    retire_asides(ctx, task["id"], records, followers)
     write_state(ctx, state)
     return None
 
 
-# A tree a redo set aside - kept where it stands (`keep_old_tree`) - is recorded
-# in `keptTrees`, the drive state status lists, under a key naming the task it
-# came from, and its marker names that key rather than the task, so `task-add`
-# never adopts it as the task's tree. Status offers a forced remover to this
-# shape alone, and holds its own copy of it (audit-status.py `_ASIDE_KEY_RE`,
-# which `kt9c` pins to this one).
+# A tree a redo set aside - kept where it stands (`keep_old_tree`) - carries a
+# marker naming a key built from the task it came from rather than the task, so
+# `task-add` never adopts it as the task's tree, and git's list read with the
+# markers (`marked_trees`) finds it under that key. Status offers a forced
+# remover to this shape alone, and holds its own copy of it (audit-status.py
+# `_ASIDE_KEY_RE`, which `kt9c` pins to this one).
 ASIDE_KEY = "%s set aside %d"
 _ASIDE_KEY_RE = re.compile(r"^(.+) set aside (\d+)$")
 
 
-def asides_of(state, task_id):
-    """`[(key, path)]` - the trees a redo of `task_id` set aside, by key."""
+def asides_of(ctx, task_id):
+    """`[(key, path)]` - the trees a redo of `task_id` set aside, by key, as
+    the markers of the trees git lists name them (`marked_trees`)."""
     found = []
-    for key, path in sorted((state.get("keptTrees") or {}).items()):
+    for key, entry in sorted(marked_trees(ctx).items()):
         hit = _ASIDE_KEY_RE.match(key)
         if hit and hit.group(1) == str(task_id):
-            found.append((key, path))
+            found.append((key, entry["path"]))
     return found
 
 
-def _aside_counts(ctx, state, task_id):
+def _aside_counts(ctx, task_id):
     """`(counts, why)` - the n of every key a redo of `task_id` keeps a tree
-    under: the drive state's entries, and the key the marker of each tree git
-    lists, whose directory stands, carries - a marker outlives a state that
-    was lost, and the key it names is the one `task-add` and the settle read.
-    None beside the reason when git could not list its worktrees."""
+    under: the key the marker of each tree git lists, whose directory stands,
+    carries, whatever phase it names - the key `task-add` reads. None beside
+    the reason when git could not list its worktrees."""
     listed = _worktrees.list_worktrees(ctx["gitRoot"])
     if listed.get("error"):
         return None, "git could not list its worktrees (%s)" % (listed["error"],)
-    keys = [key for key, _path in asides_of(state, task_id)]
+    keys = []
     for row in listed.get("trees") or []:
         path = row.get("path")
         if path and os.path.isdir(path):
@@ -10868,24 +11062,12 @@ def _aside_counts(ctx, state, task_id):
     return counts, ""
 
 
-def drop_aside(state, key):
-    """Forget the set-aside entry `key`, and `keptTrees` once it is empty."""
-    (state.get("keptTrees") or {}).pop(key, None)
-    if not state.get("keptTrees"):
-        state.pop("keptTrees", None)
-
-
-def retire_asides(ctx, state, task_id, records=(), followers=()):
+def retire_asides(ctx, task_id, records=(), followers=()):
     """Offer each tree a redo of `task_id` set aside to `remove_task_tree` once
-    the task is closed, and name each on a did-line, removed or kept. An entry
-    whose directory no longer stands is forgotten."""
-    for key, path in asides_of(state, task_id):
-        if not os.path.isdir(path):
-            drop_aside(state, key)
-            continue
+    the task is closed, and name each on a did-line, removed or kept."""
+    for key, path in asides_of(ctx, task_id):
         removed, why = remove_task_tree(ctx, path, key, records, followers)
         if removed:
-            drop_aside(state, key)
             ctx["did"].append("set-aside tree of %s removed from %s" % (task_id, path))
         else:
             ctx["did"].append("set-aside tree of %s kept at %s (%s)"
@@ -10894,12 +11076,13 @@ def retire_asides(ctx, state, task_id, records=(), followers=()):
 
 # --- a redo keeps the old tree where it stands ------------------------------------
 # A redo moves no tree. The old tree stays at its own path with git's record of
-# it untouched, and only its marker is rewritten, to the `keptTrees` key it is
-# recorded under, so `task-add` - which adopts a tree by its marker - never takes
-# it for the task's again. The recut tree is cut at a fresh path beside it
-# (`recut_path`), and from then on `wave.trees` names that one. `RECUTS` holds,
-# per task, the path its first tree was cut at and the highest redo that cut a
-# tree beside it.
+# it untouched, and only its marker is rewritten, to the key it is kept under
+# (`ASIDE_KEY`), so `task-add` - which adopts a tree by its marker - never takes
+# it for the task's again, and git's list read with the markers names it under
+# that key from the moment the marker is written. The recut tree is cut at a
+# fresh path beside it (`recut_path`), and its marker names the task. `RECUTS`
+# holds, per task, the path its first tree was cut at and the highest redo that
+# cut a tree beside it.
 RECUTS = "recuts"
 _RECUT_SUFFIX_RE = re.compile(r"^(.*)\.redo-(\d+)$")
 
@@ -10930,7 +11113,7 @@ def recut_path(ctx, state, task_id):
     the phase finishes (`drop_state`), and with no entry and no kept tree
     recorded this answers `(None, None)`."""
     held = (state.get(RECUTS) or {}).get(task_id) or {}
-    kept = [p for _key, p in asides_of(state, task_id) if isinstance(p, str)]
+    kept = [p for _key, p in asides_of(ctx, task_id) if isinstance(p, str)]
     origin = held.get("from") or (_recut_origin(kept[0])[0] if kept else None)
     if not origin:
         return None, None
@@ -10944,14 +11127,12 @@ def recut_path(ctx, state, task_id):
     return "%s.redo-%d" % (origin, n), {"from": origin, "n": n}
 
 
-def record_kept(ctx, state, task_id, key, tree):
-    """Record `tree`, whose marker names `key`, as kept under that key and no
-    longer the tree of `task_id`: the next tree the wave cuts for the task is
-    cut at the phase HEAD, beside it."""
+def record_kept(ctx, state, task_id):
+    """Once the old tree's marker names its kept key, the wave holds no tree
+    of `task_id` and the next tree it cuts for the task is cut at the phase
+    HEAD, beside the kept one."""
     wave = state["wave"]
-    state.setdefault("keptTrees", {})[key] = tree
-    (wave.get("trees") or {}).pop(task_id, None)
-    (wave.get("bases") or {}).pop(task_id, None)
+    wave["held"] = [t for t in wave.get("held") or [] if t != task_id]
     wave["base"] = git_head(ctx) or wave.get("base")
     # From here the member's bytes are the drive's to move - recut at the head,
     # its work merged in by the redo or, when the redo stopped part way, by
@@ -10966,18 +11147,17 @@ def keep_old_tree(ctx, state, task_id):
     nothing the old one holds is lost - or `(None, stop)`, nothing changed.
 
     Nothing is moved: git's record of the tree, its index, its submodule
-    repositories and every file in it stay as they are. Two writes make it
-    kept, in this order: the marker is rewritten to the entry's key - whole or
-    not at all, `_worktrees.write_record` - then the drive state records the
-    key and stops naming the tree as the task's (`record_kept`). A run that
-    dies between them leaves a marker naming the key while the state still
-    names the tree the task's, and the next step settles that by the marker
-    (`settle_kept_markers`), which is what `task-add` reads.
+    repositories and every file in it stay as they are. One write makes it
+    kept: the marker rewritten to the entry's key - whole or not at all,
+    `_worktrees.write_record` - which every reader of the trees reads
+    (`marked_trees`, `task-add`); the wave then stops holding the task's tree
+    (`record_kept`), and a run that dies before that holds a task whose tree
+    git no longer names, which the next step cuts again beside the kept one.
 
     The key's n is one past the highest any kept tree of the task is known by
-    (`_aside_counts`): the state's entries and the markers on disk, so a state
-    that was lost never hands out a key a kept tree's marker still names."""
-    tree = ((state.get("wave") or {}).get("trees") or {}).get(task_id)
+    (`_aside_counts`): the markers on disk, so no key a kept tree's marker
+    still names is handed out again."""
+    tree = member_tree(ctx, task_id)
     if not tree or not os.path.isdir(tree):
         return None, _stopped(ctx, paths_last(
             "the tree of %s is not where it is recorded, so there is none to keep; "
@@ -10989,7 +11169,7 @@ def keep_old_tree(ctx, state, task_id):
             "the tree of %s could not be kept; nothing was recut" % (task_id,),
             [("why", held.get("basis") or "its marker could not be read"),
              ("tree", shown_tree(tree))]))
-    counts, why = _aside_counts(ctx, state, task_id)
+    counts, why = _aside_counts(ctx, task_id)
     if counts is None:
         return None, _stopped(ctx, paths_last(
             "the tree of %s could not be kept, since no key could be chosen that "
@@ -11003,40 +11183,8 @@ def keep_old_tree(ctx, state, task_id):
             "the tree of %s could not be kept: its marker could not name %r; the "
             "tree and its marker are as they were, and nothing was recut"
             % (task_id, key), [("why", why), ("tree", shown_tree(tree))]))
-    record_kept(ctx, state, task_id, key, tree)
+    record_kept(ctx, state, task_id)
     return {"key": key, "path": tree}, None
-
-
-def marker_kept_key(tree, task_id):
-    """The key a redo of `task_id` keeps a tree under, when `tree`'s marker
-    names one - the marker a redo rewrites first (`keep_old_tree`) - else None.
-    The one reading of it, for the settle and for `submit_tree`."""
-    key = str((_worktrees.read_provenance(tree).get("record") or {})
-              .get("taskId") or "")
-    hit = _ASIDE_KEY_RE.match(key)
-    return key if hit and hit.group(1) == str(task_id) else None
-
-
-def settle_kept_markers(ctx, state):
-    """Settle by the marker a redo that died between rewriting its old tree's
-    marker and recording the tree kept (`keep_old_tree`): a tree `wave.trees`
-    names as a task's, whose marker names a key a redo of that task keeps a
-    tree under, is recorded kept under that key, as the marker says, and the
-    task's next tree is cut beside it. The marker decides because `task-add`
-    adopts a tree by it; the state follows. None - nothing is moved or
-    removed, so this never stops."""
-    trees = (state.get("wave") or {}).get("trees") or {}
-    for task_id, tree in sorted(trees.items()):
-        if not isinstance(tree, str) or not os.path.isdir(tree):
-            continue
-        key = marker_kept_key(tree, task_id)
-        if not key or (state.get("keptTrees") or {}).get(key) not in (None, tree):
-            continue
-        record_kept(ctx, state, task_id, key, tree)
-        ctx["did"].append("the tree of %s at %s is kept as %r, as its marker "
-                          "says: a redo stopped before recording it, and the "
-                          "task's next tree is cut beside it" % (task_id, tree, key))
-    return None
 
 
 def tree_work(tree, records, task_id):
@@ -11184,9 +11332,9 @@ def undo_recut(ctx, state, task_id, before, old, marked, new, records):
     holds nothing but what `executor.worktreeSetup` wrote into it - the setup
     writes it again in the next tree cut - since `apply_in_recut` wrote nothing
     of the work. The state is put back before the marker: a run that dies
-    between them leaves the state naming the old tree the task's while its
-    marker names the kept key, which `settle_kept_markers` settles by the
-    marker, as for a keeping that died half way."""
+    between them leaves the old tree's marker naming the kept key, so git's
+    list read with the markers names no tree of the task, and the next step
+    cuts one beside the kept tree, as after a keeping that died half way."""
     if not isinstance(marked, dict):
         return "the marker of the old tree at %s was not read before it was kept" % (
             old["path"],)
@@ -11997,9 +12145,9 @@ def recut_tree(ctx, state, task):
     or the stop.
 
     THE OLD TREE IS NOT TAKEN DOWN, AND NOT MOVED, TO MAKE ROOM FOR THE NEW
-    ONE. It stays at its own path (`keep_old_tree`), recorded in `keptTrees`,
-    which status lists, its marker naming that key; the new tree is cut at a
-    fresh path beside it (`recut_path`), which `wave.trees` names from then on.
+    ONE. It stays at its own path (`keep_old_tree`), its marker naming the key
+    it is kept under, which status lists; the new tree is cut at a fresh path
+    beside it (`recut_path`), whose marker names the task from then on.
     Only once the recut tree holds the work is the kept tree offered to
     `remove_task_tree`, the one remover, which takes it down - its ignored
     files with it - only when it holds nothing else but that work, and
@@ -12042,7 +12190,7 @@ def recut_tree(ctx, state, task):
     the stop names the file, and `advance` runs nothing in the member's tree
     while it is there. The carry ref is moved to the recut tree only once the
     work is verified there."""
-    tree = ((state.get("wave") or {}).get("trees") or {}).get(task["id"])
+    tree = member_tree(ctx, task["id"])
     ref = carry_ref(task["id"])
     kept = redo_patch(ctx, task["id"])
     if os.path.lexists(kept):
@@ -12192,9 +12340,6 @@ def recut_tree(ctx, state, task):
                 [("not taken away", why), ("old tree", old["path"])]))
     removed, why = remove_task_tree(ctx, old["path"], old["key"], records,
                                     carried=work["commit"])
-    if removed:
-        drop_aside(state, old["key"])
-        write_state(ctx, state)
     ctx["did"].append(recut_said(task["id"], state["wave"]["base"], work, moved,
                                  ref if carry else None, old["path"],
                                  "" if removed else why, new))
@@ -12309,7 +12454,7 @@ def open_wave(ctx, state, picked, width, basis):
     state["waves"] = number
     state["wave"] = {"id": "%s-w%d" % (ctx["phase"], number), "base": base,
                      "tasks": list(picked), "width": width, "widthBasis": basis,
-                     "trees": {}}
+                     "held": []}
     write_state(ctx, state)
     wave_row(ctx, WAVE_START, "%s: %s at width %d (%s), base %s" % (
         state["wave"]["id"], ", ".join(picked), width, basis, base[:12]), {
@@ -12322,16 +12467,16 @@ def open_wave(ctx, state, picked, width, basis):
 
 def close_wave(ctx, state, manifest):
     """Every member is terminal or blocked: the `wave.done` row, and the wave
-    dropped so the next one is selected. A tree still standing - a blocked
-    member's, or one holding bytes the phase tree lacks - is carried into
-    `keptTrees` and named, never dropped with the wave: `task-add` adopts a
-    blocked member's tree by its marker when a later wave runs the task."""
+    dropped so the next one is selected. A member's tree still standing - a
+    blocked member's, or one holding bytes the phase tree lacks - is named and
+    left where it stands, its marker naming the task: git's list read with the
+    markers is the record of it (`marked_trees`), and `task-add` adopts it by
+    that marker when a later wave runs the task."""
     wave = state.pop("wave")
     by_id = _mio.tasks_by_id(manifest)
     ended = [(t, (by_id.get(t) or {}).get("status")) for t in wave["tasks"]]
-    kept = dict(wave.get("trees") or {})
-    if kept:
-        state.setdefault("keptTrees", {}).update(kept)
+    trees = marked_trees(ctx)
+    kept = dict((t, trees[t]["path"]) for t in wave["tasks"] if t in trees)
     write_state(ctx, state)
     for task_id in sorted(kept, key=_id_key):
         if task_id not in (wave.get("retired") or []):
@@ -12373,8 +12518,10 @@ def step_member(ctx, state, task_id):
             if stop is not None:
                 return "stop", stop
             continue
-        tree = (state["wave"].get("trees") or {}).get(task_id)
-        if not tree:
+        tree = member_tree(ctx, task_id)
+        if not tree or task_id not in (state["wave"].get("held") or []):
+            # A tree the wave does not hold yet - a kept one, or one a lost
+            # state left - is adopted by its marker, which `task-add` reads.
             tree, stop = add_tree(ctx, state, task)
             if stop is not None:
                 return "stop", stop
@@ -12445,61 +12592,77 @@ def carried_members(ctx, phase):
                    and carried_commit(ctx, t["id"])), key=_id_key)
 
 
-def kept_tree(state, task):
-    """The tree a closed wave kept for `task` when it still stands on disk, else
-    None. A blocked member's finished work stays in that tree after its wave
+def kept_tree(ctx, task):
+    """The tree a closed wave - or a lost state - left standing for `task`,
+    else None: the one git lists whose marker names the task (`member_tree`).
+    A blocked member's finished work stays in that tree after its wave
     closes, so a run of the task anywhere else - the phase tree above all -
     measures and commits bytes that are not its work."""
-    path = (state.get("keptTrees") or {}).get(task.get("id"))
-    return path if isinstance(path, str) and os.path.isdir(path) else None
+    return member_tree(ctx, task.get("id"))
 
 
-def kept_members(state, phase):
-    """The ids of the in-progress tasks whose kept tree still stands: each was
-    a wave member blocked or left behind and then started again by hand, which
-    makes a task `in_progress` with no wave recorded to run it in."""
+def kept_members(ctx, phase):
+    """The ids of the in-progress tasks whose own tree stands, by git's list
+    and the markers: each is a wave member whose wave the drive no longer
+    records - its state lost mid-wave, or a member blocked or left behind and
+    then started again by hand - which makes a task `in_progress` with no wave
+    recorded to run it in. A tree without a marker naming its task is not a
+    tree any reader here can see; `task-add` writes the marker before
+    anything else goes into a tree, so only a hand can make one."""
+    trees = marked_trees(ctx)
     return sorted((t["id"] for t in _tasks(phase)
-                   if t.get("status") == "in_progress" and kept_tree(state, t)),
+                   if t.get("status") == "in_progress" and t["id"] in trees),
                   key=_id_key)
 
 
-def kept_marker(path, task_id):
-    """`(True, basis)` when the kept tree at `path` carries the marker naming
-    `task_id` - the one `manage-worktrees.py task-add` adopts a tree by - else
-    `(False, why)`. A wave opened over a tree without it would not adopt the
-    tree: `task-add` would cut a fresh one and leave the work orphaned there."""
-    held = _worktrees.read_provenance(path, expect_task=str(task_id))
-    return held.get("ours") is True, held.get("basis") or ""
+def cut_path(ctx, task_id):
+    """Where a tree cut for `task_id` lands: `tree_path` when
+    `executor.worktreeRoot` names a root, else the place `task-add` composes
+    (`_worktrees.default_tree_path`)."""
+    return tree_path(ctx, task_id) or _worktrees.default_tree_path(
+        ctx["gitRoot"], task_id)
 
 
-def unmarked_kept_stop(ctx, state, kept):
-    """The stop for the kept members whose tree lacks its marker, or None."""
-    unmarked = []
-    for tid in kept:
-        path = state["keptTrees"][tid]
-        ours, why = kept_marker(path, tid)
-        if not ours:
-            unmarked.append((tid, path, why))
-    if not unmarked:
-        return None
-    return _stopped(ctx, paths_last(
-        "%s: the kept tree holding the task's work from an earlier wave carries "
-        "no marker naming the task, so a wave would cut a fresh tree beside it "
-        "rather than adopt it, and the serial step would run the task in the "
-        "phase tree without that work. Carry the tree's diff into the phase "
-        "tree and remove the tree, then drive the phase again"
-        % (", ".join(tid for tid, _path, _why in unmarked),),
-        [("%s's tree" % (tid,), "%s (%s)" % (shown_tree(path), why))
-         for tid, path, why in unmarked]))
+def unmarked_tree(ctx, task):
+    """`(path, why)` of a worktree git lists at the place a cut for `task`
+    lands (`cut_path`) whose marker does not name the task, or None. No marker
+    names such a tree for the task, so it is found by where it stands: a tree
+    a closed wave kept whose marker was lost, still holding the task's work."""
+    where = cut_path(ctx, task["id"])
+    listed = _worktrees.list_worktrees(ctx["gitRoot"])
+    for row in listed["trees"] or []:
+        path = row.get("path")
+        if row.get("isMain") or not path or not os.path.isdir(path):
+            continue
+        if not _worktrees.same_tree(path, where):
+            continue
+        held = _worktrees.read_provenance(path, expect_task=str(task["id"]))
+        if held.get("ours") is not True:
+            return path, _clip(held.get("basis") or "its marker does not name the task", 160)
+    return None
 
 
 def kept_tree_stop(ctx, state, task):
     """The stop for a serial step on a task whose kept tree stands, or None.
     Every serial step runs in the phase tree, so it is never taken for such a
-    task: the work in the tree would be left out of the gate and the close."""
-    path = kept_tree(state, task)
+    task: the work in the tree would be left out of the gate and the close. A
+    tree standing where the task's cut lands with no marker naming the task
+    stops it too (`unmarked_tree`): a wave would refuse to cut beside it, and
+    the serial step would run the task without its work."""
+    path = kept_tree(ctx, task)
     if path is None:
-        return None
+        unmarked = unmarked_tree(ctx, task)
+        if unmarked is None:
+            return None
+        return _stopped(ctx, paths_last(
+            "%s: the kept tree holding the task's work from an earlier wave "
+            "carries no marker naming the task, so a wave would cut a fresh "
+            "tree beside it rather than adopt it, and the serial step would run "
+            "the task in the phase tree without that work. Carry the tree's diff "
+            "into the phase tree and remove the tree, then drive the phase again"
+            % (task["id"],),
+            [("%s's tree" % (task["id"],), "%s (%s)" % (
+                shown_tree(unmarked[0]), unmarked[1]))]))
     return _stopped(ctx, paths_last(
         "%s has a kept tree holding its work from an earlier wave, and this "
         "step would run it in the phase tree instead - dispatched, gated and "
@@ -12526,15 +12689,13 @@ def wave_step(ctx, state, manifest, phase, width, basis):
         # AHEAD OF THE IN-PROGRESS TEST BELOW: a hand `start` on a blocked
         # member makes it in_progress with no wave, and that test would hand it
         # to the serial step, in the phase tree, while its work sits in its tree.
-        kept = kept_members(state, phase)
-        stop = unmarked_kept_stop(ctx, state, kept) if kept else None
-        if stop is not None:
-            return stop
+        kept = kept_members(ctx, phase)
         if kept:
-            ctx["did"].append("wave resumed over %s: started again with no wave "
-                              "recorded, its work waits in its kept tree (%s)" % (
-                                  ", ".join(kept), ", ".join(
-                                      state["keptTrees"][t] for t in kept)))
+            trees = marked_trees(ctx)
+            ctx["did"].append("wave resumed over %s: no wave is recorded here, "
+                              "and its work waits in the tree git lists for it "
+                              "(%s)" % (", ".join(kept), ", ".join(
+                                  trees[t]["path"] for t in kept)))
             return open_wave(ctx, state, kept, width, basis)
         if any(t.get("status") == "in_progress" for t in _tasks(phase)):
             return NO_WAVE
@@ -12750,11 +12911,7 @@ def apply_answer(ctx, state, manifest, phase, pending, answer, reason,
         # next `next` launches the gate once more, counting from zero. No
         # attempt is spent and no `--no-reuse` is asked - a cancelled run left
         # no verdict a repeat could copy.
-        if task is not None:
-            _spend(state, GATE_LAUNCH_KEY, task)
-        else:
-            state.pop(PHASE_GATE_LAUNCH_KEY, None)
-        write_state(ctx, state)
+        spend_launch(ctx, task)
         ctx["did"].append("gate of %s to be launched once more"
                           % (task["id"] if task else phase["id"],))
         return None
@@ -12817,7 +12974,7 @@ def apply_answer(ctx, state, manifest, phase, pending, answer, reason,
         # name it: the dispatch is read as made at HEAD as it is now, and the
         # work is proved against that (the filing re-proves whatever moved).
         held = writer_state(state, task)
-        tree = ((state.get("wave") or {}).get("trees") or {}).get(task["id"])
+        tree = member_tree(ctx, task["id"])
         if held["dispatches"]:
             held["dispatches"] = held["dispatches"][:-1] + [
                 dict(held["dispatches"][-1], head=tree_head(ctx, tree))]
@@ -12829,8 +12986,8 @@ def apply_answer(ctx, state, manifest, phase, pending, answer, reason,
         # marked as run, so the next `next` measures the session's fix. A
         # clause gap is asked at a GREEN gate, whose mark is spent here for it.
         _spend(state, "gated", task)
-        return resume_writer(ctx, state, task, pending, (
-            (state.get("wave") or {}).get("trees") or {}).get(task["id"]))
+        return resume_writer(ctx, state, task, pending,
+                             member_tree(ctx, task["id"]))
     if answer == "resume":
         # The dispatch mark stays, so a return still unfiled is asked about
         # again on the next `next`; no attempt is spent.
@@ -12901,8 +13058,8 @@ def apply_answer(ctx, state, manifest, phase, pending, answer, reason,
         write_state(ctx, state)
         # A reviewer session reads the tree it runs in, and records that tree's
         # HEAD: a wave member's is its own, as the first dispatch ran it.
-        return dispatch(ctx, state, phase, task, "reviewer", (
-            (state.get("wave") or {}).get("trees") or {}).get(task["id"]))
+        return dispatch(ctx, state, phase, task, "reviewer",
+                        member_tree(ctx, task["id"]))
     if answer == "not-asked":
         return close_task(ctx, state, phase, task, intent_basis=reason)
     if answer == "confirm":
@@ -12952,27 +13109,63 @@ def not_ready_why(manifest, task):
 
 
 # --- the drive ---------------------------------------------------------------------
+# The note a drive takes the phase lock under, and the one fact that makes a
+# claim the drive's to give back: `audit-lock.py` records the note of the
+# acquire that WROTE the claim and leaves it as it was on a re-entry, so a lock
+# the operator took by hand keeps the operator's note, and a drive that only
+# re-entered it never releases it.
+DRIVE_LOCK_NOTE = "drive-phase next %s"
+# Set on the context when this call's acquire was refused: the claim on disk
+# is another run's, whatever its note says.
+LOCK_REFUSED = "lockRefused"
+
+
 def take_lock(ctx, state):
     """Take or re-enter the phase lock; None, or the stop."""
-    out, stop = _verb_or_stop(ctx, "audit-lock.py", [
+    _out, stop = _verb_or_stop(ctx, "audit-lock.py", [
         "acquire", "phase-%s" % (ctx["phase"],), "--project", ctx["gitRoot"],
-        "--note", "drive-phase next %s" % (ctx["phase"],)])
-    if stop is None and out.lstrip().startswith("[audit-lock] acquired"):
-        state["lock"] = "taken"
-        write_state(ctx, state)
+        "--note", DRIVE_LOCK_NOTE % (ctx["phase"],)])
+    if stop is not None:
+        ctx[LOCK_REFUSED] = True
     return stop
 
 
+def lock_held(ctx):
+    """Whether this drive holds the phase lock it took, read off the lock file
+    - never off the drive's state, so a drive whose state was lost still gives
+    back the lock it took, and never one it did not.
+
+    The claim is the drive's when it carries `DRIVE_LOCK_NOTE`, which only a
+    drive's own acquire writes, and it is this run's when the lock library
+    reads it as this session's (`_locks.held_by_us`) or when neither the claim
+    nor this run names an identity at all - a drive from a terminal or a CI job,
+    whose claim no session or pid can be matched against and which the library
+    releases for any caller naming none. A refused acquire of this call makes
+    the claim another run's (`LOCK_REFUSED`)."""
+    if ctx.get(LOCK_REFUSED):
+        return False
+    where = _locks.lock_dir(ctx["gitRoot"])
+    if not where:
+        return False
+    info = _locks.read_lock(_locks.claim_path(where, "phase-%s" % (ctx["phase"],)))
+    if not info or info.get("note") != DRIVE_LOCK_NOTE % (ctx["phase"],):
+        return False
+    if _locks.held_by_us(info)["ours"] is True:
+        return True
+    return (not info.get("sessionId") and not info.get("pid")
+            and _locks.anonymous_caller())
+
+
 def release_lock(ctx, state):
-    """Give back the phase lock when this drive holds it; None, or the stop. The
-    one release every way out of a drive goes through."""
-    if state.get("lock") != "taken":
+    """Give back the phase lock when this session holds it (`lock_held`);
+    None, or the stop. The one release every way out of a drive goes
+    through."""
+    if not lock_held(ctx):
         return None
     _out, stop = _verb_or_stop(ctx, "audit-lock.py", [
         "release", "phase-%s" % (ctx["phase"],), "--project", ctx["gitRoot"]])
     if stop is not None:
         return stop
-    state.pop("lock", None)
     ctx["did"].append(RELEASED)
     return None
 
@@ -13012,6 +13205,7 @@ def finish(ctx, state, why):
     if stop is not None:
         return stop
     drop_state(ctx)
+    ci_unmark(ctx, ctx["phase"])
     return done_said(ctx, why, _next_chain_phase(ctx))
 
 
@@ -14913,11 +15107,10 @@ def launch_phase_gate(ctx, state, phase, head, argv=None, why=None,
             phase_gate_args(ctx, phase, absolute=True)
     token = launch_token()
     argv = with_launch(argv, token)
-    state[PHASE_GATE_LAUNCH_KEY] = {"head": head, "at": _utc_stamp(),
-                                    "argv": list(argv), "launch": token,
-                                    CANCELLED_BEFORE: int(cancelled),
-                                    REPLACED_BEFORE: int(replaced)}
-    write_state(ctx, state)
+    write_launch(ctx, None, {"head": head, "at": _utc_stamp(),
+                             "argv": list(argv), "launch": token,
+                             CANCELLED_BEFORE: int(cancelled),
+                             REPLACED_BEFORE: int(replaced)})
     return gate_said(ctx, phase["id"], argv, phase_gate=True, why=why)
 
 
@@ -14929,11 +15122,10 @@ def chosen_phase_gate(ctx, state, phase, head):
     as `chosen_task_gate` reads a task's. A launch at another head is
     forgotten: its run measured a tree the phase no longer is - and so is a
     launch marked with no launch token, whose run cannot be named."""
-    launched = state.get(PHASE_GATE_LAUNCH_KEY)
+    launched = read_launch(ctx)
     if not isinstance(launched, dict) or launched.get("head") != head \
             or not launched.get("launch"):
-        if state.pop(PHASE_GATE_LAUNCH_KEY, None) is not None:
-            write_state(ctx, state)
+        spend_launch(ctx)
         failed = derive_phase_gate(ctx, phase)
         if failed is not None:
             return None, failed
@@ -14964,8 +15156,7 @@ def chosen_phase_gate(ctx, state, phase, head):
             lambda count: launch_phase_gate(ctx, state, phase, head,
                                             launched.get("argv"),
                                             cancelled=count)), None
-    state.pop(PHASE_GATE_LAUNCH_KEY, None)
-    write_state(ctx, state)
+    spend_launch(ctx)
     return None, read_back(ctx, run_id, status,
                            lambda verbose: phase_gate(ctx, phase, verbose),
                            "phase gate")
@@ -15480,7 +15671,7 @@ def finish_signoff(ctx, state, phase):
     """The commit, the landing and the lock release after a recorded verdict;
     the `done` instruction, or the decision or stop that held it. The phase's
     CI run is read and recorded first, so the sign-off commit carries it."""
-    stop = ci_before_signoff(ctx, state, phase["id"], at_commit=True)
+    stop = ci_before_signoff(ctx, phase, at_commit=True)
     if stop is not None:
         return stop
     sha, stop = commit_signoff(ctx, phase)
@@ -15662,18 +15853,17 @@ def sign_off(ctx, state, manifest, phase):
                 phase["review"]["status"], ", and landed"
                 if phase.get("mergedAt") else ""))
         return finish_signoff(ctx, state, phase)
-    stop = ci_before_signoff(ctx, state, phase["id"])
+    stop = ci_before_signoff(ctx, phase)
     if stop is not None:
         return stop
     # A phase gate launched in the background was launched by a sign-off
     # answer, at this head: the step it interrupted goes on from its row. At
     # another head that answer was about other code, so the triage asks again.
-    launched = state.get(PHASE_GATE_LAUNCH_KEY)
+    launched = read_launch(ctx)
     if isinstance(launched, dict):
         if launched.get("head") == git_head(ctx):
             return signoff_step(ctx, state, phase)
-        state.pop(PHASE_GATE_LAUNCH_KEY, None)
-        write_state(ctx, state)
+        spend_launch(ctx)
     # A triage answered `sign-off` at this head goes on to the step that answer
     # runs, whose own decisions are computed there again; at another head the
     # answer was about other code, so the triage asks again.
@@ -15818,7 +16008,7 @@ def drive(ctx, answer=None, reason=None, fixes=()):
         code, said = E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], exc)
     except BaseException:
         # Not a stop this driver knows: give the lock back, then let it surface.
-        if state.get("lock") == "taken":
+        if lock_held(ctx):
             give_back_lock(ctx, state)
         raise
     give, kept_why = lock_to_give_back(code, state, ctx)
@@ -15838,7 +16028,7 @@ def lock_to_give_back(code, state, ctx):
     or a usage refusal with no decision open on the phase and no dispatch out
     to keep it for - and a line to print when the lock was kept for want of an
     answer."""
-    if state.get("lock") != "taken":
+    if not lock_held(ctx):
         return False, None
     if code == E_STOPPED:
         return True, None
@@ -15902,7 +16092,6 @@ def drive_locked(ctx, state, answer, reason, fixes):
     the drive does not compute again is not applied, and a did-line says so.
     An open stop the drive did not come to again is set aside, so the record
     never holds one open past the facts that gave it."""
-    settle_kept_markers(ctx, state)
     _manifest, phase = load_phase(ctx)
     stop = open_stop(phase)
     route, _none = _pending_turn("route", {
@@ -16384,34 +16573,34 @@ def wave_state(ctx, phase):
 
 
 def submit_tree(ctx, phase, task):
-    """`(tree, None)` - the worktree the driver's open wave gave `task`, or None
-    when the task runs in the phase tree - or `(None, stop)` when the wave names
-    a tree that is gone. Read from the driver's state, never from the agent's
-    working directory: an agent's shell does not stay where it was put.
-
-    A TREE ITS MARKER CALLS KEPT IS NOT THE TASK'S: a redo that died between
-    rewriting the marker and writing the state leaves the state naming a tree
-    the marker already keeps under a redo's key, and only a drive step settles
-    that (`settle_kept_markers`, under the drive's lock, which `submit` does
-    not take). A return filed against it would be keyed to a tree the next
-    step stops naming, so it is refused until that step has run."""
-    wave = wave_state(ctx, phase)
-    tree = (wave.get("trees") or {}).get(task["id"])
-    if not tree:
-        return None, None
-    if not os.path.isdir(tree):
-        return None, _stopped(ctx, paths_last(
-            "the wave gave %s a tree, and it is gone. Nothing filed."
-            % (task["id"],), [("tree", shown_tree(tree))]))
-    kept = marker_kept_key(tree, task["id"])
-    if kept:
-        return None, _stopped(ctx, paths_last(
-            "the wave's tree for %s is marked kept as %r by a redo that stopped "
-            "before recording it, so it is no longer the task's tree. Run next "
-            "%s to settle it and cut the task's next tree, then submit from "
-            "there. Nothing filed." % (task["id"], kept, ctx["phase"]),
-            [("tree", shown_tree(tree))]))
-    return tree, None
+    """`(tree, None)` - the worktree whose marker names `task`, as git lists it
+    (`member_tree`), or None when the task runs in the phase tree - or
+    `(None, stop)` when the driver's open wave holds a tree for the task and
+    git lists none: it is gone. Never read from the agent's working directory:
+    an agent's shell does not stay where it was put. A tree a redo keeps
+    carries a marker naming the redo's key rather than the task, so it is
+    never the one a return is filed against. When git will not list its
+    worktrees, which tree the task works in is not known, and that stops the
+    filing rather than reading as the phase tree."""
+    try:
+        tree = member_tree(ctx, task["id"])
+    except ValueError as exc:
+        return None, _stopped(ctx, "%s. Nothing filed." % (exc,))
+    if tree:
+        return tree, None
+    if task["id"] in (wave_state(ctx, phase).get("held") or []):
+        keys = [key for key, _path in asides_of(ctx, task["id"])]
+        if keys:
+            return None, _stopped(ctx, (
+                "the wave holds a tree for %s, and git lists none whose marker "
+                "names it: its marker now names %s, the key a redo keeps an old "
+                "tree under, so the redo stopped part way. next %s cuts the "
+                "task's tree again beside it; file there. Nothing filed."
+                % (task["id"], ", ".join(keys), ctx["phase"])))
+        return None, _stopped(ctx, "the wave holds a tree for %s, and git lists "
+                              "none whose marker names it: it is gone. Nothing "
+                              "filed." % (task["id"],))
+    return None, None
 
 
 # A wave member's changed paths its task does not declare, as `submit_strays`
@@ -17649,21 +17838,18 @@ def restore_tree(ctx, task_id):
     """`(code, text)` for `restore`: the work of `task_id`'s wave tree put back
     from the copy a killed move left beside it (`_worktrees.restore_copy`),
     under the phase lock - released again unless a drive held it before. The
-    tree is the one the drive's state records for the task: its wave tree, or
-    the tree kept under that key (`keptTrees` - one a wave ended without
-    removing, or one a redo set aside, whose marker names the key), which is
-    what status names this verb for; the next `next` measures what was put
-    back. A copy the verb drops, having nothing to put back, settles the tree
-    and exits 0 saying so; E_USAGE is kept for a state or tree with no copy to
-    act on."""
+    tree is the one git lists whose marker names `task_id` (`member_tree`): a
+    member's tree, one a wave ended without removing, or - under its key - one
+    a redo set aside, which is what status names this verb for; the next
+    `next` measures what was put back. A copy the verb drops, having nothing to
+    put back, settles the tree and exits 0 saying so; E_USAGE is kept for a
+    tree with no copy to act on."""
     state = read_state(ctx)
-    tree = (((state.get("wave") or {}).get("trees") or {}).get(task_id)
-            or (state.get("keptTrees") or {}).get(task_id))
+    tree = member_tree(ctx, task_id)
     if not tree:
-        return E_USAGE, ("%s %s: nothing restored - the drive's state records no "
-                         "wave tree and no kept tree of %s"
-                         % (PREFIX, ctx["phase"], task_id))
-    held_before = state.get("lock") == "taken"
+        return E_USAGE, ("%s %s: nothing restored - git lists no tree whose "
+                         "marker names %s" % (PREFIX, ctx["phase"], task_id))
+    held_before = lock_held(ctx)
     stop = take_lock(ctx, state)
     if stop is not None:
         return stop
