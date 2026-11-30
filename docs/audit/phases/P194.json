@@ -1,0 +1,76 @@
+{
+  "id": "P194",
+  "title": "Resume picks the next task from the shard and git",
+  "status": "pending",
+  "description": "S2b.15 (redesign chain B).",
+  "desiredOutcome": "A lost .claude/state changes nothing resume decides: same next task, a killed writer's edits named untrusted, never dropped",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P194.1",
+      "title": "Resume decides the next task from the shard status, the commit trailers and the stop note, and a killed writer's edits are named untrusted",
+      "status": "pending",
+      "description": "Redesign step (S2b, chain B): `/audit:resume` picks the next task from the plan and git, not from the drive's state file. Today a lost `.claude/state` can make resume name a different task (or none) than before the loss, and a killed writer session's work is not reported as untrusted from durable facts.\n\nProperty: resume chooses the next task from the task status in the shard, the commit trailers (`_commit_trail.verdicts_at` / `task_verdicts`) and the task's stop note; `audit-status` prints that stop note; a writer killed mid-task -> its tree changes are reported as untrusted, never discarded. Owner rule: where the new reader replaces a state-file read, delete the old read and its writer in the same change, and report measured code lines (K-poc linekinds.py \"code\") before/after per changed .py.\n\nRed-first: delete `.claude/state` -> resume names the same task as before the deletion; a stub writer killed mid-task -> the same task, its edits named \"untrusted\". Twin: with the state intact, the outcome is identical. Dependants to check and keep green: hooks/drive-without-model.py, commands/next.md, commands/resume.md.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/status/audit-status.py",
+        "plugins/audit/commands/resume.md",
+        "tests/test_drive_phase.py",
+        "tests/test_audit_status.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "changelog.d/P194.1.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: with .claude/state deleted resume names the same task as before; a stub writer killed mid-task gives the same task with its edits named untrusted; state intact gives the identical outcome"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_status.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    }
+  ]
+}

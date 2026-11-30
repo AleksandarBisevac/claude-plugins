@@ -1229,6 +1229,12 @@
       "title": "Wave and background-gate facts are read from git and the shard",
       "status": "done",
       "shard": "phases/P193.json"
+    },
+    {
+      "id": "P194",
+      "title": "Resume picks the next task from the shard and git",
+      "status": "pending",
+      "shard": "phases/P194.json"
     }
   ],
   "fileIndex": {
@@ -2412,7 +2418,8 @@
       "P190.2-9lx",
       "P191.2-l8h",
       "P192.1",
-      "P193.1"
+      "P193.1",
+      "P194.1"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -3309,7 +3316,8 @@
       "P125.82-0h5",
       "P131.5",
       "P139.1",
-      "P142.1"
+      "P142.1",
+      "P194.1"
     ],
     "plugins/audit/commands/review.md": [
       "P7.1",
@@ -7133,7 +7141,8 @@
       "P169.31-6l3",
       "P169.34-6l3",
       "P175.4-i91",
-      "P193.1"
+      "P193.1",
+      "P194.1"
     ],
     "plugins/audit/scripts/status/audit-version.py": [
       "P67.1",
@@ -12116,7 +12125,8 @@
       "P191.1-9lx",
       "P191.2-l8h",
       "P192.1",
-      "P193.1"
+      "P193.1",
+      "P194.1"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14286,7 +14296,8 @@
       "P169.34-6l3",
       "P175.4-i91",
       "P193.1",
-      "P193.2-lt7"
+      "P193.2-lt7",
+      "P194.1"
     ],
     "tests/test_audit_task.py": [
       "P131.1",
@@ -14650,7 +14661,8 @@
       "P191.1-9lx",
       "P191.2-l8h",
       "P192.1",
-      "P193.1"
+      "P193.1",
+      "P194.1"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -15710,6 +15722,9 @@
     ],
     "changelog.d/P193.1.changed.md": [
       "P193.1"
+    ],
+    "changelog.d/P194.1.changed.md": [
+      "P194.1"
     ]
   },
   "bugs": [
