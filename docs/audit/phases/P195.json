@@ -1,7 +1,7 @@
 {
   "id": "P195",
   "title": "The drive keeps no state of its own",
-  "status": "in_progress",
+  "status": "done",
   "description": "S2b.16 (redesign chain B), split in three: task marks, phase fields, the file.",
   "desiredOutcome": "Every drive decision comes from the plan and git: deleting .claude/state between any two next calls changes no outcome, and the drive state file and its helpers are gone",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "76118d98902ee11a25b381c975a1e58973bbca1d",
   "branch": "audit/p195-the-drive-keeps-no-state-of-it",
-  "mergedAt": null,
+  "mergedAt": "2026-11-30T18:08:35Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -9202,5 +9202,6 @@
     "runId": "2026-11-30T17:42:56Z.def1fb",
     "status": "passed",
     "at": "2026-11-30T17:42:56Z"
-  }
+  },
+  "mergedHead": "ae194238fa476b63054741a6d54bbe94a34665e5"
 }

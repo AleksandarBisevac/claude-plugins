@@ -1239,7 +1239,7 @@
     {
       "id": "P195",
       "title": "The drive keeps no state of its own",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P195.json"
     }
   ],
