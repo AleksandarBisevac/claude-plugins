@@ -530,15 +530,17 @@ def _play_printed_session(root, mpath, role, task_id, answer="matches"):
     """Run the session the driver printed for `task_id`, as the main loop runs
     it (`_play_dispatched_session`), through a copy of the driver of its own:
     the helpers below are called with no module in hand. Nothing is filed here;
-    the case's next `next` files the session's last message. Returns `(0, "")`
-    once played, `(99, why)` when the copy does not load."""
+    the case's next `next` files the session's last message. Returns the
+    session's own `(code, output)`, so a session that failed reads as failed,
+    and `(99, why)` when the copy does not load."""
     M, why = _load("drive_phase_helper")
     if M is None:
         return 99, why
-    stubs = _play_dispatched_session(M, root, mpath, role, task_id, "", None,
-                                     (), None, "matches", {task_id: answer})
+    stubs, code, out = _play_dispatched_session(M, root, mpath, role, task_id,
+                                                "", None, (), None, "matches",
+                                                {task_id: answer})
     shutil.rmtree(stubs, ignore_errors=True)
-    return 0, ""
+    return code, out
 
 
 def _file_executor(root, mpath, task_id, over=None):
@@ -712,6 +714,7 @@ def drive(M, root, mpath, on_dispatch=None, cap=40, returns=None,
     answers, `matches` where it names none."""
     prints, steps = [], []
     dispatches = 0
+    session_failures = []
     reply = []
     stubs = None
     with _Env(root):
@@ -752,10 +755,11 @@ def drive(M, root, mpath, on_dispatch=None, cap=40, returns=None,
                     break
                 dispatches += 1
                 if "dispatch run-agent-session.py " in text:
-                    stubs = _play_dispatched_session(M, root, mpath, role, tid,
-                                                     text, stubs, findings,
-                                                     entry_over, phase_intent,
-                                                     reviewer_answers)
+                    stubs, code, out = _play_dispatched_session(
+                        M, root, mpath, role, tid, text, stubs, findings,
+                        entry_over, phase_intent, reviewer_answers)
+                    if code != 0:
+                        session_failures.append((tid, role, code, out))
                 elif role == "executor":
                     _file_executor(root, mpath, tid, (returns or {}).get(tid))
                 elif tid == PHASE:
@@ -767,7 +771,7 @@ def drive(M, root, mpath, on_dispatch=None, cap=40, returns=None,
                 if on_dispatch is not None:
                     on_dispatch(role, tid)
     return {"prints": prints, "steps": steps, "nexts": len(prints),
-            "dispatches": dispatches}
+            "dispatches": dispatches, "session_failures": session_failures}
 
 
 @contextlib.contextmanager
@@ -793,7 +797,10 @@ def _play_dispatched_session(M, root, mpath, role, tid, text, stubs, findings,
     drive files the session's last message at the following `next`, so nothing
     is submitted here. A writer writes the task's own file; a per-task reviewer
     answers `reviewer_answers`' intent, `matches` where it names none; the
-    phase reviewer is `_file_phase_review`'s own session play."""
+    phase reviewer is `_file_phase_review`'s own session play. Returns
+    `(stubs, code, output)`: the session's exit and text, or `98` with the
+    block when the explain printed no `run:` line to play, so a caller can
+    tell a played session from one that never ran."""
     if stubs is None:
         stubs = os.path.realpath(_harness.fixture_root("drive-session-stub-"))
         _writer_stub(stubs)
@@ -804,27 +811,30 @@ def _play_dispatched_session(M, root, mpath, role, tid, text, stubs, findings,
     block = _explain_of(M, root, mpath, tid)[1]
     if tid == PHASE:
         with _outside_env():
-            _file_phase_review(root, mpath, block, findings, entry_over,
-                               phase_intent)
-        return stubs
-    argv = _run_argv(block) or []
+            code, out = _file_phase_review(root, mpath, block, findings,
+                                           entry_over, phase_intent)
+        return stubs, code, out
+    argv = _run_argv(block)
+    if not argv:
+        return stubs, 98, "no run: line to play in %r" % (block,)
     bindir = os.path.join(stubs, "bin")
     log = os.path.join(stubs, "runs.jsonl")
     if role == "executor":
         with _outside_env():
-            _play_session(root, argv, bindir, log, WRITER_COSTS[0],
-                          edit={_task_file(root, tid): "changed by %s\n" % (tid,)})
-        return stubs
+            code, out = _play_session(
+                root, argv, bindir, log, WRITER_COSTS[0],
+                edit={_task_file(root, tid): "changed by %s\n" % (tid,)})
+        return stubs, code, out
     described = (tasks_of(mpath).get(tid) or {}).get("description") or ""
     body = {"findings": [],
             "intent": {"answer": (reviewer_answers or {}).get(tid, "matches"),
                        "note": "as asked: %s" % (described,)},
             "verdict": "clean"}
     with _outside_env():
-        _play_session(root, argv, bindir, log, WRITER_COSTS[1], tools=3,
-                      skills=_skill_flags(argv),
-                      result="The task read.\n%s" % (json.dumps(body),))
-    return stubs
+        code, out = _play_session(root, argv, bindir, log, WRITER_COSTS[1],
+                                  tools=3, skills=_skill_flags(argv),
+                                  result="The task read.\n%s" % (json.dumps(body),))
+    return stubs, code, out
 
 
 def model_steps(run):

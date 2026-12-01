@@ -1780,7 +1780,8 @@
       "P197.2",
       "P197.3",
       "P197.4",
-      "P197.7-m4f"
+      "P197.7-m4f",
+      "P197.10-m4f"
     ],
     "CONTRIBUTING.md": [
       "P2.2",
@@ -2471,7 +2472,8 @@
       "P196.3-mms",
       "P197.1",
       "P197.4",
-      "P197.7-m4f"
+      "P197.7-m4f",
+      "P197.10-m4f"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -4702,7 +4704,8 @@
       "P196.2",
       "P196.3-mms",
       "P197.1",
-      "P197.7-m4f"
+      "P197.7-m4f",
+      "P197.10-m4f"
     ],
     "plugins/audit/scripts/config/_help.py": [
       "P10.2",
@@ -12330,7 +12333,8 @@
       "P196.2",
       "P196.3-mms",
       "P197.1",
-      "P197.7-m4f"
+      "P197.7-m4f",
+      "P197.10-m4f"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -13770,7 +13774,8 @@
       "P196.2",
       "P196.3-mms",
       "P197.1",
-      "P197.7-m4f"
+      "P197.7-m4f",
+      "P197.10-m4f"
     ],
     "tests/test__demo_cast.py": [
       "P131.1",
@@ -14954,7 +14959,10 @@
       "P197.1",
       "P197.6-m4f",
       "P197.7-m4f",
-      "P197.8-m4f"
+      "P197.8-m4f",
+      "P197.9-m4f",
+      "P197.10-m4f",
+      "P197.11-m4f"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -15637,7 +15645,8 @@
       "P159.5-pue",
       "P196.2",
       "P197.1",
-      "P197.7-m4f"
+      "P197.7-m4f",
+      "P197.10-m4f"
     ],
     "tests/test_drive_without_model.py": [
       "P159.2",
@@ -15653,7 +15662,8 @@
       "P195.3",
       "P196.2",
       "P197.1",
-      "P197.7-m4f"
+      "P197.7-m4f",
+      "P197.10-m4f"
     ],
     "plugins/audit/scripts/ui/report/filters.js": [
       "P163.1",
@@ -16134,6 +16144,9 @@
     ],
     "changelog.d/P197.7.removed.md": [
       "P197.7-m4f"
+    ],
+    "changelog.d/P197.10.removed.md": [
+      "P197.10-m4f"
     ]
   },
   "bugs": [
