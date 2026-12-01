@@ -1004,7 +1004,7 @@ def _play_dispatched_session(M, root, mpath, role, tid, text, stubs, findings,
             code, out = _file_phase_review(root, mpath, block, findings,
                                            entry_over, phase_intent)
         return stubs, code, out
-    argv = _run_argv(block)
+    argv = _run_argv(block, tid)
     if not argv:
         return stubs, 98, "no run: line to play in %r" % (block,)
     bindir = os.path.join(stubs, "bin")
@@ -1485,11 +1485,23 @@ def _with_kept_runs(root, subject, text):
     return "\n".join([text] + (own or runs))
 
 
-def _run_argv(text):
+def _run_argv(text, subject=None):
     """The argv of the one `run:` line an explain prints, read back the way a
-    POSIX shell reads it; None when there is none, and when there are two."""
-    runs = [ln[len("run: "):] for ln in text.splitlines() if ln.startswith("run: ")]
-    return shlex.split(runs[0]) if len(runs) == 1 else None
+    POSIX shell reads it; None when there is none, and when there are two.
+
+    Given `subject`, a print holding several `run:` lines is first narrowed to
+    the ones naming `--task <subject>`. A wave's explain holds one per member
+    whenever its byte bound did not cut it, which is a property of how long
+    the temp path is, not of the drive: a macOS temp directory always cuts
+    the print and `_with_kept_runs` puts back the subject's line alone, while
+    a runner's short `/tmp` leaves every member's line in it - so a case
+    reading a member's line without narrowing passed here and found two on
+    the runner."""
+    runs = [shlex.split(ln[len("run: "):]) for ln in text.splitlines()
+            if ln.startswith("run: ")]
+    if subject is not None and len(runs) > 1:
+        runs = [argv for argv in runs if _flag(argv, "--task") == subject]
+    return runs[0] if len(runs) == 1 else None
 
 
 def _flag(argv, flag):
