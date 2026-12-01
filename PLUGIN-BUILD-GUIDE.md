@@ -5912,8 +5912,19 @@ the one argument `--override-verdict=<reason>`, so a reason with a leading dash 
 loop — run `next`, do what it prints, run `next` again — so a task costs the main loop four
 requests: dispatch the executor, `next`, dispatch the reviewer, `next`. `dp2` in
 `tests/test_drive_phase.py` counts them over a drive of a fixture plan. On every config both
-dispatches are `run-agent-session.py` sessions - the dispatch carries the session's command as its
-`run:` line, which the main loop starts in the background - and the reviewer's session files
+dispatches are `run-agent-session.py` sessions - the dispatch's `run:` line, which the main loop
+starts in the background, is a handle rather than the runner's whole command: `drive-phase.py
+launch <hand-out>`, the hand-out `open_dispatch` already writes, relative to the project
+(`session_command`). The whole command names the paths a session runs under, so its length grew
+with the temp directory a project sits in and a wave's later members fell past the cut `--explain`
+makes at `EXPLAIN_BYTES`; the handle's length is the plugin's path and the hand-out's name.
+`launch` reads the hand-out from the project `next` would find - `--project-dir`, else
+`CLAUDE_PROJECT_DIR`, else the cwd - and `exec`s its command where the platform has `exec`, so a
+background kill reaches the session; an unreadable hand-out is refused naming its path.
+`explain_text` keeps every `run:` line whole whatever else it cuts. `SESSION_BUDGET_RULE` is a note
+`--explain` prints above the `run:` lines (`signal_of`'s `notes`), not a line of the dispatch print,
+which it carried past `INSTRUCTION_BYTES`; `sp1`-`sp3` in `tests/test_drive_phase.py` hold all
+three. The reviewer's session files
 nothing: its prompt ends with `REVIEWER_SESSION_RULE`, which tells it not to run its brief's
 `submit`, and the drive files the JSON object its last message ends with through `submit` itself
 (`reviewer_session_step`), once the saved stream shows the session opened something. A writer runs

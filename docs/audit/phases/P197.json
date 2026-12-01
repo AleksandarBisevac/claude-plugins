@@ -247,9 +247,44 @@
         "file": ".claude/audit.config.json:10",
         "issue": "`writerBudgetUsd` goes from 2.5 to 6. No task clause asks for this, and the stamp's scope is tests/test_drive_phase.py alone. The file was modified at 09:07, before the writer session (13:58), so it looks like the orchestrator's per-session budget for this task. The writer's claim does not mention it. If it is committed with the task, every future writer session gets the 6 USD default.",
         "resolution": "Leave .claude/audit.config.json out of this task's commit and restore 2.5 after the session. If raising the default is intended, file it as its own change with a reason."
+      },
+      {
+        "id": "P197-R33",
+        "severity": "med",
+        "file": "tests/test_drive_phase.py:9195-9198",
+        "issue": "contradicts task clause \"Then move lp7 off _part_on_agent_path onto the session path\": lp7 is still pinned to the Agent path. The diff only rewords its comment to admit that on the session path the did-line riding on the phase reviewer's dispatch and on the triage carries the session's filing and runs the print past INSTRUCTION_BYTES. So property (b), that a session dispatch print which is not a stop stays inside INSTRUCTION_BYTES, still fails for those prints. Separately, changelog.d/P197.23.fixed.md says 'a session dispatch print stays inside the bound every print that is not a stop keeps' without that qualification.",
+        "resolution": "Shorten the session-path did-lines on the phase-review dispatch and the triage, for example by moving the filing detail to --explain the way SESSION_BUDGET_RULE now moves through `notes`, so they fit INSTRUCTION_BYTES. Then run lp7 under the session path rather than _part_on_agent_path, and narrow the changelog sentence to what is actually bounded until that lands."
+      },
+      {
+        "id": "P197-R34",
+        "severity": "med",
+        "file": "plugins/audit/scripts/governance/drive-phase.py:2317-2357",
+        "issue": "session_command builds the handle relative to ctx['project'], but run_launch resolves it against --project-dir (which the printed run: line never carries), else CLAUDE_PROJECT_DIR, else the cwd. When `next` was run with --project-dir and the shell's cwd or CLAUDE_PROJECT_DIR differs (for example a shell left inside a wave member's tree, which the DISPATCH_PROMPT comment at :937-942 already names as a real case), launch refuses with exit 2 and the session never starts. The previous whole command did not depend on the cwd. This breaks the clause 'the main loop must still need nothing but the print' outside the documented no-flag path. sp3 covers only cwd == project.",
+        "resolution": "Make the handle independent of the shell: emit `--project-dir` on the run: line only when ctx['project'] differs from what launch would resolve on its own, or fall back to the absolute hand-out path in that case. Add a case running launch from a cwd other than the project, with --project-dir given to next."
+      },
+      {
+        "id": "P197-R35",
+        "severity": "low",
+        "file": "plugins/audit/scripts/governance/drive-phase.py:2362-2391",
+        "issue": "A wave's dispatch print (wave_said) is every member's first line, each carrying prompt=<path>, plus the rules. Its length grows with the wave's width and is not bounded by INSTRUCTION_BYTES. sp2 measures only a single writer dispatch, and the writer confirms that no case covers the wave print.",
+        "resolution": "Bound the wave print, for example with one dispatch line naming the subjects and each member's line moved to --explain, and add a two-member wave case under _temp_under asserting the print stays within INSTRUCTION_BYTES."
+      },
+      {
+        "id": "P197-R36",
+        "severity": "low",
+        "file": "plugins/audit/scripts/governance/drive-phase.py:2287-2296,18130-18135",
+        "issue": "Two docstrings in changed functions now say what the code does not do. writer_said still says the run: line is 'the command itself, whole ... too long for any line the bound allows', but it is now the short launch handle from session_command. explain_text still opens with '`lines` inside `EXPLAIN_BYTES`', but it now keeps every run: line whole, so a wide wave's text can exceed EXPLAIN_BYTES (the budget goes negative).",
+        "resolution": "Reword writer_said's docstring to name the launch handle. Reword explain_text's docstring to state that run: lines and the budget sentence are kept even when they push the text past EXPLAIN_BYTES."
+      },
+      {
+        "id": "P197-R37",
+        "severity": "low",
+        "file": ".claude/audit.config.json:10",
+        "issue": "The working tree raises executor.writerBudgetUsd from 2.5 to 6, and the filed diffPaths include this file, but it is not among the task's declared files and no task clause asks for it. It looks like the orchestrator set it for this session's 6 USD cap. Committed with the task, it would silently raise every later writer session's budget.",
+        "resolution": "Keep .claude/audit.config.json out of this task's commit. Restore it to 2.5 after the session, or make the change as a separate, recorded decision."
       }
     ],
-    "outcome": "[findings: 32 - 0 high, 18 med, 14 low; 0 with a recorded fix commit]"
+    "outcome": "[findings: 37 - 0 high, 20 med, 17 low; 0 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -5207,7 +5242,7 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [
-        "P197.23-m4f"
+        "P197.24-m4f"
       ],
       "attempts": 0,
       "maxAttempts": 3,
@@ -5258,7 +5293,7 @@
     {
       "id": "P197.22-m4f",
       "title": "Make the drive suite green on CI's runners",
-      "status": "in_progress",
+      "status": "done",
       "description": "THIS SESSION HAS A 6 USD COST CAP: keep working until done or within about 0.8 USD of it. PROPERTY: tests/test_drive_phase.py passes on CI's runners as it does here. CI run 46656328437 on 498a275d (the last commit) is red on every linux and windows selftests leg; its failed-job log is saved at .claude/state/p197/ci-498a275d-failed.log (gh run view 46656328437 --log-failed reads it too). Failing ids, each on 5 legs: w1-block (SessionFailed: a played session returned 98, 'no run: line to play', its block being the next run line, quoted, under a spaced path), ta1/ta1b/ta1d/ta2/ta21/ta21b/ta21s, ar5/ar6/ar6b-g/ar7/ar17c/ar18*/ar19/ar20*/ar21 (each '[drive-phase] P1: no decision is pending for P1, so --answer redo answers nothing'), lpw2 (the kept drive dispatches twelve times instead of executor, executor, phase reviewer, triage, done). The orchestrator ran ta-block, ar-block, ar5-block and w1-block here, with CLAUDE_* stripped, TMPDIR at a scratch path, with and without CI=true and with init.defaultBranch=master: all pass. Known differences: CI runs Python 3.12.16 (this machine 3.14.7) and ubuntu's git (this machine 2.53.0); CI legs: plain, floor (the 3.8 floor), stress, spaced 'real/s p' TMPDIR, windows plain and cp1252; the sweep shards a staged suite block by block (--shard I/N, tools/sweep-selftests.py's 'blocks, not suites' comment). Find the cause by reading the code paths each failing case takes for version- or platform-dependent behaviour (subprocess quoting, shlex vs Windows quoting of a path with a space, dict/set ordering, datetime/timestamps at second resolution, git porcelain output), reproduce what you can here (a deep spaced TMPDIR; python3 -X dev; python3 tools/sweep-selftests.py --spaced tests/test_drive_phase.py), and fix the suite - or, if the product is wrong, name it and pin the case rather than bending it. You cannot run CI; state for each failing id what you changed and why it now holds on the runner. Pre-existing here, NOT yours: sh1/sh1a/sh1b and lsw4. BUDGET: near the cap, stop with the tree green and all work in place (never revert); list what is left. DEPENDANTS: tests/test_drive_without_model.py imports _Env, _base_mark and _base_measure_repo; .github/sweep-costs.json names the stage labels - rename none.",
       "files": [
         "tests/test_drive_phase.py"
@@ -5281,13 +5316,13 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "6789449e4545",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches .claude/audit.config.json, tests/test_drive_phase.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P197.22-m4f written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-01T13:48:00Z",
-      "completedAt": null,
+      "completedAt": "2026-12-01T14:07:09Z",
       "verifiedBy": [],
       "timing": {
         "stages": [
@@ -5330,17 +5365,17 @@
             "ms": 50498,
             "round": 1,
             "startedAt": "2026-12-01T14:05:38Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 6789449e4545",
+            "kind": "commit",
+            "ms": 2503,
+            "startedAt": "2026-12-01T14:07:04Z"
           }
         ],
         "firstStartedAt": "2026-12-01T13:48:00Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-01T13:48:00Z",
-        "dirtyPaths": 4,
-        "record": "1d7f2fa2d714d090c86c59cb96d2d017"
-      },
       "notes": [
         {
           "at": "2026-12-01T13:48:04Z",
@@ -5671,12 +5706,24 @@
             "returnDigest": "sha256:c91b0c2b3d88068d7e05064cc5bfc33b272bb7795a5621808ac1b1919995280a"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "6789449e4545",
+        "at": "2026-12-01T14:07:09Z",
+        "return": "P197.22-m4f `reviewerRecord` (start 2026-12-01T13:48:00Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-01T13:58:26Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "498a275d86d735ddb4eca74d9296bc53bd2d46cb",
+        "status": "not-attempted"
       }
     },
     {
       "id": "P197.23-m4f",
       "title": "Keep every run: line of a writer-session print within what the main loop reads",
-      "status": "pending",
+      "status": "in_progress",
       "description": "THIS SESSION HAS A 6 USD COST CAP: keep working until done or within about 0.8 USD of it. PROPERTY: the main loop can always start every session the drive hands out from what it reads. Two failures of it under writer sessions: (a) next --explain cuts its print at EXPLAIN_BYTES (2048), and a wave's later members' run: lines, or one member's under a long temp path (CI's windows runners, a spaced path), fall past the cut, so the main loop cannot start them; (b) a session dispatch print that is not a stop runs 481-755 bytes, past INSTRUCTION_BYTES (300), the bound drive-phase.py states every non-stop print stays inside (the suite pins this as lp7 on the Agent path). Fix the print, not the bound: e.g. the run: line carries a short handle (the kept prompt/record path relative to the project, or one script with the argv kept in the dispatch file the drive already writes) so its length does not grow with the temp path, and each wave member gets its own run: line inside the bound; whichever you pick, the main loop must still need nothing but the print. RED-FIRST: write both added cases first and show them red on HEAD. Then move lp7 off _part_on_agent_path onto the session path. COMPATIBILITY: the shape of a run: line is not a promised interface - say so only if COMPATIBILITY.md lists print shapes (read it; do not edit it otherwise). Changelog fragment changelog.d/P197.23.fixed.md. BUDGET: near the cap, stop with the tree green and all work in place (never revert); list what is left. DEPENDANTS: tests/test_drive_without_model.py and plugins/audit/hooks/drive-without-model.py read the run: verbs; tools/stream-cost.py and tools/measure-context.py read dispatch shapes - keep their suites green. ALSO: once the product keeps every run: line inside the print, delete the suite's _with_kept_runs fallback (tests/test_drive_phase.py, added by the previous task) so the cases expose a dropped run: line again instead of passing over it. ALSO (review of P197.22): _run_argv's subject filter is reached only when the --explain print is NOT cut (short temp paths, as on CI); on macOS the gate's temp path always cuts it, so the local gate cannot see the filter. With the product keeping every run: line and _with_kept_runs deleted, make a case reach the filter on every machine (e.g. a fixed short TMPDIR for that case) and prove it red.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -5703,6 +5750,470 @@
       "dependsOn": [
         "P197.22-m4f"
       ],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-01T14:07:27Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P197.23-m4f.20261201T140727Z.0.jsonl",
+            "kind": "wait",
+            "ms": 901000,
+            "startedAt": "2026-12-01T14:07:33Z"
+          },
+          {
+            "basis": "durationMs in session record P197.23-m4f.20261201T140727Z.0.jsonl",
+            "kind": "writer",
+            "ms": 1211322,
+            "round": 1,
+            "startedAt": "2026-12-01T14:22:34Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-01T14:51:14Z",
+            "ms": 24107,
+            "basis": "selectionMs in run 2026-12-01T14:55:03Z.9dab3d's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-01T14:55:03Z.9dab3d"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-01T14:51:39Z",
+            "ms": 203527,
+            "basis": "durationMs in run 2026-12-01T14:55:03Z.9dab3d's record (run-test-gate --record)",
+            "runId": "2026-12-01T14:55:03Z.9dab3d"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 469.14 s, task 464.21 s, fix not run (not owed: it follows a task run that showed a red over a sound baseline, and this one did not) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 479115,
+            "startedAt": "2026-12-01T14:43:02Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline not run (reused, key 5c24d5470b01a009, recorded at 2026-12-01T14:51:00Z), task not run (reused, key 456ae1b02c40d472, recorded at 2026-12-01T14:50:57Z), fix not run (not owed: it follows a task run that showed a red over a sound baseline, and this one did not) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 8609,
+            "startedAt": "2026-12-01T14:55:09Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P197.23-m4f.20261201T140727Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 9000,
+            "startedAt": "2026-12-01T14:55:27Z"
+          },
+          {
+            "basis": "durationMs in session record P197.23-m4f.20261201T140727Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 115442,
+            "round": 1,
+            "startedAt": "2026-12-01T14:55:36Z"
+          }
+        ],
+        "firstStartedAt": "2026-12-01T14:07:27Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-01T14:07:27Z",
+        "dirtyPaths": 4,
+        "record": "91299abf34ea0a491d8097db92701c61"
+      },
+      "notes": [
+        {
+          "at": "2026-12-01T14:07:32Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-01T14:07:27Z over scope fd088d568627"
+        },
+        {
+          "at": "2026-12-01T14:43:01Z",
+          "text": "writer session 643b3734-75a3-4e9c-a202-4d1573ba7c5a round 0: total_cost_usd=5.0515197999999994 (from its own result; stream P197.23-m4f.writer.20261201T142234Z.29364.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-01T14:55:26Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-01T14:07:27Z over round {\"at\":\"2026-12-01T14:55:20Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-01T14:57:39Z",
+          "text": "reviewer session 6d586855-4344-44d7-ab50-df9ffd4bf357 round 0: total_cost_usd=0.5655715000000001 (from its own result; stream P197.23-m4f.reviewer.20261201T145536Z.3909.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-01T14:58:17Z",
+          "text": "drive mark: confirmed for the start of 2026-12-01T14:07:27Z"
+        }
+      ],
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261201T140727Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "643b3734-75a3-4e9c-a202-4d1573ba7c5a",
+          "record": ".claude/state/sessions/drive/P197.23-m4f.20261201T140727Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 5.0515197999999994,
+          "stream": ".claude/state/sessions/P197.23-m4f.writer.20261201T142234Z.29364.jsonl",
+          "head": "6789449e4545c3c6627c64cd21ff59236ba69560",
+          "startedAt": "2026-12-01T14:22:34Z",
+          "ms": 1211322
+        },
+        {
+          "role": "reviewer",
+          "start": "20261201T140727Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "6d586855-4344-44d7-ab50-df9ffd4bf357",
+          "record": ".claude/state/sessions/drive/P197.23-m4f.20261201T140727Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.5655715000000001,
+          "stream": ".claude/state/sessions/P197.23-m4f.reviewer.20261201T145536Z.3909.jsonl",
+          "head": "6789449e4545c3c6627c64cd21ff59236ba69560",
+          "startedAt": "2026-12-01T14:55:36Z",
+          "ms": 115442
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-01T14:55:07Z.10137f",
+        "status": "passed",
+        "durationMs": 470,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateSource": "task",
+        "gateDigest": "sha256:540201968a8778097427844b2ff7845bf6aa4fb7457eb6529fb7229219c3bd35",
+        "deferredDropped": 155,
+        "reuseKey": "1:sha256:6d0ff04b025ef455793f1ca6f945dcd7168e25eddef4aeb91edefe8af22b328e",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-01T14:55:03Z.9dab3d",
+          "ts": "2026-12-01T14:55:03Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 141,
+        "at": "2026-12-01T14:55:07Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-01T14:55:03Z.9dab3d",
+          "startedAt": "2026-12-01T14:51:39Z",
+          "durationMs": 203527,
+          "selectionMs": 24107,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:6d0ff04b025ef455793f1ca6f945dcd7168e25eddef4aeb91edefe8af22b328e",
+          "gateDigest": "sha256:540201968a8778097427844b2ff7845bf6aa4fb7457eb6529fb7229219c3bd35",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__deps.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py"
+          ],
+          "deferredDropped": 155,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-01T14:51:02Z-1d34ec7f",
+          "gateReach": {
+            "gaps": [
+              {
+                "path": "PLUGIN-BUILD-GUIDE.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              }
+            ]
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_drive_phase.py), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test_drive_phase.py"
+            ],
+            "coverageBasis": "the runner named 8 path(s); the work under test declares 4 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 1/1 and 3 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P197.23.fixed.md, plugins/audit/scripts/governance/drive-phase.py; breadth: the run named 3 suite path(s) and this task declares 4 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-01T14:55:03Z",
+          "testedState": {
+            "head": "6789449e",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:29bcbfb889d481dd93131d1c1356bc4b4a6710c21f76a325f5fe69266716adfd",
+            "scopeBasis": "4 declared file(s); 4 read, 0 missing",
+            "scopeListDigest": "sha256:9d70a4d5748c8441568b9a4d23444127a96018b9f8e7b1bba7269cf261bc70ad",
+            "dirtyDigest": "sha256:1a1a8f20f6864db2f9323ec0b8b66f08d798286a0441836d83df668510358b2d",
+            "dirtyBasis": "git described the tree before the run; 8 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 9150,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test_drive_phase.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 194254,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 1347,
+                "files": [
+                  {
+                    "path": "tests/test_drive_phase.py",
+                    "cases": 1347,
+                    "seconds": 1510.7
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_drive_phase.py 1510.7s",
+              "command": "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "gateReach",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-01T14:55:03Z.9dab3d",
+            "launch": "2026-12-01T14:51:02Z-1d34ec7f",
+            "status": "passed",
+            "at": "2026-12-01T14:55:03Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-01T14:55:07Z.10137f",
+        "status": "passed",
+        "at": "2026-12-01T14:55:07Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-01T14:07:27Z",
+        "round": 1,
+        "at": "2026-12-01T14:55:20Z",
+        "scopeDigest": "sha256:29bcbfb889d481dd93131d1c1356bc4b4a6710c21f76a325f5fe69266716adfd",
+        "scope": [
+          "plugins/audit/scripts/governance/drive-phase.py",
+          "tests/test_drive_phase.py",
+          "changelog.d/P197.23.fixed.md",
+          "PLUGIN-BUILD-GUIDE.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches .claude/audit.config.json, PLUGIN-BUILD-GUIDE.md, changelog.d/P197.23.fixed.md, plugins/audit/scripts/governance/drive-phase.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P197.23-m4f written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_drive_phase.py: a two-member wave under a deep temp path prints every member's run: line within EXPLAIN_BYTES of next --explain",
+            "tests/test_drive_phase.py: a writer-session dispatch print that is not a stop stays inside INSTRUCTION_BYTES"
+          ],
+          "redFirst": {
+            "at": "2026-12-01T14:55:17Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD exited 1 with failing cases sp1 (house FAIL), sp2 (house FAIL), sp3 (house FAIL), ge6 (house FAIL), gw1 (house FAIL), wq2 (house FAIL), wq2m (house FAIL) and 24 more, but HEAD's own tests on HEAD's code are not green (SELFTEST FAILED: 1343/1344 cases passed) - the command is already red (or unreadable) at HEAD - narrow it to the task's cases - SELFTEST FAILED: 1316/1347 cases passed; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:cd2cabe7c1e346058670d57799029cebc90fdf33b00693655a55bdf821845382; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "head": "6789449e4545c3c6627c64cd21ff59236ba69560",
+            "implementationDigest": {
+              "files": [
+                {
+                  "path": "PLUGIN-BUILD-GUIDE.md",
+                  "sha256": "sha256:b0a1734f041e26f1febd2f00c04112eaf8171cfeff4e11c7835cdffad9c47da6"
+                },
+                {
+                  "path": "changelog.d/P197.23.fixed.md",
+                  "sha256": "sha256:c25a58a037658293a853148d6b1fa3062af23547ba13f1066909f52780e34d2a"
+                },
+                {
+                  "path": "plugins/audit/scripts/governance/drive-phase.py",
+                  "sha256": "sha256:5b59d9a02cc65801768187eab1917905bd3cb89d9ef8580543ca24bc516267fa"
+                }
+              ],
+              "sha256": "sha256:8d5385c106d825c2f6a2ce1835ead0f96bdc3c8ad392742e3629f2c4fca3abfa"
+            },
+            "source": "red-first-helper",
+            "status": "could-not-prove",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test_drive_phase.py",
+                  "sha256": "sha256:b71940a9cca6ebb52e9c9dc2f44b2bb2c2982f5ecc2faef1ae66f9ff61cb1867"
+                }
+              ],
+              "sha256": "sha256:e981ae7a2a28ba66bbf9fbbb167545c63f5f345f656b8a63b6e5a41272052c32"
+            }
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:c2abb63362deed015698b3b2228dc12c8db1c3ccf7e53547bd5c76141497ba7f\",\"dirtyDigest\":\"sha256:6bfc6f447049fa775ecaa5b433f6afa4b6a92438ed3335d56910d5a95f8c0a54\",\"dirtyPaths\":{\".claude/audit.config.json\":\"1c91ec6857885b7a\",\"PLUGIN-BUILD-GUIDE.md\":\"b0a1734f041e26f1\",\"changelog.d/P197.23.fixed.md\":\"c25a58a037658293\",\"plugins/audit/scripts/governance/drive-phase.py\":\"5b59d9a02cc65801\",\"tests/test_drive_phase.py\":\"b71940a9cca6ebb5\"},\"head\":\"6789449e\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P197.23.fixed.md\",\"plugins/audit/scripts/governance/drive-phase.py\",\"tests/test_drive_phase.py\"],\"scopeDigest\":\"sha256:29bcbfb889d481dd93131d1c1356bc4b4a6710c21f76a325f5fe69266716adfd\",\"v\":2}",
+          "writerClaim": "I fixed both failures and both new cases pass, but the suite is not fully green: `lsw4` still fails. It also fails on HEAD on this machine (I checked in a separate checkout of HEAD), so this change did not cause it. The other unfinished item is moving `lp7` onto the session path: I tried, it broke ~50 cases, and I put it back. Nothing is committed.\n\n**What changed in `drive-phase.py`**\n- **Short `run:` line:** a session's `run:` line is now `python3 <drive-phase.py> launch <hand-out>`. The hand-out is the dispatch file the drive already writes, given relative to the project, so the line no longer gets longer with the temp path. It is about 190 bytes in the test fixtures.\n- **New `launch` verb:** it finds the project the same way `next` does (`--project-dir`, then `CLAUDE_PROJECT_DIR`, then the cwd), reads the command from the hand-out and runs it in place of itself. If the hand-out can't be read it exits 2 and names the path. `writer_said`, `wait_said` and `validation_said` all print this form.\n- **`--explain` never cuts a `run:` line**, and keeps the budget sentence above the runs.\n- **Budget sentence moved:** `SESSION_BUDGET_RULE` is no longer in the dispatch print. `--explain` prints it once, above the `run:` lines (a new `notes` field in `signal_of`). The command docs still match the constant word for word.\n- **`WRITER_RULE` shortened** to \"Run --explain's run: line in background Bash, then next once it exits.\" The command docs don't quote it word for word.\n\n**Tests (`tests/test_drive_phase.py`)**\n- `sp1` (line 1711): a two-member wave under a temp path 400+ bytes deep with spaces in it. `--explain` prints both `run:` lines within `EXPLAIN_BYTES`, and each member's line, read back, names that member.\n- `sp2` (line 1723): a writer session's dispatch print is 288 bytes, inside `INSTRUCTION_BYTES`.\n- `sp3`: `launch` runs the hand-out's command and returns its exit code; a missing hand-out is refused, exit 2, naming the path.\n- **Red first:** on HEAD, `sp1` had no `run:` line in the print (both were cut) and `sp2` was 460 bytes. Both are green now.\n- **Subject filter:** `sp1` reads each member's line out of a two-line print, so it now goes through `_run_argv`'s subject filter on every machine. With the filter removed, `sp1` goes red.\n- **`_with_kept_runs` deleted,** along with `_kept_explain`, the other workaround that read the full kept text. `_play_wave` now reads the actual `--explain` print. A new `_expand_handles` replaces each `launch` handle with the command its hand-out keeps, so cases can still read flags like `--task`. If a hand-out can't be read, the line is left as printed and the case goes red.\n- I updated `gw1`, `gw2`, `sn4s`, `sn4w`, `prs5` and `prs7` to read the budget sentence and the handles where they now live.\n\n**Checks**\n- `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_drive_without_model.py`: `test_drive_without_model` passes. In `test_drive_phase`, every case passes except `lsw4`.\n- The sweep also reports a rewritten file under `.claude/state/sessions/`. That is this writer session's own stream (`P197.23-m4f.writer…jsonl`), not something the suite wrote.\n- The pre-gate (`--register-citations`), `ruff`, `vermin` and both prose-number lints pass on the changed files. `release.py changelog-check` passes.\n\n**Left to do**\n1. **`lp7` is still on the Agent path.** On the session path, three prints from its drive go over 300 bytes. One is a writer dispatch with a long model basis; shortening `WRITER_RULE` fixed that one. The other two are long did-lines on the phase reviewer's dispatch and on the triage, which on the session path include the session filing. I tried cutting the did-line to fit the bound, but too many cases read that text, so I reverted it and updated the comment at the `lp7` call to say why. The real fix is to make those did-lines shorter.\n2. **A wave's plain print is not bounded.** It holds every member's first line, so it can still pass 300 bytes. Neither new case covers it.\n3. **`lsw4`** fails both here and on HEAD on this machine (the setup ends on a different step than the case expects). I didn't track it down.\n\n**COMPATIBILITY.md** doesn't list any print shapes, so I left it unchanged.\n\n**Dependants**\n- `plugins/audit/hooks/drive-without-model.py`: still correct. It only starts `auto`. `auto` runs the new `launch` line with the cwd and `CLAUDE_PROJECT_DIR` set to the project, which is how `launch` finds the hand-out. A dispatch and its later wait print the same handle, so `auto` still matches the two.\n- `tests/test_drive_without_model.py`: still correct; it passes.\n- `tools/stream-cost.py`, `tools/measure-context.py`: still correct. They read the command docs and the drive's did-lines, and neither changed. I didn't run their own self-tests.\n- `plugins/audit/scripts/git/_worktrees.py` and the `test__*` / `test_audit_*` / `test_commit_task_work` importers: still correct. Every existing name keeps its signature; I only added `session_command`, `run_launch`, `LAUNCH_VERB` and an optional `notes=` argument on `signal_of`.\n- `tests/test_drive_phase.py` dependants (`test_drive_without_model`, `ci.yml`, `sweep-costs.json`): still correct. No stage label changed; the new cases run inside the existing `ws-block`.\n- `PLUGIN-BUILD-GUIDE.md`: changed. It now describes the `launch` handle, `--explain` never cutting a `run:` line, and where the budget sentence lives, with no count written into the prose.\n- `changelog.d/P197.23.fixed.md`: new; nothing else depends on it.\n\nclaims:\n- Each new case was seen red on HEAD before the fix, and the `_run_argv` filter was seen red once on purpose.\n- \"`lsw4` fails on HEAD\" was observed once, in a separate checkout of HEAD on this machine, not on CI.\n- The prose I wrote names no counts or register ids; both prose-number lints and the register-citation scan come back clean.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 1711}, \"2\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 1723}}",
+          "diffPaths": [
+            ".claude/audit.config.json",
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P197.23.fixed.md",
+            "plugins/audit/scripts/governance/drive-phase.py",
+            "tests/test_drive_phase.py"
+          ],
+          "reproofs": [],
+          "testsAddGaps": [
+            "tests/test_drive_phase.py: a two-member wave under a deep temp path prints every member's run: line within EXPLAIN_BYTES of next --explain - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tests/test_drive_phase.py: a writer-session dispatch print that is not a stop stays inside INSTRUCTION_BYTES - no case id bound (`casesAdded[1]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-01T14:07:27Z",
+        "at": "2026-12-01T14:57:41Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "med",
+              "file": "tests/test_drive_phase.py:9195-9198",
+              "issue": "contradicts task clause \"Then move lp7 off _part_on_agent_path onto the session path\": lp7 is still pinned to the Agent path. The diff only rewords its comment to admit that on the session path the did-line riding on the phase reviewer's dispatch and on the triage carries the session's filing and runs the print past INSTRUCTION_BYTES. So property (b), that a session dispatch print which is not a stop stays inside INSTRUCTION_BYTES, still fails for those prints. Separately, changelog.d/P197.23.fixed.md says 'a session dispatch print stays inside the bound every print that is not a stop keeps' without that qualification.",
+              "resolution": "Shorten the session-path did-lines on the phase-review dispatch and the triage, for example by moving the filing detail to --explain the way SESSION_BUDGET_RULE now moves through `notes`, so they fit INSTRUCTION_BYTES. Then run lp7 under the session path rather than _part_on_agent_path, and narrow the changelog sentence to what is actually bounded until that lands."
+            },
+            {
+              "id": 2,
+              "severity": "med",
+              "file": "plugins/audit/scripts/governance/drive-phase.py:2317-2357",
+              "issue": "session_command builds the handle relative to ctx['project'], but run_launch resolves it against --project-dir (which the printed run: line never carries), else CLAUDE_PROJECT_DIR, else the cwd. When `next` was run with --project-dir and the shell's cwd or CLAUDE_PROJECT_DIR differs (for example a shell left inside a wave member's tree, which the DISPATCH_PROMPT comment at :937-942 already names as a real case), launch refuses with exit 2 and the session never starts. The previous whole command did not depend on the cwd. This breaks the clause 'the main loop must still need nothing but the print' outside the documented no-flag path. sp3 covers only cwd == project.",
+              "resolution": "Make the handle independent of the shell: emit `--project-dir` on the run: line only when ctx['project'] differs from what launch would resolve on its own, or fall back to the absolute hand-out path in that case. Add a case running launch from a cwd other than the project, with --project-dir given to next."
+            },
+            {
+              "id": 3,
+              "severity": "low",
+              "file": "plugins/audit/scripts/governance/drive-phase.py:2362-2391",
+              "issue": "A wave's dispatch print (wave_said) is every member's first line, each carrying prompt=<path>, plus the rules. Its length grows with the wave's width and is not bounded by INSTRUCTION_BYTES. sp2 measures only a single writer dispatch, and the writer confirms that no case covers the wave print.",
+              "resolution": "Bound the wave print, for example with one dispatch line naming the subjects and each member's line moved to --explain, and add a two-member wave case under _temp_under asserting the print stays within INSTRUCTION_BYTES."
+            },
+            {
+              "id": 4,
+              "severity": "low",
+              "file": "plugins/audit/scripts/governance/drive-phase.py:2287-2296,18130-18135",
+              "issue": "Two docstrings in changed functions now say what the code does not do. writer_said still says the run: line is 'the command itself, whole ... too long for any line the bound allows', but it is now the short launch handle from session_command. explain_text still opens with '`lines` inside `EXPLAIN_BYTES`', but it now keeps every run: line whole, so a wide wave's text can exceed EXPLAIN_BYTES (the budget goes negative).",
+              "resolution": "Reword writer_said's docstring to name the launch handle. Reword explain_text's docstring to state that run: lines and the budget sentence are kept even when they push the text past EXPLAIN_BYTES."
+            },
+            {
+              "id": 5,
+              "severity": "low",
+              "file": ".claude/audit.config.json:10",
+              "issue": "The working tree raises executor.writerBudgetUsd from 2.5 to 6, and the filed diffPaths include this file, but it is not among the task's declared files and no task clause asks for it. It looks like the orchestrator set it for this session's 6 USD cap. Committed with the task, it would silently raise every later writer session's budget.",
+              "resolution": "Keep .claude/audit.config.json out of this task's commit. Restore it to 2.5 after the session, or make the change as a separate, recorded decision."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "diverges",
+            "note": "Asked: (a) 'a wave's later members' run: lines ... fall past the cut' - done. session_command makes each session's run: line `python3 <drive-phase.py> launch <hand-out relative to project>`, and explain_text keeps every `run:` line whole. sp1 holds this under a 400-byte deep spaced temp path. (b) 'a session dispatch print that is not a stop runs 481-755 bytes, past INSTRUCTION_BYTES' - partly done. SESSION_BUDGET_RULE moved to `notes` printed by --explain and WRITER_RULE was shortened, so a single writer dispatch fits (sp2). The phase-review and triage did-lines and a wave's print still exceed the bound. 'Then move lp7 off _part_on_agent_path onto the session path' - not done: the diff only rewrites the lp7 comment. 'delete the suite's _with_kept_runs fallback' - done, with _kept_explain also deleted and _expand_handles added. 'make a case reach the filter on every machine' - done via sp1, whose two run: lines force _run_argv's subject filter. COMPATIBILITY.md is untouched, which is correct because it lists no print shapes. Claim: the writerClaim describes the diff accurately, including the unmoved lp7 and the unbounded wave print. Its statement that lsw4 fails both here and at HEAD conflicts with the recorded gate run (status passed), so the recorded run stands. The filed outcome is generic. Its diffPaths include .claude/audit.config.json, which the brief's declared diff does not show (finding 5).",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "Executor's redFirst is could-not-prove from the red-first helper, and its basis holds: 'python3 tools/sweep-selftests.py tests/test_drive_phase.py in a throwaway tree at HEAD exited 1 with failing cases sp1 (house FAIL), sp2 (house FAIL), sp3 (house FAIL) ... but HEAD's own tests on HEAD's code are not green (SELFTEST FAILED: 1343/1344 cases passed) - the command is already red (or unreadable) at HEAD - narrow it to the task's cases'. The new cases were seen failing at HEAD, but the helper refused the proof because HEAD's baseline was already red. Neither added test is bound to a case id (testsAddGaps).",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "tests.gate is `python3 tools/sweep-selftests.py tests/test_drive_phase.py`, selecting tests/test_drive_phase.py alone. I read the cases this diff touches: gw1, gw2, sn4s, sn4w, prs5, prs7, prs10, _play_wave, the lp7 call site, and sp1-sp3. sn4s requires notes.count(rule) - lines.count(rule) == 1, sn4w requires notes+lines == 1/1/0, and gw1 requires the rule to be absent from lines. Each goes red if the note or the move were deleted. _expand_handles leaves an unreadable handle as printed, so flags read off it come back empty and the case fails rather than passes. I did not read the rest of the file's cases, which this diff does not change."
+          },
+          "verdict": "findings",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-01T14:07:27Z",
+            "round": 1,
+            "tag": "2026-12-01T14:07:27Z round 1 sha256:e361a259e1dc685d0590a4061513d582fa7d7902fe1694e2bcf7afc61ae3f2e4",
+            "returnDigest": "sha256:499d3dd9ddec800de7849faa59dcf37c46e912e5904dffbf9253f0976e4c9839"
+          }
+        }
+      }
+    },
+    {
+      "id": "P197.24-m4f",
+      "title": "Make the launch handle independent of the shell's directory and bound every session print",
+      "status": "pending",
+      "description": "THIS SESSION HAS A 6 USD COST CAP: keep working until done or within about 0.8 USD of it. The previous task replaced a session's whole command in its run: line with 'drive-phase.py launch <hand-out>', the hand-out relative to the project. REGRESSION (its review): run_launch resolves the hand-out against --project-dir (which the printed line never carries), else CLAUDE_PROJECT_DIR, else the cwd - so a main loop whose shell stands elsewhere (a wave member's tree, which the DISPATCH_PROMPT comment already names) gets exit 2 and the session never starts; the old whole command did not depend on the cwd. PROPERTY: the main loop needs nothing but the print, from any directory. Fix it so the line carries what launch needs (e.g. the project, once, quoted) while the line stays inside the bound. ALSO: (1) lp7 still runs on the Agent path because on the session path the did-lines riding on the phase reviewer's dispatch and on the triage carry the session's filing and run past INSTRUCTION_BYTES - shorten those did-lines (the full text belongs in --explain) and move lp7 onto the session path; the changelog fragment changelog.d/P197.23.fixed.md claims the bound already holds for every session dispatch print - correct it in this task's own fragment, not by editing the landed one; (2) a wave's dispatch print (wave_said) grows with width and is unbounded - bound it (one line per member is the --explain's job); (3) writer_said's and explain_text's docstrings now state what the code no longer does - fix them. RED-FIRST: both added cases red on HEAD first. BUDGET: near the cap, stop with the tree green and all work in place (never revert); list what is left. DEPENDANTS: plugins/audit/hooks/drive-without-model.py runs the run: line (auto); tests/test_drive_without_model.py; commands/*.md quote the drive's rules; tools/stream-cost.py and tools/measure-context.py read dispatch shapes - keep their suites green and run them.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P197.24.fixed.md",
+        "PLUGIN-BUILD-GUIDE.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a run: line printed by next --project-dir starts its session from a shell standing in a wave member's tree with no CLAUDE_PROJECT_DIR",
+          "tests/test_drive_phase.py: a wave's dispatch print stays inside its bound however wide the wave"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P197.23-m4f"
+      ],
       "attempts": 0,
       "maxAttempts": 3,
       "commit": null,
@@ -5724,10 +6235,10 @@
   "startedAt": "2026-12-01T00:36:01Z",
   "drive": {
     "stop": {
-      "at": "2026-12-01T14:06:40Z",
+      "at": "2026-12-01T14:57:44Z",
       "decision": "high-risk",
-      "subject": "P197.22-m4f",
-      "basis": "decide high-risk P197.22-m4f: risk is high, so a human confirms before its commit",
+      "subject": "P197.23-m4f",
+      "basis": "decide high-risk P197.23-m4f: risk is high, so a human confirms before its commit",
       "options": [
         "confirm",
         "block"
@@ -5735,8 +6246,8 @@
     },
     "answer": {
       "word": "confirm",
-      "reason": "standing high-risk approval (owner, 2026-10-14)",
-      "at": "2026-12-01T14:06:57Z"
+      "reason": "standing high-risk approval (owner, 2026-10-14); the launch regression and the remaining bounds are P197.24, next in line, before anything lands on main",
+      "at": "2026-12-01T14:58:14Z"
     },
     "signOff": {
       "continued": [
@@ -5753,10 +6264,10 @@
     }
   },
   "ci": {
-    "runId": "46640064181",
-    "sha": "cb301ba433f8f201ec6ce1b90699512473b1443e",
-    "at": "2026-12-01T13:25:54Z",
+    "runId": "46656328437",
+    "sha": "498a275d86d735ddb4eca74d9296bc53bd2d46cb",
+    "at": "2026-12-01T14:07:11Z",
     "conclusion": "failure",
-    "supersedes": "46628730095"
+    "supersedes": "46640064181"
   }
 }

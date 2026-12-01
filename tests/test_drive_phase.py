@@ -1439,50 +1439,42 @@ def _signal_next(M, root, mpath, *extra):
     return code, line
 
 
-def _explain_of(M, root, mpath, subject):
-    """`(code, text)` of `next --explain <subject>`, with the `run:` lines its
-    byte bound cut put back (`_with_kept_runs`)."""
+def _explain_raw(M, root, mpath, subject):
+    """`(code, text)` of `next --explain <subject>`, exactly as printed."""
     with _Env(root):
         said = []
         code = M.main(["next", PHASE, mpath, "--project-dir", root, "--explain",
                        subject], out=said.append)
-    return code, _with_kept_runs(root, subject, "\n".join(said))
+    return code, "\n".join(said)
 
 
-# The last line `explain_text` prints when the text ran past its byte bound.
-_EXPLAIN_CUT = re.compile(r"^\.\.\. \d+ line\(s\) cut to stay inside \d+ bytes$",
-                          re.M)
+def _explain_of(M, root, mpath, subject):
+    """`(code, text)` of `next --explain <subject>`, each session's `run:`
+    handle replaced by the command it launches (`_expand_handles`)."""
+    code, text = _explain_raw(M, root, mpath, subject)
+    return code, _expand_handles(root, text)
 
 
-def _with_kept_runs(root, subject, text):
-    """`text`, an `--explain` print, with the `run:` line the main loop plays
-    taken back from the full text the drive kept (`_kept_explain`) when the
-    print's byte bound cut every `run:` line: a temp directory as long as a
-    Windows runner's, or the spaced leg's, puts a session's `run:` line past
-    that bound, and a case reading the print alone finds no line to play.
-    Only the kept text's lines naming `--task <subject>` are added when it
-    holds any, so a wave's print yields the member asked about; every
-    `run:` line otherwise. A print that was not cut, or still holds a
-    `run:` line, is returned as it is, so a case about the print reads it."""
-    if not _EXPLAIN_CUT.search(text) or any(
-            ln.startswith("run: ") for ln in text.splitlines()):
-        return text
-    path = os.path.join(_fr.drive_dir(os.path.join(root, ".claude", "state")),
-                        PHASE + ".explain")
-    try:
-        with open(path, encoding="utf-8") as fh:
-            kept = json.load(fh)
-    except (OSError, ValueError):
-        return text
-    # The kept text is the last signal's: it stands for `subject` only when
-    # that signal named it, which is when `explain` printed it.
-    if not isinstance(kept, dict) or subject not in (kept.get("subjects") or []):
-        return text
-    runs = [ln for ln in str(kept.get("text") or "").splitlines()
-            if ln.startswith("run: ")]
-    own = [ln for ln in runs
-           if _flag(shlex.split(ln[len("run: "):]), "--task") == subject]
-    return "\n".join([text] + (own or runs))
+def _expand_handles(root, text):
+    """`text` with every `run:` line that is a `launch` handle replaced by the
+    command the hand-out it names keeps, as `launch` reads it from `root`, so
+    a case reads the session's flags off the line it plays. A handle whose
+    hand-out cannot be read is left as printed, so a flag read off it finds
+    nothing and the case goes red rather than passing over a lost hand-out."""
+    out = []
+    for line in text.splitlines():
+        argv = shlex.split(line[len("run: "):]) if line.startswith("run: ") else []
+        if len(argv) == 4 and argv[2] == "launch":
+            try:
+                with open(os.path.normpath(os.path.join(root, argv[3])),
+                          encoding="utf-8") as fh:
+                    kept = json.load(fh).get("argv")
+            except (OSError, ValueError, AttributeError):
+                kept = None
+            if isinstance(kept, list) and kept:
+                line = "run: " + " ".join(shlex.quote(w) for w in kept)
+        out.append(line)
+    return "\n".join(out)
 
 
 def _run_argv(text, subject=None):
@@ -1491,12 +1483,9 @@ def _run_argv(text, subject=None):
 
     Given `subject`, a print holding several `run:` lines is first narrowed to
     the ones naming `--task <subject>`. A wave's explain holds one per member
-    whenever its byte bound did not cut it, which is a property of how long
-    the temp path is, not of the drive: a macOS temp directory always cuts
-    the print and `_with_kept_runs` puts back the subject's line alone, while
-    a runner's short `/tmp` leaves every member's line in it - so a case
-    reading a member's line without narrowing passed here and found two on
-    the runner."""
+    always, each a short handle that does not grow with the temp path, so
+    every case reading a member's line out of a wave reaches this filter
+    (`sp1` holds that on every machine)."""
     runs = [shlex.split(ln[len("run: "):]) for ln in text.splitlines()
             if ln.startswith("run: ")]
     if subject is not None and len(runs) > 1:
@@ -1681,12 +1670,97 @@ def _drive_session_failure_cases(check):
           and all(f[2] == 1 for f in failures))
 
 
+@contextlib.contextmanager
+def _temp_under(depth):
+    """Fixtures made inside the block sit `depth` bytes or more below the temp
+    directory, in directory names holding a space, as a Windows runner's or
+    the spaced leg's temp path puts them."""
+    # A fixture root, removed when the process exits rather than with the
+    # block: a fixture template first made here is reused by later cases.
+    top = os.path.realpath(_harness.fixture_root("drive-deep-"))
+    deep = top
+    while len(deep) - len(top) < depth:
+        deep = os.path.join(deep, "a deep temp segment %d" % (len(deep),))
+    os.makedirs(deep)
+    held = tempfile.tempdir
+    tempfile.tempdir = deep
+    try:
+        yield deep
+    finally:
+        tempfile.tempdir = held
+
+
+def _session_print_bound_cases(check):
+    """The main loop starts every session the drive hands out from what it
+    reads: a wave's `--explain` holds every member's `run:` line however deep
+    the temp path, and a session's dispatch print stays inside the bound every
+    print that is not a stop keeps."""
+    M, why = _load("drive_phase_session_bound")
+    if M is None:
+        check("sp1 the driver loads", False, why)
+        return
+    with _temp_under(400):
+        root, mpath = _wave_repo("deep-wave", 2)
+        code, line = _signal_raw(M, root, mpath)
+        _c, raw = _explain_raw(M, root, mpath, "P1.1")
+        block = _expand_handles(root, raw)
+        tasks = [_flag(_run_argv(block, tid), "--task") for tid in TASKS[:2]]
+        runs = [ln for ln in raw.splitlines() if ln.startswith("run: ")]
+    # Both members' lines are in the print, so reading one member's line out
+    # of it goes through `_run_argv`'s subject filter on every machine.
+    check("sp1 a two-member wave of writer sessions under a temp path %d bytes "
+          "deep prints every member's run: line within EXPLAIN_BYTES of next "
+          "--explain, and each member's line read out of it names that member: "
+          "%r" % (400, (code, line, tasks, len(raw.encode("utf-8")),
+                        [len(r) for r in runs], raw[-600:])),
+          code == 0 and " dispatch P1.1,P1.2 " in line
+          and len(runs) == 2 and tasks == list(TASKS[:2])
+          and len(raw.encode("utf-8")) <= M.EXPLAIN_BYTES)
+    with _temp_under(400):
+        root, mpath = _repo("deep-bound", task_ids=TASKS[:1],
+                            executor=WRITER_EXECUTOR)
+        code, text = _next(M, root, mpath)
+    check("sp2 a writer session's dispatch print, which is not a stop, stays "
+          "inside INSTRUCTION_BYTES under a deep temp path: %r"
+          % ((code, len(text.encode("utf-8")), text),),
+          code == 0 and "dispatch run-agent-session.py" in text
+          and len(text.encode("utf-8")) <= M.INSTRUCTION_BYTES)
+    _launch_cases(check)
+
+
+def _launch_cases(check):
+    """`launch` starts the command a hand-out keeps, read relative to the
+    project the shell stands in, and its exit is the command's; a hand-out
+    that is not there is refused by its path, never started as nothing."""
+    project = os.path.realpath(_harness.fixture_root("drive-launch-"))
+    rel = ".claude/state/sessions/drive/P1.1.0.dispatch.json"
+    os.makedirs(os.path.dirname(os.path.join(project, rel)))
+    with open(os.path.join(project, rel), "w", encoding="utf-8") as fh:
+        json.dump({"argv": ["python3", "-c", "import sys; print('launched "
+                            "' + sys.argv[1]); sys.exit(5)", "P1.1"]}, fh)
+    env = dict((k, v) for k, v in os.environ.items()
+               if k != "CLAUDE_PROJECT_DIR")
+    ran = [subprocess.run([sys.executable, _loader.script_path("drive-phase.py"),
+                           "launch", name], cwd=project, env=env,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          universal_newlines=True, encoding="utf-8")
+           for name in (rel, rel.replace("P1.1", "P1.9"))]
+    check("sp3 launch runs the command the hand-out keeps, from the project the "
+          "shell stands in, exiting with its code; a hand-out that is not "
+          "there is refused, exit %d, naming its path: %r"
+          % (2, [(r.returncode, r.stdout[-300:]) for r in ran]),
+          ran[0].returncode == 5 and ran[0].stdout.strip() == "launched P1.1"
+          and ran[1].returncode == 2
+          and "P1.9.0.dispatch.json" in ran[1].stdout)
+
+
 def _writer_session_cases(check):
     """With `executor.writerModel` set, the writer is a headless session the main
     loop runs through `run-agent-session.py`, never an Agent carrying the executor
     body; the cost each session's own result printed is noted on the task; and a
     red task gate resumes the session that wrote the task, spending no attempt,
     for at most two rounds before a fresh retry is the way on."""
+    _session_print_bound_cases(check)
     _drive_session_failure_cases(check)
     M, why = _load("drive_phase_writer")
     if M is None:
@@ -4005,16 +4079,20 @@ def _wave_rule_cases(check):
     agent = M.instruction("dispatch", ["dispatch Agent P1.4", "an agent's rule"],
                           M.signal_of("dispatch-executor", "P1.4", "Agent",
                                       "brief", prompts=["brief P1.4"]))
-    lines = M.wave_said(ctx, gates + [writer, agent])["lines"]
+    wave = M.wave_said(ctx, gates + [writer, agent])
+    lines, notes = wave["lines"], wave["signal"].get("notes") or []
     check("gw1 a wave holding two gate dispatches and a session carries the "
-          "background rule once and the budget rule once, each member's own "
-          "line kept: %r" % (lines,),
+          "background rule once in its print and the budget rule once in what "
+          "--explain prints above the runs, each member's own line kept: %r"
+          % ((lines, notes),),
           lines.count(M.WRITER_RULE) == 1
-          and lines.count(M.SESSION_BUDGET_RULE) == 1
+          and notes.count(M.SESSION_BUDGET_RULE) == 1
+          and M.SESSION_BUDGET_RULE not in lines
           and "an agent's rule" not in lines
           and all(m["lines"][0] in lines for m in gates + [writer, agent]))
     # THE ALLOW TWIN, for the mutation that carries every rule on every wave.
-    plain = M.wave_said(ctx, [agent, agent])["lines"]
+    plain_wave = M.wave_said(ctx, [agent, agent])
+    plain = plain_wave["lines"] + (plain_wave["signal"].get("notes") or [])
     check("gw2 THE TWIN: a wave of Agent members alone carries neither rule: %r"
           % (plain,),
           M.WRITER_RULE not in plain and M.SESSION_BUDGET_RULE not in plain)
@@ -6378,7 +6456,7 @@ def _reopened_clause_steps(check, M, root, mpath, bindir, log, held):
         "reopen", "P1.1", mpath, "--project-dir", root, "--reason",
         "the human wants the docstring reworded"])
     later_code, later = task_next("--signal")
-    said = [_with_kept_runs(root, "P1.1", task_next("--explain", "P1.1")[1])]
+    said = [_expand_handles(root, task_next("--explain", "P1.1")[1])]
     later_argv = _run_argv("\n".join(said)) or []
     fed = _flag(later_argv, "--prompt-file")
     later_prompt = (_read(fed).decode("utf-8", "replace")
@@ -9114,9 +9192,10 @@ def _lint_probe_cases(check):
     # a fixture keeping none, so a probe clause that pushed the last print past
     # the bound was green there. The sign-off's did-line rides on two prints -
     # `done`, and the decision a moved parent stops at - so both are measured.
-    # PINNED TO THE AGENT PATH, a product gap: a writer session's dispatch
-    # print carries its run instructions and runs past `INSTRUCTION_BYTES`,
-    # the bound the driver says every print that is not a stop stays inside.
+    # PINNED TO THE AGENT PATH, a product gap: a session's dispatch print is
+    # inside `INSTRUCTION_BYTES` on its own (`sp2`), but on the session path
+    # the did-line riding on the phase reviewer's dispatch and on the triage
+    # carries the session's filing and runs the print past the bound.
     with _part_on_agent_path(check, "lp7") as A:
         with _part_on_agent_path(check, "lp7-nff") as A_nf:
             if A is not None and A_nf is not None:
@@ -9875,21 +9954,6 @@ def _wave_runs(text):
     return runs
 
 
-def _kept_explain(root):
-    """The whole text the last signal stands for, as the drive kept it - what
-    `--explain` prints before its byte bound: a wave of two in this fixture's
-    temp paths runs past that bound before the second member's `run:` line,
-    so the print itself cannot hand a case every member. '' when none is
-    kept."""
-    path = os.path.join(_fr.drive_dir(os.path.join(root, ".claude", "state")),
-                        PHASE + ".explain")
-    try:
-        with open(path, encoding="utf-8") as fh:
-            return str(json.load(fh).get("text") or "")
-    except (OSError, ValueError, AttributeError):
-        return ""
-
-
 def _play_wave(root, mpath, members, texts=None, thens=None):
     """Play every member of a dispatched wave the way the main loop does - one
     `next --signal`, then each member's `run:` line read off the text that
@@ -9905,7 +9969,7 @@ def _play_wave(root, mpath, members, texts=None, thens=None):
     if M is None:
         return dict((t, (99, why)) for t in members)
     _signal_raw(M, root, mpath)
-    text = _kept_explain(root)
+    text = _explain_of(M, root, mpath, members[0])[1]
     runs = _wave_runs(text)
     stubs = os.path.realpath(_harness.fixture_root("drive-wave-stub-"))
     _writer_stub(stubs)
@@ -14859,7 +14923,10 @@ def _signal_cases(check):
                 None, "P1.1", claude_x, "p", argv, role="reviewer")),
             ("dispatch-validation", M.validation_said(
                 None, "P1", claude_x, ["P1-R1"], "p", argv))]
-    held = [(step, got["lines"].count(rule)) for step, got in said]
+    # Carried as a note `--explain` prints above the run: line, never in the
+    # print, which it would carry past `INSTRUCTION_BYTES` (`sp2`).
+    held = [(step, (got["signal"].get("notes") or []).count(rule)
+             - got["lines"].count(rule)) for step, got in said]
     agent = M.step_text("dispatch-executor", agent=M.EXECUTOR_AGENT, task="P1.1",
                         model="opus", brief="b")
     check("sn4s every session dispatch the drive prints - writer, resume, per-task "
@@ -14906,7 +14973,8 @@ def _signal_cases(check):
     waves = [("sessions", M.wave_said(where, sessions)),
              ("mixed", M.wave_said(where, sessions[:1] + agents)),
              ("agents", M.wave_said(where, agents))]
-    counted = [(name, w["lines"].count(rule)) for name, w in waves]
+    counted = [(name, (w["signal"].get("notes") or []).count(rule)
+             + w["lines"].count(rule)) for name, w in waves]
     check("sn4w a wave dispatch carries SESSION_BUDGET_RULE once however many of "
           "its members are sessions, and none when every member is an Agent, "
           "which has no process of its own: %r" % (counted,),
@@ -24230,10 +24298,14 @@ def _prs_rig(M, root):
     return ctx, phase, submitted
 
 
-def _runs_of(said):
-    """The argv of every `run:` command a dispatch print carries."""
-    return [shlex.split(r) for r in ((said.get("signal") or {}).get("runs") or [])] \
+def _runs_of(root, said):
+    """The argv of every `run:` command a dispatch print carries, a session's
+    handle read back from `root` as `launch` reads it (`_expand_handles`)."""
+    runs = ((said.get("signal") or {}).get("runs") or []) \
         if isinstance(said, dict) else []
+    text = _expand_handles(root, "\n".join("run: %s" % (r,) for r in runs))
+    return [shlex.split(ln[len("run: "):]) for ln in text.splitlines()
+            if ln.startswith("run: ")]
 
 
 def _phase_review_lost_state_units(check, M):
@@ -24248,7 +24320,7 @@ def _phase_review_lost_state_units(check, M):
         head = "c" * 40
         ctx, phase, submitted = _prs_rig(M, root)
         setting = M.writer_setting(ctx["config"])[0]
-        first = _runs_of(M.phase_review_session_dispatch(ctx, phase, head,
+        first = _runs_of(ctx["project"], M.phase_review_session_dispatch(ctx, phase, head,
                                                          setting, [None]))
         rec0 = _flag(first[0], "--record") if first else None
         # STILL OUT: the state is lost while the first session runs; the step
@@ -24270,7 +24342,7 @@ def _phase_review_lost_state_units(check, M):
         if rec0:
             _prs_read_record(rec0, os.path.join(root, "old.jsonl"),
                              PRS_SESSIONS[0], "OLD RUN {\"verdict\": \"clean\"}")
-        again = _runs_of(_caught(M.phase_review_session_dispatch, ctx, phase, head, setting, [None], fresh=True))
+        again = _runs_of(ctx["project"], _caught(M.phase_review_session_dispatch, ctx, phase, head, setting, [None], fresh=True))
         rec1 = _flag(again[0], "--record") if again else None
         step = _caught(M.phase_review_session_step, ctx, {}, phase, head)
         step_text = _text_of(step[1]) if isinstance(step, tuple) \
@@ -24312,7 +24384,7 @@ def _phase_review_refused_units(check, M):
             return M._stopped(ctx_, refusal)
         M.submit = refusing
         setting = M.writer_setting(ctx["config"])[0]
-        first = _runs_of(M.phase_review_session_dispatch(ctx, phase, head,
+        first = _runs_of(ctx["project"], M.phase_review_session_dispatch(ctx, phase, head,
                                                          setting, [None],
                                                          fresh=True))
         rec0 = _flag(first[0], "--record") if first else None
@@ -24321,7 +24393,7 @@ def _phase_review_refused_units(check, M):
         _prs_read_record(rec0, os.path.join(root, "a.jsonl"), PRS_SESSIONS[0],
                          body, invoked=[])
         one = _caught(M.phase_review_session_step, ctx, {}, phase, head)
-        rerun = _runs_of(one[1]) if isinstance(one, tuple) else []
+        rerun = _runs_of(ctx["project"], one[1]) if isinstance(one, tuple) else []
         prompt = (_read(_flag(rerun[0], "--prompt-file")).decode("utf-8")
                   if rerun and _flag(rerun[0], "--prompt-file") else "")
         check("prs10 a return the filing refuses is submitted once and the phase "
@@ -24353,7 +24425,7 @@ def _phase_review_refused_units(check, M):
               decided[:1] == ["no-phase-review-return"] and len(submitted) == 2
               and any(refusal in w for w in ctx.get("warnings") or [])
               and bool(rerun)
-              and not _runs_of(last[1] if isinstance(last, tuple) else None)
+              and not _runs_of(ctx["project"], last[1] if isinstance(last, tuple) else None)
               and isinstance(later, tuple) and len(submitted) == 2)
         read = M.phase_review_body({"invoked": ["writing-python"]},
                                    {"verdict": "clean",
@@ -24406,8 +24478,7 @@ def _phase_review_slice_units(check, M):
         parts = [(1, 2), (2, 2)]
         said = _caught(M.phase_review_session_dispatch, ctx, phase, head,
                        M.writer_setting(ctx["config"])[0], parts)
-        runs = [shlex.split(r) for r in ((said.get("signal") or {}).get("runs")
-                                         or [])] if isinstance(said, dict) else []
+        runs = _runs_of(ctx["project"], said)
         records = [_flag(a, "--record") for a in runs]
         prompts = [_read(_flag(a, "--prompt-file")).decode("utf-8")
                    if _flag(a, "--prompt-file") else "" for a in runs]
@@ -24442,9 +24513,8 @@ def _phase_review_slice_units(check, M):
         _prs_unread_record(records[1], os.path.join(root, "s2.jsonl"),
                            PRS_SESSIONS[2])
         again = _caught(M.phase_review_session_step, ctx, {}, phase, head)
-        rerun = ([shlex.split(r) for r in (again[1].get("signal") or {}).get("runs")
-                  or []] if isinstance(again, tuple) and isinstance(again[1], dict)
-                 else [])
+        rerun = (_runs_of(ctx["project"], again[1])
+                 if isinstance(again, tuple) else [])
         check("prs7 slice 2's session that opened no file is dispatched again "
               "alone - one run: line, a new record of slice 2's, its prompt "
               "still slice 2's - and slice 1's held return stays: %r"

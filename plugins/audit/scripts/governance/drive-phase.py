@@ -582,13 +582,14 @@ DECLINE_REMEDY = ("Add the task that answers it: audit-task.py add \"<the fix>\"
 ADVANCE_ANSWER = "sign-off"
 ADVANCE_LINE = "then: next %(phase)s --answer sign-off --reason <the summary>"
 ADVANCE_NOT_APPLIED = "sign-off answered in advance, not applied: %s"
-WRITER_RULE = ("Run the run: line --explain prints in Bash, in the background, "
-               "and call next after it exits.")
+WRITER_RULE = "Run --explain's run: line in background Bash, then next once it exits."
 # The one statement of whose money a session spends. The run: line is a separate
 # process with its own --budget-usd, which an orchestrator capped by its own
 # --max-budget-usd compared with what it had left and stopped on. The text is
-# printed under every session dispatch and quoted verbatim in the command docs
-# that describe that dispatch; `sn4d` reads them against this constant.
+# printed by --explain above the run: line of every session dispatch, not in
+# the dispatch print, which it would carry past `INSTRUCTION_BYTES`; it is
+# quoted verbatim in the command docs that describe that dispatch, and `sn4d`
+# reads them against this constant.
 SESSION_BUDGET_RULE = ("The session is its own process under its own --budget-usd, "
                        "set by executor.writerBudgetUsd; it is not drawn from this "
                        "session's budget, so launch the run: line as printed.")
@@ -596,12 +597,12 @@ STEPS = {
     "dispatch-writer": {
         "line": "dispatch run-agent-session.py --role writer --task %(task)s "
                 "--model %(model)s (%(why)s) prompt=%(prompt)s",
-        "rule": (WRITER_RULE, SESSION_BUDGET_RULE)},
+        "rule": (WRITER_RULE,)},
     "resume-writer": {
         "line": "dispatch run-agent-session.py --role writer --task %(task)s "
                 "--model %(model)s (%(why)s) --resume %(session)s "
                 "prompt=%(prompt)s",
-        "rule": (WRITER_RULE, SESSION_BUDGET_RULE)},
+        "rule": (WRITER_RULE,)},
     "wait-writer": {
         "line": "wait %(task)s: the writer session has written no record at "
                 "%(record)s yet",
@@ -629,7 +630,7 @@ STEPS = {
     "dispatch-reviewer-session": {
         "line": "dispatch run-agent-session.py --role reviewer --task %(task)s "
                 "--model %(model)s (%(why)s) prompt=%(prompt)s",
-        "rule": (WRITER_RULE, SESSION_BUDGET_RULE)},
+        "rule": (WRITER_RULE,)},
     "wait-reviewer-session": {
         "line": "wait %(task)s: the reviewer session has written no record at "
                 "%(record)s yet",
@@ -638,7 +639,7 @@ STEPS = {
     "dispatch-validation": {
         "line": "dispatch run-agent-session.py --role reviewer --task %(phase)s "
                 "--model %(model)s (%(why)s) validates %(ids)s prompt=%(prompt)s",
-        "rule": (WRITER_RULE, SESSION_BUDGET_RULE)},
+        "rule": (WRITER_RULE,)},
     "wait-validation": {
         "line": "wait %(task)s: the validation session has written no record at "
                 "%(record)s yet",
@@ -2207,15 +2208,18 @@ def did_or_warn(ctx, refused, text):
 
 
 def signal_of(step, subject, basis, nxt, prompts=(), subjects=(), runs=(),
-              members=()):
+              members=(), notes=()):
     """The fields of one signal line: the step (its verb is `SIGNAL_VERBS`'),
     what it is about, the basis, the one command to run next, the prompts a
     dispatch sends, the commands it runs instead (a writer session's), every
     other id `--explain` answers for it, and - a wave's - each member's own
-    step, runs and prompts, which is what `auto` reads a wave's members by."""
+    step, runs and prompts, which is what `auto` reads a wave's members by.
+    `notes` are lines `--explain` prints above the runs and the print does
+    not carry, each once."""
     return {"step": step, "subject": subject, "basis": basis, "next": nxt,
             "prompts": list(prompts), "subjects": list(subjects),
-            "runs": list(runs), "members": list(members)}
+            "runs": list(runs), "members": list(members),
+            "notes": list(notes)}
 
 
 def drive_target(ctx):
@@ -2300,9 +2304,59 @@ def writer_said(ctx, task_id, setting, prompt, argv, resume=None, round_n=0,
         WRITER_RUNNER, role, model, "" if not resume
         else " --resume %s round %d/%d" % (resume[:8], round_n, MAX_RESUME_ROUNDS)
         if round_n else " --resume %s for the phase review's findings" % (resume[:8],))
-    command = " ".join(shlex.quote(word) for word in argv)
+    command = session_command(ctx, argv)
     return instruction("dispatch", lines, signal_of(
-        step, task_id, basis, command, runs=[command]))
+        step, task_id, basis, command, runs=[command],
+        notes=[SESSION_BUDGET_RULE]))
+
+
+# The verb a session's `run:` line names (`session_command`).
+LAUNCH_VERB = "launch"
+
+
+def session_command(ctx, argv):
+    """The `run:` line of a session dispatch: `launch` and the hand-out
+    `open_dispatch` kept beside the record `argv` names, relative to the
+    project, so its length is the plugin's path and the hand-out's name and
+    never the project's - a wave's lines all fit what `--explain` prints
+    however deep the temp path. The whole command when `argv` names no record,
+    or no project is known to make the hand-out relative to."""
+    whole = " ".join(shlex.quote(word) for word in argv)
+    record = _argv_after(argv, "--record")
+    if not record or not isinstance(ctx, dict) or not ctx.get("project"):
+        return whole
+    try:
+        handout = os.path.relpath(handout_path(record), ctx["project"])
+    except ValueError:
+        # Another drive than the project's, on Windows: no relative path.
+        return whole
+    return " ".join(shlex.quote(word) for word in [
+        "python3", _loader.script_path("drive-phase.py"), LAUNCH_VERB,
+        handout.replace(os.sep, "/")])
+
+
+def run_launch(args, out):
+    """Start the command the hand-out `args.handout` keeps, read relative to
+    the project - `--project-dir`, else `CLAUDE_PROJECT_DIR`, else the cwd,
+    as `next` finds it - in place of this process where the platform has
+    exec, so a background kill reaches the session itself. A hand-out that
+    cannot be read, or keeps no command, is a usage refusal naming the path."""
+    base = (args.project_dir or os.environ.get("CLAUDE_PROJECT_DIR")
+            or os.getcwd())
+    path = os.path.normpath(os.path.join(base, args.handout))
+    held = read_handout(path)
+    argv = (held or {}).get("argv")
+    if not (isinstance(argv, list) and argv
+            and all(isinstance(w, str) for w in argv)):
+        out("%s launch: no dispatch to start at %s - %s" % (
+            PREFIX, path, "it does not read as a hand-out" if held is None
+            else "it keeps no command"))
+        return E_USAGE
+    argv = auto_argv(" ".join(shlex.quote(word) for word in argv))
+    sys.stdout.flush()
+    if os.name == "posix":
+        os.execv(argv[0], argv)
+    return subprocess.call(argv)
 
 
 def wave_said(ctx, members):
@@ -2317,6 +2371,7 @@ def wave_said(ctx, members):
     # process of its own - a session's, a gate's: a run: line to launch in the
     # background - are carried here, each once; an Agent member has no process.
     carried = []
+    notes = [n for m in members for n in m["signal"].get("notes") or []]
     for member in members:
         if member["signal"].get("runs"):
             carried += [ln for ln in member["lines"][1:] if ln not in carried
@@ -2332,7 +2387,8 @@ def wave_said(ctx, members):
                   members=[{"step": m["signal"].get("step"),
                             "runs": list(m["signal"].get("runs") or []),
                             "prompts": list(m["signal"].get("prompts") or [])}
-                           for m in members]))
+                           for m in members],
+                  notes=[n for i, n in enumerate(notes) if n not in notes[:i]]))
 
 
 def follow_said(ctx, task_id, recipes, tree):
@@ -3862,7 +3918,7 @@ def wait_said(ctx, task_id, record, argv, step="wait-writer"):
     """The wait on a writer session - or the reviewer's, under `step` - that
     has written no record at `record`, with its command printed again as the
     `run:` line."""
-    command = " ".join(shlex.quote(word) for word in argv)
+    command = session_command(ctx, argv) if argv else ""
     return instruction("wait", step_text(step, task=task_id,
                                          record=record), signal_of(
         step, task_id, "no record at %s yet" % (record,),
@@ -15566,14 +15622,14 @@ def validation_said(ctx, phase_id, setting, ids, prompt, argv):
     """The validation session's dispatch print: the runner, the phase, the
     model `setting` names and its basis, the finding ids it validates, and the
     command as its `run:` line."""
-    command = " ".join(shlex.quote(word) for word in argv)
+    command = session_command(ctx, argv)
     model = setting["model"]
     return instruction("dispatch", step_text(
         "dispatch-validation", phase=phase_id, model=model, why=setting["basis"],
         ids=finding_list(ids), prompt=prompt), signal_of(
         "dispatch-validation", phase_id, "%s --role reviewer model=%s; "
         "validates %s" % (WRITER_RUNNER, model, finding_list(ids)),
-        command, runs=[command]))
+        command, runs=[command], notes=[SESSION_BUDGET_RULE]))
 
 
 def validation_step(ctx, phase, head, candidates):
@@ -18059,6 +18115,7 @@ def signal(ctx, code, said):
         basis = "%s; warning: %s" % (basis, carried[0])
     prompts = list((fields or {}).get("prompts") or [])
     runs = list((fields or {}).get("runs") or [])
+    notes = list((fields or {}).get("notes") or [])
     verb = _decide.verb_of(step)
     return {"line": signal_line(ctx, verb, subject, ctx["did"], basis, nxt),
             "step": step, "verb": verb, "subject": subject,
@@ -18067,18 +18124,23 @@ def signal(ctx, code, said):
             "members": list((fields or {}).get("members") or []),
             "warnings": list(ctx.get("warnings") or []),
             "explain": "\n".join([full] + ["prompt: %s" % (p,) for p in prompts]
-                                 + ["run: %s" % (r,) for r in runs])}
+                                 + notes + ["run: %s" % (r,) for r in runs])}
 
 
 def explain_text(lines):
     """`lines` inside `EXPLAIN_BYTES`: the first line and every `answer:` line
-    are kept, so the options always print; the others in order while they fit,
-    and a last line says how many were cut."""
+    are kept, so the options always print, and so is every `run:` line, whole,
+    with the session budget sentence above it - a session the main loop cannot
+    read the line of is a session it cannot start; the others in order while
+    they fit, and a last line says how many were cut."""
     text = "\n".join(lines)
     if _width(text) <= EXPLAIN_BYTES:
         return text
     must = set([0] + [i for i, ln in enumerate(lines) if ln.startswith("answer:")])
-    shown = dict((i, _fit(lines[i], 300)) for i in must)
+    whole = set(i for i, ln in enumerate(lines)
+                if ln.startswith("run: ") or ln == SESSION_BUDGET_RULE)
+    shown = dict((i, _fit(lines[i], 300)) for i in must - whole)
+    shown.update((i, lines[i]) for i in whole)
     budget = EXPLAIN_BYTES - 80 - sum(_width(v) + 1 for v in shown.values())
     for i, line in enumerate(lines):
         if i not in shown and _width(line) + 1 <= budget:
@@ -18618,6 +18680,12 @@ def build_parser():
     bsr.add_argument("--project-dir", dest="project_dir", default=None)
     bsr.add_argument("--verbose", action="store_true",
                      help="print each verb's run above the result")
+    lch = sub.add_parser(LAUNCH_VERB, help="start the session a dispatch "
+                         "handed out: the run: line of a session dispatch")
+    lch.add_argument("handout", help="the hand-out the run: line names, "
+                     "relative to the project")
+    lch.add_argument("--project-dir", dest="project_dir", default=None)
+    lch.add_argument("--verbose", action="store_true")
     rst = sub.add_parser("restore", help="put a wave task tree's work back from "
                          "the copy a killed move left beside it, as a stop names")
     rst.add_argument("id", help="the task id whose tree the stop named")
@@ -18839,6 +18907,8 @@ def main(argv, out=print, stdin=None):
         return run_base_run(args, out)
     if args.action == "auto" and cmd is None:
         return run_auto(args, out)
+    if args.action == LAUNCH_VERB and cmd is None:
+        return run_launch(args, out)
     if cmd is not None:
         sys.stderr.write("drive-phase.py: only `submit` takes a command after "
                          "`--`\n")
