@@ -5923,7 +5923,9 @@ handle relative to the project made `launch` resolve it against `--project-dir`,
 shell stood in a wave member's tree was refused and the session never started; the absolute path
 starts it from any directory, and `launch` still reads a relative one against the project. It
 `exec`s the hand-out's command where the platform has `exec`, so a background kill reaches the
-session; an unreadable hand-out is refused naming its path. `explain_text` keeps every `run:` line whole whatever else it cuts, and gives the did-line
+session; an unreadable hand-out is refused naming its path. `explain_text` keeps every `run:` line whole whatever else it cuts - and, for
+`--explain <id>` over a wave's kept text, every line naming that member, so a wave too wide for one
+print still prints each member's own dispatch line when asked for by its id - and gives the did-line
 on its first line all the room those leave. `SESSION_BUDGET_RULE` is a note `--explain` prints above the `run:`
 lines (`signal_of`'s `notes`), not a line of the dispatch print, which it carried past
 `INSTRUCTION_BYTES`. A session's filing - its record, round and cost - rides on the did-line of the

@@ -2472,7 +2472,15 @@ def stalled_said(ctx, tasks, why):
 
 
 def decision(ctx, name, task, why, extra=None):
-    """Record `name` as the decision the drive waits on, and its instruction."""
+    """Record `name` as the decision the drive waits on, and its instruction -
+    or, for a task decision offering `retry` while the writer setting does
+    not read, the stop naming the key, as the preflight says it
+    (`writer_preflight`): `retry` re-starts the task through that preflight,
+    so a decision offering it would offer an answer `apply_answer` refuses,
+    and the offered answer would never leave the decision."""
+    problem = writer_setting(ctx["config"])[1] if task else None
+    if problem and "retry" in DECISIONS.get(name, ((),))[0]:
+        return _stopped(ctx, problem)
     return park(ctx, dict({"decision": name,
                                   "task": task["id"] if task else None,
                                   "start": start_key(task) if task else None,
@@ -2825,10 +2833,25 @@ def unpark(ctx, answer=None, reason=None):
                        else "the decision set aside")
 
 
+# Why a `no-executor-return` over a session whose hand-out and record are gone
+# is asked: the decision's line says this instead of "filed no return".
+SESSION_RECORD_LOST = ("the writer session's record was lost - its hand-out and "
+                       "record under the state directory are gone, so whether "
+                       "it ran and what it returned cannot be read")
+
+
 def session_no_return_rule(pending):
     """The rule lines of a `no-executor-return` whose executor was a headless
     writer session: there is no agent id to message, so the line says what
-    is on offer instead - the recorded session resumed, or a fresh start."""
+    is on offer instead - the recorded session resumed, or a fresh start;
+    for a session whose record was lost (`no_return_facts`), that it is not
+    known to have filed nothing."""
+    if pending.get("lost"):
+        return ["The executor was a writer session, not an Agent, and nothing "
+                "says it filed nothing: its record went with the state "
+                "directory. retry dispatches a fresh writer session "
+                "and spends an attempt, leaving the edits in the tree as they "
+                "are; block keeps the task."]
     if pending.get("session"):
         return ["The executor was a writer session, not an Agent: resume sends "
                 "the recorded session %s a round (it spends no attempt); retry "
@@ -2860,7 +2883,10 @@ def render_decision(ctx, pending):
                       phase=ctx["phase"], why=pending.get("why") or "",
                       run=verdict_said(pending))
     if name == "no-executor-return" and pending.get("kind") == "session":
-        lines = lines[:1] + session_no_return_rule(pending)
+        head = (["decide no-executor-return %s: %s" % (pending.get("task"),
+                                                       pending.get("why"))]
+                if pending.get("lost") else lines[:1])
+        lines = head + session_no_return_rule(pending)
     if name in UNFILED_SUBMIT_ROLE:
         lines += unfiled_submit_lines(pending, UNFILED_SUBMIT_ROLE[name])
     held_back = [o for o in every if base_refused(held, pending, o)]
@@ -8078,10 +8104,17 @@ def no_return_facts(ctx, task):
     answer of `resume` goes to - None when no outcome of this start carried one
     or its resume rounds are spent."""
     kind = (hand_out(task) or ("agent", None))[0]
-    session = (recorded_session(task) if kind == "session"
-               and writer_state(ctx, task)["resumes"] < MAX_RESUME_ROUNDS
+    if kind != "session":
+        return {"kind": kind, "session": None}
+    held = writer_state(ctx, task)
+    session = (recorded_session(task) if held["resumes"] < MAX_RESUME_ROUNDS
                else None)
-    return {"kind": kind, "session": session}
+    # `lost`: the stop note says a session was handed out, and neither a
+    # hand-out nor a record of this start is left - on disk or on the task -
+    # so the state directory went after the dispatch and what the session
+    # returned cannot be read. That is a record lost, not a writer that filed
+    # nothing, and the decision says which.
+    return {"kind": kind, "session": session, "lost": not held["dispatches"]}
 
 
 def stale_brief(task):
@@ -10047,8 +10080,9 @@ def advance(ctx, manifest, phase, task, tree=None):
         return no_writer_result(ctx, task)
     if turn == "no-executor-return":
         untrusted_said(ctx, phase, task, tree)
-        return decision(ctx, "no-executor-return", task, "",
-                        no_return_facts(ctx, task))
+        facts = no_return_facts(ctx, task)
+        return decision(ctx, "no-executor-return", task,
+                        SESSION_RECORD_LOST if facts.get("lost") else "", facts)
     if turn == "dispatch":
         return dispatch(ctx, phase, task, "executor", tree)
     key, problem = review_key(ctx, phase, task)
@@ -18211,10 +18245,20 @@ def signal(ctx, code, said):
                                  + notes + ["run: %s" % (r,) for r in runs])}
 
 
-def explain_text(lines):
+def names_subject(line, subject):
+    """Whether `line` names `subject` as a word of its own - `P1.1` in
+    `--task P1.1` or `briefs/P1.1/`, never inside `P1.10`."""
+    return re.search(r"(?<![\w.])%s(?![\w])(?!\.\d)" % (re.escape(subject),),
+                     line) is not None
+
+
+def explain_text(lines, member=None):
     """`lines` inside `EXPLAIN_BYTES` where it can be: every `run:` line and the
     session budget sentence whole wherever they stand - a session the main loop
-    cannot read the line of is a session it cannot start - so lines that alone
+    cannot read the line of is a session it cannot start - and, given a wave
+    `member` (`--explain <id>` over a wave's kept text), every line naming it,
+    so the member's own dispatch line a wide wave left to `--explain`
+    (`wave_said`) is printed when asked for by its id; lines that alone
     run past the bound carry the text past it; every `answer:` line, each cut
     to 300 bytes, so the options always print; the first line - the did-line a
     print may have cut (`fitted_did`) - with all the room those leave, and never
@@ -18224,7 +18268,8 @@ def explain_text(lines):
     if _width(text) <= EXPLAIN_BYTES:
         return text
     whole = set(i for i, ln in enumerate(lines)
-                if ln.startswith("run: ") or ln == SESSION_BUDGET_RULE)
+                if ln.startswith("run: ") or ln == SESSION_BUDGET_RULE
+                or (member and i and names_subject(ln, member)))
     answers = set(i for i, ln in enumerate(lines)
                   if ln.startswith("answer:")) - whole - set([0])
     shown = dict((i, _fit(lines[i], 300)) for i in answers)
@@ -18276,7 +18321,8 @@ def explain(ctx, subject):
     Read only: no lock is taken and nothing is written."""
     kept = read_explain(ctx)
     if kept and subject in (kept.get("subjects") or []):
-        return E_OK, explain_text(str(kept.get("text") or "").splitlines())
+        return E_OK, explain_text(str(kept.get("text") or "").splitlines(),
+                                  subject if len(kept["subjects"]) > 1 else None)
     manifest = _mio.load_manifest(ctx["manifest"])
     phase = next((p for p in manifest.get("phases") or [] if isinstance(p, dict)
                   and p.get("id") == ctx["phase"]), {})

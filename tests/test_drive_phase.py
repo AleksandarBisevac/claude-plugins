@@ -1872,6 +1872,48 @@ def _wide_wave_case(check, M):
           "wide the wave, and every member's line is in what --explain prints "
           "for it: %r" % ((sizes, M.INSTRUCTION_BYTES, missing[:3]),),
           all(n <= M.INSTRUCTION_BYTES for n in sizes) and not missing)
+    _wide_wave_explain_case(check, M, ctx)
+
+
+def _wide_wave_explain_case(check, M, ctx):
+    """(sp6) A wave too wide for one print leaves each member's dispatch line
+    to `--explain` (`WAVE_RULE`: `--explain <id>` prints each), and its kept
+    text - every member's `run:` line, kept whole - uses up `EXPLAIN_BYTES`
+    by itself: `--explain <member id>` still prints that member's own line,
+    whole and once. The twin is the same text cut with no member named,
+    which leaves the line out - so the case reads a budget that was used up."""
+    width, asked = 40, 27
+    members = [M.instruction("dispatch", [
+        "dispatch run-agent-session.py --role writer --task P1.%d --model "
+        "claude-sonnet-5-5 (task.model sonnet) prompt=.claude/state/briefs/"
+        "P1.%d/20261201T151702Z.writer.md" % (n, n), M.WRITER_RULE],
+        M.signal_of("dispatch-writer", "P1.%d" % (n,), "writer",
+                    "run P1.%d" % (n,), runs=[
+                        "python3 /a/deep/plugin/root/scripts/governance/"
+                        "run-agent-session.py launch /a/deep/project/.claude/"
+                        "state/sessions/drive/P1.%d.20261201T151702Z.0.handout"
+                        ".json" % (n,)],
+                    notes=[M.SESSION_BUDGET_RULE]))
+        for n in range(1, width + 1)]
+    said = M.wave_said(ctx, members)
+    sig = said["signal"]
+    text = "\n".join(["[drive-phase] %s: started a wave" % (PHASE,)]
+                     + said["lines"] + sig["notes"]
+                     + ["run: %s" % (r,) for r in sig["runs"]])
+    own = members[asked - 1]["lines"][0]
+    M.read_explain = lambda ctx_: {"subjects": ["P1.1+%d" % (width - 1,)]
+                                   + list(sig["subjects"]), "text": text}
+    code, printed = _caught(M.explain, ctx, "P1.%d" % (asked,))
+    twin = M.explain_text(text.splitlines())
+    check("sp6 a wave too wide for one print: --explain P1.%d prints that "
+          "member's own dispatch line whole and once though every run: line "
+          "alone uses up EXPLAIN_BYTES; the twin cut naming no member leaves "
+          "it out: %r" % (asked, (code, printed.count(own), twin.count(own),
+                                  len(text.encode("utf-8")), M.EXPLAIN_BYTES)),
+          code == 0 and printed.splitlines().count(own) == 1
+          and twin.count(own) == 0
+          and len(text.encode("utf-8")) > M.EXPLAIN_BYTES
+          and not said["lines"].count(own))
 
 
 def _launch_cases(check):
@@ -10111,13 +10153,14 @@ def _wave_runs(text):
     return runs
 
 
-def _play_wave(root, mpath, members, texts=None, thens=None):
+def _play_wave(root, mpath, members, texts=None, thens=None, duration=None):
     """Play every member of a dispatched wave the way the main loop does - one
     `next --signal`, then each member's `run:` line read off the text that
     signal stands for (`_kept_explain`) and run to its end - so no member's play files an earlier member
     and moves the drive on, which a `next` per member would. `texts` maps a
     member to what it writes in its file, `thens` to `then(tree)`, what else it
-    does in its tree before the drive files it. Nothing is filed here: the
+    does in its tree before the drive files it; `duration`, the milliseconds
+    each session's record reports, none when None. Nothing is filed here: the
     case's next `next` files every member. `{task id: (code, output)}`, a
     member with no `run:` line in the print reading `98` with the print, so a
     member never played is told from one that failed."""
@@ -10142,7 +10185,7 @@ def _play_wave(root, mpath, members, texts=None, thens=None):
                     root, runs[tid], os.path.join(stubs, "bin"),
                     os.path.join(stubs, "runs.jsonl"), WRITER_COSTS[0],
                     edit={_task_file(root, tid): body if body is not None
-                          else "changed by %s\n" % (tid,)})
+                          else "changed by %s\n" % (tid,)}, duration=duration)
             if thens.get(tid) is not None:
                 thens[tid](_tree_of(root, tid))
     finally:
@@ -10150,13 +10193,15 @@ def _play_wave(root, mpath, members, texts=None, thens=None):
     return played
 
 
-def _file_wave_executors(root, mpath, members, texts=None, thens=None):
+def _file_wave_executors(root, mpath, members, texts=None, thens=None,
+                         duration=None):
     """Play every member of a wave: on the writer reading, from one dispatch
-    (`_play_wave`); in a block still on the Agent path, each through its own
-    `submit` (`_file_wave_executor`). `{task id: (code, output)}`."""
+    (`_play_wave`, each session reporting `duration`); in a block still on the
+    Agent path, each through its own `submit` (`_file_wave_executor`).
+    `{task id: (code, output)}`."""
     texts, thens = texts or {}, thens or {}
     if _names_writer(root) and not _AGENT_PATH:
-        return _play_wave(root, mpath, members, texts, thens)
+        return _play_wave(root, mpath, members, texts, thens, duration)
     return dict((t, _file_wave_executor(root, mpath, t, texts.get(t), thens.get(t)))
                 for t in members)
 
@@ -24322,10 +24367,10 @@ def _adopt_units(check):
 
 def _writer_off_units(check):
     """A decision that asks `resume` of a writer session is asked only while
-    the writer path is on; with `executor.writerModel` unset the same red-first
-    or clause gap offers an answer that leaves the decision, and a pending one
-    that outlived the setting names an answer it does offer - never `retry`
-    where it is not one."""
+    the writer path is on; with `executor.writerBudgetUsd` unset the same
+    red-first or clause gap is the stop naming the key - never a decision
+    offering an answer the drive then refuses - and a pending one that
+    outlived the setting names an answer it does offer."""
     gap = {"gaps": [{"n": 1, "reason": "unanswered", "text": "the clause",
                      "detail": "no answer"}]}
     on = {"executor": dict(WRITER_EXECUTOR)}
@@ -24347,51 +24392,58 @@ def _writer_off_units(check):
         _step_rig(M, phase)
         off = _caught(ask, M, _step_ctx(config={}), task_u)
         offered = _offered_of(_text_of(off))
+        parked = _computed(M)
         twin = _caught(ask, M, _step_ctx(config=on), task_u)
-        check("wo%da the session ran, then executor.writerModel was unset: the %s "
-              "the work earns is asked as a decision that does not send anything "
-              "to a session, and offers an answer other than block; the twin with "
-              "the writer path on asks the session's own decision: %r"
-              % (n, plain, (_first_line(off), offered, _first_line(twin))),
-              _first_line(off).startswith("decide %s P1.1: " % (plain,))
-              and offered == ["retry", "block"]
+        check("wo%da the session ran, then executor.writerBudgetUsd was unset: "
+              "the %s the work earns is no decision offering an answer "
+              "apply_answer refuses - it is the stop naming the key, as the "
+              "preflight says it, with no answer offered and no decision "
+              "parked; the twin with the writer path on asks the session's own "
+              "decision: %r" % (n, plain, (off, offered, parked,
+                                           _first_line(twin))),
+              isinstance(off, tuple) and off[0] == 1
+              and _text_of(off).startswith(
+                  "[drive-phase] P1: stopped - executor.writerBudgetUsd is "
+                  "absent: ")
+              and _text_of(off).count("executor.writerBudgetUsd") == 1
+              and offered == [] and parked == {}
               and _first_line(twin).startswith("decide %s-writer P1.1: " % (plain,))
               and _offered_of(_text_of(twin)) == ["resume", "block"])
-        # PINNED TO THE AGENT PATH, a product gap: on the shipped reading a
-        # config naming no writer budget offers `retry` here (wo%da) and then
-        # refuses every answer for the budget it lacks, so the offered answer
-        # never leaves the decision; the parts below run where the writer
-        # path going off still means the Agent.
-        with _part_on_agent_path(check, "wo%dbc" % (n,)) as A:
-            if A is not None:
-                _writer_off_answers(check, A, n, plain, ask, task_u, phase)
+        _writer_off_answers(check, M, n, plain, ask, task_u, phase, on)
 
 
-def _writer_off_answers(check, M, n, plain, ask, task_u, phase):
-    """(wo b, c) The answers a writer-off decision offers, over `M`: `retry`
-    leaves it, and `resume` stops naming only answers it offers."""
+def _writer_off_answers(check, M, n, plain, ask, task_u, phase, on):
+    """(wo b, c) Over the session driver `M`: with no writer budget the
+    decision offers no answer at all, so none is offered that the drive then
+    refuses; a `resume` given to the session's own decision after the budget
+    went off stops naming only answers that decision offers."""
     _sink_records(M)
     calls = _step_rig(M, phase)
-    _caught(ask, M, _step_ctx(config={}), task_u)
-    pending = _computed(M)
-    said = _caught(M.apply_answer, _step_ctx(config={}), _step_plan(phase),
-                   phase, pending, "retry", "")
-    check("wo%db that decision's own answer leaves it: `retry` asks the start "
-          "verb for a new attempt and the drive goes on with no decision "
-          "pending: %r" % (n, (said, _scripts(calls), _computed(M))),
-          said is None and _scripts(calls) == [("audit-task.py", "start")])
-    asked = dict(pending, decision="%s-writer" % (plain,),
-                 session=WRITER_SESSION)
+    _take_computed(M)
+    said = _caught(ask, M, _step_ctx(config={}), task_u)
+    check("wo%db with no writer budget the step stops before anything is asked "
+          "or spent - no verb runs, no decision is parked, and the stop offers "
+          "no --answer the drive would refuse: %r"
+          % (n, (said, _scripts(calls), _computed(M))),
+          isinstance(said, tuple) and said[0] == 1
+          and _scripts(calls) == [] and _computed(M) == {}
+          and "--answer" not in _text_of(said))
+    _caught(ask, M, _step_ctx(config=on), task_u)
+    asked = _computed(M)
     stop = _caught(M.apply_answer, _step_ctx(config={}), _step_plan(phase),
                    phase, asked, "resume", "")
     named = re.findall(r"answer ([a-z]+)", stop[1] if len(stop) == 2 else "")
-    check("wo%dc a `resume` answered after the writer path went off stops "
-          "with a word naming only answers that decision offers (resume|block), "
-          "and names at least one: %r" % (n, (stop, named)),
-          stop == (1, "[drive-phase] P1: stopped - executor.writerBudgetUsd is "
-                      "not set, so there is no writer session to resume; "
-                      "answer block with --reason, or set "
-                      "executor.writerBudgetUsd again and answer resume")
+    check("wo%dc a `resume` answered to the session's own decision after the "
+          "writer budget went off stops with a word naming only answers that "
+          "decision offers (resume|block), and names at least one: %r"
+          % (n, (asked.get("decision"), stop, named)),
+          asked.get("decision") == "%s-writer" % (plain,)
+          and isinstance(stop, tuple) and stop[0] == 1
+          and stop[1].startswith("[drive-phase] P1: stopped - "
+                                 "executor.writerBudgetUsd is absent: ")
+          and stop[1].endswith(", so there is no writer session to resume; "
+                               "answer block with --reason, or set "
+                               "executor.writerBudgetUsd again and answer resume")
           and named == ["block", "resume"])
 
 
@@ -25590,13 +25642,7 @@ def _timing_cases(check):
     _timing_red_cases(check, M, bindir, log)
     _timing_background_cases(check)
     _timing_agent_cases(check)
-    # A writer session that is a wave member records no writer stage: its
-    # shard reads `writer: 0` once it is integrated and closed, where the
-    # case asks for one. That is the product's reading, not the fixture's, so
-    # the case stays on the Agent path rather than being bent to it.
-    with _part_on_agent_path(check, "tm9") as agent_m:
-        if agent_m is not None:
-            _timing_wave_cases(check, agent_m)
+    _timing_wave_cases(check, M)
 
 
 def _timing_wave_cases(check, M):
@@ -25607,7 +25653,10 @@ def _timing_wave_cases(check, M):
     code, first = _next_wave(M, root, mpath)
     sent = _dispatched(first)
     trees = dict((t, _tree_of(root, t)) for t in sent)
-    filed = [v for v in _ordered(_file_wave_executors(root, mpath, sent), sent)]
+    # Each member's session reports how long it ran, as a real session's
+    # result does: a record with no duration leaves no writer stage (tm4).
+    filed = [v for v in _ordered(_file_wave_executors(
+        root, mpath, sent, duration=TM_WRITER_MS), sent)]
     code2, second = _next_wave(M, root, mpath)
     seen = {}
     for tid in ("P1.1", "P1.2"):
@@ -25619,6 +25668,7 @@ def _timing_wave_cases(check, M):
             "gates": [(g.get("runId") in rows,
                        g["ms"] == (rows.get(g.get("runId")) or {}).get("durationMs"))
                       for g in gates],
+            "writerMs": [w.get("ms") for w in _tm_stages(mpath, "writer", tid)],
             "commit": len(_tm_stages(mpath, "commit", tid))}
     # A member tree still standing holds its own copy of the plan; none of its
     # tasks may carry a stage there, since the stages are the phase tree's.
@@ -25636,6 +25686,7 @@ def _timing_wave_cases(check, M):
           code == 0 and sent == ["P1.1", "P1.2"]
           and [c for c, _t in filed] == [0, 0] and code2 == 0
           and all(v["status"] == "done" and v["writer"] == 1 and v["commit"] == 1
+                  and v["writerMs"] == [TM_WRITER_MS]
                   and v["gates"] and all(a and b for a, b in v["gates"])
                   for v in seen.values())
           and not in_trees)
@@ -27556,52 +27607,36 @@ def _lsd_drive(M, label, mode):
 
 
 def _lost_state_dir_cases(check):
-    """(lsd) A phase driven from its start to sign-off prints the same outcomes
-    with the whole `.claude/state` deleted before every `next` as with it
-    kept - an edit older than the attempt told from the attempt's own by the
-    start's snapshot in the plan; the drive writes neither a per-phase state
-    file nor a per-task start record under the state directory; and the
-    files an earlier version left there change no outcome."""
+    """(lsd) A writer session whose `.claude/state` was deleted after it was
+    dispatched is said to have lost its record, and is offered a fresh
+    session; the drive writes neither a per-phase state file nor a per-task
+    start record under the state directory; and the files an earlier version
+    left there change no outcome."""
     M, why = _load("drive_phase_lost_state_dir")
     if M is None:
         check("lsd1 the driver loads", False, why)
         return
     kept, kept_files = _lsd_drive(M, "kept", "kept")
     stale, _none = _lsd_drive(M, "stale", "stale")
-    # PINNED TO THE AGENT PATH, a product gap: a writer session's record and
-    # hand-out live under `.claude/state/sessions`, and the drive files the
-    # session's return at the `next` after it ends, so deleting the whole state
-    # directory in between loses the return - the next asks what became of a
-    # writer that filed none, where the kept drive files it.
-    lost_files = []
-    with _part_on_agent_path(check, "lsd1") as A:
-        if A is not None:
-            kept_a, _kf = _lsd_drive(A, "kept-a", "kept")
-            lost, lost_files = _lsd_drive(A, "drop", "drop")
-            differ = [(n, k, l) for n, (k, l) in enumerate(zip(kept_a, lost))
-                      if k != l]
-            check("lsd1 a two-task phase driven start to sign-off with the whole "
-                  ".claude/state deleted before every next prints the same lines "
-                  "as with it kept - each executor, each reviewer, the triage and "
-                  "the landing, the edit older than the start never called the "
-                  "attempt's: %r" % ((differ, len(kept_a), len(lost)),),
-                  len(kept_a) == len(lost) and not differ)
-            # lsd1's pair is the Agent-path one, so its twin reads THAT pair:
-            # the writer drive's twin below says nothing about whether the
-            # pair lsd1 compared ran past its first stop.
-            steps_a = [next((" ".join(ln.split()[:2]) for ln in lines
-                             if ln.split() and ln.split()[0]
-                             in ("dispatch", "decide", "done")), None)
-                       for _code, lines in kept_a]
-            check("lsd2a THE TWIN of lsd1: the kept Agent-path drive lsd1 "
-                  "compares is the one the phase asks for - an executor and a "
-                  "reviewer per task, the triage, done - so an equal pair is "
-                  "not two drives that stopped alike: %r"
-                  % ((steps_a, kept_a[-1:]),),
-                  [c for c, _l in kept_a] == [0] * len(kept_a)
-                  and steps_a == ["dispatch audit:audit-executor",
-                                  "dispatch audit:audit-reviewer"] * 2
-                  + ["decide triage", "done P1:"])
+    # A writer session's hand-out and record live under the state directory,
+    # and the drive files its return at the `next` after it ends - so a drive
+    # that deletes the state directory in between cannot read the return. It
+    # says so: the decision names the record as lost and offers a fresh
+    # session, never a question about a writer that filed nothing.
+    lost, lost_files = _lsd_drive(M, "drop", "drop")
+    said = lost[1][1] if len(lost) > 1 else []
+    decides = [ln for ln in said if ln.startswith("decide ")]
+    check("lsd1 a writer session whose state directory was deleted between its "
+          "end and the next next is said to have lost its record - the same "
+          "first dispatch as the kept drive, then one decision naming the "
+          "record lost, offering retry|block, and never saying the writer "
+          "filed no return: %r" % ((lost[:1] == kept[:1], lost[1:2]),),
+          lost[:1] == kept[:1] and len(lost) == 2 and lost[1][0] == 0
+          and len(decides) == 1
+          and decides[0].startswith("decide no-executor-return P1.1: the writer "
+                                    "session's record was lost")
+          and not any("filed no return" in ln for ln in decides)
+          and _offered_of("\n".join(said)) == ["retry", "block"])
     steps = [next((" ".join(ln.split()[:2]) for ln in lines
                    if ln.split() and ln.split()[0] in ("dispatch", "decide", "done")),
                   None) for _code, lines in kept]
@@ -33158,8 +33193,11 @@ def _bi_reading_cases(check, M):
     for name, fn in stubs.items():
         setattr(M, name, fn)
     try:
-        said = M.gate_red_decision(ctx, {}, phase, task,
-                                   _bi_text("r-red"))
+        # A recorded writer session is one the writer path ran: with no
+        # writer budget the decision would be the preflight's stop instead.
+        said = M.gate_red_decision(
+            dict(ctx, config={"executor": dict(WRITER_EXECUTOR)}), {}, phase,
+            task, _bi_text("r-red"))
     finally:
         for name, fn in real.items():
             setattr(M, name, fn)
