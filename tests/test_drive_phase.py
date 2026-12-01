@@ -510,10 +510,48 @@ def _executor_body(task_id, over=None):
     return body
 
 
+def _names_writer(root):
+    """True when the fixture's own config names a writer key, so the driver
+    dispatches a session rather than the executor Agent (`_load`). A config a
+    case removed or broke on purpose names no writer: the driver reads no
+    writer key from it either, and the case is about that config, not this."""
+    try:
+        with open(os.path.join(root, ".claude", "audit.config.json"),
+                  encoding="utf-8") as fh:
+            config = json.load(fh)
+    except (OSError, ValueError):
+        return False
+    block = config.get("executor") if isinstance(config, dict) else None
+    block = block if isinstance(block, dict) else {}
+    return "writerModel" in block or "writerBudgetUsd" in block
+
+
+def _play_printed_session(root, mpath, role, task_id, answer="matches"):
+    """Run the session the driver printed for `task_id`, as the main loop runs
+    it (`_play_dispatched_session`), through a copy of the driver of its own:
+    the helpers below are called with no module in hand. Nothing is filed here;
+    the case's next `next` files the session's last message. Returns `(0, "")`
+    once played, `(99, why)` when the copy does not load."""
+    M, why = _load("drive_phase_helper")
+    if M is None:
+        return 99, why
+    stubs = _play_dispatched_session(M, root, mpath, role, task_id, "", None,
+                                     (), None, "matches", {task_id: answer})
+    shutil.rmtree(stubs, ignore_errors=True)
+    return 0, ""
+
+
 def _file_executor(root, mpath, task_id, over=None):
     """Play the executor: change the task's file and make its last act, the
     driver's `submit`, as a command the way an agent runs it. Returns its
-    `(code, text)`."""
+    `(code, text)`.
+
+    Under a config naming a writer key the executor is the printed session
+    instead (`_play_printed_session`), which edits the task's file itself. A
+    return `over` changes has no session form - the stub's last message is
+    not the executor body - so with `over` given the submit path stays."""
+    if over is None and _names_writer(root):
+        return _play_printed_session(root, mpath, "executor", task_id)
     _edit(root, task_id, "changed by %s\n" % (task_id,))
     # A tdd task's red-first block is the helper's, so `submit` refuses one
     # with no test command: a fix task the drive adds over a finding naming a
@@ -526,6 +564,11 @@ def _file_executor(root, mpath, task_id, over=None):
 
 
 def _file_reviewer(root, mpath, task_id, answer="matches"):
+    """Play the per-task reviewer answering `answer`: under a config naming a
+    writer key, the printed session (`_play_printed_session`); otherwise its
+    return filed through `submit`. Returns `(code, text)`."""
+    if _names_writer(root):
+        return _play_printed_session(root, mpath, "reviewer", task_id, answer)
     # The note quotes the task's own `description` so a `matches` answer is
     # supported - `_filed_returns.unsupported_match_basis` refuses one that
     # restates the claim with none of the task's own words.
