@@ -50,6 +50,7 @@ twice or never and a green run looks the same either way.
 import argparse
 import ast
 import contextlib
+import glob
 import hashlib
 import io
 import json
@@ -835,8 +836,13 @@ def instruction(text):
     """`(kind, agent, task)` of one print: the instruction line, read by this
     file's own pattern rather than the driver's parser, so a parser that drifted
     from what the driver prints cannot agree with itself here. A gate dispatch
-    is `("dispatch", "gate", subject)`."""
+    is `("dispatch", "gate", subject)`, and a wave too wide for its members'
+    own lines (`_WAVE_HEAD`) is read as its first member."""
     for line in text.splitlines():
+        wave = _WAVE_HEAD.match(line)
+        if wave and " " in wave.group(1).split(", ")[0]:
+            task, role = wave.group(1).split(", ")[0].split(" ", 1)
+            return ("dispatch", {"writer": "executor"}.get(role, role), task)
         gate = _GATE_DISPATCH.match(line)
         if gate:
             return ("dispatch", "gate", gate.group(1))
@@ -894,6 +900,7 @@ def drive(M, root, mpath, on_dispatch=None, cap=40, returns=None,
     dispatches = 0
     session_failures = []
     reply = []
+    raw = []
     stubs = None
     with _Env(root):
         for _ in range(cap):
@@ -902,6 +909,10 @@ def drive(M, root, mpath, on_dispatch=None, cap=40, returns=None,
                           out=said.append)
             reply = []
             text = "\n".join(said)
+            raw.append((code, text))
+            # A did-line fitted to the bound is read whole, as --explain
+            # keeps it; `raw` is what was printed, for a case about its size.
+            text = _whole_did(root, text)
             prints.append((code, text))
             kind = instruction(text)
             steps.append(kind)
@@ -954,7 +965,7 @@ def drive(M, root, mpath, on_dispatch=None, cap=40, returns=None,
         raise SessionFailed("a session this drive played failed: %r"
                             % ([(t, r, c, o[-400:]) for t, r, c, o
                                 in session_failures],))
-    return {"prints": prints, "steps": steps, "nexts": len(prints),
+    return {"prints": prints, "raw": raw, "steps": steps, "nexts": len(prints),
             "dispatches": dispatches, "session_failures": session_failures}
 
 
@@ -1108,7 +1119,7 @@ def _drive_cases(check):
           % (model_steps(run), len(TASKS)),
           model_steps(run) == 4 * len(TASKS) + 1
           and run["nexts"] == 2 * len(TASKS) + 2)
-    sizes = [len(text.encode("utf-8")) for code, text in run["prints"]]
+    sizes = [len(text.encode("utf-8")) for code, text in run["raw"]]
     check("dp3 every success print is at most %d bytes: %r" % (BOUND, sizes),
           all(code == 0 for code, _t in run["prints"])
           and sizes and max(sizes) <= BOUND)
@@ -1690,42 +1701,141 @@ def _temp_under(depth):
         tempfile.tempdir = held
 
 
+# How deep below the temp directory the session-print cases build their
+# fixtures: deep enough that the whole session commands a wave's `--explain`
+# used to print run past `EXPLAIN_BYTES` (sp1 measures that, rather than
+# trusting this number), and shallow enough that every path a fixture makes
+# stays under the 260 characters of a Windows path.
+_DEEP_TEMP = 120
+
+
+def _fixture_case(check, label, build):
+    """`build()` - a case's fixture and the reads off it - or None, with
+    `label`'s case failed by name when building it raised: one case's fixture
+    (a path the platform cannot create) is that case's failure, never the end
+    of every case after it in the block."""
+    try:
+        return build()
+    except Exception as exc:  # the case reports it; the block goes on
+        check("%s ITS FIXTURE RAISED: %s: %s" % (label, type(exc).__name__, exc),
+              False)
+        return None
+
+
 def _session_print_bound_cases(check):
     """The main loop starts every session the drive hands out from what it
-    reads: a wave's `--explain` holds every member's `run:` line however deep
-    the temp path, and a session's dispatch print stays inside the bound every
-    print that is not a stop keeps."""
+    reads: a wave's `--explain` holds every member's `run:` line under a deep
+    temp path, a session's dispatch print stays inside the bound every print
+    that is not a stop keeps, a wave's however wide, and the `run:` line starts
+    its session from any directory the shell stands in."""
     M, why = _load("drive_phase_session_bound")
     if M is None:
         check("sp1 the driver loads", False, why)
         return
-    with _temp_under(400):
-        root, mpath = _wave_repo("deep-wave", 2)
-        code, line = _signal_raw(M, root, mpath)
-        _c, raw = _explain_raw(M, root, mpath, "P1.1")
-        block = _expand_handles(root, raw)
+
+    def wave():
+        with _temp_under(_DEEP_TEMP):
+            root, mpath = _wave_repo("deep-wave", 2)
+            code, line = _signal_raw(M, root, mpath)
+            _c, raw = _explain_raw(M, root, mpath, "P1.1")
+            block = _expand_handles(root, raw)
+        return code, line, raw, block
+
+    got = _fixture_case(check, "sp1", wave)
+    if got is not None:
+        code, line, raw, block = got
         tasks = [_flag(_run_argv(block, tid), "--task") for tid in TASKS[:2]]
         runs = [ln for ln in raw.splitlines() if ln.startswith("run: ")]
-    # Both members' lines are in the print, so reading one member's line out
-    # of it goes through `_run_argv`'s subject filter on every machine.
-    check("sp1 a two-member wave of writer sessions under a temp path %d bytes "
-          "deep prints every member's run: line within EXPLAIN_BYTES of next "
-          "--explain, and each member's line read out of it names that member: "
-          "%r" % (400, (code, line, tasks, len(raw.encode("utf-8")),
-                        [len(r) for r in runs], raw[-600:])),
-          code == 0 and " dispatch P1.1,P1.2 " in line
-          and len(runs) == 2 and tasks == list(TASKS[:2])
-          and len(raw.encode("utf-8")) <= M.EXPLAIN_BYTES)
-    with _temp_under(400):
-        root, mpath = _repo("deep-bound", task_ids=TASKS[:1],
-                            executor=WRITER_EXECUTOR)
-        code, text = _next(M, root, mpath)
-    check("sp2 a writer session's dispatch print, which is not a stop, stays "
-          "inside INSTRUCTION_BYTES under a deep temp path: %r"
-          % ((code, len(text.encode("utf-8")), text),),
-          code == 0 and "dispatch run-agent-session.py" in text
-          and len(text.encode("utf-8")) <= M.INSTRUCTION_BYTES)
+        whole = [ln for ln in block.splitlines() if ln.startswith("run: ")]
+        # The second direction: the whole commands the line used to carry do
+        # not fit the print, so a fixture too shallow to tell the handle from
+        # the whole command is red here rather than green by accident.
+        check("sp1 a two-member wave of writer sessions, whose whole commands "
+              "alone run past EXPLAIN_BYTES, prints every member's run: line "
+              "within EXPLAIN_BYTES of next --explain, and each member's line "
+              "read out of it names that member: %r"
+              % ((code, line, tasks, len(raw.encode("utf-8")),
+                  sum(len(w.encode("utf-8")) for w in whole),
+                  [len(r) for r in runs], raw[-600:]),),
+              code == 0 and " dispatch P1.1,P1.2 " in line
+              and len(runs) == 2 and tasks == list(TASKS[:2])
+              and sum(len(w.encode("utf-8")) for w in whole) > M.EXPLAIN_BYTES
+              and len(raw.encode("utf-8")) <= M.EXPLAIN_BYTES)
+
+    def single():
+        with _temp_under(_DEEP_TEMP):
+            root, mpath = _repo("deep-bound", task_ids=TASKS[:1],
+                                executor=WRITER_EXECUTOR)
+            return _next(M, root, mpath)
+
+    got = _fixture_case(check, "sp2", single)
+    if got is not None:
+        code, text = got
+        check("sp2 a writer session's dispatch print, which is not a stop, "
+              "stays inside INSTRUCTION_BYTES under a deep temp path: %r"
+              % ((code, len(text.encode("utf-8")), text),),
+              code == 0 and "dispatch run-agent-session.py" in text
+              and len(text.encode("utf-8")) <= M.INSTRUCTION_BYTES)
+    _fixture_case(check, "sp4", lambda: _launch_from_tree_case(check, M))
+    _fixture_case(check, "sp5", lambda: _wide_wave_case(check, M))
     _launch_cases(check)
+
+
+def _launch_from_tree_case(check, M):
+    """(sp4) A wave member's `run:` line, as `next --project-dir` printed it,
+    run from a shell standing in that member's tree with no
+    `CLAUDE_PROJECT_DIR`, starts its session: the line carries everything
+    `launch` needs, so where the main loop's shell stands is not one of them."""
+    root, mpath = _wave_repo("launch-tree", 2)
+    _signal_raw(M, root, mpath)
+    _c, raw = _explain_raw(M, root, mpath, "P1.1")
+    line = [ln for ln in raw.splitlines() if ln.startswith("run: ")
+            and "P1.1." in ln]
+    tree = _tree_of(root, "P1.1")
+    stubs = os.path.realpath(_harness.fixture_root("drive-launch-tree-stub-"))
+    bindir = _writer_stub(stubs)
+    log = os.path.join(stubs, "runs.jsonl")
+    argv = shlex.split(line[0][len("run: "):]) if len(line) == 1 else []
+    code, output = (None, "no single run: line for P1.1")
+    if argv and tree:
+        env = _stub_environ(bindir, log, WRITER_COSTS[0])
+        env.pop("CLAUDE_PROJECT_DIR", None)
+        done = subprocess.run([sys.executable] + argv[1:], cwd=tree, env=env,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              universal_newlines=True, encoding="utf-8",
+                              errors="replace", timeout=120)
+        code, output = done.returncode, done.stdout
+    runs = _stub_runs(log)
+    check("sp4 a run: line printed by next --project-dir starts its session "
+          "from a shell standing in a wave member's tree with no "
+          "CLAUDE_PROJECT_DIR - the session runs once and the line exits 0: %r"
+          % ((line, tree, code, len(runs), output[-400:]),),
+          code == 0 and tree is not None and len(runs) == 1)
+
+
+def _wide_wave_case(check, M):
+    """(sp5) A wave's dispatch print stays inside `INSTRUCTION_BYTES` however
+    wide the wave - the members' own lines are `--explain`'s - and every
+    member's line is still in what `--explain` prints for the wave."""
+    ctx = {"phase": PHASE, "manifest": "plan.json", "project": ".", "did": []}
+    sizes, missing = [], []
+    for width in (2, 9, 40):
+        members = [M.instruction("dispatch", [
+            "dispatch run-agent-session.py --role writer --task P1.%d --model "
+            "claude-sonnet-5-5 (task.model sonnet) prompt=.claude/state/briefs/"
+            "P1.%d/20261201T151702Z.writer.md" % (n, n), M.WRITER_RULE],
+            M.signal_of("dispatch-writer", "P1.%d" % (n,), "writer",
+                        "run P1.%d" % (n,), runs=["run P1.%d" % (n,)],
+                        notes=[M.SESSION_BUDGET_RULE]))
+            for n in range(1, width + 1)]
+        said = M.wave_said(ctx, members)
+        sizes.append(len("\n".join(said["lines"]).encode("utf-8")))
+        kept = "\n".join(said["lines"] + said["signal"]["notes"])
+        missing += [m["lines"][0][:40] for m in members if m["lines"][0] not in kept]
+    check("sp5 a wave's dispatch print stays inside INSTRUCTION_BYTES however "
+          "wide the wave, and every member's line is in what --explain prints "
+          "for it: %r" % ((sizes, M.INSTRUCTION_BYTES, missing[:3]),),
+          all(n <= M.INSTRUCTION_BYTES for n in sizes) and not missing)
 
 
 def _launch_cases(check):
@@ -4064,7 +4174,8 @@ def _gate_status_cases(check):
 
 
 def _wave_rule_cases(check):
-    """A wave print shows each member's first line, so a rule a member with a
+    """A wave print shows each member's first line - or, past the bound, names
+    each member and leaves the lines to --explain - so a rule a member with a
     process of its own carries - a gate's or a session's - is carried once
     under the wave; an Agent member carries none."""
     M, why = _load("drive_phase_wave_rule")
@@ -4083,13 +4194,14 @@ def _wave_rule_cases(check):
     lines, notes = wave["lines"], wave["signal"].get("notes") or []
     check("gw1 a wave holding two gate dispatches and a session carries the "
           "background rule once in its print and the budget rule once in what "
-          "--explain prints above the runs, each member's own line kept: %r"
+          "--explain prints above the runs, each member's own line kept in "
+          "the print or in --explain: %r"
           % ((lines, notes),),
           lines.count(M.WRITER_RULE) == 1
           and notes.count(M.SESSION_BUDGET_RULE) == 1
           and M.SESSION_BUDGET_RULE not in lines
           and "an agent's rule" not in lines
-          and all(m["lines"][0] in lines for m in gates + [writer, agent]))
+          and all(m["lines"][0] in lines + notes for m in gates + [writer, agent]))
     # THE ALLOW TWIN, for the mutation that carries every rule on every wave.
     plain_wave = M.wave_said(ctx, [agent, agent])
     plain = plain_wave["lines"] + (plain_wave["signal"].get("notes") or [])
@@ -8636,12 +8748,14 @@ def _at_phase_review(M, prefix):
 
 # --- what a human decides before the landing ----------------------------------
 def _next(M, root, mpath, *extra):
-    """`(code, text)` of one `next` with `extra` flags."""
+    """`(code, text)` of one `next` with `extra` flags, a did-line the print
+    fitted to the bound read whole (`_whole_did`); a case about the print's
+    size reads a print `fitted_did` leaves whole (sp2) or `drive`'s `raw`."""
     with _Env(root):
         said = []
         code = M.main(["next", PHASE, mpath, "--project-dir", root] + list(extra),
                       out=said.append)
-    return code, "\n".join(said)
+    return code, _whole_did(root, "\n".join(said))
 
 
 def _stop_at_other(kind, text):
@@ -9136,9 +9250,9 @@ def _lp_bound_case(check, M, M_nf):
     green, ran-none, and the decision a moved parent stops at - inside
     `BOUND`, over `M` and `M_nf`, two driver copies the case owns."""
     sizes_green = [len(t.encode("utf-8"))
-                   for _c, t in _probe_drive(M, "probe-green-b")[0]["prints"]]
+                   for _c, t in _probe_drive(M, "probe-green-b")[0]["raw"]]
     sizes_none = [len(t.encode("utf-8")) for _c, t in _probe_drive(
-        M, "probe-none-b", lint="src/elsewhere.py")[0]["prints"]]
+        M, "probe-none-b", lint="src/elsewhere.py")[0]["raw"]]
     real_verb = M_nf.run_verb
 
     def parent_moved(ctx, script, args, stdin=None):
@@ -9147,7 +9261,7 @@ def _lp_bound_case(check, M, M_nf):
         return real_verb(ctx, script, args, stdin=stdin)
     M_nf.run_verb = parent_moved
     run_nf, calls_nf, _r, _m, _seen = _probe_drive(M_nf, "probe-nff")
-    sizes_nf = [len(t.encode("utf-8")) for _c, t in run_nf["prints"]]
+    sizes_nf = [len(t.encode("utf-8")) for _c, t in run_nf["raw"]]
     check("lp7 every success print of a drive whose sign-off ran the probe - "
           "green, ran-none, and the decision a moved parent stops at - is at "
           "most %d bytes: %r" % (BOUND, (sizes_green, sizes_none, sizes_nf)),
@@ -9192,14 +9306,14 @@ def _lint_probe_cases(check):
     # a fixture keeping none, so a probe clause that pushed the last print past
     # the bound was green there. The sign-off's did-line rides on two prints -
     # `done`, and the decision a moved parent stops at - so both are measured.
-    # PINNED TO THE AGENT PATH, a product gap: a session's dispatch print is
-    # inside `INSTRUCTION_BYTES` on its own (`sp2`), but on the session path
-    # the did-line riding on the phase reviewer's dispatch and on the triage
-    # carries the session's filing and runs the print past the bound.
-    with _part_on_agent_path(check, "lp7") as A:
-        with _part_on_agent_path(check, "lp7-nff") as A_nf:
-            if A is not None and A_nf is not None:
-                _lp_bound_case(check, A, A_nf)
+    # On the session path the did-line riding on the phase reviewer's dispatch
+    # and on the triage carries the session's filing; `fitted_did` holds it
+    # inside the bound, and the whole line is --explain's.
+    M_nf, why = _load("drive_phase_lint_probe_nff")
+    if M_nf is None:
+        check("lp7 the second driver copy loads", False, why)
+    else:
+        _lp_bound_case(check, M, M_nf)
 
     run, calls, root, mpath, seen = _probe_drive(M, "probe-survive",
                                                  mode="survive")
@@ -9876,6 +9990,13 @@ def _dispatched(text, role="executor"):
     Agent's, or a session's (`_SESSION_LINE`), whose writer is the executor."""
     found = []
     for line in text.splitlines():
+        wave = _WAVE_HEAD.match(line)
+        if wave:
+            found += [word.split(" ")[0] for word in wave.group(1).split(", ")
+                      if " " in word and not word.startswith("+") and {
+                          "writer": "executor"}.get(word.split(" ")[1],
+                                                    word.split(" ")[1]) == role]
+            continue
         hit = _DISPATCH.match(line)
         session = _SESSION_LINE.match(line)
         if session and {"writer": "executor"}.get(
@@ -10022,10 +10143,33 @@ def _rows_of(root, mpath, task_id):
 
 
 def _next_wave(M, root, mpath):
+    """`(code, text)` of one plain `next`, a did-line the print fitted to the
+    bound read whole from what `--explain` keeps (`_whole_did`)."""
     said = []
     with _Env(root):
         code = M.main(["next", PHASE, mpath, "--project-dir", root], out=said.append)
-    return code, "\n".join(said)
+    return code, _whole_did(root, "\n".join(said))
+
+
+_CUT_DID = re.compile(r"^\[drive-phase\] \S+: .*\d+ more: --explain \S+$")
+
+
+def _whole_did(root, text):
+    """`text` with a did-line cut to the print's bound (`fitted_did`) replaced
+    by the whole one `--explain` keeps, so a case reads what the drive did
+    from where the drive says it; a kept text that cannot be read leaves the
+    line as printed, so a read of it finds nothing and the case goes red."""
+    lines = text.split("\n")
+    if not lines or not _CUT_DID.match(lines[0]):
+        return text
+    kept = glob.glob(os.path.join(root, ".claude", "state", "**",
+                                  PHASE + ".explain"), recursive=True)
+    try:
+        with open(kept[0], encoding="utf-8") as fh:
+            whole = str(json.load(fh).get("text") or "").split("\n")
+    except (IndexError, OSError, ValueError, AttributeError):
+        return text
+    return "\n".join([whole[0]] + lines[1:])
 
 
 def _drive_source_decisions():
@@ -10509,7 +10653,7 @@ def _drive_follower_map(M, prefix, sharded=False):
         said = []
         with _Env(root):
             M.main(["next", PHASE, mpath, "--project-dir", root], out=said.append)
-        prints.append("\n".join(said))
+        prints.append(_whole_did(root, "\n".join(said)))
         if all(t.get("status") == "done" for t in tasks_of(mpath).values()):
             break
     return root, mpath, _GEN_PATH, fresh, prints
@@ -10737,6 +10881,8 @@ def _provisioned(log):
         return []
 
 
+# A wave's dispatch print: one line naming each member by id and role.
+_WAVE_HEAD = re.compile(r"^dispatch wave of \d+: (.+)$")
 _SESSION_LINE = re.compile(r"^dispatch run-agent-session\.py --role (\S+) --task (\S+)"
                            r".* prompt=(\S+)")
 
@@ -10744,7 +10890,16 @@ _SESSION_LINE = re.compile(r"^dispatch run-agent-session\.py --role (\S+) --task
 def _brief_of(root, text, task_id, role="executor"):
     """The text of the brief one dispatch line of `text` names for `task_id`:
     an Agent's `brief=`, or the `prompt=` a session line hands its writer
-    (`executor`) or reviewer."""
+    (`executor`) or reviewer. A wave's print names its members on one line,
+    so for a wave the lines are read from the text `--explain` keeps."""
+    if any(_WAVE_HEAD.match(line) for line in text.splitlines()):
+        kept = glob.glob(os.path.join(root, ".claude", "state", "**",
+                                      PHASE + ".explain"), recursive=True)
+        try:
+            with open(kept[0], encoding="utf-8") as fh:
+                text = str(json.load(fh).get("text") or "")
+        except (IndexError, OSError, ValueError, AttributeError):
+            return ""
     for line in text.splitlines():
         hit = _DISPATCH.match(line)
         brief = _BRIEF.search(line)
@@ -10963,8 +11118,8 @@ def _discard_run(M, prefix):
     with _Env(root):
         M.main(["next", PHASE, mpath, "--project-dir", root, "--answer",
                 "discard"], out=said.append)
-    return (root, mpath, tree, instruction(second), "\n".join(said),
-            _drive_state(root))
+    return (root, mpath, tree, instruction(second),
+            _whole_did(root, "\n".join(said)), _drive_state(root))
 
 
 def _wave_review_discard_cases(check):
@@ -21903,7 +22058,7 @@ def _rc_next(M, root, mpath, *extra):
         said = []
         code = M.main(["next", PHASE, mpath, "--project-dir", root] + list(extra),
                       out=said.append)
-    text = "\n".join(said)
+    text = _whole_did(root, "\n".join(said))
     return code, text, instruction(text)
 
 
@@ -22584,7 +22739,7 @@ def _e2e_wave_pair(check, M):
           "in ONE next, one dispatch line each, in id order, under the rule that "
           "sends them together: %r" % (first,),
           code == 0 and sent == ["P1.1", "P1.2"]
-          and "dispatch these together in one message; then next" in first)
+          and M.WAVE_RULE in first)
     lines = [ln for ln in first.splitlines() if ln.startswith("dispatch ")]
     check("wv2 every dispatch line of a wave stays inside %d bytes: %r"
           % (WAVE_LINE_BYTES, [len(ln.encode("utf-8")) for ln in lines]),

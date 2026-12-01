@@ -5914,17 +5914,27 @@ requests: dispatch the executor, `next`, dispatch the reviewer, `next`. `dp2` in
 `tests/test_drive_phase.py` counts them over a drive of a fixture plan. On every config both
 dispatches are `run-agent-session.py` sessions - the dispatch's `run:` line, which the main loop
 starts in the background, is a handle rather than the runner's whole command: `drive-phase.py
-launch <hand-out>`, the hand-out `open_dispatch` already writes, relative to the project
+launch <hand-out>`, the absolute path of the hand-out `open_dispatch` already writes
 (`session_command`). The whole command names the paths a session runs under, so its length grew
 with the temp directory a project sits in and a wave's later members fell past the cut `--explain`
-makes at `EXPLAIN_BYTES`; the handle's length is the plugin's path and the hand-out's name.
-`launch` reads the hand-out from the project `next` would find - `--project-dir`, else
-`CLAUDE_PROJECT_DIR`, else the cwd - and `exec`s its command where the platform has `exec`, so a
-background kill reaches the session; an unreadable hand-out is refused naming its path.
-`explain_text` keeps every `run:` line whole whatever else it cuts. `SESSION_BUDGET_RULE` is a note
-`--explain` prints above the `run:` lines (`signal_of`'s `notes`), not a line of the dispatch print,
-which it carried past `INSTRUCTION_BYTES`; `sp1`-`sp3` in `tests/test_drive_phase.py` hold all
-three. The reviewer's session files
+makes at `EXPLAIN_BYTES`; the handle carries the project's path once, inside the hand-out's. A
+handle relative to the project made `launch` resolve it against `--project-dir`, else
+`CLAUDE_PROJECT_DIR`, else the cwd - none of which the printed line carried - so a main loop whose
+shell stood in a wave member's tree was refused and the session never started; the absolute path
+starts it from any directory, and `launch` still reads a relative one against the project. It
+`exec`s the hand-out's command where the platform has `exec`, so a background kill reaches the
+session; an unreadable hand-out is refused naming its path. `explain_text` keeps every `run:` line whole whatever else it cuts, and gives the did-line
+on its first line all the room those leave. `SESSION_BUDGET_RULE` is a note `--explain` prints above the `run:`
+lines (`signal_of`'s `notes`), not a line of the dispatch print, which it carried past
+`INSTRUCTION_BYTES`. A session's filing - its record, round and cost - rides on the did-line of the
+next dispatch and of the triage, and the dispatch line under it leaves that did-line almost no
+room, so on those prints alone (`fits_did`) `render` keeps the clauses that fit and ends with how
+many it left out and the `--explain` that holds the did-line whole (`fitted_did`); a plain `next`
+keeps the explanation as `--signal` does, so `--explain` answers for either print. A wave prints
+its members' own dispatch lines while they fit the bound, and always for one member; past it, one line names each member by id and role
+(`WAVE_HEAD`), and the members' lines are notes `--explain` prints. `sp1`-`sp5` in
+`tests/test_drive_phase.py` hold these, and `lp7` holds the bound over a session drive's sign-off.
+The reviewer's session files
 nothing: its prompt ends with `REVIEWER_SESSION_RULE`, which tells it not to run its brief's
 `submit`, and the drive files the JSON object its last message ends with through `submit` itself
 (`reviewer_session_step`), once the saved stream shows the session opened something. A writer runs

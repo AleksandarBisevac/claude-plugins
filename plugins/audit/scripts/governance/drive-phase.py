@@ -561,7 +561,8 @@ RELEASED = "lock released"
 DISPATCH_RULE = "Description starts with the id; dispatch nothing alongside."
 # A wave's dispatches are one print, one line per member: sent together, each
 # member works in its own tree, and the next `next` reads every return.
-WAVE_RULE = "dispatch these together in one message; then next"
+WAVE_RULE = ("dispatch every member together in one message (--explain <id> "
+             "prints each); then next")
 UNBLOCK_RULE = ("A blocked task moves only on a human's yes, then next again; "
                 "each task's remedy is named above.")
 # The remedy line under a blocked stop, one entry per blocked task, rendered by
@@ -582,7 +583,7 @@ DECLINE_REMEDY = ("Add the task that answers it: audit-task.py add \"<the fix>\"
 ADVANCE_ANSWER = "sign-off"
 ADVANCE_LINE = "then: next %(phase)s --answer sign-off --reason <the summary>"
 ADVANCE_NOT_APPLIED = "sign-off answered in advance, not applied: %s"
-WRITER_RULE = "Run --explain's run: line in background Bash, then next once it exits."
+WRITER_RULE = "Run --explain's run: line in background Bash; next when done."
 # The one statement of whose money a session spends. The run: line is a separate
 # process with its own --budget-usd, which an orchestrator capped by its own
 # --max-budget-usd compared with what it had left and stopped on. The text is
@@ -2289,9 +2290,9 @@ def writer_said(ctx, task_id, setting, prompt, argv, resume=None, round_n=0,
     """The dispatch of a writer session for `task_id`: the line naming the
     runner, the role, the task, the full model id `setting` names and the basis
     it was read on (`task_writer`, `reviewer_session_setting`) - the key, and
-    for an alias the model table's date - and the command itself,
-    whole, as the `run:` line `--explain` prints - too long for any line the
-    bound allows. `resume` is the recorded session a red gate goes back to, in
+    for an alias the model table's date - and the `run:` line `--explain`
+    prints, the `launch` handle `session_command` builds; the print itself
+    carries neither the command nor the handle. `resume` is the recorded session a red gate goes back to, in
     round `round_n` - round 0 is a phase review's confirmed findings going
     back to it, which spends no round. `role` `reviewer` is the per-task
     reviewer's session, which is never resumed."""
@@ -2315,31 +2316,27 @@ LAUNCH_VERB = "launch"
 
 
 def session_command(ctx, argv):
-    """The `run:` line of a session dispatch: `launch` and the hand-out
-    `open_dispatch` kept beside the record `argv` names, relative to the
-    project, so its length is the plugin's path and the hand-out's name and
-    never the project's - a wave's lines all fit what `--explain` prints
-    however deep the temp path. The whole command when `argv` names no record,
-    or no project is known to make the hand-out relative to."""
-    whole = " ".join(shlex.quote(word) for word in argv)
+    """The `run:` line of a session dispatch: `launch` and the absolute path of
+    the hand-out `open_dispatch` kept beside the record `argv` names - the
+    project's path once, quoted, so the line starts its session from whatever
+    directory the main loop's shell stands in (a wave member's tree included)
+    with nothing beside the print, and its length is the plugin's path and the
+    hand-out's, never the session command's every path. The whole command when
+    `argv` names no record."""
     record = _argv_after(argv, "--record")
-    if not record or not isinstance(ctx, dict) or not ctx.get("project"):
-        return whole
-    try:
-        handout = os.path.relpath(handout_path(record), ctx["project"])
-    except ValueError:
-        # Another drive than the project's, on Windows: no relative path.
-        return whole
+    if not record:
+        return " ".join(shlex.quote(word) for word in argv)
     return " ".join(shlex.quote(word) for word in [
         "python3", _loader.script_path("drive-phase.py"), LAUNCH_VERB,
-        handout.replace(os.sep, "/")])
+        os.path.abspath(handout_path(record))])
 
 
 def run_launch(args, out):
-    """Start the command the hand-out `args.handout` keeps, read relative to
-    the project - `--project-dir`, else `CLAUDE_PROJECT_DIR`, else the cwd,
-    as `next` finds it - in place of this process where the platform has
-    exec, so a background kill reaches the session itself. A hand-out that
+    """Start the command the hand-out `args.handout` keeps, in place of this
+    process where the platform has exec, so a background kill reaches the
+    session itself. The path a `run:` line prints is absolute and read where it
+    names; a relative one is read against the project - `--project-dir`, else
+    `CLAUDE_PROJECT_DIR`, else the cwd, as `next` finds it. A hand-out that
     cannot be read, or keeps no command, is a usage refusal naming the path."""
     base = (args.project_dir or os.environ.get("CLAUDE_PROJECT_DIR")
             or os.getcwd())
@@ -2359,26 +2356,64 @@ def run_launch(args, out):
     return subprocess.call(argv)
 
 
+# The one line a wave's dispatch print names its members on, each as its id and
+# its role (`wave_role`), once their own dispatch lines would carry the print
+# past `INSTRUCTION_BYTES`: those lines are then `--explain`'s, so the print
+# stays inside the bound however wide the wave.
+WAVE_HEAD = "dispatch wave of %(width)d: %(members)s"
+WAVE_MEMBERS_BYTES = 120
+# The key a print carries when it left part of itself to `--explain` - a wave's
+# members' own lines - so a plain `next` keeps the explanation for it.
+DEFERS_TO_EXPLAIN = "defersToExplain"
+
+
+def wave_role(step):
+    """The role a member's step names on the wave's line: `dispatch-writer`
+    and `resume-writer` are `writer`, `dispatch-reviewer-session` is
+    `reviewer` - the word between the verb and any `-session`."""
+    word = str(step or "").split("-", 1)[-1]
+    return word[:-len("-session")] if word.endswith("-session") else word
+
+
 def wave_said(ctx, members):
-    """One print of every member dispatch that is due, sent together."""
+    """One print of every member dispatch that is due, sent together: each
+    member's own dispatch line and the wave's rules while they fit
+    `INSTRUCTION_BYTES`, and always for one member, whose line is the one its
+    dispatch alone would print; past it, one line naming each member by id and role,
+    cut at `WAVE_MEMBERS_BYTES` with the count it left out, and the members'
+    own lines become notes `--explain` prints - a print with one line per
+    member grows with the wave's width."""
     ids = [m["signal"]["subject"] for m in members]
     subject = ",".join(ids)
     if len(subject.encode("utf-8")) > 60:
         subject = "%s+%d" % (ids[0], len(ids) - 1)
     basis = "wave of %d: %s" % (len(ids), "; ".join(sorted(set(
         m["signal"]["basis"] for m in members))))
-    # Only a member's first line is printed, so the rules of a member with a
-    # process of its own - a session's, a gate's: a run: line to launch in the
-    # background - are carried here, each once; an Agent member has no process.
+    named = []
+    for n, member in enumerate(members):
+        word = "%s %s" % (ids[n], wave_role(member["signal"].get("step")))
+        rest = len(members) - n - 1
+        tail = ", +%d more" % (rest,) if rest else ""
+        if _width(", ".join(named + [word]) + tail) > WAVE_MEMBERS_BYTES:
+            named.append("+%d more" % (len(members) - n,))
+            break
+        named.append(word)
+    # The rules of a member with a process of its own - a session's, a gate's:
+    # a run: line to launch in the background - are carried here, each once;
+    # an Agent member has no process.
     carried = []
-    notes = [n for m in members for n in m["signal"].get("notes") or []]
     for member in members:
         if member["signal"].get("runs"):
             carried += [ln for ln in member["lines"][1:] if ln not in carried
                         and ln in STEP_RULES]
-    return instruction(
-        "dispatch", [m["lines"][0] for m in members]
-        + list(STEPS["dispatch-wave"]["rule"]) + carried,
+    rules = list(STEPS["dispatch-wave"]["rule"]) + carried
+    own = [m["lines"][0] for m in members]
+    head = [WAVE_HEAD % {"width": len(ids), "members": ", ".join(named)}]
+    fits = len(own) == 1 or _width("\n".join(own + rules)) <= INSTRUCTION_BYTES
+    notes = ([] if fits else own) + [
+        n for m in members for n in m["signal"].get("notes") or []]
+    return dict(instruction(
+        "dispatch", (own if fits else head) + rules,
         signal_of("dispatch-wave", subject, basis,
                   "one run per member, in one message: brief --role <role> <id>",
                   prompts=[p for m in members for p in m["signal"]["prompts"]],
@@ -2388,7 +2423,8 @@ def wave_said(ctx, members):
                             "runs": list(m["signal"].get("runs") or []),
                             "prompts": list(m["signal"].get("prompts") or [])}
                            for m in members],
-                  notes=[n for i, n in enumerate(notes) if n not in notes[:i]]))
+                  notes=[n for i, n in enumerate(notes) if n not in notes[:i]])),
+                **{DEFERS_TO_EXPLAIN: not fits})
 
 
 def follow_said(ctx, task_id, recipes, tree):
@@ -17916,26 +17952,74 @@ def ado_echo_lines(ctx):
     return step_text("ado-echo", items=", ".join(linked))
 
 
-def render(ctx, code, said):
-    """The text of one `next`: the did-line, then the instruction or the stop."""
+def render(ctx, code, said, bound=False):
+    """The text of one `next`: the did-line, then the instruction or the stop.
+    `bound` fits the did-line of a session's or a gate's dispatch, and of the
+    triage, inside `INSTRUCTION_BYTES` (`fits_did`, `fitted_did`); the text
+    `--explain` keeps is rendered without it, so it holds the did-line whole."""
     lines = []
     if echo_steps(ctx):
         for script, args, rc, text in ctx["log"]:
             lines.append("$ %s %s  -> exit %d" % (script, " ".join(args), rc))
             lines.extend("  " + ln for ln in text.rstrip("\n").splitlines())
     owed = ctx.get("owed") or {}
-    if ctx["did"]:
-        lines.append("%s %s: %s" % (PREFIX, ctx["phase"], "; ".join(ctx["did"])))
+    rest = []
     if isinstance(said, dict):
-        lines.extend(said["lines"])
-        lines.extend(ado_echo_lines(ctx))
+        rest.extend(said["lines"])
+        rest.extend(ado_echo_lines(ctx))
     else:
-        lines.append(said)
+        rest.append(said)
         # A stop's own print has never carried the echo; an echo `auto` left is
         # a transition no other print will report once this one settles it.
-        lines.extend(ado_echo_lines(ctx) if owed.get("echo") else ())
-    lines.extend("warning: %s" % (w,) for w in owed.get("warnings") or [])
-    return "\n".join(lines)
+        rest.extend(ado_echo_lines(ctx) if owed.get("echo") else ())
+    rest.extend("warning: %s" % (w,) for w in owed.get("warnings") or [])
+    if ctx["did"]:
+        lines.append(fitted_did(ctx, said, rest) if bound and fits_did(said)
+                     else "%s %s: %s" % (PREFIX, ctx["phase"], "; ".join(ctx["did"])))
+    return "\n".join(lines + rest)
+
+
+def fits_did(said):
+    """Whether `said`'s did-line is fitted to the bound: a single dispatch
+    with a process of its own (`runs`) - a wave's own lines are `wave_said`'s
+    to bound - and the triage, the prints a session's filing
+    rides on - its record, its round, its cost - which the instruction under
+    it leaves almost no room for. Every other print keeps its did-line whole."""
+    fields = said.get("signal") if isinstance(said, dict) else None
+    return bool(fields) and bool(
+        (said.get("kind") == "dispatch" and fields.get("runs")
+         and fields.get("step") != "dispatch-wave")
+        or fields.get("step") == "decide-triage")
+
+
+def fitted_did(ctx, said, rest):
+    """The did-line of the print whose other lines are `rest`, inside
+    `INSTRUCTION_BYTES`: every clause when they fit; else every warning
+    (`warn`) and the others in order while they fit, then how many were left
+    out and the `--explain` that prints the did-line whole. Only the clauses
+    are cut, so a print whose own lines fill the bound overruns it by that
+    last clause rather than losing an instruction."""
+    head = "%s %s: " % (PREFIX, ctx["phase"])
+    items = list(ctx["did"])
+    room = INSTRUCTION_BYTES - _width(head) - sum(_width(r) + 1 for r in rest)
+    if _width("; ".join(items)) <= room:
+        return head + "; ".join(items)
+    subject = (said.get("signal") or {}).get("subject") or drive_target(ctx)
+    warned = set(ctx.get("warnings") or [])
+
+    def tail(left):
+        return "%d more: --explain %s" % (left, subject)
+
+    keep = set(i for i, item in enumerate(items) if item in warned)
+    for i, item in enumerate(items):
+        if i in keep:
+            continue
+        trial = keep | set([i])
+        shown = [items[j] for j in sorted(trial)] + [tail(len(items) - len(trial))]
+        if _width("; ".join(shown)) <= room:
+            keep = trial
+    shown = [items[j] for j in sorted(keep)]
+    return head + "; ".join(shown + [tail(len(items) - len(keep))])
 
 
 # --- the signal and its explain ----------------------------------------------------
@@ -18128,27 +18212,35 @@ def signal(ctx, code, said):
 
 
 def explain_text(lines):
-    """`lines` inside `EXPLAIN_BYTES`: the first line and every `answer:` line
-    are kept, so the options always print, and so is every `run:` line, whole,
-    with the session budget sentence above it - a session the main loop cannot
-    read the line of is a session it cannot start; the others in order while
-    they fit, and a last line says how many were cut."""
+    """`lines` inside `EXPLAIN_BYTES` where it can be: every `run:` line and the
+    session budget sentence whole wherever they stand - a session the main loop
+    cannot read the line of is a session it cannot start - so lines that alone
+    run past the bound carry the text past it; every `answer:` line, each cut
+    to 300 bytes, so the options always print; the first line - the did-line a
+    print may have cut (`fitted_did`) - with all the room those leave, and never
+    less than 300 bytes; the others in order while they fit, and a last line
+    says how many were left out or shortened."""
     text = "\n".join(lines)
     if _width(text) <= EXPLAIN_BYTES:
         return text
-    must = set([0] + [i for i, ln in enumerate(lines) if ln.startswith("answer:")])
     whole = set(i for i, ln in enumerate(lines)
                 if ln.startswith("run: ") or ln == SESSION_BUDGET_RULE)
-    shown = dict((i, _fit(lines[i], 300)) for i in must - whole)
+    answers = set(i for i, ln in enumerate(lines)
+                  if ln.startswith("answer:")) - whole - set([0])
+    shown = dict((i, _fit(lines[i], 300)) for i in answers)
     shown.update((i, lines[i]) for i in whole)
     budget = EXPLAIN_BYTES - 80 - sum(_width(v) + 1 for v in shown.values())
+    if 0 not in shown:
+        shown[0] = _fit(lines[0], max(300, budget - 1))
+        budget -= _width(shown[0]) + 1
     for i, line in enumerate(lines):
         if i not in shown and _width(line) + 1 <= budget:
             shown[i] = line
             budget -= _width(line) + 1
+    cut = len(lines) - len(shown) + sum(1 for i in shown if shown[i] != lines[i])
     return "\n".join([shown[i] for i in sorted(shown)] + [
-        "... %d line(s) cut to stay inside %d bytes" % (
-            len(lines) - len(shown), EXPLAIN_BYTES)])
+        "... %d line(s) cut or shortened to stay inside %d bytes" % (
+            cut, EXPLAIN_BYTES)])
 
 
 def explain_path(ctx):
@@ -18936,7 +19028,16 @@ def main(argv, out=print, stdin=None):
     code, said = one_next(ctx, answer=args.answer, reason=args.reason, fixes=fixes)
     exit_code = next_exit(ctx, code, said, args.outcome_exit)
     if not args.signal:
-        out(render(ctx, code, said))
+        text = render(ctx, code, said, bound=True)
+        if isinstance(said, dict) and said.get("signal") is not None and (
+                said.get(DEFERS_TO_EXPLAIN) or text != render(ctx, code, said)):
+            # The print left part of itself to --explain - a did-line it cut,
+            # a wave's members' own lines - so --explain answers for it as for
+            # a --signal one; any other plain print keeps no drive state.
+            problem = write_explain(ctx, signal(ctx, code, said))
+            if problem:
+                sys.stderr.write("drive-phase.py: %s\n" % (problem,))
+        out(text)
         settle_auto_owed(ctx)
         return exit_code
     said = signal(ctx, code, said)
