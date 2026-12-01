@@ -80,6 +80,11 @@ import _machine_paths as _mpaths                   # noqa: E402  (machine_path_s
 DRIVER = "drive-phase.py"
 PHASE = "P1"
 TASKS = ("P1.1", "P1.2", "P1.3")
+# The config's `executor` block a fixture commits when the case names none:
+# a budget and no model, as a 4.0.0 config reads - every writer is a session
+# under it, the model resolved off the task's own. A case about a config
+# naming no budget passes `executor={}` (`_repo`).
+DEFAULT_EXECUTOR = {"writerBudgetUsd": 2.5}
 SESSION = "drive-fixture-session"
 BOUND = 300
 
@@ -90,7 +95,7 @@ _FIXTURE_IDENTITY = ("[user]\n\temail = fixture@example.com\n\tname = Fixture\n"
                      "[commit]\n\tgpgsign = false\n")
 
 
-def _load(modname, real_gate_choice=False, real_writer_setting=False):
+def _load(modname, real_gate_choice=False):
     """A fresh copy of the driver, or `(None, why)` when it cannot be loaded -
     a driver that is not there yet is a failing case, never a raise that ends
     the suite before any case ran. Its `run_verb` runs each verb in this
@@ -108,15 +113,10 @@ def _load(modname, real_gate_choice=False, real_writer_setting=False):
     where a case reads the decision a step came to (`_computed`), since the
     drive itself keeps none.
 
-    THE EXECUTOR AGENT NO CONFIG REACHES. A writer is a session on every
-    config: a task's own model resolved through the shipped table, or
-    `executor.writerModel`, under `executor.writerBudgetUsd`, and a config
-    naming no budget stops at the start. The Agent dispatch is still in the
-    driver until it is deleted, and most cases here drive it, so a copy reads a
-    config naming neither key the way an absent writer model used to read -
-    no session (`_agent_writer_setting`). The cases about the writer setting
-    itself load the driver with `real_writer_setting` and read the shipped
-    reading."""
+    The writer setting is the shipped reading: a fixture's config names a
+    budget (`DEFAULT_EXECUTOR`), so every writer and reviewer is a session.
+    A case about the executor Agent dispatch says so itself
+    (`_on_agent_path`)."""
     try:
         module = _loader.load_script(DRIVER, modname, cache=False)
     except Exception as exc:                                   # noqa: BLE001
@@ -124,17 +124,102 @@ def _load(modname, real_gate_choice=False, real_writer_setting=False):
     module.run_verb = _in_process_verbs(module)
     if not real_gate_choice and hasattr(module, "gate_in_background"):
         module.gate_in_background = lambda ctx, names, joins=None: (False, None)
-    if not real_writer_setting and hasattr(module, "writer_setting"):
-        module.writer_setting = _agent_writer_setting(module.writer_setting)
+    if _AGENT_PATH and hasattr(module, "writer_setting"):
+        module.writer_setting = _unnamed_writer_is_agent(module.writer_setting)
     _record_computed(module)
     return module, None
 
 
-def _agent_writer_setting(real):
+def _on_agent_path(module):
+    """Make `module` read every config as naming no writer, `(None, None)`, so
+    it dispatches the executor and reviewer Agents and takes their returns
+    through `submit`. Only a case about that path calls this; no config the
+    shipped reading accepts reaches it, and the case goes when the path does.
+    Its fixture commits `executor={}`, so the helpers that play an agent
+    (`_file_executor`, `_file_reviewer`) file through `submit` as one would."""
+    module.writer_setting = lambda config: (None, None)
+    return module
+
+
+# THE BLOCKS NOT YET MOVED ONTO WRITER SESSIONS. Each still drives the
+# executor Agent and files through `submit`: inside one of them a fixture
+# commits no `executor` block (`_default_executor`) and a driver copy reads a
+# config naming no writer key as no session (`_unnamed_writer_is_agent`).
+# Every other block runs on the shipped reading, a session under a budget.
+# A row here is a debt: move the block's cases onto sessions and delete the
+# row, or delete the cases with the Agent path when they are about it alone.
+_AGENT_PATH_BLOCKS = (
+    "_wave_advance_cases",
+    "_ascii_locale_cases",
+    "_recut_refused_move_cases",
+    "_recut_describes_staged_cases",
+    "_recut_crash_staged_cases",
+    "_recut_precondition_staged_cases",
+    "_close_evidence_cases",
+    "_carry_local_cases",
+    "_carry_cases",
+    "_lock_stop_cases",
+    "_drive_record_cases",
+    "_e2e_signoff_cases",
+    "_e2e_steps_cases",
+    "_e2e_wave_cases",
+    "_follower_wave_cases",
+    "_follower_index_cases",
+    "_follower_map_cases",
+    "_follower_shot_cases",
+    "_gate_choice_follow_cases",
+    "_empty_gate_cases",
+    "_git_stdin_cases",
+    "_refusal_once_cases",
+    "_kept_restart_cases",
+    "_lost_marks_cases",
+    "_lint_probe_cases",
+    "_lost_phase_wave_cases",
+    "_lost_state_dir_cases",
+    "_lost_wave_cases",
+    "_readback_cases",
+    "_ready_first_cases",
+    "_resume_from_shard_cases",
+    "_reopened_writer_cases",
+    "_scope_declared_cases",
+    "_slice_cases",
+    "_settle_stale_gate_cases",
+    "_rerun_along_cases",
+    "_set_aside_cases",
+    "_timing_cases",
+    "_timing_close_cases",
+    "_signoff_unit_cases",
+    "_signoff_verb_cases",
+    "_steps_verb_cases",
+    "_steps_unit_cases",
+    "_wave_unit_cases",
+    "_verdict_current_cases",
+    "_width_one_cases",
+    "_wave_redo_cases",
+    "_wave_regate_cases",
+    "_wave_record_cases",
+    "_wave_sibling_record_cases",
+    "_wave_record_mutant_cases",
+    "_wave_review_discard_cases",
+    "_writer_scope_cases",
+    "_stored_red_reviewed_cases",
+)
+# Non-empty while a block named above runs (`_agent_path_block`).
+_AGENT_PATH = []
+
+
+def _default_executor():
+    """The `executor` block a fixture commits when its case names none:
+    `DEFAULT_EXECUTOR`, or None - no block at all, the bytes those blocks
+    were written against - inside a block still on the Agent path."""
+    return None if _AGENT_PATH else DEFAULT_EXECUTOR
+
+
+def _unnamed_writer_is_agent(real):
     """`real` - the driver's `writer_setting` - except that a config whose
-    `executor` names neither writer key reads as no session, `(None, None)`:
-    the executor Agent dispatch the cases loaded without `real_writer_setting`
-    drive (`_load`)."""
+    `executor` names neither writer key reads as no session, `(None, None)`,
+    as it did before every writer was a session: only for the blocks in
+    `_AGENT_PATH_BLOCKS`."""
     def writer_setting(config):
         block = (config or {}).get("executor")
         block = block if isinstance(block, dict) else {}
@@ -142,6 +227,26 @@ def _agent_writer_setting(real):
             return None, None
         return real(config)
     return writer_setting
+
+
+def _agent_path_block(fn):
+    """`fn`, run with `_AGENT_PATH` set for its whole length."""
+    def block(check):
+        _AGENT_PATH.append(fn.__name__)
+        try:
+            return fn(check)
+        finally:
+            _AGENT_PATH.pop()
+    block.__name__, block.__doc__ = fn.__name__, fn.__doc__
+    return block
+
+
+def _wrap_agent_path_blocks(namespace):
+    """Replace each block `_AGENT_PATH_BLOCKS` names in `namespace` by its
+    `_agent_path_block`, so the STAGES table and the sweep's labels stay as
+    they are."""
+    for name in _AGENT_PATH_BLOCKS:
+        namespace[name] = _agent_path_block(namespace[name])
 
 
 def _record_computed(module):
@@ -190,8 +295,9 @@ def _repo_files(task_ids, gate, per_task, phase_gate, executor):
     template by (`_repo`)."""
     config = {"manifestPath": "docs/audit/audit-plan.json",
               "review": {"perTask": per_task}}
+    executor = _default_executor() if executor is None else executor
     if executor is not None:
-        config["executor"] = executor
+        config["executor"] = dict(executor)
     files = [(".claude/audit.config.json", json.dumps(config), None),
              (".gitignore", ".claude/state/\n", None)]
     # At least three sources: the findings these cases hand in name `src/f1.txt`
@@ -253,9 +359,10 @@ def _repo(prefix, task_ids=TASKS, gate=("true",), per_task="always",
     is `review.perTask`: `always` is the reviewer-per-task drive most cases here
     are about, and the `dk` cases drive the other two readings. `phase_gate`
     is the phase's own `testGate` when it differs from the tasks' gate.
-    `executor` is the config's `executor` object, absent when None - the `ws`
-    cases set the writer-session keys there, committed with the fixture so the
-    tree a gate measures holds no change of the config's own. A copy of the
+    `executor` is the config's `executor` object - `_default_executor()` when
+    None, a writer budget outside the blocks still on the Agent path, and `{}`
+    for a case about a config naming no budget - committed with the fixture so
+    the tree a gate measures holds no change of the config's own. A copy of the
     template for its files (`_REPO_TEMPLATES`), or - `fresh` - built in place,
     which only `fx2` asks for."""
     root = os.path.realpath(_harness.fixture_root("drive-%s-" % (prefix,)))
@@ -608,6 +715,20 @@ def _file_phase_review(root, mpath, text, findings=(), entry_over=None,
     last message at the next `next`. It calls every skill the session was
     started with, as a reviewer told to load its review skill does."""
     session = _run_argv(text) if not _BRIEF.search(text) else None
+    if not session and not _BRIEF.search(text) and _names_writer(root):
+        # The `next` print names the session but holds no `run:` line: the
+        # line is the phase's `--explain`, read through a copy of the driver
+        # of its own, as `_play_printed_session` reads a task's.
+        M, why = _load("drive_phase_review_helper")
+        if M is None:
+            return 99, why
+        _signal_raw(M, root, mpath)
+        block = _explain_of(M, root, mpath, PHASE)[1]
+        if not _run_argv(block):
+            return 98, "no run: line to play in %r" % (block,)
+        with _outside_env():
+            return _file_phase_review(root, mpath, block, findings, entry_over,
+                                      phase_intent)
     if session and _flag(session, "--role") == "reviewer" \
             and _flag(session, "--task") == PHASE:
         stubs = os.path.realpath(_harness.fixture_root("drive-phase-review-stub-"))
@@ -700,7 +821,8 @@ def sign_off(kind, text):
 
 def drive(M, root, mpath, on_dispatch=None, cap=40, returns=None,
           answer=sign_off, phase_review=True, findings=(), target=PHASE,
-          entry_over=None, phase_intent="matches", reviewer_answers=None):
+          entry_over=None, phase_intent="matches", reviewer_answers=None,
+          session_failures_ok=False):
     """Play the main loop until `done`, a stop, or `cap` calls.
 
     -> {"prints": [(code, text)], "steps": [instruction], "nexts", "dispatches",
@@ -708,6 +830,11 @@ def drive(M, root, mpath, on_dispatch=None, cap=40, returns=None,
     `session_failures` holds every printed session this drive played whose
     own exit was not 0, in play order - a session the drive could not run
     reads as failed there rather than as a quiet next `next` (`dsf2`).
+    A failed session RAISES (`SessionFailed`) once the drive ends, so the
+    block holding the case is red with the failures named - a drive that went
+    on past a session that never ran is not the drive the case describes.
+    Only a case about a failing session passes `session_failures_ok` and
+    reads the list itself.
     `on_dispatch(role, task)` runs after the test filed that agent's return,
     for a case that changes the tree between two steps. `answer(kind, text)`
     gives the flags that answer a printed decision, None to run a plain `next`
@@ -774,8 +901,17 @@ def drive(M, root, mpath, on_dispatch=None, cap=40, returns=None,
                                    .get(tid, "matches"))
                 if on_dispatch is not None:
                     on_dispatch(role, tid)
+    if session_failures and not session_failures_ok:
+        raise SessionFailed("a session this drive played failed: %r"
+                            % ([(t, r, c, o[-400:]) for t, r, c, o
+                                in session_failures],))
     return {"prints": prints, "steps": steps, "nexts": len(prints),
             "dispatches": dispatches, "session_failures": session_failures}
+
+
+class SessionFailed(AssertionError):
+    """A session `drive` played exited non-zero in a case that did not ask to
+    read failures itself (`session_failures_ok`)."""
 
 
 @contextlib.contextmanager
@@ -1435,7 +1571,7 @@ def _drive_session_failure_cases(check):
     real = names["_play_session"]
     names["_play_session"] = lambda *a, **k: (1, "the session failed")
     try:
-        run = drive(M, root, mpath, cap=3)
+        run = drive(M, root, mpath, cap=3, session_failures_ok=True)
     finally:
         names["_play_session"] = real
     failures = run["session_failures"]
@@ -1620,7 +1756,7 @@ def _preflight_before_start_cases(check):
     wave whose second member's model the table lacks starts neither member, and
     a phase `review.model` the table lacks stops the run before the writer
     spends anything, where it used to surface only at the reviewer's dispatch."""
-    M, why = _load("drive_phase_preflight", real_writer_setting=True)
+    M, why = _load("drive_phase_preflight", )
     if M is None:
         check("om6 the driver loads", False, why)
         return
@@ -1670,7 +1806,7 @@ def _writer_own_model_cases(check):
     to every task; an alias the table lacks and an absent
     `executor.writerBudgetUsd` each stop the drive before the task starts, so
     no attempt is spent on a session that could not run."""
-    M, why = _load("drive_phase_writer_own", real_writer_setting=True)
+    M, why = _load("drive_phase_writer_own", )
     if M is None:
         check("om1 the driver loads", False, why)
         return
@@ -1705,7 +1841,8 @@ def _writer_own_model_cases(check):
           and "run-agent-session.py --role" not in line + block
           and "audit-executor" not in line + block
           and task.get("status") == "pending" and not task.get("attempts"))
-    none_root, none_mpath = _repo("writer-nobudget-own", task_ids=TASKS[:1])
+    none_root, none_mpath = _repo("writer-nobudget-own", task_ids=TASKS[:1],
+                                  executor={})
     code, line = _signal_next(M, none_root, none_mpath)
     _c, block = _explain_of(M, none_root, none_mpath, PHASE)
     task = tasks_of(none_mpath).get("P1.1") or {}
@@ -5118,13 +5255,16 @@ def _reviewer_session_cases(check):
           code2 == 0 and body.get("verdict") == "clean"
           and "run-agent-session.py --role reviewer" not in line2
           and not [n for n in _notes(mpath2, "P1.1") if "cannot-tell" in n])
-    off_root, off_mpath = _repo("rv-off", task_ids=TASKS[:1])
+    off_root, off_mpath = _repo("rv-off", task_ids=TASKS[:1], executor={})
+    shipped = M.writer_setting
+    _on_agent_path(M)
     _signal_next(M, off_root, off_mpath)
     _file_executor(off_root, off_mpath, "P1.1")
     code3, line3 = _signal_next(M, off_root, off_mpath)
     check("rv6 THE ROLLBACK TWIN: with no writer session the reviewer is still the "
           "Agent, and names no session runner: %r" % ((code3, line3),),
           M.REVIEWER_AGENT in line3 and "run-agent-session.py" not in line3)
+    M.writer_setting = shipped
     _reviewer_redispatch_gate_cases(check, M, bindir, log)
     _reviewer_stream_branch_cases(check, M, bindir, log)
 
@@ -5372,8 +5512,14 @@ def _phase_reviewer_session_cases(check):
 
     # THE ROLLBACK TWIN: with no writer session the phase review is still the
     # Agent, and names no session runner.
-    off_root, off_mpath = _repo("prs-off", task_ids=TASKS[:1], per_task="phase")
-    run = drive(M, off_root, off_mpath, phase_review=False)
+    off_root, off_mpath = _repo("prs-off", task_ids=TASKS[:1], per_task="phase",
+                               executor={})
+    shipped = M.writer_setting
+    _on_agent_path(M)
+    try:
+        run = drive(M, off_root, off_mpath, phase_review=False)
+    finally:
+        M.writer_setting = shipped
     last = run["prints"][-1][1] if run["prints"] else ""
     check("prs4 THE ROLLBACK TWIN: with no writer session the phase review is "
           "still the reviewer Agent's dispatch, naming no session runner: %r"
@@ -9486,7 +9632,8 @@ def _wave_repo(prefix, width, red=(), per_task="phase", setup=None,
     if spare_file:
         with open(os.path.join(root, "src", "f3.txt"), "w", encoding="utf-8") as fh:
             fh.write("v0\n")
-    cfg["executor"] = executor
+    # Added to the fixture's own block, so the writer budget stays set.
+    cfg["executor"] = dict(cfg.get("executor") or {}, **executor)
     if ci is not None:
         cfg["ci"] = ci
     with open(cfg_path, "w", encoding="utf-8") as fh:
@@ -10647,7 +10794,7 @@ def _width_one_run(M, prefix, width, trees=None):
         cfg_path = os.path.join(root, ".claude", "audit.config.json")
         with open(cfg_path, encoding="utf-8") as fh:
             cfg = json.load(fh)
-        cfg["executor"] = {"waveWidth": width}
+        cfg["executor"] = dict(cfg.get("executor") or {}, waveWidth=width)
         if trees:
             cfg["executor"]["worktreeRoot"] = trees
         with open(cfg_path, "w", encoding="utf-8") as fh:
@@ -14636,7 +14783,9 @@ def _signal_drive_cases(check):
     check("sn5a the driver loads: %r" % (why,), M is not None)
     if M is None:
         return
-    root, mpath = _repo("signal", task_ids=TASKS[:2])
+    # Every case here reads the Agent dispatch prompt and files through submit.
+    _on_agent_path(M)
+    root, mpath = _repo("signal", task_ids=TASKS[:2], executor={})
     # A wave member's own tree: a checkout of the same commit, so it holds the
     # manifest and the config at the paths the project does, and no state.
     trees = os.path.realpath(_harness.fixture_root("drive-signal-tree-"))
@@ -15567,7 +15716,7 @@ def _auto_real_cases(check):
     # No config names a writer key here: a writer is a session on every config,
     # so the run the executor Agent used to take is the budget's stop, made
     # before the task starts, in a real process the test seam does not reach.
-    agent, agent_mpath = _repo("auto-agent", task_ids=TASKS[:1])
+    agent, agent_mpath = _repo("auto-agent", task_ids=TASKS[:1], executor={})
     runs = len(_stub_runs(log))
     code, out, err = _auto_process(agent, agent_mpath, PHASE, bindir, log)
     task = tasks_of(agent_mpath).get("P1.1") or {}
@@ -19443,7 +19592,7 @@ def _single_task_units(check):
         cfg = os.path.join(root_u, ".claude", "audit.config.json")
         with open(cfg, encoding="utf-8") as fh:
             config = json.load(fh)
-        config["executor"] = {"waveWidth": 3}
+        config["executor"] = dict(config.get("executor") or {}, waveWidth=3)
         with open(cfg, "w", encoding="utf-8") as fh:
             json.dump(config, fh)
         errs = io.StringIO()
@@ -24860,7 +25009,8 @@ def _timing_agent_cases(check, M):
     dispatched as Agents - the drive's hand-out stamp and the record of the
     return's filing bound a writer and a reviewer stage whose basis says the
     agent's own start is not recorded, and no wait stage is written."""
-    root, mpath = _repo("tm-agent", task_ids=TASKS[:1])
+    root, mpath = _repo("tm-agent", task_ids=TASKS[:1], executor={})
+    M = _on_agent_path(_load("drive_phase_tm_agent")[0])
     windows, lines = [], []
     for role, play in (("executor", _file_executor), ("reviewer", _file_reviewer)):
         window, said = _tm_window(M, root, mpath)
@@ -33872,6 +34022,9 @@ def _argv_floor_cases(check):
           ns is not None and ns["id"] == "P1.1" and ns["role"] == "executor"
           and ns["manifest"] == "docs/audit/audit-plan.json"
           and ns["project_dir"] == "/p")
+
+
+_wrap_agent_path_blocks(globals())
 
 
 if __name__ == "__main__":
