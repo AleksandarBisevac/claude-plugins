@@ -1,7 +1,7 @@
 {
   "id": "P196",
   "title": "A writer runs on its task's own model unless one model is configured, under a budget it must be given",
-  "status": "in_progress",
+  "status": "done",
   "description": "S2b.17 of the S2 at-HEAD plan, carrying owner decision OD1 (option 1 + A): task.model (sonnet low/med, opus high) through a shipped alias->full-id table, writerBudgetUsd 2.5 USD as the documented recommendation, a major change recorded in COMPATIBILITY.md for 4.0.0.",
   "desiredOutcome": "With no executor.writerModel, every writer session runs on its task's model resolved through one shipped, dated alias table whose basis every dispatch prints; an unknown alias is refused by name; executor.writerBudgetUsd is required for any run that writes; driveWithoutModel applies on every config.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "e05ef6cc76402ecbaa49584ab2ab8f2b48f1dedd",
   "branch": "audit/p196-a-writer-runs-on-its-task-s-ow",
-  "mergedAt": null,
+  "mergedAt": "2026-12-01T00:19:22Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -2219,5 +2219,6 @@
     "runId": "2026-12-01T00:17:17Z.21c5da",
     "status": "passed",
     "at": "2026-12-01T00:17:17Z"
-  }
+  },
+  "mergedHead": "4ef6dee611b083ec2922478983c5dbc01fe731f0"
 }

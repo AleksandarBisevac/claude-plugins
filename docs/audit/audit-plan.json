@@ -1245,7 +1245,7 @@
     {
       "id": "P196",
       "title": "A writer runs on its task's own model unless one model is configured, under a budget it must be given",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P196.json"
     }
   ],
