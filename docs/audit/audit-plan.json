@@ -1247,6 +1247,12 @@
       "title": "A writer runs on its task's own model unless one model is configured, under a budget it must be given",
       "status": "done",
       "shard": "phases/P196.json"
+    },
+    {
+      "id": "P197",
+      "title": "Retire the executor Agent path: every writer and reviewer is a session",
+      "status": "in_progress",
+      "shard": "phases/P197.json"
     }
   ],
   "fileIndex": {
@@ -1769,7 +1775,12 @@
       "P195.13-fj9",
       "P196.1",
       "P196.2",
-      "P196.3-mms"
+      "P196.3-mms",
+      "P197.1",
+      "P197.2",
+      "P197.3",
+      "P197.4",
+      "P197.7-m4f"
     ],
     "CONTRIBUTING.md": [
       "P2.2",
@@ -2457,7 +2468,10 @@
       "P195.17-fj9",
       "P195.19-fj9",
       "P196.2",
-      "P196.3-mms"
+      "P196.3-mms",
+      "P197.1",
+      "P197.4",
+      "P197.7-m4f"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -2571,7 +2585,8 @@
       "P169.27-6l3",
       "P169.28-6l3",
       "P169.32-6l3",
-      "P169.38-6l3"
+      "P169.38-6l3",
+      "P197.4"
     ],
     "docs/audit/audit-plan.json": [
       "P2.7",
@@ -3037,7 +3052,8 @@
       "P195.9-fj9",
       "P195.19-fj9",
       "P196.1",
-      "P196.2"
+      "P196.2",
+      "P197.4"
     ],
     "plugins/audit/SECURITY.md": [
       "P72.1"
@@ -3097,7 +3113,8 @@
       "P130.33-ywo",
       "P131.1",
       "P131.2",
-      "P148.5"
+      "P148.5",
+      "P197.3"
     ],
     "plugins/audit/agents/audit-explorer.md": [
       "P4.1",
@@ -3146,7 +3163,8 @@
       "P131.8",
       "P131.20-dau",
       "P148.5",
-      "P156.7"
+      "P156.7",
+      "P197.3"
     ],
     "plugins/audit/commands/audit.md": [
       "P1.6",
@@ -3229,7 +3247,8 @@
       "P148.10-xpz",
       "P148.21-xpz",
       "P156.8-3st",
-      "P196.2"
+      "P196.2",
+      "P197.3"
     ],
     "plugins/audit/commands/layout.md": [
       "P57.1",
@@ -3272,7 +3291,8 @@
       "P159.2",
       "P159.4-pue",
       "P159.5-pue",
-      "P196.2"
+      "P196.2",
+      "P197.3"
     ],
     "plugins/audit/commands/panel.md": [
       "P57.3",
@@ -3339,7 +3359,8 @@
       "P139.3-6sp",
       "P148.5",
       "P156.4",
-      "P159.2"
+      "P159.2",
+      "P197.3"
     ],
     "plugins/audit/commands/propose.md": [
       "P31.2",
@@ -3366,7 +3387,8 @@
       "P139.1",
       "P142.1",
       "P194.1",
-      "P196.2"
+      "P196.2",
+      "P197.3"
     ],
     "plugins/audit/commands/review.md": [
       "P7.1",
@@ -3385,7 +3407,8 @@
       "P131.5",
       "P139.1",
       "P187.1",
-      "P196.2"
+      "P196.2",
+      "P197.3"
     ],
     "plugins/audit/commands/run.md": [
       "P7.1",
@@ -3405,7 +3428,8 @@
       "P139.1",
       "P159.2",
       "P196.2",
-      "P196.3-mms"
+      "P196.3-mms",
+      "P197.3"
     ],
     "plugins/audit/commands/status.md": [
       "P7.1",
@@ -4090,7 +4114,8 @@
       "P182.2-jx2",
       "P184.1",
       "P192.1",
-      "P195.3"
+      "P195.3",
+      "P197.4"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -4242,7 +4267,8 @@
       "P169.24-6l3",
       "P169.7",
       "P169.41-6l3",
-      "P169.37-6l3"
+      "P169.37-6l3",
+      "P197.4"
     ],
     "plugins/audit/reference/phase-signoff.md": [
       "P61.5",
@@ -4301,7 +4327,8 @@
       "P169.38-6l3",
       "P187.1",
       "P188.1",
-      "P195.3"
+      "P195.3",
+      "P197.4"
     ],
     "plugins/audit/schema/audit-config.schema.json": [
       "P41.1",
@@ -4673,7 +4700,9 @@
       "P172.2",
       "P196.1",
       "P196.2",
-      "P196.3-mms"
+      "P196.3-mms",
+      "P197.1",
+      "P197.7-m4f"
     ],
     "plugins/audit/scripts/config/_help.py": [
       "P10.2",
@@ -5045,7 +5074,8 @@
       "P174.3",
       "P174.4",
       "P175.3",
-      "P191.2-l8h"
+      "P191.2-l8h",
+      "P197.2"
     ],
     "plugins/audit/scripts/governance/_invariants.py": [
       "P22.5",
@@ -5195,7 +5225,8 @@
       "P122.8-z4y",
       "P130.8",
       "P131.1",
-      "P131.2"
+      "P131.2",
+      "P197.5"
     ],
     "plugins/audit/scripts/governance/_scoped_commit.py": [
       "P29.5",
@@ -6314,7 +6345,8 @@
       "P195.10-fj9",
       "P195.3",
       "P195.13-fj9",
-      "P195.16-fj9"
+      "P195.16-fj9",
+      "P197.2"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -7168,7 +7200,8 @@
       "P194.3-4hm",
       "P195.3",
       "P195.4-fj9",
-      "P195.1"
+      "P195.1",
+      "P197.2"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -7446,7 +7479,8 @@
       "P161.8-toy",
       "P161.9-toy",
       "P183.1",
-      "P183.2-7cu"
+      "P183.2-7cu",
+      "P197.5"
     ],
     "plugins/audit/templates/audit-plan.starter.json": [
       "P1.5"
@@ -9970,7 +10004,8 @@
       "P170.4-yl6",
       "P195.5-fj9",
       "P195.6-fj9",
-      "P195.9-fj9"
+      "P195.9-fj9",
+      "P197.5"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -11976,7 +12011,8 @@
       "P125.5",
       "P128.5-0h5",
       "P125.55-0h5",
-      "P125.65-0h5"
+      "P125.65-0h5",
+      "P197.5"
     ],
     "tools/stream-cost.py": [
       "P117.1",
@@ -11990,7 +12026,8 @@
       "P125.2",
       "P128.7-0h5",
       "P195.6-fj9",
-      "P195.9-fj9"
+      "P195.9-fj9",
+      "P197.5"
     ],
     "docs/research/pipeline-cost-analysis.md": [
       "P117.1",
@@ -12291,7 +12328,9 @@
       "P195.17-fj9",
       "P196.1",
       "P196.2",
-      "P196.3-mms"
+      "P196.3-mms",
+      "P197.1",
+      "P197.7-m4f"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -12479,7 +12518,8 @@
       "P195.1",
       "P195.3",
       "P195.10-fj9",
-      "P195.17-fj9"
+      "P195.17-fj9",
+      "P197.2"
     ],
     "plugins/audit/tests/test__filed_returns.py": [
       "P118.3",
@@ -12592,7 +12632,8 @@
       "P188.1",
       "P192.1",
       "P195.3",
-      "P195.13-fj9"
+      "P195.13-fj9",
+      "P197.4"
     ],
     "docs/research/pipeline-cost-results.md": [
       "P118.19-v7t",
@@ -13386,7 +13427,8 @@
       "P131.1",
       "P131.2",
       "P131.15-dau",
-      "P109.9"
+      "P109.9",
+      "P197.5"
     ],
     "tools/ui-tests/number-format.test.mjs": [
       "P130.8",
@@ -13419,7 +13461,8 @@
     ],
     "tools/_usage_bench.py": [
       "P130.9",
-      "P131.2"
+      "P131.2",
+      "P197.5"
     ],
     "plugins/audit/scripts": [
       "P130.9"
@@ -13725,7 +13768,9 @@
       "P172.2",
       "P196.1",
       "P196.2",
-      "P196.3-mms"
+      "P196.3-mms",
+      "P197.1",
+      "P197.7-m4f"
     ],
     "tests/test__demo_cast.py": [
       "P131.1",
@@ -13897,7 +13942,8 @@
       "P174.2",
       "P175.3",
       "P189.1",
-      "P191.2-l8h"
+      "P191.2-l8h",
+      "P197.2"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -13921,7 +13967,8 @@
       "P195.1",
       "P195.10-fj9",
       "P195.3",
-      "P195.17-fj9"
+      "P195.17-fj9",
+      "P197.2"
     ],
     "tests/test__fmt.py": [
       "P131.1"
@@ -14183,7 +14230,10 @@
       "P131.2",
       "P131.15-dau",
       "P109.7",
-      "P175.4-i91"
+      "P175.4-i91",
+      "P197.3",
+      "P197.4",
+      "P197.5"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -14480,7 +14530,8 @@
       "P195.4-fj9",
       "P195.1",
       "P195.7-fj9",
-      "P195.3"
+      "P195.3",
+      "P197.2"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -14594,7 +14645,8 @@
       "P195.10-fj9",
       "P195.3",
       "P195.13-fj9",
-      "P195.16-fj9"
+      "P195.16-fj9",
+      "P197.2"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -14898,7 +14950,10 @@
       "P195.17-fj9",
       "P196.1",
       "P196.2",
-      "P196.3-mms"
+      "P196.3-mms",
+      "P197.1",
+      "P197.6-m4f",
+      "P197.7-m4f"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -14934,7 +14989,8 @@
     ],
     "tests/test_gen_demo_usage.py": [
       "P131.1",
-      "P131.2"
+      "P131.2",
+      "P197.5"
     ],
     "tests/test_guard_bash_writes.py": [
       "P131.1",
@@ -15339,7 +15395,8 @@
       "P195.13-fj9"
     ],
     "tools/demo/gen-demo-usage.py": [
-      "P131.2"
+      "P131.2",
+      "P197.5"
     ],
     "tools/lints/_config_rules_lints.py": [
       "P131.2"
@@ -15577,7 +15634,9 @@
       "P159.2",
       "P159.4-pue",
       "P159.5-pue",
-      "P196.2"
+      "P196.2",
+      "P197.1",
+      "P197.7-m4f"
     ],
     "tests/test_drive_without_model.py": [
       "P159.2",
@@ -15591,7 +15650,9 @@
       "P162.2-zz6",
       "P169.37-6l3",
       "P195.3",
-      "P196.2"
+      "P196.2",
+      "P197.1",
+      "P197.7-m4f"
     ],
     "plugins/audit/scripts/ui/report/filters.js": [
       "P163.1",
@@ -16051,6 +16112,27 @@
     ],
     "changelog.d/P196.3.fixed.md": [
       "P196.3-mms"
+    ],
+    "changelog.d/P197.1.removed.md": [
+      "P197.1"
+    ],
+    "changelog.d/P197.2.removed.md": [
+      "P197.2"
+    ],
+    "changelog.d/P197.3.removed.md": [
+      "P197.3"
+    ],
+    "changelog.d/P197.4.changed.md": [
+      "P197.4"
+    ],
+    "tests/test_stream_cost.py": [
+      "P197.5"
+    ],
+    "changelog.d/P197.5.changed.md": [
+      "P197.5"
+    ],
+    "changelog.d/P197.7.removed.md": [
+      "P197.7-m4f"
     ]
   },
   "bugs": [

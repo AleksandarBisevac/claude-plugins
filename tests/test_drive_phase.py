@@ -483,16 +483,19 @@ def _write_lf(path, text):
         fh.write(text)
 
 
-def _edit(root, task_id, text):
-    """Write `text` into the task's own file: `src/f<n>.txt` for a fixture task,
+def _task_file(root, task_id):
+    """The task's own file, repo-relative: `src/f<n>.txt` for a fixture task,
     the first file the plan declares for any other - a fix task added in the
     drive."""
     if task_id in TASKS:
-        rel = "src/f%d.txt" % (TASKS.index(task_id) + 1,)
-    else:
-        mpath = os.path.join(root, "docs", "audit", "audit-plan.json")
-        rel = (tasks_of(mpath).get(task_id, {}).get("files") or ["src/f1.txt"])[0]
-    _write_lf(os.path.join(root, *rel.split("/")), text)
+        return "src/f%d.txt" % (TASKS.index(task_id) + 1,)
+    mpath = os.path.join(root, "docs", "audit", "audit-plan.json")
+    return (tasks_of(mpath).get(task_id, {}).get("files") or ["src/f1.txt"])[0]
+
+
+def _edit(root, task_id, text):
+    """Write `text` into the task's own file (`_task_file`)."""
+    _write_lf(os.path.join(root, *_task_file(root, task_id).split("/")), text)
 
 
 def _executor_body(task_id, over=None):
@@ -609,6 +612,10 @@ _DISPATCH = re.compile(r"^dispatch (\S+) (\S+)")
 # A gate the drive leaves to the background: its subject is the task after
 # `--task`, or the phase the bare word names.
 _GATE_DISPATCH = re.compile(r"^dispatch run-test-gate\.py (?:--task )?(\S+)")
+# A writer or reviewer the drive starts as a headless session: the role after
+# `--role` (`writer` is the executor's seat) and the subject after `--task`.
+_SESSION_DISPATCH = re.compile(
+    r"^dispatch run-agent-session\.py --role (\S+) --task (\S+)")
 
 
 def instruction(text):
@@ -620,6 +627,10 @@ def instruction(text):
         gate = _GATE_DISPATCH.match(line)
         if gate:
             return ("dispatch", "gate", gate.group(1))
+        session = _SESSION_DISPATCH.match(line)
+        if session:
+            role = "executor" if session.group(1) == "writer" else "reviewer"
+            return ("dispatch", role, session.group(2))
         hit = _DISPATCH.match(line)
         if hit:
             role = "executor" if hit.group(1).endswith("executor") else "reviewer"
@@ -659,6 +670,7 @@ def drive(M, root, mpath, on_dispatch=None, cap=40, returns=None,
     prints, steps = [], []
     dispatches = 0
     reply = []
+    stubs = None
     with _Env(root):
         for _ in range(cap):
             said = []
@@ -696,7 +708,12 @@ def drive(M, root, mpath, on_dispatch=None, cap=40, returns=None,
                 if tid == PHASE and not phase_review:
                     break
                 dispatches += 1
-                if role == "executor":
+                if "dispatch run-agent-session.py " in text:
+                    stubs = _play_dispatched_session(M, root, mpath, role, tid,
+                                                     text, stubs, findings,
+                                                     entry_over, phase_intent,
+                                                     reviewer_answers)
+                elif role == "executor":
                     _file_executor(root, mpath, tid, (returns or {}).get(tid))
                 elif tid == PHASE:
                     _file_phase_review(root, mpath, text, findings,
@@ -708,6 +725,63 @@ def drive(M, root, mpath, on_dispatch=None, cap=40, returns=None,
                     on_dispatch(role, tid)
     return {"prints": prints, "steps": steps, "nexts": len(prints),
             "dispatches": dispatches}
+
+
+@contextlib.contextmanager
+def _outside_env():
+    """The block runs without what `_Env` pins - the session id, the project
+    and Claude's home - as the main loop's Bash runs a session's `run:` line:
+    a session started under the drive's own pinned session id never ends."""
+    names = list(_Env.PINNED) + ["CLAUDE_PROJECT_DIR", "CLAUDE_CONFIG_DIR"]
+    held = dict((n, os.environ.pop(n, None)) for n in names)
+    try:
+        yield
+    finally:
+        for name, value in held.items():
+            if value is not None:
+                os.environ[name] = value
+
+
+def _play_dispatched_session(M, root, mpath, role, tid, text, stubs, findings,
+                             entry_over, phase_intent, reviewer_answers):
+    """Play the session one `next` dispatched, as the main loop runs it: the
+    `run:` line `--explain` prints, through the stub `claude` (`_writer_stub`),
+    made once per drive under `stubs` and returned for the next dispatch. The
+    drive files the session's last message at the following `next`, so nothing
+    is submitted here. A writer writes the task's own file; a per-task reviewer
+    answers `reviewer_answers`' intent, `matches` where it names none; the
+    phase reviewer is `_file_phase_review`'s own session play."""
+    if stubs is None:
+        stubs = os.path.realpath(_harness.fixture_root("drive-session-stub-"))
+        _writer_stub(stubs)
+    # `--explain` answers about the last SIGNAL only, so one is taken first: a
+    # wait on the session not yet run, which spends no attempt and whose
+    # explain still holds the run line.
+    _signal_raw(M, root, mpath)
+    block = _explain_of(M, root, mpath, tid)[1]
+    if tid == PHASE:
+        with _outside_env():
+            _file_phase_review(root, mpath, block, findings, entry_over,
+                               phase_intent)
+        return stubs
+    argv = _run_argv(block) or []
+    bindir = os.path.join(stubs, "bin")
+    log = os.path.join(stubs, "runs.jsonl")
+    if role == "executor":
+        with _outside_env():
+            _play_session(root, argv, bindir, log, WRITER_COSTS[0],
+                          edit={_task_file(root, tid): "changed by %s\n" % (tid,)})
+        return stubs
+    described = (tasks_of(mpath).get(tid) or {}).get("description") or ""
+    body = {"findings": [],
+            "intent": {"answer": (reviewer_answers or {}).get(tid, "matches"),
+                       "note": "as asked: %s" % (described,)},
+            "verdict": "clean"}
+    with _outside_env():
+        _play_session(root, argv, bindir, log, WRITER_COSTS[1], tools=3,
+                      skills=_skill_flags(argv),
+                      result="The task read.\n%s" % (json.dumps(body),))
+    return stubs
 
 
 def model_steps(run):
