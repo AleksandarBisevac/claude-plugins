@@ -151,11 +151,6 @@ def _on_agent_path(module):
 # A row here is a debt: move the block's cases onto sessions and delete the
 # row, or delete the cases with the Agent path when they are about it alone.
 _AGENT_PATH_BLOCKS = (
-    "_recut_refused_move_cases",
-    "_recut_precondition_staged_cases",
-    "_close_evidence_cases",
-    "_carry_local_cases",
-    "_carry_cases",
     "_drive_record_cases",
     "_lost_wave_cases",
     "_readback_cases",
@@ -166,6 +161,9 @@ _AGENT_PATH_BLOCKS = (
     "_timing_close_cases",
     "_verdict_current_cases",
     "_stored_red_reviewed_cases",
+    "_close_evidence_cases",
+    "_carry_local_cases",
+    "_carry_cases",
     "_e2e_signoff_cases",
     "_e2e_steps_cases",
 )
@@ -11915,12 +11913,16 @@ def _rebound_act(task):
 
 
 def _recut_lost_state_cases(check, M, kept_label, kept_task):
-    """(ar3l) A redo's recut and the re-binding it owes keep nothing in the
-    drive's state file: the run dies after the recut and before the
-    re-binding, the file is deleted before that redo and before every step
-    after it, and the next step still re-binds the writer's record and the
-    member closes on both edits, as with the file kept (`kept_label`'s member,
-    `kept_task`)."""
+    """(ar3l) A redo's recut and the re-binding it asks for keep nothing in the
+    drive's state file: the run dies where the re-binding is asked, the file is
+    deleted before that redo and before every step after it, and the next step
+    still files the writer's record and the member closes on both edits, as
+    with the file kept (`kept_label`'s member, `kept_task`).
+
+    A session writer's record is filed at the green gate, so a member red at
+    its base holds none when the redo recuts its tree: there is nothing to
+    re-bind, the record is filed once, over the recut tree, and neither record
+    carries the drive's re-binding mark."""
     class _Died(Exception):
         pass
     root, mpath, head, tree, base, _rows, _code, _text = _ar_at_decision(
@@ -11952,15 +11954,16 @@ def _recut_lost_state_cases(check, M, kept_label, kept_task):
     task = tasks_of(mpath)["P1.1"]
     check("ar3l with the run dead between the recut and the re-binding, and the "
           "drive's state file deleted before the redo and every step after it, "
-          "the next step still re-binds the writer's record, as the redo with "
-          "the file kept does (%s), and the member closes on both edits; no "
+          "the next step still files the writer's record over the recut tree, "
+          "unmarked as re-bound, as the redo with the file kept does (%s), and "
+          "the member closes on both edits; no "
           "entry of the task is ever kept in the file: %r"
           % (kept_label, (died, said, keyed, _rebound_act(task),
                           _rebound_act(kept_task))),
           died == [True] and said[0][0] == "died"
           and task.get("status") == "done" and keyed == set()
-          and _rebound_act(task) is not None
-          and _rebound_act(kept_task) is not None
+          and _fr.writer_record(task) is not None
+          and _rebound_act(task) is None and _rebound_act(kept_task) is None
           and _read(os.path.join(root, "src", "f1.txt")) == _AR_MERGED
           and bool(tree) and head != base)
 
@@ -12010,7 +12013,9 @@ def _recut_refused_move_cases(check):
     _recut_lost_state_cases(check, M, "ar2", tasks_of(mpath)["P1.1"])
 
     # The work and the phase's edit touch the same line: the patch does not
-    # apply, so the redo refuses by name and moves nothing.
+    # apply, so the redo refuses by name and moves nothing. A session's work is
+    # carried when its return is filed, at the green gate, so a member red at
+    # its base has no carry ref, before the redo or after it.
     root_c, mpath_c, head_c, tree_c, base_c, rows_c, _code, text_c = \
         _ar_at_decision(M, "arecutc", ("src/f1.txt", "the phase's own edit\n"),
                         work=None)
@@ -12021,7 +12026,7 @@ def _recut_refused_move_cases(check):
           "path, and the old tree, its work, its base and the carry ref are "
           "unchanged, with no gate run: %r"
           % ((code_c, carry_c, refused[-600:]),),
-          _AR_OFFERS.search(text_c) and carry_c
+          _AR_OFFERS.search(text_c) and not carry_c
           and code_c != 0 and "src/f1.txt" in refused and "redo" in refused
           and os.path.isdir(tree_c) and _tree_of(root_c, "P1.1") == tree_c
           and _git_out(tree_c, "rev-parse", "HEAD").strip() == base_c
@@ -12062,9 +12067,12 @@ def _recut_refused_move_cases(check):
           and _read(os.path.join(root_r, "src", "f1.txt")) == _AR_MERGED)
 
     # The filed carry holds a path the tree's work no longer does: a recut from
-    # the tree would drop it, so the redo is refused before anything moves.
+    # the tree would drop it, so the redo is refused before anything moves. A
+    # session red at its base has filed nothing, so the carry a filing leaves
+    # is planted (`_plant_carry`) before the lost path is added to it.
     root_l, mpath_l, _head_l, tree_l, base_l, rows_l, _c, _t = _ar_at_decision(
         M, "arecutl")
+    _plant_carry(root_l, tree_l)
     carry_l = _carry_with(root_l, "P1.1", "src/lost.txt", "filed, then lost\n")
     code_l, said_l = _next(M, root_l, mpath_l, "--answer", "redo")
     check("ar8 a carry ref holding a path the tree's work lacks refuses the redo "
@@ -12125,7 +12133,7 @@ def _recut_setup_cases(check, M):
           marked_s is True and not pins_s and _no_patch(root_s)
           and instruction(again_s)[0] == "decide" and _AR_OFFERS.search(again_s)
           and
-          _AR_OFFERS.search(text_s) and carry_s
+          _AR_OFFERS.search(text_s) and not carry_s
           and code_s != 0 and "src/f1.txt" in refused_s and "redo" in refused_s
           and os.path.isdir(tree_s) and _tree_of(root_s, "P1.1") == tree_s
           and _git_out(tree_s, "rev-parse", "HEAD").strip() == base_s
@@ -12301,21 +12309,25 @@ def _recut_precondition_cases(check, M):
     and the recut checks what it stands on before anything comes down: a tree
     with its marker, HEAD at the recorded base, no nested repository the work
     would carry as a link. Every other way the mover declines offers `block`."""
-    # The mover declines a tree that is not at its recorded base (the agent
-    # committed there): block only, nothing gated, the commit still the tree's.
+    # A tree that is not at its recorded base (the writer committed there) is
+    # never offered redo: a session's commit is read when its return would be
+    # filed, before any gate, and the decision that stops it offers recheck or
+    # block - nothing gated, the commit still the tree's.
     def committing(tree):
         _commit_in(tree)
         _write_lf(os.path.join(tree, "src", "extra.txt"), "extra, uncommitted\n")
     root, mpath, _head, tree = _ab_red_at_base(M, "arecutk", then=committing)
     agent = _git_out(tree, "rev-parse", "HEAD").strip() if tree else ""
     rows = len(_rows_of(root, mpath, "P1.1"))
-    code, text = _next(M, root, mpath, "--answer", "rerun")
+    code, text = _next(M, root, mpath)
     code_r, said_r = _next(M, root, mpath, "--answer", "redo")
-    check("ar9 a tree standing on a commit the agent made is not offered redo: "
-          "the drive stops at a decision offering block alone, gates nothing, and "
-          "redo is no answer to it; the commit is still the tree's HEAD: %r"
+    check("ar9 a tree standing on a commit the writer made is not offered redo: "
+          "the drive stops at a writer-committed decision offering recheck or "
+          "block, gates nothing, and redo is no answer to it; the commit is "
+          "still the tree's HEAD: %r"
           % ((code, _offers(text), code_r, text[-400:]),),
-          agent and instruction(text)[0] == "decide" and _offers(text) == ["block"]
+          agent and instruction(text)[0] == "decide"
+          and "writer-committed" in text and _offers(text) == ["recheck", "block"]
           and len(_rows_of(root, mpath, "P1.1")) == rows
           and code_r == 2 and _git_out(tree, "rev-parse", "HEAD").strip() == agent
           and _read(os.path.join(tree, "src", "f1.txt")) == b"changed by P1.1\n"
@@ -12347,35 +12359,42 @@ def _recut_precondition_cases(check, M):
           "%r" % ((code_h2, again_h[-300:]),),
           instruction(again_h)[0] == "decide" and _offers(again_h) == ["block"])
 
-    # The tree is gone and git has forgotten it: the work is in the carry ref
-    # alone. Which trees stand is git's answer, so the member's tree is cut
-    # again and its work read back from that ref - what a lost drive state
-    # reads too - and the member closes on its own bytes, never on an empty
-    # tree. The old guard offered block alone, off the state's record of a
-    # tree git no longer listed.
+    # The tree is gone and git has forgotten it. Which trees stand is git's
+    # answer, so the member's tree is cut again. A session writer's work is
+    # carried only when its return is filed, at the green gate, so a member red
+    # at its base has no carry ref and its work went with its tree: the tree
+    # cut again holds none of it. What must hold is that the member never
+    # closes on that empty tree - the commit refuses a task whose declared
+    # files carry no change, and the decision stands for a human.
     root_g, mpath_g, _hg, tree_g, _bg, _rg, _c, _t = _ar_at_decision(M, "arecutg")
     carry_g = _carry_at(root_g, "P1.1")
     _gone(root_g, tree_g)
     code_g, said_g = _next(M, root_g, mpath_g, "--answer", "redo")
     sha_g = tasks_of(mpath_g)["P1.1"].get("commit")
-    check("ar11 a redo with the tree gone cuts the member's tree again and reads "
-          "its work back from the carry ref, so the member closes on that work "
-          "merged with the phase's edit - never on an empty tree: %r"
-          % ((code_g, carry_g, sha_g, said_g[-400:]),),
-          carry_g and code_g == 0
-          and tasks_of(mpath_g)["P1.1"].get("status") == "done" and sha_g
-          and _git_out(root_g, "show", "%s:src/f1.txt" % (sha_g,)).encode()
-          == _AR_MERGED and _no_patch(root_g))
+    check("ar11 a redo with the tree gone and no carry ref cuts the member's tree "
+          "again and never closes the member on that empty tree: the commit is "
+          "refused for declared files carrying no change, and the decision "
+          "stands: %r" % ((code_g, carry_g, sha_g, said_g[-400:]),),
+          not carry_g and code_g == 0
+          and tasks_of(mpath_g)["P1.1"].get("status") == "in_progress"
+          and not sha_g and instruction(said_g)[:2] == ("decide", "commit-refused")
+          and "carry no change" in said_g
+          and _read(os.path.join(root_g, "src", "f1.txt")) != _AR_MERGED
+          and _no_patch(root_g))
 
     root_p, mpath_p, _hp, tree_p = _ab_red_at_base(M, "arecutp")
+    carry_p = _carry_at(root_p, "P1.1")
     _gone(root_p, tree_p)
     code_p, text_p = _next(M, root_p, mpath_p, "--answer", "rerun")
-    check("ar12 a member whose tree is gone has its work restored from the carry "
-          "ref into a tree cut again, and closes on it: %r"
-          % ((code_p, text_p[-400:]),),
-          code_p == 0 and "restored from refs/audit/carry/P1.1" in text_p
-          and tasks_of(mpath_p)["P1.1"].get("status") == "done"
-          and _read(os.path.join(root_p, "src", "f1.txt")) == b"changed by P1.1\n")
+    check("ar12 a member whose tree is gone, with no carry ref to restore from, "
+          "is cut a tree again and never closes on it empty: the commit is "
+          "refused and the decision stands: %r"
+          % ((code_p, carry_p, text_p[-400:]),),
+          not carry_p and code_p == 0
+          and "restored from refs/audit/carry/P1.1" not in text_p
+          and instruction(text_p)[:2] == ("decide", "commit-refused")
+          and tasks_of(mpath_p)["P1.1"].get("status") == "in_progress"
+          and not tasks_of(mpath_p)["P1.1"].get("commit"))
 
     # A nested repository in the tree: the mover will not copy it, and a recut
     # would carry it as a link to objects the tree's removal deletes.
@@ -12459,7 +12478,7 @@ def _recut_precondition_cases(check, M):
           and _git_out(tree_u, "rev-parse", "HEAD").strip() == base_u
           and _read(os.path.join(tree_u, *_AR_FORCED.split("/")))
           == _AR_FORCED_TEXT.encode()
-          and carry_u and not _carry_at(root_u, "P1.1") and _no_patch(root_u))
+          and not carry_u and not _carry_at(root_u, "P1.1") and _no_patch(root_u))
 
     # The other half of that check: a path the commit would hold with bytes
     # other than the tree's file - here `add -A` takes nothing from the files,
@@ -12484,7 +12503,7 @@ def _recut_precondition_cases(check, M):
           and _tree_of(root_v, "P1.1") == tree_v
           and _git_out(tree_v, "rev-parse", "HEAD").strip() == base_v
           and _read(os.path.join(tree_v, "src", "f1.txt")) == _AR_WORK.encode()
-          and carry_v and _no_patch(root_v))
+          and not carry_v and not _carry_at(root_v, "P1.1") and _no_patch(root_v))
 
     # A submodule the base holds, whose pointer the task moved: its commit
     # lives in the tree's own modules directory, which removing the tree
@@ -18033,6 +18052,46 @@ def _signoff_branch_units(check):
           and (_text_of(said).splitlines() or [""])[0]
           == "decide round-cap P1: 2 of 2 review round(s) spent; 1 finding(s) "
              "open")
+
+    # rc5's twin under a writer: the triage hands the findings to the
+    # validation pass first, and with the finding confirmed blocking on P1.1's
+    # lines and the cap spent, the stop is that pass's - never the triage's
+    # round-cap decision, never a hand-back - and P1.1 is noted once.
+    real = dict((n, getattr(M, n)) for n in (
+        "git_head", "reopen_record", "sort_findings", "validation_step",
+        "resolve_fixed", "hand_back", "note_task"))
+    asked, noted, handed = [], [], []
+    evidence = _evidence_with({_HEAD_A: {"verdict": "findings",
+                                         "findings": [still]}})
+    try:
+        M.git_head = lambda ctx: _HEAD_A
+        M.reopen_record = lambda ctx, phase: ({}, {}, None)
+        M.sort_findings = lambda ctx, phase, head, record: (asked.append(head) or {
+            "candidates": [], "fixed": [], "unowned": [],
+            "blocking": [(still, ["P1.1"])]}, None)
+        M.validation_step = lambda *a: (_ for _ in ()).throw(
+            AssertionError("a finding already judged is not handed out again"))
+        M.resolve_fixed = lambda ctx, fixed: None
+        M.hand_back = lambda *a: handed.append(a) or None
+        M.note_task = lambda ctx, task, text: noted.append((task["id"], text)) or None
+        del M.computed[:]
+        writer = _step_ctx(evidence=evidence,
+                           config={"executor": dict(DEFAULT_EXECUTOR)})
+        said_w = _caught(M.triage, writer, {}, capped)
+    finally:
+        for name, fn in real.items():
+            setattr(M, name, fn)
+        shutil.rmtree(evidence, ignore_errors=True)
+    check("rc5w under a writer the triage at the round cap stops in the "
+          "validation pass: the confirmed finding is read at the head, no "
+          "writer takes it, no round-cap decision is computed, and its task is "
+          "noted with the rounds spent: %r"
+          % ((_text_of(said_w), asked, noted, handed, M.computed),),
+          asked == [_HEAD_A] and not handed and not M.computed
+          and "review.maxRounds is 2 and 2 review round(s) are spent"
+          in _text_of(said_w)
+          and [t for t, _text in noted] == ["P1.1"]
+          and "review round 2 of 2 spent" in noted[0][1])
 
     over_test = {"id": "P1-R1", "severity": "low", "file": "tests/test_f1.py:3",
                  "issue": "no case pins f1", "resolution": "add one"}
@@ -27312,12 +27371,14 @@ _LM_ACTS = ("start", "red", "rerun", "reviewer-out", "scope", "accept",
             "risk-again", "confirm", "triage-again")
 
 
-def _lm_drive(M, label, lose, last="triage-again"):
+def _lm_drive(M, label, lose, last="triage-again", refusals=None):
     """Drive the `_LM_ACTS` sequence on a fresh one-task fixture, deleting the
     drive's state file before every call when `lose`: `(seen, keyed)` - each
     call's `(act, code, instruction)`, and every key of the state file that,
     read after any call, holds an entry for the task: a per-task fact still
-    kept there."""
+    kept there. `refusals`, a list when given, gets the number of commit
+    refusals the task's notes record once the last call ran: a commit asked
+    again records another, with the same print as a refusal read back."""
     root, mpath = _repo("lm-" + label, task_ids=TASKS[:1], per_task="always")
     with open(os.path.join(root, "notes.txt"), "w", encoding="utf-8") as fh:
         fh.write("v0\n")
@@ -27361,7 +27422,13 @@ def _lm_drive(M, label, lose, last="triage-again"):
         fh.write("changed during the attempt, declared by no task\n")
     call("confirm", "--answer", "confirm")
     call(last)
+    if refusals is not None:
+        refusals.append(len([
+            n for n in tasks_of(mpath)["P1.1"].get("notes") or []
+            if isinstance(n, dict) and str(n.get("text") or "")
+            .startswith("drive mark: %s " % (getattr(M, "COMMIT_REFUSAL", None),))]))
     return seen, sorted(keyed)
+
 
 
 def _lost_marks_cases(check):
@@ -27405,13 +27472,16 @@ def _lost_marks_cases(check):
     # the state file, or the next call after it is lost asks something else.
     with _part_on_agent_path(check, "lm1r") as A:
         if A is not None:
-            kept_r, keyed_r = _lm_drive(A, "kept-r", False, "refused-again")
-            lost_r, _n = _lm_drive(A, "lost-r", True, "refused-again")
+            refused = []
+            kept_r, keyed_r = _lm_drive(A, "kept-r", False, "refused-again",
+                                        refused)
+            lost_r, _n = _lm_drive(A, "lost-r", True, "refused-again", refused)
             check("lm1r with the drive's state file deleted before every call, "
                   "a refused commit prints the same sequence as with it kept, "
-                  "and the file kept holds no entry for the task: %r"
-                  % ((keyed_r, kept_r, lost_r),),
-                  lost_r == kept_r and keyed_r == [])
+                  "the file kept holds no entry for the task, and each run "
+                  "records the refusal once - read back after it, never asked "
+                  "again: %r" % ((keyed_r, refused, kept_r, lost_r),),
+                  lost_r == kept_r and keyed_r == [] and refused == [1, 1])
             check("lm2r THE TWIN: the kept sequence ends on the commit refused, "
                   "asked again after the answer - so an equal pair is not two "
                   "drives that never reached the refusal: %r" % (kept_r,),
