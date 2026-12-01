@@ -703,7 +703,11 @@ def drive(M, root, mpath, on_dispatch=None, cap=40, returns=None,
           entry_over=None, phase_intent="matches", reviewer_answers=None):
     """Play the main loop until `done`, a stop, or `cap` calls.
 
-    -> {"prints": [(code, text)], "steps": [instruction], "nexts", "dispatches"}
+    -> {"prints": [(code, text)], "steps": [instruction], "nexts", "dispatches",
+        "session_failures": [(task id, role, code, output)]}
+    `session_failures` holds every printed session this drive played whose
+    own exit was not 0, in play order - a session the drive could not run
+    reads as failed there rather than as a quiet next `next` (`dsf2`).
     `on_dispatch(role, task)` runs after the test filed that agent's return,
     for a case that changes the tree between two steps. `answer(kind, text)`
     gives the flags that answer a printed decision, None to run a plain `next`
@@ -1409,12 +1413,46 @@ def _streams(text):
     return re.findall(r"stream=(.+?)\s*$", text, re.M)
 
 
+def _drive_session_failure_cases(check):
+    """`drive()` keeps every printed session it played that exited non-zero
+    on `session_failures`: a writer-config phase whose sessions all succeed
+    leaves it empty with sessions actually played, and one whose writer
+    session fails names that session there - the second direction, without
+    which an empty list could be an unread one."""
+    M, why = _load("drive_phase_session_failures")
+    if M is None:
+        check("dsf1 the driver loads", False, why)
+        return
+    root, mpath = _repo("ds-clean", task_ids=TASKS[:1], executor=WRITER_EXECUTOR)
+    run = drive(M, root, mpath)
+    check("dsf1 a writer-config phase driven to its end played its sessions and "
+          "recorded no session failure: %r"
+          % ((run["steps"], run["dispatches"], run["session_failures"]),),
+          run["steps"][-1:] == [DONE] and run["dispatches"] >= 2
+          and run["session_failures"] == [])
+    root, mpath = _repo("ds-fail", task_ids=TASKS[:1], executor=WRITER_EXECUTOR)
+    names = globals()
+    real = names["_play_session"]
+    names["_play_session"] = lambda *a, **k: (1, "the session failed")
+    try:
+        run = drive(M, root, mpath, cap=3)
+    finally:
+        names["_play_session"] = real
+    failures = run["session_failures"]
+    check("dsf2 a writer session that exits 1 is recorded on session_failures "
+          "under its task and role with its own code and output: %r"
+          % (failures,),
+          failures[:1] == [("P1.1", "executor", 1, "the session failed")]
+          and all(f[2] == 1 for f in failures))
+
+
 def _writer_session_cases(check):
     """With `executor.writerModel` set, the writer is a headless session the main
     loop runs through `run-agent-session.py`, never an Agent carrying the executor
     body; the cost each session's own result printed is noted on the task; and a
     red task gate resumes the session that wrote the task, spending no attempt,
     for at most two rounds before a fresh retry is the way on."""
+    _drive_session_failure_cases(check)
     M, why = _load("drive_phase_writer")
     if M is None:
         check("ws1 the driver loads", False, why)
