@@ -1682,16 +1682,25 @@ def _drive_session_failure_cases(check):
 
 
 @contextlib.contextmanager
-def _temp_under(depth):
-    """Fixtures made inside the block sit `depth` bytes or more below the temp
-    directory, in directory names holding a space, as a Windows runner's or
-    the spaced leg's temp path puts them."""
+def _temp_under(length):
+    """Fixtures made inside the block sit in a directory whose absolute path is
+    no longer than `length` characters - unless the fixture root and one
+    segment already are - below at least one directory name holding a space,
+    as a Windows runner's or the spaced leg's temp path puts them.
+
+    A length rather than a depth below the temp directory: one depth under a
+    long temp directory carried git's own files past the path limit a Windows
+    runner enforces, and what the depth was for - whole commands too long for
+    the print - is asked in bytes by sp1 itself."""
     # A fixture root, removed when the process exits rather than with the
     # block: a fixture template first made here is reused by later cases.
     top = os.path.realpath(_harness.fixture_root("drive-deep-"))
-    deep = top
-    while len(deep) - len(top) < depth:
-        deep = os.path.join(deep, "a deep temp segment %d" % (len(deep),))
+    deep = os.path.join(top, "deep seg 0")
+    while True:
+        step = os.path.join(deep, "deep seg %d" % (len(deep),))
+        if len(step) > length:
+            break
+        deep = step
     os.makedirs(deep)
     held = tempfile.tempdir
     tempfile.tempdir = deep
@@ -1701,12 +1710,29 @@ def _temp_under(depth):
         tempfile.tempdir = held
 
 
-# How deep below the temp directory the session-print cases build their
-# fixtures: deep enough that the whole session commands a wave's `--explain`
-# used to print run past `EXPLAIN_BYTES` (sp1 measures that, rather than
-# trusting this number), and shallow enough that every path a fixture makes
-# stays under the 260 characters of a Windows path.
-_DEEP_TEMP = 120
+def _longest_below(path):
+    """How many characters the longest file or directory under `path` adds to
+    it - what a fixture spends of a Windows runner's path limit beyond the
+    directory it was made in."""
+    return max([len(os.path.join(dp, name)) for dp, dirs, files in os.walk(path)
+                for name in dirs + files] or [len(path)]) - len(path)
+
+
+# The absolute length of the directory the session-print cases build their
+# fixtures in. A bound on the path rather than a depth below the temp
+# directory, so it holds whatever a runner's temp directory is: the fixture
+# repositories, their `.git`, their `.claude/state` and the drive's dispatch
+# records sit below it. Whether it is still long enough for a wave's whole
+# session commands to run past `EXPLAIN_BYTES` is not trusted to this number:
+# sp1 measures that in bytes, and goes red on a fixture too shallow to tell.
+_DEEP_TEMP = 90
+
+# The longest path those cases may leave, held below the 260 characters of a
+# Windows path with room for what git writes on a runner and not here. Where
+# the temp directory leaves room for `_DEEP_TEMP`, a fixture adding no more
+# than the difference stays inside it; sp1 and sp2 measure what each adds
+# (`_longest_below`) rather than trust it.
+_DEEP_PATH_LIMIT = 200
 
 
 def _fixture_case(check, label, build):
@@ -1734,47 +1760,57 @@ def _session_print_bound_cases(check):
         return
 
     def wave():
-        with _temp_under(_DEEP_TEMP):
+        with _temp_under(_DEEP_TEMP) as deep:
             root, mpath = _wave_repo("deep-wave", 2)
             code, line = _signal_raw(M, root, mpath)
             _c, raw = _explain_raw(M, root, mpath, "P1.1")
             block = _expand_handles(root, raw)
-        return code, line, raw, block
+            return code, line, raw, block, _longest_below(deep)
 
     got = _fixture_case(check, "sp1", wave)
     if got is not None:
-        code, line, raw, block = got
+        code, line, raw, block, longest = got
         tasks = [_flag(_run_argv(block, tid), "--task") for tid in TASKS[:2]]
         runs = [ln for ln in raw.splitlines() if ln.startswith("run: ")]
         whole = [ln for ln in block.splitlines() if ln.startswith("run: ")]
-        # The second direction: the whole commands the line used to carry do
-        # not fit the print, so a fixture too shallow to tell the handle from
-        # the whole command is red here rather than green by accident.
-        check("sp1 a two-member wave of writer sessions, whose whole commands "
-              "alone run past EXPLAIN_BYTES, prints every member's run: line "
-              "within EXPLAIN_BYTES of next --explain, and each member's line "
-              "read out of it names that member: %r"
+        # The second direction: the same print carrying the whole commands
+        # the line used to carry does not fit, so a fixture too shallow to
+        # tell the handle from the whole command is red here rather than green
+        # by accident. Measured in bytes on the print, not by how deep the
+        # fixture sits: a depth that is enough on one runner's temp directory
+        # is short or past the path limit on another.
+        check("sp1 a two-member wave of writer sessions, whose print would run "
+              "past EXPLAIN_BYTES carrying the whole commands, prints every "
+              "member's run: line within EXPLAIN_BYTES of next --explain, and "
+              "each member's line read out of it names that member, and its "
+              "fixture adds no more to a path than _DEEP_PATH_LIMIT leaves: %r"
               % ((code, line, tasks, len(raw.encode("utf-8")),
-                  sum(len(w.encode("utf-8")) for w in whole),
-                  [len(r) for r in runs], raw[-600:]),),
+                  len(block.encode("utf-8")),
+                  [len(w) for w in whole], [len(r) for r in runs], longest,
+                  raw[-600:]),),
               code == 0 and " dispatch P1.1,P1.2 " in line
-              and len(runs) == 2 and tasks == list(TASKS[:2])
-              and sum(len(w.encode("utf-8")) for w in whole) > M.EXPLAIN_BYTES
+              and longest <= _DEEP_PATH_LIMIT - _DEEP_TEMP
+              and len(runs) == 2 and len(whole) == 2
+              and tasks == list(TASKS[:2])
+              and len(block.encode("utf-8")) > M.EXPLAIN_BYTES
               and len(raw.encode("utf-8")) <= M.EXPLAIN_BYTES)
 
     def single():
-        with _temp_under(_DEEP_TEMP):
+        with _temp_under(_DEEP_TEMP) as deep:
             root, mpath = _repo("deep-bound", task_ids=TASKS[:1],
                                 executor=WRITER_EXECUTOR)
-            return _next(M, root, mpath)
+            code, text = _next(M, root, mpath)
+            return code, text, _longest_below(deep)
 
     got = _fixture_case(check, "sp2", single)
     if got is not None:
-        code, text = got
+        code, text, longest = got
         check("sp2 a writer session's dispatch print, which is not a stop, "
-              "stays inside INSTRUCTION_BYTES under a deep temp path: %r"
-              % ((code, len(text.encode("utf-8")), text),),
+              "stays inside INSTRUCTION_BYTES under a deep temp path, and its "
+              "fixture adds no more to a path than _DEEP_PATH_LIMIT leaves: %r"
+              % ((code, len(text.encode("utf-8")), longest, text),),
               code == 0 and "dispatch run-agent-session.py" in text
+              and longest <= _DEEP_PATH_LIMIT - _DEEP_TEMP
               and len(text.encode("utf-8")) <= M.INSTRUCTION_BYTES)
     _fixture_case(check, "sp4", lambda: _launch_from_tree_case(check, M))
     _fixture_case(check, "sp5", lambda: _wide_wave_case(check, M))
