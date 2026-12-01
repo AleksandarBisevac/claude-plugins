@@ -22,47 +22,58 @@
   "review": {
     "tool": null,
     "model": "sonnet",
-    "status": "pending",
+    "status": "passed",
     "findings": [
       {
         "id": "P196-R1",
         "severity": "med",
         "file": "COMPATIBILITY.md:688-693",
         "issue": "contradicts task clause 'COMPATIBILITY.md section 2 states this refusal ... (and resolve_model's message must not call a real dated id like claude-3-5-sonnet-20241022 'no full model id' - accept or name it truthfully)': the new paragraph ends 'A dated full id such as `claude-3-5-sonnet-20241022` is accepted as written.', but the code refuses that id. FULL_MODEL_ID (_config_rules.py:134) does not match a digit after 'claude-', and the new VERSION_FIRST_MODEL_ID branch in resolve_model (_config_rules.py:316-322) returns (None, None, problem). Calling resolve_model('claude-3-5-sonnet-20241022','review.model') in the tree returns (None, None, \"review.model is 'claude-3-5-sonnet-20241022', a model id of the older version-first naming, which the session runner does not accept ...\"). So the compatibility contract promises acceptance of a value the 4.0.0 drive stops on.",
-        "resolution": "Replace the last sentence with one that matches resolve_model: a dated id of the older version-first naming (`claude-3-5-sonnet-20241022`) is refused under that name, and the fix is to name it family first (claude-<family>-<version>) or by an alias the model table holds. Then extend mt9, or add a case, that ties the document's example to resolve_model's answer."
+        "resolution": "Replace the last sentence with one that matches resolve_model: a dated id of the older version-first naming (`claude-3-5-sonnet-20241022`) is refused under that name, and the fix is to name it family first (claude-<family>-<version>) or by an alias the model table holds. Then extend mt9, or add a case, that ties the document's example to resolve_model's answer.",
+        "status": "accepted-open",
+        "acceptedReason": "R1 was fixed in round 2 of P196.3 (b06197d5): COMPATIBILITY.md now says a version-first id is refused, case mt10 pins it, proven red with the old wording; R4: the orchestrator mutation-checked both cases on a scratch copy - removing wave_preflight's call reddens om6, removing the reviewer check in preflight_problem reddens om7"
       },
       {
         "id": "P196-R2",
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:3166-3182; tests/test_drive_phase.py:1453-1498",
         "issue": "preflight_problem checks two reviewer settings: the task's writer and writer_setting(config)[0], which is the phase reviewer. Only the second can refuse an UNSET review.model, when no executor.writerModel is set. No case covers that refusal at preflight. om7 uses review.model 'opus-4', and both loop entries refuse that. A grep of tests/*.py for the message 'none to run on' / 'review.model is unset' finds nothing. So deleting the phase-scope element of the loop leaves every case green, even though the task clause asks the preflight to resolve the reviewer setting for 'per-task and phase review'.",
-        "resolution": "Add a case: a no-writerModel config with writerBudgetUsd set, and a phase with no review.model. Assert that `next` stops before the writer starts, naming review.model and the phase, with the task still pending and no attempt spent. Prove it red by removing writer_setting(ctx['config'])[0] from the loop."
+        "resolution": "Add a case: a no-writerModel config with writerBudgetUsd set, and a phase with no review.model. Assert that `next` stops before the writer starts, naming review.model and the phase, with the task still pending and no attempt spent. Prove it red by removing writer_setting(ctx['config'])[0] from the loop.",
+        "status": "accepted-open",
+        "acceptedReason": "low findings go to the release's low batch, recorded in the private register beside the other lows of this line"
       },
       {
         "id": "P196-R3",
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:490",
         "issue": "WRITER_MODEL_KEY = \"writerModel\" is now dead: the diff replaced its last two uses (without_writer_way and resume_writer) with WRITER_BUDGET_KEY, and a search of the tree finds only the definition, in drive-phase.py and in tests/.",
-        "resolution": "Delete the WRITER_MODEL_KEY constant (or use it where the code still spells \"executor.writerModel\" by hand, e.g. reviewer_session_setting:3289-3290), so no unused name stays beside the one in use."
+        "resolution": "Delete the WRITER_MODEL_KEY constant (or use it where the code still spells \"executor.writerModel\" by hand, e.g. reviewer_session_setting:3289-3290), so no unused name stays beside the one in use.",
+        "status": "accepted-open",
+        "acceptedReason": "low findings go to the release's low batch, recorded in the private register beside the other lows of this line"
       },
       {
         "id": "P196-R4",
         "severity": "med",
         "file": "tests/test_drive_phase.py:1453-1498",
         "issue": "contradicts task clause \"Red-first: the wave case (MED1) and the review-model preflight case (MED2)\": the recorded redFirst (red-first-helper, proved) covers tests/test__config_rules.py::mt10, which checks COMPATIBILITY.md's wording, and testsAdded names only mt10. The red runs of om6 (wave) and om7 (review.model preflight) exist only as the writer's prose ('26/28 with the preflights off'), with no command or exit code.",
-        "resolution": "Prove om6 and om7 red through stamp-verification.py red, running test_drive_phase.py with wave_preflight's call in walk_wave and preflight_problem's reviewer loop reverted, and add both to testsAdded so the record covers the cases the clause names."
+        "resolution": "Prove om6 and om7 red through stamp-verification.py red, running test_drive_phase.py with wave_preflight's call in walk_wave and preflight_problem's reviewer loop reverted, and add both to testsAdded so the record covers the cases the clause names.",
+        "status": "accepted-open",
+        "acceptedReason": "R1 was fixed in round 2 of P196.3 (b06197d5): COMPATIBILITY.md now says a version-first id is refused, case mt10 pins it, proven red with the old wording; R4: the orchestrator mutation-checked both cases on a scratch copy - removing wave_preflight's call reddens om6, removing the reviewer check in preflight_problem reddens om7"
       },
       {
         "id": "P196-R5",
         "severity": "low",
         "file": "plugins/audit/scripts/panel/_panel_settings.py:405-406",
         "issue": "The recommended-amount sentence that the diff moved out of the FIELD_HELP literal, now appended after the dict, is pinned by no suite the gate runs. tests/test__panel_settings.py does not mention executor.writerBudgetUsd or WRITER_BUDGET_RECOMMENDED_USD, and test__config_rules.py:496-501 pins only the refusal text in _config_rules. Deleting the append leaves every suite the gate selects green.",
-        "resolution": "Add a case to tests/test__panel_settings.py asserting that FIELD_HELP['executor.writerBudgetUsd'] contains _config_rules.WRITER_BUDGET_RECOMMENDED_USD exactly once, and prove it red by deleting lines 405-406."
+        "resolution": "Add a case to tests/test__panel_settings.py asserting that FIELD_HELP['executor.writerBudgetUsd'] contains _config_rules.WRITER_BUDGET_RECOMMENDED_USD exactly once, and prove it red by deleting lines 405-406.",
+        "status": "accepted-open",
+        "acceptedReason": "low findings go to the release's low batch, recorded in the private register beside the other lows of this line"
       }
     ],
-    "outcome": "[findings: 5 - 0 high, 2 med, 3 low; 0 with a recorded fix commit]"
+    "outcome": "[findings: 5 - 0 high, 2 med, 3 low; 0 with a recorded fix commit]",
+    "readReturns": []
   },
-  "summary": null,
+  "summary": "P196: a writer runs on its task's model through a shipped dated alias table, every run that writes needs a writer budget, and every writer and reviewer setting a run needs is refused before any member starts; CI 46539421507 green at b06197d5; review findings fixed or carried to the low batch",
   "tasks": [
     {
       "id": "P196.1",
@@ -1490,11 +1501,6 @@
   "request": "S2b.17 writer-model-default (owner decision OD1, 2026-11-29)",
   "openChoices": [],
   "reviewPerTask": "signals",
-  "claim": {
-    "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
-    "branch": "audit/p196-a-writer-runs-on-its-task-s-ow",
-    "at": "2026-11-30T18:35:18Z"
-  },
   "startedAt": "2026-11-30T18:35:18Z",
   "drive": {
     "stop": {
@@ -1510,32 +1516,708 @@
         "accept",
         "decline",
         "re-review"
-      ],
-      "parked": {
-        "decision": "triage",
-        "task": null,
-        "start": null
-      }
+      ]
     },
     "answer": {
-      "word": "leave",
-      "reason": "low findings go to the release's low batch, recorded in the private register beside the other lows of this line",
-      "at": "2026-11-30T23:53:55Z"
-    },
-    "signOff": {
-      "leftOpen": {
-        "P196-R1": "R1 was fixed in round 2 of P196.3 (b06197d5): COMPATIBILITY.md now says a version-first id is refused, case mt10 pins it, proven red with the old wording; R4: the orchestrator mutation-checked both cases on a scratch copy - removing wave_preflight's call reddens om6, removing the reviewer check in preflight_problem reddens om7",
-        "P196-R4": "R1 was fixed in round 2 of P196.3 (b06197d5): COMPATIBILITY.md now says a version-first id is refused, case mt10 pins it, proven red with the old wording; R4: the orchestrator mutation-checked both cases on a scratch copy - removing wave_preflight's call reddens om6, removing the reviewer check in preflight_problem reddens om7",
-        "P196-R2": "low findings go to the release's low batch, recorded in the private register beside the other lows of this line",
-        "P196-R3": "low findings go to the release's low batch, recorded in the private register beside the other lows of this line",
-        "P196-R5": "low findings go to the release's low batch, recorded in the private register beside the other lows of this line"
-      }
+      "word": "sign-off",
+      "reason": "P196: a writer runs on its task's model through a shipped dated alias table, every run that writes needs a writer budget, and every writer and reviewer setting a run needs is refused before any member starts; CI 46539421507 green at b06197d5; review findings fixed or carried to the low batch",
+      "at": "2026-11-30T23:59:59Z"
     }
   },
   "ci": {
-    "runId": "46492855261",
-    "sha": "f870d8180f3dab3356206c0b4b960bdc5907f78f",
-    "at": "2026-11-30T23:45:19Z",
-    "conclusion": "failure"
+    "runId": "46539421507",
+    "sha": "b06197d51db61e347dcb3523ae6693b46313fd63",
+    "at": "2026-11-30T23:59:56Z",
+    "conclusion": "success",
+    "supersedes": "46492855261"
+  },
+  "lastRun": {
+    "runId": "2026-12-01T00:17:17Z.21c5da",
+    "status": "passed",
+    "durationMs": 6385,
+    "failed": [],
+    "observations": {
+      "ranTotal": null,
+      "countsBasis": "no step printed a summary this reader can count (validate, gate, report), so the size of this gate is not knowable from its output; counted over the step(s) measured here only - the repeated step(s) selftests, plugin-validate, lint, shots, interactive, vitest ran no check in this run",
+      "treeMutated": [],
+      "treeBasis": "git described the tree before and after",
+      "coverageBasis": "the runner named 3 path(s); the work under test declares 48 file(s); among them: <outside-repo>, <outside-repo>, docs/audit/audit-plan.json; declared but not named by the run: COMPATIBILITY.md, PLUGIN-BUILD-GUIDE.md, changelog.d/P196.2.changed.md, changelog.d/P196.3.fixed.md, docs/screenshots/areas.png, docs/screenshots/authors.png and 42 more; joined with the paths run 2026-12-01T00:17:03Z.784d22's repeated step(s) selftests, plugin-validate, lint, shots, interactive, vitest named"
+    },
+    "banners": [],
+    "recorderHeld": true,
+    "gateSource": "phase",
+    "gateDigest": "sha256:e8312fb8f9c94dbe9df9bce082512eec91a04ad94b9a2938a23f7d6bd7005252",
+    "reuseKey": "1:sha256:ea89a3873f061f9f9dad75befb69a998b32a1a85c7803177a2aca9b8dc4a5ccb",
+    "verdictSource": "part-reused",
+    "reusedFrom": {
+      "runId": "2026-12-01T00:17:03Z.784d22",
+      "ts": "2026-12-01T00:17:03Z",
+      "status": "passed"
+    },
+    "via": "cli",
+    "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+    "startedAt": "2026-12-01T00:17:11Z",
+    "selectionMs": 559,
+    "at": "2026-12-01T00:17:17Z",
+    "steps": [
+      {
+        "name": "selftests",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-01T00:17:03Z.784d22",
+          "ts": "2026-12-01T00:17:03Z"
+        },
+        "sweepCases": {
+          "total": 20819,
+          "files": [
+            {
+              "path": ".claude/hooks/arm-release-bypass.py",
+              "cases": 22,
+              "seconds": 0.2
+            },
+            {
+              "path": ".claude/hooks/guard-release.py",
+              "cases": 113,
+              "seconds": 0.8
+            },
+            {
+              "path": ".claude/hooks/guard-uncommitted.py",
+              "cases": 43,
+              "seconds": 0.4
+            },
+            {
+              "path": ".claude/hooks/require-claim-block.py",
+              "cases": 34,
+              "seconds": 0.4
+            },
+            {
+              "path": "tests/_harness.py",
+              "cases": 110,
+              "seconds": 9.0
+            },
+            {
+              "path": "tests/test__ado_connect.py",
+              "cases": 49,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_conventions.py",
+              "cases": 83,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_drift.py",
+              "cases": 30,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_fetch.py",
+              "cases": 40,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_fields.py",
+              "cases": 41,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_parent.py",
+              "cases": 85,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_tracked.py",
+              "cases": 46,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__affected_tests.py",
+              "cases": 92,
+              "seconds": 83.5
+            },
+            {
+              "path": "tests/test__areas.py",
+              "cases": 130,
+              "seconds": 0.6
+            },
+            {
+              "path": "tests/test__branch.py",
+              "cases": 39,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__claude_home.py",
+              "cases": 16,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__clause_coverage.py",
+              "cases": 15,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__cli_fmt.py",
+              "cases": 16,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__commit_trail.py",
+              "cases": 57,
+              "seconds": 2.6
+            },
+            {
+              "path": "tests/test__config.py",
+              "cases": 429,
+              "seconds": 12.8
+            },
+            {
+              "path": "tests/test__config_rules.py",
+              "cases": 194,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__config_rules_lints.py",
+              "cases": 20,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__decide.py",
+              "cases": 18,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__demo_cast.py",
+              "cases": 6,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__deps.py",
+              "cases": 313,
+              "seconds": 120.8
+            },
+            {
+              "path": "tests/test__doctor_ado.py",
+              "cases": 45,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__doctor_completions.py",
+              "cases": 48,
+              "seconds": 1.2
+            },
+            {
+              "path": "tests/test__doctor_hygiene.py",
+              "cases": 44,
+              "seconds": 1.1
+            },
+            {
+              "path": "tests/test__doctor_policy.py",
+              "cases": 60,
+              "seconds": 0.3
+            },
+            {
+              "path": "tests/test__doctor_report.py",
+              "cases": 24,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__doctor_setup.py",
+              "cases": 119,
+              "seconds": 1.9
+            },
+            {
+              "path": "tests/test__doctor_trail.py",
+              "cases": 175,
+              "seconds": 5.3
+            },
+            {
+              "path": "tests/test__evidence_io.py",
+              "cases": 629,
+              "seconds": 141.3
+            },
+            {
+              "path": "tests/test__evidence_view.py",
+              "cases": 89,
+              "seconds": 0.3
+            },
+            {
+              "path": "tests/test__excerpt.py",
+              "cases": 9,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__filed_returns.py",
+              "cases": 154,
+              "seconds": 4.1
+            },
+            {
+              "path": "tests/test__fmt.py",
+              "cases": 83,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__gate_derive.py",
+              "cases": 62,
+              "seconds": 1.4
+            },
+            {
+              "path": "tests/test__gate_feed.py",
+              "cases": 40,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__help.py",
+              "cases": 84,
+              "seconds": 0.2
+            }
+          ],
+          "filesDropped": 157
+        },
+        "sweepBasis": "longest files by the seconds the sweep printed (197 timed); tests/test_drive_phase.py 1372.9s; tests/test_stamp_verification.py 241.1s; tests/test_audit_task.py 175.9s",
+        "command": "python3 tools/sweep-selftests.py"
+      },
+      {
+        "name": "validate",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "durationMs": 1046,
+        "suiteReader": "none",
+        "command": "python3 plugins/audit/scripts/manifest/validate-manifest.py docs/audit/audit-plan.json"
+      },
+      {
+        "name": "plugin-validate",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-01T00:17:03Z.784d22",
+          "ts": "2026-12-01T00:17:03Z"
+        },
+        "command": "claude plugin validate . && claude plugin validate plugins/audit"
+      },
+      {
+        "name": "gate",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "durationMs": 2015,
+        "suiteReader": "none",
+        "command": "python3 plugins/audit/scripts/status/audit-status.py docs/audit/audit-plan.json --gate"
+      },
+      {
+        "name": "report",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "durationMs": 3284,
+        "suiteReader": "none",
+        "command": "python3 plugins/audit/scripts/report/render-report.py docs/audit/audit-plan.json --out-dir /tmp/audit-report"
+      },
+      {
+        "name": "lint",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-01T00:17:03Z.784d22",
+          "ts": "2026-12-01T00:17:03Z"
+        },
+        "command": "ruff check plugins/audit tools tests .claude/hooks && vermin -t=3.8- --no-tips --violations plugins/audit/scripts plugins/audit/hooks tests tools/lints"
+      },
+      {
+        "name": "shots",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-01T00:17:03Z.784d22",
+          "ts": "2026-12-01T00:17:03Z"
+        },
+        "command": "node tools/capture-screenshots.mjs --check"
+      },
+      {
+        "name": "interactive",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-01T00:17:03Z.784d22",
+          "ts": "2026-12-01T00:17:03Z"
+        },
+        "command": "node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html"
+      },
+      {
+        "name": "vitest",
+        "exit": 0,
+        "ran": 870,
+        "measured": "checks",
+        "suiteReader": "vitest",
+        "reusedFrom": {
+          "runId": "2026-12-01T00:17:03Z.784d22",
+          "ts": "2026-12-01T00:17:03Z"
+        },
+        "command": "npx vitest run"
+      }
+    ],
+    "machine": "this run had the machine to itself",
+    "repeatedRun": {
+      "runId": "2026-12-01T00:17:03Z.784d22",
+      "startedAt": "2026-12-01T00:00:09Z",
+      "durationMs": 1013978,
+      "selectionMs": 535,
+      "status": "passed",
+      "failed": [],
+      "reuseKey": "1:sha256:ea89a3873f061f9f9dad75befb69a998b32a1a85c7803177a2aca9b8dc4a5ccb",
+      "gateDigest": "sha256:e8312fb8f9c94dbe9df9bce082512eec91a04ad94b9a2938a23f7d6bd7005252",
+      "gateSource": "phase",
+      "banners": [],
+      "machine": "this run had the machine to itself",
+      "launch": "2026-12-01T00:00:02Z-4474777a",
+      "observations": {
+        "ranTotal": 870,
+        "countsBasis": "1 of 9 step(s) printed a summary this reader counted; selftests, validate, plugin-validate, gate, report, lint, shots, interactive did not, so this total is a floor and not a size",
+        "treeMutated": [],
+        "treeBasis": "git described the tree before and after",
+        "coverage": [
+          "plugins/audit/README.md",
+          "plugins/audit/hooks/drive-without-model.py",
+          "plugins/audit/schema/audit-config.schema.json",
+          "tests/test__config_rules.py",
+          "tests/test__help.py",
+          "tests/test__panel_settings.py",
+          "tests/test_drive_phase.py",
+          "tests/test_drive_without_model.py"
+        ],
+        "coverageBasis": "the runner named 344 path(s); the work under test declares 48 file(s); 58 of them are test paths, matched to the files they are named after; among them: .claude-plugin/icon.png, .claude-plugin/plugin.json, .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py and 339 more; declared but not named by the run: COMPATIBILITY.md, PLUGIN-BUILD-GUIDE.md, changelog.d/P196.2.changed.md, changelog.d/P196.3.fixed.md, docs/screenshots/areas.png, docs/screenshots/authors.png and 34 more"
+      },
+      "recorderHeld": true,
+      "via": "cli",
+      "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+      "at": "2026-12-01T00:17:03Z",
+      "testedState": {
+        "head": "f6647327",
+        "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+        "scopeDigest": "sha256:c3995cc77178cb25b77860c3e258595627299d2e94c4756078c6e62a352dabb6",
+        "scopeBasis": "48 declared file(s); 48 read, 0 missing",
+        "scopeListDigest": "sha256:5f73933a59eeab4ee79c228f9dd055f300f660cac3f884c029f4528c7e82cdb6",
+        "dirtyDigest": "sha256:5d220c190f2ac3d5d91f506e31a033a105855907ee1abeaaa15c07d13b8e99bb",
+        "dirtyBasis": "git described the tree before the run; 2 dirty path(s)"
+      },
+      "steps": [
+        {
+          "name": "selftests",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 527411,
+          "suiteReader": "none",
+          "sweepCases": {
+            "total": 20819,
+            "files": [
+              {
+                "path": ".claude/hooks/arm-release-bypass.py",
+                "cases": 22,
+                "seconds": 0.2
+              },
+              {
+                "path": ".claude/hooks/guard-release.py",
+                "cases": 113,
+                "seconds": 0.8
+              },
+              {
+                "path": ".claude/hooks/guard-uncommitted.py",
+                "cases": 43,
+                "seconds": 0.4
+              },
+              {
+                "path": ".claude/hooks/require-claim-block.py",
+                "cases": 34,
+                "seconds": 0.4
+              },
+              {
+                "path": "tests/_harness.py",
+                "cases": 110,
+                "seconds": 9.0
+              },
+              {
+                "path": "tests/test__ado_connect.py",
+                "cases": 49,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_conventions.py",
+                "cases": 83,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_drift.py",
+                "cases": 30,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_fetch.py",
+                "cases": 40,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_fields.py",
+                "cases": 41,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_parent.py",
+                "cases": 85,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_tracked.py",
+                "cases": 46,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__affected_tests.py",
+                "cases": 92,
+                "seconds": 83.5
+              },
+              {
+                "path": "tests/test__areas.py",
+                "cases": 130,
+                "seconds": 0.6
+              },
+              {
+                "path": "tests/test__branch.py",
+                "cases": 39,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__claude_home.py",
+                "cases": 16,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__clause_coverage.py",
+                "cases": 15,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__cli_fmt.py",
+                "cases": 16,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__commit_trail.py",
+                "cases": 57,
+                "seconds": 2.6
+              },
+              {
+                "path": "tests/test__config.py",
+                "cases": 429,
+                "seconds": 12.8
+              },
+              {
+                "path": "tests/test__config_rules.py",
+                "cases": 194,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__config_rules_lints.py",
+                "cases": 20,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__decide.py",
+                "cases": 18,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__demo_cast.py",
+                "cases": 6,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__deps.py",
+                "cases": 313,
+                "seconds": 120.8
+              },
+              {
+                "path": "tests/test__doctor_ado.py",
+                "cases": 45,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__doctor_completions.py",
+                "cases": 48,
+                "seconds": 1.2
+              },
+              {
+                "path": "tests/test__doctor_hygiene.py",
+                "cases": 44,
+                "seconds": 1.1
+              },
+              {
+                "path": "tests/test__doctor_policy.py",
+                "cases": 60,
+                "seconds": 0.3
+              },
+              {
+                "path": "tests/test__doctor_report.py",
+                "cases": 24,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__doctor_setup.py",
+                "cases": 119,
+                "seconds": 1.9
+              },
+              {
+                "path": "tests/test__doctor_trail.py",
+                "cases": 175,
+                "seconds": 5.3
+              },
+              {
+                "path": "tests/test__evidence_io.py",
+                "cases": 629,
+                "seconds": 141.3
+              },
+              {
+                "path": "tests/test__evidence_view.py",
+                "cases": 89,
+                "seconds": 0.3
+              },
+              {
+                "path": "tests/test__excerpt.py",
+                "cases": 9,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__filed_returns.py",
+                "cases": 154,
+                "seconds": 4.1
+              },
+              {
+                "path": "tests/test__fmt.py",
+                "cases": 83,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__gate_derive.py",
+                "cases": 62,
+                "seconds": 1.4
+              },
+              {
+                "path": "tests/test__gate_feed.py",
+                "cases": 40,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__help.py",
+                "cases": 84,
+                "seconds": 0.2
+              }
+            ],
+            "filesDropped": 157
+          },
+          "sweepBasis": "longest files by the seconds the sweep printed (197 timed); tests/test_drive_phase.py 1372.9s; tests/test_stamp_verification.py 241.1s; tests/test_audit_task.py 175.9s",
+          "command": "python3 tools/sweep-selftests.py"
+        },
+        {
+          "name": "validate",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 1004,
+          "suiteReader": "none",
+          "command": "python3 plugins/audit/scripts/manifest/validate-manifest.py docs/audit/audit-plan.json"
+        },
+        {
+          "name": "plugin-validate",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 1200,
+          "suiteReader": "none",
+          "command": "claude plugin validate . && claude plugin validate plugins/audit"
+        },
+        {
+          "name": "gate",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 1988,
+          "suiteReader": "none",
+          "command": "python3 plugins/audit/scripts/status/audit-status.py docs/audit/audit-plan.json --gate"
+        },
+        {
+          "name": "report",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 3215,
+          "suiteReader": "none",
+          "command": "python3 plugins/audit/scripts/report/render-report.py docs/audit/audit-plan.json --out-dir /tmp/audit-report"
+        },
+        {
+          "name": "lint",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 3981,
+          "suiteReader": "none",
+          "command": "ruff check plugins/audit tools tests .claude/hooks && vermin -t=3.8- --no-tips --violations plugins/audit/scripts plugins/audit/hooks tests tools/lints"
+        },
+        {
+          "name": "shots",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 297873,
+          "suiteReader": "none",
+          "command": "node tools/capture-screenshots.mjs --check"
+        },
+        {
+          "name": "interactive",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 173020,
+          "suiteReader": "none",
+          "command": "node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html"
+        },
+        {
+          "name": "vitest",
+          "exit": 0,
+          "ran": 870,
+          "measured": "checks",
+          "durationMs": 4182,
+          "suiteReader": "vitest",
+          "command": "npx vitest run"
+        }
+      ]
+    },
+    "sharedWithRepeated": [
+      "observations.coverage",
+      "testedState"
+    ],
+    "replacedLaunches": [
+      {
+        "runId": "2026-12-01T00:17:03Z.784d22",
+        "launch": "2026-12-01T00:00:02Z-4474777a",
+        "status": "passed",
+        "at": "2026-12-01T00:17:03Z"
+      }
+    ]
+  },
+  "testEvidence": {
+    "runId": "2026-12-01T00:17:17Z.21c5da",
+    "status": "passed",
+    "at": "2026-12-01T00:17:17Z"
   }
 }
