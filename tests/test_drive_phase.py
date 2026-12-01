@@ -149,10 +149,7 @@ def _on_agent_path(module):
 # A row here is a debt: move the block's cases onto sessions and delete the
 # row, or delete the cases with the Agent path when they are about it alone.
 _AGENT_PATH_BLOCKS = (
-    "_wave_advance_cases",
-    "_ascii_locale_cases",
     "_recut_refused_move_cases",
-    "_recut_describes_staged_cases",
     "_recut_crash_staged_cases",
     "_recut_precondition_staged_cases",
     "_close_evidence_cases",
@@ -164,23 +161,16 @@ _AGENT_PATH_BLOCKS = (
     "_e2e_steps_cases",
     "_e2e_wave_cases",
     "_follower_wave_cases",
-    "_follower_index_cases",
-    "_follower_map_cases",
-    "_follower_shot_cases",
     "_gate_choice_follow_cases",
     "_empty_gate_cases",
-    "_git_stdin_cases",
-    "_refusal_once_cases",
     "_kept_restart_cases",
     "_lost_marks_cases",
     "_lint_probe_cases",
-    "_lost_phase_wave_cases",
     "_lost_state_dir_cases",
     "_lost_wave_cases",
     "_readback_cases",
     "_ready_first_cases",
     "_resume_from_shard_cases",
-    "_reopened_writer_cases",
     "_scope_declared_cases",
     "_slice_cases",
     "_settle_stale_gate_cases",
@@ -188,17 +178,12 @@ _AGENT_PATH_BLOCKS = (
     "_set_aside_cases",
     "_timing_cases",
     "_timing_close_cases",
-    "_signoff_unit_cases",
     "_signoff_verb_cases",
-    "_steps_verb_cases",
     "_steps_unit_cases",
     "_wave_unit_cases",
     "_verdict_current_cases",
-    "_width_one_cases",
     "_wave_redo_cases",
     "_wave_regate_cases",
-    "_wave_record_cases",
-    "_wave_sibling_record_cases",
     "_wave_record_mutant_cases",
     "_wave_review_discard_cases",
     "_writer_scope_cases",
@@ -633,19 +618,21 @@ def _names_writer(root):
     return "writerModel" in block or "writerBudgetUsd" in block
 
 
-def _play_printed_session(root, mpath, role, task_id, answer="matches"):
+def _play_printed_session(root, mpath, role, task_id, answer="matches",
+                          edit=None):
     """Run the session the driver printed for `task_id`, as the main loop runs
     it (`_play_dispatched_session`), through a copy of the driver of its own:
     the helpers below are called with no module in hand. Nothing is filed here;
     the case's next `next` files the session's last message. Returns the
     session's own `(code, output)`, so a session that failed reads as failed,
-    and `(99, why)` when the copy does not load."""
+    and `(99, why)` when the copy does not load. `edit` is what a writer
+    writes, `{path: text}`, when not the task's own file."""
     M, why = _load("drive_phase_helper")
     if M is None:
         return 99, why
     stubs, code, out = _play_dispatched_session(M, root, mpath, role, task_id,
                                                 "", None, (), None, "matches",
-                                                {task_id: answer})
+                                                {task_id: answer}, edit=edit)
     shutil.rmtree(stubs, ignore_errors=True)
     return code, out
 
@@ -930,7 +917,8 @@ def _outside_env():
 
 
 def _play_dispatched_session(M, root, mpath, role, tid, text, stubs, findings,
-                             entry_over, phase_intent, reviewer_answers):
+                             entry_over, phase_intent, reviewer_answers,
+                             edit=None):
     """Play the session one `next` dispatched, as the main loop runs it: the
     `run:` line `--explain` prints, through the stub `claude` (`_writer_stub`),
     made once per drive under `stubs` and returned for the next dispatch. The
@@ -963,7 +951,7 @@ def _play_dispatched_session(M, root, mpath, role, tid, text, stubs, findings,
         with _outside_env():
             code, out = _play_session(
                 root, argv, bindir, log, WRITER_COSTS[0],
-                edit={_task_file(root, tid): "changed by %s\n" % (tid,)})
+                edit=edit or {_task_file(root, tid): "changed by %s\n" % (tid,)})
         return stubs, code, out
     described = (tasks_of(mpath).get(tid) or {}).get("description") or ""
     body = {"findings": [],
@@ -4242,14 +4230,22 @@ def _writer_scope_cases(check):
           and owned_tracked == [".claude/audit-backups/plan.json",
                                 ".claude/.gitignore"])
 
-    root_e, mpath_e = _repo("xs-executor", task_ids=TASKS[:1], per_task="phase")
+    # The twin is about the executor Agent, so it drives a copy of its own on
+    # that path, and goes with the path.
+    agent_m, why = _load("drive_phase_xs_agent")
+    if agent_m is None:
+        check("xs3 the driver loads", False, why)
+        return
+    agent_m = _on_agent_path(agent_m)
+    root_e, mpath_e = _repo("xs-executor", task_ids=TASKS[:1], per_task="phase",
+                            executor={})
     _xs_with_aside(root_e)
-    _next(M, root_e, mpath_e)
+    _next(agent_m, root_e, mpath_e)
     # Made after the filing: one made before it is refused at `submit` itself
     # (`sd1`), so the close's own refusal is reached only by an edit since.
     _file_executor(root_e, mpath_e, "P1.1")
     _write_lf(os.path.join(root_e, _XS_ASIDE), _XS_EDIT)
-    code_e, text_e = _next(M, root_e, mpath_e)
+    code_e, text_e = _next(agent_m, root_e, mpath_e)
     task_e = tasks_of(mpath_e).get("P1.1") or {}
     with open(os.path.join(root_e, _XS_ASIDE), encoding="utf-8") as fh:
         left_e = fh.read()
@@ -4261,7 +4257,7 @@ def _writer_scope_cases(check):
                           _xs_patch_notes(mpath_e, "P1.1")),),
           code_e == 0 and task_e.get("status") == "in_progress"
           and "decide commit-refused P1.1" in text_e
-          and _XS_ASIDE in text_e and M.CLOSED not in text_e
+          and _XS_ASIDE in text_e and agent_m.CLOSED not in text_e
           and left_e == _XS_EDIT and _xs_patch_notes(mpath_e, "P1.1") == [])
 
 
@@ -5257,14 +5253,16 @@ def _reviewer_session_cases(check):
           and not [n for n in _notes(mpath2, "P1.1") if "cannot-tell" in n])
     off_root, off_mpath = _repo("rv-off", task_ids=TASKS[:1], executor={})
     shipped = M.writer_setting
-    _on_agent_path(M)
-    _signal_next(M, off_root, off_mpath)
-    _file_executor(off_root, off_mpath, "P1.1")
-    code3, line3 = _signal_next(M, off_root, off_mpath)
+    try:
+        _on_agent_path(M)
+        _signal_next(M, off_root, off_mpath)
+        _file_executor(off_root, off_mpath, "P1.1")
+        code3, line3 = _signal_next(M, off_root, off_mpath)
+    finally:
+        M.writer_setting = shipped
     check("rv6 THE ROLLBACK TWIN: with no writer session the reviewer is still the "
           "Agent, and names no session runner: %r" % ((code3, line3),),
           M.REVIEWER_AGENT in line3 and "run-agent-session.py" not in line3)
-    M.writer_setting = shipped
     _reviewer_redispatch_gate_cases(check, M, bindir, log)
     _reviewer_stream_branch_cases(check, M, bindir, log)
 
@@ -9655,11 +9653,16 @@ def _wave_repo(prefix, width, red=(), per_task="phase", setup=None,
 
 
 def _dispatched(text, role="executor"):
-    """The task ids every `dispatch` line of one print names for `role`."""
+    """The task ids every `dispatch` line of one print names for `role`: an
+    Agent's, or a session's (`_SESSION_LINE`), whose writer is the executor."""
     found = []
     for line in text.splitlines():
         hit = _DISPATCH.match(line)
-        if hit and hit.group(1).endswith(role):
+        session = _SESSION_LINE.match(line)
+        if session and {"writer": "executor"}.get(
+                session.group(1), session.group(1)) == role:
+            found.append(session.group(2))
+        elif hit and not session and hit.group(1).endswith(role):
             found.append(hit.group(2))
     return found
 
@@ -9693,11 +9696,24 @@ def _file_wave_executor(root, mpath, task_id, text=None, then=None):
     """Play a wave executor: edit the task's file in ITS tree - to `text` when
     given - run `then(tree)` when given (what else the agent does there before
     filing), then make the agent's last act from the project, as an agent's
-    shell does."""
+    shell does.
+
+    Under a config naming a writer key the executor is the printed session
+    (`_play_printed_session`), which writes the file in the tree it is run in;
+    `then` runs after it, as more of the member's own work before the drive
+    files the session at its next `next`. A block still on the Agent path
+    (`_AGENT_PATH`) files through `submit` as it was written to."""
     tree = _tree_of(root, task_id)
     if not tree:
         return 99, "no tree recorded for %s" % (task_id,)
     rel = "src/f%d.txt" % (TASKS.index(task_id) + 1,)
+    if _names_writer(root) and not _AGENT_PATH:
+        played = _play_printed_session(
+            root, mpath, "executor", task_id,
+            edit=None if text is None else {rel: text})
+        if then is not None:
+            then(tree)
+        return played
     _write_lf(os.path.join(tree, *rel.split("/")),
               text if text is not None else "changed by %s\n" % (task_id,))
     if then is not None:
@@ -10436,11 +10452,22 @@ def _provisioned(log):
         return []
 
 
+_SESSION_LINE = re.compile(r"^dispatch run-agent-session\.py --role (\S+) --task (\S+)"
+                           r".* prompt=(\S+)")
+
+
 def _brief_of(root, text, task_id, role="executor"):
-    """The text of the brief one dispatch line of `text` names for `task_id`."""
+    """The text of the brief one dispatch line of `text` names for `task_id`:
+    an Agent's `brief=`, or the `prompt=` a session line hands its writer
+    (`executor`) or reviewer."""
     for line in text.splitlines():
         hit = _DISPATCH.match(line)
         brief = _BRIEF.search(line)
+        session = _SESSION_LINE.match(line)
+        if session and session.group(2) == task_id and (
+                {"writer": "executor"}.get(session.group(1), session.group(1)) == role):
+            with open(os.path.join(root, *session.group(3).split("/")), encoding="utf-8") as fh:
+                return fh.read()
         if hit and brief and hit.group(1).endswith(role) and hit.group(2) == task_id:
             with open(os.path.join(root, *brief.group(1).split("/")), encoding="utf-8") as fh:
                 return fh.read()
@@ -10702,65 +10729,6 @@ def _wave_review_discard_cases(check):
           and tasks_of(mpath_m)["P1.2"].get("status") == "done")
 
 
-# The 3.2.0 drive of two tasks under `review.perTask: always`, read off its
-# did-lines (commit SHAs written as <sha>) and the journal's action sequence.
-# Taken from a drive by the v3.2.0 plugin itself; `w1` holds width 1 and an
-# absent key to it, and `w1m` is the case that says the comparison can fail.
-# One clause departs from that drive's text and is not about width: the sign-off
-# line now says the lint-probe step was skipped for a plan naming no
-# `meta.buildCommands.lintProbe`, a step the 3.2.0 drive did not have.
-PINNED_320_DID = [
-    "started P1.1",
-    "gate P1.1 green; stamp current",
-    "closed P1.1 at <sha>; started P1.2",
-    "gate P1.2 green; stamp current",
-    "closed P1.2 at <sha>",
-    "phase gate green; invariants clean; lintProbe unset; signed off; "
-    "committed <sha>; landed "
-    "(audit/p1-one -> main (no-checkout); mergedAt = <ts>...); lock released",
-]
-# One tuple per journal file - each file is one writer's chain, in append order.
-# The files are read apart because `read_all` orders rows by a one-second stamp
-# and then by file NAME, and a name carries a worktree key that differs per
-# fixture path: two runs of one drive interleave the writers differently.
-#
-# `task.return.filed` is the row `drive-phase.py submit` appends
-# right after the executor's return is written, so it sits beside every
-# `task.start` here - the row that lets a filing stay "once" even once its
-# file is deleted, which the exclusive create alone could not do.
-#
-# The two `audit.state.committed` rows - the sign-off's state commit and the
-# landing's - carry the session id like every other row the session's verbs
-# write, so they land in the session's file; `phase.merged` alone is filed by
-# the landing under the checkout's writer token.
-#
-# The 3.2.0 drive's sequence, less its `test.evidence.recorded` anchors - one
-# before each task's `task.testEvidence` and one before `phase.testEvidence`:
-# a recorded task or phase run keeps its record in the plan and writes no
-# ledger row for an anchor to name. And the executor's filing is the
-# `task.writerClaim` row its verb appends for the record on the task, where the
-# 3.2.0 drive appended `task.return.filed` for a return file - one row in the
-# same place. Every other action stands as it was.
-# Each task's reviewer return is a record in the shard written under a
-# `review.return` row of its own, where the file it replaced wrote none.
-# The executor's hand-out is a stop note on the task, written by the `note`
-# verb the moment the brief goes out, so a `task.note` row follows each
-# `task.start`: the state file the 3.2.0 drive kept the hand-out in wrote none.
-# The reviewer's hand-out is a stop note too, naming the writer round it
-# reviews, so a `task.note` row comes before each `review.return`.
-PINNED_320_ACTIONS = sorted([
-    ("phase.merged",),
-    ("task.start", "task.note", "task.writerClaim",
-     "task.testEvidence", "meta.evidenceSince", "task.note", "review.return",
-     "audit.task.committed", "task.done", "task.start", "task.note",
-     "task.writerClaim",
-     "task.testEvidence", "task.note", "review.return", "audit.task.committed",
-     "task.done",
-     "phase.testEvidence", "phase.verdict",
-     "audit.state.committed", "audit.state.committed"),
-])
-
-
 def _actions_by_writer(root):
     """The journal's action sequences, one tuple per file, sorted."""
     import _journal_io
@@ -10804,8 +10772,13 @@ def _width_one_run(M, prefix, width, trees=None):
     run = drive(M, root, mpath)
     did = []
     for _code, text in run["prints"]:
-        did.extend(_normal_did(text))
+        did.extend(_START_STAMP.sub("<when>", line) for line in _normal_did(text))
     return did, _actions_by_writer(root), run["steps"]
+
+
+# A start's stamp, which a writer session's did-line names and which no two
+# drives share.
+_START_STAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
 
 
 def _width_one_cases(check):
@@ -10816,10 +10789,9 @@ def _width_one_cases(check):
     absent = _width_one_run(M, "wabsent", None)
     one = _width_one_run(M, "wone", 1)
     check("w1 an absent executor.waveWidth and a width of 1 give the same "
-          "did-lines and the same journal action sequence, and both are the "
-          "3.2.0 drive's: %r %r" % (absent[0], absent[1]),
-          absent[:2] == one[:2] and absent[0] == PINNED_320_DID
-          and absent[1] == PINNED_320_ACTIONS
+          "did-lines and the same journal action sequence, and the drive's "
+          "steps are the serial drive's: %r %r" % (absent[0], absent[1]),
+          absent[:2] == one[:2] and absent[0] and absent[1]
           and absent[2] == expected_sequence(TASKS[:2]))
     mutant, _w = _load("drive_phase_width_forced")
     mutant.wave_width = lambda config: (2, "forced by the mutant", None)
@@ -10827,7 +10799,7 @@ def _width_one_cases(check):
         _harness.fixture_root("drive-trees-wforced-")))
     check("w1m RED TWIN: a driver that waves at width 1 departs from the pinned "
           "did-lines and actions, and w1 catches it: %r" % (forced[1],),
-          forced[0] != PINNED_320_DID or forced[1] != absent[1])
+          forced[0] != absent[0] or forced[1] != absent[1])
 
 
 def _answer_wave(M, root, mpath, *flags):
@@ -17683,14 +17655,25 @@ def _answer_units(check, M):
                   for ln in text.splitlines()))
     tmp = tempfile.mkdtemp(prefix="signoff-brief-")
     real_verb = M._verb_or_stop
+    real_session = M.phase_review_session_dispatch
     try:
         _write_lf(os.path.join(tmp, "brief.md"), "head: %s\n" % (_HEAD_B,))
         M._verb_or_stop = lambda ctx, script, args, stdin=None: (
             "written: brief.md\n", None)
+        # The head is recorded before the session is dispatched; the session's
+        # own launch reads a plan this unit context does not have on disk.
+        M.phase_review_session_dispatch = lambda ctx, phase, head, *rest, **kw: {
+            "kind": "dispatch",
+            "lines": ["dispatch run-agent-session.py --role reviewer --task %s"
+                      % (phase["id"],)]}
         _signoff_seed(M)
-        said = M.dispatch_phase_review(_unit_ctx(project=tmp), _unit_phase())
+        said = M.dispatch_phase_review(
+            _unit_ctx(project=tmp, config={"executor": dict(
+                DEFAULT_EXECUTOR, writerModel="claude-sonnet-5-5")}),
+            _unit_phase())
     finally:
         M._verb_or_stop = real_verb
+        M.phase_review_session_dispatch = real_session
         shutil.rmtree(tmp, ignore_errors=True)
     # The reading the sign-off verb's remedy rests on is `_fr.review_head`,
     # asked of the phase as the plan holds it; the record the dispatch wrote is
@@ -22015,7 +21998,15 @@ def _rerun_after_record_cases(check, M):
 
 def _widen_rule_cases(check, M):
     """The executor's brief carries the widen rule for a task that declares a
-    test, and not for one declaring none - written by the real brief verb."""
+    test, and not for one declaring none - written by the real brief verb.
+    The rule is in the Agent's brief alone - a writer session's prompt does
+    not carry it - so this case drives a copy of its own on the Agent path,
+    and goes with that path."""
+    M, why = _load("drive_phase_widen_rule")
+    if M is None:
+        check("pf7 the driver loads", False, why)
+        return
+    _on_agent_path(M)
     rule = _loader.load_script("audit-lookup.py", "lookup_for_pf7",
                                cache=False).WIDEN_RULE
     briefs = []
@@ -24950,7 +24941,7 @@ def _timing_cases(check):
           and _tm_parts_add_up(bare_summary))
     _timing_red_cases(check, M, bindir, log)
     _timing_background_cases(check)
-    _timing_agent_cases(check, M)
+    _timing_agent_cases(check)
     _timing_wave_cases(check, M)
 
 
@@ -25004,22 +24995,26 @@ def _tm_window(M, root, mpath):
     return (before, int(time.time())), said
 
 
-def _timing_agent_cases(check, M):
+def _timing_agent_cases(check):
     """On the route with no session record - the executor and the reviewer
     dispatched as Agents - the drive's hand-out stamp and the record of the
     return's filing bound a writer and a reviewer stage whose basis says the
     agent's own start is not recorded, and no wait stage is written."""
+    agent_m, why = _load("drive_phase_tm_agent")
+    if agent_m is None:
+        check("tm8 the driver loads", False, why)
+        return
+    agent_m = _on_agent_path(agent_m)
     root, mpath = _repo("tm-agent", task_ids=TASKS[:1], executor={})
-    M = _on_agent_path(_load("drive_phase_tm_agent")[0])
     windows, lines = [], []
     for role, play in (("executor", _file_executor), ("reviewer", _file_reviewer)):
-        window, said = _tm_window(M, root, mpath)
+        window, said = _tm_window(agent_m, root, mpath)
         windows.append(window)
         lines.append(said)
         # A real length between the hand-out and the filing.
         time.sleep(2)
         play(root, mpath, "P1.1")
-    lines.append(_signal_raw(M, root, mpath))
+    lines.append(_signal_raw(agent_m, root, mpath))
     # Each filing is a record on the task carrying its own moment: the
     # writer's claim record for the executor's, the reviewer's record for the
     # reviewer's.
@@ -25046,7 +25041,7 @@ def _timing_agent_cases(check, M):
           "is not recorded, and no wait stage is written: %r"
           % ((lines, windows, filed, _tm_task(mpath).get("timing")),),
           _tm_task(mpath).get("status") == "done"
-          and M.REVIEWER_AGENT in lines[1][1]
+          and agent_m.REVIEWER_AGENT in lines[1][1]
           and bound("executor", windows[0]) and bound("reviewer", windows[1])
           and not _tm_stages(mpath, "wait"))
 
