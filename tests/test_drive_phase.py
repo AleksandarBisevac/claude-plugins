@@ -145,7 +145,8 @@ def _on_agent_path(module):
 # executor Agent and files through `submit`: inside one of them a fixture
 # commits no `executor` block (`_default_executor`) and a driver copy reads a
 # config naming no writer key as no session (`_unnamed_writer_is_agent`).
-# Every other block runs on the shipped reading, a session under a budget.
+# Every other block runs on the shipped reading, a session under a budget,
+# except a part of one that `_part_on_agent_path` runs, each call saying why.
 # A row here is a debt: move the block's cases onto sessions and delete the
 # row, or delete the cases with the Agent path when they are about it alone.
 _AGENT_PATH_BLOCKS = (
@@ -155,15 +156,10 @@ _AGENT_PATH_BLOCKS = (
     "_close_evidence_cases",
     "_carry_local_cases",
     "_carry_cases",
-    "_lock_stop_cases",
     "_drive_record_cases",
     "_e2e_signoff_cases",
     "_e2e_steps_cases",
-    "_e2e_wave_cases",
-    "_follower_wave_cases",
     "_gate_choice_follow_cases",
-    "_empty_gate_cases",
-    "_kept_restart_cases",
     "_lost_marks_cases",
     "_lint_probe_cases",
     "_lost_state_dir_cases",
@@ -176,19 +172,35 @@ _AGENT_PATH_BLOCKS = (
     "_settle_stale_gate_cases",
     "_rerun_along_cases",
     "_set_aside_cases",
-    "_timing_cases",
     "_timing_close_cases",
     "_signoff_verb_cases",
     "_steps_unit_cases",
     "_wave_unit_cases",
     "_verdict_current_cases",
-    "_wave_redo_cases",
-    "_wave_regate_cases",
-    "_wave_record_mutant_cases",
-    "_wave_review_discard_cases",
     "_writer_scope_cases",
     "_stored_red_reviewed_cases",
 )
+@contextlib.contextmanager
+def _part_on_agent_path(check, label):
+    """A driver copy of its own on the Agent path, for one part of a block
+    that otherwise runs on the writer reading, with the fixture committing no
+    `executor` block as a listed block's does; None, with the load reported
+    failed, when it does not load. The part is called inside the `with`, so
+    the stage table's reading of calls still reaches it. Each call site says
+    why its part is here: a product reading the case does not bend to, or a
+    fixture still owed."""
+    agent_m, why = _load("drive_phase_part_%s" % (label,))
+    if agent_m is None:
+        check("%s the driver loads" % (label,), False, why)
+        yield None
+        return
+    _AGENT_PATH.append(label)
+    try:
+        yield _on_agent_path(agent_m)
+    finally:
+        _AGENT_PATH.pop()
+
+
 # Non-empty while a block named above runs (`_agent_path_block`).
 _AGENT_PATH = []
 
@@ -677,6 +689,22 @@ def _file_reviewer(root, mpath, task_id, answer="matches"):
 
 
 _BRIEF = re.compile(r"\bbrief=(\S+)")
+
+
+def _validation_asked(session):
+    """The finding ids the validation session `session` (a `run:` argv) was
+    handed, off the hand-out the drive keeps beside its `--record`
+    (`handout_path`, its `kept.asked`); [] for any other session. A signal
+    taken before it runs explains it as a wait, which names no finding."""
+    record = _flag(session, "--record") or ""
+    if ".validate" not in os.path.basename(record):
+        return []
+    try:
+        with open(record[:-len(".jsonl")] + ".dispatch.json", encoding="utf-8") as fh:
+            kept = json.load(fh).get("kept") or {}
+    except (OSError, ValueError, AttributeError):
+        return []
+    return [str(fid) for fid in kept.get("asked") or []]
 _HEAD_LINE = re.compile(r"^head: ([0-9a-f]{7,40})\s*$", re.M)
 
 
@@ -716,6 +744,23 @@ def _file_phase_review(root, mpath, text, findings=(), entry_over=None,
         with _outside_env():
             return _file_phase_review(root, mpath, block, findings, entry_over,
                                       phase_intent)
+    asked = _validation_asked(session)
+    if session and asked and _flag(session, "--task") == PHASE:
+        # The validation session a phase review with findings is followed
+        # by: it reads each cited file and confirms every finding it was
+        # asked about as a correctness finding, so the drive comes to the
+        # decision those findings stand for.
+        stubs = os.path.realpath(_harness.fixture_root("drive-validation-stub-"))
+        body = {"findings": [{"id": fid, "verdict": "confirmed",
+                              "kind": "correctness", "basis": "read it"}
+                             for fid in asked]}
+        reads = sorted(set(str(f.get("file") or "").split(":", 1)[0]
+                           for f in findings if f.get("file")))
+        return _play_session(root, session, _writer_stub(stubs),
+                             os.path.join(stubs, "runs.jsonl"), "0.01",
+                             session=PV_SESSIONS[0], tools=len(reads),
+                             reads=reads or None,
+                             result="Validated.\n%s" % (json.dumps(body),))
     if session and _flag(session, "--role") == "reviewer" \
             and _flag(session, "--task") == PHASE:
         stubs = os.path.realpath(_harness.fixture_root("drive-phase-review-stub-"))
@@ -3710,8 +3755,7 @@ def _empty_regate_case(check, M):
     root, mpath = _wave_repo("ge-regate", 2)
     _commit_plan(root, mpath, _clear_gates, "gates cleared")
     _code, first = _next_wave(M, root, mpath)
-    for t in _dispatched(first):
-        _file_wave_executor(root, mpath, t)
+    _file_wave_executors(root, mpath, _dispatched(first))
     real_run = M.run_verb
 
     def unsure(ctx, script, args, stdin=None):
@@ -9723,6 +9767,88 @@ def _file_wave_executor(root, mpath, task_id, text=None, then=None):
                  stdin=json.dumps(_executor_body(task_id)))
 
 
+def _wave_runs(text):
+    """`{task id: argv}` of every `run:` line one print holds, keyed by the
+    `--task` each names: a wave's explain prints one per member."""
+    runs = {}
+    for ln in text.splitlines():
+        if ln.startswith("run: "):
+            argv = shlex.split(ln[len("run: "):])
+            if _flag(argv, "--task"):
+                runs[_flag(argv, "--task")] = argv
+    return runs
+
+
+def _kept_explain(root):
+    """The whole text the last signal stands for, as the drive kept it - what
+    `--explain` prints before its byte bound: a wave of two in this fixture's
+    temp paths runs past that bound before the second member's `run:` line,
+    so the print itself cannot hand a case every member. '' when none is
+    kept."""
+    path = os.path.join(_fr.drive_dir(os.path.join(root, ".claude", "state")),
+                        PHASE + ".explain")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return str(json.load(fh).get("text") or "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def _play_wave(root, mpath, members, texts=None, thens=None):
+    """Play every member of a dispatched wave the way the main loop does - one
+    `next --signal`, then each member's `run:` line read off the text that
+    signal stands for (`_kept_explain`) and run to its end - so no member's play files an earlier member
+    and moves the drive on, which a `next` per member would. `texts` maps a
+    member to what it writes in its file, `thens` to `then(tree)`, what else it
+    does in its tree before the drive files it. Nothing is filed here: the
+    case's next `next` files every member. `{task id: (code, output)}`, a
+    member with no `run:` line in the print reading `98` with the print, so a
+    member never played is told from one that failed."""
+    texts, thens = texts or {}, thens or {}
+    M, why = _load("drive_phase_wave_helper")
+    if M is None:
+        return dict((t, (99, why)) for t in members)
+    _signal_raw(M, root, mpath)
+    text = _kept_explain(root)
+    runs = _wave_runs(text)
+    stubs = os.path.realpath(_harness.fixture_root("drive-wave-stub-"))
+    _writer_stub(stubs)
+    played = {}
+    try:
+        for tid in members:
+            if tid not in runs:
+                played[tid] = (98, "no run: line for %s in %r" % (tid, text))
+                continue
+            body = texts.get(tid)
+            with _outside_env():
+                played[tid] = _play_session(
+                    root, runs[tid], os.path.join(stubs, "bin"),
+                    os.path.join(stubs, "runs.jsonl"), WRITER_COSTS[0],
+                    edit={_task_file(root, tid): body if body is not None
+                          else "changed by %s\n" % (tid,)})
+            if thens.get(tid) is not None:
+                thens[tid](_tree_of(root, tid))
+    finally:
+        shutil.rmtree(stubs, ignore_errors=True)
+    return played
+
+
+def _file_wave_executors(root, mpath, members, texts=None, thens=None):
+    """Play every member of a wave: on the writer reading, from one dispatch
+    (`_play_wave`); in a block still on the Agent path, each through its own
+    `submit` (`_file_wave_executor`). `{task id: (code, output)}`."""
+    texts, thens = texts or {}, thens or {}
+    if _names_writer(root) and not _AGENT_PATH:
+        return _play_wave(root, mpath, members, texts, thens)
+    return dict((t, _file_wave_executor(root, mpath, t, texts.get(t), thens.get(t)))
+                for t in members)
+
+
+def _ordered(played, members):
+    """`played`'s values in `members`' order."""
+    return [played[t] for t in members]
+
+
 def _actions(root):
     import _journal_io
     return [r.get("action") for r in _journal_io.read_all(root)
@@ -9842,8 +9968,7 @@ def _records_wave(M, prefix):
         _harness.git(root, *argv)
     committed = [p for p in _git_out(root, "show", "--name-only", "--format=",
                                      "HEAD").splitlines() if p.strip()]
-    for t in sent:
-        _file_wave_executor(root, mpath, t)
+    _file_wave_executors(root, mpath, sent)
     tree2 = _tree_of(root, "P1.2")
     before = _work_bytes(tree2) if tree2 else {}
     base2 = _git_out(tree2, "rev-parse", "HEAD").strip() if tree2 else None
@@ -10025,8 +10150,7 @@ def _wave_sibling_record_cases(check):
     _code, first = _next_wave(M, root, mpath)
     sent = _dispatched(first)
     added, committed = _sibling_add(root, mpath)
-    for t in sent:
-        _file_wave_executor(root, mpath, t)
+    _file_wave_executors(root, mpath, sent)
     tree2 = _tree_of(root, "P1.2")
     _code, second = _next_wave(M, root, mpath)
     valid = _verb(tree2, "validate-manifest.py", ["docs/audit/audit-plan.json"]) \
@@ -10122,8 +10246,7 @@ def _follower_wave_cases(check):
     root, mpath = _follower_repo("followhand", "notes.txt", None, "check_notes",
                                  wave=True)
     _code, first = _next_wave(M, root, mpath)
-    for t in _dispatched(first):
-        _file_wave_executor(root, mpath, t)
+    _file_wave_executors(root, mpath, _dispatched(first))
     prints, reply = [], []
     for _ in range(6):
         said = []
@@ -10133,7 +10256,11 @@ def _follower_wave_cases(check):
         text = "\n".join(said)
         prints.append(text)
         reply = []
-        if instruction(text) == ("decide", "gate-red", None) and "P1.2" in text:
+        kind = instruction(text)
+        # A red gate under a writer session is that session's decision,
+        # `gate-red-writer`; `rerun` answers it as it answers `gate-red`.
+        if kind[0] == "decide" and kind[1] in ("gate-red", "gate-red-writer") \
+                and "P1.2" in text:
             # The hand the lint asked for, in the member's own tree.
             _write_lf(os.path.join(_tree_of(root, "P1.2"), "notes.txt"), "current\n")
             reply = ["--answer", "rerun"]
@@ -10216,8 +10343,7 @@ def _drive_follower_map(M, prefix, sharded=False):
         subprocess.run([sys.executable, os.path.join(tree, "tools", "regen.py")],
                        cwd=tree, check=True, capture_output=True, timeout=120)
         fresh = _read(os.path.join(tree, _GEN_PATH)).decode("utf-8")
-    for t in _dispatched(first):
-        _file_wave_executor(root, mpath, t)
+    _file_wave_executors(root, mpath, _dispatched(first))
     prints = []
     for _ in range(6):
         said = []
@@ -10346,8 +10472,7 @@ def _shot_owner_wave(M, prefix):
     tree = _tree_of(root, "P1.2")
     if tree:
         _write_lf(os.path.join(tree, "docs", "shot.png"), "by the executor\n")
-    for t in _dispatched(first):
-        _file_wave_executor(root, mpath, t)
+    _file_wave_executors(root, mpath, _dispatched(first))
     return root, mpath, tree
 
 
@@ -10578,8 +10703,7 @@ def _kept_restart_run(M, check, root, mpath, log, unmark=False):
         plan["phases"][0]["tasks"][0]["maxAttempts"] = 1
     _commit_plan(root, mpath, one_attempt, "one attempt for P1.1")
     _code, first = _next_wave(M, root, mpath)
-    for t in _dispatched(first):
-        _file_wave_executor(root, mpath, t)
+    _file_wave_executors(root, mpath, _dispatched(first))
     _next_wave(M, root, mpath)
     # The block is applied to the decision the drive computes when it comes:
     # the phase head moved with P1.2's close, so P1.1's tree is moved and its
@@ -10611,7 +10735,7 @@ def _kept_restart_run(M, check, root, mpath, log, unmark=False):
             os.remove(marker)
             unmarked = True
     trees_before = _kept_listed(root)
-    prints, briefs = [], []
+    prints, briefs, run_trees = [], [], []
     with _Env(root):
         for _ in range(8):
             said = []
@@ -10623,11 +10747,16 @@ def _kept_restart_run(M, check, root, mpath, log, unmark=False):
             if code != 0 or kind[0] != "dispatch" or kind[2] != "P1.1":
                 break
             briefs.append(_brief_of(root, text, "P1.1"))
-            # The executor changes nothing: its work is already in the kept
-            # tree, which is where a run of the task has to find it.
-            _verb(root, DRIVER, ["submit", "P1.1", "--role", "executor", mpath,
-                                 "--project-dir", root],
-                  stdin=json.dumps(_executor_body("P1.1")))
+            # A session is handed its tree on its run: line (`--tree`), not
+            # in its prompt, so that line is read off this dispatch first.
+            _signal_raw(M, root, mpath)
+            run_trees.append(_flag(_run_argv(
+                _explain_of(M, root, mpath, "P1.1")[1]), "--tree"))
+            # The writer changes nothing: its work is already in the kept
+            # tree, which is where a run of the task has to find it, so it
+            # writes the bytes the first wave left there.
+            _play_printed_session(root, mpath, "executor", "P1.1",
+                                  edit={"src/f1.txt": "changed by P1.1\n"})
     task = tasks_of(mpath).get("P1.1") or {}
     sha = task.get("commit")
     carried = (_harness.git(root, "show", "--name-only", "--pretty=format:", sha)
@@ -10650,10 +10779,11 @@ def _kept_restart_run(M, check, root, mpath, log, unmark=False):
         return
     check("kr1 %s: %r" % (KEPT_RESTART_CLAUSE, (
               kept, started[0], [p[-400:] for p in prints], gated_in,
-              task.get("status"), carried)),
+              task.get("status"), carried, run_trees)),
           kept_stood and started[0] == 0
           and kept in said_all
-          and all(("tree: %s" % (kept,)) in b for b in briefs)
+          and run_trees and len(run_trees) == len(briefs)
+          and all(t and _one_path(t) == _one_path(kept) for t in run_trees)
           and root not in gated_in
           and sha is not None and "src/f1.txt" in carried)
 
@@ -10667,8 +10797,7 @@ def _discard_run(M, prefix):
     if tree:
         with open(os.path.join(tree, "notes.txt"), "w", encoding="utf-8") as fh:
             fh.write("written by P1.2, declared by nobody\n")
-    for t in _dispatched(first):
-        _file_wave_executor(root, mpath, t)
+    _file_wave_executors(root, mpath, _dispatched(first))
     _code, second = _next_wave(M, root, mpath)
     said = []
     with _Env(root):
@@ -10687,8 +10816,7 @@ def _wave_review_discard_cases(check):
         return
     root, mpath = _wave_repo("wavereview", 2, per_task="always")
     _code, first = _next_wave(M, root, mpath)
-    for t in _dispatched(first):
-        _file_wave_executor(root, mpath, t)
+    _file_wave_executors(root, mpath, _dispatched(first))
     code, second = _next_wave(M, root, mpath)
     base = _held_wave_of(mpath).get("base")
     briefs = dict((t, _brief_of(root, second, t, role="reviewer"))
@@ -10781,6 +10909,43 @@ def _width_one_run(M, prefix, width, trees=None):
 _START_STAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
 
 
+# The rows a serial task's close writes, in the order it writes them: its
+# writer session's return filed, its review, its commit, its close. A row
+# only a wave writes is none of a serial drive's.
+_SERIAL_TASK_KINDS = ("task.writerClaim", "review.return", "audit.task.committed",
+                      "task.done")
+_WAVE_ONLY_KINDS = ("task.worktree", "task.integrated")
+
+
+def _serial_journal(seqs, tasks):
+    """"serial" when the journal sequences `seqs` (`_actions_by_writer`) are a
+    serial drive of `tasks` tasks to its verdict - each task started only once
+    the one before it is done, each start followed in order by every kind
+    `_SERIAL_TASK_KINDS` names, no wave row, a phase verdict after the last
+    close - else what departs from that. An oracle that holds whatever notes
+    a session adds, where comparing two widths could only say they agree."""
+    rows = [kind for seq in seqs for kind in seq]
+    waved = [k for k in rows if k.startswith("wave.") or k in _WAVE_ONLY_KINDS]
+    if waved:
+        return "wave rows %r" % (waved,)
+    main = [seq for seq in seqs if "task.start" in seq]
+    if len(main) != 1:
+        return "%d journal files hold a task start" % (len(main),)
+    main = list(main[0])
+    starts = [n for n, k in enumerate(main) if k == "task.start"]
+    if len(starts) != tasks:
+        return "%d task starts" % (len(starts),)
+    for n, at in enumerate(starts):
+        end = starts[n + 1] if n + 1 < len(starts) else len(main)
+        segment = iter(main[at:end])
+        if not all(kind in segment for kind in _SERIAL_TASK_KINDS):
+            return "task %d lacks %r in order: %r" % (n + 1, _SERIAL_TASK_KINDS,
+                                                      main[at:end])
+    if "phase.verdict" not in main[len(main) - main[::-1].index("task.done"):]:
+        return "no phase verdict after the last close"
+    return "serial"
+
+
 def _width_one_cases(check):
     M, why = _load("drive_phase_width_one")
     if M is None:
@@ -10789,17 +10954,23 @@ def _width_one_cases(check):
     absent = _width_one_run(M, "wabsent", None)
     one = _width_one_run(M, "wone", 1)
     check("w1 an absent executor.waveWidth and a width of 1 give the same "
-          "did-lines and the same journal action sequence, and the drive's "
-          "steps are the serial drive's: %r %r" % (absent[0], absent[1]),
-          absent[:2] == one[:2] and absent[0] and absent[1]
+          "did-lines and the same journal action sequence, that sequence is "
+          "the serial drive's journal (%s), and the drive's steps are the "
+          "serial drive's: %r %r" % (_serial_journal(absent[1], 2), absent[0],
+                                     absent[1]),
+          absent[:2] == one[:2] and absent[0]
+          and _serial_journal(absent[1], 2) == "serial"
           and absent[2] == expected_sequence(TASKS[:2]))
     mutant, _w = _load("drive_phase_width_forced")
     mutant.wave_width = lambda config: (2, "forced by the mutant", None)
     forced = _width_one_run(mutant, "wforced", 1, trees=os.path.realpath(
         _harness.fixture_root("drive-trees-wforced-")))
-    check("w1m RED TWIN: a driver that waves at width 1 departs from the pinned "
-          "did-lines and actions, and w1 catches it: %r" % (forced[1],),
-          forced[0] != absent[0] or forced[1] != absent[1])
+    check("w1m RED TWIN: a driver that waves at width 1 writes a journal that "
+          "is not the serial drive's (%s) and departs from the absent width's "
+          "did-lines or actions, so w1 catches it: %r"
+          % (_serial_journal(forced[1], 2), forced[1]),
+          _serial_journal(forced[1], 2) != "serial"
+          and (forced[0] != absent[0] or forced[1] != absent[1]))
 
 
 def _answer_wave(M, root, mpath, *flags):
@@ -10821,8 +10992,7 @@ def _wave_redo_cases(check):
         return
     root, mpath = _wave_repo("waveredo", 2)
     _code, first = _next_wave(M, root, mpath)
-    for t in _dispatched(first):
-        _file_wave_executor(root, mpath, t)
+    _file_wave_executors(root, mpath, _dispatched(first))
     stray = os.path.join(root, "stray.txt")
     with open(stray, "w", encoding="utf-8") as fh:
         fh.write("a change the phase tree holds that no task made\n")
@@ -10890,8 +11060,7 @@ def _wave_regate_cases(check):
     for label, forced in (("null", None), ("false", False)):
         root, mpath = _wave_repo("waveregate-" + label, 2)
         _code, first = _next_wave(M, root, mpath)
-        for t in _dispatched(first):
-            _file_wave_executor(root, mpath, t)
+        _file_wave_executors(root, mpath, _dispatched(first))
         real_run = M.run_verb
         gates = []
 
@@ -22132,7 +22301,13 @@ def _e2e_wave_cases(check):
         check("wv1 the driver loads", False, why)
         return
     _e2e_wave_pair(check, M)
-    _e2e_wave_parked(check, M)
+    # NOT YET MOVED: on a session the no-reviewer-return decision these cases
+    # read comes from a reviewer session that ended with no return object
+    # (`reviewer_session_step`), and nr3 files one member's reviewer after
+    # the decision stands - a fixture this block does not build yet.
+    with _part_on_agent_path(check, "nr2") as agent_m:
+        if agent_m is not None:
+            _e2e_wave_parked(check, agent_m)
     _e2e_ci_cycle(check, M)
 
 
@@ -22156,19 +22331,21 @@ def _e2e_wave_pair(check, M):
     check("wv3 each task has a tree of its own, outside the project: %r" % (trees,),
           all(trees) and trees[0] != trees[1]
           and not any(t.startswith(root + os.sep) for t in trees if t))
-    filed = [_file_wave_executor(root, mpath, t) for t in sent]
-    check("wv4 each executor's submit from the project files its return: %r"
+    filed = [v for v in _ordered(_file_wave_executors(root, mpath, sent), sent)]
+    check("wv4 each member's writer session, run from the one dispatch, exits 0: %r"
           % (filed,), [c for c, _t in filed] == [0, 0])
+    code, second = _next_wave(M, root, mpath)
     # The whole record the plan holds - the return, its scope and digest - is
     # what is read for a machine path, as the plan's committed bytes carry it.
+    # A session's return is filed by the drive at the `next` after it ran.
     texts = dict((t, json.dumps(_record_of(mpath, t))
                   if _held_return(mpath, t) is not None else "") for t in sent)
     labels = dict((t, _stamp_field((json.loads(x or "{}").get("return") or {})
                                    .get("stamp"), "manifest"))
                   for t, x in texts.items())
-    spelled = [p for t in sent for p in (root, _tree_of(root, t),
-                                         os.path.realpath(root),
-                                         os.path.realpath(_tree_of(root, t) or "-"))
+    # The trees as they stood before the close removed them (`trees`).
+    spelled = [p for t in trees for p in (root, t, os.path.realpath(root),
+                                          os.path.realpath(t or "-"))
                if p and any(p in x for x in texts.values())]
     check("wv4a a wave executor's filed return names its stamp's manifest by a "
           "project-relative label and carries no absolute machine path - neither "
@@ -22177,7 +22354,6 @@ def _e2e_wave_pair(check, M):
           all(texts.values())
           and all(l and not os.path.isabs(l) for l in labels.values())
           and not spelled)
-    code, second = _next_wave(M, root, mpath)
     rows = dict((t, _rows_of(root, mpath, t)) for t in ("P1.1", "P1.2"))
     green = dict((t, [r.get("status") for r in rs]) for t, rs in rows.items())
     keyed = dict((t, [((r.get("testedState") or {}).get("tree") or {}).get("key")
@@ -22218,8 +22394,7 @@ def _e2e_wave_parked(check, M):
     one: computed again while its return is missing, gone once it is filed."""
     wroot, wmpath = _wave_repo("parkedwave", 2, per_task="always")
     _code, first = _next_wave(M, wroot, wmpath)
-    for t in _dispatched(first):
-        _file_wave_executor(wroot, wmpath, t)
+    _file_wave_executors(wroot, wmpath, _dispatched(first))
     _next_wave(M, wroot, wmpath)
     _next_wave(M, wroot, wmpath)
     wstate = _drive_state(wroot)
@@ -24942,7 +25117,13 @@ def _timing_cases(check):
     _timing_red_cases(check, M, bindir, log)
     _timing_background_cases(check)
     _timing_agent_cases(check)
-    _timing_wave_cases(check, M)
+    # A writer session that is a wave member records no writer stage: its
+    # shard reads `writer: 0` once it is integrated and closed, where the
+    # case asks for one. That is the product's reading, not the fixture's, so
+    # the case stays on the Agent path rather than being bent to it.
+    with _part_on_agent_path(check, "tm9") as agent_m:
+        if agent_m is not None:
+            _timing_wave_cases(check, agent_m)
 
 
 def _timing_wave_cases(check, M):
@@ -24953,7 +25134,7 @@ def _timing_wave_cases(check, M):
     code, first = _next_wave(M, root, mpath)
     sent = _dispatched(first)
     trees = dict((t, _tree_of(root, t)) for t in sent)
-    filed = [_file_wave_executor(root, mpath, t) for t in sent]
+    filed = [v for v in _ordered(_file_wave_executors(root, mpath, sent), sent)]
     code2, second = _next_wave(M, root, mpath)
     seen = {}
     for tid in ("P1.1", "P1.2"):
