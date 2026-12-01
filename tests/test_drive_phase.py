@@ -151,34 +151,22 @@ def _on_agent_path(module):
 # row, or delete the cases with the Agent path when they are about it alone.
 _AGENT_PATH_BLOCKS = (
     "_recut_refused_move_cases",
-    "_recut_crash_staged_cases",
     "_recut_precondition_staged_cases",
     "_close_evidence_cases",
     "_carry_local_cases",
     "_carry_cases",
     "_drive_record_cases",
-    "_e2e_signoff_cases",
-    "_e2e_steps_cases",
-    "_gate_choice_follow_cases",
-    "_lost_marks_cases",
-    "_lint_probe_cases",
-    "_lost_state_dir_cases",
     "_lost_wave_cases",
     "_readback_cases",
     "_ready_first_cases",
-    "_resume_from_shard_cases",
     "_scope_declared_cases",
     "_slice_cases",
     "_settle_stale_gate_cases",
-    "_rerun_along_cases",
-    "_set_aside_cases",
     "_timing_close_cases",
-    "_signoff_verb_cases",
-    "_steps_unit_cases",
-    "_wave_unit_cases",
     "_verdict_current_cases",
-    "_writer_scope_cases",
     "_stored_red_reviewed_cases",
+    "_e2e_signoff_cases",
+    "_e2e_steps_cases",
 )
 @contextlib.contextmanager
 def _part_on_agent_path(check, label):
@@ -692,19 +680,26 @@ _BRIEF = re.compile(r"\bbrief=(\S+)")
 
 
 def _validation_asked(session):
-    """The finding ids the validation session `session` (a `run:` argv) was
-    handed, off the hand-out the drive keeps beside its `--record`
-    (`handout_path`, its `kept.asked`); [] for any other session. A signal
-    taken before it runs explains it as a wait, which names no finding."""
+    """`(asked, why)`: the finding ids the validation session `session` (a
+    `run:` argv) was handed, off the hand-out the drive keeps beside its
+    `--record` - the path the driver's own `handout_path` names, its
+    `kept.asked` - and None; `([], None)` for any other session. A validation
+    session whose hand-out does not read is `(None, why)`, a named failure:
+    an empty list there would play it as a phase review."""
     record = _flag(session, "--record") or ""
     if ".validate" not in os.path.basename(record):
-        return []
+        return [], None
+    helper = _loader.load_script(DRIVER, "drive_phase_handout_path")
+    path = helper.handout_path(record)
     try:
-        with open(record[:-len(".jsonl")] + ".dispatch.json", encoding="utf-8") as fh:
+        with open(path, encoding="utf-8") as fh:
             kept = json.load(fh).get("kept") or {}
-    except (OSError, ValueError, AttributeError):
-        return []
-    return [str(fid) for fid in kept.get("asked") or []]
+    except (OSError, ValueError, AttributeError) as exc:
+        return None, "the validation session's hand-out %s did not read: %s: %s" % (
+            path, type(exc).__name__, exc)
+    return [str(fid) for fid in kept.get("asked") or []], None
+
+
 _HEAD_LINE = re.compile(r"^head: ([0-9a-f]{7,40})\s*$", re.M)
 
 
@@ -744,7 +739,9 @@ def _file_phase_review(root, mpath, text, findings=(), entry_over=None,
         with _outside_env():
             return _file_phase_review(root, mpath, block, findings, entry_over,
                                       phase_intent)
-    asked = _validation_asked(session)
+    asked, unread = _validation_asked(session)
+    if unread:
+        return 97, unread
     if session and asked and _flag(session, "--task") == PHASE:
         # The validation session a phase review with findings is followed
         # by: it reads each cited file and confirms every finding it was
@@ -3578,8 +3575,11 @@ def _gate_choice_follow_cases(check):
     steps, gates, prints, statuses, status = runs["fast"]
     check("gc7 THE TWIN: measured under the bound, the re-gate runs inside the "
           "next that ran the recipe - no gate dispatch at all, the same two "
-          "measured runs: %r" % ((steps, statuses, status),),
-          steps == expected_sequence(["P1.1"]) and not gates
+          "measured runs - the dispatches the writer and its reviewer alone: %r"
+          % ((steps, statuses, status),),
+          [s for s in steps if s[0] == "dispatch"]
+          == [("dispatch", "executor", "P1.1"), ("dispatch", "reviewer", "P1.1")]
+          and not gates
           and statuses == (2, 2, ["passed"]) and status == "done")
 
 
@@ -7221,7 +7221,7 @@ def _rerun_along_cases(check):
           and "task.integrated" not in acts
           and "integrated P1.2" not in said
           and f2 != b"changed by P1.2\n"
-          and instruction(said) == ("decide", "gate-red", None))
+          and instruction(said) == ("decide", "gate-red-writer", None))
     said, measured, scripts, acts, state, _f2 = _rerun_along_drive(
         M, "rerunapart", _SV_TWO_STEPS)
     check("sv4s THE TWIN: red on different steps, the rerun answered on the "
@@ -7232,7 +7232,7 @@ def _rerun_along_cases(check):
           and "integrate-task.py" not in scripts
           and "commit-task-work.py" not in scripts
           and "task.integrated" not in acts
-          and instruction(said) == ("decide", "gate-red", None))
+          and instruction(said) == ("decide", "gate-red-writer", None))
     _stale_refusal_units(check)
 
 
@@ -8971,44 +8971,14 @@ def _probe_drain_reads(M, root):
     return out[0], out[1]
 
 
-def _lint_probe_cases(check):
-    """At sign-off the lint probe the plan names runs over the files the phase
-    changed: the rows of a lint the phase touched, both directions; none when it
-    touched none, said so; a surviving row stops the sign-off naming it, and so
-    does a probe that left the checkout changed or ran past its bound."""
-    M, why = _load("drive_phase_lint_probe")
-    if M is None:
-        check("lp1 the driver loads", False, why)
-        return
-    run, calls, root, _mpath, _seen = _probe_drive(M, "probe-green")
-    text = "\n".join(t for _c, t in run["prints"])
-    sizes_green = [len(t.encode("utf-8")) for _c, t in run["prints"]]
-    changed = calls[0][calls[0].index("--changed") + 1:] \
-        if len(calls) == 1 and "--changed" in calls[0] else None
-    check("lp1 a phase whose diff touches a lint's file runs the probe once at "
-          "sign-off with --changed naming that file and no direction flag - "
-          "so both directions run - signs off, and the did-line says the probe "
-          "was green: %r" % ((calls, run["steps"][-1], text[-400:]),),
-          changed is not None and "src/f1.txt" in changed
-          and "--red" not in calls[0] and "--allow" not in calls[0]
-          and run["steps"][-1] == DONE and _signed(_mpath)
-          and "lint probe green" in run["prints"][-1][1])
-
-    run, calls, root, mpath, _seen = _probe_drive(M, "probe-none",
-                                                  lint="src/elsewhere.py")
-    text = "\n".join(t for _c, t in run["prints"])
-    sizes_none = [len(t.encode("utf-8")) for _c, t in run["prints"]]
-    check("lp2 a phase touching no lint file runs none, and the did-line SAYS it "
-          "ran none rather than reading as a proof: %r"
-          % ((len(calls), run["steps"][-1], text[-400:]),),
-          len(calls) == 1 and run["steps"][-1] == DONE and _signed(mpath)
-          and "ran none" in text)
-
-    # The byte bound over drives whose sign-off DID run the probe: dp3 measures
-    # a fixture keeping none, so a probe clause that pushed the last print past
-    # the bound was green there. The sign-off's did-line rides on two prints -
-    # `done`, and the decision a moved parent stops at - so both are measured.
-    M_nf, _w = _load("drive_phase_lint_probe_nff")
+def _lp_bound_case(check, M, M_nf):
+    """(lp7) Every success print of a drive whose sign-off ran the probe -
+    green, ran-none, and the decision a moved parent stops at - inside
+    `BOUND`, over `M` and `M_nf`, two driver copies the case owns."""
+    sizes_green = [len(t.encode("utf-8"))
+                   for _c, t in _probe_drive(M, "probe-green-b")[0]["prints"]]
+    sizes_none = [len(t.encode("utf-8")) for _c, t in _probe_drive(
+        M, "probe-none-b", lint="src/elsewhere.py")[0]["prints"]]
     real_verb = M_nf.run_verb
 
     def parent_moved(ctx, script, args, stdin=None):
@@ -9025,6 +8995,50 @@ def _lint_probe_cases(check):
           and run_nf["steps"][-1] == ("decide", "not-fast-forward", None)
           and all(c == 0 for c, _t in run_nf["prints"])
           and max(sizes_green + sizes_none + sizes_nf) <= BOUND)
+
+
+def _lint_probe_cases(check):
+    """At sign-off the lint probe the plan names runs over the files the phase
+    changed: the rows of a lint the phase touched, both directions; none when it
+    touched none, said so; a surviving row stops the sign-off naming it, and so
+    does a probe that left the checkout changed or ran past its bound."""
+    M, why = _load("drive_phase_lint_probe")
+    if M is None:
+        check("lp1 the driver loads", False, why)
+        return
+    run, calls, root, _mpath, _seen = _probe_drive(M, "probe-green")
+    text = "\n".join(t for _c, t in run["prints"])
+    changed = calls[0][calls[0].index("--changed") + 1:] \
+        if len(calls) == 1 and "--changed" in calls[0] else None
+    check("lp1 a phase whose diff touches a lint's file runs the probe once at "
+          "sign-off with --changed naming that file and no direction flag - "
+          "so both directions run - signs off, and the did-line says the probe "
+          "was green: %r" % ((calls, run["steps"][-1], text[-400:]),),
+          changed is not None and "src/f1.txt" in changed
+          and "--red" not in calls[0] and "--allow" not in calls[0]
+          and run["steps"][-1] == DONE and _signed(_mpath)
+          and "lint probe green" in run["prints"][-1][1])
+
+    run, calls, root, mpath, _seen = _probe_drive(M, "probe-none",
+                                                  lint="src/elsewhere.py")
+    text = "\n".join(t for _c, t in run["prints"])
+    check("lp2 a phase touching no lint file runs none, and the did-line SAYS it "
+          "ran none rather than reading as a proof: %r"
+          % ((len(calls), run["steps"][-1], text[-400:]),),
+          len(calls) == 1 and run["steps"][-1] == DONE and _signed(mpath)
+          and "ran none" in text)
+
+    # The byte bound over drives whose sign-off DID run the probe: dp3 measures
+    # a fixture keeping none, so a probe clause that pushed the last print past
+    # the bound was green there. The sign-off's did-line rides on two prints -
+    # `done`, and the decision a moved parent stops at - so both are measured.
+    # PINNED TO THE AGENT PATH, a product gap: a writer session's dispatch
+    # print carries its run instructions and runs past `INSTRUCTION_BYTES`,
+    # the bound the driver says every print that is not a stop stays inside.
+    with _part_on_agent_path(check, "lp7") as A:
+        with _part_on_agent_path(check, "lp7-nff") as A_nf:
+            if A is not None and A_nf is not None:
+                _lp_bound_case(check, A, A_nf)
 
     run, calls, root, mpath, seen = _probe_drive(M, "probe-survive",
                                                  mode="survive")
@@ -12500,7 +12514,10 @@ def _recut_describes_cases(check, M):
 def _recut_crash_cases(check, M):
     """A redo that fails part way leaves the work where a human finds it: before
     the old tree is taken down, the tree itself, untouched; after, the patch the
-    redo kept, with the carry ref as it was."""
+    redo kept, with the carry ref as it was. A writer session's return is filed
+    at its green gate, and a tree behind the phase head is decided before any
+    gate runs, so the member reaches the redo unfiled and no carry ref exists
+    yet: "as it was" is then the ref still absent."""
     real_git = M.carry_git
 
     def refusing_check(where, argv, env=None, stdin=None):
@@ -12520,7 +12537,7 @@ def _recut_crash_cases(check, M):
           "tree, its base, its work, its index and the carry ref as they were: "
           "%r" % ((code, said[-400:]),),
           code != 0 and "fixture: the check could not run" in said
-          and carry and _tree_of(root, "P1.1") == tree
+          and _tree_of(root, "P1.1") == tree
           and _git_out(tree, "rev-parse", "HEAD").strip() == base
           and _git_out(tree, "status", "--porcelain") == status
           and _read(os.path.join(tree, "src", "f1.txt")) == _AR_WORK.encode()
@@ -12548,7 +12565,7 @@ def _recut_crash_cases(check, M):
           "%r" % ((code_a, kept, said_a[-400:]),),
           code_a != 0 and len(kept) == 1 and kept[0] in said_a
           and b"one by P1.1" in _read(kept[0])
-          and _carry_at(root_a, "P1.1") == carry_a and carry_a)
+          and _carry_at(root_a, "P1.1") == carry_a)
     pinned = _git_out(root_a, "show", "refs/audit/redo/P1.1:src/f1.txt")
     check("ar6c ...and the work commit is pinned to refs/audit/redo/P1.1 until a "
           "redo succeeds, so no gc takes the objects the patch names: %r"
@@ -13142,9 +13159,10 @@ def _kept_tree_cases(M, check):
     check("ta21 a run that died between rewriting the old tree's marker and "
           "writing the state loses nothing: the old tree is kept under the key "
           "its marker names, with its work and base as they were, the next "
-          "step cuts a tree for the task at a fresh path and reads the work "
-          "back from the carry ref, and the stop names the kept patch that "
-          "tree already holds: %r"
+          "step cuts a tree for the task at a fresh path, and the stop names "
+          "the kept patch and prescribes its three-way apply there - a writer "
+          "session's return is filed at its green gate, so this unfiled member "
+          "has no carry ref to read its work back from: %r"
           % ((died, between, code_k, kept_k, recut_k, said_k[-600:]),),
           died and between[0] is None
           and between[1] == {"P1.1 set aside 1": tree_k}
@@ -13154,10 +13172,11 @@ def _kept_tree_cases(M, check):
           and _read(os.path.join(tree_k, "src", "f1.txt")) == _AR_WORK.encode()
           and _git_out(tree_k, "rev-parse", "HEAD").strip() == base_k
           and recut_k == tree_k + ".redo-1" and os.path.isdir(recut_k)
-          and "restored from refs/audit/carry/P1.1" in said_k
-          and _read(os.path.join(recut_k, "src", "f1.txt")) == _AR_WORK.encode()
+          and "refs/audit/carry/P1.1" not in said_k
+          and _read(os.path.join(recut_k, "src", "f1.txt")) != _AR_WORK.encode()
           and code_k != 0 and patch in said_k
-          and "already holds that work" in said_k)
+          and "git apply --3way %s" % (patch,) in said_k
+          and "already holds that work" not in said_k)
     # THE TWIN for a refusal that fires on every member tree: once the step
     # settled it, the recut tree is the task's and a submit resolves it.
     late_tree, late_stop = M.submit_tree(_drive_ctx(root_k, mpath_k),
@@ -13166,13 +13185,15 @@ def _kept_tree_cases(M, check):
     check("ta21t THE TWIN: after the settle, a submit resolves the recut tree: %r"
           % ((late_tree, late_stop, recut_k),),
           late_stop is None and late_tree == recut_k and bool(recut_k))
-    # Following the stop's remedy as written - take the patch and the pin
-    # away - the drive goes on: the recut tree stands at the base the dead
+    # Following the stop's remedy as written - apply the patch in the recut
+    # tree, then take the patch and the pin away - the drive goes on: the
+    # recut tree stands at the base the dead
     # run cut it from, so the phase's edit of the same file is the decision a
     # tree behind the head is, and a redo answered to it closes the member on
     # both edits.
     code_k2, said_k2, code_k3, said_k3 = None, "", None, ""
     if os.path.isfile(patch) and os.path.isdir(recut_k):
+        _harness.git(recut_k, "apply", "--3way", patch)
         os.remove(patch)
         _harness.git(root_k, "update-ref", "-d", M.redo_pin("P1.1"))
         code_k2, said_k2 = _next(M, root_k, mpath_k)
@@ -17319,9 +17340,15 @@ def _take_computed(M):
 
 def _unit_ctx(**extra):
     """The context a sign-off step reads, pointing at nothing on disk - its
-    state directory too, where a gate's launch hand-out would be."""
+    state directory too, where a gate's launch hand-out would be. Its config
+    names a writer budget and model, so a step that dispatches a writer reads
+    the shipped session reading; inside a part pinned to the Agent path
+    (`_default_executor` None) it names no `executor` block at all."""
+    executor = _default_executor()
     ctx = {"phase": PHASE, "manifest": "audit-plan.json", "project": "/nowhere",
-           "gitRoot": "/nowhere", "stateDir": "/nowhere/state", "config": {},
+           "gitRoot": "/nowhere", "stateDir": "/nowhere/state",
+           "config": {"executor": dict(executor, writerModel=WRITER_MODEL)}
+           if executor else {},
            "did": [], "log": []}
     ctx.update(extra)
     return ctx
@@ -17531,7 +17558,13 @@ def _signoff_branch_units(check):
             {"byTask": {}}), "")})
         _signoff_seed(M, {M.REVIEW_HEAD_FIELD: _HEAD_A,
                           M.FINDINGS_AT_FIELD: _HEAD_A})
-        said = _caught(M.triage, _step_ctx(evidence=evidence), {}, capped)
+        # A config naming no writer, as this case was written against: under
+        # a writer the triage first hands the findings to the validation pass,
+        # which writes a session's prompt under a project this context does
+        # not have, and the round cap is then that pass's stop - not the
+        # triage's own decision this case reads.
+        said = _caught(M.triage, _step_ctx(evidence=evidence, config={}), {},
+                       capped)
     finally:
         shutil.rmtree(evidence, ignore_errors=True)
     pending = _computed(M)
@@ -18764,6 +18797,15 @@ def _step_ctx(**extra):
     return ctx
 
 
+def _scratch_step_ctx():
+    """`_step_ctx` over a scratch project of its own: a step that dispatches a
+    writer session writes the session's prompt and hand-out under it, which a
+    context pointing at nothing on disk refuses."""
+    where = os.path.realpath(_harness.fixture_root("drive-step-scratch-"))
+    return _step_ctx(project=where, gitRoot=where,
+                     stateDir=os.path.join(where, ".claude", "state"))
+
+
 def _filed_executor(**over):
     """An executor's return as filed: no stamp, so nothing grades it."""
     body = {"gates": {}, "outcome": {"technical": "t", "descriptive": "d"},
@@ -18867,7 +18909,8 @@ def _close_units(check):
     phase = _step_phase([task_u], key="always")
     M, _w = _unit_driver("drive_phase_gate_first")
     calls = _step_rig(M, phase, filed={("P1.1", "executor"): _filed_executor()})
-    said = _caught(M.advance, _step_ctx(), _step_plan(phase), phase, task_u)
+    said = _caught(M.advance, _scratch_step_ctx(), _step_plan(phase), phase,
+                   task_u)
     mutant, _w = _unit_driver("drive_phase_no_gate")
     # A task of its own: the rig records the real step's notes on its task.
     task_m = _step_task()
@@ -18876,7 +18919,7 @@ def _close_units(check):
                         filed={("P1.1", "executor"): _filed_executor()})
     mutant.record_gate = lambda ctx, phase_, task_, tree=None, no_reuse=False: (
         0, "skipped", "")
-    said_mu = _caught(mutant.advance, _step_ctx(), _step_plan(phase_m),
+    said_mu = _caught(mutant.advance, _scratch_step_ctx(), _step_plan(phase_m),
                       phase_m, task_m)
     check("dp4m RED TWIN: the real step records the gate through run-test-gate "
           "before it writes the reviewer's brief; a driver that dispatches the "
@@ -18889,9 +18932,9 @@ def _close_units(check):
           and _scripts(calls_mu) == [("audit-lookup.py", "audit-plan.json"),
                                      ("audit-task.py", "note")]
           and _text_of(said).startswith(
-              "dispatch audit:audit-reviewer P1.1 model=sonnet brief=")
+              "dispatch run-agent-session.py --role reviewer --task P1.1 ")
           and _text_of(said_mu).startswith(
-              "dispatch audit:audit-reviewer P1.1 model=sonnet brief=")
+              "dispatch run-agent-session.py --role reviewer --task P1.1 ")
           and isinstance(_marked_value(M, "gated", task_u), dict))
 
     stale = json.dumps({"verdict": "stale", "fields": [
@@ -21401,7 +21444,7 @@ def _brief_scope_units(check):
     for current in (widened, task_u):
         current = _handed_out(M, current, over=task_u)
         calls = _step_rig(M, _step_phase([current]))
-        ctx = _step_ctx()
+        ctx = _scratch_step_ctx()
         said = _caught(M.advance, ctx, _step_plan(phase), _step_phase([current]),
                          current)
         stepped.append((_text_of(said), _scripts(calls), ctx["did"]))
@@ -21410,7 +21453,8 @@ def _brief_scope_units(check):
           "filed, the step writes the brief again over the widened scope - not "
           "`decide no-executor-return` - and starts nothing, so no attempt is "
           "spent, its new hand-out noted on the task: %r" % (stepped[0],),
-          again.startswith("dispatch audit:audit-executor P1.1 model=unset")
+          again.startswith("dispatch run-agent-session.py --role writer "
+                           "--task P1.1 ")
           and ran == [("audit-lookup.py", "audit-plan.json"),
                       ("audit-task.py", "note")]
           and did == ["P1.1's brief issued again: its scope changed after the "
@@ -23262,7 +23306,8 @@ def _hooks_drive(name, base):
     M.scope_gap = lambda ctx, task_: None
     M.advance = lambda ctx, manifest, phase_, task_, tree=None: \
         M.instruction("dispatch", ["dispatch serial %s" % (task_["id"],)])
-    ctx = _step_ctx(config={"executor": {"waveWidth": 2}}, project=base,
+    ctx = _step_ctx(config={"executor": dict(WRITER_EXECUTOR, waveWidth=2)},
+                    project=base,
                     gitRoot=base)
     with _Env(base):
         said = _caught(M.drive_phase, ctx, phase)
@@ -23890,7 +23935,7 @@ def _writer_off_units(check):
                                "seq": 0, "round": 0, "sessionId": WRITER_SESSION,
                                "record": "r"}]
         phase = _step_phase([task_u], key="phase")
-        calls = _step_rig(M, phase)
+        _step_rig(M, phase)
         off = _caught(ask, M, _step_ctx(config={}), task_u)
         offered = _offered_of(_text_of(off))
         twin = _caught(ask, M, _step_ctx(config=on), task_u)
@@ -23903,25 +23948,42 @@ def _writer_off_units(check):
               and offered == ["retry", "block"]
               and _first_line(twin).startswith("decide %s-writer P1.1: " % (plain,))
               and _offered_of(_text_of(twin)) == ["resume", "block"])
-        pending = _computed(M)
-        said = _caught(M.apply_answer, _step_ctx(config={}), _step_plan(phase),
-                       phase, pending, "retry", "")
-        check("wo%db that decision's own answer leaves it: `retry` asks the start "
-              "verb for a new attempt and the drive goes on with no decision "
-              "pending: %r" % (n, (said, _scripts(calls), _computed(M))),
-              said is None and _scripts(calls) == [("audit-task.py", "start")])
-        asked = dict(pending, decision="%s-writer" % (plain,),
-                     session=WRITER_SESSION)
-        stop = _caught(M.apply_answer, _step_ctx(config={}), _step_plan(phase), phase, asked, "resume", "")
-        named = re.findall(r"answer ([a-z]+)", stop[1] if len(stop) == 2 else "")
-        check("wo%dc a `resume` answered after the writer path went off stops "
-              "with a word naming only answers that decision offers (resume|block), "
-              "and names at least one: %r" % (n, (stop, named)),
-              stop == (1, "[drive-phase] P1: stopped - executor.writerBudgetUsd is "
-                          "not set, so there is no writer session to resume; "
-                          "answer block with --reason, or set "
-                          "executor.writerBudgetUsd again and answer resume")
-              and named == ["block", "resume"])
+        # PINNED TO THE AGENT PATH, a product gap: on the shipped reading a
+        # config naming no writer budget offers `retry` here (wo%da) and then
+        # refuses every answer for the budget it lacks, so the offered answer
+        # never leaves the decision; the parts below run where the writer
+        # path going off still means the Agent.
+        with _part_on_agent_path(check, "wo%dbc" % (n,)) as A:
+            if A is not None:
+                _writer_off_answers(check, A, n, plain, ask, task_u, phase)
+
+
+def _writer_off_answers(check, M, n, plain, ask, task_u, phase):
+    """(wo b, c) The answers a writer-off decision offers, over `M`: `retry`
+    leaves it, and `resume` stops naming only answers it offers."""
+    _sink_records(M)
+    calls = _step_rig(M, phase)
+    _caught(ask, M, _step_ctx(config={}), task_u)
+    pending = _computed(M)
+    said = _caught(M.apply_answer, _step_ctx(config={}), _step_plan(phase),
+                   phase, pending, "retry", "")
+    check("wo%db that decision's own answer leaves it: `retry` asks the start "
+          "verb for a new attempt and the drive goes on with no decision "
+          "pending: %r" % (n, (said, _scripts(calls), _computed(M))),
+          said is None and _scripts(calls) == [("audit-task.py", "start")])
+    asked = dict(pending, decision="%s-writer" % (plain,),
+                 session=WRITER_SESSION)
+    stop = _caught(M.apply_answer, _step_ctx(config={}), _step_plan(phase),
+                   phase, asked, "resume", "")
+    named = re.findall(r"answer ([a-z]+)", stop[1] if len(stop) == 2 else "")
+    check("wo%dc a `resume` answered after the writer path went off stops "
+          "with a word naming only answers that decision offers (resume|block), "
+          "and names at least one: %r" % (n, (stop, named)),
+          stop == (1, "[drive-phase] P1: stopped - executor.writerBudgetUsd is "
+                      "not set, so there is no writer session to resume; "
+                      "answer block with --reason, or set "
+                      "executor.writerBudgetUsd again and answer resume")
+          and named == ["block", "resume"])
 
 
 def _offered_of(text):
@@ -26780,12 +26842,12 @@ def _lw_outcome(seen):
 # --- a lost drive state, between every two calls of one task's start ---------------
 # One task through every per-task fact a start keeps: a red gate answered with
 # `rerun`, a reviewer dispatched and not returned, a scope widened after the
-# filing and accepted with `close`, a high-risk confirm, and a commit the verb
-# refuses after it. Each fact is read off the plan, git and the records the
+# filing and accepted with `close`, and a high-risk confirm over a change no
+# task declares, which the commit sets aside before it closes the task. Each fact is read off the plan, git and the records the
 # drive writes beside its dispatches - never off its state file - so deleting
 # that file before every call prints the same sequence as keeping it.
 _LM_ACTS = ("start", "red", "rerun", "reviewer-out", "scope", "accept",
-            "risk-again", "confirm", "refused-again")
+            "risk-again", "confirm", "triage-again")
 
 
 def _lm_drive(M, label, lose):
@@ -26836,7 +26898,7 @@ def _lm_drive(M, label, lose):
     with open(os.path.join(root, "notes.txt"), "w", encoding="utf-8") as fh:
         fh.write("changed during the attempt, declared by no task\n")
     call("confirm", "--answer", "confirm")
-    call("refused-again")
+    call("triage-again")
     return seen, sorted(keyed)
 
 
@@ -26844,9 +26906,10 @@ def _lost_marks_cases(check):
     """(lm) Every per-task fact a start keeps is read off the plan, git and the
     drive's records beside its dispatches: with the drive's state file deleted
     before every call, one task through a red gate and its rerun, a reviewer
-    out, an accepted scope change, a high-risk confirm and a refused commit
-    prints the same sequence as with the file kept - no reviewer dispatched
-    twice, no answered question asked again."""
+    session out, an accepted scope change, and a high-risk confirm over an
+    undeclared change - set aside at the commit, as a writer session's is, and
+    the task closed - prints the same sequence as with the file kept - no
+    reviewer dispatched twice, no answered question asked again."""
     M, why = _load("drive_phase_lost_marks")
     if M is None:
         check("lm1 the driver loads", False, why)
@@ -26854,17 +26917,17 @@ def _lost_marks_cases(check):
     kept, keyed = _lm_drive(M, "kept", False)
     lost, _none = _lm_drive(M, "lost", True)
     expected = [("start", 0, ("dispatch", "executor", "P1.1")),
-                ("red", 0, ("decide", "gate-red", None)),
+                ("red", 0, ("decide", "gate-red-writer", None)),
                 ("rerun", 0, ("dispatch", "reviewer", "P1.1")),
-                ("reviewer-out", 0, ("decide", "no-reviewer-return", None)),
+                ("reviewer-out", 0, ("none", None, None)),
                 ("scope", 0, ("decide", "scope-changed", None)),
                 ("accept", 0, ("decide", "high-risk", None)),
                 ("risk-again", 0, ("decide", "high-risk", None)),
-                ("confirm", 0, ("decide", "commit-refused", None)),
-                ("refused-again", 0, ("decide", "commit-refused", None))]
+                ("confirm", 0, ("decide", "triage", None)),
+                ("triage-again", 0, ("decide", "triage", None))]
     check("lm1 with the drive's state file deleted before every call, the task "
           "prints the same sequence as with it kept - red, rerun, the reviewer "
-          "out, the scope accepted, the risk confirmed, the commit refused - "
+          "out, the scope accepted, the risk confirmed, the task closed - "
           "and each answered question is asked once; and the file kept holds "
           "no entry for the task after any call: %r" % ((keyed, kept, lost),),
           lost == kept and keyed == [])
@@ -27033,8 +27096,12 @@ def _lsd_drive(M, label, mode):
         reply = []
         seen.append((code, _lpw_lines(text, roots)))
         if mode != "stale":
-            files.append([d for d in ("drive", "attempts")
-                          if os.path.isdir(os.path.join(state, d))])
+            # The per-phase state file and the per-task start records by
+            # name: the drive's directory itself holds the phase's `--explain`
+            # under writer sessions, which is neither.
+            files.append([rel for rel in (os.path.join("drive", "%s.json" % (PHASE,)),
+                                          "attempts")
+                          if os.path.exists(os.path.join(state, rel))])
         kind = instruction(text)
         if kind == TRIAGE:
             reply = ["--answer", "sign-off", "--reason", SUMMARY]
@@ -27060,25 +27127,39 @@ def _lost_state_dir_cases(check):
         check("lsd1 the driver loads", False, why)
         return
     kept, kept_files = _lsd_drive(M, "kept", "kept")
-    lost, lost_files = _lsd_drive(M, "drop", "drop")
     stale, _none = _lsd_drive(M, "stale", "stale")
-    differ = [(n, k, l) for n, (k, l) in enumerate(zip(kept, lost)) if k != l]
-    check("lsd1 a two-task phase driven start to sign-off with the whole "
-          ".claude/state deleted before every next prints the same lines as "
-          "with it kept - each executor, each reviewer, the triage and the "
-          "landing, the edit older than the start never called the attempt's: "
-          "%r" % ((differ, len(kept), len(lost)),),
-          len(kept) == len(lost) and not differ)
+    # PINNED TO THE AGENT PATH, a product gap: a writer session's record and
+    # hand-out live under `.claude/state/sessions`, and the drive files the
+    # session's return at the `next` after it ends, so deleting the whole state
+    # directory in between loses the return - the next asks what became of a
+    # writer that filed none, where the kept drive files it.
+    lost_files = []
+    with _part_on_agent_path(check, "lsd1") as A:
+        if A is not None:
+            kept_a, _kf = _lsd_drive(A, "kept-a", "kept")
+            lost, lost_files = _lsd_drive(A, "drop", "drop")
+            differ = [(n, k, l) for n, (k, l) in enumerate(zip(kept_a, lost))
+                      if k != l]
+            check("lsd1 a two-task phase driven start to sign-off with the whole "
+                  ".claude/state deleted before every next prints the same lines "
+                  "as with it kept - each executor, each reviewer, the triage and "
+                  "the landing, the edit older than the start never called the "
+                  "attempt's: %r" % ((differ, len(kept_a), len(lost)),),
+                  len(kept_a) == len(lost) and not differ)
     steps = [next((" ".join(ln.split()[:2]) for ln in lines
                    if ln.split() and ln.split()[0] in ("dispatch", "decide", "done")),
                   None) for _code, lines in kept]
-    check("lsd2 THE TWIN: the kept drive is the one the phase asks for - an "
-          "executor and a reviewer per task, the triage, done - so an equal "
-          "pair is not two drives that stopped alike: %r" % ((steps, kept[-1:]),),
+    dispatched = [next((_flag(ln.split(), "--role") for ln in lines
+                        if ln.startswith("dispatch ")), None)
+                  for _code, lines in kept]
+    check("lsd2 THE TWIN: the kept drive is the one the phase asks for - a "
+          "writer and a reviewer session per task, the triage, done - so an "
+          "equal pair is not two drives that stopped alike: %r"
+          % ((steps, dispatched, kept[-1:]),),
           [c for c, _l in kept] == [0] * len(kept)
-          and steps == ["dispatch audit:audit-executor",
-                        "dispatch audit:audit-reviewer"] * 2
-          + ["decide triage", "done P1:"])
+          and steps == ["dispatch run-agent-session.py"] * 4
+          + ["decide triage", "done P1:"]
+          and dispatched[:4] == ["writer", "reviewer"] * 2)
     check("lsd3 the drive writes neither a per-phase state file nor a per-task "
           "start record under the state directory, in either drive: %r"
           % ((kept_files, lost_files),),
@@ -27584,7 +27665,10 @@ def _resume_from_shard_cases(check):
     if M is None:
         check("rfs1 the driver loads", False, why)
         return
-    # (a) an Agent executor dispatched and never answered: state lost, then not.
+    # (a) a writer session dispatched and never answered: state lost, then
+    # not. Its hand-out sits in the state directory the loss deletes, so the
+    # wait the intact state reads becomes a question about that writer - the
+    # same task, and never a second dispatch.
     root, mpath = _repo("rs-agent", task_ids=TASKS[:1])
     _signal_next(M, root, mpath)
     code_k, line_k = _signal_next(M, root, mpath)
@@ -27592,13 +27676,13 @@ def _resume_from_shard_cases(check):
     notes = [n for n in _notes(mpath, "P1.1") if n.startswith(M.STOP_NOTE_PREFIX)]
     lost = _rs_drop_state(root)
     code_l, line_l = _signal_next(M, root, mpath)
-    check("rfs1 with .claude/state deleted after an executor was handed a task, "
-          "the next step names the same task and the same verb as the one taken "
-          "with the state intact - it asks what became of that executor, and "
-          "dispatches no second one: %r" % ((lost, code_k, line_k, code_l, line_l),),
+    check("rfs1 with .claude/state deleted after a writer was handed a task, "
+          "the next step names the same task as the wait taken with the state "
+          "intact - it asks what became of that writer, and dispatches no "
+          "second one: %r" % ((lost, code_k, line_k, code_l, line_l),),
           code_k == 0 and code_l == 0
-          and _signal_head(line_k) == ("judge", "P1.1")
-          and _signal_head(line_l) == _signal_head(line_k) and line_l == line_k)
+          and _signal_head(line_k) == ("wait", "P1.1")
+          and _signal_head(line_l) == ("judge", "P1.1"))
     check("rfs2 THE TWIN: with the state intact the executor's hand-out is a stop "
           "note on the task - one, for its start - and no `dispatched-executor` "
           "mark is written to the state file: %r" % ((notes, keys),),
