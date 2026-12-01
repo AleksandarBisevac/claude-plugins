@@ -154,15 +154,8 @@ _AGENT_PATH_BLOCKS = (
     "_drive_record_cases",
     "_lost_wave_cases",
     "_readback_cases",
-    "_ready_first_cases",
-    "_scope_declared_cases",
-    "_slice_cases",
-    "_settle_stale_gate_cases",
-    "_timing_close_cases",
     "_verdict_current_cases",
     "_stored_red_reviewed_cases",
-    "_close_evidence_cases",
-    "_carry_local_cases",
     "_carry_cases",
     "_e2e_signoff_cases",
     "_e2e_steps_cases",
@@ -618,20 +611,23 @@ def _names_writer(root):
 
 
 def _play_printed_session(root, mpath, role, task_id, answer="matches",
-                          edit=None):
+                          edit=None, result=None, duration=None):
     """Run the session the driver printed for `task_id`, as the main loop runs
     it (`_play_dispatched_session`), through a copy of the driver of its own:
     the helpers below are called with no module in hand. Nothing is filed here;
     the case's next `next` files the session's last message. Returns the
     session's own `(code, output)`, so a session that failed reads as failed,
     and `(99, why)` when the copy does not load. `edit` is what a writer
-    writes, `{path: text}`, when not the task's own file."""
+    writes, `{path: text}`, when not the task's own file, and `result` its
+    last message when not `_said`'s; `duration` the `duration_ms` its result
+    event carries, which a timing stage of the session needs."""
     M, why = _load("drive_phase_helper")
     if M is None:
         return 99, why
     stubs, code, out = _play_dispatched_session(M, root, mpath, role, task_id,
                                                 "", None, (), None, "matches",
-                                                {task_id: answer}, edit=edit)
+                                                {task_id: answer}, edit=edit,
+                                                result=result, duration=duration)
     shutil.rmtree(stubs, ignore_errors=True)
     return code, out
 
@@ -989,7 +985,7 @@ def _outside_env():
 
 def _play_dispatched_session(M, root, mpath, role, tid, text, stubs, findings,
                              entry_over, phase_intent, reviewer_answers,
-                             edit=None):
+                             edit=None, result=None, duration=None):
     """Play the session one `next` dispatched, as the main loop runs it: the
     `run:` line `--explain` prints, through the stub `claude` (`_writer_stub`),
     made once per drive under `stubs` and returned for the next dispatch. The
@@ -1022,7 +1018,8 @@ def _play_dispatched_session(M, root, mpath, role, tid, text, stubs, findings,
         with _outside_env():
             code, out = _play_session(
                 root, argv, bindir, log, WRITER_COSTS[0],
-                edit=edit or {_task_file(root, tid): "changed by %s\n" % (tid,)})
+                edit=edit or {_task_file(root, tid): "changed by %s\n" % (tid,)},
+                result=result, duration=duration)
         return stubs, code, out
     described = (tasks_of(mpath).get(tid) or {}).get("description") or ""
     body = {"findings": [],
@@ -1032,7 +1029,8 @@ def _play_dispatched_session(M, root, mpath, role, tid, text, stubs, findings,
     with _outside_env():
         code, out = _play_session(root, argv, bindir, log, WRITER_COSTS[1],
                                   tools=3, skills=_skill_flags(argv),
-                                  result="The task read.\n%s" % (json.dumps(body),))
+                                  result="The task read.\n%s" % (json.dumps(body),),
+                                  duration=duration)
     return stubs, code, out
 
 
@@ -13198,6 +13196,15 @@ def _drive_ctx(root, mpath):
             "log": [], "config": {}}
 
 
+def _writer_ctx(root, mpath):
+    """`_drive_ctx` under the shipped config, a writer session under a budget
+    (`DEFAULT_EXECUTOR`): a step that starts a task reads the writer setting,
+    and a config naming none is refused before the start."""
+    ctx = _drive_ctx(root, mpath)
+    ctx["config"] = {"executor": dict(DEFAULT_EXECUTOR)}
+    return ctx
+
+
 def _retired(M, root, mpath, tree, kept=None):
     """Retire P1.1, closed, whose wave tree is `tree` - found, as the drive
     finds it, by git's list and the marker naming the task - as the drive does
@@ -14007,11 +14014,12 @@ def _close_evidence_cases(check):
     if M is None:
         check("ce1 the driver loads", False, why)
         return
-    blocked = {"outcome": {"technical": "blocked: the guard refused the edit",
-                           "descriptive": "nothing was changed"}}
     root, mpath = _repo("ce-empty", task_ids=TASKS[:1], per_task="phase")
     _next(M, root, mpath)
-    _submit_unchanged(root, mpath, "P1.1", blocked)
+    # The writer session leaves the task's file as it found it: an empty
+    # change, as a writer the guard refused every edit leaves it.
+    _play_printed_session(root, mpath, "executor", "P1.1", edit={
+        "src/f1.txt": _read(os.path.join(root, "src", "f1.txt")).decode("utf-8")})
     code, text = _next(M, root, mpath)
     task = tasks_of(mpath).get("P1.1", {})
     check("ce1 a return filed `not-attempted` over an empty change is refused at "
@@ -14026,8 +14034,11 @@ def _close_evidence_cases(check):
     root, mpath = _repo("ce-absent", task_ids=TASKS[:1], per_task="phase")
     _commit_plan(root, mpath, _with_tests_add, "fixture: tests.add")
     _next(M, root, mpath)
-    _file_executor(root, mpath, "P1.1",
-                   {"testsAdded": ["%s: the f1 case" % (TESTS_ADD_FILE,)]})
+    # The writer answers the tests.add clause citing the source it changed,
+    # the one path in its diff: the clause reads covered, so the close is the
+    # step that finds the test file absent.
+    _play_printed_session(root, mpath, "executor", "P1.1",
+                          result=_said("done", path="src/f1.txt"))
     code, text = _next(M, root, mpath)
     task = tasks_of(mpath).get("P1.1", {})
     check("ce2 a `tests.add` file absent at the close refuses it by name, with "
@@ -14041,11 +14052,9 @@ def _close_evidence_cases(check):
     root, mpath = _repo("ce-present", task_ids=TASKS[:1], per_task="phase")
     _commit_plan(root, mpath, _with_tests_add, "fixture: tests.add")
     _next(M, root, mpath)
-    os.makedirs(os.path.join(root, "tests"))
-    with open(os.path.join(root, "tests", "test_f1.py"), "w", encoding="utf-8") as fh:
-        fh.write("assert True\n")
-    _file_executor(root, mpath, "P1.1",
-                   {"testsAdded": ["%s: the f1 case" % (TESTS_ADD_FILE,)]})
+    _play_printed_session(root, mpath, "executor", "P1.1", edit={
+        "src/f1.txt": "changed by P1.1\n", TESTS_ADD_FILE: "assert True\n"},
+        result=_said("done", path=TESTS_ADD_FILE))
     code, text = _next(M, root, mpath)
     task = tasks_of(mpath).get("P1.1", {})
     check("ce3 ALLOW: a real change with its `tests.add` file present closes - "
@@ -14095,14 +14104,20 @@ def _close_evidence_cases(check):
         fh.write("an allowlist the gate needed\n")
     code, text = _next(M, root, mpath)
     task = tasks_of(mpath).get("P1.1", {})
+    sha = task.get("commit")
+    # Under a writer session the drive does not refuse the close over that
+    # file: it sets the edit aside as a patch, puts the file back to HEAD,
+    # gates the declared work again and closes on it.
     check("ce4 a TRACKED file outside the task's files, clean at the start and "
-          "modified during the attempt, refuses the close by name and offers "
-          "the scope widening - the drive never prints it closed: %r"
+          "modified during the attempt, never reaches the task's commit: under "
+          "a writer the drive sets the edit aside as a patch it names, puts the "
+          "file back to HEAD and closes on the declared work alone: %r"
           % ((code, task.get("status"), text[:600]),),
-          code == 0 and "decide commit-refused P1.1" in text
-          and task.get("status") == "in_progress"
-          and "notes.txt" in text and "/audit:task scope" in text
-          and M.CLOSED not in text)
+          code == 0 and task.get("status") == "done" and sha
+          and "set aside before the commit" in text and "notes.txt" in text
+          and _read(os.path.join(root, "notes.txt")) == b"v0\n"
+          and "notes.txt" not in _git_out(root, "show", "--name-only",
+                                          "--format=", sha))
 
     root, mpath = _repo("ce-older", task_ids=TASKS[:1], per_task="phase")
     with open(os.path.join(root, "notes.txt"), "w", encoding="utf-8") as fh:
@@ -14338,6 +14353,81 @@ def _win_path_budget(long_at, deep):
             + len(os.path.relpath(deep, long_at)) + 1 + len(deepest)), deepest
 
 
+def _sd_wave_submit_cases(check):
+    """A wave member's `submit` names a stray in its tree while the executor
+    is there, and the drive asks about it before the member's review.
+
+    ABOUT THE AGENT PATH, and removed with it when the executor Agent dispatch
+    and submit are retired: every case here reads what `submit` says and
+    files. A writer session has no submit - the drive files its return at the
+    green gate - and a change outside the task's files is set aside at the
+    commit (`ce4`), so no undeclared-change question precedes the review."""
+    with _part_on_agent_path(check, "sd4") as M:
+        if M is None:
+            return
+        # A wave member's tree: everything in it past the records is the task's,
+        # and the drive settles each such path by name before its review - a
+        # follower its gate owes widened, the rest asked - so the member is told
+        # and filed, never refused.
+        root, mpath = _wave_repo("sd-wave", 2)
+        _code, first = _next_wave(M, root, mpath)
+
+        def stray(tree):
+            _write_lf(os.path.join(tree, "notes.txt"), "written by P1.2\n")
+        code, text = _file_wave_executor(root, mpath, "P1.2", then=stray)
+        check("sd4 a wave member's submit with an undeclared file in its tree is "
+              "filed and names the path and the drive's question about it, "
+              "while the executor is there: %r" % ((code, text[-400:]),),
+              _dispatched(first) == ["P1.1", "P1.2"] and code == 0
+              and "notes.txt changed outside P1.2's files" in text
+              and "widen, discard or block" in text
+              and (_held_return(mpath, "P1.2") is not None))
+        code, text = _file_wave_executor(root, mpath, "P1.1")
+        check("sd5 THE TWIN: a member whose tree holds only its declared work is "
+              "filed with no such line: %r" % ((code, text[-300:]),),
+              code == 0 and (_held_return(mpath, "P1.1") is not None)
+              and "outside" not in text)
+
+        # The stray a member's submit named is the drive's to ask about while the
+        # member's work is still unreviewed: recorded at the filing, and asked at
+        # the step after the member's gate, before any reviewer reads its diff -
+        # not first found by the integration after the review round.
+        for word in ("widen", "discard"):
+            run = _stray_review_run(M, "sd-stray-%s" % (word,), stray, word)
+            if word == "widen":
+                check("sd4b a wave member's submit files the strays it named in its "
+                      "return, beside the executor's own account: %r"
+                      % ((run["code"], run["filedStrays"], run["filed"][-300:]),),
+                      run["first"] == ["P1.1", "P1.2"] and run["code"] == 0
+                      and run["filedStrays"] == ["notes.txt"])
+                check("sd4c ...and the drive asks undeclared-change for that path, "
+                      "naming the member, before that member's reviewer is "
+                      "dispatched - not first at its integration after the review "
+                      "round: %r" % ((run["order"], run["asked"][-400:]),),
+                      run["asked"].startswith("decide undeclared-change P1.2: ")
+                      and "notes.txt" in run["asked"]
+                      and ("decide", "P1.2") in run["order"]
+                      and ("reviewer", "P1.2") in run["order"]
+                      and run["order"].index(("decide", "P1.2"))
+                      < run["order"].index(("reviewer", "P1.2")))
+            check("sd4%s `%s` answers that question once: P1.2's reviewer is "
+                  "dispatched after it, the integration does not ask it again, and "
+                  "the task closes with the stray %s - a widened one already "
+                  "declared when its reviewer is dispatched: %r"
+                  % ("d" if word == "widen" else "e", word,
+                     "declared and in the phase tree" if word == "widen"
+                     else "left out of the phase tree",
+                     (run["order"], run["status"], run["files"], run["atReview"],
+                      run["landed"], run["tail"][-400:]),),
+                  run["asked"].startswith("decide undeclared-change P1.2: ")
+                  and run["order"].count(("decide", "P1.2")) == 1
+                  and ("reviewer", "P1.2") in run["order"]
+                  and run["status"] == "done"
+                  and ("notes.txt" in run["files"]) == (word == "widen")
+                  and ("notes.txt" in (run["atReview"] or [])) == (word == "widen")
+                  and run["landed"] == (word == "widen"))
+
+
 def _scope_declared_cases(check):
     """`submit` compares the attempt's changed paths with the task's files while
     the executor is there; a scope change re-measures the gate before `close`
@@ -14407,67 +14497,7 @@ def _scope_declared_cases(check):
           seen[1][0] == 1 and not seen[1][2] and "notes.txt" in seen[1][1]
           and "reports/q3.html" not in seen[1][1])
 
-    # A wave member's tree: everything in it past the records is the task's,
-    # and the drive settles each such path by name before its review - a
-    # follower its gate owes widened, the rest asked - so the member is told
-    # and filed, never refused.
-    root, mpath = _wave_repo("sd-wave", 2)
-    _code, first = _next_wave(M, root, mpath)
-
-    def stray(tree):
-        _write_lf(os.path.join(tree, "notes.txt"), "written by P1.2\n")
-    code, text = _file_wave_executor(root, mpath, "P1.2", then=stray)
-    check("sd4 a wave member's submit with an undeclared file in its tree is "
-          "filed and names the path and the drive's question about it, "
-          "while the executor is there: %r" % ((code, text[-400:]),),
-          _dispatched(first) == ["P1.1", "P1.2"] and code == 0
-          and "notes.txt changed outside P1.2's files" in text
-          and "widen, discard or block" in text
-          and (_held_return(mpath, "P1.2") is not None))
-    code, text = _file_wave_executor(root, mpath, "P1.1")
-    check("sd5 THE TWIN: a member whose tree holds only its declared work is "
-          "filed with no such line: %r" % ((code, text[-300:]),),
-          code == 0 and (_held_return(mpath, "P1.1") is not None)
-          and "outside" not in text)
-
-    # The stray a member's submit named is the drive's to ask about while the
-    # member's work is still unreviewed: recorded at the filing, and asked at
-    # the step after the member's gate, before any reviewer reads its diff -
-    # not first found by the integration after the review round.
-    for word in ("widen", "discard"):
-        run = _stray_review_run(M, "sd-stray-%s" % (word,), stray, word)
-        if word == "widen":
-            check("sd4b a wave member's submit files the strays it named in its "
-                  "return, beside the executor's own account: %r"
-                  % ((run["code"], run["filedStrays"], run["filed"][-300:]),),
-                  run["first"] == ["P1.1", "P1.2"] and run["code"] == 0
-                  and run["filedStrays"] == ["notes.txt"])
-            check("sd4c ...and the drive asks undeclared-change for that path, "
-                  "naming the member, before that member's reviewer is "
-                  "dispatched - not first at its integration after the review "
-                  "round: %r" % ((run["order"], run["asked"][-400:]),),
-                  run["asked"].startswith("decide undeclared-change P1.2: ")
-                  and "notes.txt" in run["asked"]
-                  and ("decide", "P1.2") in run["order"]
-                  and ("reviewer", "P1.2") in run["order"]
-                  and run["order"].index(("decide", "P1.2"))
-                  < run["order"].index(("reviewer", "P1.2")))
-        check("sd4%s `%s` answers that question once: P1.2's reviewer is "
-              "dispatched after it, the integration does not ask it again, and "
-              "the task closes with the stray %s - a widened one already "
-              "declared when its reviewer is dispatched: %r"
-              % ("d" if word == "widen" else "e", word,
-                 "declared and in the phase tree" if word == "widen"
-                 else "left out of the phase tree",
-                 (run["order"], run["status"], run["files"], run["atReview"],
-                  run["landed"], run["tail"][-400:]),),
-              run["asked"].startswith("decide undeclared-change P1.2: ")
-              and run["order"].count(("decide", "P1.2")) == 1
-              and ("reviewer", "P1.2") in run["order"]
-              and run["status"] == "done"
-              and ("notes.txt" in run["files"]) == (word == "widen")
-              and ("notes.txt" in (run["atReview"] or [])) == (word == "widen")
-              and run["landed"] == (word == "widen"))
+    _sd_wave_submit_cases(check)
 
     # A green gate recorded under the old scope, then the scope widened: the
     # drive measures again before it offers `close`, and `close` then lands.
@@ -15701,11 +15731,13 @@ CARRY_LOCAL_CLAUSE = ("tests/test_drive_phase.py: with no carry "
 _GIT_PUSH = re.compile(r"\bgit (?:-\S+ (?:\S+ )?)*push\b")
 
 
-def _traced_filing(M, ci, name):
+def _traced_filing(M, ci, name, session=True):
     """File the first wave member of a fixture whose origin is a bare repository,
-    with git's own trace recording every command the filing starts. -> `(root,
+    with git's own trace recording every command the filing step starts. -> `(root,
     mpath, bare, text, pushes, sent)`: `pushes` is the number of `git push` the
-    trace names, which counts an attempt the remote refused or never saw."""
+    trace names, which counts an attempt the remote refused or never saw.
+    With `session` false the member is the executor Agent filing through
+    `submit`, the call traced."""
     root, mpath = _wave_repo(name, 2, ci=ci)
     bare = os.path.realpath(_harness.fixture_root("drive-origin-"))
     _harness.git(bare, "init", "-q", "--bare")
@@ -15713,12 +15745,18 @@ def _traced_filing(M, ci, name):
     _harness.git(root, "push", "-q", "origin", "HEAD:refs/heads/main")
     _code, first = _next_wave(M, root, mpath)
     sent = _dispatched(first)
+    # The member is a writer session: the session writes, and the drive files
+    # its return - and writes the carry - at the step after it, past the
+    # member's green gate. That step is the one traced.
+    if session:
+        _file_wave_executor(root, mpath, sent[0])
     fd, trace = tempfile.mkstemp(prefix="git-trace-")
     os.close(fd)
     held = os.environ.get("GIT_TRACE")
     os.environ["GIT_TRACE"] = trace
     try:
-        _code, text = _file_wave_executor(root, mpath, sent[0])
+        _code, text = (_next_wave(M, root, mpath) if session
+                       else _file_wave_executor(root, mpath, sent[0]))
     finally:
         if held is None:
             os.environ.pop("GIT_TRACE", None)
@@ -15731,6 +15769,13 @@ def _traced_filing(M, ci, name):
 
 
 def _carry_local_cases(check):
+    """A filed wave member's carry is local unless `ci.pushCarry` is true.
+
+    Under a writer session the drive files the member at its green gate, and
+    with nothing left to stop it the same step integrates and closes the
+    member and deletes its carry ref with its tree - so the carry is read off
+    what the step says and the pushes git's trace names, and no ref stands
+    after it."""
     def clause(detail):
         return "%s (%s)" % (CARRY_LOCAL_CLAUSE, detail)
 
@@ -15738,39 +15783,60 @@ def _carry_local_cases(check):
     if M is None:
         check(clause("the driver loads"), False, why)
         return
+    carried = "work of P1.1 carried in refs/audit/carry/P1.1"
     for label, ci in (("no ci block", None),
                       ("ci block without the key", {"workflow": "ci.yml"}),
                       ("pushCarry false", {"pushCarry": False}),
                       ("pushCarry the string yes", {"pushCarry": "yes"})):
         root, mpath, bare, text, pushes, sent = _traced_filing(
             M, ci, "carrylocal")
-        check(clause("%s: the filing wrote the carry in the repository and the "
-                     "origin holds none, with %d git push in the trace: %r %r"
-                     % (label, pushes, _carry_refs(root), _carry_refs(bare))),
-              sent[:1] == ["P1.1"] and _carry_refs(root) == ["P1.1"]
-              and _carry_refs(bare) == [] and pushes == 0)
+        check(clause("%s: the filing step wrote the carry in the repository and "
+                     "the origin holds none, with %d git push in the trace; the "
+                     "member closed in that step and its carry went with its "
+                     "tree: %r %r %r"
+                     % (label, pushes, _carry_refs(root), _carry_refs(bare),
+                        text[-400:])),
+              sent[:1] == ["P1.1"] and carried in text
+              and tasks_of(mpath)["P1.1"].get("status") == "done"
+              and _carry_refs(root) == [] and _carry_refs(bare) == []
+              and pushes == 0)
         check(clause("%s: the filing says the carry is local and does not travel "
                      "to another machine: %r" % (label, text)),
               "local only" in text and "does not travel to another machine" in text
               and "ci.pushCarry" in text)
     # The resume path: a tree lost on THIS machine is recut from the local
     # carry. Which tree stands is git's answer, so the tree gone from disk and
-    # from git's records is the whole of the loss.
-    gone = _tree_of(root, "P1.1")
-    shutil.rmtree(gone)
-    _harness.git(root, "worktree", "prune")
-    _code, again = _next_wave(M, root, mpath)
-    check(clause("a tree lost where the carry was made is recut from the local "
-                 "carry: %r" % (again[:400],)),
-          "work of P1.1 restored from refs/audit/carry/P1.1" in again)
+    # from git's records is the whole of the loss. ABOUT THE AGENT PATH, and
+    # removed with it when the executor Agent dispatch and submit are retired:
+    # `submit` files the member before its gate, so its carry stands while
+    # the member is still open; a writer session's member is filed at its
+    # green gate and closed by the same step, its carry deleted with its tree,
+    # so no lost tree of a filed member is left to recut here.
+    with _part_on_agent_path(check, "cl") as A:
+        if A is not None:
+            root, mpath, _b, _t, _p, _s = _traced_filing(
+                A, None, "carryresume", session=False)
+            gone = _tree_of(root, "P1.1")
+            shutil.rmtree(gone)
+            _harness.git(root, "worktree", "prune")
+            _code, again = _next_wave(A, root, mpath)
+            check(clause("a tree lost where the carry was made is recut from "
+                         "the local carry: %r" % (again[:400],)),
+                  "work of P1.1 restored from refs/audit/carry/P1.1" in again)
     # Opt-in: the same filing pushes, and the trace names the push.
     root, mpath, bare, text, pushes, sent = _traced_filing(
         M, {"pushCarry": True}, "carrypush")
-    check(clause("pushCarry true: the origin holds the carry and the trace names "
-                 "exactly one git push: %d %r %r"
+    # The step that pushed the carry also closes the member, and the close
+    # removes the carry from origin as from the repository: two pushes, and
+    # no ref left on either side.
+    check(clause("pushCarry true: the filing says the carry was pushed to "
+                 "origin, and the trace names exactly two git pushes - the "
+                 "carry's and, at the member's close in the same step, its "
+                 "removal, so origin holds none after: %d %r %r"
                  % (pushes, _carry_refs(bare), text)),
-          _carry_refs(bare) == ["P1.1"] and pushes == 1
-          and "and pushed to origin" in text)
+          pushes == 2 and "and pushed to origin" in text
+          and tasks_of(mpath)["P1.1"].get("status") == "done"
+          and _carry_refs(bare) == [] and _carry_refs(root) == [])
 
 
 NESTED_PROJECT_CLAUSE = ("for a nested project, follow_red_gate runs a follower "
@@ -25277,11 +25343,21 @@ _RF_LEAVE_WHY = "the bound is the documented one; the human keeps it"
 
 def _rf_leave(check):
     """`--answer leave --fix <id> --reason` leaves one med with the human's
-    reason, adds no task, and sign-off records that reason for it alone."""
-    M, why = _load("drive_phase_leave")
-    if M is None:
-        check("rf3 the driver loads", False, why)
-        return
+    reason, adds no task, and sign-off records that reason for it alone.
+
+    ABOUT THE AGENT PATH, and removed with it when the executor Agent dispatch
+    and submit are retired: `leave` is a word of the triage the drive prints
+    over a phase review, and under a writer session no such triage is printed
+    - the validation pass reads each med at the review's head, and one no
+    task's diff holds is a decision for a human (add a fixing task, or
+    `signoff --accept-open`), so `--answer leave` answers nothing there."""
+    with _part_on_agent_path(check, "rf3") as M:
+        if M is not None:
+            _rf_leave_on(check, M)
+
+
+def _rf_leave_on(check, M):
+    """`_rf_leave`'s cases, over the driver copy `M` on the Agent path."""
     root, mpath = _triage_with(M, "rf-leave", _RF_FINDINGS)
     ids = [f.get("id") for f in (_phase_of(mpath).get("review") or {})
            .get("findings") or []]
@@ -26037,7 +26113,7 @@ def _timing_close_cases(check):
     root_n, mpath_n = _repo("tm-nochange", task_ids=TASKS[:1])
     _edit(root_n, "P1.1", "changed by P1.1\n")
     _harness.git(root_n, "commit", "-qam", "the work, already there")
-    _to_close(M, root_n, mpath_n)
+    _to_close(M, root_n, mpath_n, duration=1200)
     real = M.run_verb
 
     def no_commit(ctx, name, args, *rest, **kw):
@@ -26082,6 +26158,9 @@ def _timing_close_cases(check):
     # (d) THE FALLBACK BASES, each saying what was read and why.
     root_f, mpath_f = _repo("tm-basis", task_ids=TASKS[:1])
     _to_close(M, root_f, mpath_f)
+    # A session reviewer's record is filed by the step after its session, the
+    # one that also commits and closes the task.
+    _next_text(M, root_f, mpath_f)
     ns = argparse.Namespace(project_dir=root_f, manifest=mpath_f, verbose=False,
                             phase=PHASE, task_only=False)
     real_read = M._journal_io.read_all
@@ -26198,7 +26277,7 @@ def _timing_close_cases(check):
     # record is read again by that close and written once; the commit's length
     # was timed by the refused call alone, and that call says it is lost.
     root_c, mpath_c = _repo("tm-reclose", task_ids=TASKS[:1])
-    _to_close(M, root_c, mpath_c)
+    _to_close(M, root_c, mpath_c, duration=1200)
     refused_c, put_back = _tm_refusing(M, "done", times=1)
     try:
         code_c1, text_c1 = _next_text(M, root_c, mpath_c)
@@ -26292,14 +26371,19 @@ def _timing_unread_cases(check):
         M._evio.read_rows = real
     said = [ln for ln in text.splitlines() if "not recorded" in ln]
     gates, picks = _tm_stages(mpath, "gate"), _tm_stages(mpath, "selection")
+    # The writer session's own wait - its hand-out to its start, read off its
+    # session record - is no read of the ledger; the gate's wait is the one
+    # the unreadable ledger leaves out.
+    gate_waits = [w for w in _tm_stages(mpath, "wait")
+                  if "session record" not in str(w.get("basis"))]
     check("tm12 a ledger unreadable at the gate's read-back leaves the gate and "
           "selection stage the RECORDER wrote, once each and no second copy from "
-          "the drive, no wait stage, and the step says so once, naming the wait "
+          "the drive, no gate wait stage, and the step says so once, naming the wait "
           "stage - the one the drive owes - and the reason: %r"
           % ((code, text[-600:], said, _tm_task(mpath).get("timing")),),
           code == 0 and len(gates) == 1 and len(picks) == 1
           and all("--record" in s["basis"] for s in gates + picks)
-          and not _tm_stages(mpath, "wait")
+          and not gate_waits
           and len(said) == 1 and "wait stage" in said[0] and _TM_UNREAD in said[0]
           and text.count(_TM_UNREAD) == 1)
 
@@ -29694,14 +29778,24 @@ def _file_slice(root, mpath, brief_text, entries_for=None, finding=True):
 
 def _slice_cases(check):
     """A phase whose brief outgrows the reader's budget: sliced at task
-    boundaries, one reviewer per slice, one return filed once all are in."""
+    boundaries, one reviewer per slice, one return filed once all are in.
+
+    ABOUT THE AGENT PATH, and removed with it when the executor Agent dispatch
+    and submit are retired: each case reads the reviewer Agent's dispatch line
+    (`slice n/N model= brief=`), the brief file it names and the `submit
+    --slice` filing command each slice prints. A phase reviewer under a session
+    is one session per slice, prompted to print its own slice, and the prs
+    block's cases read that form."""
+    with _part_on_agent_path(check, "sl") as M:
+        if M is not None:
+            _slice_cases_on(check, M)
+
+
+def _slice_cases_on(check, M):
+    """`_slice_cases`' cases, over the driver copy `M` on the Agent path."""
     def clause(detail):
         return "%s (%s)" % (SLICE_CLAUSE, detail)
 
-    M, why = _load("drive_phase_sliced")
-    if M is None:
-        check(clause("the driver loads: %s" % (why,)), False)
-        return
     lookup = _loader.load_script("audit-lookup.py", "lookup_sliced", cache=False)
     budget = lookup.PHASE_BRIEF_BUDGET
 
@@ -33925,13 +34019,21 @@ def _next_text(M, root, mpath):
     return code, "\n".join(said)
 
 
-def _to_close(M, root, mpath):
+def _to_close(M, root, mpath, duration=None):
     """Play the main loop up to the step that commits and closes P1.1: its
-    executor and its reviewer have filed, nothing else has happened."""
+    executor and its reviewer have filed, nothing else has happened. With
+    `duration`, both are sessions whose records carry that `durationMs`, so
+    each has a timing stage of its own."""
     _next_text(M, root, mpath)
-    _file_executor(root, mpath, "P1.1")
+    if duration is None:
+        _file_executor(root, mpath, "P1.1")
+    else:
+        _play_printed_session(root, mpath, "executor", "P1.1", duration=duration)
     _next_text(M, root, mpath)
-    _file_reviewer(root, mpath, "P1.1")
+    if duration is None:
+        _file_reviewer(root, mpath, "P1.1")
+    else:
+        _play_printed_session(root, mpath, "reviewer", "P1.1", duration=duration)
 
 
 def _after_verb(M, script, then):
@@ -34537,7 +34639,7 @@ def _settle_stale_gate_cases(check):
     _stale_spelling_plan(mpath, attempted=True)
     _record_spelling(root, mpath)
     held = (_gate_of(mpath, ids[0]), _gate_of(mpath, ids[1]))
-    ctx = _drive_ctx(root, mpath)
+    ctx = _writer_ctx(root, mpath)
     tasks = _mio.tasks_by_id(_mio.load_manifest(mpath))
     with _Env(root):
         stop = M.start_task(ctx, tasks[ids[0]])
@@ -34564,7 +34666,7 @@ def _settle_stale_gate_cases(check):
     # THE ALLOW TWIN, the one a settle that fires for every start fails: the
     # same stale shape with a recorded attempt is the gate its attempt is graded
     # against, so the start takes no settle and the gate stays wide.
-    ctx = _drive_ctx(root, mpath)
+    ctx = _writer_ctx(root, mpath)
     tasks = _mio.tasks_by_id(_mio.load_manifest(mpath))
     with _Env(root):
         stop = M.start_task(ctx, tasks[ids[1]])
@@ -34591,7 +34693,7 @@ def _settle_stale_gate_cases(check):
             return 3, "", "[audit-task] REFUSED: index lock held"
         return real(ctx, script, args, stdin=stdin, record=record)
     N.run_verb = refuse_settle
-    ctx = _drive_ctx(root_r, mpath_r)
+    ctx = _writer_ctx(root_r, mpath_r)
     tasks = _mio.tasks_by_id(_mio.load_manifest(mpath_r))
     with _Env(root_r):
         stop = N.start_task(ctx, tasks[ids[0]])
@@ -34633,7 +34735,7 @@ def _settle_stale_gate_cases(check):
         return None
     sibling_before = shard_bytes("P2")
     stale = list(M._phases.stale_spelled_gates(_mio.load_manifest(mpath_s)))
-    ctx = _drive_ctx(root_s, mpath_s)
+    ctx = _writer_ctx(root_s, mpath_s)
     tasks = _mio.tasks_by_id(_mio.load_manifest(mpath_s))
     with _Env(root_s):
         stop = M.start_task(ctx, tasks[ids[0]])
@@ -34663,7 +34765,7 @@ def _settle_stale_gate_cases(check):
             return 0, "[audit-task] nothing to settle", ""
         return real_i(ctx, script, args, stdin=stdin, record=record)
     I.run_verb = idle_settle
-    ctx = _drive_ctx(root_i, mpath_i)
+    ctx = _writer_ctx(root_i, mpath_i)
     tasks = _mio.tasks_by_id(_mio.load_manifest(mpath_i))
     with _Env(root_i):
         stop = I.start_task(ctx, tasks[ids[0]])
