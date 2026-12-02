@@ -137,6 +137,20 @@ prints and reads each line once at its next steps, taking a last line that
 does not parse as not written yet. A record that cannot be written is reported on stderr and
 changes no exit code.
 
+EVERY RUN WHOSE ARGUMENTS PARSED ALSO APPENDS ONE `session.ran` ROW to the
+plan's journal (`log_session`, through `_journal_io.append_event`), after the
+record: who and what for (`subject`, `role`, `purpose`), on what (`model`,
+`effort`), under which cap (`budgetUsd`), the cost, how it ended (`exitReason`: the
+result's subtype, or `refused`, `io-error`, `could-not-run`, `interrupted`; and
+`exit`, this script's code), the timing figures, the record's path, the resumed
+session and an excerpt of the last message. A fact the run did not learn is left
+out - an ending with no result of its own carries no cost. The row is written from a
+`finally`, so an exception this file did not foresee still leaves one. No row is
+left by a command line that does not parse, a SIGKILL, or a SIGTERM that arrives
+outside the stretch `_run` arms against it. `--project` names
+whose journal it is, else the checkout of the cwd. The row is advisory: one that
+does not land is said on stderr and changes no exit code.
+
 Exit codes (`exit_for`): 0 a result with `is_error: false` and claude exited 0 -
 1 any other result - 2 usage error - 3 could-not-run - 4 a budget stop (result
 subtype `error_max_budget_usd`, whatever claude exited with) - 5 io-error.
@@ -177,6 +191,7 @@ _output.install_path()
 
 import _claude_home  # noqa: E402  (attach_usage_hint: a usage error names the install; claude_home: the user's skills)
 import _help         # noqa: E402  (front_matter: the one frontmatter parser)
+import _journal_io   # noqa: E402  (append_event: the one builder of a session.ran row)
 import _manifest_io  # noqa: E402  (checkout_of: is a directory inside a git checkout)
 import _proc_group   # noqa: E402  (group_kwargs, tear_down, the interrupt pair)
 import _skill_places  # noqa: E402  (resolve_skill, plugin_name: where a named skill lives, shared with doctor)
@@ -237,6 +252,8 @@ KEEP_SESSION_VARS = ("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_API_KEY_HELPER_TTL_
 KEEP_SESSION_PREFIXES = ("CLAUDE_CODE_USE_",)
 
 ROLES = ("writer", "reviewer")
+PHASE_REVIEW = "phase-review"
+PURPOSES = ("writer", "task-review", PHASE_REVIEW, "validation")
 # THE SESSION IS MARKED WITH ITS ROLE, because its hooks cannot otherwise tell it
 # from the orchestrator: a top-level `claude -p` session's payloads carry no
 # `agent_id`, so `_config.is_subagent` answers no for every call it makes. The hooks
@@ -874,6 +891,11 @@ def build_parser():
                              "tree's .claude/skills, the user's, then this plugin's "
                              "(plugin:skill only from that plugin), and a name found "
                              "nowhere refuses to start")
+    parser.add_argument("--project", default=None,
+                        help="the project whose journal gets the session's row; "
+                             "default: the checkout of the cwd")
+    parser.add_argument("--purpose", choices=PURPOSES, default=None,
+                        help="what the session is for, as its journal row says it")
     parser.add_argument("--record", default=None,
                         help="also append the printed outcome and the exit code "
                              "to this file, one JSON line per run")
@@ -933,6 +955,61 @@ def write_record(path, line, code, skills=None, invoked=None, timing=None):
     return None
 
 
+# --- the journal row -----------------------------------------------------------
+def exit_reason(code, ran):
+    """How the run ended, as its row says it: the result's own subtype when the run
+    ended on a result, else why there is none. `code` is None when an exception
+    left `_run`."""
+    if ran.get("result") is not None:
+        return _word(ran["result"], "subtype")
+    if ran.get("interrupted"):
+        return "interrupted"
+    return {E_USAGE: "refused", E_IO: "io-error"}.get(code, "could-not-run")
+
+
+def session_event(args, code, ran):
+    """`(ids, details)` of the run's `session.ran` row, holding only what the run
+    was told or learned.
+
+    A phase id is told from a task id by `--purpose phase-review`, or by the dot the
+    plan's allocator puts in a task id and not in a phase id."""
+    phase_level = args.purpose == PHASE_REVIEW or "." not in args.task
+    ids = {"phaseId" if phase_level else "taskId": args.task}
+    result = ran.get("result")
+    heard = result or {}
+    figures = (ran.get("timing") or {}).get("figures") or {}
+    facts = (
+        ("subject", args.task), ("role", args.role), ("purpose", args.purpose),
+        ("session", heard.get("session_id")), ("model", args.model),
+        ("effort", args.effort),
+        ("budgetUsd", float(args.budget) if _budget_ok(args.budget) else None),
+        ("costUsd", heard.get("total_cost_usd")),
+        ("exitReason", exit_reason(code, ran)), ("exit", code),
+        ("durationMs", figures.get("durationMs")),
+        ("numTurns", figures.get("numTurns")),
+        ("record", os.path.abspath(args.record) if args.record else None),
+        ("resumed", args.resume), ("lastMessage", heard.get("result")))
+    return ids, dict((key, value) for key, value in facts if value is not None)
+
+
+def log_session(args, code, ran):
+    """Append the run's row to the project's journal. None, or why it did not land;
+    never raises, since the row is advisory and the exit code is the session's."""
+    try:
+        project = args.project or _manifest_io.checkout_of(
+            os.path.join(os.getcwd(), "x"))
+        if project is None:
+            return "no --project was given and the cwd is in no git checkout"
+        if not os.path.isdir(project):
+            return "--project %s is not a directory" % project
+        ids, details = session_event(args, code, ran)
+        path, why = _journal_io.append_event(
+            os.path.abspath(project), _journal_io.SESSION_RAN_ACTION, ids, details)
+        return None if path else why
+    except Exception as exc:  # noqa: BLE001 - said by the caller, never swallowed
+        return "%s: %s" % (type(exc).__name__, exc)
+
+
 def main(argv, stdin=None, out=print):
     try:
         args = build_parser().parse_args(argv)
@@ -948,13 +1025,20 @@ def main(argv, stdin=None, out=print):
         said.append("usage: %s" % message)
         return _usage(message)
     ran = {}
-    code = _run(args, stdin, tell, refuse, ran)
-    if args.record:
-        problem = write_record(args.record, said[-1] if said else "", code,
-                               ran.get("skills"), ran.get("invoked"),
-                               ran.get("timing"))
-        if problem:
-            sys.stderr.write("ERROR: %s\n" % problem)
+    code = None
+    try:
+        code = _run(args, stdin, tell, refuse, ran)
+        if args.record:
+            problem = write_record(args.record, said[-1] if said else "", code,
+                                   ran.get("skills"), ran.get("invoked"),
+                                   ran.get("timing"))
+            if problem:
+                sys.stderr.write("ERROR: %s\n" % problem)
+    finally:
+        unlogged = log_session(args, code, ran)
+        if unlogged:
+            sys.stderr.write("ERROR: the session.ran row did not land: %s\n"
+                             % unlogged)
     return code
 
 
@@ -965,7 +1049,9 @@ def _run(args, stdin, out, refuse, ran):
     `ran["skills"]` is `skills_record` of the skills the session was started with,
     set as soon as they are read so every later outcome is recorded with them, and
     `ran["invoked"]` is `invoked_skills` of the saved stream and `ran["timing"]`
-    `session_timing` of it, each set once claude ran."""
+    `session_timing` of it, each set once claude ran. For the journal row,
+    `ran["result"]` is the result event the run ended on, set only when it ended on
+    one, and `ran["interrupted"]` marks a run a signal stopped."""
     if not is_full_model_id(args.model):
         return refuse("--model %r is not a full model id (claude-<family>-<version>); "
                       "an alias resolves to whatever is newest on the day" % args.model)
@@ -1015,6 +1101,7 @@ def _run(args, stdin, out, refuse, ran):
         out("io-error: %s" % exc)
         return E_IO
     except KeyboardInterrupt as exc:
+        ran["interrupted"] = True
         out(could_not_run_line("interrupted by %s outside the session's own run"
                                % (str(exc) or "SIGINT"), stream, stderr_path, None, 0))
         return E_COULD_NOT_RUN
@@ -1048,6 +1135,7 @@ def _in_session(args, prompt, claude, stream, stderr_path, prepared, out, ran):
     reading = read_stream(stream)
     ran["timing"] = session_timing(reading, stream)
     if interrupted:
+        ran["interrupted"] = True
         out(could_not_run_line("interrupted by %s; the session group was torn down"
                                % interrupted, stream, stderr_path, code, 0))
         return E_COULD_NOT_RUN
@@ -1055,6 +1143,7 @@ def _in_session(args, prompt, claude, stream, stderr_path, prepared, out, ran):
         out(could_not_run_line(reading["problem"], stream, stderr_path, code,
                                reading["unparsed"]))
         return E_COULD_NOT_RUN
+    ran["result"] = reading["result"]
     out(result_line(reading["result"], code, stream))
     return exit_for(reading["result"], code)
 

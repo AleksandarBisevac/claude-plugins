@@ -200,7 +200,7 @@ claude-plugins/                           # this repo (personal, public)
           _wave.py                        # which ready tasks may run together (declared files and outputs provably disjoint; an empty declaration runs alone) and what an overlap between two is - mergeable, or a lockfile that is not
           _verdict_binding.py             # the ONE rule for whether a recorded gate verdict binds the declared work now - a task commit's, a sign-off's, and whether `done` or close-phase may close over the newest verdict (one that no longer holds refuses)
           stamp-verification.py           # the CLI over it: take a stamp, or grade one - current / stale (naming the field) / unestablished; `red` proves a red-first in a throwaway tree
-          run-agent-session.py            # one role (writer or reviewer) as a headless `claude -p` session in the task's tree - full model id, budget, prompt on stdin, own process group - printing the session id and the session's own total_cost_usd, or could-not-run naming the stream
+          run-agent-session.py            # one role (writer or reviewer) as a headless `claude -p` session in the task's tree - full model id, budget, prompt on stdin, own process group - printing the session id and the session's own total_cost_usd, or could-not-run naming the stream; one session.ran journal row per run
           derive-phase-gate.py            # observes a phase's version answer, its two importer listings, changed/red-suite paths and the plan gate's exempt verdict, hands them to _gate_derive.derive, and records phase.testGateDerived (+ testGate in enforce mode) under the index lock
         _output.py                        # stdout/stderr that degrade a glyph instead of crashing
         _excerpt.py                       # how a failing tool's output is quoted in a sentence - head, tail, the failure lines of the middle and a count of what was dropped, so no site chooses an end
@@ -7792,6 +7792,19 @@ directions.
 One role run as a headless top-level Claude Code session in a task's tree, priced by the session's
 own result. A writer dispatched as a subagent arrived with its spend folded into the main loop's;
 a `claude -p` session reports its own `total_cost_usd`, and that figure is what this prints.
+
+**Every run leaves one journal row.** After the `--record` line, `log_session` appends one
+`session.ran` row through `_journal_io.append_event`: `subject`, `role`, `purpose`, `session`,
+`model`, `effort`, `budgetUsd`, `costUsd`, `exitReason`, `exit`, `durationMs`, `numTurns`,
+`record`, `resumed` and `lastMessage`. `exitReason` is the result's subtype when the run ended on a
+result, else `refused`, `io-error`, `could-not-run` or `interrupted` (`exit_reason`), and only a run
+that ended on a result carries a session id, a cost or a last message. A fact the run did not learn
+is left out rather than defaulted. The row's id is a `phaseId` under `--purpose phase-review` or for
+a `--task` with no dot, else a `taskId`. `--project` names whose journal it is, else the checkout of
+the cwd; `--purpose` is one of `PURPOSES`. The append sits in a `finally`, so an unforeseen exception
+still leaves a row; a command line that does not parse, a SIGKILL, and a SIGTERM that arrives outside
+the stretch `_run` arms against it leave none. It is advisory: a
+row that does not land is said on stderr and the exit code is unchanged.
 
 **The argv, and what each part is for.** `--model` takes a full model id and refuses an alias
 (`FULL_MODEL_ID`), because an alias names whatever is newest on the day and two runs under one plan

@@ -51,6 +51,7 @@ import _harness                                    # sets sys.path for scripts/ 
 from _output import REPO_ROOT, safe_stdio          # noqa: E402
 import _loader                                     # noqa: E402
 import _config                                     # noqa: E402  (the name the hooks read)
+import _journal_io                                 # noqa: E402  (read_all: the rows a run left)
 
 SCRIPT = os.path.join(_harness.SCRIPTS_DIR, "governance", "run-agent-session.py")
 REVIEWER_MD = os.path.join(_harness._PLUGIN_DIR, "agents", "audit-reviewer.md")
@@ -247,7 +248,7 @@ def _install_stub(root):
 
 def _run(root, bindir, role, extra=(), mode="ok", exit_code=0, model=MODEL, tag="r",
          budget="2.5", state_is_file=False, env_extra=None, scratch_dir=None,
-         stop=None):
+         stop=None, cwd=None):
     """Run the script once. Returns (exit, stdout, stderr, record-or-None, dirs).
 
     `stop` names a signal (`"SIGTERM"`, `"SIGINT"`) sent to the script once the
@@ -264,6 +265,10 @@ def _run(root, bindir, role, extra=(), mode="ok", exit_code=0, model=MODEL, tag=
 
     `scratch_dir` is the scratch to hand the script, when a case needs it somewhere
     particular; it is made here, as the drive's own would be.
+
+    `cwd` is the script's own working directory, `root` when unnamed: without
+    `--project` the script journals into the checkout of its cwd, which must never
+    be the one these cases run from.
 
     `state_is_file` puts a regular FILE where the state dir should be, which no
     platform lets a directory be created under - the portable unwritable path."""
@@ -291,10 +296,11 @@ def _run(root, bindir, role, extra=(), mode="ok", exit_code=0, model=MODEL, tag=
             "--model", model, "--effort", "high", "--budget-usd", budget] + list(extra)
     if stop is None:
         proc = subprocess.run(argv, input=PROMPT.encode("utf-8"), stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE, env=env, timeout=120)
+                              stderr=subprocess.PIPE, env=env, timeout=120,
+                              cwd=cwd or root)
         code, out, err = proc.returncode, proc.stdout, proc.stderr
     else:
-        code, out, err = _stopped(root, tag, argv, env, record, stop)
+        code, out, err = _stopped(root, tag, argv, env, record, stop, cwd or root)
     got = None
     if os.path.isfile(record):
         with open(record, encoding="utf-8") as fh:
@@ -303,7 +309,7 @@ def _run(root, bindir, role, extra=(), mode="ok", exit_code=0, model=MODEL, tag=
             {"tree": tree, "scratch": scratch, "state": state, "parent_tmp": parent_tmp})
 
 
-def _stopped(root, tag, argv, env, record, stop):
+def _stopped(root, tag, argv, env, record, stop, cwd):
     """Start the script, wait for the stub's record (the session has started and
     written into its TMPDIR), send `stop` to the script's own pid, and collect it.
     The prompt is read from a file rather than a pipe so nothing is left to flush
@@ -314,7 +320,7 @@ def _stopped(root, tag, argv, env, record, stop):
         fh.write(PROMPT.encode("utf-8"))
     with open(prompt, "rb") as stdin:
         proc = subprocess.Popen(argv, stdin=stdin, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, env=env)
+                                stderr=subprocess.PIPE, env=env, cwd=cwd)
         deadline = time.time() + 60
         while (not os.path.isfile(record) and proc.poll() is None
                and time.time() < deadline):
@@ -854,6 +860,7 @@ def _cases(check):
               and "could not be written" in err and "Traceback" not in err)
 
         _timing_cases(check, M, root, bindir)
+        _row_cases(check, M, root, bindir)
         _cleanup_cases(check, root, bindir, e_io)
         _skill_cases(check, M, root, bindir, e_io)
 
@@ -1815,6 +1822,132 @@ def _record_lines(path):
             return [json.loads(ln) for ln in fh if ln.strip()]
     except (OSError, ValueError):
         return []
+
+
+def _session_rows(project):
+    return [r for r in _journal_io.read_all(project)
+            if isinstance(r, dict) and r.get("action") == "session.ran"]
+
+
+def _row_cases(check, M, root, bindir):
+    """Every run the script makes of its arguments leaves one `session.ran` row in
+    the project's journal. Each case has a project of its own, so "exactly one" is
+    a count over a journal nothing else wrote."""
+    def project(tag):
+        where = os.path.join(root, "proj-" + tag)
+        os.makedirs(where)
+        return where
+
+    def journaled(tag, extra=(), **kw):
+        where = project(tag)
+        run = _run(root, bindir, kw.pop("role", "writer"), tag=tag,
+                   extra=["--project", where] + list(extra), **kw)
+        rows = _session_rows(where)
+        det = (rows[0].get("details") or {}) if len(rows) == 1 else {}
+        return run, rows, det, where
+
+    spent = {"STUB_STRETCHES": "single", "STUB_LAST": "1.25",
+             "STUB_TIMING": json.dumps(dict(TIMING, result="the last words"))}
+    where = project("sr1")
+    record = os.path.join(where, "state", "kept.jsonl")
+    run = _run(root, bindir, "writer", tag="sr1", env_extra=spent,
+               extra=["--project", where, "--purpose", "writer", "--record", record])
+    rows = _session_rows(where)
+    row = rows[0] if len(rows) == 1 else {}
+    det = row.get("details") or {}
+    check("sr1 a successful session leaves exactly one session.ran row naming what "
+          "it was for, what it ran on, its cap, its cost and how it ended: %r %r"
+          % (len(rows), det),
+          run[0] == 0 and len(rows) == 1 and row.get("target") == "P9.1"
+          and det == {"taskId": "P9.1", "subject": "P9.1", "role": "writer",
+                      "purpose": "writer", "session": SESSION, "model": MODEL,
+                      "effort": "high", "budgetUsd": 2.5, "costUsd": 1.25,
+                      "exitReason": "success", "exit": 0,
+                      "durationMs": TIMING["duration_ms"],
+                      "numTurns": TIMING["num_turns"],
+                      "record": "state/kept.jsonl",
+                      "lastMessage": "the last words"})
+    run, rows, det, _w = journaled("sr2", mode="budget", exit_code=1,
+                                   extra=["--resume", RESUME_ID])
+    check("sr2 a budget stop's row says error_max_budget_usd, with the cost, the "
+          "script's own exit and the resumed session; no --purpose and no --record "
+          "name neither: %r" % (det,),
+          len(rows) == 1 and det.get("exitReason") == "error_max_budget_usd"
+          and det.get("exit") == run[0] == 4 and det.get("costUsd") == LAST_COST
+          and det.get("resumed") == RESUME_ID
+          and "purpose" not in det and "record" not in det)
+    for case, kw, reason, code in (
+            ("sr3", {"mode": "noresult"}, "could-not-run", 3),
+            ("sr4", {"state_is_file": True}, "io-error", 5),
+            ("sr5", {"model": "opus"}, "refused", 2)):
+        run, rows, det, _w = journaled(case, **kw)
+        check("%s a run that ends %s leaves one row saying so, with no cost: "
+              "%r %r %r" % (case, reason, run[0], len(rows), det),
+              len(rows) == 1 and run[0] == code and det.get("exit") == code
+              and det.get("exitReason") == reason and "costUsd" not in det
+              and det.get("budgetUsd") == 2.5)
+    if os.name == "nt":
+        _harness.skip(check, "sr6 a stopped session's row says interrupted",
+                      "no POSIX signal to send")
+    else:
+        run, rows, det, _w = journaled("sr6", mode="hang", stop="SIGTERM")
+        check("sr6 a stopped session's row says interrupted, with no cost: %r %r"
+              % (run[0], det),
+              len(rows) == 1 and det.get("exitReason") == "interrupted"
+              and "costUsd" not in det)
+    run, rows, det, _w = journaled("sr7", role="reviewer",
+                                   extra=["--purpose", "phase-review", "--task", "P9"])
+    check("sr7 a phase-level session's row is filed under the phase: %r" % (det,),
+          len(rows) == 1 and det.get("phaseId") == "P9" and "taskId" not in det
+          and det.get("subject") == "P9" and rows[0].get("target") == "P9"
+          and det.get("purpose") == "phase-review" and det.get("role") == "reviewer")
+    dotted = M.build_parser().parse_args(
+        ["--role", "reviewer", "--task", "P9.5", "--purpose", "phase-review",
+         "--tree", ".", "--scratch", ".", "--state-dir", ".", "--model", MODEL,
+         "--effort", "high", "--budget-usd", "2.5"])
+    ids = M.session_event(dotted, 0, {})[0]
+    check("sr7b a stated phase-review is filed under the phase whatever its id "
+          "looks like: %r" % (ids,), ids == {"phaseId": "P9.5"})
+    where = project("sr8")
+    os.makedirs(os.path.join(where, ".git"))
+    below = os.path.join(where, "deep")
+    os.makedirs(below)
+    run = _run(root, bindir, "writer", tag="sr8", cwd=below)
+    check("sr8 with no --project the row lands in the checkout of the cwd: %r"
+          % (run[2][-300:],),
+          run[0] == 0 and len(_session_rows(where)) == 1
+          and "session.ran" not in run[2])
+    run = _run(root, bindir, "writer", tag="sr9", cwd=project("sr9"))
+    check("sr9 a cwd in no checkout gets no row, said on stderr, and the exit is "
+          "the session's: %r %r" % (run[0], run[2][-300:]),
+          run[0] == 0 and "session.ran row did not land" in run[2]
+          and _session_rows(os.path.join(root, "proj-sr9")) == [])
+    where = project("sr10")
+    with open(os.path.join(where, "docs"), "w", encoding="utf-8") as fh:
+        fh.write("a file where the journal's directory would go\n")
+    run = _run(root, bindir, "writer", tag="sr10", mode="budget",
+               extra=["--project", where])
+    check("sr10 a journal that cannot be written is said on stderr and changes no "
+          "exit code: %r %r" % (run[0], run[2][-300:]),
+          run[0] == 4 and "session.ran row did not land" in run[2])
+
+    def broken(*_args):
+        raise RuntimeError("a defect q81z")
+    where = project("sr11")
+    held, M._run = M._run, broken
+    try:
+        raised = _harness.attempt(lambda: M.main(
+            ["--role", "writer", "--task", "P9.1", "--tree", where,
+             "--scratch", where, "--state-dir", where, "--model", MODEL,
+             "--effort", "high", "--budget-usd", "2.5", "--project", where]))
+    finally:
+        M._run = held
+    rows = _session_rows(where)
+    det = (rows[0].get("details") or {}) if len(rows) == 1 else {}
+    check("sr11 an unforeseen exception still leaves a row, with no exit code "
+          "nobody returned, and is not swallowed: %r %r" % (raised, det),
+          len(rows) == 1 and det.get("exitReason") == "could-not-run"
+          and "exit" not in det and "a defect q81z" in repr(raised))
 
 
 def _selftest():

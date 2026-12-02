@@ -93,9 +93,23 @@
         "file": "tests/test__journal_io.py:4233-4238",
         "issue": "Inherited test the gate selects, judged by reading only: `dk1` asserts only `unlisted_details_keys() == []`. If the walk over hooks/ and scripts/ yielded no files (a filter narrowing to nothing), it would still pass. `dk2` and `dk3` pass planted sources, so they do not exercise the walk.",
         "resolution": "Have the live walk also report how many files or handovers it read, and assert that count is non-empty and includes a known writer."
+      },
+      {
+        "id": "P199-R11",
+        "severity": "med",
+        "file": "plugins/audit/scripts/governance/run-agent-session.py:970-995,1137-1146",
+        "issue": "contradicts task clause 'append ONE `session.ran` row ...: subject ..., role, purpose, session id, model, ...' (and the PROPERTY's 'a row naming who'). `session_event` takes the session id only from `ran[\"result\"]` (`(\"session\", heard.get(\"session_id\"))`), and `_in_session` sets that only after the interrupted and `reading[\"problem\"]` returns. A session that claude started and that was then interrupted, ended with no result event, or ended on a result with no numeric cost therefore leaves a row with no session id. The saved stream carries the id in its init event (the suite's stub emits one before it hangs), but `read_stream` only counts init events. The row also holds no stream path, so these sessions, which may have spent money, cannot be tied by id to their transcript or to usage ledger rows. P199.14 plans to place spend by the session ids in `session.ran` rows. The writer's claim states this narrowing as its own choice.",
+        "resolution": "Once claude has run, take the session id from the stream (the init event's `session_id`, else the last result event's) into `ran` and use it for the row whether or not the run ended on a usable result. Keep `costUsd` absent when there is no usable result. Have sr3 and sr6 assert the row's `session`, and update the module docstring and the PLUGIN-BUILD-GUIDE sentence saying only a run that ended on a result carries a session id."
+      },
+      {
+        "id": "P199-R12",
+        "severity": "low",
+        "file": "plugins/audit/scripts/governance/run-agent-session.py:974-977",
+        "issue": "A task id is told from a phase id by whether `--task` contains a dot. The plan schema declares both ids as free strings, so a hand-written or older plan with a dotless task id gets that task's row filed as `phaseId`, with the target following it. The checked-in plans and examples I scanned have no such id.",
+        "resolution": "Have the caller say the level (the drive already knows it; P199.5 passes `--purpose`), so that writer, task-review and validation purposes decide the key, and keep the dot rule only for a run with no `--purpose`. Alternatively, state the limit where the rule is documented."
       }
     ],
-    "outcome": "[findings: 10 - 0 high, 2 med, 8 low; 0 with a recorded fix commit]"
+    "outcome": "[findings: 12 - 0 high, 3 med, 9 low; 0 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -1339,7 +1353,7 @@
     {
       "id": "P199.3",
       "title": "The journal has one builder for session, gate, CI and drive events",
-      "status": "in_progress",
+      "status": "done",
       "description": "Plan: quality-gates-internal plans/2026-12-02-complete-trail.md (the owner's requirement: who did what, when, at what cost, with which verdict, must not be lost). PROPERTY: `_journal_io` gains the event vocabulary and ONE builder for it. `DETAILS_KEYS` (an allow-list that silently drops unknown keys, :312) gains session, role, purpose, model, effort, budgetUsd, costUsd, exitReason, exit, durationMs, numTurns, record, resumed, lastMessage, status, failed, failTail, gateDigest, scope, head, conclusion, decision, word, subject, options - each with the existing three-tests comment (costUsd/durationMs are observations about the work, like callBegan, not about the machine). New action constants `session.ran`, `full.run`, `phase.ci`, `drive.stop`, `drive.answer`. New `append_event(project, action, ids, details, config)` over `append_from_cli_why`, with per-kind bounds: lastMessage and failTail through `_excerpt` (at most `_excerpt.MAX_CHARS`), failed joined and clipped to MAX_VALUE_CHARS; MAX_DETAILS_BYTES stays the hard cap. Everything still passes `normalise_details()`. TDD FIRST: `normalise_details` keeps costUsd and budgetUsd (dropped today) and turns an over-long lastMessage into an excerpt that keeps its marker. DEPENDANTS: test__deps reads the DETAILS_KEYS comment, test__help an example row; also tools/check-committed-pii.py. REGRESSION: the gate is green. ALSO (review finding on P199.1): a row whose actor.kind is session with role writer/reviewer still carries actor.agent 'main' (`_actor` sets agent from `_config.agent_of(data)`, and a runner-started session's hook payload has no agent_id) - the row contradicts itself. When the process is a writer session, agent must name that session's role (or be left out), never 'main'; add a case: AUDIT_WRITER_SESSION=writer with a hook-shaped entry gives no agent 'main'. Also re-seat the envSessionId comment in `_normalise` over the env_sid lines it explains (the kind/role block was inserted between them), and fix case sa2's label (the environment now adds role and envSessionId).",
       "files": [
         "plugins/audit/scripts/governance/_journal_io.py",
@@ -1369,13 +1383,13 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "2aa7bb764b8d",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, SECURITY.md, changelog.d/P199.3.added.md, plugins/audit/scripts/governance/_journal_io.py, tests/test__journal_io.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P199.3 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-02T18:10:41Z",
-      "completedAt": null,
+      "completedAt": "2026-12-02T19:05:32Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -1499,17 +1513,30 @@
             "ms": 144301,
             "round": 1,
             "startedAt": "2026-12-02T19:02:48Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 2aa7bb764b8d",
+            "kind": "commit",
+            "ms": 3149,
+            "startedAt": "2026-12-02T19:05:27Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-02T18:38:59Z.3dc486",
+            "kind": "wait",
+            "ms": 3000,
+            "startedAt": "2026-12-02T18:37:44Z"
+          },
+          {
+            "basis": "durationMs in run 2026-12-02T18:38:59Z.3dc486",
+            "kind": "base",
+            "ms": 71132,
+            "runId": "2026-12-02T18:38:59Z.3dc486",
+            "startedAt": "2026-12-02T18:37:47Z"
           }
         ],
         "firstStartedAt": "2026-12-02T18:10:41Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-02T18:10:41Z",
-        "dirtyPaths": 3,
-        "record": "328ee37472dc298caa3506807b4ff3bd"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -2019,12 +2046,24 @@
             "returnDigest": "sha256:5d7026545dc18b1cd3991923ffd822e2b620f1bd8ab3c1d414f6959974ad8564"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "2aa7bb764b8d",
+        "at": "2026-12-02T19:05:32Z",
+        "return": "P199.3 `reviewerRecord` (start 2026-12-02T18:10:41Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-02T19:02:39Z",
+        "basis": "P199.3 is tdd and its tests.add names no file, so no test command could be derived",
+        "head": "71a3fa05087b860249fe66882ad1cdcaf852e42e",
+        "status": "could-not-prove"
       }
     },
     {
       "id": "P199.4",
       "title": "Every agent session the plugin starts leaves one committed row",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Plan: quality-gates-internal plans/2026-12-02-complete-trail.md (the owner's requirement: who did what, when, at what cost, with which verdict, must not be lost). PROPERTY: a session the plugin starts cannot end without a row naming who and what it was for, what it ran on, under which cap, what it cost and how it ended - because `run-agent-session.py`, the only way the drive starts a writer, task reviewer, phase reviewer or validation session, writes that row itself. Add optional `--project` (where the plan's journal lives; absent = the checkout of the cwd) and `--purpose` (writer, task-review, phase-review, validation). After `write_record` in `main` (:939) append ONE `session.ran` row through `_journal_io.append_event`: subject (task or phase id from --task), role, purpose, session id, model, effort, budgetUsd, costUsd (the result's own total_cost_usd), exitReason (result subtype e.g. error_max_budget_usd, or could-not-run / io-error / refused / interrupted), exit, durationMs, numTurns, record (repo-relative), resumed session, lastMessage excerpt. A row that does not land is said on stderr; the exit code is unchanged (advisory, fail-open). TDD FIRST: a stub `claude` returning cost 1.25, subtype success gives exactly one row with costUsd 1.25 and budgetUsd = the argument; a budget stop says error_max_budget_usd; could-not-run carries no cost. DEPENDANTS: test_drive_phase uses fixture journals and counts rows (ds2j, _SERIAL_TASK_KINDS) - keep them true. REGRESSION: the gate is green.",
       "files": [
         "plugins/audit/scripts/governance/run-agent-session.py",
@@ -2054,14 +2093,14 @@
       "dependsOn": [
         "P199.3"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-02T19:05:47Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -2070,8 +2109,523 @@
           "reader": "PLUGIN-BUILD-GUIDE.md",
           "reads": "plugins/audit/scripts/governance/run-agent-session.py",
           "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/run-agent-session.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-02T19:05:53Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-02T19:05:47Z over scope 3ff7e3439651"
+        },
+        {
+          "at": "2026-12-02T19:19:02Z",
+          "text": "writer session a06bc6e6-fb1b-46c5-867b-e315d21f6ef2 round 0: total_cost_usd=1.0861085000000001 (from its own result; stream P199.4.writer.20261202T190554Z.33758.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: no-silent-pass"
+        },
+        {
+          "at": "2026-12-02T19:28:09Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-02T19:05:47Z over round {\"at\":\"2026-12-02T19:28:04Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-02T19:30:37Z",
+          "text": "reviewer session 34c6a293-aa70-43ef-a93d-c015c2619686 round 0: total_cost_usd=0.7547455999999999 (from its own result; stream P199.4.reviewer.20261202T192810Z.84347.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P199.4.20261202T190547Z.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-02T19:05:53Z"
+          },
+          {
+            "basis": "durationMs in session record P199.4.20261202T190547Z.0.jsonl",
+            "kind": "writer",
+            "ms": 781861,
+            "round": 1,
+            "startedAt": "2026-12-02T19:05:54Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-02T19:19:04Z",
+            "ms": 21161,
+            "basis": "selectionMs in run 2026-12-02T19:27:55Z.c69058's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-02T19:27:55Z.c69058"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-02T19:19:26Z",
+            "ms": 508770,
+            "basis": "durationMs in run 2026-12-02T19:27:55Z.c69058's record (run-test-gate --record)",
+            "runId": "2026-12-02T19:27:55Z.c69058"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P199.4.20261202T190547Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 0,
+            "startedAt": "2026-12-02T19:28:10Z"
+          },
+          {
+            "basis": "durationMs in session record P199.4.20261202T190547Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 139890,
+            "round": 1,
+            "startedAt": "2026-12-02T19:28:10Z"
+          }
+        ],
+        "firstStartedAt": "2026-12-02T19:05:47Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-02T19:05:47Z",
+        "dirtyPaths": 3,
+        "record": "1d7e543836f1272cc61f72ab9880d703"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261202T190547Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "a06bc6e6-fb1b-46c5-867b-e315d21f6ef2",
+          "record": ".claude/state/sessions/drive/P199.4.20261202T190547Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 1.0861085000000001,
+          "stream": ".claude/state/sessions/P199.4.writer.20261202T190554Z.33758.jsonl",
+          "head": "2aa7bb764b8d34811959be15b856b5b34b1a9421",
+          "startedAt": "2026-12-02T19:05:54Z",
+          "ms": 781861
+        },
+        {
+          "role": "reviewer",
+          "start": "20261202T190547Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "34c6a293-aa70-43ef-a93d-c015c2619686",
+          "record": ".claude/state/sessions/drive/P199.4.20261202T190547Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.7547455999999999,
+          "stream": ".claude/state/sessions/P199.4.reviewer.20261202T192810Z.84347.jsonl",
+          "head": "2aa7bb764b8d34811959be15b856b5b34b1a9421",
+          "startedAt": "2026-12-02T19:28:10Z",
+          "ms": 139890
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-02T19:28:00Z.f34a79",
+        "status": "passed",
+        "durationMs": 504,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:4fb12120e7eeb524fe621c48c3a360adc6488baefee5261fbfde00808d932ee6",
+        "reuseKey": "1:sha256:4c75013db73076a96769111477c40741e2acb03712ce9c2ad888529494626232",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-02T19:27:55Z.c69058",
+          "ts": "2026-12-02T19:27:55Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 116,
+        "at": "2026-12-02T19:28:00Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-02T19:27:55Z.c69058",
+          "startedAt": "2026-12-02T19:19:26Z",
+          "durationMs": 508770,
+          "selectionMs": 21161,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:4c75013db73076a96769111477c40741e2acb03712ce9c2ad888529494626232",
+          "gateDigest": "sha256:4fb12120e7eeb524fe621c48c3a360adc6488baefee5261fbfde00808d932ee6",
+          "gateSource": "task",
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-02T19:19:05Z-0017136d",
+          "gateReach": {
+            "gaps": []
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 1 more), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__config_rules.py",
+              "tests/test__deps.py",
+              "tests/test__doctor_policy.py",
+              "tests/test__journal_io.py",
+              "tests/test__refs.py",
+              "tests/test_drive_phase.py",
+              "tests/test_run_agent_session.py"
+            ],
+            "coverageBasis": "the runner named 208 path(s); the work under test declares 10 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 196/196 and 203 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P199.4.added.md, plugins/audit/scripts/governance/run-agent-session.py; breadth: the run named 176 suite path(s) and this task declares 10 file(s), and 167 of them are suites the task neither declares nor is named after (test__evidence_io.py, test__output.py, test_audit_task.py, test_close_phase.py, test_commit_task_work.py, test_run_test_gate.py, test_stamp_verification.py and 160 more) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-02T19:27:55Z",
+          "testedState": {
+            "head": "2aa7bb76",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:d753ab3199d8707a37c2a5e74d82ff8a4bd58179226cb000cfe0d5119c2a4ca5",
+            "scopeBasis": "10 declared file(s); 10 read, 0 missing",
+            "scopeListDigest": "sha256:a3ef596f2417f955c7b7220c0c40748ca9ce91eb3685dcd66f529868688a1b31",
+            "dirtyDigest": "sha256:b296fa27721ed084b70d944e6bc611949e78ea0f4ebb39c494f80510756fd2b3",
+            "dirtyBasis": "git described the tree before the run; 7 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 8016,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test_run_agent_session.py tests/test_drive_phase.py tests/test__doctor_policy.py tests/test__config_rules.py tests/test__refs.py tests/test__journal_io.py tests/test__deps.py + affected/related: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, tests/test__ado_connect.py, tests/test__ado_conventions.py, tests/test__ado_drift.py, tests/test__ado_fetch.py, tests/test__ado_fields.py, tests/test__ado_parent.py, tests/test__ado_tracked.py, tests/test__affected_tests.py, tests/test__areas.py, tests/test__branch.py, tests/test__claude_home.py, tests/test__clause_coverage.py, tests/test__cli_fmt.py, tests/test__commit_trail.py, tests/test__config.py, tests/test__config_rules_lints.py, tests/test__decide.py, tests/test__demo_cast.py, tests/test__doctor_ado.py, tests/test__doctor_completions.py, tests/test__doctor_hygiene.py, tests/test__doctor_report.py, tests/test__doctor_setup.py, tests/test__doctor_trail.py, tests/test__evidence_io.py, tests/test__evidence_view.py, tests/test__excerpt.py, tests/test__filed_returns.py, tests/test__fmt.py, tests/test__gate_derive.py, tests/test__gate_feed.py, tests/test__help.py, tests/test__help_lints.py, tests/test__id_refs.py, tests/test__id_shape.py, tests/test__impact.py, tests/test__invariants.py, tests/test__json_schema.py, tests/test__live_copy.py, tests/test__loader.py, tests/test__locks.py, tests/test__machine_paths.py, tests/test__manifest_ado.py, tests/test__manifest_crossrefs.py, tests/test__manifest_io.py, tests/test__manifest_merge.py, tests/test__manifest_phases.py, tests/test__manifest_rules.py, tests/test__manifest_typos.py, tests/test__manifest_vocab.py, tests/test__merge_install.py, tests/test__output.py, tests/test__output_lints.py, tests/test__panel_composition.py, tests/test__panel_discovery.py, tests/test__panel_page.py, tests/test__panel_paths.py, tests/test__panel_policy.py, tests/test__panel_runstate.py, tests/test__panel_settings.py, tests/test__panel_state.py, tests/test__panel_ui.py, tests/test__panel_usage.py, tests/test__panel_viewer.py, tests/test__panel_write.py, tests/test__policy.py, tests/test__priority.py, tests/test__proc_group.py, tests/test__proposals.py, tests/test__report_html.py, tests/test__report_md.py, tests/test__report_page.py, tests/test__report_ui.py, tests/test__report_usage.py, tests/test__runner_collects.py, tests/test__runner_output.py, tests/test__scope_companions.py, tests/test__scoped_commit.py, tests/test__skill_places.py, tests/test__status_facts.py, tests/test__surface_digest.py, tests/test__task_outputs.py, tests/test__task_timing.py, tests/test__tree_stamp.py, tests/test__ui_theme.py, tests/test__ui_theme_lints.py, tests/test__usage_bench.py, tests/test__usage_core.py, tests/test__usage_coverage.py, tests/test__usage_detail.py, tests/test__usage_economics.py, tests/test__usage_load.py, tests/test__usage_markdown.py, tests/test__usage_overview.py, tests/test__usage_routing.py, tests/test__usage_spend.py, tests/test__usage_viz.py, tests/test__utc_stamp.py, tests/test__verdict_binding.py, tests/test__warning_groups.py, tests/test__wave.py, tests/test__worktrees.py, tests/test_ado_connect.py, tests/test_audit_doctor.py, tests/test_audit_journal.py, tests/test_audit_lock.py, tests/test_audit_logs.py, tests/test_audit_lookup.py, tests/test_audit_status.py, tests/test_audit_task.py, tests/test_audit_usage.py, tests/test_audit_version.py, tests/test_bench_report.py, tests/test_check_ado_item.py, tests/test_close_phase.py, tests/test_commit_task_work.py, tests/test_derive_phase_gate.py, tests/test_detect_plan_skip.py, tests/test_drive_without_model.py, tests/test_explain_ado_drift.py, tests/test_fetch_ado_items.py, tests/test_full_gate.py, tests/test_gen_demo_manifest.py, tests/test_gen_demo_usage.py, tests/test_guard_bash_writes.py, tests/test_guard_capabilities.py, tests/test_guard_edits.py, tests/test_guard_history_rewrite.py, tests/test_guard_secrets_read.py, tests/test_hooks.py, tests/test_integrate_task.py, tests/test_journal_writes.py, tests/test_manage_worktrees.py, tests/test_materialize_proposal.py, tests/test_merge_manifest.py, tests/test_meter_usage.py, tests/test_migrate_json_encoding.py, tests/test_migrate_manifest.py, tests/test_panel_server.py, tests/test_plan_window.py, tests/test_propose_gates.py, tests/test_py_launch.py, tests/test_read_ado_links.py, tests/test_record_risk_confirmation.py, tests/test_remind_tdd.py, tests/test_render_report.py, tests/test_repair_commits.py, tests/test_repair_tests_add.py, tests/test_require_plan.py, tests/test_resolve_ado_parent.py, tests/test_resolve_ado_tracked.py, tests/test_resolve_branch.py, tests/test_run_test_gate.py, tests/test_set_priority.py, tests/test_stamp_verification.py, tests/test_usage_ledger.py, tests/test_validate_config.py, tests/test_validate_manifest.py, tests/test_verify_invariants.py, tools/_suite.py, tools/affected.py, tools/bench-hooks.py, tools/capture-demo-gif.py, tools/check-browser-install.py, tools/check-committed-pii.py, tools/check-example-ledgers.py, tools/check-example-pins.py, tools/check-git-pipeline.py, tools/check-plan-gate-e2e.py, tools/check-prohibitions.py, tools/check-release-published.py, tools/check-rendered-artifacts.py, tools/ci-verified.py, tools/count-ui-pins.py, tools/gate-parity.py, tools/harvest-worktree.py, tools/measure-affected-miss.py, tools/measure-context.py, tools/orchestrator-state.py, tools/prove-gates.py, tools/reach-diff.py, tools/release.py, tools/stream-cost.py, tools/sweep-selftests.py, tools/where.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 500695,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 20643,
+                "files": [
+                  {
+                    "path": ".claude/hooks/arm-release-bypass.py",
+                    "cases": 22,
+                    "seconds": 0.2
+                  },
+                  {
+                    "path": ".claude/hooks/guard-release.py",
+                    "cases": 113,
+                    "seconds": 0.7
+                  },
+                  {
+                    "path": ".claude/hooks/guard-uncommitted.py",
+                    "cases": 43,
+                    "seconds": 0.3
+                  },
+                  {
+                    "path": ".claude/hooks/require-claim-block.py",
+                    "cases": 34,
+                    "seconds": 0.4
+                  },
+                  {
+                    "path": "tests/test__ado_connect.py",
+                    "cases": 49,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__ado_conventions.py",
+                    "cases": 83,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__ado_drift.py",
+                    "cases": 30,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__ado_fetch.py",
+                    "cases": 40,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__ado_fields.py",
+                    "cases": 41,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__ado_parent.py",
+                    "cases": 85,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__ado_tracked.py",
+                    "cases": 46,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__affected_tests.py",
+                    "cases": 92,
+                    "seconds": 78.1
+                  },
+                  {
+                    "path": "tests/test__areas.py",
+                    "cases": 130,
+                    "seconds": 0.6
+                  },
+                  {
+                    "path": "tests/test__branch.py",
+                    "cases": 39,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__claude_home.py",
+                    "cases": 16,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__clause_coverage.py",
+                    "cases": 15,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__cli_fmt.py",
+                    "cases": 16,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__commit_trail.py",
+                    "cases": 57,
+                    "seconds": 2.0
+                  },
+                  {
+                    "path": "tests/test__config.py",
+                    "cases": 430,
+                    "seconds": 12.0
+                  },
+                  {
+                    "path": "tests/test__config_rules.py",
+                    "cases": 194,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__config_rules_lints.py",
+                    "cases": 20,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__decide.py",
+                    "cases": 18,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__demo_cast.py",
+                    "cases": 6,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__deps.py",
+                    "cases": 313,
+                    "seconds": 118.2
+                  },
+                  {
+                    "path": "tests/test__doctor_ado.py",
+                    "cases": 45,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__doctor_completions.py",
+                    "cases": 48,
+                    "seconds": 1.2
+                  },
+                  {
+                    "path": "tests/test__doctor_hygiene.py",
+                    "cases": 44,
+                    "seconds": 0.9
+                  },
+                  {
+                    "path": "tests/test__doctor_policy.py",
+                    "cases": 60,
+                    "seconds": 0.3
+                  },
+                  {
+                    "path": "tests/test__doctor_report.py",
+                    "cases": 24,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__doctor_setup.py",
+                    "cases": 119,
+                    "seconds": 1.7
+                  },
+                  {
+                    "path": "tests/test__doctor_trail.py",
+                    "cases": 175,
+                    "seconds": 4.8
+                  },
+                  {
+                    "path": "tests/test__evidence_io.py",
+                    "cases": 629,
+                    "seconds": 131.5
+                  },
+                  {
+                    "path": "tests/test__evidence_view.py",
+                    "cases": 89,
+                    "seconds": 0.3
+                  },
+                  {
+                    "path": "tests/test__excerpt.py",
+                    "cases": 9,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__filed_returns.py",
+                    "cases": 154,
+                    "seconds": 3.9
+                  },
+                  {
+                    "path": "tests/test__fmt.py",
+                    "cases": 83,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__gate_derive.py",
+                    "cases": 62,
+                    "seconds": 1.4
+                  },
+                  {
+                    "path": "tests/test__gate_feed.py",
+                    "cases": 40,
+                    "seconds": 0.1
+                  },
+                  {
+                    "path": "tests/test__help.py",
+                    "cases": 84,
+                    "seconds": 0.2
+                  },
+                  {
+                    "path": "tests/test__help_lints.py",
+                    "cases": 22,
+                    "seconds": 2.3
+                  }
+                ],
+                "filesDropped": 156
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (196 timed); tests/test_drive_phase.py 1335.6s; tests/test_stamp_verification.py 231.6s; tests/test_audit_task.py 148.8s",
+              "commandBytes": 5422,
+              "commandSha256": "891aac9c742fc1380155852b47e0231afca2e1e91c3c6abd5939617ef6b25f8f",
+              "program": "python3"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-02T19:27:55Z.c69058",
+            "launch": "2026-12-02T19:19:05Z-0017136d",
+            "status": "passed",
+            "at": "2026-12-02T19:27:55Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-02T19:28:00Z.f34a79",
+        "status": "passed",
+        "at": "2026-12-02T19:28:00Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-02T19:05:47Z",
+        "round": 1,
+        "at": "2026-12-02T19:28:04Z",
+        "scopeDigest": "sha256:d753ab3199d8707a37c2a5e74d82ff8a4bd58179226cb000cfe0d5119c2a4ca5",
+        "scope": [
+          "plugins/audit/scripts/governance/run-agent-session.py",
+          "tests/test_run_agent_session.py",
+          "tests/test_drive_phase.py",
+          "tests/test__doctor_policy.py",
+          "tests/test__config_rules.py",
+          "tests/test__refs.py",
+          "tests/test__journal_io.py",
+          "tests/test__deps.py",
+          "changelog.d/P199.4.added.md",
+          "PLUGIN-BUILD-GUIDE.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P199.4.added.md, plugins/audit/scripts/governance/run-agent-session.py, tests/test_run_agent_session.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P199.4 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [],
+          "redFirst": {
+            "at": "2026-12-02T19:28:02Z",
+            "basis": "P199.4 is tdd and its tests.add names no file, so no test command could be derived",
+            "head": "2aa7bb764b8d34811959be15b856b5b34b1a9421",
+            "status": "could-not-prove"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:6b991ffd6cd8291e33843c4ef1d291fd5231ee0d8b93970b62113a6d8a7518ca\",\"dirtyDigest\":\"sha256:1428ac382c93e4562309eba9a914342bed8b33a6d5d89693a5200474c0be78a4\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"b0b266934a5a91e8\",\"changelog.d/P199.4.added.md\":\"101da118ac2ac1c9\",\"plugins/audit/scripts/governance/run-agent-session.py\":\"3908eeb4f0c5cba9\",\"tests/test_run_agent_session.py\":\"567cbe50788a4e4d\"},\"head\":\"2aa7bb76\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P199.4.added.md\",\"plugins/audit/scripts/governance/run-agent-session.py\",\"tests/test__config_rules.py\",\"tests/test__deps.py\",\"tests/test__doctor_policy.py\",\"tests/test__journal_io.py\",\"tests/test__refs.py\",\"tests/test_drive_phase.py\",\"tests/test_run_agent_session.py\"],\"scopeDigest\":\"sha256:d753ab3199d8707a37c2a5e74d82ff8a4bd58179226cb000cfe0d5119c2a4ca5\",\"v\":2}",
+          "writerClaim": "Every `run-agent-session.py` run whose arguments parse now appends one `session.ran` row to the plan's journal. The named sweep still **exits 1**, though all seven suites in it pass.\n\nThe one failing entry is `.claude/state/sessions/P199.4.writer.20261202T190554Z.33758.jsonl`, this session's own live stream, which grew while the sweep ran. I expect it to clear once the session has ended, but I haven't run it that way.\n\n| Suite | Cases passed |\n|---|---|\n| `test_run_agent_session` | 117 |\n| `test_drive_phase` | 1272 |\n| `test__doctor_policy` | 60 |\n| `test__config_rules` | 194 |\n| `test__refs` | 293 |\n| `test__journal_io` | 310 |\n| `test__deps` | 313 |\n\nThe register-citation pre-gate reports 0 findings. `test__output_lints` also passed its 189 cases, with the same session-stream finding. Changes are left uncommitted.\n\n**What changed**\n- **Runner:** it takes optional `--project` and `--purpose`, and writes the row after `--record`. The write sits in a `finally`, so an unexpected exception still leaves a row.\n- **No row:** a command line that doesn't parse, a SIGKILL, or a SIGTERM outside the window the runner arms for it leaves none.\n- **Tests:** the new `sr` cases were red before the implementation. The suite now starts the runner from a scratch directory, so it can't write into this checkout's journal.\n- **Docs:** the guide section and the changelog fragment are written.\n\n**Choices I made that the task didn't specify**\n- Without `--purpose`, the row has no `purpose`.\n- Session id, cost and last message are recorded only when the run ended on a result. An interrupted run records none, even if an earlier partial result existed.\n- The row is filed under a phase for `--purpose phase-review` or a `--task` with no dot, otherwise under a task.\n\n**Follow-up needed:** `drive-phase.py` isn't in this task's files and passes neither new flag.\n- Rows from the drive therefore carry no `purpose`.\n- They are filed in the git checkout of whatever directory the runner is started from. If the project is a subdirectory of its repository, that is the wrong journal.\n- I said earlier that the drive launches the runner from the project directory. I saw `cwd=ctx[\"project\"]` in the drive's subprocess calls, but did not trace which one starts the runner.\n\nPassing `--project` and `--purpose` from the drive would fix both.\n\n**Dependants**\n- **`run-agent-session.py`**\n  - `test__config_rules.py` (import): still correct. It uses the model pattern and session setting, which are unchanged; 194 pass.\n  - `test__doctor_policy.py` (import, and prose at line 459): still correct. Skill resolution is unchanged; 60 pass.\n  - `test_drive_phase.py` (import): still correct. 1272 pass, so its row counts, `ds2j` and `_SERIAL_TASK_KINDS` still hold.\n  - `test_run_agent_session.py`: changed. It has the new cases and the scratch working directory.\n  - `tools/affected.py` (path): still correct, no file moved.\n  - `PLUGIN-BUILD-GUIDE.md`: changed, in the tree line and the section.\n  - `hooks/_config.py` (prose at line 549): still correct, the runner still starts a top-level `claude -p` session.\n  - `audit-config.schema.json` (basename): still correct, no config key changed.\n  - `_config_rules.py` (prose at line 96): still correct, the runner keeps its own model pattern.\n  - `_in_session`, `_read_text`, `_usage`, `_word` used elsewhere: their signatures are unchanged.\n  - The rest of the 24 files weren't shown, and I didn't check them individually.\n- **`test_run_agent_session.py`**\n  - `.github/sweep-costs.json`: the path still holds. I didn't re-record costs after adding cases.\n  - `tools/affected.py`, the runner and the guide (path): still correct. `_cases`, `_run` and `_selftest` keep their roles; `_run` only gained an optional `cwd`.\n- **`test_drive_phase.py`**, **`test__doctor_policy.py`**, **`test__config_rules.py`**, **`test__refs.py`**, **`test__journal_io.py`**, **`test__deps.py`**: none were edited, so everything that imports or names them (cost table, CI workflow, lints, tools, documents) is unaffected.\n- **`changelog.d/P199.4.added.md`:** new, and nothing names it.\n- **`PLUGIN-BUILD-GUIDE.md`:** its readers, including `_doctor_hygiene.py` at line 97 and the listed tests and evals, are still correct. I only added text, and `test__deps` passes.\n\n```\nclaims:\n1 run-agent-session.py:959 exit_reason, :970 session_event, :995 log_session, :1038 the append in `finally`; :1104, :1138, :1146 set what they read\n2 sr cases red before the implementation; mutations run: finally removed -> sr11 red; purpose branch removed -> sr7b red; result not kept -> sr1, sr2 red; interrupt unmarked -> sr6 red; source restored\n3 n/a — not a fix of a reported defect\n4 n/a — no rule to an agent\n5 n/a — no property recorded\n6 n/a — no guard\n7 n/a — no number written into code or docs\n```\n\n{}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P199.4.added.md",
+            "plugins/audit/scripts/governance/run-agent-session.py",
+            "tests/test_run_agent_session.py"
+          ],
+          "reproofs": [],
+          "testsAddGaps": [],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-02T19:05:47Z",
+        "at": "2026-12-02T19:30:39Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "med",
+              "file": "plugins/audit/scripts/governance/run-agent-session.py:970-995,1137-1146",
+              "issue": "contradicts task clause 'append ONE `session.ran` row ...: subject ..., role, purpose, session id, model, ...' (and the PROPERTY's 'a row naming who'). `session_event` takes the session id only from `ran[\"result\"]` (`(\"session\", heard.get(\"session_id\"))`), and `_in_session` sets that only after the interrupted and `reading[\"problem\"]` returns. A session that claude started and that was then interrupted, ended with no result event, or ended on a result with no numeric cost therefore leaves a row with no session id. The saved stream carries the id in its init event (the suite's stub emits one before it hangs), but `read_stream` only counts init events. The row also holds no stream path, so these sessions, which may have spent money, cannot be tied by id to their transcript or to usage ledger rows. P199.14 plans to place spend by the session ids in `session.ran` rows. The writer's claim states this narrowing as its own choice.",
+              "resolution": "Once claude has run, take the session id from the stream (the init event's `session_id`, else the last result event's) into `ran` and use it for the row whether or not the run ended on a usable result. Keep `costUsd` absent when there is no usable result. Have sr3 and sr6 assert the row's `session`, and update the module docstring and the PLUGIN-BUILD-GUIDE sentence saying only a run that ended on a result carries a session id."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": "plugins/audit/scripts/governance/run-agent-session.py:974-977",
+              "issue": "A task id is told from a phase id by whether `--task` contains a dot. The plan schema declares both ids as free strings, so a hand-written or older plan with a dotless task id gets that task's row filed as `phaseId`, with the target following it. The checked-in plans and examples I scanned have no such id.",
+              "resolution": "Have the caller say the level (the drive already knows it; P199.5 passes `--purpose`), so that writer, task-review and validation purposes decide the key, and keep the dot rule only for a run with no `--purpose`. Alternatively, state the limit where the rule is documented."
+            }
+          ],
+          "preExisting": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "plugins/audit/scripts/governance/_proc_group.py:473",
+              "issue": "`INTERRUPT_SIGNALS` is SIGINT and SIGTERM only. A SIGHUP (a closed terminal) ends the runner by default action, with no teardown of the claude process group, no record and now no `session.ran` row. The new 'No row is left by ...' sentences do not name it.",
+              "resolution": "Arm SIGHUP on posix with the other two, or name it among the endings that leave no row."
+            }
+          ],
+          "intent": {
+            "answer": "diverges",
+            "note": "Most clauses are met. Optional `--project` (default: the checkout of the cwd) and `--purpose` with the four words are added. One `session.ran` row is appended through `_journal_io.append_event` after `write_record`, inside a `finally`. subject, role, model, effort, budgetUsd, costUsd, exitReason, exit, durationMs, numTurns, record (made repo-relative by the journal's redaction), resumed and lastMessage (excerpted by the journal) are carried. A row that does not land is said on stderr (`ERROR: the session.ran row did not land`) and the code is returned unchanged. The TDD clause is covered by sr1 (cost 1.25, budget 2.5), sr2 (error_max_budget_usd) and sr3 (could-not-run, no cost). The test_drive_phase row counts are untouched and the recorded gate passed. The divergence: the clause lists 'session id' as a field of the row, but the diff records it only when `ran[\"result\"]` is set (`(\"session\", heard.get(\"session_id\"))`), so interrupted and no-result sessions are not named (finding 1). Not filed as a finding: the PROPERTY says a session 'cannot end without a row', while the diff documents that a SIGTERM outside the armed stretch leaves none. That includes the teardown, record and append time after the session ends. The task itself places the append after `write_record`. The executor's filed outcome (four files touched, red-first could-not-prove) matches the diff. The writer's claim describes the code accurately, including the session id narrowing. Its statement that drive rows carry no `--purpose` or `--project` is what the pending P199.5 covers. Its suite counts and mutation results carry no command or exit code and are unverified.",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "Filed redFirst.status could-not-prove, basis verbatim: 'P199.4 is tdd and its tests.add names no file, so no test command could be derived'. The writer's claim that the sr cases were red before the implementation names no command or exit code, so it does not raise the grade.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "A bounded reading, not a full one. I grep-scanned tests/test_run_agent_session.py, tests/test__config_rules.py and tests/test__doctor_policy.py for always-true checks, swallowing excepts and `all(...)` over possibly empty sets. I opened the candidates at test__config_rules.py:455-461 and 529-533 and test_run_agent_session.py:1298-1301, 1470-1475 and 1630-1634; each has a companion assertion that keeps it from passing vacuously. I did not read the inherited cases of tests/test_drive_phase.py, tests/test__refs.py, tests/test__journal_io.py or tests/test__deps.py. No test was run."
+          },
+          "verdict": "findings",
+          "reviewedRecord": {
+            "start": "2026-12-02T19:05:47Z",
+            "round": 1,
+            "tag": "2026-12-02T19:05:47Z round 1 sha256:eebcf20d56e318aa06a4105a5aca76e1bb1e40a9e82580368fb4debefa0e72d7",
+            "returnDigest": "sha256:0c54dffcddfd6fb5b8e514d639a649ca1e632f8b3fbce825524307ad30cd6a9f"
+          }
+        }
+      }
     },
     {
       "id": "P199.5",
@@ -3638,5 +4192,11 @@
       ]
     },
     "waves": 1
+  },
+  "ci": {
+    "runId": "46929045600",
+    "sha": "814be3983b6c3c319819a326f9036770a60bc2a3",
+    "at": "2026-12-02T19:05:35Z",
+    "conclusion": "success"
   }
 }
