@@ -570,7 +570,13 @@ LAYERS = (
      # and not one layer up because of what it deliberately does NOT hold - see the
      # note on `_panel_state`'s own layer below, which is where `_manifest_rules` had
      # to stay for the split to fit under `_panel_state` at all.
-     "_panel_paths"),
+     "_panel_paths",
+     # `_trail_audit` reads the plan against the journal for the events with no
+     # row. Its deepest edge is `_evidence_io` (the actions a gate run's row
+     # carries), one layer down, so this is the first layer that holds it
+     # strictly downward; `_filed_returns` and `_journal_io` sit lower still. It
+     # reaches nothing in this layer.
+     "_trail_audit"),
     # `_panel_page` (the panel's assembled page: the substitution chain and the
     # ~1,450 lines of cases that read the result) lands here rather than beside
     # `_panel_state`, and that placement is the whole cost of the split. Its

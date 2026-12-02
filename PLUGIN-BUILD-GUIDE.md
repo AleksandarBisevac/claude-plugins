@@ -199,6 +199,7 @@ claude-plugins/                           # this repo (personal, public)
           _clause_coverage.py             # the ONE numbering of a task's clauses (tests.add entries, then the description's Acceptance items) and whether a writer's last JSON object answers every one, citing a file the diff touches - a missing or unreadable object is a gap of every clause
           _wave.py                        # which ready tasks may run together (declared files and outputs provably disjoint; an empty declaration runs alone) and what an overlap between two is - mergeable, or a lockfile that is not
           _verdict_binding.py             # the ONE rule for whether a recorded gate verdict binds the declared work now - a task commit's, a sign-off's, and whether `done` or close-phase may close over the newest verdict (one that no longer holds refuses)
+          _trail_audit.py                 # whether the trail is complete, computed: every session, gate run, CI run, drive stop and answer, and writer's claim the plan holds, read against the journal for its row - gaps older than meta.trailSince returned apart, and a plan holding no event says it looked at nothing
           stamp-verification.py           # the CLI over it: take a stamp, or grade one - current / stale (naming the field) / unestablished; `red` proves a red-first in a throwaway tree
           run-agent-session.py            # one role (writer or reviewer) as a headless `claude -p` session in the task's tree - full model id, budget, prompt on stdin, own process group - printing the session id and the session's own total_cost_usd, or could-not-run naming the stream; one session.ran journal row per run
           derive-phase-gate.py            # observes a phase's version answer, its two importer listings, changed/red-suite paths and the plan gate's exempt verdict, hands them to _gate_derive.derive, and records phase.testGateDerived (+ testGate in enforce mode) under the index lock
@@ -7219,6 +7220,27 @@ arithmetic handed out as a function of a file list - the recorder's paths left o
 tree named - and is THE ONE reading a writer's claim record is taken and asked with: the drive
 stamping a return, `file-return` taking one a return did not carry, and the close and the commit
 asking a record's own files. Its cases are `tests/test__verdict_binding.py`.
+
+### `plugins/audit/scripts/governance/_trail_audit.py`
+Whether the audit trail is complete, computed by reading the plan against the journal rather
+than remembered by the writer that was meant to append a row. The plan holds the newest copy of
+each event and the journal row is the copy that survives its replacement, so an event the plan
+holds with no row is one the trail cannot show. `trail_gaps(bodies, rows, since)` takes plan
+documents or phase shards and the journal's rows and matches each event by its own key: a
+`sessions[]` entry by its `sessionId` against a `session.ran` row's `session`, or, for an
+outcome with no session id, by its `record` path (relative in the plan, absolute in the row); a
+gate run id the plan holds - a timing stage's, `lastRun`'s, a phase's `fullGateRuns[]`,
+`meta.lastFullRun` - against a row of a gate run's action (`GATE_ACTIONS`: `_evidence_io`'s
+moved-pointer actions and `full.run`) with that `runId`; `phase.ci` against a `phase.ci` row with
+its `runId`; the held `drive.stop` and `drive.answer` against a row of that action on that phase
+whose `ts` is the held `at`; a `writerClaim` against its `task.writerClaim` row by start and round
+(`_filed_returns.record_row`, the one reader of that row). The answer is `gaps`, `before` (the
+gaps older than `since`, the plan's `meta.trailSince`, which the plan does not claim complete),
+`looked` (the events read, by kind) and `basis`: `LOOKED_AT_NOTHING` when the plan held no event,
+so an empty answer is never read as a complete trail. A gap whose event carries no time is never
+put in `before`. It sits in `usage_ledger`'s layer because its deepest edge, `_evidence_io`, is one
+layer down. Its cases are `tests/test__trail_audit.py`, whose fixture rows are built from the
+writers' own action constants.
 
 ### `plugins/audit/scripts/governance/_wave.py`
 Which ready tasks may run together, and what an overlap between two is.

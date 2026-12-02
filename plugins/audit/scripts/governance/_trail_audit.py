@@ -1,0 +1,274 @@
+#!/usr/bin/env python3
+"""
+Whether the audit trail is complete, computed by reading the plan against the
+journal - never remembered by the writer that was supposed to append a row.
+
+The plan holds the newest copy of what happened: the sessions a task ran, the
+gate runs it was graded by, the phase's CI run, the drive's stop and answer, the
+writer's filed claim. Each of those writers also appends a journal row, and the
+row is the copy that survives when the plan's copy is replaced. A row that was
+not appended - the journal switched off, a write that failed and was only
+warned of, a writer older than the row - leaves the plan holding an event the
+trail cannot show. `trail_gaps()` names each one.
+
+WHAT EACH EVENT IS MATCHED BY, so that a row about something else never closes
+a gap:
+
+  session   a `sessions[]` entry, by its `sessionId` against a `session.ran`
+            row's `session`; an outcome with no session id by its `record`
+            path, which the row holds absolute and the plan relative
+  gate      a run id the plan holds (a timing stage's, `lastRun`'s, a phase's
+            `fullGateRuns[]`, `meta.lastFullRun`) against a row of a gate
+            run's action - a moved pointer or a full run - with that `runId`
+  ci        `phase.ci.runId` against a `phase.ci` row with that `runId`
+  drive     the held `drive.stop` / `drive.answer` against a row of that action
+            on that phase whose `ts` is the held `at`: neither row carries `at`
+            because a row has its `ts`
+  claim     a task's `writerClaim` against its `task.writerClaim` row, by the
+            claim's start and round (`_filed_returns.record_row`)
+
+`since` is the plan's `meta.trailSince`: a gap whose event is older than it is
+returned apart, in `before`, because the plan does not claim a complete trail
+there. A gap whose event carries no time of its own is never put there - it
+cannot be shown to be older, so it is not excused.
+
+A plan holding no event at all returns no gap AND `basis` saying it looked at
+nothing, so an empty answer is never read as a complete trail.
+"""
+import os
+import re
+import sys
+
+# The path bootstrap: byte-identical in every `.py` under `scripts/`, counted by
+# `_output.path_preamble_violations()`. It walks UP to the directory holding
+# `_output.py` instead of counting `dirname()` calls, so it does not encode how deep
+# this file sits and keeps working if the file is moved into a subdirectory.
+# `install_path()` then adds that directory AND every subdirectory of it holding a
+# `.py`: the folders are LABELS, NOT NAMESPACES, and every sibling below is still
+# reached by a bare basename.
+_anchor_dir = os.path.dirname(os.path.abspath(__file__))
+while not os.path.isfile(os.path.join(_anchor_dir, "_output.py")):
+    _anchor_up = os.path.dirname(_anchor_dir)
+    if _anchor_up == _anchor_dir:
+        raise ImportError("audit plugin: walked to the filesystem root from %s "
+                          "without finding _output.py - the scripts/ anchor is "
+                          "gone and no sibling can be imported" % (__file__,))
+    _anchor_dir = _anchor_up
+if _anchor_dir not in sys.path:
+    sys.path.insert(0, _anchor_dir)
+
+import _output  # noqa: E402  (the anchor: install_path, py_files, safe_stdio)
+
+_output.install_path()
+
+import _evidence_io  # noqa: E402  (ACTION_MOVED: the actions a recorded gate run's row carries)
+import _filed_returns  # noqa: E402  (the writer's claim: its field, and the row that recorded it)
+import _journal_io  # noqa: E402  (the event actions the plan's events are written as)
+
+KIND_SESSION = "session"
+KIND_GATE = "gate"
+KIND_CI = "ci"
+KIND_DRIVE = "drive"
+KIND_CLAIM = "claim"
+KINDS = (KIND_SESSION, KIND_GATE, KIND_CI, KIND_DRIVE, KIND_CLAIM)
+LOOKED_AT_NOTHING = ("the plan holds no session, gate run, CI run, drive stop or "
+                     "answer, or writer's claim, so there was no event to look "
+                     "for a row of - this is not a complete trail")
+# The actions whose row records one gate run by its `runId`.
+GATE_ACTIONS = tuple(sorted(set(_evidence_io.ACTION_MOVED.values())
+                            | set([_journal_io.FULL_RUN_ACTION])))
+_STAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
+
+
+# --- the journal, indexed ----------------------------------------------------
+
+def _details(row):
+    details = row.get("details") if isinstance(row, dict) else None
+    return details if isinstance(details, dict) else {}
+
+
+def _dict_rows(rows):
+    return [row for row in rows or [] if isinstance(row, dict)]
+
+
+def _row_index(rows):
+    """What each kind of event is looked up by, read once off `rows`."""
+    sessions, records, runs, ci, drive = set(), [], set(), set(), set()
+    for row in rows:
+        action, details = row.get("action"), _details(row)
+        if action == _journal_io.SESSION_RAN_ACTION:
+            if details.get("session"):
+                sessions.add(str(details["session"]))
+            if details.get("record"):
+                records.append(str(details["record"]).replace("\\", "/"))
+        elif action in GATE_ACTIONS and details.get("runId"):
+            runs.add(str(details["runId"]))
+        elif action == _journal_io.PHASE_CI_ACTION and details.get("runId"):
+            ci.add((str(details.get("phaseId")), str(details["runId"])))
+        elif action in (_journal_io.DRIVE_STOP_ACTION, _journal_io.DRIVE_ANSWER_ACTION):
+            drive.add((action, str(details.get("phaseId")), row.get("ts")))
+    return {"sessions": sessions, "records": records, "runs": runs, "ci": ci,
+            "drive": drive}
+
+
+def _record_logged(records, record):
+    """True when a row's (absolute) record path is the plan's (relative) one."""
+    wanted = str(record).replace("\\", "/")
+    return any(held == wanted or held.endswith("/" + wanted) for held in records)
+
+
+# --- the plan's events ---------------------------------------------------------
+
+def _event(kind, subject, ref, at, says, logged):
+    return {"kind": kind, "subject": subject, "ref": ref, "at": at, "says": says,
+            "logged": logged}
+
+
+def _run_at(record, run_id):
+    """The run's own time: the record's `at`/`startedAt`, else the stamp a run
+    id opens with, else None."""
+    held = record.get("at") or record.get("startedAt")
+    if held:
+        return held
+    found = _STAMP_RE.match(str(run_id))
+    return found.group(0) if found else None
+
+
+def _gate_event(subject, record, index, where):
+    run_id = record.get("runId") if isinstance(record, dict) else None
+    if not run_id:
+        return []
+    return [_event(KIND_GATE, subject, str(run_id), _run_at(record, run_id),
+                   "%s's gate run %s (%s) has no %s row"
+                   % (subject, run_id, where, " / ".join(GATE_ACTIONS)),
+                   str(run_id) in index["runs"])]
+
+
+def _session_events(task, index):
+    tid = str(task.get("id"))
+    events = []
+    for entry in task.get("sessions") or []:
+        if not isinstance(entry, dict):
+            continue
+        at = entry.get("startedAt")
+        if entry.get("sessionId"):
+            ref = str(entry["sessionId"])
+            events.append(_event(KIND_SESSION, tid, ref, at,
+                                 "%s's session %s has no %s row"
+                                 % (tid, ref, _journal_io.SESSION_RAN_ACTION),
+                                 ref in index["sessions"]))
+        elif entry.get("record"):
+            ref = str(entry["record"])
+            events.append(_event(KIND_SESSION, tid, ref, at,
+                                 "%s's outcome with no session id (record %s) "
+                                 "has no %s row naming that record"
+                                 % (tid, ref, _journal_io.SESSION_RAN_ACTION),
+                                 _record_logged(index["records"], ref)))
+        else:
+            events.append(_event(KIND_SESSION, tid, None, at,
+                                 "%s holds a sessions entry naming neither a "
+                                 "session id nor a record, so no row can be "
+                                 "matched to it" % (tid,), False))
+    return events
+
+
+def _claim_events(task, rows):
+    claim = task.get(_filed_returns.WRITER_CLAIM_FIELD)
+    if not isinstance(claim, dict):
+        return []
+    tid = str(task.get("id"))
+    ref = "%s round %s" % (claim.get("start"), claim.get("round"))
+    found, _digest = _filed_returns.record_row(rows, task, claim)
+    return [_event(KIND_CLAIM, tid, ref, claim.get("at") or claim.get("start"),
+                   "%s's writer's claim (%s) has no %s row"
+                   % (tid, ref, _filed_returns.WRITER_CLAIM_ACTION),
+                   found is not None)]
+
+
+def _task_events(task, index, rows):
+    tid = str(task.get("id"))
+    events = _session_events(task, index)
+    for stage in (task.get("timing") or {}).get("stages") or []:
+        if isinstance(stage, dict):
+            events += _gate_event(tid, stage, index, "a %s timing stage"
+                                  % (stage.get("kind") or "timing",))
+    events += _gate_event(tid, task.get("lastRun"), index, "lastRun")
+    return events + _claim_events(task, rows)
+
+
+def _phase_events(phase, index):
+    pid = str(phase.get("id"))
+    events = _gate_event(pid, phase.get("lastRun"), index, "lastRun")
+    for run in phase.get("fullGateRuns") or []:
+        events += _gate_event(pid, run, index, "fullGateRuns")
+    ci = phase.get("ci")
+    if isinstance(ci, dict) and ci.get("runId"):
+        ref = str(ci["runId"])
+        events.append(_event(KIND_CI, pid, ref, ci.get("at"),
+                             "%s's CI run %s has no %s row"
+                             % (pid, ref, _journal_io.PHASE_CI_ACTION),
+                             (pid, ref) in index["ci"]))
+    drive = phase.get("drive") if isinstance(phase.get("drive"), dict) else {}
+    for key, action in (("stop", _journal_io.DRIVE_STOP_ACTION),
+                        ("answer", _journal_io.DRIVE_ANSWER_ACTION)):
+        held = drive.get(key)
+        if isinstance(held, dict) and held.get("at"):
+            events.append(_event(KIND_DRIVE, pid, action, held["at"],
+                                 "%s's held %s at %s has no %s row with that ts"
+                                 % (pid, key, held["at"], action),
+                                 (action, pid, held["at"]) in index["drive"]))
+    return events
+
+
+def _phases_of(body):
+    """The phases `body` carries: a plan document's inline `phases`, or the
+    body itself when it is one phase's shard."""
+    if not isinstance(body, dict):
+        return []
+    if isinstance(body.get("phases"), list):
+        return [phase for phase in body["phases"] if isinstance(phase, dict)]
+    return [body] if "tasks" in body or "id" in body else []
+
+
+def plan_events(bodies, rows):
+    """Every event the plan's `bodies` hold, each with whether `rows` log it."""
+    rows = _dict_rows(rows)
+    index = _row_index(rows)
+    events = []
+    for body in bodies or []:
+        meta = body.get("meta") if isinstance(body, dict) else None
+        if isinstance(meta, dict):
+            events += _gate_event("meta", meta.get("lastFullRun"), index,
+                                  "meta.lastFullRun")
+        for phase in _phases_of(body):
+            for task in phase.get("tasks") or []:
+                if isinstance(task, dict):
+                    events += _task_events(task, index, rows)
+            events += _phase_events(phase, index)
+    return events
+
+
+# --- the verdict ---------------------------------------------------------------
+
+def _excused(event, since):
+    return bool(since and event["at"] and str(event["at"]) < str(since))
+
+
+def trail_gaps(bodies, rows, since):
+    """`{"gaps", "before", "looked", "basis", "since"}` for the plan's `bodies`
+    (plan documents or phase shards) against the journal's `rows`.
+
+    `gaps` and `before` are the events with no row - `before` those older than
+    `since`, the plan's `meta.trailSince` - each `{"kind", "subject", "ref",
+    "at", "says"}`. `looked` counts the events read, by kind; `basis` is
+    LOOKED_AT_NOTHING when that count is zero, else None."""
+    events = plan_events(bodies, rows)
+    missing = [dict((k, v) for k, v in event.items() if k != "logged")
+               for event in events if not event["logged"]]
+    looked = dict((kind, sum(1 for event in events if event["kind"] == kind))
+                  for kind in KINDS)
+    return {"gaps": [gap for gap in missing if not _excused(gap, since)],
+            "before": [gap for gap in missing if _excused(gap, since)],
+            "looked": looked,
+            "basis": None if events else LOOKED_AT_NOTHING,
+            "since": since}

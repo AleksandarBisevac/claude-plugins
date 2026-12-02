@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""
+The cases for `_trail_audit.py` - whether the plan's recorded events each have
+their journal row, computed from the two and never remembered by a writer.
+
+WHAT IS PINNED, and why each one is here rather than trusted:
+
+- **One missing row is one gap, naming the subject and the event.** A gap that
+  is counted twice, or that names only the event, sends a reader to the wrong
+  place; ta1 counts occurrences rather than looking for one.
+- **The row closes the gap** (ta2), so a check that reports every session as a
+  gap regardless of the journal cannot pass.
+- **Nothing to read is said, not passed** (ta3): an empty plan gives no gaps AND
+  a `looked` of zero with a basis naming that, which the clean plan of ta2 does
+  not carry.
+- **Each kind of event is matched by its own key**: a gate run by its run id, a
+  CI run by its `phase.ci` row, a drive stop and answer by the same `at`, a
+  writer's claim by its start and round. Each fixture row is built from the
+  writers' own constants (`_journal_io`'s event actions, `_evidence_io`'s
+  moved-pointer actions, `_filed_returns`' claim action and tag), so a renamed
+  action turns these red instead of leaving a fixture that matches nothing real.
+- **Gaps before `since` are returned apart** (ta8), and a gap with no time of
+  its own is never excused by it.
+
+Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
+"""
+import sys
+
+import _harness                                    # sets sys.path for scripts/ + hooks/
+from _output import safe_stdio                     # noqa: E402
+import _evidence_io                                # noqa: E402
+import _filed_returns                              # noqa: E402
+import _journal_io                                 # noqa: E402
+import _trail_audit as M                           # noqa: E402
+
+SESSION = "1f7a1312-639b-4f5c-a35e-7c58ba5095b8"
+OTHER = "0c3d2f8e-5a1b-4c7d-9e2f-3b4a5c6d7e8f"
+RECORD = ".claude/state/sessions/drive/P9.1.20261202T162902Z.0.jsonl"
+RUN = "2026-12-02T16:47:06Z.b0101d"
+SELECTION_RUN = "2026-12-02T16:47:01Z.023aea"
+FULL_RUN = "2026-12-02T18:00:00Z.ffff01"
+CI_RUN = "46966707324"
+
+
+def _session_row(session=None, record=None, task="P9.1"):
+    details = {"taskId": task}
+    if session:
+        details["session"] = session
+    if record:
+        details["record"] = record
+    return {"action": _journal_io.SESSION_RAN_ACTION, "ts": "2026-12-02T16:40:00Z",
+            "details": details}
+
+
+def _run_row(run, action):
+    return {"action": action, "ts": "2026-12-02T16:47:06Z",
+            "details": {"runId": run, "taskId": "P9.1", "phaseId": "P9"}}
+
+
+def _ci_row(run):
+    return {"action": _journal_io.PHASE_CI_ACTION, "ts": "2026-12-02T21:06:06Z",
+            "details": {"phaseId": "P9", "runId": run}}
+
+
+def _drive_row(action, at):
+    return {"action": action, "ts": at, "details": {"phaseId": "P9"}}
+
+
+def _claim_row(task, claim):
+    return {"action": _filed_returns.WRITER_CLAIM_ACTION, "ts": claim["at"],
+            "details": {"taskId": task["id"], "phaseId": "P9", "changes": [
+                {"id": task["id"], "field": _filed_returns.WRITER_CLAIM_FIELD,
+                 "from": None, "to": _filed_returns.record_tag(claim)}]}}
+
+
+def _plan(task):
+    return [{"id": "P9", "tasks": [task]}]
+
+
+def _session_task(**entry):
+    session = {"role": "writer", "start": "20261202T162902Z", "round": 0,
+               "startedAt": "2026-12-02T16:29:02Z"}
+    session.update(entry)
+    return {"id": "P9.1", "sessions": [session]}
+
+
+def _full_task():
+    """A task holding one of each per-task event, and its phase one of each
+    per-phase event, so a case can drop one row and see exactly that gap."""
+    claim = {"start": "2026-12-02T16:29:02Z", "round": 1,
+             "at": "2026-12-02T16:47:11Z", "scope": ["a.py"]}
+    task = {"id": "P9.1",
+            "sessions": [{"sessionId": SESSION, "record": RECORD,
+                          "startedAt": "2026-12-02T16:29:02Z"}],
+            "timing": {"stages": [{"kind": "selection", "runId": SELECTION_RUN,
+                                   "startedAt": "2026-12-02T16:37:04Z"}]},
+            "lastRun": {"runId": RUN, "status": "passed"},
+            _filed_returns.WRITER_CLAIM_FIELD: claim}
+    phase = {"id": "P9", "tasks": [task],
+             "fullGateRuns": [{"runId": FULL_RUN, "at": "2026-12-02T18:00:00Z"}],
+             "ci": {"runId": CI_RUN, "at": "2026-12-02T21:06:04Z",
+                    "conclusion": "failure"},
+             "drive": {"stop": {"at": "2026-12-02T19:30:51Z"},
+                       "answer": {"at": "2026-12-02T19:31:10Z"}}}
+    rows = [_session_row(SESSION),
+            _run_row(SELECTION_RUN, _evidence_io.ACTION_MOVED["task"]),
+            _run_row(RUN, _evidence_io.ACTION_MOVED["task"]),
+            _run_row(FULL_RUN, _journal_io.FULL_RUN_ACTION),
+            _ci_row(CI_RUN),
+            _drive_row(_journal_io.DRIVE_STOP_ACTION, "2026-12-02T19:30:51Z"),
+            _drive_row(_journal_io.DRIVE_ANSWER_ACTION, "2026-12-02T19:31:10Z"),
+            _claim_row(task, claim)]
+    return [phase], rows
+
+
+def _cases(check):
+    bodies = _plan(_session_task(sessionId=SESSION))
+    got = M.trail_gaps(bodies, [], None)
+    named = [g for g in got["gaps"]
+             if g["subject"] == "P9.1" and SESSION in g["says"]]
+    check("ta1 a sessions entry for session S with no row gives EXACTLY one gap, "
+          "and it names the task and S: %r" % (got["gaps"],),
+          len(got["gaps"]) == 1 and len(named) == 1
+          and named[0]["kind"] == M.KIND_SESSION and named[0]["ref"] == SESSION)
+
+    clean = M.trail_gaps(bodies, [_session_row(SESSION)], None)
+    check("ta2 ...and adding its session.ran row gives none, having looked at one "
+          "session: %r" % (clean,),
+          clean["gaps"] == [] and clean["before"] == []
+          and clean["looked"][M.KIND_SESSION] == 1 and clean["basis"] is None)
+
+    empty = M.trail_gaps([], [], None)
+    nothing = M.trail_gaps([{"id": "P1", "tasks": [{"id": "P1.1"}]}], [], None)
+    check("ta3 an empty plan gives no gaps AND says it looked at nothing - the "
+          "same for a plan whose tasks hold no event: %r / %r" % (empty, nothing),
+          empty["gaps"] == [] and sum(empty["looked"].values()) == 0
+          and empty["basis"] == M.LOOKED_AT_NOTHING
+          and nothing["gaps"] == [] and nothing["basis"] == M.LOOKED_AT_NOTHING)
+
+    wrong = M.trail_gaps(bodies, [_session_row(OTHER)], None)
+    check("ta4 a session.ran row for ANOTHER session does not close S's gap - "
+          "the row is matched by the session id, not by the task: %r"
+          % (wrong["gaps"],),
+          len(wrong["gaps"]) == 1 and wrong["gaps"][0]["ref"] == SESSION)
+
+    unnamed = _plan(_session_task(record=RECORD))
+    absolute = "/home/someone/checkout/" + RECORD
+    check("ta5 an outcome with no session is matched by its record path, the "
+          "row holding it absolute: %r"
+          % (M.trail_gaps(unnamed, [_session_row(record=absolute)], None),),
+          M.trail_gaps(unnamed, [_session_row(record=absolute)], None)["gaps"] == []
+          and [g["ref"] for g in M.trail_gaps(unnamed, [], None)["gaps"]]
+          == [RECORD]
+          and M.trail_gaps(unnamed, [_session_row(
+              record="/x/" + RECORD.replace("P9.1", "P9.2"))], None)["gaps"] != [])
+
+    phases, rows = _full_task()
+    whole = M.trail_gaps(phases, rows, None)
+    check("ta6 a plan holding one of every event, each with its row, has no gap "
+          "and counts what it looked at by kind: %r" % (whole,),
+          whole["gaps"] == [] and whole["basis"] is None
+          and whole["looked"] == {M.KIND_SESSION: 1, M.KIND_GATE: 3,
+                                  M.KIND_CI: 1, M.KIND_DRIVE: 2,
+                                  M.KIND_CLAIM: 1})
+
+    missing = {}
+    for index, row in enumerate(rows):
+        less = rows[:index] + rows[index + 1:]
+        missing[row["action"] + ":" + str(index)] = [
+            (g["kind"], g["subject"], g["ref"])
+            for g in M.trail_gaps(phases, less, None)["gaps"]]
+    expected = [
+        [(M.KIND_SESSION, "P9.1", SESSION)],
+        [(M.KIND_GATE, "P9.1", SELECTION_RUN)],
+        [(M.KIND_GATE, "P9.1", RUN)],
+        [(M.KIND_GATE, "P9", FULL_RUN)],
+        [(M.KIND_CI, "P9", CI_RUN)],
+        [(M.KIND_DRIVE, "P9", _journal_io.DRIVE_STOP_ACTION)],
+        [(M.KIND_DRIVE, "P9", _journal_io.DRIVE_ANSWER_ACTION)],
+        [(M.KIND_CLAIM, "P9.1", "2026-12-02T16:29:02Z round 1")]]
+    check("ta7 dropping any ONE row gives exactly that event's gap and no other "
+          "- each event is matched by its own key: %r" % (missing,),
+          [missing[key] for key in sorted(missing, key=lambda k: int(
+              k.rsplit(":", 1)[1]))] == expected)
+
+    moved = [dict(row) for row in rows]
+    moved[5] = _drive_row(_journal_io.DRIVE_STOP_ACTION, "2026-12-02T19:30:52Z")
+    moved[1] = _run_row(SELECTION_RUN, _journal_io.PHASE_CI_ACTION)
+    check("ta7b a drive.stop row at another `at`, and a run id under an action "
+          "that is not a gate run's, close nothing: %r"
+          % (M.trail_gaps(phases, moved, None)["gaps"],),
+          sorted(g["kind"] for g in M.trail_gaps(phases, moved, None)["gaps"])
+          == sorted([M.KIND_GATE, M.KIND_DRIVE]))
+
+    timed = [_session_task(sessionId=SESSION, startedAt="2026-12-02T10:00:00Z")]
+    timed[0]["sessions"].append({"sessionId": OTHER,
+                                 "startedAt": "2026-12-02T20:00:00Z"})
+    timed[0]["sessions"].append({"sessionId": "no-time-of-its-own"})
+    # An empty time sorts before every stamp, so this entry is the one that
+    # tells "no time is never excused" apart from comparing whatever is there.
+    timed[0]["sessions"].append({"sessionId": "empty-time", "startedAt": ""})
+    split = M.trail_gaps([{"id": "P9", "tasks": timed}], [],
+                         "2026-12-02T18:10:41Z")
+    check("ta8 gaps before `since` are returned apart, and one with no time of "
+          "its own is never excused by it: %r" % (split,),
+          [g["ref"] for g in split["before"]] == [SESSION]
+          and sorted(g["ref"] for g in split["gaps"])
+          == sorted([OTHER, "no-time-of-its-own", "empty-time"])
+          and split["since"] == "2026-12-02T18:10:41Z")
+
+    plan_doc = {"meta": {"lastFullRun": {"runId": FULL_RUN}},
+                "phases": [{"id": "P9", "tasks": []}]}
+    check("ta9 a plan document's meta.lastFullRun is a gate run too, read from "
+          "the document beside its inline phases: %r"
+          % (M.trail_gaps([plan_doc], [], None),),
+          [(g["kind"], g["subject"], g["ref"])
+           for g in M.trail_gaps([plan_doc], [], None)["gaps"]]
+          == [(M.KIND_GATE, "meta", FULL_RUN)]
+          and M.trail_gaps([plan_doc], [_run_row(
+              FULL_RUN, _journal_io.FULL_RUN_ACTION)], None)["gaps"] == [])
+
+    junk = M.trail_gaps(bodies, [None, "text", {"action": None},
+                                 _session_row(SESSION)], None)
+    check("ta10 a row that is not a dict is skipped, never raised on: %r"
+          % (junk,), junk["gaps"] == [])
+
+
+def _selftest():
+    return _harness.run(_cases)
+
+
+if __name__ == "__main__":
+    safe_stdio()
+    if "--selftest" in sys.argv[1:]:
+        raise SystemExit(_selftest())
+    sys.stderr.write("usage: test__trail_audit.py --selftest\n")
+    raise SystemExit(2)
