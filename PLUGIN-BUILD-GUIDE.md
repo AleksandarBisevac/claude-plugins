@@ -8065,7 +8065,9 @@ the first start is recorded as a dated note carrying `reader`, and that file is 
 readers of its own unless `tests.add`, the title or the description names it; and
 `--introduces delete:<path>` / `rename:<path>` records a note carrying `removes`, which adds
 the file's importers to what is asked. A scan git could not complete is passed only by
-`--force --reason`, on the row.
+`--force --reason`, on the row. The same write stamps `meta.trailSince` on a plan that records
+none and leaves a recorded one alone (`_stamp_trail_since`): the time from which the plan's trail
+is meant to be complete. On the sharded layout that first start writes the index too.
 
 **`done <taskId> --commit <sha>` is `start`'s twin at the other end**, and it exists for the
 same reason: the conventions prescribed the close as a pair of hand `Edit`s, which is how one

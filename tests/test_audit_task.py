@@ -5028,6 +5028,41 @@ def _start_cases(check):
                                       _mio.load_manifest(mppr)["phases"]
                                       if p["id"] == "P2"][0])
 
+        # ---- (ts) `meta.trailSince`, where the complete trail begins ----------
+        # History from before it is to be counted apart from the current trail, so
+        # the mark is set once: a later start that moved it would move that
+        # history across the line. The second start is made over
+        # a planted old value, because two starts inside one second would stamp
+        # the same string and prove nothing. Both layouts, since the sharded one
+        # keeps `meta` in an index a start otherwise need not write.
+        for _ts_name, _ts_sharded in (("single", False), ("sharded", True)):
+            projts, mpts = mk("st-trail-%s" % _ts_name, pr_fixture(),
+                              sharded=_ts_sharded)
+            _ts_absent = "trailSince" not in _mio.load_manifest(mpts)["meta"]
+            code, txt = run(["start", "P2.4", "--project-dir", projts])
+            _ts_man = _mio.load_manifest(mpts)
+            _ts_first = _ts_man["meta"].get("trailSince")
+            _ts_started = task_in(mpts, "P2.4").get("startedAt")
+            check("ts1 (%s) the first start stamps `meta.trailSince` with the "
+                  "instant it stamps `startedAt` with, and the validator accepts "
+                  "the key without a word: %r"
+                  % (_ts_name, (code, _ts_absent, _ts_first, _ts_started)),
+                  code == 0 and _ts_absent and _ts_first is not None
+                  and _ts_first == _ts_started and "trailSince" not in txt
+                  and not any("trailSince" in line for line in
+                              M._validator().validate(_ts_man)[1]))
+            _ts_old = "2020-01-01T00:00:00Z"
+            _ts_raw = _mio.read_json(mpts)
+            _ts_raw["meta"]["trailSince"] = _ts_old
+            with open(mpts, "w", encoding="utf-8") as fh:
+                json.dump(_ts_raw, fh, indent=2)
+            code, txt = run(["start", "P2.4", "--project-dir", projts])
+            _ts_after = _mio.load_manifest(mpts)["meta"].get("trailSince")
+            check("ts2 (%s) a later start leaves the recorded `meta.trailSince` "
+                  "alone: %r" % (_ts_name, (code, _ts_after)),
+                  code == 0 and _ts_after == _ts_old
+                  and task_in(mpts, "P2.4").get("attempts") == 2)
+
         # THE PHASE HAS A VERB NOW. Until this, the control surface's save was
         # the ONLY site in the tree that moved a phase out of `pending`, so an
         # orchestrator driving a plan from the command line left every phase
@@ -5399,7 +5434,11 @@ def _start_cases(check):
         # THE SHARDED LAYOUT, because a promotion writes a TASK and a task lives
         # in its phase's shard: a writer that reached for the index would leave
         # a manifest whose assembled task still said `pending`.
-        projsh, mpsh = mk("st-sharded", pr_fixture(), sharded=True)
+        # The plan already records its trail boundary: a first start stamps it in
+        # the index (`ts1`), and this case is about every start after that one.
+        _sh_fx = pr_fixture()
+        _sh_fx["meta"]["trailSince"] = "2020-01-01T00:00:00Z"
+        projsh, mpsh = mk("st-sharded", _sh_fx, sharded=True)
         _sh_idx = _mio.read_json(mpsh)
         _sh_base = os.path.dirname(mpsh)
         _sh_of = dict((s.get("id"), os.path.join(_sh_base, s["shard"]))

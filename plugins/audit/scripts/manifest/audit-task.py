@@ -5141,6 +5141,25 @@ def _start_task(task, now):
     return was
 
 
+def _stamp_trail_since(assembled, now):
+    """Set `meta.trailSince` to `now` on a plan that records none; returns the
+    index keys the write then has to carry, `()` when nothing moved.
+
+    SET ONCE BY THIS VERB, never moved by it. The key divides the plan's history:
+    what came before is to be counted apart rather than read as a fault of the
+    trail, so a later start that re-stamped it would move records across that
+    line. This function only records the line; it counts nothing.
+
+    THE INDEX KEY IS RETURNED because the sharded layout keeps `meta` in the
+    index, which a start otherwise writes only when a stub moved.
+    """
+    meta = assembled["meta"]
+    if "trailSince" in meta:
+        return ()
+    meta["trailSince"] = now
+    return ("meta",)
+
+
 def _start_changes(tid, was, task):
     """The `changes` rows for a promotion -- id/field/from/to, one per field.
 
@@ -6891,9 +6910,11 @@ def _locked_start(args, project, config, mpath, tid, out):
         # is the record: the moment the phase started, which had no field to sit in.
         healed = _panel_write._heal_phase_status({"phases": [phase]}, now)
         phase_id = phase.get("id")
+        trail_fields = _stamp_trail_since(assembled, now)
         snap = _snapshot(_write_paths(project, mpath, raw_index, phase_id))
         try:
-            written = _write_add(project, mpath, raw_index, assembled, phase_id, False)
+            written = _write_add(project, mpath, raw_index, assembled, phase_id, False,
+                                 index_fields=trail_fields)
         except Exception as exc:
             _restore(snap)
             undo_lock()

@@ -972,6 +972,11 @@ SCHEMA_EXEMPTIONS = {
     # finished phase records nothing (`_pre_recorder_phase`), the key is derived
     # off the remaining rows by the recorder's own `since_from_rows`, and the
     # subjects behind it render the sentence the exemption was waiting for.
+    "meta.trailSince":
+        "marks from when a plan's trail is meant to be complete. No rendered "
+        "surface reads it yet, so a stamped value would publish a boundary that "
+        "divides nothing. REVISIT when a surface counts the history before it "
+        "apart.",
     "<root>.$schema":
         "names a URL so an EDITOR can validate a document while a human types it. "
         "This fixture is generated into a temp directory, rendered, and thrown "
