@@ -1251,7 +1251,7 @@
     {
       "id": "P197",
       "title": "Retire the executor Agent path: every writer and reviewer is a session",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P197.json"
     }
   ],

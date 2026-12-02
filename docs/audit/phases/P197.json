@@ -1,7 +1,7 @@
 {
   "id": "P197",
   "title": "Retire the executor Agent path: every writer and reviewer is a session",
-  "status": "in_progress",
+  "status": "done",
   "description": "",
   "desiredOutcome": "No step of the drive dispatches an Agent for a writer, a task reviewer, a phase reviewer or a wave member; the executor brief, filed returns, the audit-executor agent and every document, command and tool that named them are gone, and COMPATIBILITY.md records each removal as part of 4.0.0",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "ad853d05be9fb41b535ad6d1ac36f62e5975f69f",
   "branch": "audit/p197-retire-the-executor-agent-path",
-  "mergedAt": null,
+  "mergedAt": "2026-12-02T14:09:45Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -17974,5 +17974,6 @@
     "runId": "2026-12-02T13:28:46Z.c6da8b",
     "status": "passed",
     "at": "2026-12-02T13:28:46Z"
-  }
+  },
+  "mergedHead": "4ab0b0fffc4c5aaeb31e5d885678a86f4bcbfe38"
 }
