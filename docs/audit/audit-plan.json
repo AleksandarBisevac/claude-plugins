@@ -17277,7 +17277,7 @@
     {
       "id": "BUG-49-m4f",
       "title": "CI red on ci/p197 at 414dcc9 (run 46603871719)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-01T08:43:35Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -17287,13 +17287,13 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "8074196a",
+      "notes": "CI run 46885801310 is green at 8074196, the phase head, which contains this commit and the tasks that fixed its red"
     },
     {
       "id": "BUG-50-m4f",
       "title": "CI red on ci/p197 at 78cbdf3 (run 46616742520)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-01T10:39:10Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -17303,13 +17303,13 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "8074196a",
+      "notes": "CI run 46885801310 is green at 8074196, the phase head, which contains this commit and the tasks that fixed its red"
     },
     {
       "id": "BUG-51-m4f",
       "title": "CI red on ci/p197 at b8e483d (run 46628730095)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-01T11:48:51Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -17319,13 +17319,13 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "8074196a",
+      "notes": "CI run 46885801310 is green at 8074196, the phase head, which contains this commit and the tasks that fixed its red"
     },
     {
       "id": "BUG-52-m4f",
       "title": "CI red on ci/p197 at cb301ba (run 46640064181)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-01T13:25:59Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -17335,13 +17335,13 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "8074196a",
+      "notes": "CI run 46885801310 is green at 8074196, the phase head, which contains this commit and the tasks that fixed its red"
     },
     {
       "id": "BUG-53-m4f",
       "title": "CI red on ci/p197 at 498a275 (run 46656328437)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-01T14:07:18Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -17351,13 +17351,13 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "8074196a",
+      "notes": "CI run 46885801310 is green at 8074196, the phase head, which contains this commit and the tasks that fixed its red"
     },
     {
       "id": "BUG-54-m4f",
       "title": "CI red on ci/p197 at ec87482 (run 46673600142)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-01T16:23:15Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -17367,13 +17367,13 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "8074196a",
+      "notes": "CI run 46885801310 is green at 8074196, the phase head, which contains this commit and the tasks that fixed its red"
     },
     {
       "id": "BUG-55-m4f",
       "title": "CI red on ci/p197 at dba4be9 (run 46690550070)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-01T16:57:30Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -17383,13 +17383,13 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "8074196a",
+      "notes": "CI run 46885801310 is green at 8074196, the phase head, which contains this commit and the tasks that fixed its red"
     },
     {
       "id": "BUG-56-m4f",
       "title": "CI red on ci/p197 at c915745 (run 46771705099)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-02T00:03:09Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -17399,13 +17399,13 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "8074196a",
+      "notes": "CI run 46885801310 is green at 8074196, the phase head, which contains this commit and the tasks that fixed its red"
     },
     {
       "id": "BUG-57-m4f",
       "title": "CI red on ci/p197 at 45f49ec (run 46848236265)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-02T09:39:45Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -17415,13 +17415,13 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "8074196a",
+      "notes": "CI run 46885801310 is green at 8074196, the phase head, which contains this commit and the tasks that fixed its red"
     },
     {
       "id": "BUG-58-m4f",
       "title": "CI red on ci/p197 at 0da932f (run 46853254419)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-02T11:19:32Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -17431,8 +17431,8 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "8074196a",
+      "notes": "CI run 46885801310 is green at 8074196, the phase head, which contains this commit and the tasks that fixed its red"
     },
     {
       "id": "BUG-59-m4f",
@@ -17453,7 +17453,7 @@
     {
       "id": "BUG-60-m4f",
       "title": "CI red on ci/p197 at 27bfda8 (run 46870087904)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-02T11:33:19Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -17463,8 +17463,24 @@
       "actual": null,
       "files": [],
       "taskId": null,
+      "fixedIn": "8074196a",
+      "notes": "CI run 46885801310 is green at 8074196, the phase head, which contains this commit and the tasks that fixed its red"
+    },
+    {
+      "id": "BUG-61-m4f",
+      "title": "CI red on ci/p197 at 8bf7ef5 (run 46883266176)",
+      "status": "not_a_bug",
+      "severity": "high",
+      "reportedAt": "2026-12-02T12:54:04Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 46883266176 of phase P197 on ci/p197 at 8bf7ef515ff89c3221af94c25713650e2338df6c ended failure. Failed jobs: selftests (linux, stress 1). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/46883266176 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "tm10 (a timing window) failed on the linux stress leg only; the next commit's CI run 46885801310 is green on every leg with no change to that case or its code - a load-sensitive case, recorded with the other flakes"
     }
   ],
   "deferred": {

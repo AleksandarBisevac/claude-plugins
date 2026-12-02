@@ -22,7 +22,7 @@
   "review": {
     "tool": null,
     "model": "sonnet",
-    "status": "pending",
+    "status": "passed",
     "findings": [
       {
         "id": "P197-R1",
@@ -89,21 +89,27 @@
         "severity": "low",
         "file": "tests/test_drive_phase.py:705",
         "issue": "drive()'s docstring still says it returns `{\"prints\", \"steps\", \"nexts\", \"dispatches\"}`, but the diff adds a `session_failures` key, so the stated return shape no longer matches the code.",
-        "resolution": "Add `session_failures` (a list of (tid, role, code, output) for each played session that exited non-zero) to the docstring's `->` line."
+        "resolution": "Add `session_failures` (a list of (tid, role, code, output) for each played session that exited non-zero) to the docstring's `->` line.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R8",
         "severity": "low",
         "file": ".claude/audit.config.json:10",
         "issue": "The working tree raises the repository's own executor.writerBudgetUsd from 2.5 to 6, and the filed return lists this file in diffPaths beside tests/test_drive_phase.py. The task's description asks for no config change, and the writer's claim does not mention one. It reads as the per-session budget raised for this fixture task. If it lands in the task commit, every later writer session gets 6 instead of 2.5.",
-        "resolution": "Leave .claude/audit.config.json out of this task's commit, or set writerBudgetUsd back to 2.5 once the P197 fixture work has landed, so the budget raise stays per task rather than becoming the repo default."
+        "resolution": "Leave .claude/audit.config.json out of this task's commit, or set writerBudgetUsd back to 2.5 once the P197 fixture work has landed, so the budget raise stays per task rather than becoming the repo default.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R9",
         "severity": "low",
         "file": "tests/test_drive_phase.py:765-766,1415-1446",
         "issue": "drive() records a non-zero session on session_failures, but only dsf1 and dsf2 read it. The other writer-config drives in this file (18 _repo(..., executor=WRITER_EXECUTOR) call sites) never assert session_failures == []. A real session failure inside one of those drives is recorded and then ignored, and turns that case red only if a later assertion happens to catch what it did. dsf2 proves the recording with a forced failure, not that a failing session reddens the case it happens in.",
-        "resolution": "Make drive() fail by default when a session fails: either a check on run['session_failures'] == [] wherever a writer-config phase is driven, or a drive(..., allow_session_failures=False) that raises. Only dsf2 and any case about a failing session should opt out."
+        "resolution": "Make drive() fail by default when a session fails: either a check on run['session_failures'] == [] wherever a writer-config phase is driven, or a drive(..., allow_session_failures=False) that raises. Only dsf2 and any case about a failing session should opt out.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R10",
@@ -120,21 +126,27 @@
         "severity": "low",
         "file": ".claude/audit.config.json:10",
         "issue": "The filed diffPaths include a staged change that raises the repo's `executor.writerBudgetUsd` from 2.5 to 6. It is outside the brief's diff for this task and looks like the per-session cap raised for this one task. If it is committed with the task, every later writer session in this repo gets a 6 USD budget instead of 2.5.",
-        "resolution": "Keep `.claude/audit.config.json` out of this task's commit, or put it back to 2.5 after the session, so the 6 USD cap stays scoped to this task."
+        "resolution": "Keep `.claude/audit.config.json` out of this task's commit, or put it back to 2.5 after the session, so the 6 USD cap stays scoped to this task.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R12",
         "severity": "low",
         "file": "tests/test_drive_phase.py:25012-25013",
         "issue": "`_timing_agent_cases` now calls `_on_agent_path(_load(\"drive_phase_tm_agent\")[0])`. If the driver fails to load, `_load` returns `(None, why)` and `_on_agent_path(None)` raises AttributeError. That ends the whole `tm` block with no named check, where every other `_load` site reports `the driver loads` with the reason. It also shadows the `M` parameter, which this case no longer uses.",
-        "resolution": "Unpack `M, why = _load(...)`, and when M is None call `check(\"tm8 the driver loads\", False, why)` and return. Then call `_on_agent_path(M)`, and drop the unused parameter or rename it."
+        "resolution": "Unpack `M, why = _load(...)`, and when M is None call `check(\"tm8 the driver loads\", False, why)` and return. Then call `_on_agent_path(M)`, and drop the unused parameter or rename it.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R13",
         "severity": "low",
         "file": "tests/test_drive_phase.py:5258-5265",
         "issue": "rv6 swaps `M.writer_setting` with `_on_agent_path(M)` and restores it with a plain assignment after `_file_executor` and `_signal_next`. If either raises, the restore never runs, and the module the block goes on to use for `_reviewer_redispatch_gate_cases` and `_reviewer_stream_branch_cases` still reads every config as the Agent path. prs4 at 5517-5522 uses try/finally for the same swap.",
-        "resolution": "Wrap the rv6 calls in try/finally around `M.writer_setting = shipped`, as prs4 does."
+        "resolution": "Wrap the rv6 calls in try/finally around `M.writer_setting = shipped`, as prs4 does.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R14",
@@ -151,21 +163,27 @@
         "severity": "low",
         "file": "tests/test_drive_phase.py:10789-10802",
         "issue": "w1 lost its absolute oracle. PINNED_320_DID and PINNED_320_ACTIONS were deleted, and the check now reads `absent[0] and absent[1]`, which is truthiness only. A drive that wrote different journal rows at both widths would pass, as long as the two widths agree. The w1m message still says \"departs from the pinned did-lines and actions\", but there is no pin any more. The width-1 equality and the w1m red twin still make w1 able to fail on its width property.",
-        "resolution": "Pin the session drive's own did-lines (stamps normalized by _START_STAMP) and its journal action sequence the same way the 3.2.0 lists did, with a comment saying where they were taken from. Or reword w1 and w1m so they claim only the absent-vs-1 equality they now check."
+        "resolution": "Pin the session drive's own did-lines (stamps normalized by _START_STAMP) and its journal action sequence the same way the 3.2.0 lists did, with a comment saying where they were taken from. Or reword w1 and w1m so they claim only the absent-vs-1 equality they now check.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R16",
         "severity": "med",
         "file": ".claude/audit.config.json:10",
         "issue": "The filed return's diffPaths include .claude/audit.config.json, which raises executor.writerBudgetUsd from 2.5 to 6. The stamp's scope is tests/test_drive_phase.py only, and the brief's diff leaves this file out. If the close commits it, every later writer session in this repository gets a 6 USD budget instead of 2.5, a change this task never asked for and no reviewer saw.",
-        "resolution": "Keep .claude/audit.config.json out of this task's commit. Restore writerBudgetUsd to 2.5 once the session ends, or land a budget change as its own recorded config change."
+        "resolution": "Keep .claude/audit.config.json out of this task's commit. Restore writerBudgetUsd to 2.5 once the session ends, or land a budget change as its own recorded config change.",
+        "status": "accepted-open",
+        "acceptedReason": "the config edit the finding names was never committed by a task; the repository's writerBudgetUsd is committed on its own (f6647327)"
       },
       {
         "id": "P197-R17",
         "severity": "low",
         "file": "tests/test_drive_phase.py:699-707",
         "issue": "_validation_asked rebuilds the hand-out path as record[:-len('.jsonl')] + '.dispatch.json' and returns [] on any read error. A drive that moves or renames the hand-out then makes _file_phase_review play the validation session as a phase review (when its --role is reviewer) or fail on brief.group. Either way the error names a wrong step instead of the missing hand-out.",
-        "resolution": "Return a distinct value (None) when the record names a validation session but its hand-out cannot be read. In _file_phase_review, return (98, 'no hand-out at <path>') for that case instead of falling through."
+        "resolution": "Return a distinct value (None) when the record names a validation session but its hand-out cannot be read. In _file_phase_review, return (98, 'no hand-out at <path>') for that case instead of falling through.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R18",
@@ -212,14 +230,18 @@
         "severity": "low",
         "file": ".claude/audit.config.json:10",
         "issue": "executor.writerBudgetUsd goes from 2.5 to 6. The change is in the task's diffPaths but outside its declared scope (the stamp scope is tests/test_drive_phase.py only), and it raises the budget for every later writer session in this repo, not just this task's.",
-        "resolution": "Take the budget change out of this task's commit. Set it per run, or commit it on its own with its reason, so the task lands only tests/test_drive_phase.py."
+        "resolution": "Take the budget change out of this task's commit. Set it per run, or commit it on its own with its reason, so the task lands only tests/test_drive_phase.py.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R23",
         "severity": "low",
         "file": "tests/test_drive_phase.py:3575-3583,26917-26930,17558-17567,926,5811,5841,6160,14991,16891,26989",
         "issue": "Several adaptations narrow what a case proves. (1) gc7 now checks only the dispatches, not the full expected step sequence. (2) lm1 swapped the refused-commit fact for triage, so no case shows a refused commit read back after the state file is lost. (3) rc5 runs on config={}, so the triage round-cap stop under a writer's validation pass has no case, which the writer noted itself. (4) Callers of _file_phase_review at those lines discard its return, so the new named hand-out failure (code 97) is dropped there.",
-        "resolution": "Assert the session's full expected sequence in gc7. Add a session-path case for a refused commit after state loss, and one exact-text case for the writer path's round-cap stop. At the callers that ignore it, check _file_phase_review's code (or raise on non-zero)."
+        "resolution": "Assert the session's full expected sequence in gc7. Add a session-path case for a refused commit after state loss, and one exact-text case for the writer path's round-cap stop. At the callers that ignore it, check _file_phase_review's code (or raise on non-zero).",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R24",
@@ -246,7 +268,9 @@
         "severity": "med",
         "file": "tests/test_drive_phase.py:3632-3661, 27076-27104",
         "issue": "contradicts task clause \"Prove each restored assertion red by breaking what it guards in a scratch copy\": the writer's own claims block says 'gc7 and lm1r/lm2r were never seen red'. gc7 now pins a full step sequence that includes a suspected product defect, and lm1r compares two sequences for equality, so neither check has ever been shown capable of failing.",
-        "resolution": "In a scratch `git worktree`, break the guarded behaviour for each: for gc7, make the inline re-gate dispatch a gate or drop the reviewer dispatch; for lm1r, make the refused-commit decision read the state file. Confirm each goes red, then record the command and exit code."
+        "resolution": "In a scratch `git worktree`, break the guarded behaviour for each: for gc7, make the inline re-gate dispatch a gate or drop the reviewer dispatch; for lm1r, make the refused-commit decision read the state file. Confirm each goes red, then record the command and exit code.",
+        "status": "accepted-open",
+        "acceptedReason": "test strength (gc7, lm1r/lm2r never seen red; refusal not told apart) and one wording point on the wave print; no wrong behaviour - recorded in BUG-59-m4f for the next release's low batch"
       },
       {
         "id": "P197-R27",
@@ -263,21 +287,27 @@
         "severity": "low",
         "file": "tests/test_drive_phase.py:3636-3661",
         "issue": "gc7 pins `(\"decide\", \"scope-changed\", None)` after the writer as the expected sequence, and its comment says it is 'reported as a defect', but nothing records it: the plan has no bug for it. If the product is fixed, gc7 goes red with no pointer to why.",
-        "resolution": "File the scope-changed-after-inline-re-gate defect in the manifest and say in the gc7 comment that the pinned step is that open bug's shape."
+        "resolution": "File the scope-changed-after-inline-re-gate defect in the manifest and say in the gc7 comment that the pinned step is that open bug's shape.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R29",
         "severity": "low",
         "file": "tests/test_drive_phase.py:11860-11897, 13304-13317, 27076-27104",
         "issue": "The new ta21h and lm1r/lm2r cases run only on the Agent path (`_part_on_agent_path`). The phase's desired outcome removes that path, so the redo_held True stop and the refused-commit read-back lose their coverage again once it goes. ta21h's call-site comment admits the session fixture is 'still owed'.",
-        "resolution": "Build the session-path fixture: file the member's return for its current start before the redo, so restore_carry reads the planted ref. Move ta21h, and lm1r with an undeclared change the session path refuses, onto writer sessions."
+        "resolution": "Build the session-path fixture: file the member's return for its current start before the redo, so restore_carry reads the planted ref. Move ta21h, and lm1r with an undeclared change the session path refuses, onto writer sessions.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R30",
         "severity": "low",
         "file": ".claude/audit.config.json:10",
         "issue": "The diff raises `writerBudgetUsd` from 2.5 to 6. The file is outside the task's scope (tests/test_drive_phase.py), and the writer's claim says 'All changes are uncommitted, in `tests/test_drive_phase.py` only'. Committed with this task, it raises the default budget for every later writer session, not just this one.",
-        "resolution": "Leave the config change out of this task's commit and restore 2.5. If the 6 USD cap was meant for this session only, pass it per session; otherwise declare the change in a task of its own."
+        "resolution": "Leave the config change out of this task's commit and restore 2.5. If the 6 USD cap was meant for this session only, pass it per session; otherwise declare the change in a task of its own.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R31",
@@ -294,7 +324,9 @@
         "severity": "low",
         "file": ".claude/audit.config.json:10",
         "issue": "`writerBudgetUsd` goes from 2.5 to 6. No task clause asks for this, and the stamp's scope is tests/test_drive_phase.py alone. The file was modified at 09:07, before the writer session (13:58), so it looks like the orchestrator's per-session budget for this task. The writer's claim does not mention it. If it is committed with the task, every future writer session gets the 6 USD default.",
-        "resolution": "Leave .claude/audit.config.json out of this task's commit and restore 2.5 after the session. If raising the default is intended, file it as its own change with a reason."
+        "resolution": "Leave .claude/audit.config.json out of this task's commit and restore 2.5 after the session. If raising the default is intended, file it as its own change with a reason.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R33",
@@ -321,63 +353,81 @@
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:2362-2391",
         "issue": "A wave's dispatch print (wave_said) is every member's first line, each carrying prompt=<path>, plus the rules. Its length grows with the wave's width and is not bounded by INSTRUCTION_BYTES. sp2 measures only a single writer dispatch, and the writer confirms that no case covers the wave print.",
-        "resolution": "Bound the wave print, for example with one dispatch line naming the subjects and each member's line moved to --explain, and add a two-member wave case under _temp_under asserting the print stays within INSTRUCTION_BYTES."
+        "resolution": "Bound the wave print, for example with one dispatch line naming the subjects and each member's line moved to --explain, and add a two-member wave case under _temp_under asserting the print stays within INSTRUCTION_BYTES.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R36",
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:2287-2296,18130-18135",
         "issue": "Two docstrings in changed functions now say what the code does not do. writer_said still says the run: line is 'the command itself, whole ... too long for any line the bound allows', but it is now the short launch handle from session_command. explain_text still opens with '`lines` inside `EXPLAIN_BYTES`', but it now keeps every run: line whole, so a wide wave's text can exceed EXPLAIN_BYTES (the budget goes negative).",
-        "resolution": "Reword writer_said's docstring to name the launch handle. Reword explain_text's docstring to state that run: lines and the budget sentence are kept even when they push the text past EXPLAIN_BYTES."
+        "resolution": "Reword writer_said's docstring to name the launch handle. Reword explain_text's docstring to state that run: lines and the budget sentence are kept even when they push the text past EXPLAIN_BYTES.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R37",
         "severity": "low",
         "file": ".claude/audit.config.json:10",
         "issue": "The working tree raises executor.writerBudgetUsd from 2.5 to 6, and the filed diffPaths include this file, but it is not among the task's declared files and no task clause asks for it. It looks like the orchestrator set it for this session's 6 USD cap. Committed with the task, it would silently raise every later writer session's budget.",
-        "resolution": "Keep .claude/audit.config.json out of this task's commit. Restore it to 2.5 after the session, or make the change as a separate, recorded decision."
+        "resolution": "Keep .claude/audit.config.json out of this task's commit. Restore it to 2.5 after the session, or make the change as a separate, recorded decision.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R38",
         "severity": "med",
         "file": "plugins/audit/scripts/governance/drive-phase.py:2378-2424 (wave_said), :18214-18243 (explain_text), :564-565 (WAVE_RULE); tests/test_drive_phase.py:1816-1838 (sp5); PLUGIN-BUILD-GUIDE.md:5935-5937",
         "issue": "Past INSTRUCTION_BYTES a wave prints the WAVE_HEAD line and moves the members' own dispatch lines into signal notes. WAVE_RULE says '--explain <id> prints each', and the wave_said docstring and the build guide say the members' lines are notes '--explain prints'. They are not printed for a wide wave. `explain` passes the kept text through `explain_text`, which keeps every `run:` line and SESSION_BUDGET_RULE whole and only fits the other lines into what is left of EXPLAIN_BYTES. In a wave of many sessions the run: lines alone use up that budget (budget <= 0), so every member dispatch line and every `prompt:` line is dropped. Sessions can still start from their run: lines. An Agent member has no run: line, and its dispatch line (brief=) is the only way to dispatch it, so a wide wave of Agent members loses the lines needed to dispatch them. sp5 does not catch this. Its 'every member's line is in what --explain prints' assertion checks `said['lines'] + said['signal']['notes']`, the list before explain_text cuts it, so it passes on the very case (width 40) where the real --explain output has none of those lines.",
-        "resolution": "Make sp5 assert on what `explain` actually returns: write the wave's signal with write_explain and read it back through `M.explain(ctx, 'P1.1')`, or pass the signal's `explain` lines through `M.explain_text`. Check every member's dispatch line (or its prompt) for width 40. Then either keep the member dispatch lines and `prompt:` lines whole in explain_text, as the run: lines already are, or change WAVE_RULE, the docstring and the guide to say what --explain keeps for a wave wider than EXPLAIN_BYTES."
+        "resolution": "Make sp5 assert on what `explain` actually returns: write the wave's signal with write_explain and read it back through `M.explain(ctx, 'P1.1')`, or pass the signal's `explain` lines through `M.explain_text`. Check every member's dispatch line (or its prompt) for width 40. Then either keep the member dispatch lines and `prompt:` lines whole in explain_text, as the run: lines already are, or change WAVE_RULE, the docstring and the guide to say what --explain keeps for a wave wider than EXPLAIN_BYTES.",
+        "status": "accepted-open",
+        "acceptedReason": "test strength (gc7, lm1r/lm2r never seen red; refusal not told apart) and one wording point on the wave print; no wrong behaviour - recorded in BUG-59-m4f for the next release's low batch"
       },
       {
         "id": "P197-R39",
         "severity": "low",
         "file": ".claude/audit.config.json:10",
         "issue": "executor.writerBudgetUsd changed from 2.5 to 6 in the working tree. The writer's filed diffPaths lists this file, but the task does not declare it and its description does not ask for it. It looks like the per-session cost cap for this run ('THIS SESSION HAS A 6 USD COST CAP'), not part of the change.",
-        "resolution": "Leave .claude/audit.config.json out of this task's commit: keep the commit to the declared scope, and restore the value or record it separately if it is meant to stay."
+        "resolution": "Leave .claude/audit.config.json out of this task's commit: keep the commit to the declared scope, and restore the value or record it separately if it is meant to stay.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R40",
         "severity": "low",
         "file": "tests/test_drive_phase.py:1792,1813",
         "issue": "The new path clause in sp1/sp2 (`longest <= _DEEP_PATH_LIMIT - _DEEP_TEMP`) measures only what the fixture adds below `deep` (`_longest_below(deep)` subtracts len(deep)). It never checks deep's own absolute length, which is what this task fixed. Reverting `_temp_under` (lines 1698-1703) to the old shape, 120 characters below the temp directory, leaves `longest` unchanged, so sp1/sp2 stay green on every posix leg. Only a Windows runner's git 'Filename too long' failure would catch the regression.",
-        "resolution": "Have `_temp_under` yield (or the cases compute) len(deep), and add to sp1/sp2: `len(deep) + longest <= _DEEP_PATH_LIMIT or deep == os.path.join(top, 'deep seg 0')`. That pins the absolute bound wherever the temp root leaves room. Prove it red by restoring the old depth loop."
+        "resolution": "Have `_temp_under` yield (or the cases compute) len(deep), and add to sp1/sp2: `len(deep) + longest <= _DEEP_PATH_LIMIT or deep == os.path.join(top, 'deep seg 0')`. That pins the absolute bound wherever the temp root leaves room. Prove it red by restoring the old depth loop.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R41",
         "severity": "low",
         "file": "tests/test_drive_phase.py:12366-12396",
         "issue": "ar11/ar12 no longer cover the restore from a carry ref. Before the diff they asserted that a member whose tree is gone gets its work back from refs/audit/carry/P1.1. Now they run with no carry ref, and ar12 asserts that 'restored from refs/audit/carry/P1.1' is NOT in the output, which is true whenever the restore path is not reached. The only cases left that reach the restore message (drive-phase.py:12870) are ta21h (:12213, run through _part_on_agent_path) and _carry_local_cases (:15765, still in _AGENT_PATH_BLOCKS). Both go away when the Agent path is deleted, and then a filed session member whose tree is lost has no case showing its work comes back.",
-        "resolution": "Add a session twin of ar11/ar12 that first plants the carry a filed return leaves, using _plant_carry(root, tree) as ar8 now does (:12087). It should assert that the work is restored into the new tree and the member closes on the merged bytes. Keep the no-carry case as a separate one that names the recorded fault."
+        "resolution": "Add a session twin of ar11/ar12 that first plants the carry a filed return leaves, using _plant_carry(root, tree) as ar8 now does (:12087). It should assert that the work is restored into the new tree and the member closes on the merged bytes. Keep the no-carry case as a separate one that names the recorded fault.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R42",
         "severity": "low",
         "file": "tests/test_drive_phase.py:12013-12016",
         "issue": "ar3l now requires _rebound_act(task) is None and _rebound_act(kept_task) is None. That turns a gap the writer reported in the product (no mark records that the drive, not the writer, merged the phase's edit into the filed bytes) into the expected value. If the drive later adds the mark, ar3l fails, even though adding the mark would close the gap.",
-        "resolution": "Assert only what the clause needs: the writer's record is filed (_fr.writer_record(task) is not None), no entry for the task stays in the state file, and the member closes on _AR_MERGED. Record the missing mark as a fault rather than pinning it as absent."
+        "resolution": "Assert only what the clause needs: the writer's record is filed (_fr.writer_record(task) is not None), no entry for the task stays in the state file, and the member closes on _AR_MERGED. Record the missing mark as a fault rather than pinning it as absent.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R43",
         "severity": "low",
         "file": ".claude/audit.config.json:10",
         "issue": "The task's list of changed paths includes writerBudgetUsd raised from 2.5 to 6. This file is outside the one file the task declares (tests/test_drive_phase.py), and the setting applies to every writer session in the repo, including the low- and med-severity sessions that are meant to run at 2.5. Committing it with this task makes a temporary per-session cap the new default for every task.",
-        "resolution": "Leave .claude/audit.config.json out of this task's commit and restore 2.5. Or, if 6 is meant to be the new default, commit it separately with its reason."
+        "resolution": "Leave .claude/audit.config.json out of this task's commit and restore 2.5. Or, if 6 is meant to be the new default, commit it separately with its reason.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R44",
@@ -394,21 +444,27 @@
         "severity": "low",
         "file": "tests/test_drive_phase.py:15825-15835",
         "issue": "The cl case with `pushCarry: true` no longer shows that the carry was pushed. It asserts `pushes == 2`, \"and pushed to origin\" in the text, and no carry ref on either side. The old assertion was `_carry_refs(bare) == [\"P1.1\"] and pushes == 1`. The executor says it inferred that the second push is the removal and did not confirm it from the trace lines. Any two pushes would pass, so the case would stay green if the carry push were dropped and an unrelated push took its place.",
-        "resolution": "Read the trace lines and assert the refspec of each push: the carry ref in the first, a delete of it in the second."
+        "resolution": "Read the trace lines and assert the refspec of each push: the carry ref in the first, a delete of it in the second.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R46",
         "severity": "low",
         "file": ".claude/audit.config.json:10",
         "issue": "The working tree changes `writerBudgetUsd` from 2.5 to 6 in `.claude/audit.config.json`. That file is not among this task's declared files, and the filed outcome does not mention the change. It raises the budget that later writer sessions run under, and the same file is the config the cases read.",
-        "resolution": "Confirm this was the drive setting the per-session cap and not an edit to commit with the task. Keep it out of the task's commit and restore the previous value afterwards."
+        "resolution": "Confirm this was the drive setting the per-session cap and not an edit to commit with the task. Keep it out of the task's commit and restore the previous value afterwards.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R47",
         "severity": "low",
         "file": "tests/test_drive_phase.py:29780-29795",
         "issue": "The whole `_slice_cases` block is now wrapped in `_part_on_agent_path`. It is justified in the docstring by the cases reading the reviewer Agent's `brief=` dispatch line and the `submit --slice` command. Slicing of a session reviewer's phase brief therefore gets no session-path coverage here. The executor points to prs5-prs8 as the substitute but did not verify that those cases cover it.",
-        "resolution": "Check that prs5-prs8 hold the slice-boundary and one-return-filed assertions. If they do not, port the session-form assertions."
+        "resolution": "Check that prs5-prs8 hold the slice-boundary and one-return-filed assertions. If they do not, port the session-form assertions.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R48",
@@ -425,28 +481,36 @@
         "severity": "low",
         "file": "tests/test_drive_phase.py:27455-27462",
         "issue": "_lw_drive fabricates a success value when the first member's run is absent: `ran, _said = _play_gate(root, first) if first else (0, \"\")`. _play_gate returns the gate's exit code (0 is green) and uses None for 'not a gate command'. lsw1 asserts `lost[\"ran\"] == 0` (27896), so a missing run now reads as a green gate played. The tail of lsw1 (status, measured count) offers some cover, but this assertion no longer tests that the first gate ran.",
-        "resolution": "Use a sentinel the success path never writes, for example `(None, 'no run of P1.1 to play')` when `first` is absent. Then make lsw1 assert explicitly that the first member was measured inside the filing call, or play it when its run is present."
+        "resolution": "Use a sentinel the success path never writes, for example `(None, 'no run of P1.1 to play')` when `first` is absent. Then make lsw1 assert explicitly that the first member was measured inside the filing call, or play it when its run is present.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R50",
         "severity": "low",
         "file": "tests/test_drive_phase.py:6978-6992",
         "issue": "sz2 now derives its round from the printed text: `round_two = {\"round\": 2} if \"round 2/\" in after else {}`. The check `round_two.get(\"round\") == 2` therefore asserts only that a substring appears in the next call's output. The old check read the stored writerClaim record. The comment says a red gate leaves no writerClaim, but the stored session record is not read at all.",
-        "resolution": "Read the round from the task's writer session record (the one the next `next` files), or assert on the gate-line round together with that record. Prove sz2 red by mutating the round counter."
+        "resolution": "Read the round from the task's writer session record (the one the next `next` files), or assert on the gate-line round together with that record. Prove sz2 red by mutating the round counter.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R51",
         "severity": "low",
         "file": ".claude/audit.config.json:10",
         "issue": "The tree carries `writerBudgetUsd` 2.5 -> 6 in .claude/audit.config.json. It is listed in the executor's diffPaths but is outside the task's tests/test_drive_phase.py scope. It matches the task's own 6 USD cap, so it is probably the drive's. Committing it with this task would change the repo's standing writer budget.",
-        "resolution": "Confirm the change is the session-cap setting. Do not let it land in this task's commit, or revert it once the migration sessions end."
+        "resolution": "Confirm the change is the session-cap setting. Do not let it land in this task's commit, or revert it once the migration sessions end.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R52",
         "severity": "low",
         "file": "tests/test_drive_phase.py:155-164",
         "issue": "The executor reports a possible product defect: the `gate-red-writer` decision prints 334 bytes, over the suite's 300-byte BOUND, so dd1 fails on sessions. `_decide_cases` was put back on the list rather than the bound loosened. The executor reports this and the diff holds nothing to check it against. The line is a product-side question: either the decision text is too long or the bound is stale for writer sessions.",
-        "resolution": "File it in the plan's Faults section. Decide whether to shorten the decision's print or move the bound, then move _decide_cases off the list with that fix."
+        "resolution": "File it in the plan's Faults section. Decide whether to shorten the decision's print or move the bound, then move _decide_cases off the list with that fix.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R53",
@@ -463,21 +527,27 @@
         "severity": "med",
         "file": "tests/test_drive_phase.py:27660-27688",
         "issue": "lm1r/lm2r cannot tell the refusal they name from another one. The writer reports that turning off the 'declared files carry no change' refusal leaves both green, because a second refusal (stamp mismatch) fires instead. This is a case that would still pass if the behaviour it is about were deleted. Task clause: 'Prove red the rewrites the previous round left unproven (zv, sz, rd, lsw, vc5)'. rd and lsw's new arm were also not proven red, and the claim says so.",
-        "resolution": "Choose the `undo` fixture so only the declared-files-no-change refusal can fire, for example by keeping the stamp consistent. Assert the refusal's reason text, not just `commit-refused`. Then show the case red under that mutation in a scratch `git worktree add --detach`. Do the same for rd and lsw."
+        "resolution": "Choose the `undo` fixture so only the declared-files-no-change refusal can fire, for example by keeping the stamp consistent. Assert the refusal's reason text, not just `commit-refused`. Then show the case red under that mutation in a scratch `git worktree add --detach`. Do the same for rd and lsw.",
+        "status": "accepted-open",
+        "acceptedReason": "test strength (gc7, lm1r/lm2r never seen red; refusal not told apart) and one wording point on the wave print; no wrong behaviour - recorded in BUG-59-m4f for the next release's low batch"
       },
       {
         "id": "P197-R55",
         "severity": "low",
         "file": ".claude/audit.config.json:10",
         "issue": "`writerBudgetUsd` is changed from 2.5 to 6. The task never asked for it, and it sits outside the tests/test_drive_phase.py scope. It is a changed config key in the task's diff, and the stamp's dirtyPaths lists the file.",
-        "resolution": "Revert it, or record in the task's notes that the drive raised the budget for this session and keep it out of the task's change set."
+        "resolution": "Revert it, or record in the task's notes that the drive raised the budget for this session and keep it out of the task's change set.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R56",
         "severity": "low",
         "file": "tests/test_drive_phase.py:27952",
         "issue": "`lost[\"ran\"] in (0, _LW_IN_CALL)` makes lsw1 accept either 'a played gate returned 0' or 'a passed measured row existed'. It no longer shows that the first member's gate ran green once, and on sessions it takes the second branch. The branch is a ledger read, not a played run. The line also exceeds 100 columns.",
-        "resolution": "Bind the branch to the fixture: assert `_LW_IN_CALL` only for the session fixture and `0` only for the plain one, so a swapped value fails. Wrap the line."
+        "resolution": "Bind the branch to the fixture: assert `_LW_IN_CALL` only for the session fixture and `0` only for the plain one, so a swapped value fails. Wrap the line.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R57",
@@ -494,7 +564,9 @@
         "severity": "low",
         "file": ".claude/audit.config.json:10",
         "issue": "The diff raises `writerBudgetUsd` from 2.5 to 6 in a tracked config. The task does not declare the file, and the filed outcome does not mention it, though it is in `diffPaths`. The change outlives the task and changes the cap for every later writer session.",
-        "resolution": "If the cap raise is intended for this one session, revert it after the task. If it is meant to stay, say so in the outcome and the changelog fragment."
+        "resolution": "If the cap raise is intended for this one session, revert it after the task. If it is meant to stay, say so in the outcome and the changelog fragment.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R59",
@@ -531,21 +603,27 @@
         "severity": "low",
         "file": ".claude/audit.config.json:10",
         "issue": "`executor.writerBudgetUsd` goes from 2.5 to 6. The change is outside the declared files and the task's description, and the writer's 'Files changed outside the declared list' section does not mention it. It silently raises the project's per-writer cost ceiling.",
-        "resolution": "Revert it, or declare it and say so in the return, if the drive made the change for this session's cap."
+        "resolution": "Revert it, or declare it and say so in the return, if the drive made the change for this session's cap.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R63",
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:17244-17245, 17589-17593 (and the comment at 14566)",
         "issue": "Refusal text sent to a session, and the stray-edit stop, still says 'submit again' and 'has you submit again'. No session runs a submit, and the drive files the last message itself.",
-        "resolution": "Reword both to 'end on the corrected return' or 'is resumed'."
+        "resolution": "Reword both to 'end on the corrected return' or 'is resumed'.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R64",
         "severity": "low",
         "file": ".claude/audit.config.json:10",
         "issue": "The working tree changes `writerBudgetUsd` from 2.5 to 6. That file is not in the task's declared files, and the stamp's `scope` list excludes it, though `diffPaths` and `dirtyPaths` include it. It is a plan-wide config edit with no link to any of the task's four clauses. If it is committed with this task's work, it changes the writer budget for every later task.",
-        "resolution": "Leave this file out of the task's commit and revert it, or land it separately as the operator's budget decision. The scope-bound commit should drop it by itself, but check that `.claude/audit.config.json` is not in the staged list."
+        "resolution": "Leave this file out of the task's commit and revert it, or land it separately as the operator's budget decision. The scope-bound commit should drop it by itself, but check that `.claude/audit.config.json` is not in the staged list.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R65",
@@ -582,47 +660,61 @@
         "severity": "low",
         "file": "plugins/audit/hooks/require-plan.py:917, plugins/audit/hooks/remind-tdd.py:27, plugins/audit/schema/audit-plan.schema.json:1869, plugins/audit/scripts/manifest/_filed_returns.py:659",
         "issue": "Comments and schema description still cite `agents/audit-executor.md`, a file this diff deletes. The brief lists these as dependants. Neither the outcome nor the changelog says whether they are still correct, or which later task changes them.",
-        "resolution": "Either reword them here, or have the outcome name the task that does. `plugins/audit/reference/execute-task.md` is P197.4's, but the hooks, the schema and `_filed_returns.py` are not named by any pending task."
+        "resolution": "Either reword them here, or have the outcome name the task that does. `plugins/audit/reference/execute-task.md` is P197.4's, but the hooks, the schema and `_filed_returns.py` are not named by any pending task.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R69",
         "severity": "low",
         "file": "tests/test__refs.py:3995-3996",
         "issue": "The two `_write(tmp, \"agents/audit-reviewer.md\", ...)` fixture lines in `_executor_agent_cases` run past the house line width. Several other new lines are over-long too, e.g. the `ea1` description.",
-        "resolution": "Wrap them. This is formatting only."
+        "resolution": "Wrap them. This is formatting only.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R70",
         "severity": "low",
         "file": "tests/test__filed_returns.py:71-98",
         "issue": "fr6 used to delete each field the executor brief declares and require the check to name it. It now does that for the reviewer's return block. The new comment says the writer's shape is 'pinned by the cases below (`rp3`...)'. rp3 pins only the red-first vocabulary and an empty `redFirst.basis`. Nothing now deletes `gates`, `outcome`, `testsAdded` or `stamp` from an executor return and expects the refusal to name that field. So the comment claims more than the cases pin. If `_executor_problems` (`_filed_returns.py:340-377`) stopped demanding one of those fields, a gate suite could stay green. The same suite still has rp13 and rp14 for the outcome and `testsAdded` text rules.",
-        "resolution": "Add a loop in fr6, or a sibling case, that deletes each top-level key `_executor_problems` demands (`gates`, `outcome`, `testsAdded`, `redFirst`, `stamp`) from `_executor()` and asserts `return_problems('executor', ...)` names it. Or reword the comment to say which cases pin which parts."
+        "resolution": "Add a loop in fr6, or a sibling case, that deletes each top-level key `_executor_problems` demands (`gates`, `outcome`, `testsAdded`, `redFirst`, `stamp`) from `_executor()` and asserts `return_problems('executor', ...)` names it. Or reword the comment to say which cases pin which parts.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R71",
         "severity": "med",
         "file": "plugins/audit/reference/execute-task.md:59-65",
         "issue": "The new bullet says \"the writer prompt above carries none of them, so nothing here loads a skill into the session, and nothing enforces that a writer applied one\", and its title says the skills are \"resolved, not handed over\". The drive does hand them over. `drive-phase.py:3156` `session_skills` calls `_areas.resolve_skills`, and `writer_argv` (`drive-phase.py:3211-3212`) emits one `--skill <name>` per resolved skill. Its docstring says the runner \"discloses [them] in the session's system prompt by name, description and checklist; the body is the Skill tool's to load\". The sentence is correct only about the prompt text (line 54: \"no rules, skills or filing command in it\"). It is wrong about the session, and the executor's `writerClaim` repeats it. The task said to put a sentence back where it \"still states true behaviour of the writer-session drive\". The pinned phrase `then task.skills, deduped, area first` is true. The appended clause is not, and `reference/execute-task.md` is the document that instructs runs.",
-        "resolution": "Keep the resolution order and the pinned phrase. Replace the last clause with what the drive does: the drive passes one `--skill` per resolved name (`session_skills`, `writer_argv`), and the runner discloses each by name, description and checklist, with the body loaded through the Skill tool. Say that nothing checks whether the writer applied a skill. Retitle the bullet so it no longer says \"not handed over\"."
+        "resolution": "fixed in P197.39-m4f (8074196a1a40): Keep the resolution order and the pinned phrase. Replace the last clause with what the drive does: the drive passes one `--skill` per resolved name (`session_skills`, `writer_argv`), and the runner discloses each by name, description and checklist, with the body loaded through the Skill tool. Say that nothing checks whether the writer applied a skill. Retitle the bullet so it no longer says \"not handed over\".",
+        "fixTask": "P197.39-m4f",
+        "commit": "8074196a1a40",
+        "status": "fixed"
       },
       {
         "id": "P197-R72",
         "severity": "low",
         "file": "plugins/audit/hooks/_config.py:115-124,5102-5125",
         "issue": "The `executor.maxHours` entry and the `executor_context_bound_hours` docstring still say the orchestrator resolves the key \"at the moment `reference/execute-task.md`'s continuation rule asks whether a running agent should be handed its next task\". This diff rewrote that rule to say no run reads the key (I confirmed that by grep). The docstring now points at a sentence that says the opposite. The executor named this and left it as outside the task's files.",
-        "resolution": "Reword both passages to say the key is validated and shown in the panel but read by no run. Do it in a follow-up task that declares `hooks/_config.py` and `schema/audit-config.schema.json`."
+        "resolution": "Reword both passages to say the key is validated and shown in the panel but read by no run. Do it in a follow-up task that declares `hooks/_config.py` and `schema/audit-config.schema.json`.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       },
       {
         "id": "P197-R73",
         "severity": "low",
         "file": "plugins/audit/hooks/_config.py:115-125; plugins/audit/hooks/_config.py:5100-5122; plugins/audit/schema/audit-config.schema.json:478",
         "issue": "The three reworded executor.maxHours entries keep their opening sentence saying the orchestrator 'stops preferring that and hands it back instead'. The new sentence added right after, 'read by no run', contradicts it, so each entry both describes a behaviour and says no run has it.",
-        "resolution": "Recast the lead sentence in the same entry as what the key would bound, for example 'the number of hours after which continuing one agent across tasks would stop being preferred; no run does so', and keep 'validated and shown in the panel, read by no run' as the status line."
+        "resolution": "Recast the lead sentence in the same entry as what the key would bound, for example 'the number of hours after which continuing one agent across tasks would stop being preferred; no run does so', and keep 'validated and shown in the panel, read by no run' as the status line.",
+        "status": "carried",
+        "carriedTo": "BUG-59-m4f"
       }
     ],
-    "outcome": "[findings: 73 - 0 high, 33 med, 40 low; 28 with a recorded fix commit]"
+    "outcome": "[findings: 73 - 0 high, 33 med, 40 low; 29 with a recorded fix commit]",
+    "readReturns": []
   },
-  "summary": null,
+  "summary": "P197 retires the executor Agent path: the drive suite runs on writer sessions, the Agent dispatch, submit, the executor brief and the audit-executor agent are removed, file-return and done --from-return stay as the drive's filing of a session's claim, and the reference documents describe only the session. CI 8074196 green. Findings: settled ones resolved to their fix tasks, the low batch carried to BUG-59-m4f. Per-task reviewer answers continued over: P197.6-m4f intent diverges: the writer stopped at its cost cap; the remainder (fixture default budget, _file_executor/_file_reviewer through sessions, dp* hooks, _agent_writer_setting, the Agent-only case list) becomes a fix task from triage; P197.8-m4f intent diverges: remainder plus both review findings go to the next fixture task; P197.9-m4f intent diverges: the remaining fixture work and both review findings are in the next fixture task; P197.11-m4f intent diverges: partial round as budgeted: duplicate ids fixed and session_failures read; steps 2-5 move to a follow-up task that P197.10 is re-gated behind; P197.12-m4f intent diverges: partial as budgeted: budget default, shim deleted, session failures fail the drive; the 54 listed blocks and the review findings move to P197.14, which P197.13 is gated behind; P197.14-m4f intent diverges: partial as budgeted: 15 blocks moved, review fixes done; xs3 and pf7 are listed in the writer's report as Agent-only cases; the 39 remaining blocks and the w1 oracle move to P197.15; P197.15-m4f intent diverges: partial as budgeted: wave play helper, dl9, w1 oracle, ten blocks moved; the 29 listed blocks move to P197.16, which P197.13 is gated behind; P197.16-m4f intent diverges: partial as budgeted: 12 blocks moved, rc5 fixed; weakened oracles and the 17 listed blocks move to P197.17; P197.18-m4f intent diverges: partial as budgeted: CI cause fixed in the suite, oracles restored; the product fix is P197.19 and the 17 blocks, rc5 and the unproven oracles are P197.21; P197.23-m4f intent diverges: print fix landed partially: short run: line, explain keeps run: lines, writer dispatch inside the bound; the launch-from-any-directory regression, lp7 and the wave bound are P197.24; P197.21-m4f intent diverges: partial as budgeted: 2 blocks moved, rc5w, gc7/lm1r proven; 15 blocks are P197.28; P197.28-m4f intent diverges: partial as budgeted: 7 of 15 blocks moved; the last eight are P197.29; P197.31-m4f intent diverges: partial as budgeted: 6 of 8 blocks moved; the rest is P197.32, the last session; P197.32-m4f intent diverges: last block session as agreed: the remaining pins go to the removal task with the stated delete/keep decision; P197.33-m4f intent cannot-tell: both defects fixed and proven red; the carry-before-filing reasoning is in the session's first report and recorded with the fault; P197.13-m4f intent diverges: Agent path removed, gate green; the stale submit text and the static nag walk go to P197.34; P197.38-m4f intent diverges: the med finding (skills said not handed over) gets its own fix task",
   "tasks": [
     {
       "id": "P197.1",
@@ -16560,7 +16652,7 @@
     {
       "id": "P197.39-m4f",
       "title": "Say what the drive does with skills and maxHours",
-      "status": "in_progress",
+      "status": "done",
       "description": "PROPERTY: what the documents say about skills and executor.maxHours is what the drive does. (1) reference/execute-task.md's skills bullet (around lines 59-65) says the skills are 'resolved, not handed over' and that nothing loads a skill into the session. False: drive-phase.py session_skills resolves them through _areas.resolve_skills and writer_argv passes one --skill per resolved name, and the runner discloses each by name, description and checklist, the body loaded through the Skill tool. Keep the pinned phrase 'then task.skills, deduped, area first' and the resolution order; replace the last clause with what the drive does, say that nothing checks whether the writer applied a skill, and retitle the bullet so it no longer says 'not handed over'. (2) hooks/_config.py's executor.maxHours entry and the executor_context_bound_hours docstring still point at a continuation rule 'asking whether a running agent should be handed its next task'; the rule now says no run reads the key. Reword both, and the key's description in schema/audit-config.schema.json if it says the same, to: validated and shown in the panel, read by no run. REGRESSION: test__config, test__areas, test__refs stay green.",
       "files": [
         "plugins/audit/reference/execute-task.md",
@@ -16585,13 +16677,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "8074196a1a40",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P197.39.fixed.md, plugins/audit/hooks/_config.py, plugins/audit/reference/execute-task.md, plugins/audit/schema/audit-config.schema.json; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P197.39-m4f written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-02T12:40:09Z",
-      "completedAt": null,
+      "completedAt": "2026-12-02T12:53:57Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -16668,17 +16760,17 @@
             "ms": 44152,
             "round": 1,
             "startedAt": "2026-12-02T12:52:53Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 8074196a1a40",
+            "kind": "commit",
+            "ms": 3097,
+            "startedAt": "2026-12-02T12:53:51Z"
           }
         ],
         "firstStartedAt": "2026-12-02T12:40:09Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-02T12:40:09Z",
-        "dirtyPaths": 3,
-        "record": "68824f2f237c71e5bfca382978fb19f0"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -17107,22 +17199,29 @@
             "returnDigest": "sha256:982a4f9f446538bbd9642cd613e9e99664104656d519694000b7e1a69c5a6aa8"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "8074196a1a40",
+        "at": "2026-12-02T12:53:57Z",
+        "return": "P197.39-m4f `reviewerRecord` (start 2026-12-02T12:40:09Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-02T12:42:40Z",
+        "basis": "tests.mode gate-only: only a tdd task owes a red-first proof",
+        "head": "8bf7ef515ff89c3221af94c25713650e2338df6c",
+        "status": "not-attempted"
       }
     }
   ],
   "reviewPerTask": "signals",
-  "claim": {
-    "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
-    "branch": "audit/p197-retire-the-executor-agent-path",
-    "at": "2026-12-01T00:36:01Z"
-  },
   "startedAt": "2026-12-01T00:36:01Z",
   "drive": {
     "stop": {
-      "at": "2026-12-02T12:39:39Z",
+      "at": "2026-12-02T12:54:57Z",
       "decision": "triage",
       "subject": "P197",
-      "basis": "no phase review is due; 43 finding(s) open",
+      "basis": "no phase review is due; no finding open",
       "options": [
         "sign-off",
         "fix",
@@ -17134,41 +17233,746 @@
       ]
     },
     "answer": {
-      "word": "continue",
-      "reason": "the med finding (skills said not handed over) gets its own fix task",
-      "at": "2026-12-02T12:39:31Z"
+      "word": "sign-off",
+      "reason": "P197 retires the executor Agent path: the drive suite runs on writer sessions, the Agent dispatch, submit, the executor brief and the audit-executor agent are removed, file-return and done --from-return stay as the drive's filing of a session's claim, and the reference documents describe only the session. CI 8074196 green. Findings: settled ones resolved to their fix tasks, the low batch carried to BUG-59-m4f.",
+      "at": "2026-12-02T13:08:10Z"
     },
-    "waves": 1,
-    "signOff": {
-      "continued": [
-        "P197.6-m4f intent diverges: the writer stopped at its cost cap; the remainder (fixture default budget, _file_executor/_file_reviewer through sessions, dp* hooks, _agent_writer_setting, the Agent-only case list) becomes a fix task from triage",
-        "P197.8-m4f intent diverges: remainder plus both review findings go to the next fixture task",
-        "P197.9-m4f intent diverges: the remaining fixture work and both review findings are in the next fixture task",
-        "P197.11-m4f intent diverges: partial round as budgeted: duplicate ids fixed and session_failures read; steps 2-5 move to a follow-up task that P197.10 is re-gated behind",
-        "P197.12-m4f intent diverges: partial as budgeted: budget default, shim deleted, session failures fail the drive; the 54 listed blocks and the review findings move to P197.14, which P197.13 is gated behind",
-        "P197.14-m4f intent diverges: partial as budgeted: 15 blocks moved, review fixes done; xs3 and pf7 are listed in the writer's report as Agent-only cases; the 39 remaining blocks and the w1 oracle move to P197.15",
-        "P197.15-m4f intent diverges: partial as budgeted: wave play helper, dl9, w1 oracle, ten blocks moved; the 29 listed blocks move to P197.16, which P197.13 is gated behind",
-        "P197.16-m4f intent diverges: partial as budgeted: 12 blocks moved, rc5 fixed; weakened oracles and the 17 listed blocks move to P197.17",
-        "P197.18-m4f intent diverges: partial as budgeted: CI cause fixed in the suite, oracles restored; the product fix is P197.19 and the 17 blocks, rc5 and the unproven oracles are P197.21",
-        "P197.23-m4f intent diverges: print fix landed partially: short run: line, explain keeps run: lines, writer dispatch inside the bound; the launch-from-any-directory regression, lp7 and the wave bound are P197.24",
-        "P197.21-m4f intent diverges: partial as budgeted: 2 blocks moved, rc5w, gc7/lm1r proven; 15 blocks are P197.28",
-        "P197.28-m4f intent diverges: partial as budgeted: 7 of 15 blocks moved; the last eight are P197.29",
-        "P197.31-m4f intent diverges: partial as budgeted: 6 of 8 blocks moved; the rest is P197.32, the last session",
-        "P197.32-m4f intent diverges: last block session as agreed: the remaining pins go to the removal task with the stated delete/keep decision",
-        "P197.33-m4f intent cannot-tell: both defects fixed and proven red; the carry-before-filing reasoning is in the session's first report and recorded with the fault",
-        "P197.13-m4f intent diverges: Agent path removed, gate green; the stale submit text and the static nag walk go to P197.34",
-        "P197.38-m4f intent diverges: the med finding (skills said not handed over) gets its own fix task"
-      ],
-      "leftOpen": {
-        "P197-R16": "the config edit the finding names was never committed by a task; the repository's writerBudgetUsd is committed on its own (f6647327)"
-      }
-    }
+    "waves": 1
   },
   "ci": {
-    "runId": "46870087904",
-    "sha": "27bfda8a1912416b0577d21abe3e8a7e27418973",
-    "at": "2026-12-02T11:33:14Z",
-    "conclusion": "failure",
-    "supersedes": "46853254419"
+    "runId": "46885801310",
+    "sha": "8074196a1a40fb656439a9d5823e75d257f0784d",
+    "at": "2026-12-02T13:08:06Z",
+    "conclusion": "success",
+    "supersedes": "46883266176"
+  },
+  "lastRun": {
+    "runId": "2026-12-02T13:28:46Z.c6da8b",
+    "status": "passed",
+    "durationMs": 7037,
+    "failed": [],
+    "observations": {
+      "ranTotal": null,
+      "countsBasis": "no step printed a summary this reader can count (validate, gate, report), so the size of this gate is not knowable from its output; counted over the step(s) measured here only - the repeated step(s) selftests, plugin-validate, lint, shots, interactive, vitest ran no check in this run",
+      "treeMutated": [],
+      "treeBasis": "git described the tree before and after",
+      "coverageBasis": "the runner named 3 path(s); the work under test declares 88 file(s); among them: <outside-repo>, <outside-repo>, docs/audit/audit-plan.json; declared but not named by the run: COMPATIBILITY.md, PLUGIN-BUILD-GUIDE.md, SECURITY.md, changelog.d/P197.1.removed.md, changelog.d/P197.10.removed.md, changelog.d/P197.19.fixed.md and 82 more; joined with the paths run 2026-12-02T13:25:52Z.301cf0's repeated step(s) selftests, plugin-validate, lint, shots, interactive, vitest named"
+    },
+    "banners": [],
+    "recorderHeld": true,
+    "gateSource": "phase",
+    "gateDigest": "sha256:e8312fb8f9c94dbe9df9bce082512eec91a04ad94b9a2938a23f7d6bd7005252",
+    "reuseKey": "1:sha256:dc5101278062b6dfe82842510570dcbf1085263ec66b38b1b6da972a06bd9a61",
+    "verdictSource": "part-reused",
+    "reusedFrom": {
+      "runId": "2026-12-02T13:25:52Z.301cf0",
+      "ts": "2026-12-02T13:25:52Z",
+      "status": "failed"
+    },
+    "via": "cli",
+    "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+    "startedAt": "2026-12-02T13:28:39Z",
+    "selectionMs": 678,
+    "at": "2026-12-02T13:28:46Z",
+    "steps": [
+      {
+        "name": "selftests",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-02T13:25:52Z.301cf0",
+          "ts": "2026-12-02T13:25:52Z"
+        },
+        "sweepCases": {
+          "total": 20694,
+          "files": [
+            {
+              "path": ".claude/hooks/arm-release-bypass.py",
+              "cases": 22,
+              "seconds": 0.2
+            },
+            {
+              "path": ".claude/hooks/guard-release.py",
+              "cases": 113,
+              "seconds": 0.8
+            },
+            {
+              "path": ".claude/hooks/guard-uncommitted.py",
+              "cases": 43,
+              "seconds": 0.4
+            },
+            {
+              "path": ".claude/hooks/require-claim-block.py",
+              "cases": 34,
+              "seconds": 0.5
+            },
+            {
+              "path": "tests/_harness.py",
+              "cases": 110,
+              "seconds": 9.1
+            },
+            {
+              "path": "tests/test__ado_connect.py",
+              "cases": 49,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_conventions.py",
+              "cases": 83,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_drift.py",
+              "cases": 30,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_fetch.py",
+              "cases": 40,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_fields.py",
+              "cases": 41,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_parent.py",
+              "cases": 85,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__ado_tracked.py",
+              "cases": 46,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__affected_tests.py",
+              "cases": 92,
+              "seconds": 82.6
+            },
+            {
+              "path": "tests/test__areas.py",
+              "cases": 130,
+              "seconds": 0.7
+            },
+            {
+              "path": "tests/test__branch.py",
+              "cases": 39,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__claude_home.py",
+              "cases": 16,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__clause_coverage.py",
+              "cases": 15,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__cli_fmt.py",
+              "cases": 16,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__commit_trail.py",
+              "cases": 57,
+              "seconds": 2.7
+            },
+            {
+              "path": "tests/test__config.py",
+              "cases": 429,
+              "seconds": 13.1
+            },
+            {
+              "path": "tests/test__config_rules.py",
+              "cases": 194,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__config_rules_lints.py",
+              "cases": 20,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__decide.py",
+              "cases": 18,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__demo_cast.py",
+              "cases": 6,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__deps.py",
+              "cases": 313,
+              "seconds": 123.1
+            },
+            {
+              "path": "tests/test__doctor_ado.py",
+              "cases": 45,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__doctor_completions.py",
+              "cases": 48,
+              "seconds": 1.3
+            },
+            {
+              "path": "tests/test__doctor_hygiene.py",
+              "cases": 44,
+              "seconds": 1.1
+            },
+            {
+              "path": "tests/test__doctor_policy.py",
+              "cases": 60,
+              "seconds": 0.3
+            },
+            {
+              "path": "tests/test__doctor_report.py",
+              "cases": 24,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__doctor_setup.py",
+              "cases": 119,
+              "seconds": 2.1
+            },
+            {
+              "path": "tests/test__doctor_trail.py",
+              "cases": 175,
+              "seconds": 5.7
+            },
+            {
+              "path": "tests/test__evidence_io.py",
+              "cases": 629,
+              "seconds": 148.2
+            },
+            {
+              "path": "tests/test__evidence_view.py",
+              "cases": 89,
+              "seconds": 0.4
+            },
+            {
+              "path": "tests/test__excerpt.py",
+              "cases": 9,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__filed_returns.py",
+              "cases": 154,
+              "seconds": 4.2
+            },
+            {
+              "path": "tests/test__fmt.py",
+              "cases": 83,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__gate_derive.py",
+              "cases": 62,
+              "seconds": 1.5
+            },
+            {
+              "path": "tests/test__gate_feed.py",
+              "cases": 40,
+              "seconds": 0.1
+            },
+            {
+              "path": "tests/test__help.py",
+              "cases": 84,
+              "seconds": 0.2
+            }
+          ],
+          "filesDropped": 157
+        },
+        "sweepBasis": "longest files by the seconds the sweep printed (197 timed); tests/test_drive_phase.py 1570.1s; tests/test_stamp_verification.py 247.6s; tests/test_audit_task.py 187.1s",
+        "command": "python3 tools/sweep-selftests.py"
+      },
+      {
+        "name": "validate",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "durationMs": 1161,
+        "suiteReader": "none",
+        "command": "python3 plugins/audit/scripts/manifest/validate-manifest.py docs/audit/audit-plan.json"
+      },
+      {
+        "name": "plugin-validate",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-02T13:25:52Z.301cf0",
+          "ts": "2026-12-02T13:25:52Z"
+        },
+        "command": "claude plugin validate . && claude plugin validate plugins/audit"
+      },
+      {
+        "name": "gate",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "durationMs": 2258,
+        "suiteReader": "none",
+        "command": "python3 plugins/audit/scripts/status/audit-status.py docs/audit/audit-plan.json --gate"
+      },
+      {
+        "name": "report",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "durationMs": 3566,
+        "suiteReader": "none",
+        "command": "python3 plugins/audit/scripts/report/render-report.py docs/audit/audit-plan.json --out-dir /tmp/audit-report"
+      },
+      {
+        "name": "lint",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-02T13:25:52Z.301cf0",
+          "ts": "2026-12-02T13:25:52Z"
+        },
+        "command": "ruff check plugins/audit tools tests .claude/hooks && vermin -t=3.8- --no-tips --violations plugins/audit/scripts plugins/audit/hooks tests tools/lints"
+      },
+      {
+        "name": "shots",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-02T13:25:52Z.301cf0",
+          "ts": "2026-12-02T13:25:52Z"
+        },
+        "command": "node tools/capture-screenshots.mjs --check"
+      },
+      {
+        "name": "interactive",
+        "exit": 0,
+        "ran": null,
+        "measured": "not-knowable",
+        "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-02T13:25:52Z.301cf0",
+          "ts": "2026-12-02T13:25:52Z"
+        },
+        "command": "node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html"
+      },
+      {
+        "name": "vitest",
+        "exit": 0,
+        "ran": 870,
+        "measured": "checks",
+        "suiteReader": "vitest",
+        "reusedFrom": {
+          "runId": "2026-12-02T13:25:52Z.301cf0",
+          "ts": "2026-12-02T13:25:52Z"
+        },
+        "command": "npx vitest run"
+      }
+    ],
+    "machine": "this run had the machine to itself",
+    "repeatedRun": {
+      "runId": "2026-12-02T13:25:52Z.301cf0",
+      "startedAt": "2026-12-02T13:08:20Z",
+      "durationMs": 1052117,
+      "selectionMs": 673,
+      "status": "failed",
+      "failed": [
+        "gate"
+      ],
+      "reuseKey": "1:sha256:dc5101278062b6dfe82842510570dcbf1085263ec66b38b1b6da972a06bd9a61",
+      "gateDigest": "sha256:e8312fb8f9c94dbe9df9bce082512eec91a04ad94b9a2938a23f7d6bd7005252",
+      "gateSource": "phase",
+      "banners": [],
+      "machine": "this run had the machine to itself",
+      "attribution": "this run's own verdict - recorded: `startedAt` and `ts`; no run from outside this gate shares that window",
+      "launch": "2026-12-02T13:08:14Z-d906e66a",
+      "stepTime": {
+        "verdict": "no-basis",
+        "steps": [],
+        "basis": "no earlier run of P197 reached a verdict, so no step has a recorded time to be compared with"
+      },
+      "observations": {
+        "ranTotal": 870,
+        "countsBasis": "1 of 9 step(s) printed a summary this reader counted; selftests, validate, plugin-validate, gate, report, lint, shots, interactive did not, so this total is a floor and not a size",
+        "treeMutated": [],
+        "treeBasis": "git described the tree before and after",
+        "coverage": [
+          "plugins/audit/README.md",
+          "plugins/audit/hooks/drive-without-model.py",
+          "plugins/audit/hooks/remind-tdd.py",
+          "plugins/audit/hooks/require-plan.py",
+          "plugins/audit/schema/audit-config.schema.json",
+          "tests/test__areas.py",
+          "tests/test__config.py",
+          "tests/test__config_rules.py",
+          "tests/test__decide.py",
+          "tests/test__deps.py",
+          "tests/test__evidence_io.py",
+          "tests/test__filed_returns.py",
+          "tests/test__help.py",
+          "tests/test__invariants.py",
+          "tests/test__panel_write.py",
+          "tests/test__policy.py",
+          "tests/test__refs.py",
+          "tests/test__usage_bench.py",
+          "tests/test_audit_lookup.py",
+          "tests/test_audit_task.py",
+          "tests/test_close_phase.py",
+          "tests/test_commit_task_work.py",
+          "tests/test_drive_phase.py",
+          "tests/test_drive_without_model.py",
+          "tests/test_gen_demo_usage.py",
+          "tests/test_require_plan.py",
+          "tests/test_run_test_gate.py",
+          "tests/test_stamp_verification.py",
+          "tests/test_usage_ledger.py",
+          "tools/measure-context.py",
+          "tools/prove-gates.py",
+          "tools/stream-cost.py"
+        ],
+        "coverageBasis": "the runner named 344 path(s); the work under test declares 88 file(s); 58 of them are test paths, matched to the files they are named after; among them: .claude-plugin/icon.png, .claude-plugin/plugin.json, .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py and 339 more; declared but not named by the run: COMPATIBILITY.md, PLUGIN-BUILD-GUIDE.md, SECURITY.md, changelog.d/P197.1.removed.md, changelog.d/P197.10.removed.md, changelog.d/P197.19.fixed.md and 50 more"
+      },
+      "recorderHeld": true,
+      "via": "cli",
+      "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+      "at": "2026-12-02T13:25:52Z",
+      "testedState": {
+        "head": "8074196a",
+        "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+        "scopeDigest": "sha256:ac10bf64d904347ab190ca1525ccbf60c71f3c14ac243ae1a270594a73878c9f",
+        "scopeBasis": "88 declared file(s); 80 read, 8 missing",
+        "scopeListDigest": "sha256:f3f7b968c2bb602a168562d2a3f82261de1f0ec1496b5da4fbb320d2217d66e6",
+        "dirtyDigest": "sha256:d9028acbf4ffbc4a1cbea527010267f3c1489c7739eec53399cc088b2eb8adff",
+        "dirtyBasis": "git described the tree before the run; 3 dirty path(s)"
+      },
+      "steps": [
+        {
+          "name": "selftests",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 561483,
+          "suiteReader": "none",
+          "sweepCases": {
+            "total": 20694,
+            "files": [
+              {
+                "path": ".claude/hooks/arm-release-bypass.py",
+                "cases": 22,
+                "seconds": 0.2
+              },
+              {
+                "path": ".claude/hooks/guard-release.py",
+                "cases": 113,
+                "seconds": 0.8
+              },
+              {
+                "path": ".claude/hooks/guard-uncommitted.py",
+                "cases": 43,
+                "seconds": 0.4
+              },
+              {
+                "path": ".claude/hooks/require-claim-block.py",
+                "cases": 34,
+                "seconds": 0.5
+              },
+              {
+                "path": "tests/_harness.py",
+                "cases": 110,
+                "seconds": 9.1
+              },
+              {
+                "path": "tests/test__ado_connect.py",
+                "cases": 49,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_conventions.py",
+                "cases": 83,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_drift.py",
+                "cases": 30,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_fetch.py",
+                "cases": 40,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_fields.py",
+                "cases": 41,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_parent.py",
+                "cases": 85,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_tracked.py",
+                "cases": 46,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__affected_tests.py",
+                "cases": 92,
+                "seconds": 82.6
+              },
+              {
+                "path": "tests/test__areas.py",
+                "cases": 130,
+                "seconds": 0.7
+              },
+              {
+                "path": "tests/test__branch.py",
+                "cases": 39,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__claude_home.py",
+                "cases": 16,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__clause_coverage.py",
+                "cases": 15,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__cli_fmt.py",
+                "cases": 16,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__commit_trail.py",
+                "cases": 57,
+                "seconds": 2.7
+              },
+              {
+                "path": "tests/test__config.py",
+                "cases": 429,
+                "seconds": 13.1
+              },
+              {
+                "path": "tests/test__config_rules.py",
+                "cases": 194,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__config_rules_lints.py",
+                "cases": 20,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__decide.py",
+                "cases": 18,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__demo_cast.py",
+                "cases": 6,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__deps.py",
+                "cases": 313,
+                "seconds": 123.1
+              },
+              {
+                "path": "tests/test__doctor_ado.py",
+                "cases": 45,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__doctor_completions.py",
+                "cases": 48,
+                "seconds": 1.3
+              },
+              {
+                "path": "tests/test__doctor_hygiene.py",
+                "cases": 44,
+                "seconds": 1.1
+              },
+              {
+                "path": "tests/test__doctor_policy.py",
+                "cases": 60,
+                "seconds": 0.3
+              },
+              {
+                "path": "tests/test__doctor_report.py",
+                "cases": 24,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__doctor_setup.py",
+                "cases": 119,
+                "seconds": 2.1
+              },
+              {
+                "path": "tests/test__doctor_trail.py",
+                "cases": 175,
+                "seconds": 5.7
+              },
+              {
+                "path": "tests/test__evidence_io.py",
+                "cases": 629,
+                "seconds": 148.2
+              },
+              {
+                "path": "tests/test__evidence_view.py",
+                "cases": 89,
+                "seconds": 0.4
+              },
+              {
+                "path": "tests/test__excerpt.py",
+                "cases": 9,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__filed_returns.py",
+                "cases": 154,
+                "seconds": 4.2
+              },
+              {
+                "path": "tests/test__fmt.py",
+                "cases": 83,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__gate_derive.py",
+                "cases": 62,
+                "seconds": 1.5
+              },
+              {
+                "path": "tests/test__gate_feed.py",
+                "cases": 40,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__help.py",
+                "cases": 84,
+                "seconds": 0.2
+              }
+            ],
+            "filesDropped": 157
+          },
+          "sweepBasis": "longest files by the seconds the sweep printed (197 timed); tests/test_drive_phase.py 1570.1s; tests/test_stamp_verification.py 247.6s; tests/test_audit_task.py 187.1s",
+          "command": "python3 tools/sweep-selftests.py"
+        },
+        {
+          "name": "validate",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 1121,
+          "suiteReader": "none",
+          "command": "python3 plugins/audit/scripts/manifest/validate-manifest.py docs/audit/audit-plan.json"
+        },
+        {
+          "name": "plugin-validate",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 1275,
+          "suiteReader": "none",
+          "command": "claude plugin validate . && claude plugin validate plugins/audit"
+        },
+        {
+          "name": "gate",
+          "exit": 1,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 2242,
+          "failing": [],
+          "failingBasis": "no failing case readable from step gate: no runner this gate reads wrote failure lines in its output",
+          "suiteReader": "none",
+          "command": "python3 plugins/audit/scripts/status/audit-status.py docs/audit/audit-plan.json --gate"
+        },
+        {
+          "name": "report",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 3487,
+          "suiteReader": "none",
+          "command": "python3 plugins/audit/scripts/report/render-report.py docs/audit/audit-plan.json --out-dir /tmp/audit-report"
+        },
+        {
+          "name": "lint",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 4150,
+          "suiteReader": "none",
+          "command": "ruff check plugins/audit tools tests .claude/hooks && vermin -t=3.8- --no-tips --violations plugins/audit/scripts plugins/audit/hooks tests tools/lints"
+        },
+        {
+          "name": "shots",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 300857,
+          "suiteReader": "none",
+          "command": "node tools/capture-screenshots.mjs --check"
+        },
+        {
+          "name": "interactive",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 172620,
+          "suiteReader": "none",
+          "command": "node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html"
+        },
+        {
+          "name": "vitest",
+          "exit": 0,
+          "ran": 870,
+          "measured": "checks",
+          "durationMs": 4627,
+          "suiteReader": "vitest",
+          "command": "npx vitest run"
+        }
+      ]
+    },
+    "sharedWithRepeated": [
+      "observations.coverage",
+      "testedState"
+    ],
+    "replacedLaunches": [
+      {
+        "runId": "2026-12-02T13:28:30Z.5f02da",
+        "launch": "2026-12-02T13:28:18Z-74a124de",
+        "status": "passed",
+        "at": "2026-12-02T13:28:30Z"
+      },
+      {
+        "runId": "2026-12-02T13:25:52Z.301cf0",
+        "launch": "2026-12-02T13:08:14Z-d906e66a",
+        "status": "failed",
+        "at": "2026-12-02T13:25:52Z"
+      }
+    ]
+  },
+  "testEvidence": {
+    "runId": "2026-12-02T13:28:46Z.c6da8b",
+    "status": "passed",
+    "at": "2026-12-02T13:28:46Z"
   }
 }
