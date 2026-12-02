@@ -8581,7 +8581,7 @@ def _reuse_cases(check):
           "replaces every `shard` stub with the phase it points at, so a reader "
           "of the assembled dict leaves the shard inside the identity and no "
           "second run ever matches: %r" % (excluded,),
-          "docs/audit/evidence/returns" in excluded
+          "docs/audit/evidence/returns" not in excluded
           and "docs/audit/evidence" not in excluded
           and "docs/audit/journal" in excluded
           and "docs/audit/audit-plan.json" in excluded
@@ -18212,9 +18212,9 @@ def _recorded_paths_cases(check):
               "after a phase, a green task, a red task and a full run, every "
               "path git status lists is under an entry `recorded_paths` names, "
               "the entries those paths reach are the index, the journal and "
-              "the shard, and the set holds beside them only the filed "
-              "returns' folder, which the return's filing writes - and NOT the "
-              "evidence directory, which no run writes: %r"
+              "the shard, and the set holds beside them nothing under the "
+              "evidence directory - not the filed returns' folder either, "
+              "which nothing writes any more: %r"
               % ((codes, changed, recorded, reached, outside, dropped),),
               codes == [M.E_OK, M.E_OK, M.E_FAIL, M.E_OK]
               and outside == [] and dropped == []
@@ -18222,12 +18222,10 @@ def _recorded_paths_cases(check):
                               "docs/audit/journal",
                               "docs/audit/phases/P1.json"]
               and recorded == ["docs/audit/audit-plan.json",
-                               "docs/audit/evidence/returns",
                                "docs/audit/journal",
                                "docs/audit/phases/P1.json"]
               and evidence == "docs/audit/evidence"
-              and not any(under(r, evidence) and r != "docs/audit/evidence/returns"
-                          for r in recorded))
+              and not any(under(r, evidence) for r in recorded))
         recorder = set(M.RECORDER_META)
         check("rcp2 THE PLAN'S META MOVES ACROSS A RECORDED RUN ONLY IN THE "
               "RECORDER'S OWN KEYS: each run's change to `meta` is within "

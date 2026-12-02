@@ -120,13 +120,14 @@ def _cases(check):
               != _journal_io.journal_dir(moved, cfg))
 
         places = M.record_places(moved, cfg)
-        check("ev3p `record_places` is the journal directory and the returns' "
-              "folder, each asked of the resolver that owns it rather than "
-              "joined here, and `returns_in` is the one definition of the "
+        check("ev3p `record_places` is the journal directory alone, asked of "
+              "the resolver that owns it rather than joined here - the filed "
+              "returns' folder is history nothing writes, so it is not a "
+              "place - and `returns_in` is the one definition of that "
               "folder's name under an evidence directory - in either spelling: "
               "%r" % (places,),
-              places == [(M.JOURNAL_PLACE, _journal_io.journal_dir(moved, cfg)),
-                         (M.RETURNS_PLACE, M.returns_dir(moved, cfg))]
+              places == [(M.JOURNAL_PLACE, _journal_io.journal_dir(moved, cfg))]
+              and not hasattr(M, "RETURNS_PLACE")
               and M.returns_dir(moved, cfg)
               == M.returns_in(M.evidence_dir(moved, cfg))
               and M.returns_in("a/b", posixpath.join) == "a/b/" + os.path.basename(

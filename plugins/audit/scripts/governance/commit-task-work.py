@@ -266,8 +266,7 @@ RETURNS_LABEL = "the filed returns' folder"
 DECLARED_LABEL = "the task's declared file"
 
 
-PLACE_LABELS = {_evidence_io.JOURNAL_PLACE: JOURNAL_LABEL,
-                _evidence_io.RETURNS_PLACE: RETURNS_LABEL}
+PLACE_LABELS = {_evidence_io.JOURNAL_PLACE: JOURNAL_LABEL}
 
 
 def _record_places(project, config):

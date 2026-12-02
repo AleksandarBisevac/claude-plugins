@@ -327,11 +327,11 @@ def in_evidence(project, path, config=None):
 
 
 def returns_dir(project, config=None):
-    """Absolute path of the folder the filed returns live in: the one part of
-    the evidence directory this plugin still writes, an agent's return filed
-    there by `audit-task.py file-return` and the drive's `submit`
-    (`_filed_returns.return_path`). The rest of the directory holds only the
-    rows earlier releases wrote, which nothing writes any more."""
+    """Absolute path of the folder the filed returns of an earlier release live
+    in (`_filed_returns.return_path`). Nothing writes there any more: what is
+    in it is history, read where a reader of history asks for it and never
+    rewritten, and the rest of the directory holds only the rows earlier
+    releases wrote."""
     return returns_in(evidence_dir(project, config))
 
 
@@ -346,24 +346,23 @@ def returns_in(evidence, join=os.path.join):
 
 
 JOURNAL_PLACE = "journal"
-RETURNS_PLACE = "returns"
 
 
 def record_places(project, config=None):
     """`[(place, absolute path)]` - the directories this plugin's recorders
-    write: the journal and the filed returns' folder, in that order.
+    write: the journal. The filed returns' folder is not among them - nothing
+    writes it any more, and it is read as history (`returns_dir`).
 
     THE ONE LIST OF RECORD DIRECTORIES. The reuse key, the stamp and the scope
     digest (`recorded_paths`), the set a commit may carry (`record_rels`), the
     task commit's staging, the state commit's allow-list and the landing's
     pending and ignored-record checks each used to spell it out, and a place
     added to one list reached none of the others. A reader that needs these
-    directories asks here; `place` is the key (`JOURNAL_PLACE`,
-    `RETURNS_PLACE`) that a caller words its own report under, and a place it
+    directories asks here; `place` is the key (`JOURNAL_PLACE`) that a
+    caller words its own report under, and a place it
     does not know is reported under the key itself rather than dropped."""
     config = _journal_io.load_config(project) if config is None else config
-    return [(JOURNAL_PLACE, _journal_io.journal_dir(project, config)),
-            (RETURNS_PLACE, returns_dir(project, config))]
+    return [(JOURNAL_PLACE, _journal_io.journal_dir(project, config))]
 
 
 def recorded_paths(project, manifest_path, config=None):

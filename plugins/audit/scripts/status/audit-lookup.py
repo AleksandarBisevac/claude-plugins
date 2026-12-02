@@ -72,18 +72,18 @@ AN UNREADABLE LEDGER FILE IS SAID, NEVER READ AS "no such run": a miss folds in
 how many ledger files could not be read, because the run in question may be
 sitting in one of those rather than one that never happened.
 
-`brief --role executor|reviewer|phase` WRITES THE WHOLE SPAWN BRIEF TO A FILE,
+`brief --role writer|reviewer|phase` WRITES THE WHOLE SPAWN BRIEF TO A FILE,
 and the agent is handed its path. The main loop used to compose each brief by
 hand from `reference/execute-task.md`, and the brief then sat in its context for
 the rest of the run; computed here it is the same every time, carries what a
 retry owes (`attempts > 1`), and never passes through the main loop at all:
-    audit-lookup.py <manifest> brief <taskId>  --role executor|writer|reviewer
+    audit-lookup.py <manifest> brief <taskId>  --role writer|reviewer
     audit-lookup.py <manifest> brief <phaseId> --role phase
 `--role writer` is not a brief: it writes the prompt a plain top-level session
 is started on (`compose_writer_prompt`) - the task's own text in the layout the
 baseline measured, with no path, rules, skills or submit in it.
-The reviewer's brief carries the executor's return AS FILED, so it is REFUSED
-(exit `E_REFUSED`, nothing written) until that return is filed for the task's
+The reviewer's brief carries the writer's claim AS RECORDED, so it is REFUSED
+(exit `E_REFUSED`, nothing written) until that claim is recorded for the task's
 current start; the phase reviewer's brief is refused while any task of the phase
 has no commit yet, because the binding it asks for would have no diff.
 
@@ -405,7 +405,7 @@ def runs_gate_reading(project, hc=None):
 
 
 # --- the computed brief ------------------------------------------------------
-BRIEF_ROLES = ("executor", "writer", "reviewer", "phase")
+BRIEF_ROLES = ("writer", "reviewer", "phase")
 BRIEFS_DIRNAME = _fr.BRIEFS_DIRNAME
 
 # The one question a phase review asks of the request, fixed so every phase
@@ -476,48 +476,6 @@ def filed_return(ctx, task, role):
         return rel, None
 
 
-def previous_filed_return(ctx, task, role):
-    """`(rel, body)` of the latest `role` return filed for `task` under a start
-    STRICTLY BEFORE its current one - the attempt a retry left behind - or
-    `(None, None)` when none exists. Read by scanning the task's own returns
-    directory rather than by a start this caller is handed, because the only
-    fact in front of a caller composing THIS attempt's brief is the CURRENT
-    `startedAt`; the filed return the Retry section quotes is the one the
-    attempt before it left, and `task.outcome`/`task.redFirst` are no
-    substitute - those fields move only at `done`, so a retried, never-closed
-    attempt leaves them exactly as they were before it ran."""
-    tid = str(task.get("id"))
-    current_key = _fr.return_start_key(task.get("startedAt"))
-    # The executor's record is replaced by each filing, so until this start
-    # files its first round the task still holds the attempt before it's -
-    # the one a retry left. A record of this start is no earlier attempt.
-    held = task.get(_fr.WRITER_CLAIM_FIELD) if role == "executor" else None
-    if (isinstance(held, dict) and isinstance(held.get("return"), dict)
-            and _fr.return_start_key(held.get("start")) < current_key):
-        return _fr.record_where(task, held), held["return"]
-    base = os.path.join(ctx["evidence"], _fr.RETURNS_DIRNAME, tid)
-    suffix = ".%s.json" % (role,)
-    try:
-        names = sorted(n for n in os.listdir(base) if n.endswith(suffix))
-    except OSError:
-        return None, None
-    prior = [n for n in names if n[:-len(suffix)] < current_key]
-    if not prior:
-        return None, None
-    rel = "%s/%s/%s" % (_fr.RETURNS_DIRNAME, tid, prior[-1])
-    path = os.path.join(ctx["evidence"], *rel.split("/"))
-    try:
-        with open(path, "r", encoding="utf-8", newline="") as fh:
-            text = fh.read()
-    except OSError:
-        return rel, None
-    try:
-        body = json.loads(text)
-    except ValueError:
-        return rel, None
-    return rel, body if isinstance(body, dict) else None
-
-
 def retry_reason(ctx, phase, task):
     """The operator's own `--reason` beside the `--answer retry` that started
     this attempt, as `drive-phase.py` noted it on the task for that start
@@ -553,31 +511,6 @@ def gate_lines(manifest, entries):
 def _task_gate(manifest, phase, task):
     """`(entries, whose)` - the task's own `tests.gate`, else its phase's."""
     return _fr.task_gate_entries(phase, task)
-
-
-def own_tests_line(manifest, phase, task, run_gate):
-    """What `own-tests` tells the executor to run: the `--own` command when the
-    task's own gate selects its tests, else the gate's command that names a
-    `tests.add` file, else that no entry names one - never a command that can
-    only answer that it has nothing to run. Which entries are the task's own
-    is `_manifest_phases.own_gate_entries`' answer, the one the runner's
-    `--own` asks too."""
-    if _phases.own_gate_entries(manifest, phase, task):
-        return "Run your own added tests only: %s --own --quiet" % (run_gate,)
-    added = [str(a).split(":", 1)[0].strip()
-             for a in ((task.get("tests") or {}).get("add") or [])
-             if isinstance(a, str) and a.strip()]
-    if not added:
-        return ("This task adds no test, so there is nothing of its own to "
-                "run; the orchestrator's recorded run is the evidence.")
-    cmd = red_command(manifest, phase, task)
-    if cmd:
-        return ("No gate entry is this task's own, so the own-tests run has "
-                "nothing to run; run the suite command the gate names for your tests.add "
-                "file: %s" % (cmd,))
-    return ("No own-tests command to print: no gate entry names %s, so run "
-            "the command that runs your new test - the one you put after "
-            "`--` in the filing block below." % (", ".join(added),))
 
 
 def _section(title, body_lines):
@@ -654,37 +587,6 @@ def wave_tree_lines(ctx, phase, task):
             "tree, and the orchestrator commits."]
 
 
-# What the executor owes when a runner's include has to change to collect its
-# test: the preflight stops a task whose test no runner collects, and the
-# executor's edit of the config is the other half. A fix for one directory was
-# repeated by the next task in the testbed, one directory over.
-WIDEN_RULE = ("When you widen a runner's include, widen it for the repo's test "
-              "layout, not for the one directory in front of you.")
-
-
-BIND_RULE = ("Return `casesAdded`: for each tests.add entry, by index, the case id "
-             "the suite prints for the case you added (a list of ids when one entry "
-             "covers several cases). The drive checks each id against the labels the "
-             "suite printed; an entry with no id, or an id the suite did not print, "
-             "is reported as a gap. Your titles are free wording.")
-
-
-def skills_lines(manifest, phase, task):
-    """The brief's Skills section: what `_areas.resolve_skills` loads, in its
-    order, or - when nothing resolves - why, naming every level it read. A task
-    that opted out (`skills: null`) is told so, since that stops the plan and
-    area defaults whatever they declare."""
-    skills = _areas.resolve_skills(manifest, phase, task)
-    if skills:
-        return (["Invoke each via the Skill tool before touching code, in "
-                 "this order:"] + ["- %s" % (s,) for s in skills])
-    if _areas.skills_opted_out(task):
-        return ["No skill resolves for this task: it opts out with "
-                "`skills: null`, which stops the plan and area defaults."]
-    return ["No skill resolves for this task: no plan default "
-            "(meta.defaultSkills), no area default and no task skill."]
-
-
 def review_skill_lines(manifest, phase):
     """The phase brief's Review skill section, or [] when no skill resolves.
 
@@ -718,116 +620,6 @@ def review_skill_lines(manifest, phase):
         "reason, so a human decides whether the review stands without it."])
 
 
-def compose_executor_brief(manifest, phase, task, ctx, files, gate):
-    """The executor's whole brief, as lines. `files` is `brief_lookup`'s payload
-    and `gate` the `executor.runsGate` reading with its basis.
-
-    THE PART EVERY TASK SHARES COMES FIRST: the rules line and the return
-    contract (no id, no command), then the task's own sections, and the
-    task's `submit` command LAST. Two briefs then open on the same bytes up to
-    `## Brief for <id>`, which is the prefix a prompt cache can reuse; the
-    time and the task's record vary, so they come after it."""
-    tid, pid = str(task.get("id")), str(phase.get("id"))
-    attempts = task.get("attempts") or 0
-    lines = ["# Executor brief", "",
-             "The rules and the return shape are agents/audit-executor.md's."]
-    lines += _section("Your return", executor_return_lines())
-    lines += _section("Brief for %s" % (tid,), [
-        "Computed by audit-lookup.py brief from %s at %s, plugin copy %s."
-        % (ctx["manifest"], ctx["at"], ctx["plugin"]),
-        "Task %s %r, attempt %s, started %s; phase %s %r."
-        % (tid, task.get("title"), attempts, task.get("startedAt"), pid,
-           phase.get("title"))])
-    tree_lines = wave_tree_lines(ctx, phase, task)
-    if tree_lines:
-        lines += _section("Tree", tree_lines)
-    lines += _section("Skills", skills_lines(manifest, phase, task))
-    lines += _section("Description (verbatim)",
-                      _verbatim(task.get("description"),
-                                "The task records no description."))
-    lines += _section("Phase desired outcome",
-                      _verbatim(phase.get("desiredOutcome"),
-                                "The phase records no desiredOutcome."))
-    if files["files"]:
-        flines = [("- %s: last declared by %s (status: %s)"
-                   % (e["path"], e["last"], e["lastStatus"]))
-                  if e["last"] is not None else
-                  "- %s: not in fileIndex yet" % (e["path"],)
-                  for e in files["files"]]
-        flines.append("pointer: %s" % (files["pointer"],))
-    else:
-        flines = ["The task declares no files yet."]
-    lines += _section("Files", flines)
-    lines += _section(DEPENDANTS_TITLE,
-                      dependant_lines(ctx, task, DEPENDANTS_ASK))
-    lines += _section(DOCUMENTED_TITLE, documented_lines(ctx, task))
-    docs = [d for d in (task.get("docs") or []) if isinstance(d, str)]
-    lines += _section("Docs", ["- %s" % (d,) for d in docs]
-                      or ["The task names no docs."])
-    tests = task.get("tests") or {}
-    entries, whose = _task_gate(manifest, phase, task)
-    lines += _section("Tests", [
-        "mode: %s; expectRedFirst: %s" % (tests.get("mode"),
-                                          json.dumps(tests.get("expectRedFirst"))),
-        "tests.add:"] + (["- %s" % (a,) for a in (tests.get("add") or [])]
-                         or ["- none"])
-        + ([BIND_RULE] if tests.get("add") else [])
-        + ["gate, %s:" % (whose,)] + gate_lines(manifest, entries)
-        + ([WIDEN_RULE] if tests.get("add") else []))
-    reading = gate["reading"]
-    pre_command, pre_problem = pre_gate_reading(manifest)
-    if pre_command is not None and reading == "never":
-        lines += _section(PRE_GATE_TITLE, [
-            "The plan declares `%s` as its pre-gate. executor.runsGate is "
-            "never, so you run no gate - the pre-gate included - and it is "
-            "not a check for you to report." % (pre_command,)])
-    elif pre_command is not None:
-        lines += _section(PRE_GATE_TITLE, [PRE_GATE_EXECUTOR_ASK,
-                                           "- %s" % (pre_command,)])
-    elif pre_problem:
-        lines += _section(PRE_GATE_TITLE, [pre_gate_unusable_line(pre_problem)])
-    run_gate = "%s %s %s --task %s" % (
-        _script(ctx, "governance/run-test-gate.py"), ctx["manifest"], pid, tid)
-    runs = {"full": "Run the whole gate: %s" % (run_gate,),
-            "own-tests": own_tests_line(manifest, phase, task, run_gate),
-            "never": "Run no gate yourself; report `\"gates\": {}`."}
-    lines += _section("What you run", [
-        "executor.runsGate: %s (%s)" % (reading, gate["basis"]),
-        runs.get(reading, "The reading %r has no command here." % (reading,))])
-    if attempts > 1:
-        evidence = task.get("testEvidence") or {}
-        _prior_rel, prior_body = previous_filed_return(ctx, task, "executor")
-        prior_outcome = (prior_body or {}).get("outcome") or {}
-        prior_red_first = (prior_body or {}).get("redFirst")
-        # The filed return, never `task.outcome`/`task.redFirst` - those two
-        # only move onto the task at `done` (`close_task`'s `red_first`/
-        # `outcome` params), so a retried attempt that was never closed leaves
-        # them exactly as an EARLIER attempt left them, which reads as "none
-        # recorded" over a return that proved its red-first.
-        # A reason noted in a shape that does not read is said as not known,
-        # never as "none recorded": the operator may well have given one.
-        try:
-            reason = retry_reason(ctx, phase, task) or "none recorded"
-        except _fr.MarkUnreadable as exc:
-            reason = "not known - %s" % (exc,)
-        lines += _section("Retry - what attempt %d left on the record"
-                          % (attempts - 1,), [
-            "operator's reason for --answer retry: %s" % (reason,),
-            "outcome.technical (verbatim):",
-            prior_outcome.get("technical") or "none recorded",
-            "testEvidence: runId %s, status %s, at %s"
-            % (evidence.get("runId"), evidence.get("status"),
-               evidence.get("at")) if evidence else
-            "testEvidence: none recorded",
-            "redFirst: %s" % (json.dumps(prior_red_first, sort_keys=True)
-                              if prior_red_first else "none recorded")]
-            + red_step_lines(ctx, manifest, phase, task, evidence)
-            + ["The working tree is the last attempt; this is what it answered."])
-    lines += _section(SUBMIT_SECTION,
-                      executor_submit_lines(manifest, phase, task, ctx))
-    return lines
-
-
 # --- who depends on this ---------------------------------------------------------
 # The tracked files that read a task's files, from `_impact`, in the executor's
 # brief, the writer's prompt and the reviewer's brief. The two writing roles are
@@ -843,8 +635,6 @@ DEPENDANTS_TITLE = "Who depends on this"
 CONFIG_ROOTS = tuple(sorted(_config_rules.KNOWN_ROOT))
 _DEPENDANT_ANSWER = ("still correct, and why - or changed, and what changed in "
                      "it or in this task's change.")
-DEPENDANTS_ASK = ("Answer each listed dependant in your outcome: %s"
-                  % (_DEPENDANT_ANSWER,))
 DEPENDANTS_ASK_WRITER = ("Answer each listed dependant in your last message, "
                          "before its JSON object: %s" % (_DEPENDANT_ANSWER,))
 DEPENDANTS_CHECK = ("Check that the executor's outcome answers each listed "
@@ -1133,9 +923,6 @@ NOTHING_IN_FOREGROUND = ("no command to run here: every declared one is left to 
 PRE_GATE_TITLE = "Pre-gate"
 PRE_GATE_WRITER_HEAD = ("Fast checks that must pass before you return (the "
                         "project's pre-gate):")
-PRE_GATE_EXECUTOR_ASK = "The project's fast check must pass before you return:"
-
-
 def pre_gate_reading(manifest):
     """`(command, problem)` for a plan's declared pre-gate - `(None, None)` when
     it declares none - with the command spelled as a gate entry is, through
@@ -1608,65 +1395,6 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     return lines
 
 
-def red_step_lines(ctx, manifest, phase, task, evidence):
-    """The red steps of the run the last attempt recorded, each with its command
-    and what it printed (cut by `_excerpt`), or why they could not be read.
-    A step's command is the row's own when the plan publishes it, else the gate
-    entry of that name resolved, else the program the row kept."""
-    run_id = (evidence or {}).get("runId")
-    if not run_id:
-        return ["red steps: not read - the task records no run"]
-    try:
-        rows = recorded_runs(ctx)["rows"]
-    except Exception as exc:
-        return ["red steps: not read - the ledger could not be read (%s)"
-                % (str(exc) or exc.__class__.__name__,)]
-    row = _evio.row_by_run(rows, run_id)
-    if row is None:
-        return ["red steps: not read - no ledger row carries runId %s" % (run_id,)]
-    entries, _whose = _task_gate(manifest, phase, task)
-    resolved = dict(_evio.resolved_commands(manifest, entries))
-    red = [s for s in (row.get("steps") or [])
-           if isinstance(s, dict) and _evio._step_failed(s)]
-    if not red:
-        return ["red steps: none - run %s has no step that exited red" % (run_id,)]
-    out = []
-    for step in red:
-        name = step.get("name")
-        command = (step.get("command") or resolved.get(name)
-                   or "%s (command not stored)" % (step.get("program") or "?",))
-        out.append("red step %s: %s" % (name, command))
-        failing = [str(x) for x in step.get("failing") or []]
-        suites = [str(x) for x in step.get("failingSuites") or []]
-        # The gate's own sentence beside an empty list - most often that no
-        # failing case was readable from the step - is the whole of what the
-        # row knows about which case failed, so it is said, not left out.
-        said = [] if failing or not step.get("failingBasis") else [
-            "  basis: %s" % (step["failingBasis"],)]
-        if suites:
-            out += failing_suite_lines(suites, failing) + said
-        elif failing:
-            # EACH RECORDED LINE, VERBATIM - `_evio`/`run-test-gate.py` already
-            # bound this list (`MAX_FAILING`) before it ever reached the row,
-            # so joining it back into one string and excerpting it a SECOND
-            # time (as this used to) cuts an already-bounded record down
-            # further and can drop a failing file's own name entirely behind
-            # a bare "(+N more)" count. Printing every line this step named is
-            # no wider than what the row already carries.
-            out += ["  - %s" % (line,) for line in failing]
-            if len(failing) >= _evio.MAX_FAILING:
-                out.append("  (the row keeps at most %d failing lines and "
-                           "names no failing files: any further failing file "
-                           "is not recorded)" % (_evio.MAX_FAILING,))
-        elif said:
-            out += said
-        else:
-            printed = _excerpt.reason_of(step.get("outcomeBasis") or "")
-            out.append("  printed: %s"
-                       % (printed or "nothing recorded for this step"))
-    return out
-
-
 def failing_suite_lines(suites, failing):
     """One entry per failing file the row names, each followed by the recorded
     FAIL lines that mention it. A file can be named with no line of its own -
@@ -1760,56 +1488,6 @@ def submit_command(ctx, node_id, role, tail="", in_tree=False):
         RETURN_DELIMITER,
         "```"]
     return "\n".join(block)
-
-
-SUBMIT_SECTION = "Your return - the submit block"
-
-
-def executor_return_lines():
-    """The return contract, with nothing of the task in it: the same bytes in
-    every executor brief, so it can sit in the prefix a prompt cache reuses.
-    The command itself (the id, the tail) is `executor_submit_lines`', printed
-    last."""
-    return ["Your last act files the return object agents/audit-executor.md "
-            "declares, with one `submit` call: it checks the shape, runs the "
-            "red-first helper on the command after `--`, takes the stamp and "
-            "files the return once. The command, resolved for this task, is "
-            "the last section of this brief (%s). %s."
-            % (SUBMIT_SECTION, RETURN_ON_STDIN)]
-
-
-def executor_submit_lines(manifest, phase, task, ctx):
-    """The executor's filing: one `submit`, as a block carrying the task's id.
-    A task that owes a red-first proof (`_filed_returns.owes_red_first`) owes the
-    test command after `--`; it is printed resolved when a gate entry names a
-    `tests.add` file, and asked for when none does. A tdd task whose stored
-    `expectRedFirst` is false owes none, and `submit` files its `redFirst`.
-    What the command is owed comes first and the block last, so the brief
-    ends on the command to run."""
-    tid = str(task.get("id"))
-    tdd = _fr.owes_red_first(task)
-    cmd = red_command(manifest, phase, task) if tdd else None
-    if (task.get("tests") or {}).get("mode") == "tdd" and not tdd:
-        tail, note = "", [
-            "This tdd task's expectRedFirst is false (it names no case to prove "
-            "a red by), so no red-first proof is owed: run `submit` with no "
-            "command after `--`, and it files `redFirst` as not-attempted "
-            "itself."]
-    elif cmd:
-        tail, note = " -- %s" % (cmd,), [
-            "The command after `--` is the gate entry that names your tests.add "
-            "file; narrow it to your cases if HEAD's own tests are red under it."]
-    elif tdd:
-        tail, note = " -- <the command that runs your new test>", [
-            "This tdd task owes a test command after `--`, and no gate entry "
-            "names its tests.add file, so name the one that runs your new test."]
-    else:
-        tail, note = "", [
-            "Add `-- <test command>` to prove a regression test red in a "
-            "throwaway tree; without it the `redFirst` you wrote is filed."]
-    return note + [PRINTED_FILES_NOTHING,
-                   submit_command(ctx, tid, "executor", tail,
-                                  wave_tree(ctx, phase, task)[0] is not None)]
 
 
 def _top(ctx):
@@ -2729,12 +2407,12 @@ def write_brief(manifest, manifest_path, project_arg, node_id, role):
         filed = filed_return(ctx, task, "executor")
         if filed[1] is None:
             return E_REFUSED, (
-                "REFUSED: the reviewer's brief carries the executor's return as "
-                "filed, and none is filed for %s's current start (%s). File it "
-                "first: drive-phase.py submit %s --role executor. No brief "
-                "written." % (node_id, filed[0], node_id))
+                "REFUSED: the reviewer's brief carries the writer's claim as "
+                "recorded, and none is recorded for %s's current start (%s). "
+                "The writer's session records it. No brief written."
+                % (node_id, filed[0]))
         lines = compose_reviewer_brief(manifest, phase, task, ctx, filed)
-    elif role == "writer":
+    else:
         left, problem = _config_rules.phase_gate_only_setting(ctx["config"])
         if problem:
             return E_CONFIG, problem
@@ -2750,12 +2428,6 @@ def write_brief(manifest, manifest_path, project_arg, node_id, role):
             dependant_lines(ctx, task, DEPENDANTS_ASK_WRITER),
             phase_gate_only=left,
             slow=gate_step_readings(rows, entries))
-    else:
-        ok, gate = runs_gate_reading(ctx["project"], ctx["hc"])
-        if not ok:
-            return E_CONFIG, gate
-        _found, files = brief_lookup(manifest, node_id)
-        lines = compose_executor_brief(manifest, phase, task, ctx, files, gate)
     path = brief_file(ctx, node_id, role, (task or {}).get("startedAt"))
     writes = [(path, "\n".join(lines) + "\n")] + extra
     if record is not None:
@@ -2995,6 +2667,20 @@ def _render_human(question, node_id, found, payload):
            "pointer: %s" % (payload["pointer"],)]
 
 
+def _brief_role(word):
+    """argparse's `type` for `--role`: a word in `BRIEF_ROLES`, or an error
+    that exits 2. `executor` is named apart - it was a role until its brief
+    was retired, and the answer is the writer prompt that replaced it."""
+    if word == "executor":
+        raise argparse.ArgumentTypeError(
+            "the executor brief is retired: a task is written from the writer "
+            "prompt (`brief <taskId> --role writer`)")
+    if word not in BRIEF_ROLES:
+        raise argparse.ArgumentTypeError(
+            "invalid choice: %r (choose from %s)" % (word, ", ".join(BRIEF_ROLES)))
+    return word
+
+
 def build_parser():
     # `--project`/`--json` are declared on a PARENT parser and inherited by
     # every subcommand, never on the top-level parser alone: argparse's
@@ -3033,9 +2719,9 @@ def build_parser():
              "path - and the executor.runsGate reading, with its basis")
     brief_p.add_argument("id")
     brief_p.add_argument(
-        "--role", dest="role", default=None, choices=list(BRIEF_ROLES),
+        "--role", dest="role", default=None, type=_brief_role,
         help="write the whole spawn brief for this role to a file under "
-             "stateDir and print its path: executor or reviewer for a task, "
+             "stateDir and print its path: writer or reviewer for a task, "
              "phase for a phase")
     brief_p.add_argument(
         "--read", dest="read", action="store_true",
@@ -3097,7 +2783,7 @@ def main(argv):
         found, payload = bug_lookup(manifest, args.id)
         node_id = args.id
     elif args.question == "dependants":
-        target = brief_target(manifest, args.id, "executor")
+        target = brief_target(manifest, args.id, "writer")
         if target is None:
             print("no task %r in this manifest" % (args.id,))
             return E_NOMATCH

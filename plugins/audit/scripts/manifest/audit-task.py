@@ -44,10 +44,7 @@ Usage:
                 [--verified-by t1,t2]
                 [--intent matches|diverges|cannot-tell|not-asked]
                 [--intent-basis TEXT|-] [--override-verdict TEXT|-]
-                [--from-return]
                 [--project-dir DIR] [--takeover] [--json]
-  audit-task.py file-return <taskId> --role executor|reviewer [manifest]
-                [--project-dir DIR] [--takeover] [--json]  < return.json
   audit-task.py finding <taskId> --role reviewer [manifest]
                 [--project-dir DIR] [--takeover] [--json]  < return.json
   audit-task.py finding <phaseId> --role reviewer --head <sha> [manifest]
@@ -7035,27 +7032,22 @@ def _locked_start(args, project, config, mpath, tid, out):
     return 0
 
 
-# --- file-return: the one write a returning agent makes ---------------------------
-# AN AGENT'S RETURN USED TO BE PROSE THE MAIN LOOP READ AND RETYPED, so nothing
-# checked its shape and the close carried whatever the retyping kept. A return is
-# now FILED: the agent hands its JSON to this verb on stdin, the verb checks the
-# shape its role declares, and records it in the plan - the executor's as the
-# task's `writerClaim`, replaced every round; the reviewer's, through `finding
-# --role reviewer` or this verb's same door, as the task's `reviewerRecord` or
-# one of the phase's `reviewerRecords`, once per writer round of a start or once
-# per head. `done`, the
-# triage and the reviewer's computed brief read the record, never a
-# transcription.
+# --- the reviewer's return: the one write a returning reviewer makes -------------
+# The reviewer hands its JSON to `finding --role reviewer` on stdin; the verb
+# checks the shape its role declares and records it in the plan - as the task's
+# `reviewerRecord`, once per writer round of a start, or one of the phase's
+# `reviewerRecords`, once per head. `done`, the triage and the reviewer's
+# computed brief read the record, never a transcription. The writer's claim is
+# recorded by the drive from its session, not by a verb here.
 #
 # NO PATH ARGUMENT, AND THAT IS THE GUARANTEE. The reviewer may make exactly this
 # one write, so the verb decides where it lands: the phase shard, which travels
 # in the close commit so a clone receives the claim beside the gate row it can
-# be compared with. The record's shape, the shape each role owes and the
-# once-only rule are `_filed_returns`'s, shared with `audit-lookup.py brief`
-# and `commit-task-work.py`, which read the record. A return FILE an older
-# plugin wrote under the evidence directory is still read; none is written.
-# WHAT NOTHING CHECKS: the task id and the role are the caller's word. A filing
-# under the wrong role, or for a task nobody has filed for yet, is not refused.
+# be compared with. The record's shape and the once-only rule are
+# `_filed_returns`'s, shared with `audit-lookup.py brief` and
+# `commit-task-work.py`, which read the record. A return FILE an older plugin
+# wrote under the evidence directory is still read as history; none is written.
+# WHAT NOTHING CHECKS: the task id and the role are the caller's word.
 #
 # A PHASE RETURN MAY ARRIVE WITHOUT ITS MECHANICAL ANSWERS. A red-first word the
 # helper's block already gives and the `not-asked` of a gate running the whole
@@ -7077,40 +7069,20 @@ def return_path(project, mpath, task, role):
     return _fr.return_path(_evidence_io.evidence_dir(proj, cfg), task, role)
 
 
-def _file_return_refusal(tid, role, verb="file-return"):
+def _file_return_refusal(tid, role, verb):
     """The door's refusal for an argument that names a path, or None."""
     for label, value in (("task id", tid), ("role", role)):
         if _PATHLIKE.search(value or "") or os.path.isabs(value or ""):
             return ("[audit-task] %s takes no path: the %s %r reads as one. "
                     "The verb derives where the return is recorded from the "
                     "task id, the role and the task's current start - pass "
-                    "the id and --role %s."
-                    % (verb, label, value, "|".join(_fr.RETURN_ROLES)))
-    if role not in _fr.RETURN_ROLES:
-        return ("[audit-task] %s needs --role %s, got %r"
-                % (verb, "|".join(_fr.RETURN_ROLES), role))
+                    "the id and --role reviewer." % (verb, label, value))
+    if role != "reviewer":
+        return ("[audit-task] %s needs --role reviewer, got %r" % (verb, role))
     return None
 
 
-def cmd_file_return(args, out):
-    project = _resolve_project(args)
-    if not os.path.isdir(project):
-        out("[audit-task] not a directory: %s" % project)
-        return E_USAGE
-    tid = (args.title or "").strip()
-    if not tid:
-        out("[audit-task] file-return needs a task id")
-        return E_USAGE
-    taken = _return_intake(args, tid, out)
-    if isinstance(taken, int):
-        return taken
-    role, head, shown, body = taken
-    if role == "executor":
-        return _writer_claim_door(args, project, tid, head, body, out)
-    return _reviewer_record_door(args, project, tid, head, shown, body, out)
-
-
-def _return_intake(args, tid, out, verb="file-return"):
+def _return_intake(args, tid, out, verb):
     """`(role, head, shown, body)` of a return handed in on stdin - the role,
     the head and the shown set graded as arguments that name no path, and the
     body as JSON in the shape its role declares (a PHASE return's is judged
@@ -7152,18 +7124,6 @@ def _return_intake(args, tid, out, verb="file-return"):
             out("  " + line)
         return E_USAGE
     return role, head, shown, body
-
-
-def _writer_claim_door(args, project, tid, head, body, out):
-    """The executor's door of `file-return`, apart from the reviewer's
-    (`_reviewer_record_door`). Both are PLAN writes through the plan's own
-    locked save, but each record keeps the rule that governs it: the writer's
-    is replaced every round, the reviewer's is recorded once per writer round
-    of a start, or once per head."""
-    return _under_lock(args, project, out,
-                       lambda config, mpath: _locked_writer_claim(
-                           args, project, mpath, tid, head, body, out,
-                           config=config))
 
 
 def _phase_return_refusal(project, config, mpath, phase, role, head, body,
@@ -7245,11 +7205,10 @@ def _phase_role_refusal(pid):
             "reviewer's: --role reviewer. Nothing written." % (pid,))
 
 
-def _task_return_refusal(kind, node, tid, mpath, role, head):
-    """Why a return for `tid` - not a phase - may not be filed now, or None:
-    no such task, a `--head` (which keys a phase return), a closed task, an
-    executor return with no attempt running, or no recorded start to key
-    it on."""
+def _task_return_refusal(kind, node, tid, mpath, head):
+    """Why a reviewer's return for `tid` - not a phase - may not be filed now, or
+    None: no such task, a `--head` (which keys a phase return), a closed task,
+    or no recorded start to key it on."""
     if kind != "task":
         return "[audit-task] no task with id %r in %s" % (tid, mpath)
     if head is not None:
@@ -7258,15 +7217,6 @@ def _task_return_refusal(kind, node, tid, mpath, role, head):
     if node.get("status") in _mio.TERMINAL:
         return ("[audit-task] %s is already %s -- a return filed after the close "
                 "is one the close never read" % (tid, node.get("status")))
-    if role == "executor" and node.get("status") != "in_progress":
-        # An executor return is the record of a running attempt, and `start`
-        # reads one as the task's own work when it decides whose a held
-        # change is - so one filed while nothing runs would vouch for bytes
-        # no attempt wrote.
-        return ("[audit-task] REFUSED: %s is %s, not in_progress -- an executor "
-                "return records a running attempt, and none is running. "
-                "/audit:task start %s first. Nothing written."
-                % (tid, node.get("status"), tid))
     if not node.get("startedAt"):
         return ("[audit-task] %s records no start (`startedAt`), so there is no "
                 "current start to file a return under -- /audit:task start %s "
@@ -7293,9 +7243,8 @@ def _shown_brief_refusal(project, mpath, phase_id, head, shown):
 
 
 def _reviewer_record_door(args, project, tid, head, shown, body, out):
-    """The reviewer's door - `finding --role reviewer`, and `file-return
-    --role reviewer`, which reaches the same write - apart from the
-    executor's (`_writer_claim_door`): the reviewer's answer recorded in the
+    """The reviewer's door - `finding --role reviewer` - apart from the
+    writer's claim: the reviewer's answer recorded in the
     phase shard (`_locked_reviewer_record`), under the plan's lock."""
     return _under_lock(args, project, out,
                        lambda config, mpath: _locked_reviewer_record(
@@ -7425,7 +7374,7 @@ def _task_review_record(project, mpath, kind, node, tid, head, body):
     """`(record, None)` - the reviewer record a filing on task `tid` makes,
     stamped with the writer's record the task holds now - or `(None,
     refusal)`."""
-    refusal = _task_return_refusal(kind, node, tid, mpath, "reviewer", head)
+    refusal = _task_return_refusal(kind, node, tid, mpath, head)
     if refusal:
         return None, refusal
     path = return_path(project, mpath, node, "reviewer")
@@ -7445,102 +7394,6 @@ def _task_review_record(project, mpath, kind, node, tid, head, body):
     if why:
         return None, "[audit-task] REFUSED: %s. Nothing written." % (why,)
     return record, None
-
-
-def _locked_writer_claim(args, project, mpath, tid, head, body, out,
-                         config=None):
-    """Record `body`, the executor's return, on task `tid` as its writer's claim
-    (`_fr.claim_record`), REPLACING the record it held, through the plan's own
-    write - read here with the lock held, scrubbed of machine paths and
-    revalidated (`_write_plan`) - then append the `_fr.WRITER_CLAIM_ACTION`
-    row naming the record as written (`_fr.record_tag`), which a reader checks
-    the record against. A return carrying no declared-work digest has one
-    taken here (`_own_claim_digest`), so a return filed straight through the
-    verb is bound as the drive's is."""
-    plan = _read_plan(mpath, out)
-    if isinstance(plan, int):
-        return plan
-    raw_index, assembled, vm = plan
-    kind, node, phase = _find_target(assembled, tid)
-    refusal = (_phase_role_refusal(tid) if kind == "phase"
-               else _task_return_refusal(kind, node, tid, mpath, "executor",
-                                         head))
-    if refusal:
-        out(refusal)
-        return E_USAGE
-    held = node.get(_fr.WRITER_CLAIM_FIELD)
-    held = held if isinstance(held, dict) else None
-    body, source = _own_claim_digest(project, mpath, config, node, body)
-    record, why = _fr.claim_record(held, node, body, _utc_stamp.utc_stamp())
-    if why:
-        out("[audit-task] REFUSED: %s -- /audit:task start %s first. Nothing "
-            "written." % (why, tid))
-        return E_USAGE
-    node[_fr.WRITER_CLAIM_FIELD] = record
-    phase_id = phase.get("id")
-    wrote = _write_plan(project, mpath, raw_index, assembled, vm, [phase_id],
-                        "the writer's claim record", out)
-    if isinstance(wrote, int):
-        return wrote
-    written, written_manifest, warnings = wrote
-    # THE RECORD AS WRITTEN - the save scrubs machine paths out of it - is
-    # what the row names and what a reader compares.
-    stored = _fr.writer_record(_mio.tasks_by_id(written_manifest).get(tid)) or record
-    tag = _fr.record_tag(stored)
-    jres = _journal_row(
-        project, config, mpath, _fr.WRITER_CLAIM_ACTION,
-        "%s writer's claim recorded in %s: round %s of start %s"
-        % (tid, phase_id, stored.get("round"), stored.get("start")),
-        {"taskId": tid, "phaseId": phase_id, "changes": [
-            {"id": tid, "field": _fr.WRITER_CLAIM_FIELD,
-             "from": _fr.record_tag(held) if held else None, "to": tag}]})
-    index_note = _index_dirty_note(written, mpath, project, phase_id)
-    digest = stored.get("scopeDigest")
-    if args.as_json:
-        out(_json_tail({"ok": True, "id": tid, "role": "executor",
-                        "field": _fr.WRITER_CLAIM_FIELD,
-                        "record": {"start": stored.get("start"),
-                                   "round": stored.get("round"),
-                                   "scopeDigest": digest},
-                        "written": written},
-                       args, jres, warnings, written_manifest, index_note))
-        return 0
-    out("[audit-task] %s executor return recorded on the task as `%s`, round %s "
-        "of start %s%s" % (tid, _fr.WRITER_CLAIM_FIELD, stored.get("round"),
-                           stored.get("start"),
-                           " - it replaces round %s" % (held.get("round"),)
-                           if held and held.get("start") == stored.get("start")
-                           else ""))
-    out("  declared-work digest: %s" % (
-        "%s (%s)" % (digest, source) if digest else
-        "NONE - %s, so a close cannot bind the record to the tree its gate "
-        "graded and refuses it" % (source,)))
-    _report_tail(out, jres, _fr.WRITER_CLAIM_ACTION, warnings, written_manifest,
-                 written, index_note)
-    return 0
-
-
-def _own_claim_digest(project, mpath, config, node, body):
-    """`(body, source)` - the return a writer's record is made from, and the
-    words naming where its declared-work digest came from. A return carrying
-    `_fr.TREE_DIGEST_FIELD` is left as it is, null included: that is the
-    drive's reading of the tree it stamped, and a null says the drive could
-    not take one. One carrying none - filed straight through this verb - has
-    the digest of the task's declared files under `project` taken here, in
-    the gate's own arithmetic (`_vb.declared_digest_of`), and the files it was
-    taken over put beside it."""
-    if _fr.TREE_DIGEST_FIELD in body:
-        return body, ("the drive's reading of the tree it stamped"
-                      if body.get(_fr.TREE_DIGEST_FIELD) else
-                      "the return carried a null `%s`" % (_fr.TREE_DIGEST_FIELD,))
-    files = [str(f) for f in node.get("files") or []]
-    digest, basis = _vb.declared_digest_of(project, mpath, config)(files)
-    taken = dict(body, **{_fr.TREE_DIGEST_FIELD: digest,
-                          _fr.TREE_SCOPE_FIELD: files})
-    return taken, ("taken by this verb over the task's declared files - the "
-                   "return carried none" if digest else
-                   "the return carried none and this verb could not take one "
-                   "(%s)" % (basis,))
 
 
 # --- done: the close the record is made of ---------------------------------------
@@ -7841,7 +7694,7 @@ def _close_evidence_refusal(project, mpath, git_root, task, sha, verified,
     carries a change to a declared file - asked only of a SHA git verified. A
     record or a file edited after its row recorded it refuses here, in every
     form of the close; a filed file that will not parse leaves the first
-    question unasked here, and `--from-return` is where that refuses.
+    question unasked here.
 
     `attempt` - `{"phase", "plan", "startHead", "records"}` - asks the
     question of the whole attempt: a task declaring any file outside the
@@ -8146,33 +7999,23 @@ def _gate_key(gate, refusal, override):
             "overrideReason": override if refusal else None}
 
 
-def _close_returns(project, mpath, node, from_return, rows):
-    """`(filed, refusal, unchecked)` - the returns a close reads, for the task's
-    CURRENT start only, keyed by role as `(rel, body)`; a return from an earlier
-    start is at another path and is never read. `unchecked` is one line per
-    return read with no filing row to compare it against, for the close to print.
+def _close_returns(project, mpath, node, rows):
+    """`(filed, refusal, unchecked)` - the reviewer's return a close reads, for
+    the task's CURRENT start only, keyed by role as `(rel, body)`; a return from
+    an earlier start is at another path and is never read. `unchecked` is one
+    line per return read with no filing row to compare it against, for the close
+    to print.
 
-    The executor's is read only under `--from-return`, which is the one form that
-    takes anything from it; a filed file that will not parse, or one edited after
-    its filing row recorded it, refuses the close rather than reading as absent
-    or as it now stands."""
-    filed, unchecked = {}, []
-    roles = ("executor", "reviewer") if from_return else ("reviewer",)
-    for role in roles:
-        if role == "executor":
-            where, body, problem, note = _executor_return(project, mpath, node,
-                                                          rows)
-        else:
-            where, body, problem, note = _reviewer_return(project, mpath, node,
-                                                          rows)
-        if problem:
-            return None, ("[audit-task] REFUSED: the %s return %s -- "
-                          "nothing written" % (role, problem)), []
-        if body is not None:
-            filed[role] = (_where_label(where, project), body)
-        if note:
-            unchecked.append("%s return: %s" % (role, note))
-    return filed, None, unchecked
+    A filed file that will not parse, or one edited after its filing row
+    recorded it, refuses the close rather than reading as absent or as it now
+    stands."""
+    where, body, problem, note = _reviewer_return(project, mpath, node, rows)
+    if problem:
+        return None, ("[audit-task] REFUSED: the reviewer return %s -- "
+                      "nothing written" % (problem,)), []
+    filed = ({"reviewer": (_where_label(where, project), body)}
+             if body is not None else {})
+    return filed, None, (["reviewer return: %s" % (note,)] if note else [])
 
 
 def _executor_return(project, mpath, node, rows):
@@ -8235,7 +8078,7 @@ def _close_intent(args, tid, filed, no_change, held, fix_task):
     """`(intent, basis, intent_return, refusal)` - the intent answer a close
     records, and the rule every close that passes `--commit` is held to.
 
-    THE RULE SITS HERE, ON EVERY FORM, AND NOT ON `--from-return` ALONE: a plain
+    THE RULE SITS HERE, ON EVERY FORM, NOT ON ONE FORM ALONE: a plain
     `done --commit --intent matches` closed with no review behind it, and a plain
     `done --commit` closed recording no answer at all, so a rule on one form
     would leave the other two as the way past it.
@@ -8305,23 +8148,6 @@ def _close_intent(args, tid, filed, no_change, held, fix_task):
         "--role reviewer), or say the question was "
         "deliberately not put: --intent not-asked --intent-basis \"<why>\". "
         "Nothing written." % (tid, tid))
-
-
-def _from_return_values(filed, tid):
-    """`(values, refusal)` - what `--from-return` takes off the executor's filed
-    return: the outcome halves, `verifiedBy` from `testsAdded`, and `redFirst`."""
-    executor = filed.get("executor")
-    if executor is None:
-        return None, ("[audit-task] REFUSED: --from-return closes from the "
-                      "executor's filed return, and none is filed for %s's "
-                      "current start (audit-task.py file-return %s --role "
-                      "executor). Nothing written." % (tid, tid))
-    body = executor[1]
-    outcome = body.get("outcome") or {}
-    return {"descriptive": outcome.get("descriptive"),
-            "technical": outcome.get("technical"),
-            "verified": list(body.get("testsAdded") or []),
-            "redFirst": body.get("redFirst")}, None
 
 
 def _still_open(phase):
@@ -8529,14 +8355,11 @@ def _locked_done(args, project, config, mpath, tid, out):
     filed, unchecked = {}, []
     if refusal is None:
         filed, refusal, unchecked = _close_returns(
-            project, mpath, node, args.from_return, filing_rows)
+            project, mpath, node, filing_rows)
     if refusal is None:
         intent, intent_basis, intent_return, refusal = _close_intent(
             args, tid, filed, no_change is not None, (key, key_source),
             _fr.is_fix_task(node, phase))
-    from_values = None
-    if refusal is None and args.from_return:
-        from_values, refusal = _from_return_values(filed, tid)
     # THE REVIEWER'S ANSWER IS ABOUT THE RECORD IT REVIEWED: one of a round
     # the writer has since replaced is set aside by its reader
     # (`_fr.reviewer_return`, its note among `unchecked`), so the review read
@@ -8575,14 +8398,9 @@ def _locked_done(args, project, config, mpath, tid, out):
 
     now = _utc_stamp.utc_stamp()
     verified = None if args.verified_by is None else _split_csv(args.verified_by)
-    descriptive, technical, red_first = args.descriptive, args.technical, None
-    if from_values is not None:
-        descriptive, technical = (from_values["descriptive"],
-                                  from_values["technical"])
-        verified, red_first = from_values["verified"], from_values["redFirst"]
-    was = _done_task(node, now, sha, descriptive, technical, verified,
+    was = _done_task(node, now, sha, args.descriptive, args.technical, verified,
                      intent, intent_basis=intent_basis,
-                     no_change=no_change, red_first=red_first,
+                     no_change=no_change, red_first=None,
                      intent_return=intent_return)
     # The run is closed, so its start snapshot is spent: a reopened task starts
     # over and records its own, where a retry of this one kept it. The record
@@ -8746,9 +8564,6 @@ def _locked_done(args, project, config, mpath, tid, out):
     else:
         out("  intentCheck: NO ANSWER RECORDED -- pass --intent %s"
             % ("|".join(INTENT_ANSWERS),))
-    if red_first is not None:
-        out("  redFirst: %s, from the executor's filed return"
-            % ((node.get("redFirst") or {}).get("status"),))
     if open_left:
         out("  %s still has open work: %s" % (phase_id, ", ".join(open_left)))
     else:
@@ -12582,14 +12397,6 @@ def _done_flags_refusal(args):
                 "question was not put>\" -- it is the one answer no reviewer "
                 "gave, and without its reason it reads exactly like a reviewer "
                 "call that never came back")
-    typed = [flag for flag, value in (("--descriptive", args.descriptive),
-                                      ("--technical", args.technical),
-                                      ("--verified-by", args.verified_by))
-             if value is not None]
-    if args.from_return and typed:
-        return ("[audit-task] --from-return takes the outcome and verifiedBy off "
-                "the executor's filed return, so %s beside it would be a second "
-                "account of one close -- pass one or the other" % (", ".join(typed),))
     return None
 
 
@@ -13695,8 +13502,8 @@ def _reviewer_finding(args, project, tid, out):
         return E_USAGE
     if (args.role or "").strip() != "reviewer":
         out("[audit-task] finding takes --role reviewer, the reviewer's return "
-            "on stdin; got --role %r. An executor's return is "
-            "`file-return --role executor`." % (args.role,))
+            "on stdin; got --role %r. The writer's claim is recorded on the "
+            "task from its session, not by a verb here." % (args.role,))
         return E_USAGE
     if not tid:
         out("[audit-task] finding --role reviewer needs the id of the task or "
@@ -16937,11 +16744,7 @@ VERB_FLAGS = {
     # flags the verb READS, and the door says which of them it requires.
     "done": ("commit", "descriptive", "technical", "verified_by", "intent",
              "intent_basis", "no_change", "reason", "override_verdict",
-             "from_return", "stage"),
-    # `file-return` takes the role and nothing that could name a path; the
-    # return itself arrives on stdin. A phase return adds the head its brief
-    # was computed at, which keys the file, and the tasks that brief showed.
-    "file-return": ("role", "head", "shown"),
+             "stage"),
     "scope": ("files", "tests_mode", "tests_add", "gate", "gate_clear",
               "gate_set", "gate_drop", "gate_add", "replace", "description",
               "risk", "blocked_by", "depends_on", "introduces", "waive"),
@@ -17079,7 +16882,7 @@ def build_parser():
                             "uncouple", "finding", "resolve-finding",
                             "correct", "bug-add", "bug-close", "reindex", "mute", "unmute",
                             "record-listing", "build-command",
-                            "default-skills", "file-return"])
+                            "default-skills"])
     p.add_argument("title", nargs="?", default="")
     p.add_argument("manifest", nargs="?", default=None)
     p.add_argument("--phase", default=None)
@@ -17286,23 +17089,14 @@ def build_parser():
     # with it, and refused without it.
     p.add_argument("--override-verdict", dest="override_verdict", default=None,
                    metavar="TEXT", help=_PROSE_HELP)
-    # `done` only. Close from the filed returns of the task's current start:
-    # the outcome, verifiedBy and redFirst off the executor's, the intent
-    # answer off the reviewer's.
-    p.add_argument("--from-return", dest="from_return", action="store_true",
-                   default=False,
-                   help="done: take the outcome, verifiedBy, redFirst and the "
-                        "intent answer from the returns filed for this start")
     p.add_argument("--stage", action="append", default=None, metavar="JSON",
                    help="note, done: one timing stage (kind, startedAt, ms, "
                         "basis; round, runId) appended to the task's timing in "
                         "the same write; the flag may repeat")
-    # `file-return` only. Whose return arrives on stdin; no value names a path.
+    # `finding` only. Whose return arrives on stdin; no value names a path.
     # No `choices`: argparse would refuse on stderr before `main` buffers
     # anything, so the door grades the word and says it takes no path.
-    p.add_argument("--role", default=None,
-                   help="file-return: %s; finding: reviewer" % (
-                       "|".join(_fr.RETURN_ROLES),))
+    p.add_argument("--role", default=None, help="finding: reviewer")
     # `settle` only. One task id: settle that task's stale wide gate alone.
     p.add_argument("--task", default=None, metavar="ID",
                    help="settle: settle only this task's stale wide gate and "
@@ -17384,15 +17178,14 @@ def build_parser():
                    help="add: " + _list_help("review finding ids of the task's "
                                              "own phase", "--fixes P3-R1,P3-R2",
                                              empties=False))
-    # `file-return` only, for a PHASE return: the head the reviewer's brief was
-    # computed at, which keys the file.
+    # `finding` only, for a PHASE return: the head the reviewer's brief was
+    # computed at, which keys the record.
     p.add_argument("--head", default=None, metavar="SHA",
-                   help="file-return, finding: a phase return's head, as its "
-                        "brief names it")
-    # `file-return` only, for a PHASE return: the tasks its brief showed, which
+                   help="finding: a phase return's head, as its brief names it")
+    # `finding` only, for a PHASE return: the tasks its brief showed, which
     # the verb records as what that round reviewed.
     p.add_argument("--shown", default=None, metavar="ID@SHA,...",
-                   help="file-return, finding: the tasks a phase brief showed, as its "
+                   help="finding: the tasks a phase brief showed, as its "
                         "filing command names them")
     # `bug-add` only. The three sentences of a bug report beside its
     # `--description`, one flag per field and spelled as the field. The title
@@ -18037,8 +17830,7 @@ def _dispatch(args, argv, out):
              "mute": cmd_mute, "unmute": cmd_unmute,
              "record-listing": cmd_record_listing,
              "build-command": cmd_build_command,
-             "default-skills": cmd_default_skills,
-             "file-return": cmd_file_return}
+             "default-skills": cmd_default_skills}
     try:
         return doors[args.command](args, out)
     except Exception as exc:                    # never leave a caller guessing

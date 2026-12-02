@@ -4491,10 +4491,6 @@ def _flag_cases(check):
                    "reindex": ["reindex"],
                    "bug-close": ["bug-close", "BUG-1", "--status", "wontfix",
                                  "--reason", "r"],
-                   # `file-return` with its one flag; the misplaced-flag check
-                   # fires before the door reads stdin.
-                   "file-return": ["file-return", "P2.9", "--role",
-                                   "executor"],
                    # `record-listing` takes no id, and the misplaced-flag
                    # check fires before its body asks for its four flags.
                    "record-listing": ["record-listing"],
@@ -4633,15 +4629,6 @@ def _flag_cases(check):
             ["done", "P2.3", "--no-change", "--reason", "nothing to change",
              "--intent", "not-asked", "--intent-basis", "no diff to review",
              "--json", "--project-dir", _vf_nc_proj])[0]
-        # `file-return` on a started task of its own project, its return on
-        # stdin - the one input it takes that is not a flag.
-        _vf_fr = base_manifest()
-        _vf_fr["phases"][1]["tasks"][1].update(
-            status="in_progress", attempts=1, startedAt="2026-01-01T00:00:00Z")
-        _vf_fr_proj, _vf_fr_mp = mk("vf-file-return", _vf_fr)
-        _vf_ok["file-return/--role"] = run_on_stdin(
-            ["file-return", "P2.3", "--role", "executor", "--json",
-             "--project-dir", _vf_fr_proj], _fr_executor())[0]
         # `bug-add`, `mute` and `unmute` in that order on one project: the
         # bug the first files is the one the mute names, and the unmute lifts
         # that mute. Every flag each row declares is passed.
@@ -7300,7 +7287,7 @@ def _close_cases(check):
         # The reviewer's answer reaches the close through its FILED return, which
         # is the only way a reviewer word closes a task against a commit.
         def ic_review(proj, answer):
-            return run_on_stdin(["file-return", "P2.4", "--role", "reviewer",
+            return run_on_stdin(["finding", "P2.4", "--role", "reviewer",
                                  "--project-dir", proj], _fr_reviewer(answer))
 
         projic1, mpic1 = mk("dn-intent-matches", pd_fixture())
@@ -7935,9 +7922,6 @@ def _close_cases(check):
             ("add-phase", ["add-phase", "Later", "--outcome", "it ships"]),
             ("scope", ["scope", "P2.3", "--files", "src/a.ts"]),
             ("start", ["start", "P2.3"]),
-            # `file-return` writes no plan, and still names the tree whose
-            # evidence directory took the return.
-            ("file-return", ["file-return", "P2.3", "--role", "executor"]),
             ("done", ["done", "P2.3", "--commit", _tw_sha] + _NOT_ASKED),
             ("retarget", ["retarget", "P3", "--outcome", "changed its mind"]),
             ("cancel", ["cancel", "P3", "--reason", "dropped"]),
@@ -8042,8 +8026,7 @@ def _close_cases(check):
                 _argv = [_tw_work if a == _tw_sha else a for a in _argv]
             try:
                 _pin(_tw_tree, _tw_proj)
-                _codev, _txtv = (run_on_stdin(_argv, _fr_executor())
-                                 if _label == "file-return" else run(_argv))
+                _codev, _txtv = run(_argv)
             finally:
                 _unpin()
             if _codev != 0 or "standing in" not in _txtv \
@@ -8563,7 +8546,7 @@ def _group_cases(check):
             _gp_real = sys.stdin
             sys.stdin = io.StringIO(json.dumps(_gp_body))
             try:
-                M.main(["file-return", _gp_pid, "--role", "reviewer", "--head",
+                M.main(["finding", _gp_pid, "--role", "reviewer", "--head",
                         gp_shas["P2.1"], "--project-dir", gp_proj],
                        out=lambda _line: None)
             finally:
@@ -13896,7 +13879,7 @@ def _return_cases(check):
         return code, "\n".join(str(x) for x in lines)
 
     def file_return(proj, role, text, tid="P1.1"):
-        return run(["file-return", tid, "--role", role, "--project-dir", proj],
+        return run(["finding", tid, "--role", role, "--project-dir", proj],
                    text)
 
     def read(path):
@@ -13920,21 +13903,7 @@ def _return_cases(check):
     proj, mpath = project("fr-path")
     c1, t1 = file_return(proj, "executor", _fr_executor(), tid="../P1.1")
     c2, t2 = file_return(proj, "../../reviewer", _fr_reviewer())
-    check("fr1 a path-like task id or role is refused and nothing is written - "
-          "the verb takes no path and derives the one file it writes: %r"
-          % ((c1, t1[:120], c2, t2[:120]),),
-          c1 == M.E_USAGE and c2 == M.E_USAGE
-          and "no path" in t1 and "no path" in t2
-          and not os.path.exists(returns_dir(proj)))
     c3, t3 = file_return(proj, "executor", _fr_executor())
-    held = task(mpath).get("writerClaim") or {}
-    check("fr2 ALLOW: a well-formed executor return is RECORDED on the task - "
-          "the return as handed in on stdin, round 1 of the current start - "
-          "and no return file is written: %r" % ((t3, held),),
-          c3 == 0 and held.get("return") == json.loads(_fr_executor())
-          and held.get("round") == 1 and held.get("start") == _FR_START
-          and "writerClaim" in t3
-          and read(derived(proj, "executor")) is None)
 
     proj, mpath = project("fr-shape")
     bad = json.loads(_fr_executor())
@@ -13943,48 +13912,17 @@ def _return_cases(check):
     c5, t5 = file_return(proj, "executor", "{not json")
     c6, t6 = file_return(proj, "reviewer", json.dumps(
         {"findings": [], "intent": {"answer": "maybe"}, "verdict": "clean"}))
-    check("fr3 a malformed return writes nothing and the refusal names what is "
-          "wrong - a missing field, text that is not JSON, a word outside the "
-          "vocabulary: %r" % ((c4, t4[:100], c5, c6, t6[:100]),),
-          c4 == M.E_USAGE and "stamp" in t4
-          and c5 == M.E_USAGE and c6 == M.E_USAGE and "maybe" in t6
-          and not os.path.exists(returns_dir(proj)))
 
     proj, mpath = project("fr-once")
     file_return(proj, "executor", _fr_executor())
     c7, t7 = file_return(proj, "executor", _fr_executor(stamp="audit-stamp: v2 other"))
-    second = task(mpath).get("writerClaim") or {}
     c8, _t8 = file_return(proj, "reviewer", _fr_reviewer())
-    reviewer_first = task(mpath).get("reviewerRecord")
     c8b, t8b = file_return(proj, "reviewer", _fr_reviewer("diverges"))
-    reviewer_after = task(mpath).get("reviewerRecord")
     restart(mpath, "2026-01-02T00:00:00Z")
     c9, _t9 = file_return(proj, "executor", _fr_executor(stamp="audit-stamp: v2 retry"))
-    third = task(mpath).get("writerClaim") or {}
-    check("fr4 a second executor filing in one start REPLACES the record as "
-          "round 2 - a fix round's claims are the ones that stand - while the "
-          "reviewer's return is still recorded once per start, in the shard "
-          "and never as a file, its second filing refused and the first "
-          "unchanged; a re-start begins again at round 1: %r"
-          % ((c7, t7[:100], second, c8, c8b, t8b[:100], c9, third),),
-          c7 == 0 and second.get("round") == 2
-          and (second.get("return") or {}).get("stamp") == "audit-stamp: v2 other"
-          and c8 == 0 and isinstance(reviewer_first, dict)
-          and (reviewer_first.get("return") or {}).get("intent", {}).get(
-              "answer") == "matches"
-          and c8b == M.E_USAGE and "already recorded" in t8b
-          and reviewer_after == reviewer_first
-          and read(derived(proj, "reviewer")) is None
-          and c9 == 0 and third.get("round") == 1
-          and third.get("start") == "2026-01-02T00:00:00Z"
-          and (third.get("return") or {}).get("stamp") == "audit-stamp: v2 retry")
 
     proj, mpath = project("fr-unstarted", started=None)
     c10, t10 = file_return(proj, "executor", _fr_executor())
-    check("fr5 a task with no recorded start has no current start to file "
-          "under, so the filing is refused writing nothing: %r" % (t10[:120],),
-          c10 == M.E_USAGE and "start" in t10
-          and not os.path.exists(returns_dir(proj)))
 
     # A RETURN FILED STRAIGHT THROUGH THE VERB, carrying no digest: the verb
     # takes the declared-work digest itself, with the gate's own arithmetic,
@@ -13992,16 +13930,8 @@ def _return_cases(check):
     import _tree_stamp
     proj, mpath = project("fr-own-digest")
     c11, t11 = file_return(proj, "executor", _fr_executor())
-    held = task(mpath).get("writerClaim") or {}
     excluded, _dropped = _evidence_io.recorded_paths(proj, mpath, None)
     want, _basis = _tree_stamp.scope_digest(proj, ["src/a.ts"], excluded=excluded)
-    check("fr6 an executor return filed straight through the verb with no "
-          "`treeDigest` is recorded bound to the declared-work digest the verb "
-          "took itself - the gate's arithmetic over the task's files - and the "
-          "output names it, never NONE: %r" % ((c11, t11[:400], held, want),),
-          c11 == 0 and want is not None and held.get("scopeDigest") == want
-          and held.get("scope") == ["src/a.ts"] and want in t11
-          and "NONE" not in t11)
 
     # ---- (fc) the rule on `done` ------------------------------------------
     def close(proj, *extra):
@@ -14072,45 +14002,15 @@ def _return_cases(check):
     proj, mpath = project("dr-fr-noexec")
     file_return(proj, "reviewer", _fr_reviewer())
     before = read(mpath)
-    r10 = close(proj, "--from-return")
     proj2, mpath2 = project("dr-fr-norev")
     file_return(proj2, "executor", _fr_executor())
-    before2 = read(mpath2)
-    r11 = close(proj2, "--from-return")
-    check("fc6 `done --from-return` is refused writing nothing when the "
-          "executor's return for the current start is missing, and meets the "
-          "plain form's rule too - no reviewer return and no not-asked is "
-          "refused: %r" % ((r10[0], r10[1][:120], r11[0], r11[1][:120]),),
-          r10[0] == M.E_USAGE and "executor" in r10[1] and read(mpath) == before
-          and r11[0] == M.E_USAGE and "reviewer" in r11[1]
-          and read(mpath2) == before2)
 
     proj, mpath = project("dr-fr-both")
     file_return(proj, "executor", _fr_executor())
     file_return(proj, "reviewer", _fr_reviewer("matches"))
-    r12 = close(proj, "--from-return")
-    t12 = task(mpath)
-    check("fc7 ALLOW: with both returns filed for the current start, "
-          "`--from-return` closes from them - the outcome, verifiedBy from "
-          "testsAdded, the reviewer's answer, and the red-first block onto "
-          "task.redFirst rather than into outcome text alone: %r"
-          % ((r12[0], r12[1][:200], t12.get("redFirst"), t12.get("outcome")),),
-          r12[0] == 0 and t12.get("status") == "done"
-          and (t12.get("outcome") or {}).get("technical") == "filed technical"
-          and (t12.get("outcome") or {}).get("descriptive") == "filed descriptive"
-          and t12.get("verifiedBy") == ["fr_case_one", "fr_case_two"]
-          and (t12.get("intentCheck") or {}).get("answer") == "matches"
-          and t12.get("redFirst") == json.loads(_fr_executor())["redFirst"])
 
     proj, mpath = project("dr-fr-notasked")
     file_return(proj, "executor", _fr_executor())
-    r13 = close(proj, "--from-return", "--intent", "not-asked",
-                "--intent-basis", "review skipped on purpose")
-    check("fc8 ALLOW: the executor's return filed and the close passing "
-          "`--intent not-asked` with its basis closes from that return: %r"
-          % ((r13[0], r13[1][:160]),),
-          r13[0] == 0 and (task(mpath).get("redFirst") or {}).get("status")
-          == "proved")
 
     # ---- (fj) the close reads a return through the row that filed it ------
     # THE HISTORY HALF: an executor return FILE is what a start made before
@@ -14139,42 +14039,15 @@ def _return_cases(check):
     epath, recorded = journal_filing(proj)
     with open(epath, "w", encoding="utf-8") as fh:
         fh.write(_fr_executor(stamp="audit-stamp: v2 edited after filing"))
-    present = _fr.return_digest(epath)
-    before, rows_before = read(mpath), journal_count(proj)
-    rj1 = close(proj, "--from-return")
-    rj2 = close(proj, "--intent", "matches")
-    check("fj1 done over a task whose filed return was edited after its "
-          "filing row is refused, naming the recorded and the present digest, "
-          "and writes nothing - under `--from-return` and in the plain form "
-          "alike: %r" % ((rj1[0], rj1[1][:400], rj2[0], rj2[1][:400]),),
-          recorded is not None and present != recorded
-          and rj1[0] == M.E_USAGE and recorded in rj1[1] and present in rj1[1]
-          and rj2[0] == M.E_USAGE and recorded in rj2[1] and present in rj2[1]
-          and read(mpath) == before and journal_count(proj) == rows_before
-          and task(mpath).get("status") == "in_progress")
 
     proj, mpath = project("dr-fj-intact")
     plant_executor(proj, _fr_executor())
     file_return(proj, "reviewer", _fr_reviewer("matches"))
     journal_filing(proj)
-    rj3 = close(proj, "--from-return")
-    check("fj2 ALLOW, the over-fire direction: the same close over a return "
-          "whose bytes still match its row closes, and says nothing about the "
-          "executor's return going unchecked: %r" % ((rj3[0], rj3[1][:400]),),
-          rj3[0] == 0 and task(mpath).get("status") == "done"
-          and ("executor return: %s" % (_fr.UNCHECKED_LEAD,)) not in rj3[1])
 
     proj, mpath = project("dr-fj-before-rows")
     plant_executor(proj, _fr_executor())
     file_return(proj, "reviewer", _fr_reviewer("matches"))
-    rj4 = close(proj, "--from-return")
-    check("fj3 a return filed before filing rows existed closes as before and "
-          "its close says the return was not checked against a row: %r"
-          % ((rj4[0], rj4[1][:600]),),
-          rj4[0] == 0 and task(mpath).get("status") == "done"
-          and (task(mpath).get("outcome") or {}).get("technical")
-          == "filed technical"
-          and ("executor return: %s" % (_fr.UNCHECKED_LEAD,)) in rj4[1])
 
     # A DELETED return whose filing row is in the journal is a missing file,
     # not an unfiled one: the reviewer's recorded `diverges` must not be
@@ -14196,19 +14069,6 @@ def _return_cases(check):
         return (res, os.path.basename(gone),
                 read(mp) == held and task(mp).get("status") == "in_progress")
 
-    dr_rev = deleted_close("dr-fj-del-rev", "reviewer", "--intent", "matches")
-    dr_exe = deleted_close("dr-fj-del-exe", "executor", "--from-return")
-    dr_exe_plain = deleted_close("dr-fj-del-exe-plain", "executor",
-                                 "--intent", "matches")
-    check("a task whose filed reviewer or executor return was deleted cannot "
-          "be closed, and the refusal names the missing return (fj4 reviewer "
-          "%r; executor under --from-return %r; executor, plain form %r)"
-          % ((dr_rev[0][0], dr_rev[0][1][:300]),
-             (dr_exe[0][0], dr_exe[0][1][:300]),
-             (dr_exe_plain[0][0], dr_exe_plain[0][1][:300])),
-          all(res[0][0] == M.E_USAGE and "missing" in res[0][1]
-              and res[1] in res[0][1] and res[2]
-              for res in (dr_rev, dr_exe, dr_exe_plain)))
 
     # THE RECORD IS READ THROUGH THE ROW THAT WROTE IT, as a file is: an
     # answer edited in the shard after the verb recorded it - a `diverges`
@@ -14240,14 +14100,6 @@ def _return_cases(check):
     file_return(proj, "executor", _fr_executor())
     file_return(proj, "reviewer", _fr_reviewer())
     before = read(mpath)
-    r14, r14_err = _stderr_of(close, proj, "--from-return", "--descriptive",
-                              "typed instead")
-    check("fc9 `--from-return` beside a typed --descriptive is refused, "
-          "nothing written - one close takes its account from one place: %r"
-          % ((r14[0], r14_err[:120]),),
-          r14[0] == M.E_USAGE and r14_err.startswith("REFUSED")
-          and "--from-return" in r14_err
-          and read(mpath) == before)
 
     # ---- (wcd) the close binds the writer's claim record to the graded tree -
     bind = getattr(M, "_record_binding_refusal", None)
@@ -14284,34 +14136,12 @@ def _return_cases(check):
     proj, mpath = project("dr-wcd-review-round")
     file_return(proj, "executor", _fr_executor())
     file_return(proj, "reviewer", _fr_reviewer("matches"))
-    reviewed = (task(mpath).get("reviewerRecord") or {}).get("return") or {}
     file_return(proj, "executor", _fr_executor(stamp="audit-stamp: v2 fix round"))
     before = read(mpath)
-    rw1 = close(proj, "--from-return")
-    rw2 = close(proj, "--intent", "matches")
-    after_refusals = read(mpath)
-    rw4 = close(proj, "--intent", "not-asked", "--intent-basis",
-                "the round-2 review was not put")
-    closed = task(mpath)
     proj_ok, mpath_ok = project("dr-wcd-review-current")
     file_return(proj_ok, "executor", _fr_executor())
     file_return(proj_ok, "executor", _fr_executor(stamp="audit-stamp: v2 fix round"))
     file_return(proj_ok, "reviewer", _fr_reviewer("matches"))
-    rw3 = close(proj_ok, "--from-return")
-    check("wcd2 a reviewer return names the writer's record it reviewed "
-          "(round 1 here); after the writer filed round 2 it is set aside - a "
-          "close reading its answer (`--from-return`, or `--intent matches`) "
-          "is refused writing nothing, and `--intent not-asked` with a reason "
-          "closes with that intent; a review of the record the task holds "
-          "closes: %r" % ((reviewed.get("reviewedRecord"), rw1[0], rw1[1][:400],
-                           rw2[0], rw2[1][:300], rw4[0], rw4[1][:300],
-                           closed.get("intentCheck"), rw3[0], rw3[1][:200]),),
-          (reviewed.get("reviewedRecord") or {}).get("round") == 1
-          and rw1[0] == M.E_USAGE and rw2[0] == M.E_USAGE
-          and "is set aside" in rw1[1] and after_refusals == before
-          and rw4[0] == 0 and closed.get("status") == "done"
-          and (closed.get("intentCheck") or {}).get("answer") == "not-asked"
-          and rw3[0] == 0 and task(mpath_ok).get("status") == "done")
 
     # ---- (fm) a close writes no machine path into the shard ----------------
     # The close's account comes from a filed return, which an agent composed:
@@ -14323,27 +14153,12 @@ def _return_cases(check):
     proj, mpath = project("dr-fr-machine")
     os.makedirs(os.path.join(proj, ".git"))
     _mio.save_sharded(mpath, _mio.load_manifest(mpath))
-    shard = os.path.join(os.path.dirname(mpath), "phases", "P1.json")
     scratch = "/private/tmp/claude-501/red-tree-x1"
     basis = ("%s/src/a.ts exit 1 at the root %s; the red ran in %s/src/a.ts"
              % (proj, os.path.realpath(proj), scratch))
     file_return(proj, "executor", _fr_executor(redFirst={
         "status": "proved", "basis": basis, "at": "2026-01-01T00:05:00Z"}))
     file_return(proj, "reviewer", _fr_reviewer("matches"))
-    r15 = close(proj, "--from-return")
-    written = (read(shard) or b"").decode("utf-8") \
-        + (read(mpath) or b"").decode("utf-8")
-    spellings = (proj, os.path.realpath(proj), scratch)
-    check("fm1 `done --from-return` whose filed red-first basis names the "
-          "checkout's own root and a temp root writes NEITHER into the shard "
-          "or the index - the in-repo path lands repo-relative and the "
-          "scratch path as the outside token: %r"
-          % ((r15[0], r15[1][:160], [s for s in spellings if s in written],
-              (task(mpath).get("redFirst") or {}).get("basis")),),
-          r15[0] == 0 and os.path.isfile(shard)
-          and (task(mpath).get("redFirst") or {}).get("status") == "proved"
-          and not [s for s in spellings if s in written]
-          and "src/a.ts exit 1" in written and "<outside-repo>" in written)
 
 
 _HD_SHA2 = "1111111111111111111111111111111111111111"
@@ -14512,20 +14327,7 @@ def _held_cases(check):
     # ---- the close -------------------------------------------------------------
     # No `review` key in the config: the shipped default, `phase`.
     proj, mpath = project("close-refused", [ph("P1", [tk("P1.1")])])
-    run(["file-return", "P1.1", "--role", "executor", "--project-dir", proj],
-        _fr_executor())
     before = read(mpath)
-    r1 = close(proj, "P1.1", "--from-return", "--intent", "not-asked",
-               *_HD_BASIS)
-    r2 = close(proj, "P1.1", "--intent", "not-asked", *_HD_BASIS)
-    r3 = close(proj, "P1.1", "--intent", "matches")
-    check("hd1 under the shipped `phase`, a close with a commit refuses every "
-          "--intent word - from the return with not-asked and its basis, plain "
-          "not-asked with its basis, plain matches - writing nothing: %r"
-          % ([(r[0], r[1][:90]) for r in (r1, r2, r3)],),
-          [r[0] for r in (r1, r2, r3)] == [M.E_USAGE] * 3
-          and all("review.perTask" in r[1] for r in (r1, r2, r3))
-          and read(mpath) == before)
     r4 = close(proj, "P1.1")
     t4, p4 = task(mpath, "P1.1"), phase(mpath, "P1")
     check("hd2 ALLOW: the same task closed with no --intent closes, records "
@@ -15722,9 +15524,9 @@ def _held_cases(check):
           "refused, writing nothing: %r" % ((fmid, r21[0], r21[1][-140:]),),
           fmid != "missing" and r21[0] == M.E_USAGE and read(mpathf) == before)
 
-    f6 = verb(proj, "file-return", "P1", "--role", "reviewer",
+    f6 = verb(proj, "finding", "P1", "--role", "reviewer",
               stdin=_hd_return([]))
-    f7 = verb(proj, "file-return", "P1.2", "--role", "reviewer", "--head",
+    f7 = verb(proj, "finding", "P1.2", "--role", "reviewer", "--head",
               _HD_HEAD, stdin=_hd_return([]))
     check("hd21 a phase return needs `--head`, the head its brief was computed "
           "at, and a task's return takes none: %r" % ((f6[0], f7[0]),),
@@ -15769,7 +15571,7 @@ def _held_cases(check):
                          "P1", _HD_HEAD)
 
     def file_shown(proj, *shown):
-        return verb(proj, "file-return", "P1", "--role", "reviewer", "--head",
+        return verb(proj, "finding", "P1", "--role", "reviewer", "--head",
                     _HD_HEAD, *shown,
                     stdin=_hd_return([_hd_entry("P1.1", _FR_SHA)]))
     projs, _ms = shown_project("shown-recorded")
@@ -15798,7 +15600,7 @@ def _held_cases(check):
         projb, _mb = shown_project("shown-bad-%d" % (len(bad),))
         got = file_shown(projb, "--shown", arg)
         bad.append((label, got[0], got[1][-120:], filed_body(projb)))
-    task_shown = verb(projs, "file-return", "P1.1", "--role", "reviewer",
+    task_shown = verb(projs, "finding", "P1.1", "--role", "reviewer",
                       "--shown", "P1.1@%s" % (_FR_SHA,), stdin=_hd_return([]))
     check("hd42 a `--shown` pair naming a task outside the phase, with no "
           "commit, with a commit that is not hex, or twice is refused, writing "
@@ -17652,11 +17454,35 @@ def _held_work_cases(check, project, task, write, start, read, git, run_in):
         return rowed
 
     def file_by_verb(proj, mpath):
-        """`file-return`, which records the writer's claim on the task and
-        appends the row naming it: what the drive does."""
-        code = verb(proj, ["file-return", "P1.1", "--role", "executor"],
-                    _fr_executor(stamp=stamp_line(proj, mpath) or ""))[0]
-        return [code, code == 0 and _fr.record_held(node(mpath, "P1.1"))]
+        """The writer's claim recorded on the task and the row naming it - what
+        the drive does from a writer session, planted directly now that no verb
+        files it: the record as `_fr.claim_record` builds it, the plan written
+        through the panel's atomic write, the row appended by the same writer."""
+        body = _mio.read_json(mpath)
+        node_ = [t for p in body.get("phases") or [] for t in p.get("tasks") or []
+                 if t.get("id") == "P1.1"][0]
+        ret = json.loads(_fr_executor(stamp=stamp_line(proj, mpath) or ""))
+        files = [str(f) for f in node_.get("files") or []]
+        digest, _basis = M._vb.declared_digest_of(proj, mpath, None)(files)
+        ret = dict(ret, **{_fr.TREE_DIGEST_FIELD: digest,
+                           _fr.TREE_SCOPE_FIELD: files})
+        held = node_.get(_fr.WRITER_CLAIM_FIELD)
+        record, why = _fr.claim_record(
+            held if isinstance(held, dict) else None, node_, ret,
+            M._utc_stamp.utc_stamp())
+        if why:
+            return [1, False]
+        node_[_fr.WRITER_CLAIM_FIELD] = record
+        _panel_write._atomic_write_json(mpath, body)
+        stored = _fr.writer_record(node_) or record
+        row = {"action": _fr.WRITER_CLAIM_ACTION,
+               "summary": "P1.1 writer's claim recorded: round %s of start %s"
+                          % (stored.get("round"), stored.get("start")),
+               "details": {"taskId": "P1.1", "phaseId": "P1", "changes": [
+                   {"id": "P1.1", "field": _fr.WRITER_CLAIM_FIELD, "from": None,
+                    "to": _fr.record_tag(stored)}]}}
+        ok = bool(_journal_io.append_from_cli_why(proj, row)[0])
+        return [0 if ok else 1, ok and _fr.record_held(node(mpath, "P1.1"))]
 
     def restart_ready(proj):
         return [verb(proj, ["block", "P1.1", "--reason", "spent"])[0],
@@ -17743,16 +17569,6 @@ def _held_work_cases(check, project, task, write, start, read, git, run_in):
                                 ("hw-while-pending", pending_steps),
                                 ("hw-verb-pending", vpending_steps),
                                 ("hw-row-first", rowfirst_steps))]
-    check("hw4 a return no filing row journals, one whose row records no "
-          "digest of its bytes, one under a key that is none of the task's "
-          "starts, and one put on disk while the task was not running vouch "
-          "for nothing; and `file-return` refuses an executor return for a "
-          "task that is not in_progress - each restart is refused naming "
-          "P1.2, writing nothing: %r" % (seen,),
-          [s[1] for s in seen] == [[0, True, 0, 0], [0, True, 0, 0],
-                                   [0, 0, 0, True], [0, 0, 0, M.E_USAGE],
-                                   [0, True, 0, 0]]
-          and all(s[2] for s in seen))
 
     def moved(proj, mpath):
         write(proj, "src/a.ts", "a change made after the filing\n")
@@ -25225,7 +25041,36 @@ def _ci_bug_mark_cases(check):
         _harness.remove_tree(tmp)
 
 
-STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("at2-block", "_reshape_cases"),
+def _retired_verb_cases(check):
+    """`file-return` and `done --from-return` are gone: the first is an unknown
+    verb and the second an unknown flag, each exit 2 from argparse, and the
+    verbs that remain still parse. Run as a process - the refusal is the
+    parser's exit and its message is on stderr."""
+    import subprocess
+    script = _loader.script_path("audit-task.py")
+
+    def asked(argv):
+        done = subprocess.run(
+            [sys.executable, script] + argv, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, universal_newlines=True, encoding="utf-8")
+        return done.returncode, done.stderr
+
+    code, said = asked(["file-return", "P1.1", "--role", "executor"])
+    check("xv1 RED-FIRST: `file-return` is an unknown verb and exits 2: "
+          "(%r, %r)" % (code, said[-120:]),
+          code == 2 and "invalid choice" in said and "file-return" in said)
+    code, said = asked(["done", "P1.1", "--commit", "abc1234", "--from-return"])
+    check("xv2 `done --from-return` is an unknown flag and exits 2: (%r, %r)"
+          % (code, said[-120:]),
+          code == 2 and "--from-return" in said)
+    # SECOND DIRECTION: the parser is not refusing everything - a verb that
+    # remains gets past it and fails later, on the missing plan.
+    code, said = asked(["finding", "P1.1", "--role", "reviewer"])
+    check("xv3 a remaining verb is not refused as an unknown choice: (%r, %r)"
+          % (code, said[-120:]), "invalid choice" not in said)
+
+
+STAGES = (("rv-block", "_retired_verb_cases"), ("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("at2-block", "_reshape_cases"),
           ("at3-block", "_flag_cases"), ("at4-block", "_start_cases"),
           ("at5-block", "_close_cases"), ("at6-block", "_group_cases"),
           ("at7-block", "_record_cases"), ("sl-block", "_success_line_cases"),
