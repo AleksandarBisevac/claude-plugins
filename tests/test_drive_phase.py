@@ -14781,9 +14781,11 @@ def _signal_cases(check):
                                     "project": "<project>", "role": "<role>"}
     said = template.replace('python3 "S/', 'S/')
     missing = [w for w in SIGNAL_VERB_WORDS if "`%s`" % (w,) not in phase_md]
-    check("sn4 commands/phase.md states the dispatch prompt in the driver's own "
-          "words and names each verb the signal uses: %r" % ((said, missing),),
-          said in phase_md and not missing and "--signal" in phase_md)
+    check("sn4 commands/phase.md names each verb the signal uses and no longer "
+          "states the Agent dispatch prompt - a task's writer is a session the "
+          "`run:` line starts, so a document carrying that prompt would send an "
+          "orchestrator to an Agent call nothing answers: %r" % ((said, missing),),
+          said not in phase_md and not missing and "--signal" in phase_md)
     # THE SESSION'S BUDGET IS ITS OWN. An orchestrator running under its own
     # --max-budget-usd read the writer's run line, saw a --budget-usd larger than
     # what it had left, and stopped to ask whether the child's spend was its own.
@@ -24579,8 +24581,9 @@ def _rf_wave_drop(check):
 
 
 def _rf_verb_brief(check):
-    """`brief --role executor` prints a brief for a task started by the verb, as
-    it does for one the drive dispatched; a task never started still has none."""
+    """`brief --role executor` prints no brief for a task started by the verb -
+    the executor brief is retired, a writer being a session handed its prompt -
+    and writes none; a task never started has no brief to print either."""
     M, why = _load("drive_phase_verb_brief")
     if M is None:
         check("rf10 the driver loads", False, why)
@@ -24598,11 +24601,12 @@ def _rf_verb_brief(check):
     folder = os.path.join(root, ".claude", "state", "briefs", "P1.1")
     written = sorted(n for n in os.listdir(folder)
                      if n.endswith(".executor.md")) if os.path.isdir(folder) else []
-    check("rf10 a task started by the verb gets its executor brief from `brief "
-          "--role executor`, written where the drive's dispatch writes one: %r"
-          % ((scode, sout[-200:], code, text[:200], written),),
-          scode == 0 and code == 0 and text.startswith("# Executor brief")
-          and "P1.1" in text and len(written) == 1)
+    check("rf10 a task started by the verb gets NO executor brief from `brief "
+          "--role executor` - the role is retired, so the read is refused "
+          "(exit 2) and nothing is written where the drive's dispatch wrote "
+          "one: %r" % ((scode, sout[-200:], code, text[:200], written),),
+          scode == 0 and code == 2 and "# Executor brief" not in text
+          and written == [])
     # A write for a task with no start is refused by the brief writer too, so
     # the folder alone cannot tell an attempt from none: the refusal printed is
     # the read's own, never the write's.

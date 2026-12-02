@@ -914,7 +914,7 @@ def decide(data, *, cfg=None, state_dir=None, logs_dir=None,
     #     A manifest write is checked against the concurrency lock instead — see
     #     step 2a-ii.
     # 2a-0. THE PLAN IS THE ORCHESTRATOR'S, AND THE EXEMPTION SAID OTHERWISE.
-    #     `agents/audit-executor.md` puts the manifest with the
+    #     The writer's brief puts the manifest with the
     #     orchestrator, and this gate exempted it from everybody — so a subagent
     #     refused a source file could, and did, widen its own scope instead:
     #     measured on a live run, four tasks out of five took that route because
@@ -1291,7 +1291,7 @@ def decide(data, *, cfg=None, state_dir=None, logs_dir=None,
         head += note["stated"] + "\n"
     # THE REMEDY BRANCHES BY AUDIENCE, and it did not. The old text
     # told every reader to "add a task covering this file to <manifest>" — but a
-    # subagent may not edit the manifest (`agents/audit-executor.md` puts it with
+    # subagent may not edit the manifest (the writer's brief puts it with
     # the orchestrator) and has no channel to the human, so the one line addressed
     # to it sent it into an action it is forbidden to take. Measured: one executor
     # stopped and asked the operator which of two things IT should do, and across

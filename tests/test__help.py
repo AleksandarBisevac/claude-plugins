@@ -525,8 +525,8 @@ def _cases(check):
     # --- the guide agent ----------------------------------------------------------
     cards = {c["name"]: c for c in M.agent_cards()}
     check("g1 every shipped agent is read off its own file",
-          {"audit-executor", "audit-explorer", "audit-reviewer", M.GUIDE}
-          <= set(cards), repr(sorted(cards)))
+          {"audit-explorer", "audit-reviewer", M.GUIDE} <= set(cards)
+          and "audit-executor" not in cards, repr(sorted(cards)))
     guide = M.guide_card()
     check("g2 the guide's card carries the tools its FILE grants, so a hint "
           "cannot advertise a capability it does not have",

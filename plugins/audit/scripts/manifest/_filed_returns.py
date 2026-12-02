@@ -656,9 +656,9 @@ def _reviewer_problems(body, task=None):
 
 def return_problems(role, body, task=None):
     """Every way `body` falls short of the shape `role` files with, as sentences
-    naming the field - `agents/audit-executor.md`'s and
-    `agents/audit-reviewer.md`'s return blocks, plus the executor's `stamp`,
-    which `drive-phase.py submit` takes rather than the agent. Empty is the one
+    naming the field - the writer's return as `_executor_problems` states it
+    and `agents/audit-reviewer.md`'s return block, plus the executor's `stamp`,
+    which the drive takes rather than the session. Empty is the one
     answer that files; a role this module does not know is a problem too,
     never a pass. `task` is the reviewed task (when the caller has one, in
     `mode: task`): a reviewer's `matches` answer whose `intent.note` quotes

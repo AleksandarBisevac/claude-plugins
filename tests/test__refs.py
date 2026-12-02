@@ -4039,7 +4039,7 @@ def _executor_name_cases(check):
           "(exit %d, %d file(s))" % (code, len(hits)), code == 0 and len(hits) >= 3)
     tmp = tempfile.mkdtemp(prefix="qg-nx-")
     try:
-        subprocess.run(["git", "-C", tmp, "init", "-q"], check=True)
+        _harness.git(None, "init", "-q", tmp, prefix=("git",))
         _write(tmp, "tools/x.py", "# agent: %s\n" % (name,))
         _write(tmp, "plugins/other.md", "%s\n" % (name,))
         code, hits = _grep_hits(tmp, name, ("tools",))

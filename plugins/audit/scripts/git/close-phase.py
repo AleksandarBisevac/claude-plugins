@@ -1863,6 +1863,9 @@ def pending_beyond_stamp(target, phase_id, project, tree, also=()):
             continue
         for entry in [e for e in listing.split("\0") if len(e) > 3]:
             changed = entry[3:]
+            if label == _evidence_io.RETURNS_PLACE:
+                found.append("%s is a filed return's change" % (changed,))
+                continue
             hcode, head = _git_text(tree, ["show", "HEAD:%s" % (changed,)])
             try:
                 # Raw, as `git show` hands HEAD's side over: a text-mode read

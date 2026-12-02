@@ -2447,9 +2447,8 @@ the schema gains is a red build before it is a warning at a user's site.
 
 ### `plugins/audit/scripts/manifest/_filed_returns.py`
 Where an agent's **filed return** lives, what shape it must have, and how it is read.
-An executor's return is the writer's record on the task and `audit-task.py finding --role
-reviewer` records a reviewer's - each a record in the shard, never a file now (the `file-return` verb and
-`done --from-return` are removed) - `audit-task.py done` and
+`audit-task.py file-return` writes an executor's return and `audit-task.py finding --role
+reviewer` a reviewer's - each a record in the shard, never a file now - `audit-task.py done` and
 `audit-lookup.py brief` read it, and `commit-task-work.py` reads its `claims` — three entry
 points at one layer that may not import each other, so the facts they must agree on live
 here once. `return_rel`/`return_path` derive `<evidence dir>/returns/<taskId>/<start>.<role>.json`

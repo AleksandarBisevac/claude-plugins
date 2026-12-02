@@ -24,7 +24,7 @@ Config: `.claude/audit.config.json` → `tddReminder` (see _config.DEFAULTS):
         "warn-always" — ignore manifest coverage
 
 THE NUDGE IS WORDED IN THE MODE THE TASK WAS GIVEN (`_warn_text`). Three test
-disciplines are ordered by `agents/audit-executor.md`, and this hook knew one of
+disciplines are ordered by the writer's prompt (`audit-lookup.py brief`), and this hook knew one of
 them: it exempted "gate-only" and said "write or update a test first (red, then
 green)" to everything else — including a "regression" task, whose brief orders the
 opposite order (implement the change, THEN add the tests locking the corrected

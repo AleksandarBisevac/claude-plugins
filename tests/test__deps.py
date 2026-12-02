@@ -1592,10 +1592,11 @@ def _agent_ending_cases(check):
           "block is the submit, no section follows it, and it says a printed "
           "return files nothing: %r" % (real,), real == [])
     named = M.submit_filing_agents()
-    check("ae2 the rule reads at least the executor's and the reviewer's "
-          "definitions - a walk finding no filing agent is no verdict: %r"
-          % (named,),
-          "audit-executor.md" in named and "audit-reviewer.md" in named
+    check("ae2 the rule reads at least the reviewer's definition - the one "
+          "agent that files a return - and not the executor's, which no "
+          "longer exists, nor the explorer's - a walk finding no filing agent "
+          "is no verdict: %r" % (named,),
+          "audit-reviewer.md" in named and "audit-executor.md" not in named
           and "audit-explorer.md" not in named)
 
     tmp = tempfile.mkdtemp(prefix="audit-deps-ending-")

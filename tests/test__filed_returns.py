@@ -6,10 +6,10 @@ role owes, the write-once create and the read.
 WHAT IS PINNED, and why each one is here rather than trusted:
 
 - **The shape is the brief's.** `fr6` reads the field list off
-  `agents/audit-executor.md`'s own return block and deletes each declared field
+  `agents/audit-reviewer.md`'s own return block and deletes each declared field
   in turn, so a field the brief grows is one the check must refuse the absence
-  of; `fr7` holds the red-first words equal to the schema enum. Neither keeps a
-  second copy of what it compares.
+  of or this case must list as optional; `fr7` holds the red-first words equal
+  to the schema enum. Neither keeps a second copy of what it compares.
 - **Both directions.** Every refusal sits beside the whole return that files, so
   a check refusing everything fails here as surely as one refusing nothing.
 - **A start is part of the path.** Two starts of one task read two files; a
@@ -22,6 +22,7 @@ import ast
 import hashlib
 import json
 import os
+import re
 import sys
 
 import _harness                                    # sets sys.path for scripts/ + hooks/
@@ -67,25 +68,34 @@ def _cases(check):
           and M.return_path(root, task, "executor").startswith(root))
 
     # ---- the shape ----------------------------------------------------------
-    with open(os.path.join(_output.PLUGIN_ROOT, "agents", "audit-executor.md"),
+    # The agents directory holds the reviewer's brief alone: the writer is a
+    # session with no brief file, so its shape has no document to be read off
+    # and is pinned by the cases below (`rp3`...). What a document can still
+    # declare is the reviewer's return block, read here.
+    with open(os.path.join(_output.PLUGIN_ROOT, "agents", "audit-reviewer.md"),
               "r", encoding="utf-8") as fh:
-        block = _refs._return_block(fh.read()) or ""
-    keys = _refs._return_keys(block)
-    optional = [k for k in keys if '"%s": "optional:' % (k,) in block]
+        brief = fh.read()
+    block = brief.split("## Return format", 1)[-1].split("\n## ", 1)[0] \
+        if "## Return format" in brief else ""
+    keys = re.findall(r'^ "([A-Za-z]+)":', block, re.M)
+    # Declared and deliberately not demanded: `preExisting` is findings the diff
+    # did not cause, and `tasks` is the phase return's per-task answers.
+    optional = ["preExisting", "tasks"]
     unnamed = []
     for key in keys:
         if key in optional:
             continue
-        body = _executor()
+        body = _reviewer()
         body.pop(key, None)
-        if not any("`%s" % (key,) in p for p in M.return_problems("executor", body)):
+        if not any("`%s" % (key,) in p for p in M.return_problems("reviewer", body)):
             unnamed.append(key)
-    check("fr6 every field agents/audit-executor.md declares is one the check "
-          "refuses the absence of, BY NAME - the keys read off the brief, so a "
-          "field it grows is demanded here too; and a whole return has no "
-          "problem: %r" % ((keys, optional, unnamed),),
-          len(keys) >= 5 and unnamed == []
-          and M.return_problems("executor", _executor()) == [])
+    check("fr6 every field agents/audit-reviewer.md declares is one the check "
+          "refuses the absence of, BY NAME, or one this case lists as optional "
+          "- the keys read off the brief, so a field it grows is demanded here "
+          "too; and a whole return has no problem: %r" % ((keys, optional, unnamed),),
+          len(keys) >= 3 and unnamed == []
+          and set(optional) <= set(keys)
+          and M.return_problems("reviewer", _reviewer()) == [])
     enum, problem = _refs._red_first_enum(_refs.REPO_ROOT)
     check("fr7 the red-first words are the schema's enum, in its order - the "
           "plugin runs from an installed copy where the schema is not where the "

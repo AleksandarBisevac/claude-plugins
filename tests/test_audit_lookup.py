@@ -899,7 +899,7 @@ def _brief_cases(check):
 
     # ---- the reviewer's brief waits for the executor's filed return --------
     proj, mpath = project("bf-review", _bf_manifest())
-    rpath = brief_file(proj, "P1.1", "20260101T000000Z.reviewer.md")
+    brief_file(proj, "P1.1", "20260101T000000Z.reviewer.md")
     code1, said1 = brief(proj, mpath, "P1.1", "reviewer")
     code2, _said2 = brief(proj, mpath, "P1.1", "reviewer")
     code3, said3 = brief(proj, mpath, "P1.1", "reviewer")
@@ -1613,7 +1613,7 @@ def _brief_cases(check):
     with contextlib.redirect_stdout(console), contextlib.redirect_stderr(err_w):
         try:
             pass
-        except Exception as exc:                                   # noqa: BLE001
+        except Exception:                                          # noqa: BLE001
             pass
     console.flush()
 
@@ -2809,12 +2809,11 @@ def _dependants_cases(check):
                            for n in range(count)))
     proj_m, mpath_m = _di_project(root, "di-many", many, page_files)
     mcode, mtext = _di_brief(proj_m, mpath_m, "executor")
-    mbody = _di_section(mtext) or []
     out = io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
         try:
             pass
-        except SystemExit as exc:
+        except SystemExit:
             pass
     _harness.remove_tree(root)
 
@@ -2891,8 +2890,6 @@ def _guide_section_cases(check):
     files["README.md"] = "\n".join(_GD_README)
     proj, mpath = _di_project(root, "gd", _bf_manifest(), files)
     code, text = _di_brief(proj, mpath, "executor")
-    body = _gd_section(text)
-    rows = [ln for ln in (body or []) if ln.startswith("- ")]
 
     declared = _bf_manifest()
     declared["phases"][0]["tasks"][0]["files"].append("docs/GUIDE.md")

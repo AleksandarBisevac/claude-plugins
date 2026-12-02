@@ -204,7 +204,7 @@ def _cases(check):
     _v_sub, _m_sub = M.decide(_sub_man, cfg=cfg_custom, state_dir=sd,
                               logs_dir=ld)
     check("a4b a SUBAGENT is refused the manifest, which the orchestrator is "
-          "allowed - the contract in audit-executor.md said so and only the "
+          "allowed - the writer's brief once said so and only the "
           "guard can be checked",
           _v_sub == "block" and "belongs to the orchestrator" in _m_sub,
           repr((_v_sub, _m_sub[:120])))
@@ -1230,49 +1230,44 @@ def _cases(check):
           "of three sends the reader to fix the wrong one: %r" % (m_n,),
           "`files`" in m_n and "`outputs`" in m_n and "`fileIndex`" in m_n)
 
-    # (t) ONE DEFINITION OF "TRIVIAL", AND IT IS THIS GATE'S. `audit-executor.md`
-    # told the executor to stay in its `files` scope "unless a trivial adjacent
-    # fix is unavoidable"; this hook defines trivial by MAGNITUDE and a
+    # (t) ONE DEFINITION OF "TRIVIAL", AND IT IS THIS GATE'S. The executor's
+    # brief once told the writer to stay in its `files` scope "unless a trivial
+    # adjacent fix is unavoidable"; this hook defines trivial by MAGNITUDE and a
     # one-file-per-session budget and knows nothing about unavoidability. Same
-    # word, two rules, and the one the executor read is the one that does not
-    # decide - so a brief promised an edit the gate refused. The gate keeps the
-    # definition because the gate is what enforces it; the brief cites it.
+    # word, two rules, and the one the writer read was the one that does not
+    # decide. The brief is gone (a writer is a session handed its prompt), so
+    # the check now reads the two documents an agent could still take a
+    # definition from, and the gate keeps the only one.
     #
     # READ, NOT CAUGHT: a suite that cannot open the document it compares must
     # fail rather than assert over an empty string.
-    _brief_path = os.path.join(_output.PLUGIN_ROOT, "agents",
-                               "audit-executor.md")
-    with open(_brief_path, "r", encoding="utf-8") as _fh:
-        _brief = _fh.read()
+    _docs = {}
+    for _rel in (("agents", "audit-reviewer.md"),
+                 ("reference", "execute-task.md")):
+        _brief_path = os.path.join(_output.PLUGIN_ROOT, *_rel)
+        with open(_brief_path, "r", encoding="utf-8") as _fh:
+            _docs["/".join(_rel)] = _fh.read()
 
     def _own_exception(text):
-        """The words with which the brief would be DEFINING trivial itself
+        """The words with which a document would be DEFINING trivial itself
         rather than pointing at the gate that does.
 
         Deliberately not the word `trivial`: the repair is one definition cited,
-        not a banned vocabulary, and the brief has to be able to name the thing
-        it is pointing at. t3 drives this predicate against the sentence that was
-        actually there, so the empty result in t2 is a measurement."""
+        not a banned vocabulary. t3 drives this predicate against the sentence
+        that was actually there, so the empty result in t2 is a measurement."""
         return [w for w in ("unavoidable", "trivialLineThreshold",
                             "lines or fewer", "small enough to skip")
                 if w in text]
 
-    check("t1 the executor brief points at the gate by name, so a reader "
-          "meeting the word can reach the definition that decides",
-          "require-plan.py" in _brief
-          and "Stay inside the task's `files` scope" in _brief,
-          repr(_brief_path))
-    check("t2 ...and states no criterion of its own for when an adjacent file "
-          "is allowed: %r" % (_own_exception(_brief),),
-          _own_exception(_brief) == [])
+    _own = {name: _own_exception(text) for name, text in sorted(_docs.items())}
+    check("t2 the reviewer's brief and the task reference state no criterion of "
+          "their own for when an adjacent file is allowed: %r" % (_own,),
+          len(_own) == 2 and all(found == [] for found in _own.values()))
     check("t3 ...and that check can fail - the sentence that used to be there "
           "is caught by the same predicate",
           _own_exception("Stay inside the task's `files` scope unless a "
                          "trivial adjacent fix is unavoidable - then say so in "
                          "the outcome.") == ["unavoidable"])
-    check("t4 ...while the word itself stays legal beside the pointer, because "
-          "a brief that may not name what it cites cannot cite it",
-          "trivial" in _brief)
     _v_t, _m_t = refuse("selftest-t5", file_path="src/search/new.ts")
     check("t5 and the ONE definition is still here, spelled out where the "
           "refusal is read: magnitude, and the per-session budget",

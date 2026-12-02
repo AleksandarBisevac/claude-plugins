@@ -345,10 +345,7 @@ def record_rels(manifest_path, phase, project, git_root, head_index=None,
     for absolute in ([index_abs, phase_abs] + _shard_files(raw, index_abs)
                      + _shard_files(head_index, index_abs)
                      + [path for _place, path in
-                        _evidence_io.record_places(project, config)]
-                     # Frozen history, no longer written: a return an earlier
-                     # release committed is never a task's own change.
-                     + [_evidence_io.returns_dir(project, config)]):
+                        _evidence_io.record_places(project, config)]):
         rel = _rel(absolute, git_root)
         if rel is not None and rel not in found:
             found.append(rel)

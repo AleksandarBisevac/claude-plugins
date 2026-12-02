@@ -1866,7 +1866,7 @@
             },
             "return": {
               "type": "object",
-              "description": "The executor's return as submitted, in the shape `agents/audit-executor.md` declares, with the stamp, the red-first block and the case-binding readings `submit` fills."
+              "description": "The executor's return as submitted, in the shape `_filed_returns.return_problems` demands of the writer's role, with the stamp, the red-first block and the case-binding readings the drive fills."
             }
           }
         }

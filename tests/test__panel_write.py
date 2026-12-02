@@ -1020,7 +1020,7 @@ def _cases(check):
         # installed is a check about the laptop: green here, absent on CI, and
         # silently vacuous either way.
         os.makedirs(os.path.join(_pproj, ".claude", "agents"), exist_ok=True)
-        for _name in ("code-reviewer", "random-agent", "audit-executor"):
+        for _name in ("code-reviewer", "random-agent", "audit-reviewer"):
             with open(os.path.join(_pproj, ".claude", "agents", _name + ".md"),
                       "w", encoding="utf-8") as _fh:
                 _fh.write("---\nname: %s\ndescription: fixture\n---\n" % _name)
@@ -1132,8 +1132,8 @@ def _cases(check):
         check("audit's own agent is marked required and allowed through a policy "
               "that denies everything - and it is the FIXTURE's copy, not one this "
               "machine happens to have installed",
-              (_by_pre(_rows).get("audit-executor") or {}).get("required") is True
-              and (_by_pre(_rows).get("audit-executor") or {}).get("verdict")
+              (_by_pre(_rows).get("audit-reviewer") or {}).get("required") is True
+              and (_by_pre(_rows).get("audit-reviewer") or {}).get("verdict")
               == "allow")
         check("somebody else's agent under the same policy resolves to a violation",
               (_by_pre(_rows).get("random-agent") or {}).get("verdict")

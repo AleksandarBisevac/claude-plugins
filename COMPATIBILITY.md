@@ -503,18 +503,24 @@ current. Neither is legacy, and a mutating command does not nudge you off either
 - **A task's `writerClaim` record, key and contents alike.** It holds the writer's
   (executor's) return for the task's current start - its claims, red-first proof and
   changed paths - with the round, the moment it was recorded and the declared-work digest
-  and files it was stamped on. Each filing replaces it, and the commit, `done`, the reviewer's brief and the drive read it back.
+  and files it was stamped on. Only `audit-task.py file-return --role executor` writes it
+  (the drive's own filing reaches it with the session's last message; `drive-phase.py submit` was removed in 4.0.0), each filing
+  replacing it, and the commit, `done`, the reviewer's brief and the drive read it back.
   It is listed here rather than promised because those readers are the plugin's own and
   its shape follows what they ask; the schema marks it `readOnly`. Adding it was additive -
   a plan without it validates and reads as before. What IS kept: an executor return FILE a
   start filed under `returns/` before the record existed is still read, through the
-  journal row that filed it, by every one of those readers. A reviewer's
+  journal row that filed it, by every one of those readers; and `file-return --role
+  executor` keeps taking the return on stdin as before - what changed is where it lands,
+  and that a return carrying no declared-work digest has one taken by the verb, so a
+  return typed straight into it is recorded bound as the drive's is. A reviewer's return
   return gains a `reviewedRecord` field naming the record it reviewed, added by the verb; a
   reviewer return filed without it is still read, said as not compared.
 - **A task's `reviewerRecord` and a phase's `reviewerRecords`, keys and contents alike.**
   They hold the reviewer's return - the task reviewer's for the task's current start, the
   phase reviewer's once per head - with the moment it was recorded. Only `audit-task.py
-  finding --role reviewer` writes them, and triage, `done --commit`,
+  finding --role reviewer` writes them (`file-return --role reviewer` reaches the same
+  write), and triage, `done --commit`,
   sign-off, `close-phase.py` and the drive read them back. They are listed here rather than
   promised for the reason `writerClaim` is; the schema marks both `readOnly`. Adding them
   was additive - a plan without them validates and reads as before. What IS kept: a
@@ -565,7 +571,7 @@ is still true of a nested key.
   records the task's intent as `deferred` and refuses every `--intent` word (a fix task
   `add --fixes` recorded closes only `not-asked` with its basis); the phase review
   answers each task at sign-off, in a `tasks` array it records with `finding <phaseId>
-  --role reviewer --head <sha>` (a
+  --role reviewer --head <sha>` (`file-return` with the same arguments records the same; a
   brief now adds `--shown`, the tasks it showed, which the
   verb records beside `tasks` as a `shown` list so the next round leaves them out; the flag
   is optional, and a return filed without the list — by an older plugin — reads as its
@@ -826,15 +832,12 @@ depending on an implementation:
   and the drive reads a session's last message itself and files it. A call to the removed verb
   exits 2 as an unknown verb, and a command after `--` is refused on every verb, since `submit`
   was the one that took one,
-- **`audit-task.py file-return` and `done --from-return` — removed in 4.0.0, a major.** A
-  writer's claim and a reviewer's answer are recorded on the task in its shard (the reviewer's
-  by `finding --role reviewer`), and `done` reads them there. Passed, `file-return` is an
-  unknown verb and `--from-return` an unknown flag: each exits 2 from the parser, writing
-  nothing; a close takes its outcome from `--descriptive`, `--technical` and `--verified-by`.
-  `audit-lookup.py brief --role executor` exits 2 too, naming the writer prompt. The filed
-  returns an earlier release wrote under `evidence.dir` are no longer written, and the
-  directory is read as history and never rewritten: the report and the example ledgers still
-  read a return committed in a repository, with the basis named.
+- **`audit-lookup.py brief --role executor` — removed in 4.0.0, a major.** A task's writer is a
+  headless session handed the writer prompt the drive builds, so the executor brief the verb
+  printed has no reader. Passed `--role executor`, it exits 2 naming the writer prompt; the
+  reviewer's brief is unchanged. `audit-task.py file-return` and `done --from-return` are NOT
+  removed: the drive files every writer's claim and closes every task through them, and they
+  keep the contract stated above.
 - **the `audit:audit-executor` agent — removed in 4.0.0, a major.** A task's writer is a headless
   session (`run-agent-session.py --role writer`) with no agent definition, and no command
   dispatches an Agent for it, so `agents/audit-executor.md` is deleted and the name resolves
@@ -983,8 +986,7 @@ depending on an implementation:
   --intent-basis "<why>"`. A `--no-change` close is unchanged. A reviewer return FILE an
   older plugin filed under the evidence directory is still read as that start's answer.
   The record, the old file and their shape are outside the contract;
-  `finding --role` is additive; `--from-return` and `file-return` were additive gains until
-  4.0.0, which removes both (below). A pipeline that closed with a typed or a
+  `--from-return`, `file-return` and `finding --role` are additive. A pipeline that closed with a typed or a
   missing intent is a pipeline that now stops, and the repair is the filed review or the
   stated `not-asked`,
 - **signing off a phase as `skipped`, under `review.perTask: phase` — and it changed.**

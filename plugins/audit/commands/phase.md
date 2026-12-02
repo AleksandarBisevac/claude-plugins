@@ -29,7 +29,7 @@ phase id to run. A phase id spelling a verb: ask (AskUserQuestion) which.
 3. `dispatch` → `run:` line under `--explain`: background Bash, whichever session it names
    (a writer's, a reviewer's, the phase reviewer's). The session is its own
    process under its own --budget-usd, set by executor.writerBudgetUsd; it is not drawn from this
-   session's budget, so launch the run: line as printed; `judge`,
+   session's budget, so launch the run: line as printed. `judge`,
    `wait` → do `next:`; `ask` → the human first (AskUserQuestion); `review` → read it whole,
    answer; `stop` → relay it whole.
 4. `done` → report what landed and where. **Phase sign-off** (orchestrator) is the drive's last

@@ -2903,16 +2903,16 @@ def _specific_cases(check):
           "exit=%r %s" % (code_m, json.dumps(got_m.get("redFirst"))[:300]),
           code_m == M.E_PROVED)
 def _wording_cases(check):
-    with open(os.path.join(M_PLUGIN, "agents", "audit-executor.md"), "r",
+    with open(os.path.join(M_PLUGIN, "reference", "execute-task.md"), "r",
               encoding="utf-8") as fh:
-        brief = fh.read()
+        ref = " ".join(fh.read().split())
     helps = [a.help for a in M.build_parser()._actions if "--case" in a.option_strings]
     check("sr64 every place that spells --case says it takes an id OR a full "
-          "label - the usage line, the flag's help, and the executor brief's "
-          "command template: %r" % (helps,),
+          "label - the usage line, the flag's help, and the reference "
+          "that tells the orchestrator what the helper takes: %r" % (helps,),
           "[--case ID|LABEL ...]" in (M.__doc__ or "")
           and helps and "full label" in helps[0]
-          and "[--case <id or full label of the case you added>]" in brief)
+          and "`--case` narrows to the ids or labels it names" in ref)
 
 
 # --- labels spelled twice or built at run time; two runners' tallies ---
@@ -3158,18 +3158,15 @@ def _unittest_cases(check):
           "how long it took: exit=%r %r" % (code_f, fix_run),
           code_f == M.E_PROVED and isinstance(fix_run.get("seconds"), float)
           and fix_run.get("exit") == 0)
-    with open(os.path.join(M_PLUGIN, "agents", "audit-executor.md"), "r",
-              encoding="utf-8") as fh:
-        brief = " ".join(fh.read().split())
     with open(os.path.join(M_PLUGIN, "reference", "execute-task.md"), "r",
               encoding="utf-8") as fh:
         ref = " ".join(fh.read().split())
-    check("sr97 the executor brief and execute-task.md both state the rule: HEAD's "
+    check("sr97 execute-task.md states the rule: HEAD's "
           "own test files must be green on HEAD's code, else narrow the command "
           "to the task's cases, and the fix must turn every failure green",
           all("HEAD's own test files" in t and "GREEN baseline" in t
               and "narrow the command to the task's cases" in t
-              and "fix run" in t for t in (brief, ref)))
+              and "fix run" in t for t in (ref,)))
 
 
 def _red_baseline_cases(check):
