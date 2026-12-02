@@ -7647,7 +7647,11 @@ def write_full_record(project, manifest_path, record, measured=None,
     it, a refusal leaving it byte for byte as it was - and a plan that states
     no boundary stamped in the same save (`since_change`), since a full run's
     record is its only copy and no ledger row is left to date the boundary
-    from. A stamp the index already states is left as it is."""
+    from. A stamp the index already states is left as it is.
+
+    THE PLAN HOLDS THE NEWEST FULL RUN ONLY, so each record written appends a
+    `full.run` journal row (`_say_full_run`), which stays when a later run
+    replaces the record."""
     wait = RECORD_WAIT_SECONDS if wait is None else wait
     config = _journal_io.load_config(project) if config is None else config
     stated, derived = _since_before_record(project, manifest_path, record,
@@ -7667,11 +7671,28 @@ def write_full_record(project, manifest_path, record, measured=None,
                 "since": {"written": False, "at": None,
                           "reason": got["reason"]}}
     since = _since_written(got, stated)
+    _say_full_run(project, record, config)
     if since["written"]:
         _say_since(project, manifest_path, derived, None, session_id, config)
     return {"written": True, "reason": None, "path": manifest_path,
             "releaseRefused": got["releaseRefused"], "replaced": got["answer"],
             "since": since}
+
+
+def _say_full_run(project, record, config):
+    """The `full.run` row of the full run's record `record`, appended once the
+    plan holds it: its run id, status, tested head, scope and duration, a
+    field the record does not hold left out. ADVISORY, as `_say_moved`'s row
+    is: the record is written either way."""
+    run = resolved_shared(record)
+    said = {"status": run.get("status"),
+            "head": (run.get("testedState") or {}).get("head"),
+            "scope": FULL_SCOPE,
+            "durationMs": run.get("durationMs")}
+    _journal_io.append_event(
+        project, _journal_io.FULL_RUN_ACTION, {"runId": run.get("runId")},
+        dict((key, value) for key, value in said.items() if value is not None),
+        config=config)
 
 
 def full_record_row(record):

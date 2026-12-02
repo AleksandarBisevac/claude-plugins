@@ -210,6 +210,7 @@ import _loader  # noqa: E402  (script_path: resolves run-test-gate.py and
 #                              those edges are not counted by `_deps`)
 import _manifest_io as _mio  # noqa: E402  (dual-format loader; single-file OR shards)
 import _evidence_io as _ev  # noqa: E402  (row_by_run, named_failing_suites)
+import _journal_io  # noqa: E402  (append_event: the one builder of a phase.ci row)
 import _status_facts  # noqa: E402  (CLOSED_BUG: the one reading of "not open"; CI_RED)
 import _panel_write  # noqa: E402  (project_of_manifest: the project a named manifest is in)
 import _manifest_rules as _rules  # noqa: E402  (bound_validator: the plan revalidated with a ci record in place)
@@ -941,12 +942,30 @@ def _put_ci(body, sharded, phase_id, record, check):
     return body, None, (previous, written)
 
 
+def _say_ci(project, phase_id, record):
+    """The `phase.ci` journal row of the `ci` record just written on phase
+    `phase_id`: the run id, the sha (as `head`), the conclusion and the basis,
+    a field the record does not hold left out. The phase holds its newest CI
+    record only; this row stays when a later one replaces it. ADVISORY: the
+    record is written whether or not the row lands."""
+    ids = {"phaseId": str(phase_id)}
+    if record.get("runId"):
+        ids["runId"] = record["runId"]
+    said = {"head": record.get("sha"),
+            "conclusion": record.get("conclusion"),
+            "basis": record.get("basis")}
+    _journal_io.append_event(
+        project, _journal_io.PHASE_CI_ACTION, ids,
+        dict((key, value) for key, value in said.items() if value is not None))
+
+
 def write_ci(project, manifest_path, phase_id, record):
     """`{"written", "reason", "previous", "record", "releaseRefused"}` - the
     record put on the phase through `_evidence_io.write_plan_file`, the one save
     of a plan file: the lock every plan writer takes, the file read under it,
     and the plan revalidated with the record in place before the save.
-    `written` False with no reason is the same record already there."""
+    `written` False with no reason is the same record already there. A record
+    written also appends a `phase.ci` journal row (`_say_ci`)."""
     validator = _rules.bound_validator()
     if validator.unreadable:
         return {"written": False, "reason": (
@@ -965,6 +984,8 @@ def write_ci(project, manifest_path, phase_id, record):
         outcome="nothing was written to the plan",
         repair="run this again once the lock is free")
     previous, written = got["answer"] or (None, None)
+    if got["written"]:
+        _say_ci(project, phase_id, written)
     return {"written": got["written"], "reason": got["reason"],
             "previous": previous, "record": written,
             "releaseRefused": got["releaseRefused"]}

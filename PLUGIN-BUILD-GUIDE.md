@@ -4605,7 +4605,12 @@ left out, cut by the journal to one `_excerpt` excerpt), `gateDigest`, `duration
 hold is left out. Every writer that reaches `_say_moved()` hands it the run itself, so a pointer
 `reconcile()` restores from a record says what the record says.
 
-**A full run is recorded in the plan as every other run is.** `write_full_record()` writes the
+**A full run is recorded in the plan as every other run is.** Each record written also appends a
+`full.run` journal row (`runId`, `status`, the tested `head`, `scope`, `durationMs`), which stays
+when a later run replaces the record; a refused record appends none (`pf9`, `pf10`). Both this row
+and `phase.ci` are advisory: with `journal.enabled` false there is none, and an append that fails
+is not reported.
+`write_full_record()` writes the
 newest full run of any verdict as the index's `meta.lastFullRun` — `run_record()`'s shape and its
 `RECORD_MAX_BYTES` bound, its steps, observations and `selectionMiss` — and, when that run was
 measured (`measured_full_summary()`: `_measurement_disqualification()` passed against the gate it
@@ -5921,8 +5926,11 @@ absent or failing, output that is not the run asked for, a completed run with no
 refused with its own exit, `E_UNREAD` (6, above the lock codes), nothing written. A run not yet
 concluded is recorded with a `basis` and no `conclusion`, and `--ci-unreported SHA --phase P
 --basis TEXT|- [--run RUNID]` records the same way a run not listed, or listed and not readable;
-the basis says which. The module docstring holds the table of what each case writes and what the
-drive does after it. The drive's CI cadence (`drive-phase.ci_settle`) only finds the run and hands
+the basis says which. A record written also appends a `phase.ci` journal row (the phase, the run
+id, the sha as `head`, the conclusion, the basis), since the phase holds its newest record only:
+a run recorded after another leaves both rows, and reading the same run again writes neither a
+record nor a row (`fgcr1`–`fgcr3`). The module docstring holds the table of what each case writes
+and what the drive does after it. The drive's CI cadence (`drive-phase.ci_settle`) only finds the run and hands
 it here: at a close anything unread is a did-line, and just before the sign-off commit every outcome
 is recorded, so the drive stops only on a refused record, a usage error or the lock - each stop
 followed by `CI_WAY_ON` - and nothing in the drive files a bug.

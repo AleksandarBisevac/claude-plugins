@@ -6831,6 +6831,29 @@ def _plan_file_caller_cases(check, tmp):
           and (meta.get(M.FULL_RECORD_KEY) or {}).get("runId") == "PF8"
           and (meta.get(M.SINCE_KEY) or {}).get("runId") == "PF8", got)
 
+    # A second full run replaces the record; each leaves its own `full.run`.
+    second = M.row_for(root, {"status": "passed", "durationMs": 34, "steps": [],
+                              "testedState": {"head": "b" * 40}},
+                       M.FULL_SCOPE, {}, {"runId": "PF9", "ts": stamp})
+    M.write_full_record(root, mpath, M.run_record(second))
+    said = [r.get("details") or {} for r in _journal_io.read_all(root)
+            if r.get("action") == "full.run"]
+    check("pf9 each `write_full_record` leaves one `full.run` row, so the run "
+          "a later one replaced still says its verdict: %r" % (said,),
+          [(d.get("runId"), d.get("status")) for d in said]
+          == [("PF8", "failed"), ("PF9", "passed")]
+          and (said[1].get("head"), said[1].get("scope"),
+               said[1].get("durationMs")) == ("b" * 40, M.FULL_SCOPE, 34))
+
+    root, mpath, spath = _pa_project(tmp, "pc-full-refused")
+    with io.open(mpath, "w", encoding="utf-8") as fh:
+        json.dump({"phases": []}, fh)
+    got = M.write_full_record(root, mpath, M.run_record(second))
+    said = [r for r in _journal_io.read_all(root)
+            if r.get("action") == "full.run"]
+    check("pf10 a full run the plan refused to record leaves no `full.run` row",
+          got.get("written") is False and said == [], (got, said))
+
 
 def _verb_mechanism_cases(check, tmp, at):
     """(pm) Each write mechanism the verbs' rows share beyond the ones pa1,

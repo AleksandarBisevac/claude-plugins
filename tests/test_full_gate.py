@@ -1745,6 +1745,47 @@ def _status_gate(root, mpath, ci_job=False):
     return proc.returncode, proc.stdout
 
 
+def _ci_rows(root):
+    import _journal_io
+    return [r.get("details") or {} for r in _journal_io.read_all(root)
+            if r.get("action") == "phase.ci"]
+
+
+def _ci_row_cases(check):
+    """(fgcr) The phase holds only its newest CI record, so each record written
+    leaves a `phase.ci` row."""
+    root, mpath = _full_repo("ci-rows", fullgate=None)
+    try:
+        other = "f" * 40
+        first = (0, _ci_json(123), "")
+        _ci(root, mpath, ["--ci-run", "123", "--phase", "P1"], first)
+        _ci(root, mpath, ["--ci-run", "124", "--phase", "P1"],
+            (0, _ci_json(124, conclusion="success", sha=other), ""))
+        rows = _ci_rows(root)
+        got = [(d.get("phaseId"), d.get("runId"), d.get("head"),
+                d.get("conclusion")) for d in rows]
+        check("fgcr1 RED-FIRST: recording CI run 123 failure then run 124 "
+              "leaves two phase.ci rows, each with its run id, sha and "
+              "conclusion: %r" % (got,),
+              got == [("P1", "123", _CI_SHA, "failure"),
+                      ("P1", "124", other, "success")])
+        _ci(root, mpath, ["--ci-run", "124", "--phase", "P1"],
+            (0, _ci_json(124, conclusion="success", sha=other), ""))
+        check("fgcr2 the same record read again writes nothing, so no row",
+              len(_ci_rows(root)) == 2, _ci_rows(root))
+        _ci(root, mpath, ["--ci-unreported", _CI_SHA, "--phase", "P1",
+                          "--basis", "no run was listed"], first)
+        last = _ci_rows(root)[-1]
+        check("fgcr3 an unreported run's row says the basis and the sha, with "
+              "no run id and no conclusion: %r" % (last,),
+              len(_ci_rows(root)) == 3
+              and last.get("basis") == "no run was listed"
+              and last.get("head") == _CI_SHA
+              and "runId" not in last and "conclusion" not in last)
+    finally:
+        _harness.remove_tree(root)
+
+
 def _ci_loop_cases(check):
     """The loop a cadence fed itself: a red run files a high bug, the next
     close commits it, CI's status step grades the plan holding it - and when
@@ -2216,6 +2257,7 @@ def _selftest():
         _learning_stdin_route_cases(check)
         _ci_run_cases(check)
         _ci_loop_cases(check)
+        _ci_row_cases(check)
     return _harness.run(body)
 
 
