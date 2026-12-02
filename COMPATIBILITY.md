@@ -30,13 +30,16 @@ That is the trade, made on purpose.
 | MINOR | no | new commands, new config keys, a new `meta.version`, new behaviour |
 | PATCH | no | fixes |
 
-The promise covers these surfaces and no others: the **manifest** you keep in your
+The promise covers these surfaces: the **manifest** you keep in your
 repository, the **config** you keep in `.claude/audit.config.json`, and the **verdict
 trailers** a task commit carries in your repository's history (section 3). Each is a
 record *you* own and the plugin reads. That is the whole basis for the choice — an
 upgrade must never invalidate a record you hold. The third is history rather than a
 file, which is why it joins the promise: a commit cannot be rewritten to suit a newer
 reader.
+
+Beside them one narrower thing is held: the **journal rows** you have committed stay
+(section 4), and their shape is not promised. Nothing else is covered.
 
 ## 1. The manifest schema version — `meta.version`
 
@@ -765,7 +768,8 @@ depending on an implementation:
   a silent result. Re-run `install` after an upgrade that renames anything,
 - the rendered report's HTML, its DOM and its Markdown twin,
 - the audit trail's row shape, the usage ledger's NDJSON fields, and the evidence
-  record's — all three are files this plugin writes and re-derives; the manifest's
+  record's — all three are files this plugin writes and re-derives (that a committed journal
+  row stays is section 4's promise, whatever its shape); the manifest's
   `testEvidence` block is the interface, and an evidence row is not. The block's
   `gradedBy` (a group member's copy of its carrier's pointer) and a phase review's
   `noEvidenceReason` and `acceptedCommits` are additive keys; a manifest without them
@@ -1103,6 +1107,40 @@ recorded commit from them, and say that is where they read it.
   takes the first `git log --topo-order` shows and names the rest, and that rule may be
   refined.
 
+## 4. The committed journal rows
+
+The journal (the audit trail, in `journal.dir`, `<manifest dir>/journal` unless set) is
+the record of who did what and when.
+Its rows' fields are not under this contract; that a row you committed stays is.
+
+### Promised
+
+- **The plugin never removes a committed journal row, and never rewrites one**, apart from
+  the one verb named below. Driving a phase, signing it off, merging it and removing its
+  worktrees leave every committed row where a reader finds it. Moving a task tree to a newer
+  head does put the tree's record paths back first (`git rm --cached` for one the old base
+  did not hold): that touches the tree's refreshed copy and index, and the head it then
+  checks out holds its committed rows as they were.
+- **Archiving moves, it does not delete.** `audit-journal.py archive` moves a past month's
+  committed file into `<journal dir>/archive/` with `git mv`, refuses to overwrite a file
+  already there, and the journal's readers (`verify`, `show`, the doctor) read the archive
+  beside the live files.
+- **The one rewrite is a conflict resolution you ask for.** `audit-journal.py merge`
+  resolves a journal file two branches both appended to. It keeps the rows of both sides,
+  and re-chains the diverged ones: their `prev` and `hash` change, and a row recording the
+  merge is added. The rows as each side committed them stay in the commits the two sides
+  came from, so keep those reachable.
+
+### Not promised
+
+- **What a row looks like** - its fields, their order, the file it is in (see *Outside this
+  document entirely*).
+- **Rows that were never committed.** A row still only in a working tree goes where that
+  working tree goes.
+- **History you rewrite yourself.** A squash, a rebase, a reset or a deleted unmerged branch
+  made by hand, or a merge resolved by keeping one side of a journal file, can drop a
+  committed row, and this promise does not reach it.
+
 ## How the promise is checked
 
 A promise nothing checks is a sentence. These run on every push:
@@ -1120,6 +1158,12 @@ A promise nothing checks is a sentence. These run on every push:
   --parse` on real commits - folded, repeated, empty and unknown-word trailers included -
   and `tests/test_commit_task_work.py` pins that the verb's own commit carries those
   names and reads back from a clone with no evidence directory.
+- `tools/check-git-pipeline.py` (the `g25` check) collects the journal rows committed
+  by the verbs a drive uses - state commit, task tree add, record refresh, move,
+  integration and removal, `close-phase.py` - on a real repository, and fails if any is
+  missing from the development branch's tip or from the moved task tree. It does not run
+  `drive-phase.py` itself, a task's own commit, `archive` or `merge` (whose own cases are
+  in `tests/test_audit_journal.py`), so for those the promise is not held by this check.
 - The config key sets are owned in one place, and the control panel's Settings
   coverage is **derived** from them rather than hand-listed — so a key the plugin
   reads has a control, or a declared exemption whose reason is itself pinned. That

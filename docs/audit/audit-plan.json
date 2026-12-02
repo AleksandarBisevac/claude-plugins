@@ -5575,7 +5575,8 @@
       "P195.13-fj9",
       "P197.2",
       "P197.35-m4f",
-      "P199.24-qq3"
+      "P199.24-qq3",
+      "P199.25-qq3"
     ],
     "plugins/audit/scripts/governance/record-risk-confirmation.py": [
       "P42.6",
@@ -14972,7 +14973,8 @@
       "P199.1",
       "P199.6",
       "P199.16",
-      "P199.24-qq3"
+      "P199.24-qq3",
+      "P199.25-qq3"
     ],
     "tests/test_derive_phase_gate.py": [
       "P131.1",
@@ -16559,14 +16561,16 @@
       "P199.14",
       "P199.15",
       "P199.22-qq3",
-      "P199.23-qq3"
+      "P199.23-qq3",
+      "P199.26-qq3"
     ],
     "tests/test__trail_audit.py": [
       "P199.10",
       "P199.14",
       "P199.15",
       "P199.22-qq3",
-      "P199.23-qq3"
+      "P199.23-qq3",
+      "P199.26-qq3"
     ],
     "changelog.d/P199.10.added.md": [
       "P199.10"
@@ -16612,6 +16616,12 @@
     ],
     "changelog.d/P199.24-qq3.fixed.md": [
       "P199.24-qq3"
+    ],
+    "changelog.d/P199.25-qq3.fixed.md": [
+      "P199.25-qq3"
+    ],
+    "changelog.d/P199.26-qq3.fixed.md": [
+      "P199.26-qq3"
     ]
   },
   "bugs": [
@@ -17771,7 +17781,7 @@
     {
       "id": "BUG-67-qq3",
       "title": "CI red on ci/p199 at bf8665d (run 46977708296)",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-02T22:21:07Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -17781,7 +17791,7 @@
       "actual": null,
       "files": [],
       "taskId": "P199.23-qq3",
-      "fixedIn": null,
+      "fixedIn": "f9935be57912",
       "notes": null
     }
   ],

@@ -1238,7 +1238,10 @@ two ways (`branch_records`: the index and the shards it names as committed at th
 refuses or binds as its ledger row would (`cr22`, `cr23`). A re-run
 over a landed phase - its branch gone or not - commits a stamp an earlier landing left as an
 edit, and commits nothing when there is none. `lt` in `tests/test_close_phase.py`
-and `g17`/`g17b` in `tools/check-git-pipeline.py` hold it against real git. Each of the three plan writes here — the stamp, the
+and `g17`/`g17b` in `tools/check-git-pipeline.py` hold it against real git. `g25` there
+holds that the journal rows committed along that path - state commits, a task tree's
+refresh, move (`advance_task_tree`), integration and removal, the landing - are all still
+committed at its end (`COMPATIBILITY.md` section 4). Each of the three plan writes here — the stamp, the
 `mergedHead` backfill (`record_merged_head`) and the mirror — reads the plan and writes it while
 holding the index lock every other plan writer takes (`under_index_lock`, through
 `_panel_write.acquire_index_lock`). On the single-file layout, two closes or a close and a panel

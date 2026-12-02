@@ -2108,6 +2108,211 @@ def check_evidence_ledger_merge(fx):
         _cleanup(fx, found, "ledger-side", files=(rel,))
 
 
+# --- a committed journal row stays committed ----------------------------------
+JOURNAL_REL = "docs/audit/journal"
+
+
+def _committed_rows(fx):
+    """Every journal line any commit reachable from a ref or a HEAD holds, as bytes
+    of text - a rewritten row is therefore a different line from the one it was.
+    `archive/` sits under the journal directory, so a moved file is still read.
+    A git that does not answer raises: an unread history is not an empty one."""
+    code, out = git(fx, "rev-list", "--all", "--", JOURNAL_REL)
+    if code != 0:
+        raise ValueError("git rev-list exited %r: %s" % (code, out.strip()[:200]))
+    rows = set()
+    for commit in out.split():
+        rows |= _rows_at(fx, commit)
+    return rows
+
+
+def _rows_at(fx, commit):
+    code, out = git(fx, "ls-tree", "-r", "--name-only", commit, "--", JOURNAL_REL)
+    if code != 0:
+        raise ValueError("git ls-tree exited %r: %s" % (code, out.strip()[:200]))
+    rows = set()
+    for rel in out.splitlines():
+        if not rel.endswith(".jsonl"):
+            continue
+        code, text = git(fx, "show", "%s:%s" % (commit, rel))
+        if code != 0:
+            raise ValueError("git show exited %r for %s:%s" % (code, commit, rel))
+        rows.update(line for line in text.splitlines() if line.startswith("{"))
+    return rows
+
+
+def _must(step, answer):
+    """The output of a `(code, output)` step that has to succeed for the check to
+    mean anything; raising names the step instead of grading what never ran."""
+    code, out = answer
+    if code != 0:
+        raise ValueError("%s exited %r: %s" % (step, code, (out or "").strip()[-300:]))
+    return out
+
+
+def _put_text(root, rel, text):
+    path = os.path.join(root, rel.replace("/", os.sep))
+    if not os.path.isdir(os.path.dirname(path)):
+        os.makedirs(os.path.dirname(path))
+    with io.open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+
+
+def check_committed_journal_rows_survive(fx):
+    """Rows committed while a phase is driven, signed off, merged and its trees
+    removed are all still in the development branch's tip at the end.
+
+    The verbs a drive uses are run, not `drive-phase.py` itself: the state
+    commit, the task tree's add, record refresh, integration and removal, and
+    `close-phase.py`. A task's own commit (`commit-task-work.py` on a task id)
+    is not run; the work is committed by git directly.
+
+    The rows are collected from git after each stage, so a row whose only commit
+    a later step orphans or whose file a later commit drops is still on the list
+    it is checked against. The task tree is moved by `advance_task_tree`, with
+    both shapes of record path in it: one the base holds, which is checked out
+    at the base, and one it does not, which is taken out of the index and
+    removed before the head is checked out.
+
+    A stage that committed no new row fails the check: it would be asserting
+    survival of nothing.
+    """
+    import _manifest_io as _mio
+    import _worktrees
+
+    branch = "feature/wt/p9-rows"
+    near = os.path.join(os.path.dirname(fx["root"]), os.path.basename(fx["root"]))
+    wt, tree = near + "-rows", near + "-rows-task"
+    seen, gained = set(), []
+
+    def at(root, *args):
+        return run([fx["git"]] + list(args), root, fx["env"])
+
+    def harvest(stage):
+        new = _committed_rows(fx) - seen
+        seen.update(new)
+        gained.append((stage, len(new)))
+
+    integrate = [sys.executable, _resolve_script("integrate-task.py"),
+                 MANIFEST_REL, "P9.1", "--project", "."]
+
+    def plan(root, status, review=None):
+        body = _wt_manifest(branch=branch)
+        phase = body["phases"][-1]
+        phase["tasks"] = [{"id": "P9.1", "title": "t", "status": status,
+                           "files": ["src/p9.txt"]}]
+        if review:
+            phase["review"] = {"status": review}
+        body["fileIndex"]["src/p9.txt"] = ["P9.1"]
+        _mio.save_sharded(os.path.join(root, MANIFEST_REL.replace("/", os.sep)), body)
+
+    def state_commit(stage):
+        _must(stage, run([sys.executable, _resolve_script("commit-task-work.py"),
+                          MANIFEST_REL, "P9", "--state", "--project", "."],
+                         wt, fx["env"]))
+
+    def other_writer(summary):
+        _must("append", run(
+            [sys.executable, _resolve_script("audit-journal.py"), "--project", ".",
+             "append", "--action", "note", "--summary", summary,
+             "--session", "second-writer"], wt, fx["env"]))
+        _must("add", at(wt, "add", "--", JOURNAL_REL))
+        _must("commit", at(wt, "commit", "-q", "-m", summary))
+
+    try:
+        reset_journal(fx)
+        plan(fx["root"], "pending")
+        _must("add", git(fx, "add", "-A"))
+        _must("commit", git(fx, "commit", "-q", "--allow-empty", "-m",
+                            "fixture: the plan before the drive"))
+        _must("worktree add", script(fx, "manage-worktrees.py", "add", MANIFEST_REL,
+                                     "P9", "--project", ".", "--path", wt))
+        harvest("before")
+
+        # THE DRIVE: the phase tree records the task as started, a task tree is cut
+        # there, and the phase moves on while the task's work is in it.
+        plan(wt, "in_progress")
+        state_commit("the first state commit")
+        harvest("drive: state commit")
+        base = _must("rev-parse", at(wt, "rev-parse", "HEAD")).strip()
+        _must("task-add", run(
+            [sys.executable, _resolve_script("manage-worktrees.py"), "task-add",
+             MANIFEST_REL, "P9.1", "--base", base, "--path", tree, "--project", "."],
+            wt, fx["env"]))
+        held = sorted(r for r in at(wt, "ls-files", "--", JOURNAL_REL)[1].split())
+        other_writer("a second writer's row, before the move")
+        plan(wt, "in_progress", review="pending")
+        state_commit("the state commit the tree is behind")
+        harvest("drive: phase head moved")
+        head = _must("rev-parse", at(wt, "rev-parse", "HEAD")).strip()
+
+        # The drive's refresh of the records into the task tree, then the move.
+        _must("refresh-records", run(integrate + ["--refresh-records"], wt,
+                                     fx["env"]))
+        records = at(wt, "ls-files", "--", JOURNAL_REL)[1].split()
+        added = sorted(set(records) - set(held))
+        _must("add in the task tree", at(tree, "add", "--", JOURNAL_REL))
+        _put_text(tree, "src/p9.txt", u"the task's work\n")
+        moved = _worktrees.advance_task_tree(
+            tree, "P9.1", head,
+            # The plan and the journal both live there, and both are records.
+            is_record=lambda rel: rel.startswith("docs/audit/"))
+        if not (moved["advanced"] and held and added):
+            return False, ("the task tree was not moved over both record shapes: "
+                           "advanced=%r held=%r added=%r refusal=%r error=%r"
+                           % (moved["advanced"], held, added, moved["refusal"],
+                              moved["error"]))
+        left = at(tree, "status", "--porcelain", "--", JOURNAL_REL)[1].strip()
+        on_disk = set()
+        for rel in records:
+            path = os.path.join(tree, rel.replace("/", os.sep))
+            if os.path.isfile(path):
+                with io.open(path, encoding="utf-8") as fh:
+                    on_disk.update(fh.read().splitlines())
+        short = len(_rows_at(fx, head) - on_disk)
+        harvest("drive: task tree moved")
+
+        # The work lands in the phase tree, and the task tree is removed.
+        _must("integrate", run(integrate, wt, fx["env"]))
+        _must("add", at(wt, "add", "--", "src/p9.txt"))
+        _must("commit", at(wt, "commit", "-q", "-m", "task work"))
+        # Forced: the tree still holds the work that was just carried out of it.
+        _must("task-remove", script(fx, "manage-worktrees.py", "task-remove",
+                                    MANIFEST_REL, "P9.1", "--force",
+                                    "--project", "."))
+
+        # SIGN-OFF on the branch, then the merge and the phase tree's removal.
+        other_writer("the sign-off's row")
+        plan(wt, "done", review="passed")
+        state_commit("the sign-off's state commit")
+        harvest("sign-off")
+        _must("close-phase", script(fx, "close-phase.py", MANIFEST_REL, "P9",
+                                    "--project", "."))
+        harvest("merge and worktree removal")
+
+        final = _rows_at(fx, FIXTURE_BRANCH)
+        lost = sorted(seen - final)
+        removed = not os.path.isdir(wt) and not os.path.isdir(tree)
+        empty = [stage for stage, count in gained
+                 if not count and stage in ("drive: state commit",
+                                            "drive: phase head moved", "sign-off")]
+        return (not lost and not empty and not left and not short and removed), (
+            "%d committed row(s), %d missing from %s, first: %s; stages that "
+            "committed no row: %r; new rows by stage: %r; record paths left dirty "
+            "by the move: %r; head rows the moved tree lacks: %d; both trees removed=%r"
+            % (len(seen), len(lost), FIXTURE_BRANCH, (lost or ["none"])[0][:200],
+               empty, gained, left, short, removed))
+    finally:
+        for path in (tree, wt):
+            if os.path.isdir(path):
+                git(fx, "worktree", "remove", "--force", path)
+        git(fx, "branch", "-D", branch)
+        git(fx, "worktree", "prune")
+        git(fx, "reset", "--hard", "-q", fx["head"])
+        git(fx, "clean", "-fdq")
+        write_manifest(fx, manifest_body())
+
+
 CHECKS = (
     ("g1  branch resolution reads the repository's git identity",
      check_branch_identity),
@@ -2206,6 +2411,10 @@ CHECKS = (
     ("g24 ...and so is a squash of the state commit FIRST and work after it, "
      "whose message ends with the trailer - only the subject header stops it",
      check_squash_ending_in_the_trailer_is_a_gap),
+    ("g25 every journal row committed during a drive, a sign-off, the merge and "
+     "the worktree removals - the task tree's record-path reset included - is "
+     "still on the development branch at the end",
+     check_committed_journal_rows_survive),
 )
 
 
