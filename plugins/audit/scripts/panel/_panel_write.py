@@ -1016,7 +1016,8 @@ def _redacted_feed_answer(project, result):
 #   the LOCK      `_panel_session()` -- a pid, because liveness is the question;
 #   the JOURNAL   nothing. `_journal_io` falls through to its persisted
 #                 per-checkout writer token, which is what names the committed
-#                 file; `via: "panel"` says who wrote the row;
+#                 file; `via: "panel"` and `kind: "panel"` say who wrote
+#                 the row;
 #   the CLAIM     `PANEL_JOURNAL_WRITER`, a fixed key -- one panel per project,
 #                 so the claim is per project and not per process.
 PANEL_JOURNAL_WRITER = "panel"
@@ -1474,7 +1475,9 @@ def _journal(project, config, action, target, rows):
     NO `sessionId` IN THE ACTOR, and that absence is the fix rather than an
     omission: `_panel_session()`'s docstring says why. Without one `_journal_io`
     names the file from its persisted per-checkout writer token, and `via` is
-    what records that the panel wrote the row.
+    what records that the panel wrote the row. `kind: "panel"` is named here
+    because the environment cannot say it: the server was started from some
+    session's Bash, so `_journal_io.actor_kind` would derive `session`.
     """
     mod = _journalmod()
     if mod is None or not hasattr(mod, "append"):
@@ -1485,7 +1488,7 @@ def _journal(project, config, action, target, rows):
                  "summary": "%d change(s): %s" % (
                      len(rows), "; ".join(_fmt_change(r) for r in rows)),
                  "actor": {"author": _viewer(project, config).get("author"),
-                           "via": "panel"}}
+                           "via": "panel", "kind": "panel"}}
         # The `_why` sibling when the module has one; a stub standing in
         # for the module may carry only `append`.
         if hasattr(mod, "append_why"):

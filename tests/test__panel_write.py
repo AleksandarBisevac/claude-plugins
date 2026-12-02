@@ -57,6 +57,7 @@ import _output                                     # noqa: E402  (posix_rel: the
 import _ado_parent as _adop                        # noqa: E402  (the no-declaration marker)
 import _ado_tracked as _adot                       # noqa: E402  (the shape check the applier asks)
 import _loader                                     # noqa: E402  (script_path: resolve a sibling by basename)
+import _journal_io                                 # noqa: E402  (ACTOR_KINDS: the closed list)
 import _manifest_io as _mio                        # noqa: E402  (as _panel_write imports it)
 import _panel_state                                # noqa: E402  (as _panel_write imports it)
 import _policy                                     # noqa: E402  (as _panel_write imports it)
@@ -1456,6 +1457,13 @@ def _cases(check):
               "%r" % (sorted(_ent.get("actor") or {}),),
               (_ent.get("actor") or {}).get("via") == "panel"
               and "sessionId" not in (_ent.get("actor") or {}))
+        check("the actor NAMES its kind `panel`: the server was started from "
+              "some session's Bash, so the journal's own derivation would read "
+              "the environment and say `session` - and a word off the closed "
+              "list would be replaced, so it is checked against it: %r"
+              % ((_ent.get("actor") or {}).get("kind"),),
+              (_ent.get("actor") or {}).get("kind") == "panel"
+              and "panel" in _journal_io.ACTOR_KINDS)
         check("the changes travel in the summary the row does have room for",
               "P1.1 model: opus -> sonnet" in (_ent.get("summary") or "")
               and (_ent.get("summary") or "").startswith("1 change(s)"))

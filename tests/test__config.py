@@ -3620,6 +3620,39 @@ def _git_witness_cases(check):
         _harness.remove_tree(str(root))
 
 
+def _standing_kind_cases(check):
+    """An arming row says the OWNER wrote it, and the journal keeps the word.
+
+    The prompt hook runs with the session's environment, so the kind the
+    journal derives there is `session` role `main` - true of every Bash call
+    in that session, and not what the hook knows. The words came from the
+    typed prompt; `kind: "owner"` is that fact, and it has to survive
+    `_journal_io._normalise` inside a session to be worth anything."""
+    journal = M.journal_lib()
+    entry = M.standing_entry("arm", "words", "sid-1", "main")
+    held = dict((n, os.environ.get(n)) for n in journal.ACTOR_ENV_VARS)
+    try:
+        for name in journal.ACTOR_ENV_VARS:
+            os.environ.pop(name, None)
+        os.environ[journal.ENV_SESSION_VAR] = "sid-1"
+        row = journal._normalise(entry)
+        derived = journal._normalise({"action": "x", "actor": {"via": "hook"}})
+    finally:
+        for name, val in held.items():
+            if val is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = val
+    check("sko1 an arming row is written as kind `owner` with no role, inside "
+          "a session whose environment alone would say `session`/`main`: %r "
+          "vs %r" % (row["actor"], derived["actor"]),
+          entry["actor"].get("kind") == "owner"
+          and row["actor"].get("kind") == "owner"
+          and "role" not in row["actor"]
+          and derived["actor"].get("kind") == "session"
+          and derived["actor"].get("role") == "main")
+
+
 def _standing_tie_cases(check):
     """`standing_approval` over rows in `read_all`'s order, `_file` included.
 
@@ -5685,6 +5718,7 @@ def _all_cases(check):
     _git_place_ask_cases(check)
     _git_witness_cases(check)
     _standing_tie_cases(check)
+    _standing_kind_cases(check)
     _house_lift_cases(check)
 
 

@@ -4789,7 +4789,10 @@ def standing_prompt_act(data):
 def standing_entry(act, words, session_id, agent):
     """The journal entry for an arming or a revoking prompt: the owner's words
     in `details.reason` as typed (the journal bounds a value and marks the
-    cut), and STANDING_VIA as the writer."""
+    cut), STANDING_VIA as the writer, and `kind: "owner"` - the one actor
+    kind the environment cannot derive here: the prompt hook runs with the
+    session's environment, so `_journal_io.actor_kind` would say `session`.
+    The words came from the typed prompt, which is what `owner` asserts."""
     armed = act == "arm"
     return {"action": STANDING_ARMED if armed else STANDING_REVOKED,
             "summary": ("standing high-risk approval %s by the owner's prompt"
@@ -4797,7 +4800,7 @@ def standing_entry(act, words, session_id, agent):
             "details": {"reason": words,
                         "basis": "the prompt of a %s payload" % (PROMPT_EVENT,)},
             "actor": {"sessionId": session_id or None, "via": STANDING_VIA,
-                      "agent": agent}}
+                      "kind": "owner", "agent": agent}}
 
 
 def _owner_written(row):

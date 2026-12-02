@@ -2165,6 +2165,20 @@ tells that reading apart from a row written before the field existed. The field 
 row's bytes and the hash covers whatever fields are present, so both generations chain and
 verify in one file — `ag6`/`ag7` in `test__journal_io.py` drive exactly that file.
 
+**A row's actor also answers "which kind of writer", read off the process and never off the
+payload.** `actor.kind` is one word of `_journal_io.ACTOR_KINDS` — `owner`, `panel`, `drive`,
+`session`, `ci`, `shell` — and each says only what the plugin can prove. `process_actor()`
+derives it from the environment, most specific first: the writer-session marker
+(`_config.WRITER_SESSION_ENV`, mirrored in `_journal_io` and pinned equal by `ak10`) gives
+`session` with `actor.role` `writer` or `reviewer`; the drive marker `AUDIT_DRIVE_ORIGIN=owner-prompt`
+gives `drive`; `CLAUDE_CODE_SESSION_ID` alone gives `session` role `main`, which says the
+orchestrating session's Bash ran it and no more — the owner's `!cmd` and the model's carry the
+same environment; a CI variable gives `ci`; nothing gives `shell`. `owner` and `panel` cannot be
+derived, since the prompt hook and the panel server both run with a session's environment, so
+`_config.standing_entry` and `_panel_write._journal` name them; `actor_kind()` keeps a caller's
+word only from the closed list, and a role only when the process proves it (`ak1`–`ak9` in
+`test__journal_io.py`).
+
 **Two writes, with deliberately opposite failure contracts, and a reader who assumes one
 rule for both will get it wrong.** `append(project, entry)` returns the path the row landed
 in, or `False`, and NEVER raises: it records a write that has already succeeded, and such a

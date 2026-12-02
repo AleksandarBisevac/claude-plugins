@@ -206,6 +206,9 @@ def _cases(check):
                "MAX_SUMMARY_CHARS", "SUMMARY_TRUNCATED", "VALUE_TRUNCATED",
                "OUTSIDE_TOKEN", "UNNAMED_PROGRAM",
                "ENV_SESSION_VAR", "MAX_SESSION_ID_CHARS", "MAX_AGENT_CHARS",
+               "ACTOR_KINDS", "WRITER_SESSION_ENV", "WRITER_ROLES", "MAIN_ROLE",
+               "DRIVE_ORIGIN_ENV", "DRIVE_ORIGIN_OWNER", "CI_ENV_VARS",
+               "ACTOR_ENV_VARS", "process_actor", "actor_kind",
                "MERGE_ACTION", "MERGE_VIA",
                "DEFAULT_DIRNAME", "ARCHIVE_DIRNAME", "DEFAULT_MANIFEST",
                "GENESIS", "LOCK_STALE_SECONDS", "LOCK_WAIT_SECONDS",
@@ -222,7 +225,13 @@ def _cases(check):
                "verify", "_normalise", "_append",
                "_git_status_sets", "_git_anchor_finding")
 
-    def with_env(value, fn):
+    # Every variable the actor's kind is derived from. Written out rather than
+    # read off the module, so `ak0` can say the module's list grew without
+    # the suite pinning the new one.
+    _actor_vars = ("CLAUDE_CODE_SESSION_ID", "AUDIT_WRITER_SESSION",
+                   "AUDIT_DRIVE_ORIGIN", "CI", "GITHUB_ACTIONS", "TF_BUILD")
+
+    def with_env(value, fn, extra=None):
         """Run `fn()` with `$CLAUDE_CODE_SESSION_ID` pinned, then put it back.
 
         EVERY CASE THAT WRITES A ROW DEPENDS ON THIS VARIABLE, and
@@ -232,19 +241,28 @@ def _cases(check):
         platform-shaped silent pass this repository is arranged against - and it
         is not hypothetical: `r10` went red the moment the field landed, on this
         machine only. `None` pins the variable ABSENT, which is the state every
-        case written before the field assumed."""
-        held = os.environ.get(M.ENV_SESSION_VAR)
+        case written before the field assumed.
+
+        The other variables `actor.kind` is derived from are pinned ABSENT too,
+        unless `extra` names a value for one: CI exports `CI`, a writer session
+        exports its marker, and a row's kind would otherwise differ by where the
+        suite ran."""
+        pinned = dict((n, None) for n in _actor_vars)
+        pinned.update(extra or {})
+        pinned["CLAUDE_CODE_SESSION_ID"] = value
+        held = dict((n, os.environ.get(n)) for n in pinned)
+
+        def put(values):
+            for name, val in values.items():
+                if val is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = val
         try:
-            if value is None:
-                os.environ.pop(M.ENV_SESSION_VAR, None)
-            else:
-                os.environ[M.ENV_SESSION_VAR] = value
+            put(pinned)
             return fn()
         finally:
-            if held is None:
-                os.environ.pop(M.ENV_SESSION_VAR, None)
-            else:
-                os.environ[M.ENV_SESSION_VAR] = held
+            put(held)
     _forked = sorted(n for n in _shared
                      if getattr(_CMD, n, None) is not getattr(M, n))
     check("b1 audit-journal.py re-exports all %d shared names as THIS module's "
@@ -609,7 +627,8 @@ def _cases(check):
               "the actor is asserted too, so this cannot pass by dropping the "
               "block: %r" % (sorted(_r10["actor"]),),
               "host" not in _r10["actor"]
-              and set(_r10["actor"]) == set(["author", "sessionId", "via"])
+              and set(_r10["actor"]) == set(["author", "sessionId", "via",
+                                             "kind"])
               and _r10["actor"]["via"] == "panel"
               and _r10["actor"]["sessionId"] == "s1"
               and M.canonical(_r10).count("MacBook-Pro") == 0)
@@ -935,7 +954,7 @@ def _cases(check):
               "the actor and no other, so a field that started carrying "
               "anything else fails here rather than being noticed by a reader",
               set(_ag_orc["actor"]) == set(["author", "sessionId", "via",
-                                            "agent"]),
+                                            "kind", "agent"]),
               repr(sorted(_ag_orc["actor"])))
         # THE WRITERS THAT ARE NOT AGENTS. The panel and the CLI append rows too
         # and no agent made them, so this module invents nothing: naming one
@@ -968,6 +987,112 @@ def _cases(check):
               % (_ag_junk["actor"]["agent"],),
               _ag_junk["actor"]["agent"] == "etc-passwd"
               and len(M.agent_token("c" * 300)) == M.MAX_AGENT_CHARS)
+
+        # --- ak: which KIND of actor wrote the row, read off the process -------
+        # The trail has to answer "who did it" for every row, and the payload
+        # cannot answer it: the payload is what the model's side produced. So
+        # the kind is derived from the environment the writing process runs in,
+        # and a caller may only name one word of the closed list - the panel
+        # and the owner's prompt hook are the callers that know more than the
+        # environment does.
+        def _ak(sid, extra=None, kind=None, role=None):
+            actor = {"sessionId": "s1", "via": "hook"}
+            if kind is not None:
+                actor["kind"] = kind
+            if role is not None:
+                actor["role"] = role
+            return with_env(sid, lambda: M._normalise(
+                {"action": "manifest.edit", "target": "", "actor": actor}),
+                extra=extra)["actor"]
+
+        check("ak0 the suite pins every variable the kind is derived from - a "
+              "variable the module reads and this suite does not pin would "
+              "make a row's kind depend on the machine: module %r, suite %r"
+              % (getattr(M, "ACTOR_ENV_VARS", None), _actor_vars),
+              tuple(sorted(getattr(M, "ACTOR_ENV_VARS", ()) or ()))
+              == tuple(sorted(_actor_vars)))
+        _ak_w = _ak("env-sid", {"AUDIT_WRITER_SESSION": "writer"})
+        _ak_r = _ak("env-sid", {"AUDIT_WRITER_SESSION": "reviewer"})
+        check("ak1 a row appended under the writer-session marker says kind "
+              "`session` role `writer` (and `reviewer` for a reviewer), even "
+              "though the session id is set too - the marker is what says the "
+              "runner started this session, so the row is no longer the "
+              "orchestrator's: %r / %r" % (_ak_w, _ak_r),
+              _ak_w.get("kind") == "session" and _ak_w.get("role") == "writer"
+              and _ak_r.get("kind") == "session"
+              and _ak_r.get("role") == "reviewer")
+        _ak_main = _ak("env-sid")
+        check("ak2 `CLAUDE_CODE_SESSION_ID` alone gives kind `session` role "
+              "`main`: the orchestrating session's Bash ran it, and nothing "
+              "more - the owner's `!cmd` and the model's look the same: %r"
+              % (_ak_main,),
+              _ak_main.get("kind") == "session"
+              and _ak_main.get("role") == "main")
+        _ak_shell = _ak(None)
+        check("ak3 neither variable gives kind `shell` and NO role - a role "
+              "here would be a guess: %r" % (_ak_shell,),
+              _ak_shell.get("kind") == "shell" and "role" not in _ak_shell)
+        _ak_owner = _ak("env-sid", kind="owner")
+        _ak_panel = _ak(None, {"CI": "true"}, kind="panel")
+        check("ak4 a caller naming a word of the closed list keeps it - the "
+              "prompt hook knows the owner typed the words, the panel server "
+              "knows it saved - and a kept kind borrows no role from the "
+              "environment: %r / %r" % (_ak_owner, _ak_panel),
+              _ak_owner.get("kind") == "owner" and "role" not in _ak_owner
+              and _ak_panel.get("kind") == "panel" and "role" not in _ak_panel)
+        _ak_inv = _ak("env-sid", kind="admin")
+        _ak_inv2 = _ak(None, kind="Owner ")
+        check("ak5 an invented kind is replaced by the derived one, not kept "
+              "and not dropped - a row that may say anything says nothing: "
+              "%r / %r" % (_ak_inv, _ak_inv2),
+              _ak_inv.get("kind") == "session" and _ak_inv.get("role") == "main"
+              and _ak_inv2.get("kind") == "shell")
+        _ak_claim = _ak(None, role="writer")
+        _ak_claim2 = _ak("env-sid", kind="session", role="reviewer")
+        check("ak6 SECOND DIRECTION for ak1: a role is never read from the "
+              "caller - a payload naming itself `writer` with no marker gets no "
+              "role, and one naming `reviewer` in the orchestrator's session "
+              "gets `main`: %r / %r" % (_ak_claim, _ak_claim2),
+              _ak_claim.get("kind") == "shell" and "role" not in _ak_claim
+              and _ak_claim2.get("role") == "main")
+        _ak_drive = _ak("env-sid", {"AUDIT_DRIVE_ORIGIN": "owner-prompt"})
+        _ak_nodrive = _ak("env-sid", {"AUDIT_DRIVE_ORIGIN": "something"})
+        _ak_drive_w = _ak("env-sid", {"AUDIT_DRIVE_ORIGIN": "owner-prompt",
+                                      "AUDIT_WRITER_SESSION": "writer"})
+        check("ak7 the drive marker gives kind `drive` over the session it was "
+              "started in; any other value of it is no mark; and a writer "
+              "session the drive started is still the writer's: %r / %r / %r"
+              % (_ak_drive, _ak_nodrive, _ak_drive_w),
+              _ak_drive.get("kind") == "drive" and "role" not in _ak_drive
+              and _ak_nodrive.get("kind") == "session"
+              and _ak_nodrive.get("role") == "main"
+              and _ak_drive_w.get("role") == "writer")
+        _ak_ci = [_ak(None, {name: "true"}).get("kind")
+                  for name in ("CI", "GITHUB_ACTIONS", "TF_BUILD")]
+        _ak_noci = [_ak(None, {"CI": val}).get("kind")
+                    for name, val in (("CI", "false"), ("CI", "0"),
+                                      ("CI", ""))]
+        check("ak8 a CI environment gives kind `ci`, and a CI variable set to "
+              "a false value is no CI: %r / %r" % (_ak_ci, _ak_noci),
+              _ak_ci == ["ci", "ci", "ci"]
+              and _ak_noci == ["shell", "shell", "shell"])
+        _ak_odd = _ak("env-sid", {"AUDIT_WRITER_SESSION": "nonsense"})
+        check("ak9 a writer marker with a value the runner never writes is "
+              "still a runner session - kind `session` - but names no role, "
+              "rather than the orchestrator's `main`: %r" % (_ak_odd,),
+              _ak_odd.get("kind") == "session" and "role" not in _ak_odd)
+        # THE MARKER IS MIRRORED, not imported: a committed row's shape may not
+        # hang on a fail-soft import of hooks/. So the two copies are pinned.
+        import _config as _ak_cfg
+        check("ak10 the writer-session marker this module reads is the one the "
+              "runner sets and the hooks read - name and roles both: %r %r vs "
+              "%r %r" % (getattr(M, "WRITER_SESSION_ENV", None),
+                         getattr(M, "WRITER_ROLES", None),
+                         _ak_cfg.WRITER_SESSION_ENV, _ak_cfg.WRITER_ROLES),
+              getattr(M, "WRITER_SESSION_ENV", None)
+              == _ak_cfg.WRITER_SESSION_ENV
+              and tuple(getattr(M, "WRITER_ROLES", ()) or ())
+              == tuple(_ak_cfg.WRITER_ROLES))
         # THE CHAIN OVER A MIXED FILE. The field changes a row's BYTES, and the
         # hash covers whatever fields are present - so the question is not
         # whether a new row verifies but whether a file holding both generations
@@ -2456,7 +2581,7 @@ def _cases(check):
                   "field that started carrying anything else fails here rather "
                   "than being noticed by a reader",
                   set(_sa1["actor"]) == set(["author", "sessionId", "via",
-                                             "envSessionId"]),
+                                             "kind", "role", "envSessionId"]),
                   repr(sorted(_sa1["actor"])))
             _sa3 = with_env("payload-id-aaaa", lambda: M._normalise(
                 {"action": "manifest.edit", "target": "",

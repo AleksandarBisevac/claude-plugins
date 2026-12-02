@@ -151,8 +151,17 @@ from a writer that was no agent (the panel, the CLI) carries no `agent` at all,
 which is also what every row written before the field means; `actor.via` is what
 separates those two readings.
 
+AND WHICH KIND OF WRITER, on every row. `actor.kind` is one word of
+`ACTOR_KINDS`, derived from the writing process's environment by
+`actor_kind()` and never from the payload; `actor.role` rides beside it only
+when the process proves one (a runner-started writer or reviewer session, or
+`main` for the orchestrating session's own Bash). The panel and the owner's
+prompt hook name their word because their environment cannot; any word off the
+list is replaced by the derived one. A row written before the field has no
+`kind`, and nothing here supplies one for it afterwards: the hash covers it.
+
 ROW
-    {"v", "ts", "actor": {"author", "sessionId", "via"
+    {"v", "ts", "actor": {"author", "sessionId", "via", "kind" [, "role"]
                           [, "envSessionId"] [, "agent"]},
      "action", "target", "summary", "stateHash", "prev", "hash"}
 
@@ -644,6 +653,79 @@ def env_session_id():
     raw = os.environ.get(ENV_SESSION_VAR) or ""
     safe = _SAFE.sub("-", str(raw).strip()).strip("-.")
     return safe[:MAX_SESSION_ID_CHARS].strip("-.") or None
+
+
+# --- actor kind ---------------------------------------------------------------
+# WHO WROTE A ROW, as one word of a closed list, each word saying only what the
+# plugin can prove about the writing process:
+#   owner    a UserPromptSubmit hook read the words from the typed prompt
+#   panel    a save by the panel server
+#   drive    an `auto` drive-without-model started on the owner's prompt
+#   session  a Claude Code session ran it; `role` says which kind of session
+#   ci       a CI runner
+#   shell    none of the above - a person at a terminal, or a script
+# The kind is DERIVED FROM THE PROCESS, never from the payload: the payload is
+# what the model's side produced. `owner` and `panel` cannot be derived - the
+# environment of a panel save or a prompt hook says only "a session" - so those
+# two callers name the word themselves; any word off the list is replaced by
+# the derived one.
+ACTOR_KINDS = ("owner", "panel", "drive", "session", "ci", "shell")
+# A MIRROR of `hooks/_config.WRITER_SESSION_ENV` and `WRITER_ROLES`, pinned
+# equal by the suite: a committed row's shape may not hang on a fail-soft
+# import of hooks/ that returns None whenever they are unreachable.
+WRITER_SESSION_ENV = "AUDIT_WRITER_SESSION"
+WRITER_ROLES = ("writer", "reviewer")
+# The orchestrating session's own Bash. It does NOT say a person typed the
+# command: the owner's `!cmd` and the model's tool call carry the same
+# environment, so the row says what is known and no more.
+MAIN_ROLE = "main"
+DRIVE_ORIGIN_ENV = "AUDIT_DRIVE_ORIGIN"
+DRIVE_ORIGIN_OWNER = "owner-prompt"
+# GitHub Actions and most hosted runners export `CI`; Azure Pipelines exports
+# `TF_BUILD` instead.
+CI_ENV_VARS = ("CI", "GITHUB_ACTIONS", "TF_BUILD")
+ACTOR_ENV_VARS = ((ENV_SESSION_VAR, WRITER_SESSION_ENV, DRIVE_ORIGIN_ENV)
+                  + CI_ENV_VARS)
+
+
+def _env_on(value):
+    return str(value or "").strip().lower() not in ("", "0", "false", "no")
+
+
+def process_actor(env=None):
+    """(kind, role) of the process writing, read off `env` (else os.environ).
+
+    The ORDER is the precedence, most specific first. The writer marker wins
+    over everything: the runner sets it on the session it starts, and that
+    session inherits the drive marker and a session id from whatever started
+    the runner. The drive marker wins over the session id, because the hook
+    that starts a drive runs inside the owner's session. A marker value the
+    runner never writes is still a runner session, but names no role - `main`
+    would hand it the orchestrator's identity."""
+    source = os.environ if env is None else env
+    marker = str(source.get(WRITER_SESSION_ENV) or "").strip()
+    if marker:
+        return "session", (marker if marker in WRITER_ROLES else None)
+    if str(source.get(DRIVE_ORIGIN_ENV) or "").strip() == DRIVE_ORIGIN_OWNER:
+        return "drive", None
+    if str(source.get(ENV_SESSION_VAR) or "").strip():
+        return "session", MAIN_ROLE
+    if any(_env_on(source.get(name)) for name in CI_ENV_VARS):
+        return "ci", None
+    return "shell", None
+
+
+def actor_kind(claimed, env=None):
+    """(kind, role) for a row whose writer named `claimed` as its kind.
+
+    A word of ACTOR_KINDS is kept; anything else is replaced by the derived
+    kind. The role is the process's, and only when the kept kind IS the
+    derived one: a caller can name its kind but never its role, so a payload
+    calling itself a writer gets no role it cannot prove."""
+    kind, role = process_actor(env)
+    if claimed in ACTOR_KINDS and claimed != kind:
+        return claimed, None
+    return kind, role
 
 
 def month_of(ts):
@@ -1580,6 +1662,12 @@ def _normalise(entry, project=None):
     # rows by the id they have. Absent means "the environment named no other
     # session" -- which is also what every row written before this field means,
     # and `session_index` says so rather than letting silence read as agreement.
+    # WHICH KIND OF WRITER, read off the process (`actor_kind`): every row
+    # carries one, and `role` only when the process proves it.
+    kind, role = actor_kind(actor.get("kind"))
+    row["actor"]["kind"] = kind
+    if role:
+        row["actor"]["role"] = role
     env_sid = env_session_id()
     if env_sid and env_sid != row["actor"]["sessionId"]:
         row["actor"]["envSessionId"] = env_sid
