@@ -769,8 +769,9 @@ STEPS = {
         "rule": ("Nothing is proved or filed: retry starts a fresh session "
                  "and spends an attempt; block keeps the task.",)},
     "decide-no-executor-return": {
-        "line": "decide no-executor-return %(task)s: the executor was dispatched "
-                "and filed no return for this start",
+        "line": "decide no-executor-return %(task)s: no return the drive holds "
+                "was filed by this start's writer session - it ended on none, "
+                "or its record or its tree was lost",
         "rule": ("recommended: resume - a session round, no attempt; retry "
                  "spends an attempt and recuts work that may be finished.",)},
     "decide-scope-changed": {
@@ -2814,8 +2815,6 @@ def render_decision(ctx, pending):
                                                        pending.get("why"))]
                 if pending.get("lost") else lines[:1])
         lines = head + session_no_return_rule(pending)
-    if name in UNFILED_SUBMIT_ROLE:
-        lines += unfiled_submit_lines(pending, UNFILED_SUBMIT_ROLE[name])
     held_back = [o for o in every if base_refused(held, pending, o)]
     if held_back:
         lines.append(BASE_HELD_LINE % ", ".join(held_back))
@@ -2828,97 +2827,6 @@ def render_decision(ctx, pending):
         "decide-%s" % (name,), subject, "%s: %s" % (name, pending.get("why") or ""),
         answer_command(ctx, options, needs) if options
         else explain_command(ctx, subject)))
-
-
-# --- the submit block an unfiled return is owed ------------------------------------
-# A dispatched agent that ends on its return object printed as a reply has filed
-# nothing, and from the drive's side that is the same absence as an agent still
-# working: all it holds is that no return is filed for the role at this start.
-# So the stop says that, and prints the command the agent's brief carries -
-# read back from the brief the drive wrote, never composed again here, since
-# the brief is the one home of that command (`audit-lookup.submit_command`)
-# and an entry point may not load another.
-#
-# The stops a dispatched reviewer's missing return asks, and the words naming
-# that reviewer: each prints the submit block its brief carries.
-UNFILED_SUBMIT_ROLE = {"no-reviewer-return": "reviewer",
-                       "no-phase-review-return": "phase reviewer"}
-
-
-def submit_block_of(text):
-    """The last fenced `sh` block in a brief's text, fences included, or None:
-    every brief ends on its submit block."""
-    lines = (text or "").splitlines()
-    opens = [i for i, line in enumerate(lines) if line.strip() == "```sh"]
-    if not opens:
-        return None
-    body = lines[opens[-1]:]
-    ends = [i for i, line in enumerate(body) if i and line.strip() == "```"]
-    return body[:ends[0] + 1] if ends else None
-
-
-def read_brief_text(ctx, node_id, role, part=None):
-    """`(text, None)` - `role`'s brief for `node_id`'s current start, or slice
-    `part` of a phase brief, read back through `audit-lookup.py brief --read`
-    - or `(None, why)` when it could not be read."""
-    code, said, err = run_verb(ctx, "audit-lookup.py", [
-        ctx["manifest"], "brief", node_id, "--role", role, "--read"]
-        + (["--slice", str(part)] if part is not None else [])
-        + ["--project", ctx["project"]])
-    if code != 0:
-        return None, (err or said).strip() or "exit %d" % (code,)
-    return said, None
-
-
-def brief_submit(ctx, node_id, role, head=None):
-    """The decision fields naming `role`'s submit command for `node_id`'s
-    current start - a task's, or a phase's under the `phase` role:
-    `{"submit": lines}` read off its brief through `audit-lookup.py brief
-    --read`, or `{"submitWhy": why}` when the brief could not be read or holds
-    no block - the gap said, never filled.
-
-    A PHASE BRIEF CUT INTO SLICES is an index no reviewer reads, holding no
-    block: each slice carries its own. So the blocks are read off the slices
-    whose return is not held at `head` (`slice_return_paths`), in slice order -
-    and when one of those cannot be read, or holds no block, that slice is
-    named as why none is shown."""
-    said, why = read_brief_text(ctx, node_id, role)
-    if said is None:
-        return {"submitWhy": _clip("its brief could not be read (%s)" % (why,), 200)}
-    cut = _BRIEF_SLICE.findall(said) if role == "phase" and head else []
-    if not cut:
-        block = submit_block_of(said)
-        if block is None:
-            return {"submitWhy": "its brief holds no submit block"}
-        return {"submit": block}
-    lines = []
-    for number, total, _path in cut:
-        if os.path.exists(slice_return_paths(ctx, node_id, head, int(number))):
-            continue
-        text, why = read_brief_text(ctx, node_id, role, int(number))
-        block = submit_block_of(text) if text is not None else None
-        if block is None:
-            return {"submitWhy": _clip("slice %s/%s of its brief %s" % (
-                number, total, "could not be read (%s)" % (why,)
-                if text is None else "holds no submit block"), 200)}
-        lines += ["slice %s/%s:" % (number, total)] + block
-    if not lines:
-        return {"submitWhy": "every slice of its brief is filed at head %s"
-                % (head[:12],)}
-    return {"submit": lines}
-
-
-def unfiled_submit_lines(pending, role):
-    """The lines a no-<role>-return stop adds below its line, which already
-    says no return is filed for the role at this start: the submit block the
-    brief carries, or why that block is not shown."""
-    block = pending.get("submit")
-    if not block:
-        return ["The %s's submit command is not shown: %s." % (
-            role, pending.get("submitWhy") or "the decision recorded none")]
-    return ["A %s that printed its return object instead of running its "
-            "submit block files it with the block its brief carries:" % (role,)
-            ] + list(block)
 
 
 # Words that make a gate entry a test run, for the entries `entry_collector` cannot
@@ -10029,8 +9937,7 @@ def advance(ctx, manifest, phase, task, tree=None):
         review_turn, _none = _advance_plan("reviewer", _reviewer_facts(
             ctx, task, due, reviewer, True))
         if review_turn == "no-reviewer-return":
-            return decision(ctx, "no-reviewer-return", task, "",
-                            brief_submit(ctx, task["id"], "reviewer"))
+            return decision(ctx, "no-reviewer-return", task, "")
     # THE RECORDED GATE RUNS ONCE PER START, BEFORE THE REVIEWER OR THE CLOSE,
     # whatever the key: a task whose review is carried to the phase still owes
     # the measurement its close and its commit are bound to - and again, past a
@@ -14563,8 +14470,8 @@ def phase_review_session_step(ctx, manifest, phase, head):
             shown=phase_review_shown(ctx, phase, head, part)), None,
             json.dumps(body, indent=2) + "\n")
         if code != E_OK:
-            # The session has ended: a refusal telling it to submit again
-            # reaches nobody, so the refusal is recorded against this dispatch
+            # The session has ended: a refusal telling it to end on another
+            # return reaches nobody, so the refusal is recorded against this dispatch
             # and the next session is handed it.
             ctx.pop("stop", None)
             words = _clip(_said_text(said).strip(), 1200)
@@ -14594,8 +14501,7 @@ def refused_review_decision(ctx, phase, head, named, refusal):
                     "filing refused, and its redispatch is spent: %s" % (
                         named, str(refusal.get("session") or "?")[:8],
                         refusal.get("why") or "no words kept"), 300))
-    return decision(ctx, "no-phase-review-return", None, head[:12],
-                    brief_submit(ctx, phase["id"], "phase", head))
+    return decision(ctx, "no-phase-review-return", None, head[:12])
 
 
 # --- a phase review cut into slices ---------------------------------------------
@@ -15085,8 +14991,7 @@ def triage(ctx, manifest, phase):
                 if problem:
                     return _stopped(ctx, problem)
         if review is None:
-            return decision(ctx, "no-phase-review-return", None,
-                            head[:12], brief_submit(ctx, phase["id"], "phase", head))
+            return decision(ctx, "no-phase-review-return", None, head[:12])
         found = review.get("findings") or []
         if found and held.get(FINDINGS_AT_FIELD) != head:
             if not findings_held(phase, found):
@@ -17220,10 +17125,9 @@ def skipped_review_skill(manifest, phase, body):
     would not load - or when no skill resolves - else the refusal `submit`
     stops with.
 
-    The drive does not read an Agent reviewer's Skill calls: a headless
-    session's runner reads them off its stream (`uninvoked_skills`), and an
-    Agent's calls are seen by the plugin's hooks, not by the drive. So the
-    return is where that reviewer says it used the skill its brief named, and a
+    The drive itself reads no reviewer's Skill calls - a headless session's
+    runner reads them off its stream (`uninvoked_skills`) - so the return is
+    where that reviewer says it used the skill its brief named, and a
     return that says neither that nor why it could not is refused rather than
     filed as a review the skill never shaped. A plugin-qualified name meets a
     bare one, as for a headless session."""
@@ -17241,9 +17145,10 @@ def skipped_review_skill(manifest, phase, body):
             "is empty" if not listed else "names only %s" % (", ".join(listed),))
     return ("the phase return for %s does not name the review skill %s (basis: "
             "%s) as invoked: its `%s` %s, and it has no `%s`. Invoke %s through "
-            "the Skill tool and review with it, then submit again with it listed "
-            "in `%s` - or, when the Skill tool would not load it, submit again "
-            "with `%s` holding what the Skill tool said. Nothing filed."
+            "the Skill tool and review with it, then end your last message on a "
+            "return object listing it in `%s` - or, when the Skill tool would "
+            "not load it, on one whose `%s` holds what the Skill tool said. "
+            "Nothing filed."
             % (phase.get("id"), skill, basis, INVOKED_FIELD, held,
                UNAVAILABLE_FIELD, skill, INVOKED_FIELD, UNAVAILABLE_FIELD))
 
@@ -17581,16 +17486,18 @@ def submit_strays(ctx, manifest, phase, task, tree):
 
 
 def strays_refusal(task, paths, basis):
-    """The stop for a submit whose attempt changed paths its task does not
-    declare: which, on what basis, and the two ways on."""
+    """The refusal of an executor return whose attempt changed paths its task
+    does not declare: which, on what basis, and the two ways on - each worded
+    as what the writer ends its last message on, since no submit command is
+    left for a writer to run."""
     spelled = ",".join(paths)
     return ("%s changed %s outside its files (basis: %s). Nothing filed: its "
             "commit would refuse %s after the gate and the review, so it is "
-            "settled now, while you can say why. Take the edit out and submit "
-            "again - or hand this refusal back with the reason each path is "
-            "part of %s, and the orchestrator widens the scope with it "
-            "(/audit:task scope %s --files +%s, the reason as a note), then "
-            "has you submit again" % (task["id"], ", ".join(paths), basis,
+            "settled now, while you can say why. Take the edit out and end your "
+            "last message on your return again - or end it on this refusal "
+            "with the reason each path is part of %s, and the orchestrator "
+            "widens the scope with it (/audit:task scope %s --files +%s, the "
+            "reason as a note)" % (task["id"], ", ".join(paths), basis,
                                       "it" if len(paths) == 1 else "them",
                                       task["id"], task["id"], spelled))
 

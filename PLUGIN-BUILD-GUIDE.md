@@ -6537,18 +6537,16 @@ its options; an option it does not offer, or one that records a reason given non
 commit with nothing in it, a reviewer answer only a human settles, a phase with no ready task,
 and the decisions sign-off adds, below.
 
-**A reviewer that filed nothing is told apart by what the stop prints, not by a guess.** The
-drive records no difference between a reviewer agent still working and one that printed its
-return object as a reply, so `no-reviewer-return` says what it holds - the reviewer filed no return
-for this start - and prints the submit block that reviewer's brief carries, read back from the
-brief through `audit-lookup.py brief --read` (`brief_submit`) rather than composed a second time
-here. A brief that cannot be read is named as the reason the block is missing, never replaced
-by a command the drive spelled itself (`ur1`-`ur4`, `rv9b`). The phase reviewer's stop,
-`no-phase-review-return`, is the same absence and goes through the same helper, reading the
-phase brief (`--role phase`), so it prints the submit block keyed on the head it was dispatched
-for, or why that block is not shown (`ur5`, `ur6`). A phase brief cut into slices is an index
-that holds no block, so the stop reads the block of each slice whose return is not held at that
-head off the slice itself, in slice order, and names the slice it could not read (`ur7`, `ur8`).
+**A reviewer that filed nothing is a stop with no command in it.** The reviewer runs as a
+headless session and the drive reads the session's last message itself, filing the return
+object it ends on; `no-reviewer-return` is asked when it ended on none the drive could file, and
+`no-phase-review-return` is the same absence for the phase reviewer at the head it was
+dispatched for. Neither stop prints a submit block or reads a brief to find one: the verb such a
+block named is gone from the parser (`nag3`), so a block printed there would exit 2 when
+followed (`ur1`, `ur2`, `rv9b`). A refusal of a return is worded as what the session ends its
+last message on, never as a command to run again (`rq1`, `ur4`). And `nag5` holds the whole of it over what is printed
+rather than over the `STEPS` table: a phase driven from its first dispatch to sign-off shows no
+Agent form on any line.
 
 **A scope change is closed only over a run of the scope.** A filing stamped under another file
 list is the `scope-changed` decision, and before it is printed the drive measures the gate

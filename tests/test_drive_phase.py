@@ -5564,17 +5564,16 @@ def _reviewer_stream_branch_cases(check, M, bindir, log):
           and _reviewer_held(mpath, "P1.1") is None)
     _c, waiting = _explain_of(M, root, mpath, "P1.1")
     rows = waiting.splitlines()
-    command = [ln for ln in rows if " submit P1.1 --role reviewer " in ln]
+    command = [ln for ln in rows if " submit P1.1 " in ln]
     decided = [ln for ln in rows if ln.startswith("decide ")]
     check("rv9b that stop, as the signal kept it, names the reviewer and "
-          "prints the submit block the reviewer brief written for this start "
-          "carries, once: %r" % (waiting[-900:],),
+          "prints no submit block - the drive read the session's last "
+          "message itself, and the verb such a block named is gone: %r"
+          % (waiting[-900:],),
           decided == ["decide no-reviewer-return P1.1: the reviewer was "
                       "dispatched and filed no return for this start"]
-          and len(command) == 1
-          and command[0].endswith("<<'AUDIT_RETURN'")
-          and "--project-dir %s" % (root,) in command[0]
-          and rows.count("AUDIT_RETURN") == 1)
+          and command == [] and "AUDIT_RETURN" not in waiting
+          and "printed its return object" not in waiting)
     # AN OBJECT SUBMIT REFUSES: no verdict, so the shape check stops it.
     root, mpath, _line = _reviewer_dispatch(M, bindir, log)
     _c, block = _explain_of(M, root, mpath, "P1.1")
@@ -16968,6 +16967,39 @@ def _e2e_clean(check, M):
           and set(_drive_state_names(root)) <= {"%s.explain" % (PHASE,)}
           and "phase-%s" % (PHASE,) not in _verb(
               root, "audit-lock.py", ["status", "--project", root])[1])
+    _no_agent_printed_case(check, run)
+
+
+# Words only an Agent dispatch could print once rendered: the two agent names,
+# the Agent tool's own parameter, and the message an unfiled Agent was sent.
+_PRINTED_AGENT_FORMS = ("audit-executor", "audit-reviewer", "subagent_type",
+                        "SendMessage")
+
+
+def _agent_printed_lines(prints):
+    """Every line of `prints` (`drive`'s `(code, text)` pairs) carrying a
+    printed Agent form, in print order."""
+    return [ln for _code, text in prints for ln in text.splitlines()
+            if any(form in ln for form in _PRINTED_AGENT_FORMS)]
+
+
+def _no_agent_printed_case(check, run):
+    """Regression over what the drive PRINTS, not what its table holds: a phase
+    driven from its first dispatch to sign-off shows no Agent form on any line
+    of any `next` - the whole text `--explain` keeps and the bounded one the
+    loop read. The twin plants the old executor dispatch line into a copy, so
+    a predicate that matched nothing could not pass."""
+    prints = run["prints"] + run["raw"]
+    got = _agent_printed_lines(prints)
+    planted = _agent_printed_lines(prints + [(0, "dispatch audit:audit-executor "
+                                                  "P1.1 model=sonnet")])
+    check("nag5 a phase driven from dispatch to sign-off prints no Agent form "
+          "on any line, over %d prints; the twin with the old dispatch line "
+          "planted is caught: %r / %r"
+          % (len(prints), got, planted),
+          run["steps"][0][:2] == ("dispatch", "executor")
+          and run["steps"][-1] == DONE
+          and got == [] and len(planted) == 1)
 
 
 def _drive_state_names(root):
@@ -19110,217 +19142,91 @@ def _resume_units(check):
 
 
 def _unfiled_reviewer_units(check):
-    """A reviewer dispatched and never filed is a stop that names the role and
-    prints the submit command the reviewer's brief carries - the block read off
-    the brief, composed by the brief's own writer - so the orchestrator can
-    file a return the agent printed instead of running it."""
+    """A reviewer session that ended with no return the drive could file is a
+    stop that names the role and the start, and prints no submit block: the
+    drive reads the session's last message itself, the verb such a block named
+    is gone, so a block printed there exits 2 when followed. Nor is the brief
+    read to find one - a stop that asked the brief would be printing it."""
     M, _w = _unit_driver("drive_phase_unfiled_reviewer")
-    lookup = _loader.load_script("audit-lookup.py", "lookup_unfiled_reviewer",
-                                 cache=False)
-    lctx = {"manifest": "audit-plan.json", "project": "/nowhere",
-            "plugin": "/plugin"}
-    block = lookup.submit_command(lctx, "P1.1", "reviewer")
-    brief = "\n".join(["# Brief for P1.1 (reviewer, mode: task)", "",
-                       "```sh", "an earlier block, not the last one", "```",
-                       "", "## Your return", lookup.PRINTED_FILES_NOTHING,
-                       block, ""])
     asked = []
 
-    def read_brief(ctx, script, args, stdin=None, record=False):
+    def any_verb(ctx, script, args, stdin=None, record=False):
         asked.append((script, list(args)))
-        return 0, brief, ""
-    M.run_verb = read_brief
-    extra = M.brief_submit(_step_ctx(), "P1.1", "reviewer")
-    pending = dict({"decision": "no-reviewer-return", "task": "P1.1",
-                    "start": "20261021T100000Z", "why": ""}, **extra)
+        return 0, "", ""
+    M.run_verb = any_verb
+    # A record parked before the block was removed may still carry one: the
+    # stop prints what it computes, never that stored field.
+    stale = ["```sh", "drive-phase.py submit P1.1 --role reviewer "
+             "<<'AUDIT_RETURN'", "AUDIT_RETURN", "```"]
+    pending = {"decision": "no-reviewer-return", "task": "P1.1",
+               "start": "20261021T100000Z", "why": "", "submit": stale}
     text = _text_of(M.render_decision(_step_ctx(), pending))
     lines = text.splitlines()
-    submit = [ln for ln in lines if " submit P1.1 --role reviewer " in ln]
-    check("ur1 a reviewer dispatched and never filed is a decision that names "
-          "the role and the start it filed nothing for, and prints the "
-          "reviewer brief's submit block exactly once, as the brief carries "
-          "it: %r" % ((asked, text),),
+    check("ur1 a reviewer that filed no return is a decision naming the role "
+          "and the start, printing no submit block, no word of one, and no "
+          "stored block a parked record carries; no brief is read for it: %r"
+          % ((asked, text),),
           bool(lines)
           and lines[0].startswith("decide no-reviewer-return P1.1: ")
-          and "the reviewer was dispatched and filed no return for this "
-          "start" in lines[0]
-          and len(submit) == 1
-          and block in text
-          and "an earlier block" not in text
-          and [a[1][a[1].index("--role") + 1] for a in asked] == ["reviewer"]
-          and all("--read" in a[1] for a in asked))
-
-    def refuse_brief(ctx, script, args, stdin=None, record=False):
-        return 2, "", "no reviewer brief for P1.1's current start"
-    M.run_verb = refuse_brief
-    gone = dict(pending)
-    gone.pop("submit")
-    gone.update(M.brief_submit(_step_ctx(), "P1.1", "reviewer"))
-    said = _text_of(M.render_decision(_step_ctx(), gone))
-    check("ur2 a brief that cannot be read is said as the reason the command is "
-          "not shown, with the refusal kept - never a command composed in its "
-          "place: %r" % (said,),
-          said.startswith("decide no-reviewer-return P1.1: the reviewer was "
-                          "dispatched and filed no return for this start")
-          and "no reviewer brief for P1.1's current start" in said
-          and "--role reviewer" not in said and "AUDIT_RETURN" not in said)
+          and "filed no return for this start" in lines[0]
+          and text.count(" submit ") == 0
+          and "AUDIT_RETURN" not in text
+          and "printed its return object" not in text
+          and "submit command is not shown" not in text
+          and asked == [])
     executor = _text_of(M.render_decision(
         _step_ctx(), dict(pending, decision="no-executor-return")))
-    # THE TWIN, for a mutation that prints the stored block under every role:
-    # the executor's stop keeps its own wording and never the reviewer's block.
-    check("ur3 THE TWIN: the executor's unfiled stop names the executor and "
-          "carries no reviewer submit command: %r" % (executor,),
-          "the executor was dispatched" in executor
-          and "--role reviewer" not in executor)
-    check("ur4 the block is the LAST fenced sh block of the text, fences "
-          "included; a text holding none, or an unclosed one, is None: %r"
-          % ((M.submit_block_of(brief),),),
-          M.submit_block_of(brief) == block.splitlines()
-          and M.submit_block_of("no block here") is None
-          and M.submit_block_of("```sh\nopen") is None)
-    _unfiled_phase_review_units(check, M, lookup, lctx)
+    # THE TWIN: the executor's stop keeps its own wording, which now names
+    # the writer session it covers rather than a dispatched agent.
+    check("ur3 THE TWIN: the executor's unfiled stop names this start's "
+          "writer session, never a dispatched executor, and prints no "
+          "submit block: %r" % (executor,),
+          executor.startswith("decide no-executor-return P1.1: ")
+          and "writer session" in executor.splitlines()[0]
+          and "the executor was dispatched" not in executor
+          and "AUDIT_RETURN" not in executor)
+    strays = M.strays_refusal({"id": "P1.1"}, ["notes.txt"], "the base")
+    # Counted, not found: the old text asked twice, once per way on.
+    check("ur4 the stray-edit refusal says what the writer ends its last "
+          "message on, each way on, and never asks it to submit again: %r"
+          % (strays,),
+          strays.count("end your last message") == 1
+          and strays.count("end it on this refusal") == 1
+          and strays.count("submit") == 0
+          and "/audit:task scope P1.1 --files +notes.txt" in strays)
+    _unfiled_phase_review_units(check, M)
 
 
-def _unfiled_phase_review_units(check, M, lookup, lctx):
-    """The phase reviewer dispatched for a head and never filed is the same
-    absence as a task reviewer's: the triage's stop prints the submit block
-    the phase brief carries, read off that brief through the one helper the
-    task reviewer's stop uses - asked by the triage itself, so a stop whose
-    render alone learned the block, with nothing asking the brief, stays red."""
-    block = lookup.submit_command(lctx, PHASE, "reviewer",
-                                  " --head %s" % (_HEAD_A,))
-    brief = "\n".join(["# Brief for %s (reviewer, mode: phase)" % (PHASE,), "",
-                       "```sh", "a block the brief quotes earlier", "```", "",
-                       "## Your return", lookup.PRINTED_FILES_NOTHING, block, ""])
+def _unfiled_phase_review_units(check, M):
+    """The phase reviewer that filed nothing for a head is the same absence:
+    the triage's stop names that head and asks the brief for no block, so
+    restoring the read in the triage, or the block in the render, turns it
+    red."""
     asked = []
 
-    def read_brief(ctx, script, args, stdin=None, record=False):
+    def any_verb(ctx, script, args, stdin=None, record=False):
         asked.append((script, list(args)))
-        return 0, brief, ""
-
-    def refuse_brief(ctx, script, args, stdin=None, record=False):
-        asked.append((script, list(args)))
-        return 2, "", "no phase brief is written for P1's current start"
-
-    said = []
+        return 0, "", ""
+    M.run_verb = any_verb
     evidence = _evidence_with({})
     try:
-        for verb in (read_brief, refuse_brief):
-            M.run_verb = verb
-            _signoff_seed(M, {M.REVIEW_HEAD_FIELD: _HEAD_A})
-            got = _caught(M.triage, _step_ctx(evidence=evidence), {},
-                          _unit_phase())
-            said.append((_text_of(got), _take_computed(M)))
+        _signoff_seed(M, {M.REVIEW_HEAD_FIELD: _HEAD_A})
+        got = _caught(M.triage, _step_ctx(evidence=evidence), {}, _unit_phase())
+        text, pending = _text_of(got), _take_computed(M)
     finally:
         shutil.rmtree(evidence, ignore_errors=True)
-    text, pending = said[0]
-    lines = text.splitlines()
-    submit = [ln for ln in lines if " submit %s --role reviewer " % (PHASE,) in ln]
-    check("ur5 the phase reviewer dispatched for a head and never filed is a "
-          "stop naming that head, and it prints the phase brief's submit block "
-          "exactly once, as the brief carries it - read through the phase "
-          "role's brief, by the triage that asks the decision: %r"
+    check("ur2 the phase reviewer that filed nothing for a head is a stop "
+          "naming that head, with no submit block, no field holding one, and "
+          "no brief read by the triage that asks it: %r"
           % ((asked, text, pending),),
-          bool(lines)
-          and lines[0].startswith("decide no-phase-review-return %s: the phase "
-                                  "reviewer was dispatched for head %s"
-                                  % (PHASE, _HEAD_A[:12]))
-          and pending.get("decision") == "no-phase-review-return"
-          and pending.get("submit") == block.splitlines()
-          and len(submit) == 1 and block in text
-          and "a block the brief quotes earlier" not in text
-          and [a[1][a[1].index("--role") + 1] for a in asked] == ["phase", "phase"]
-          and [a[1][a[1].index("brief") + 1] for a in asked] == [PHASE, PHASE]
-          and all("--read" in a[1] for a in asked))
-    gone_text, gone = said[1]
-    check("ur6 THE TWIN: a phase brief that cannot be read is said as the "
-          "reason the phase reviewer's command is not shown, the refusal kept, "
-          "and no command composed in its place: %r" % ((gone_text, gone),),
-          gone_text.startswith("decide no-phase-review-return %s:" % (PHASE,))
-          and "no phase brief is written for P1's current start" in gone_text
-          and "phase reviewer's submit command is not shown" in gone_text
-          and "--role reviewer" not in gone_text
-          and "AUDIT_RETURN" not in gone_text and "submit" not in gone)
-    _sliced_phase_review_units(check, M, lookup, lctx)
-
-
-def _sliced_phase_review_units(check, M, lookup, lctx):
-    """A phase brief cut into slices is an index naming the slice files, and
-    no reviewer reads it: each slice carries its own submit block. So the
-    stop over an unfiled sliced review prints the block of every slice whose
-    return is not held at the head, each read off its slice - and says which
-    slice could not be read, when one could not."""
-    head = _HEAD_A
-    index = "\n".join(
-        ["# Brief for %s (reviewer, mode: phase) - sliced" % (PHASE,), "",
-         "The brief outgrew the reader budget and is written as 3 slices, one "
-         "per reviewer; no reviewer reads this file."]
-        + [lookup.SLICE_LINE % (n, 3, ".claude/state/briefs/%s/x.phase.slice%d.md"
-                                % (PHASE, n)) for n in (1, 2, 3)]) + "\n"
-    blocks = dict((n, lookup.submit_command(lctx, PHASE, "reviewer",
-                                            " --head %s --slice %d/3" % (head, n)))
-                  for n in (1, 2, 3))
-
-    def slice_text(n):
-        return "\n".join(["# Brief for %s (reviewer, mode: phase, slice %d/3)"
-                          % (PHASE, n), "", "## Your return",
-                          lookup.PRINTED_FILES_NOTHING, blocks[n], ""])
-
-    def reading(refuse=()):
-        asked = []
-
-        def verb(ctx, script, args, stdin=None, record=False):
-            asked.append(list(args))
-            part = int(args[args.index("--slice") + 1]) if "--slice" in args else None
-            if part is None:
-                return 0, index, ""
-            if part in refuse:
-                return 2, "", "no phase brief slice %d is written" % (part,)
-            return 0, slice_text(part), ""
-        return verb, asked
-
-    held_dir = tempfile.mkdtemp(prefix="drive-sliced-unfiled-")
-    evidence = _evidence_with({})
-    said = []
-    try:
-        ctx_of = lambda: _step_ctx(evidence=evidence, stateDir=held_dir)  # noqa: E731
-        held = M.slice_return_paths(ctx_of(), PHASE, head, 1)
-        os.makedirs(os.path.dirname(held), exist_ok=True)
-        with open(held, "w", encoding="utf-8") as fh:
-            json.dump({"verdict": "clean"}, fh)
-        for refuse in ((), (3,)):
-            M.run_verb, asked = reading(refuse)
-            _signoff_seed(M, {M.REVIEW_HEAD_FIELD: head})
-            got = _caught(M.triage, ctx_of(), {}, _unit_phase())
-            said.append((_text_of(got), _take_computed(M), asked))
-    finally:
-        shutil.rmtree(evidence, ignore_errors=True)
-        shutil.rmtree(held_dir, ignore_errors=True)
-    text, pending, asked = said[0]
-    parts = [a[a.index("--slice") + 1] if "--slice" in a else None for a in asked]
-    submit = pending.get("submit") or []
-    check("ur7 a sliced phase review left unfiled prints the submit block of "
-          "each slice whose return is not held - read off that slice, in slice "
-          "order, each block once - and none for the slice already held, nor "
-          "the index's want of a block: %r" % ((parts, text, pending),),
-          text.startswith("decide no-phase-review-return %s:" % (PHASE,))
-          and parts == [None, "2", "3"]
-          and all("--read" in a for a in asked)
-          and "\n".join(submit).count(blocks[2]) == 1
-          and "\n".join(submit).count(blocks[3]) == 1
-          and "\n".join(submit).index(blocks[2]) < "\n".join(submit).index(blocks[3])
-          and "--slice 1/3" not in "\n".join(submit)
-          and text.count(blocks[2]) == 1 and text.count(blocks[3]) == 1
-          and "holds no submit block" not in text)
-    text, pending, asked = said[1]
-    check("ur8 THE TWIN: a slice whose brief cannot be read is named with its "
-          "refusal as the reason its command is not shown, and no command is "
-          "composed for it: %r" % ((text, pending),),
-          "submit" not in pending
-          and "slice 3/3" in (pending.get("submitWhy") or "")
-          and "no phase brief slice 3 is written" in text
-          and "phase reviewer's submit command is not shown" in text
-          and "AUDIT_RETURN" not in text)
+          text.startswith("decide no-phase-review-return %s: the phase "
+                          "reviewer was dispatched for head %s"
+                          % (PHASE, _HEAD_A[:12]))
+          and (pending or {}).get("decision") == "no-phase-review-return"
+          and "submit" not in (pending or {})
+          and "submitWhy" not in (pending or {})
+          and "AUDIT_RETURN" not in text and " submit " not in text
+          and not [a for a in asked if "brief" in a[1]])
 
 
 def _retry_reason_units(check):
@@ -20128,7 +20034,9 @@ def _review_skill_submit_units(check):
           "`skillsInvoked`, naming the skill and the remedy, and files nothing: "
           "%r" % ((said, bodies),),
           said[0] == 1 and "code-review" in said[1]
-          and "`skillsInvoked`" in said[1] and "submit again" in said[1]
+          and "`skillsInvoked`" in said[1]
+          and "end your last message on a return object" in said[1]
+          and "submit again" not in said[1]
           and "Nothing filed." in said[1] and bodies == [])
     said, bodies = filed(skill, {"skillsInvoked": ["writing-python"]})
     check("rq2 the same phase refuses a return whose `skillsInvoked` names "
