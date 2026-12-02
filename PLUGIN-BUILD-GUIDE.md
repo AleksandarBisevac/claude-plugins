@@ -2180,6 +2180,19 @@ derived, since the prompt hook and the panel server both run with a session's en
 word only from the closed list, and a role only when the process proves it (`ak1`–`ak9` in
 `test__journal_io.py`).
 
+**Session, gate, CI and drive events have one builder.** `append_event(project, action, ids,
+details, config)` takes an action from `_journal_io.EVENT_ACTIONS` (`session.ran`, `full.run`,
+`phase.ci`, `drive.stop`, `drive.answer`), merges `ids` over `details`, and appends through
+`append_from_cli_why`, so it answers `(path, None)` or `(False, reason)` and never raises. An
+action outside the list is refused. The bounds are `normalise_details`' own, so they hold for any
+writer of these keys: `lastMessage` and `failTail` are excerpted (`_excerpt`), `failed` is joined
+and clipped, and when the two quoted outputs would carry the block past `MAX_DETAILS_BYTES` they
+are dropped and the block says `truncated`, so the cost and the verdict stay (`ev1`–`ev12` in
+`test__journal_io.py`).
+
+In a runner-started session `actor.agent` never says `main`: it names the session's role, or the
+row carries none (`ev13`–`ev15`).
+
 **Two writes, with deliberately opposite failure contracts, and a reader who assumes one
 rule for both will get it wrong.** `append(project, entry)` returns the path the row landed
 in, or `False`, and NEVER raises: it records a write that has already succeeded, and such a

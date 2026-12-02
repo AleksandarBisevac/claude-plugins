@@ -149,7 +149,9 @@ more than the id -- an EMPTY field would mean "the orchestrator did it" and
 only writer that knows says so explicitly and this module never guesses. A row
 from a writer that was no agent (the panel, the CLI) carries no `agent` at all,
 which is also what every row written before the field means; `actor.via` is what
-separates those two readings.
+separates those two readings. A runner-started session's payload has no agent id
+either, so there the hook's `main` is replaced by the session's role, or dropped
+when the marker names none.
 
 AND WHICH KIND OF WRITER, on every row. `actor.kind` is one word of
 `ACTOR_KINDS`, derived from the writing process's environment by
@@ -318,12 +320,41 @@ DETAILS_VERSION = 2
 # stamp as no start. It is the evidence `audit-task.py` folds a hook row on:
 # without it a reader can only infer, from what two rows share, that the hook's
 # row is the record of the verb's change rather than of a later restart.
+# THE EVENT KEYS are what `append_event`'s rows carry: a session that ran
+# (`session`, `role`, `purpose`, `model`, `effort`, `budgetUsd`, `costUsd`,
+# `exitReason`, `exit`, `durationMs`, `numTurns`, `record`, `resumed`,
+# `lastMessage`), a full-gate or CI run (`status`, `failed`, `failTail`,
+# `gateDigest`, `scope`, `head`, `conclusion`) and a drive's stop or the answer
+# to it (`decision`, `word`, `subject`, `options`). They meet the three tests
+# unevenly, so each is named. First test: what was asked for and what was
+# decided (`purpose`, `role`, `model`, `effort`, `budgetUsd`, `scope`,
+# `gateDigest`, `head`, `decision`, `word`, `subject`, `options`) is the plan's
+# or the run's own; `costUsd` and `durationMs`, like the rest of the outcomes,
+# are observations about the WORK, as `callBegan` is, and not about the machine
+# it ran on. Second: every one is bounded - a value's clip, `failed` joined
+# first, and `lastMessage`/`failTail` by `_excerpt`. Third: `lastMessage` and
+# `failTail` are quoted output and can repeat whatever it said. They are here
+# because a verdict nobody can read is lost; they are redacted for machine paths
+# like any value, and that redaction does not look for secrets.
 DETAILS_KEYS = ("changes", "taskId", "phaseId", "field", "from", "to", "commit",
                 "completedAt", "mergedAt", "fromId", "toId", "fromPhase",
                 "toPhase", "reason", "truncated", "commandSha256", "commandBytes",
                 "program", "cwd", "runId", "attempt", "branch", "commitNonce",
                 "relinkedAfter", "relinkedThrough", "parent", "adoId", "mode",
-                "basis", "callBegan", "hookRun")
+                "basis", "callBegan", "hookRun", "session", "role", "purpose",
+                "model", "effort", "budgetUsd", "costUsd", "exitReason", "exit",
+                "durationMs", "numTurns", "record", "resumed", "lastMessage",
+                "status", "failed", "failTail", "gateDigest", "scope", "head",
+                "conclusion", "decision", "word", "subject", "options")
+# The actions of the rows `append_event` writes, and the whole list it accepts.
+SESSION_RAN_ACTION = "session.ran"
+FULL_RUN_ACTION = "full.run"
+PHASE_CI_ACTION = "phase.ci"
+DRIVE_STOP_ACTION = "drive.stop"
+DRIVE_ANSWER_ACTION = "drive.answer"
+EVENT_ACTIONS = (SESSION_RAN_ACTION, FULL_RUN_ACTION, PHASE_CI_ACTION,
+                 DRIVE_STOP_ACTION, DRIVE_ANSWER_ACTION)
+EVENT_VIA = "event"
 CHANGE_KEYS = ("id", "field", "from", "to")
 # The one key a writer may hand over that is NOT kept: `normalise_details` turns
 # it into `command_facts()` and drops the text. Named so the handover lint in
@@ -1509,6 +1540,15 @@ def _clip(value, limit=MAX_VALUE_CHARS):
         return None
 
 
+def _clip_quoted(text):
+    """A quoted output bounded by `_excerpt.MAX_CHARS`: its two ends and its
+    failure lines. One that already is such an excerpt, inside the bound, is not
+    cut again - a second cut would drop the lines the first one rescued."""
+    if not (_excerpt.is_excerpt(text) and len(text) <= _excerpt.MAX_CHARS):
+        text = _excerpt.excerpt(text)
+    return _clip(text, _excerpt.MAX_CHARS)
+
+
 def normalise_details(details, project=None):
     """The v2 `details` block: allow-listed keys only, every value bounded, the
     whole block capped. Returns None when there is nothing worth keeping -- the
@@ -1558,6 +1598,12 @@ def normalise_details(details, project=None):
             # any rule that would have caught it. Both orderings look correct in
             # review, which is why the ordering has a case of its own.
             out["cwd"] = _clip(repo_relative_or_token(project, val))
+        elif key == "failed" and isinstance(val, (list, tuple)):
+            joined = ", ".join(str(name) for name in val)
+            out[key] = _clip(redacted_free_text(project, joined, roots))
+        elif key in ("lastMessage", "failTail") and isinstance(val, str):
+            # Redacted before it is cut, for `cwd`'s reason.
+            out[key] = _clip_quoted(redacted_free_text(project, val, roots))
         else:
             text = redacted_free_text(project, val, roots)
             out[key] = _clip(text, _EXCERPT_VALUE_CHARS
@@ -1572,6 +1618,14 @@ def normalise_details(details, project=None):
     if not out:
         return None
     try:
+        quoted = [k for k in ("lastMessage", "failTail") if k in out]
+        if quoted and len(canonical(out).encode("utf-8")) > MAX_DETAILS_BYTES:
+            # The quoted outputs go first: `canonical` escapes every non-ASCII
+            # character, so they can pass the cap alone, and the collapse below
+            # would take the cost and the verdict with them.
+            for key in quoted:
+                del out[key]
+            out["truncated"] = True
         if len(canonical(out).encode("utf-8")) > MAX_DETAILS_BYTES:
             n_changes = (len(details.get("changes"))
                          if isinstance(details.get("changes"), list) else 0)
@@ -1655,6 +1709,12 @@ def _normalise(entry, project=None):
         "summary": _clip_summary(redacted_free_text(
             project, str(entry.get("summary") or ""))),
     }
+    # WHICH KIND OF WRITER, read off the process (`actor_kind`): every row
+    # carries one, and `role` only when the process proves it.
+    kind, role = actor_kind(actor.get("kind"))
+    row["actor"]["kind"] = kind
+    if role:
+        row["actor"]["role"] = role
     # THE OTHER NAME this session answers to, recorded ONLY when it is not
     # the one already above. A hook's payload `session_id` is what names the
     # file; `$CLAUDE_CODE_SESSION_ID` is what the session calls itself, and
@@ -1662,12 +1722,6 @@ def _normalise(entry, project=None):
     # rows by the id they have. Absent means "the environment named no other
     # session" -- which is also what every row written before this field means,
     # and `session_index` says so rather than letting silence read as agreement.
-    # WHICH KIND OF WRITER, read off the process (`actor_kind`): every row
-    # carries one, and `role` only when the process proves it.
-    kind, role = actor_kind(actor.get("kind"))
-    row["actor"]["kind"] = kind
-    if role:
-        row["actor"]["role"] = role
     env_sid = env_session_id()
     if env_sid and env_sid != row["actor"]["sessionId"]:
         row["actor"]["envSessionId"] = env_sid
@@ -1681,6 +1735,12 @@ def _normalise(entry, project=None):
     # what every row written before this release means. `via` is what keeps those
     # two readings apart.
     agent = agent_token(actor.get("agent"))
+    # A RUNNER-STARTED SESSION'S payload has no `agent_id`, so the hook reads its
+    # calls as the orchestrator's and hands over `main`. The process says
+    # otherwise: name its role, or nothing when the marker names none.
+    if (agent == MAIN_ROLE
+            and str(os.environ.get(WRITER_SESSION_ENV) or "").strip()):
+        agent = process_actor()[1]
     if agent:
         row["actor"]["agent"] = agent
     details = normalise_details(entry.get("details"), project=project)
@@ -1803,6 +1863,31 @@ def append_from_cli_why(project, entry, config=None):
     if path:
         record_plugin_write(project, config, CLI_JOURNAL_WRITER, path)
     return path, why
+
+
+def append_event(project, action, ids, details, config=None):
+    """The one builder of a session, gate, CI or drive event row: `(path, None)`
+    or `(False, reason)`, and it never raises.
+
+    `action` is one of EVENT_ACTIONS. `ids` names what the event is about
+    (`phaseId`, `taskId`, `runId`) and wins over the same key in `details`;
+    both pass `normalise_details`, so an unlisted key is dropped. The target is
+    the task, else the phase."""
+    if action not in EVENT_ACTIONS:
+        return False, redacted_text(project, "not an event action: %r" % (action,))
+    ids = {} if ids is None else ids
+    details = {} if details is None else details
+    if not (isinstance(ids, dict) and isinstance(details, dict)):
+        return False, "an event's ids and details are each a dict"
+    merged = dict(details)
+    merged.update(ids)
+    words = [action] + [str(ids[key]) for key in sorted(ids, key=str) if ids[key]]
+    return append_from_cli_why(project, {
+        "action": action,
+        "actor": {"sessionId": env_session_id(), "via": EVENT_VIA},
+        "target": str(ids.get("taskId") or ids.get("phaseId") or ""),
+        "summary": " ".join(words),
+        "details": merged}, config=config)
 
 
 # --- merging ------------------------------------------------------------------

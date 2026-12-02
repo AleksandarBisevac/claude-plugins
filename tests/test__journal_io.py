@@ -2577,9 +2577,10 @@ def _cases(check):
                   _sa1["actor"].get("envSessionId") == "env-id-bbbb"
                   and _sa1["actor"].get("sessionId") == "payload-id-aaaa")
             check("sa2 SECOND DIRECTION for r10: with the environment naming a "
-                  "session the actor gains exactly ONE key and no other, so a "
-                  "field that started carrying anything else fails here rather "
-                  "than being noticed by a reader",
+                  "session the actor gains `role` and `envSessionId` beside the "
+                  "keys every row carries, and no other, so a field that started "
+                  "carrying anything else fails here rather than being noticed "
+                  "by a reader",
                   set(_sa1["actor"]) == set(["author", "sessionId", "via",
                                              "kind", "role", "envSessionId"]),
                   repr(sorted(_sa1["actor"])))
@@ -2997,6 +2998,7 @@ def _gone_cases(check):
 
     _worktree_writer_cases(check)
     _details_key_cases(check)
+    _event_cases(check)
     _free_text_cases(check)
     _stale_lock_cases(check)
     _harness.stage(check, "nl-block", _line_ending_cases)
@@ -3922,7 +3924,9 @@ def _worktree_writer_cases(check):
 #   3. a same-module WRAPPER: a function with a parameter that its body passes as
 #      the value of an entry's `"details"`, called with a dict literal there;
 #   4. in a module that holds any of the above, a local named `details` assigned a
-#      dict literal, or stored into as `details["key"] = ...`.
+#      dict literal, or stored into as `details["key"] = ...`;
+#   5. a call of `append_event`, whose third and fourth arguments are both
+#      details, given as dict literals.
 # WHAT IT CANNOT SEE, so a clean run is about those shapes and nothing wider: a key
 # computed at run time (`details[field] = ...`), a block built under another name or
 # by `dict(...)` or `**` spread, a wrapper called from another module, and a block
@@ -4001,6 +4005,14 @@ def details_handovers(tree):
             for arg in given:
                 if isinstance(arg, ast.Dict):
                     found.extend(_dict_keys(arg))
+        if isinstance(node, ast.Call) and "append_event" in (
+                getattr(node.func, "id", None),
+                getattr(node.func, "attr", None)):
+            given = node.args[2:4] + [kw.value for kw in node.keywords
+                                      if kw.arg in ("ids", "details")]
+            for arg in given:
+                if isinstance(arg, ast.Dict):
+                    found.extend(_dict_keys(arg))
         if not isinstance(node, ast.Assign):
             continue
         for target in node.targets:
@@ -4066,6 +4078,154 @@ def unlisted_details_keys(sources=None):
             if key not in accepted:
                 out.append("%s:%d %s" % (label, lineno, key))
     return sorted(out)
+
+
+def _pinned_env(values, fn):
+    """`fn()` with every variable `actor.kind` reads taken from `values` alone."""
+    names = M.ACTOR_ENV_VARS
+    held = dict((n, os.environ.get(n)) for n in names)
+    try:
+        for name in names:
+            os.environ.pop(name, None)
+        os.environ.update(values)
+        return fn()
+    finally:
+        for name, value in held.items():
+            os.environ.pop(name, None)
+            if value is not None:
+                os.environ[name] = value
+
+
+def _event_cases(check):
+    """The event vocabulary, its bounds, the one builder and the agent word."""
+    _keys = ("session", "role", "purpose", "model", "effort", "budgetUsd",
+             "costUsd", "exitReason", "exit", "durationMs", "numTurns", "record",
+             "resumed", "lastMessage", "status", "failed", "failTail",
+             "gateDigest", "scope", "head", "conclusion", "decision", "word",
+             "subject", "options")
+    _given = dict((k, "v-%s" % k) for k in _keys)
+    _kept = M.normalise_details(_given) or {}
+    check("ev1 every event key survives `normalise_details` with its value - "
+          "an unlisted one is dropped without a word: missing %r"
+          % (sorted(k for k in _keys if _kept.get(k) != _given[k]),),
+          _kept == _given)
+    _money = M.normalise_details({"costUsd": 1.25, "budgetUsd": 6}) or {}
+    check("ev2 cost and budget stay numbers: %r" % (_money,),
+          _money == {"costUsd": 1.25, "budgetUsd": 6})
+    _long = ("opening words " + "p" * 900 + "\nFAIL tests/test_store.py\n"
+             + "q" * 900 + " closing words")
+    for _key in ("lastMessage", "failTail"):
+        _cut = (M.normalise_details({_key: _long}) or {}).get(_key) or ""
+        check("ev3 an over-long %s becomes an excerpt that keeps its marker, "
+              "its two ends and the failure line from the dropped middle, within "
+              "`_excerpt.MAX_CHARS`: %d %r" % (_key, len(_cut), _cut),
+              _excerpt.is_excerpt(_cut) and _cut.startswith("opening words")
+              and _cut.endswith("closing words")
+              and "FAIL tests/test_store.py" in _cut
+              and len(_cut) <= _excerpt.MAX_CHARS)
+        _mid = "m" * (M.MAX_VALUE_CHARS * 2)
+        _same = (M.normalise_details({_key: _mid}) or {}).get(_key)
+        check("ev4 SECOND DIRECTION: a %s longer than a value's clip and short "
+              "enough to need no elision is kept whole: %d"
+              % (_key, len(_same or "")), _same == _mid)
+        _once = (M.normalise_details({_key: _cut}) or {}).get(_key)
+        check("ev5 a %s that is already an excerpt is not cut a second time"
+              % (_key,), _once == _cut)
+        _wordy = _excerpt.excerpt(_long) + " r" * _excerpt.MAX_CHARS
+        _bound = (M.normalise_details({_key: _wordy}) or {}).get(_key) or ""
+        check("ev6 a %s carrying a marker and still past the bound is bounded "
+              "anyway: %d" % (_key, len(_bound)),
+              0 < len(_bound) <= _excerpt.MAX_CHARS)
+    _names = ["tests/test_%02d.py" % i for i in range(20)]
+    _failed = (M.normalise_details({"failed": _names}) or {}).get("failed") or ""
+    check("ev7 `failed` is joined, not spelled as a list, and clipped to a "
+          "value's length with the cut named: %r" % (_failed,),
+          _failed.startswith("tests/test_00.py, tests/test_01.py")
+          and len(_failed) == M.MAX_VALUE_CHARS
+          and _failed.endswith(M.VALUE_TRUNCATED))
+    # Every non-ASCII character is spelled as a six-byte escape, so two full
+    # excerpts of them pass the block's cap by themselves.
+    _word = "\u0161" * 500
+    _wide = "%s\nerror %s\n%s" % (_word, _word, _word)
+    _full = M.normalise_details({"taskId": "P1.1", "costUsd": 0.5,
+                                 "conclusion": "failed", "lastMessage": _wide,
+                                 "failTail": _wide}) or {}
+    check("ev8 when the quoted outputs are what breaks the block's cap, they go "
+          "and the facts stay, flagged `truncated` and still under the cap: %r"
+          % (sorted(_full),),
+          _full == {"taskId": "P1.1", "costUsd": 0.5, "conclusion": "failed",
+                    "truncated": True}
+          and len(M.canonical(_full)) <= M.MAX_DETAILS_BYTES)
+    check("ev9 the event actions, spelled",
+          getattr(M, "EVENT_ACTIONS", None) == ("session.ran", "full.run",
+                                                "phase.ci", "drive.stop",
+                                                "drive.answer"))
+    _tmp = tempfile.mkdtemp()
+    try:
+        _cfg = {"journal": {"dir": "j"}}
+        _env = {"CLAUDE_CODE_SESSION_ID": "ev-session"}
+        _path, _why = _pinned_env(_env, lambda: M.append_event(
+            _tmp, M.SESSION_RAN_ACTION, {"phaseId": "P1", "taskId": "P1.1"},
+            {"costUsd": 0.5, "lastMessage": _long, "taskId": "other",
+             "neverKept": 1}, config=_cfg))
+        _rows = M.read_file(_path)[0] if _path else []
+        _row = _rows[-1] if _rows else {}
+        _det = _row.get("details") or {}
+        check("ev10 `append_event` writes one chained row carrying the ids (which "
+              "win over the same key in details), the bounded details and the "
+              "writing session: %r %r" % (_why, sorted(_det)),
+              _why is None and len(_rows) == 1
+              and _row.get("action") == "session.ran"
+              and _row.get("target") == "P1.1"
+              and _row.get("summary") == "session.ran P1 P1.1"
+              and _row["actor"].get("sessionId") == "ev-session"
+              and _row["actor"].get("via") == "event"
+              and sorted(_det) == ["costUsd", "lastMessage", "phaseId", "taskId"]
+              and _det["taskId"] == "P1.1"
+              and _excerpt.is_excerpt(_det["lastMessage"])
+              and M.verify(_tmp, _cfg)["ok"])
+        _bad = M.append_event(_tmp, "session.run", {}, {}, config=_cfg)
+        check("ev11 an action outside the vocabulary is refused with its reason "
+              "and writes nothing: %r" % (_bad,),
+              _bad[0] is False and "session.run" in str(_bad[1])
+              and len(M.read_all(_tmp, _cfg)) == 1)
+        _odd = M.append_event(_tmp, M.DRIVE_STOP_ACTION, None, "not a dict",
+                              config=_cfg)
+        check("ev12 ids or details that are not dicts are refused rather than "
+              "raised or written empty: %r" % (_odd,),
+              _odd[0] is False and bool(_odd[1]))
+    finally:
+        _harness.remove_tree(_tmp)
+
+    def _agent(env, agent):
+        return _pinned_env(env, lambda: M._normalise(
+            {"action": "manifest.edit", "target": "",
+             "actor": {"sessionId": "payload", "via": "hook",
+                       "agent": agent}}))["actor"]
+
+    for _role in M.WRITER_ROLES:
+        _a = _agent({M.WRITER_SESSION_ENV: _role,
+                     "CLAUDE_CODE_SESSION_ID": "s"}, "main")
+        check("ev13 a hook-shaped entry in a runner-started %s session names "
+              "that role as its agent, never `main`: %r" % (_role, _a),
+              _a.get("agent") == _role and _a.get("role") == _role)
+    _a = _agent({M.WRITER_SESSION_ENV: "someone-else"}, "main")
+    check("ev14 ...and a marker naming no role leaves the agent out: %r" % (_a,),
+          "agent" not in _a)
+    _sub = _agent({M.WRITER_SESSION_ENV: "writer"}, "a6773d750dcfc821b")
+    _own = _agent({"CLAUDE_CODE_SESSION_ID": "s"}, "main")
+    check("ev15 SECOND DIRECTION: a real agent id inside a writer session is "
+          "kept, and the orchestrator's own row still says `main`: %r %r"
+          % (_sub.get("agent"), _own.get("agent")),
+          _sub.get("agent") == "a6773d750dcfc821b"
+          and _own.get("agent") == "main")
+    _lint = unlisted_details_keys([(
+        "fx/event.py",
+        "J.append_event(p, 'x.y', {'taskId': 'T', 'neverIds': 1},\n"
+        "               {'costUsd': 1, 'neverDetails': 2})\n")])
+    check("ev16 the handover lint reads the builder's two dicts too: %r" % (_lint,),
+          sorted(line.split()[-1] for line in _lint)
+          == ["neverDetails", "neverIds"])
 
 
 def _details_key_cases(check):

@@ -1051,7 +1051,12 @@ point:
   the user's own switch outranks it.
 - **What it records.** The same shape as the ledger's dimensions — the change
   itself (`P1.2 · model · sonnet -> opus`), the resolved author under
-  `usage.authorMode`, the session id, and hashes. Never file contents, never
+  `usage.authorMode`, the session id, and hashes. One exception to what follows:
+  the event rows `_journal_io.append_event` builds may carry `lastMessage` and
+  `failTail`, excerpts of an agent's last message and of a failing run's output,
+  and those can repeat file contents, prompt text, a command or a secret —
+  machine paths are redacted in them, and nothing looks for secrets. Otherwise
+  never file contents, never
   prompt text, and — since the row below — never a command, a machine path or a
   host name.
 - **A row's free text is redacted; a caller's is refused before it is ever
