@@ -3201,13 +3201,21 @@ def runner_review_skill(ctx, manifest, phase, who="validation session"):
 
 
 def writer_argv(ctx, task, writer, prompt, record, tree=None, resume=None,
-                role="writer", phase_review=False):
+                role="writer", phase_review=False, purpose=None):
     """The command that runs `task`'s writer session - or its reviewer's, under
     `role` - in the task's own tree when it has one, else the project; its
     scratch and its stream under `stateDir`, and one `--skill` per skill the task
     resolves to, which the runner discloses in the session's system prompt by
     name, description and checklist; the body is the Skill tool's to load.
-    `phase_review` is `session_skills`'s, for a reviewer at phase scope."""
+    `phase_review` is `session_skills`'s, for a reviewer at phase scope.
+
+    The session's journal row goes to `--project`, `ctx["project"]` made
+    absolute even when the session runs in a member's tree, since the runner
+    would otherwise take the checkout of whatever directory it was started in.
+    `--purpose` says what the row's session was for: `purpose` when given, else
+    read off `role` and `phase_review`."""
+    purpose = purpose or ("writer" if role == "writer" else
+                          "phase-review" if phase_review else "task-review")
     skills = [flag for name in session_skills(ctx, task, phase_review)
               for flag in ("--skill", name)]
     argv = ["python3", _loader.script_path(WRITER_RUNNER), "--role", role,
@@ -3216,7 +3224,9 @@ def writer_argv(ctx, task, writer, prompt, record, tree=None, resume=None,
             "--scratch", os.path.join(sessions_dir(ctx), "scratch", task["id"]),
             "--state-dir", ctx["stateDir"], "--model", writer["model"],
             "--effort", WRITER_EFFORT, "--budget-usd", writer["budget"],
-            "--prompt-file", prompt, "--record", record] + skills
+            "--prompt-file", prompt, "--record", record,
+            "--project", os.path.abspath(ctx["project"]),
+            "--purpose", purpose] + skills
     return argv + (["--resume", resume] if resume else [])
 
 
@@ -15498,8 +15508,8 @@ def validation_dispatch(ctx, phase, head, candidates):
     with open(prompt, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(lines + ["", VALIDATE_RULE]) + "\n")
     _record, argv = open_dispatch(ctx, node, 0, lambda record: writer_argv(
-        ctx, node, setting, prompt, record, role="reviewer", phase_review=True),
-        None, VALIDATE_KEY)
+        ctx, node, setting, prompt, record, role="reviewer", phase_review=True,
+        purpose="validation"), None, VALIDATE_KEY)
     _skill, left_out = runner_review_skill(ctx, load_phase(ctx)[0], phase)
     if left_out:
         warn(ctx, left_out)

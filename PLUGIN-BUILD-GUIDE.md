@@ -7860,6 +7860,11 @@ stream line that cannot be parsed for any reason — malformed, or nested past t
 is counted as unparsed (`_parse_line`) and never ends the run (`ras80`, `ras81`).
 `read_sessions` in the drive reads `startedAt` and `durationMs` where a record has them and None
 where it does not, so a record written before they existed is otherwise read as it was (`ras73`).
+`drive-phase.py`'s `writer_argv` also tells each session whose journal gets its row and what the
+row is for. `--project` is the drive's own project made absolute, a wave member's session included,
+whose `--tree` is the member's. `--purpose` is `writer`, `task-review` or `phase-review`, read off
+the role and the review's scope, and `validation` where `validation_dispatch` passes it (`rv1b`,
+`pv1c`, `pv1d`, `pv1e`, `ww0`, `ww0b`).
 `drive-phase.py`'s `writer_argv` adds one `--skill` per name `_areas.resolve_skills` returns, for
 the writer, the reviewer and the validation session alike; the validation session, which reviews
 at phase scope, also gets the review skill `_areas.resolve_review_skill` resolves (the

@@ -1338,6 +1338,24 @@ def _flag(argv, flag):
     return argv[argv.index(flag) + 1] if flag in argv[:-1] else None
 
 
+def _journal_named(argv, root):
+    """`(purpose, project is root)` as the session command `argv` names them: what
+    its row says it was for, and whose journal gets it."""
+    project = _flag(argv, "--project")
+    return (_flag(argv, "--purpose"),
+            project is not None
+            and os.path.realpath(project) == os.path.realpath(root))
+
+
+def _session_ran(project):
+    """`(subject, purpose)` of every `session.ran` row in `project`'s journal."""
+    import _journal_io
+    return [((r.get("details") or {}).get("subject"),
+             (r.get("details") or {}).get("purpose"))
+            for r in _journal_io.read_all(project)
+            if isinstance(r, dict) and r.get("action") == "session.ran"]
+
+
 def _stub_environ(bindir, log, cost, session=WRITER_SESSION, mode="ok", edit=None,
                   result=None, commit=False, tools=0, reads=None, duration=None,
                   skills=None):
@@ -5392,6 +5410,9 @@ def _reviewer_session_cases(check):
     root, mpath, line = _reviewer_dispatch(M, bindir, log)
     _c, block = _explain_of(M, root, mpath, "P1.1")
     first = _run_argv(block) or []
+    check("rv1b the task reviewer's run: line carries --purpose task-review and "
+          "--project naming the plan's project: %r" % (first,),
+          _journal_named(first, root) == ("task-review", True))
     check("rv1 the reviewer's dispatch names run-agent-session.py with the reviewer "
           "role, the task and a full model id, and names no reviewer agent: %r"
           % ((line, first),),
@@ -5819,6 +5840,12 @@ def _phase_validation_cases(check):
           "and each task's own commit: %r"
           % ([ln for ln in vprompt.splitlines() if "commit" in ln or "base" in ln],),
           "phase base:" in vprompt and ("P1.1 %s" % (commit_1,)) in vprompt)
+    named = (_journal_named(_run_argv(review) or [], root),
+             _journal_named(vargv, root))
+    check("pv1c the phase reviewer's run: line carries --purpose phase-review and "
+          "the validation pass's --purpose validation, each with --project naming "
+          "the plan's project: %r" % (named,),
+          named == (("phase-review", True), ("validation", True)))
     _play_session(root, vargv, bindir, log, "0.12", session=PV_SESSIONS[0],
                   result=_pv_verdicts([(ids["pv-withdrawn"], "withdrawn",
                                         "correctness"),
@@ -5827,11 +5854,20 @@ def _phase_validation_cases(check):
                                        (ids["pv-outside"], "withdrawn",
                                         "other", _PV_PRE_PHASE)]),
                   reads=["src/mine.py", "src/f2.txt"])
+    rows = _session_ran(root)
+    check("pv1d the sessions run so far each left a row in the project's journal "
+          "saying what it was for - the writer, the phase review and the "
+          "validation pass: %r" % (rows,),
+          sorted(rows) == sorted([("P1.1", "writer"), (PHASE, "phase-review"),
+                                  (PHASE, "validation")]))
     code, line = _signal_next(M, root, mpath)
     _c, block = _explain_of(M, root, mpath, "P1.1")
     wargv = _run_argv(block) or []
     wprompt = _prompt_text(wargv)
     tasks = tasks_of(mpath)
+    check("pv1e the writer session the confirmed finding goes back to is a "
+          "writer's in the project's journal: %r" % (wargv,),
+          _journal_named(wargv, root) == ("writer", True))
     check("pv2 a confirmed finding resumes the session of the task whose diff "
           "holds the cited lines while its last activity is under an hour: "
           "P1.1 runs again with --resume on its own writer session, prompted with "
@@ -15582,12 +15618,23 @@ def _wave_writer_cases(check, M, bindir, log):
     _signal_next(M, root, mpath)
     committer, filer = TASKS[0], TASKS[1]
     project_head = _head_of(root)
+    handed = [_recorded_dispatches(root, m)[-1]["argv"] for m in (committer, filer)]
+    named = [_journal_named(argv, root) for argv in handed]
+    trees = [os.path.realpath(_flag(argv, "--tree") or "") for argv in handed]
+    check("ww0 a wave member's writer line names the main project for its journal "
+          "row, not the member tree its session runs in: %r" % ((named, handed),),
+          named == [("writer", True)] * 2
+          and os.path.realpath(root) not in trees)
     for n, member in enumerate((committer, filer), 1):
         _play_session(root, _recorded_dispatches(root, member)[-1]["argv"], bindir,
                       log, "0.6%d" % (n,), session=RV_SESSIONS[n - 1],
                       edit={"src/f%d.txt" % (n,): "changed by %s\n" % (member,)},
                       result=_said("done", (1,), path="src/f%d.txt" % (n,)),
                       commit=member == committer)
+    rows = _session_ran(root)
+    check("ww0b both members' writer sessions left their rows in the main "
+          "project's journal: %r" % (rows,),
+          sorted(rows) == [(committer, "writer"), (filer, "writer")])
     del M.computed[:]
     _signal_next(M, root, mpath)
     tree_c, tree_f = _tree_of(root, committer), _tree_of(root, filer)
