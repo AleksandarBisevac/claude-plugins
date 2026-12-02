@@ -34,9 +34,9 @@ waits for it); an unknowable base is `gate-red-base-unknown` (execute-task.md).
   can't run (infra) → don't burn an attempt, human action item; interrupted → `/audit:resume`.
   **A `rerun` answer measures:** the next gate run of that start gets `--no-reuse`, once — a
   reused red verdict would hand the same decision back.
-- **One task per agent, bounded:** continuing a running agent onto its next task is preferred
-  below `executor.maxHours` (default 3); at or past it, hand back with a summary and spawn fresh
-  — `reference/execute-task.md`'s continuation rule.
+- **One task per session:** the drive hands a writer session one task and never a second;
+  `executor.maxHours` (default 3) bounds continuing one agent across tasks and no run reads it —
+  `reference/execute-task.md`'s continuation rule.
 
 **Source of truth:** the audit manifest. Its path comes from `.claude/audit.config.json`
 → `manifestPath` (default `docs/audit/audit-plan.json`). Read it FIRST on every invocation.

@@ -3297,11 +3297,16 @@ def _reshape_cases(check):
                                "execute-task.md"), "r",
                   encoding="utf-8") as _fh:
             _orc_src = _fh.read()
+        # Whitespace-normalised: the sentence is wrapped in the document, and a
+        # re-wrap must not read as the recovery being gone.
+        _orc_flat = " ".join(_orc_src.split())
         _orc_starts = ('task.status = "in_progress"' in _orc_src
                        and "task.attempts += 1" in _orc_src)
-        _orc_widens = ("A widened scope CONTINUES the executor" in _orc_src
-                       and "widen `task.files` (`/audit:task scope`)"
-                       in _orc_src)
+        _orc_widens = ("A widened scope RESUMES the writer's recorded session"
+                       in _orc_flat
+                       and "widen `task.files` (`/audit:task scope`) and let "
+                       "the drive resume the session recorded on the task"
+                       in _orc_flat)
         wdd = base_manifest()
         # The state that Execute step leaves behind, and nothing more. `tests.add`
         # is EMPTY on purpose: `--files` unions the task's own cases back in,
@@ -3326,10 +3331,10 @@ def _reshape_cases(check):
         _wddt = task_in(wdd_mp, "P2.3") or {}
         _wddi = (_mio.load_manifest(wdd_mp).get("fileIndex") or {})
         check("wd12 THE DOCUMENTED RECOVERY, DRIVEN: `execute-task.md` sets "
-              "`in_progress` and increments `attempts` before it spawns, and "
-              "prescribes a widening through this verb plus a message to the "
-              "RUNNING executor for the moment the plan gate refuses a file the "
-              "task needs. So the state that document writes has to be a state "
+              "`in_progress` and increments `attempts` before the writer "
+              "session starts, and prescribes a widening through this verb, "
+              "then a resume of the writer's recorded session, for the moment "
+              "the plan gate refuses a file the task needs. So the state that document writes has to be a state "
               "this verb takes a widening on, and the index the gate reads has "
               "to gain the path. Released 2.2.0 wrote the state and refused the "
               "remedy, which left the route the document sells as the cheap one "
@@ -7386,15 +7391,17 @@ def _close_cases(check):
         with open(os.path.join(_output.PLUGIN_ROOT, "reference",
                                "execute-task.md"), "r", encoding="utf-8") as _ic_fh:
             _ic_orch = " ".join(_ic_fh.read().split())
-        # The reviewer files through `drive-phase.py submit`, its last act, which
-        # hands the return to `file-return` - the one write a filing makes.
+        # The drive reads the reviewer session's last message and hands it to
+        # `file-return --role reviewer` - the one write a filing makes. There
+        # is no `drive-phase.py submit` verb to type: the drive files it.
         check("ic6 `reference/execute-task.md` tells the orchestrator that the "
               "reviewer's answer reaches the SAME close that carries `--commit` "
               "through the filed return, for whichever word it was, and names "
               "the one typed word a close may still carry - `not-asked` with "
               "its basis",
-              "drive-phase.py submit <taskId> --role reviewer" in _ic_orch
-              and "`audit-task.py file-return`" in _ic_orch
+              "The drive reads the reviewer session's last message and files "
+              "it through `audit-task.py file-return --role reviewer`"
+              in _ic_orch
               and "--commit <sha> --from-return" in _ic_orch
               and "of the three words it was" in _ic_orch
               and "--intent not-asked --intent-basis" in _ic_orch)

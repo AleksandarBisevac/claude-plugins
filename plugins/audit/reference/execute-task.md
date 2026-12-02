@@ -56,6 +56,13 @@ verb writes and refuses, and what the run commands leave behind, is
      are the drive's steps, in the order *The drive settles the writer session* below gives. A
      prompt typed by hand is checked by nothing; the computed one is held by
      `audit-lookup.py`'s cases in `tests/test_audit_lookup.py` (in the source repository).
+   - **The skills the plan names are resolved, not handed over.** `_areas.resolve_skills`
+     resolves a task's list as `meta.defaultSkills` first, then each tag's
+     `meta.areas[tag].skills`, then `task.skills`, deduped, area first — house conventions
+     before task specifics, because a session that reads the specifics first has already made the
+     decisions the conventions were meant to inform. `/audit:doctor` names every skill the plan
+     uses (`plan_skill_refs`); the writer prompt above carries none of them, so nothing here loads
+     a skill into the session, and nothing enforces that a writer applied one.
    - **Test discipline by `task.tests.mode`** is what the task owes, and the drive checks it:
      - `tdd` → a test asserting each item in `task.tests.add`, written from the task's own
        text before the implementation it will run against, that **FAILS on current code**
@@ -621,6 +628,13 @@ verb writes and refuses, and what the run commands leave behind, is
      afresh at 60–150k tokens each, about a third of that phase's whole cost. The gate was right
      every time; the fresh start was the waste. One task per session is the shape: a session is
      never handed a second task.
+   - **The continuation rule: `executor.maxHours` (default 3 when the key is absent —
+     `hooks/_config.executor_context_bound_hours(cfg)`, which refuses rather than guesses on
+     anything that is not a positive number) bounds continuing ONE agent across tasks, and the
+     session drive never does that.** A session is handed one task and never a second, so the
+     drive reads the key nowhere, the resume after a widening above included. Nothing measures a
+     session's elapsed time against this key and nothing enforces it; it stays a legal key
+     (`COMPATIBILITY.md`), read by the config validator and the panel, and not by a run.
    - **A retry is not a fresh start: when `task.attempts > 1`, the prompt carries what the
      last attempt already proved.** Nothing of one attempt reaches the next on its own, so an
      executor re-runs the gate to rediscover a red you have already recorded and then walks

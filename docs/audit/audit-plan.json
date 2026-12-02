@@ -4147,7 +4147,8 @@
       "P197.4",
       "P197.13-m4f",
       "P197.36-m4f",
-      "P197.37-m4f"
+      "P197.37-m4f",
+      "P197.38-m4f"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -4302,7 +4303,8 @@
       "P169.37-6l3",
       "P197.4",
       "P197.36-m4f",
-      "P197.37-m4f"
+      "P197.37-m4f",
+      "P197.38-m4f"
     ],
     "plugins/audit/reference/phase-signoff.md": [
       "P61.5",
@@ -13762,7 +13764,8 @@
       "P131.1",
       "P138.2",
       "P169.7",
-      "P197.37-m4f"
+      "P197.37-m4f",
+      "P197.38-m4f"
     ],
     "tests/test__branch.py": [
       "P131.1",
@@ -13819,7 +13822,8 @@
       "P176.1",
       "P176.2-ihj",
       "P195.8-fj9",
-      "P197.37-m4f"
+      "P197.37-m4f",
+      "P197.38-m4f"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -14731,7 +14735,8 @@
       "P195.16-fj9",
       "P197.2",
       "P197.35-m4f",
-      "P197.37-m4f"
+      "P197.37-m4f",
+      "P197.38-m4f"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -16298,16 +16303,22 @@
       "P197.36-m4f"
     ],
     "examples/acme-store/.claude/usage/2026-05.jsonl": [
-      "P197.37-m4f"
+      "P197.37-m4f",
+      "P197.38-m4f"
     ],
     "changelog.d/P197.37.changed.md": [
       "P197.37-m4f"
     ],
     "examples/acme-store/.claude/usage/2026-06.jsonl": [
-      "P197.37-m4f"
+      "P197.37-m4f",
+      "P197.38-m4f"
     ],
     "examples/acme-store/.claude/usage/2026-07.jsonl": [
-      "P197.37-m4f"
+      "P197.37-m4f",
+      "P197.38-m4f"
+    ],
+    "changelog.d/P197.38.fixed.md": [
+      "P197.38-m4f"
     ]
   },
   "bugs": [
