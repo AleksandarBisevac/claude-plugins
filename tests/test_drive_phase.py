@@ -14107,17 +14107,30 @@ def _close_evidence_cases(check):
     sha = task.get("commit")
     # Under a writer session the drive does not refuse the close over that
     # file: it sets the edit aside as a patch, puts the file back to HEAD,
-    # gates the declared work again and closes on it.
+    # gates the declared work again and closes on it. "Back to HEAD" is git's
+    # own reading (status names nothing, HEAD's blob is what the worktree
+    # holds), never the platform's bytes: a checkout may write CRLF.
+    ce4_clauses = (
+        ("code", code == 0),
+        ("status", task.get("status") == "done"),
+        ("sha", bool(sha)),
+        ("set-aside text", "set aside before the commit" in text),
+        ("names notes.txt", "notes.txt" in text),
+        ("status clean", _git_out(root, "status", "--porcelain", "--",
+                                  "notes.txt").strip() == ""),
+        ("diff vs HEAD empty", _git_out(root, "diff", "HEAD", "--",
+                                        "notes.txt").strip() == ""),
+        ("not in commit", "notes.txt" not in _git_out(
+            root, "show", "--name-only", "--format=", sha or "HEAD")),
+    )
     check("ce4 a TRACKED file outside the task's files, clean at the start and "
           "modified during the attempt, never reaches the task's commit: under "
           "a writer the drive sets the edit aside as a patch it names, puts the "
           "file back to HEAD and closes on the declared work alone: %r"
-          % ((code, task.get("status"), text[:600]),),
-          code == 0 and task.get("status") == "done" and sha
-          and "set aside before the commit" in text and "notes.txt" in text
-          and _read(os.path.join(root, "notes.txt")) == b"v0\n"
-          and "notes.txt" not in _git_out(root, "show", "--name-only",
-                                          "--format=", sha))
+          % ((code, task.get("status"), sha, text[:600], ce4_clauses,
+              _git_out(root, "status", "--porcelain", "--", "notes.txt"),
+              _read(os.path.join(root, "notes.txt"))),),
+          all(ok for _name, ok in ce4_clauses))
 
     root, mpath = _repo("ce-older", task_ids=TASKS[:1], per_task="phase")
     with open(os.path.join(root, "notes.txt"), "w", encoding="utf-8") as fh:
