@@ -54,6 +54,11 @@ project it answers the project before git is asked. A payload that names no
 directory, or a manifest whose own project would not be that directory, cannot be
 made to agree, and the prompt passes through.
 
+THE DRIVE SAYS WHO STARTED IT. `auto` is handed `DRIVE_ORIGIN_ENV`, so the rows
+written under it name the drive the owner's typed verb started rather than the
+owner's session it runs inside. A runner-started writer or reviewer inherits the
+mark and is still recorded as its own role (`_journal_io.process_actor`).
+
 WHAT PASSES THROUGH ON PURPOSE, beyond the table: `permission_mode` plan, because
 plan mode is read-only intent and the drive starts paid writers and commits.
 
@@ -71,6 +76,12 @@ PREFIX = "[audit] drive-without-model"
 # are written out here, and this hook's suite drives every path with the values
 # read off the real module.
 AUTO_DONE, AUTO_STOP, AUTO_NEEDS_MODEL = 0, 1, 3
+
+# What `_journal_io` reads as a drive the owner's typed verb started. Written out
+# for the same reason as the answers above, and this hook's suite asks the real
+# reader about the environment `auto` was handed.
+DRIVE_ORIGIN_ENV = "AUDIT_DRIVE_ORIGIN"
+DRIVE_ORIGIN_OWNER = "owner-prompt"
 
 # The subcommands `commands/phase.md` routes before it reads a phase id.
 PHASE_SUBCOMMANDS = ("add", "retarget", "priority", "cancel", "signoff", "settle")
@@ -275,6 +286,7 @@ def answer(raw, parent):
         return None
     env = dict(os.environ)
     env.pop("CLAUDE_PROJECT_DIR", None)
+    env[DRIVE_ORIGIN_ENV] = DRIVE_ORIGIN_OWNER
 
     def body(run, stopped):
         if stopped():

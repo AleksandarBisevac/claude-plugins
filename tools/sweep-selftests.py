@@ -124,6 +124,7 @@ if _lints not in sys.path:
 import _output_lints  # noqa: E402  (selftest_coverage: which modules have a suite)
 import _runner_output  # noqa: E402  (plain_text: the one reading of a run's line ends)
 import _loader  # noqa: E402  (load_hooks_config: the writer-session marker's name)
+import _journal_io  # noqa: E402  (DRIVE_ORIGIN_ENV: the drive's origin mark)
 
 
 def child_text(raw):
@@ -462,11 +463,15 @@ def home_env(home):
 # runner tells a session's hooks it started that session, so a sweep typed from
 # inside one would hand every hook a suite starts a writer's verdict. That name is
 # read off the hooks' `_config`, the one place it is spelled for a hook, rather
-# than written a third time here. Nothing is allowed through by name: CI's
-# runners carry none of this family, and a suite that needs one of them sets it.
+# than written a third time here. The drive's origin mark is how a drive the
+# owner typed names itself on the journal rows written under it, so a sweep that
+# drive started would hand every suite its actor; that name is read off
+# `_journal_io`, which is what reads the mark. Nothing is allowed through by name:
+# CI's runners carry none of this family, and a suite that needs one of them sets it.
 SESSION_PREFIX = "CLAUDE_"
 SESSION_NAMES = ("CLAUDECODE", "AUDIT_LOCK_TOKENS",
-                 _loader.load_hooks_config().WRITER_SESSION_ENV)
+                 _loader.load_hooks_config().WRITER_SESSION_ENV,
+                 _journal_io.DRIVE_ORIGIN_ENV)
 
 # AN IDENTITY THE CALLER EXPORTS IS AMBIENT TOO. Refusing git's guess closes only
 # half of it: a developer with one of these exported hands every suite an identity
@@ -4482,6 +4487,12 @@ def _cases(check):
           "from inside a writer session hands no suite a writer's verdict: %r"
           % (sorted(_ws_amb),),
           "AUDIT_WRITER_SESSION" not in _ws_amb and _ws_amb.get("PATH") == "/bin")
+    # A LITERAL here too, for the reason se0w's is.
+    _do_amb = ambient_env({"AUDIT_DRIVE_ORIGIN": "owner-prompt", "PATH": "/bin"})
+    check("se0d the drive's origin mark is dropped too, so a sweep started by a "
+          "drive the owner typed hands no suite that origin: %r"
+          % (sorted(_do_amb),),
+          "AUDIT_DRIVE_ORIGIN" not in _do_amb and _do_amb.get("PATH") == "/bin")
     check("se2 git's system config is switched off and identity guessing refused "
           "OVER whatever the caller carried, and no branch or identity is "
           "supplied in their place: %r"
@@ -4750,6 +4761,7 @@ def _cases(check):
                             % (list(GIT_IDENTITY_NAMES),)
                             + "    'prompt': e.get('GIT_TERMINAL_PROMPT'),\n"
                             "    'writer': e.get('AUDIT_WRITER_SESSION'),\n"
+                            "    'origin': e.get('AUDIT_DRIVE_ORIGIN'),\n"
                             "    'own': subprocess.run(['git', 'var', "
                             "'GIT_AUTHOR_IDENT'], stdout=subprocess.PIPE, "
                             "stderr=subprocess.PIPE, env=dict(e, "
@@ -4770,6 +4782,7 @@ def _cases(check):
                          "CLAUDECODE": "1",
                          "AUDIT_LOCK_TOKENS": "sweep-probe-token",
                          "AUDIT_WRITER_SESSION": "writer",
+                         "AUDIT_DRIVE_ORIGIN": "owner-prompt",
                          "GIT_CONFIG_NOSYSTEM": "0",
                          "SWEEP_CLAUDE_PROBE": "kept",
                          "GIT_TERMINAL_PROMPT": "0"})
@@ -4806,6 +4819,11 @@ def _cases(check):
               "session: %r" % (_env.get("writer", "<no report>"),),
               ran["code"] == 0 and bool(_env) and "writer" in _env
               and _env.get("writer") is None)
+        check("x8d ...nor the drive's origin mark, which every journal row a suite "
+              "writes would read as the actor of a drive: %r"
+              % (_env.get("origin", "<no report>"),),
+              ran["code"] == 0 and bool(_env) and "origin" in _env
+              and _env.get("origin") is None)
         check("x9 ...git's SYSTEM config is switched off in the child, overriding "
               "the value the caller carried, so a default branch the host's git "
               "pins cannot reach a suite: %r" % (_env.get("nosystem"),),

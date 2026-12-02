@@ -42,6 +42,7 @@ import time
 
 import _harness                                    # sets sys.path for scripts/ + hooks/
 from _output import safe_stdio                     # noqa: E402
+import _journal_io                                 # noqa: E402
 import _loader                                     # noqa: E402
 
 HOOK_NAME = "drive-without-model.py"
@@ -62,7 +63,9 @@ with open(os.path.join(here, "plan.json"), encoding="utf-8") as fh:
     plan = json.load(fh)
 with open(os.path.join(here, "calls.jsonl"), "a", encoding="utf-8") as fh:
     fh.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(),
-                         "project": os.environ.get("CLAUDE_PROJECT_DIR")}) + "\\n")
+                         "project": os.environ.get("CLAUDE_PROJECT_DIR"),
+                         "audit": {k: v for k, v in os.environ.items()
+                                   if k.startswith("AUDIT_")}}) + "\\n")
 if plan.get("markTree"):
     named = (sys.argv[sys.argv.index("--project-dir") + 1]
              if "--project-dir" in sys.argv else None)
@@ -187,7 +190,11 @@ def _payload(fx, prompt, **extra):
 
 
 def _env(fx):
-    return dict(os.environ, CLAUDE_PROJECT_DIR=fx["project"])
+    """The caller's environment as the hook's, minus the drive's origin mark:
+    inherited from whoever runs this suite, it would answer for the hook."""
+    env = dict(os.environ, CLAUDE_PROJECT_DIR=fx["project"])
+    env.pop(_journal_io.DRIVE_ORIGIN_ENV, None)
+    return env
 
 
 def _run(fx, stdin):
@@ -301,6 +308,17 @@ def _answer_cases(check, root, real):
           len(calls) == 1 and calls[0]["project"] is None
           and "--project-dir" not in calls[0]["argv"],
           "calls=%r err=%r" % (calls, err))
+    # The real reader's answer over what the drive was handed, with a session id
+    # beside it: the hook runs inside the owner's session, so the drive's own
+    # environment carries one and the mark has to win over it.
+    handed = dict(calls[0]["audit"] if calls else {},
+                  **{_journal_io.ENV_SESSION_VAR: "s1"})
+    check("dm90 the environment the hook hands auto marks the drive as started by "
+          "the owner's typed verb, so the rows it writes read `drive`",
+          len(calls) == 1
+          and handed.get(_journal_io.DRIVE_ORIGIN_ENV) == _journal_io.DRIVE_ORIGIN_OWNER
+          and _journal_io.process_actor(handed) == ("drive", None),
+          "handed=%r actor=%r" % (handed, _journal_io.process_actor(handed)))
     check("dm2 auto's done answer blocks the prompt with auto's text as the "
           "reason and the original prompt suppressed, exit 0",
           code == 0 and _blocks_with(out, done_text), "code=%r out=%r" % (code, out))

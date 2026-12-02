@@ -618,7 +618,8 @@ request; needs-model prints nothing and the prompt goes on, the command text con
 wherever the drive stands. `/audit:next` is not on the table: it would have to choose its target
 from state the drive itself changes, so it passes through and runs as it does with no hook;
 `permission_mode` plan passes through too. **The tree is the command's.** `auto` is started in the
-payload's `cwd` with `CLAUDE_PROJECT_DIR` removed and no `--project-dir`, so it resolves through
+payload's `cwd` with `CLAUDE_PROJECT_DIR` removed, `AUDIT_DRIVE_ORIGIN=owner-prompt` set (the
+mark `_journal_io.process_actor()` reads as `actor.kind` `drive`) and no `--project-dir`, so it resolves through
 `drive-phase.py`'s own `project_context`, and the settings are read from that same directory
 (`_config.tree_for` would answer the project for a worktree under it, since `within_root` answers
 before git). A payload with no existing `cwd`, or a manifest outside it or under a nearer project
