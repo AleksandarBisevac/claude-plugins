@@ -22,24 +22,23 @@ Run only when **all** tasks in the phase are `done`. All review/test work runs o
    order decides. (A monorepo reviews backend vs mobile phases with different reviewers by registering
    the area once instead of repeating `reviewSkill` on every phase.) `/audit:status` prints the resolved
    value and its basis; do not re-derive it from the file if the output is in front of you.
-   **If the resolved review skill is set**, spawn the plugin's reviewer agent
-   (`subagent_type: "audit:audit-reviewer"`, `model = phase.review.model`) with the diff scope
+   **If the resolved review skill is set**, the phase reviewer runs with the diff scope
    (`git diff <phase.baseRef> -- <files>`), the phase's `desiredOutcome`, the resolved skill name, and
-   **`mode: phase`**. **Under `executor.writerModel` no Agent is dispatched for it:** the phase
+   **`mode: phase`**. **No Agent is dispatched for it:** the phase
    reviewer is a reviewer session at phase level, the per-task reviewer session's shape — the
    drive prints the `run:` line for `run-agent-session.py --role reviewer --task <phaseId>`, one
    per slice when the brief was cut at the reader budget, on `phase.review.model` when that is a
-   full model id and the writer's model otherwise; its prompt is the Agent's own (print the phase
-   brief) and the rule that the session files nothing. The drive files the session's last
-   message as the phase return (through `submit`, with the head and shown set the brief
-   recorded) - `submit` hands a reviewer's return to `audit-task.py finding <phaseId> --role
+   full model id and the writer's model otherwise; its prompt is the phase
+   brief (`audit-lookup.py brief <phaseId> --role phase`) and the rule that the session files nothing. The drive files the session's last
+   message as the phase return (with the head and shown set the brief
+   recorded), and hands a reviewer's return to `audit-task.py finding <phaseId> --role
    reviewer`, which records it in the phase's shard (`reviewerRecords`, once per head), so
    triage, sign-off and the landing read it from the plan and a deleted evidence directory
    takes no review with it; a return file an older plugin filed is still read - only when the saved stream holds a tool call — `drive-phase.py`'s
    `session_outcome`, the one reading every reviewer session goes through; a session that opened
    no file is dispatched once more, and a second such session is a stop naming both. The skills
    the return names are the runner's reading of the session's stream where the runner recorded
-   one. A return the filing refuses is never submitted again - the session has ended - but
+   one. A return the filing refuses is never filed again - the session has ended - but
    recorded against its dispatch, and the next session is dispatched once with the refusal's
    words in its prompt; a second refusal is the `no-phase-review-return` decision, whose
    `redispatch` starts a new round. A drive directory lost while a session is out loses nothing:
@@ -51,7 +50,7 @@ Run only when **all** tasks in the phase are `done`. All review/test work runs o
    findings start with the same skill when the session runner can load it — one it cannot
    (another plugin's skill) is left out, and the dispatch warns naming it. The section asks the reviewer to name the skill in its return's
    `skillsInvoked`, or, when the Skill tool will not load it, to put what the tool said in
-   `skillUnavailable`; `drive-phase.py submit` refuses a phase return (each slice's included)
+   `skillUnavailable`; the drive's filing refuses a phase return (each slice's included)
    carrying neither, filing nothing, and files one carrying `skillUnavailable` with a med finding
    naming the skill and the reason, for triage; with no skill resolved, a return without either
    field files as before. The derived gate basis is a conditional input: hand `derive-phase-gate.py
@@ -140,7 +139,7 @@ Run only when **all** tasks in the phase are `done`. All review/test work runs o
    `falsifier` decision, and files a return that still carries a `falsifiers` field without
    recording it.
 
-   **Under `executor.writerModel` the drive does the rest of this step itself**
+   **The drive does the rest of this step itself**
    (`drive-phase.py`'s `review_findings_step`): a finding is a note only when it is low or a
    validation session withdrew it or confirmed it as a kind that does not block; every other
    finding goes to that session, and only one it confirms as a correctness or requirement
@@ -149,17 +148,16 @@ Run only when **all** tasks in the phase are `done`. All review/test work runs o
    else fresh - and is fixed only once the session re-reads it and withdraws it; no fix task
    is added. One no task's diff holds, or one still open at `review.maxRounds`, stops the
    drive for a human. Sign-off records each note `--accept-open` with the note as its reason.
-   The rest of this step is the route without a writer session.
+   What follows is the hand-run shape of the same step: the plan it leaves behind.
 
    **Nothing refuses a hand edit of the shard** — the validator's shape warning is the only
    backstop, and a hand-written finding carries no journal row and no tally. Then, for each
-   actionable finding, **create and start its task** (the two commands below) and spawn an
-   `audit:audit-executor` fix run (`model = phase.review.model`) that may edit implementation AND tests; loop until
-   clean or each remaining finding is explicitly triaged with a written justification. Fall back to a
-   general-purpose subagent with the same rules if the agent type is unavailable. **If the resolved review skill is
+   actionable finding, **create and start its task** (the two commands below), which a writer
+   session (`model = phase.review.model`) then fixes, editing implementation AND tests; loop until
+   clean or each remaining finding is explicitly triaged with a written justification. **If the resolved review skill is
    null**, skip this step — tests are the signer.
 
-   **A finding gets a NEW TASK, and YOU create and start it before you spawn anything.**
+   **A finding gets a NEW TASK, and YOU create and start it before a writer session starts.**
    Not "a finding in a file no task declares" — every actionable finding. Sign-off happens when
    every task in the phase is `done`, and the plan gate opens a file only through a task that is
    **running**, so a fix run has nothing open to it whatever the `fileIndex` says. Two commands,
@@ -171,7 +169,7 @@ Run only when **all** tasks in the phase are `done`. All review/test work runs o
    ```
 
    `add` works while the phase is in sign-off; it lands `pending` and prints
-   `ready now -- /audit:run <id>`. Run that, and the fix executor edits inside an open task.
+   `ready now -- /audit:run <id>`. Run that, and the fix session edits inside an open task.
    **`/audit:task scope` is not that route**, and it is where the old wording sent
    people. It no longer refuses a finished
    task — that refusal narrowed to `cancelled` alone,

@@ -1019,26 +1019,25 @@ complete-but-unsigned**; the line is the whole of it, and the `pd` group in
 `tests/test_audit_task.py` (in the source repository) is what keeps the field untouched in both
 directions.
 
-#### `file-return <taskId> --role executor|reviewer` — the one write a returning agent makes
+#### `file-return <taskId> --role executor|reviewer` — the one write the drive files a session's claim with
 
-Not typed by a person, and not by an agent either any more: an agent's last act is
-`drive-phase.py submit`, which takes the stamp, runs the red-first helper on the test command
-after `--` - one a task that owes a red-first proof (`tdd`, `tests.expectRedFirst` not false)
-must give - and then runs this verb once with the return on stdin. The agent hands back the one line `submit`
-printed.
+Not typed by a person, and not run by an agent: it is a step of the drive. When a writer
+session ends, the drive takes the stamp, runs the red-first helper on a task that owes a red-first
+proof (`tdd`, `tests.expectRedFirst` not false), and then runs this verb once with the
+claim it built from the session's last message on stdin.
 
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/manifest/audit-task.py" file-return P3.2 \
   --role executor < <the return object, as a file>
 ```
 
-The return arrives as JSON on **stdin**. The verb checks the shape the role's agent
-definition declares (`agents/audit-executor.md`, `agents/audit-reviewer.md`) and exits 2
+The return arrives as JSON on **stdin**. The verb checks the shape the schema's claim
+record and `agents/audit-reviewer.md` declare and exits 2
 naming every missing or malformed field, writing nothing. It takes **no path**: an id or a
 role that reads as one is refused. A task with no start, or one already `done` or
 `cancelled`, is refused.
 
-**An executor's return is recorded on the task**, as its `writerClaim` record, through the
+**A writer's claim is recorded on the task**, as its `writerClaim` record, through the
 plan's own locked write — scrubbed of machine paths and revalidated, like every other write of
 the plan. Each filing **replaces** the record: within one start it is the next round (a fix round
 after review files its own claims and red-first proof over the tree it changed), and on a new
@@ -1055,7 +1054,7 @@ reads that file through the row that filed it.
 
 **A reviewer's return is a record on the task, in its shard** (`reviewerRecord`) - the
 write `finding <taskId> --role reviewer` makes, which this verb reaches for the reviewer role
-and `drive-phase.py submit --role reviewer` calls by that name - keyed on the task's current
+and the drive calls by that name - keyed on the task's current
 `startedAt`, the text kept verbatim but for one field the verb adds: `reviewedRecord`, naming
 the writer's record the task holds as the review is filed (its start, round and tag). It goes
 through the plan's locked write, scrubbed of machine paths and revalidated, and appends one

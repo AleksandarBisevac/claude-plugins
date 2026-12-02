@@ -1522,10 +1522,11 @@ per session (`detect-plan-skip`) and blocks `/audit` at preflight.
    (anthropics/claude-code#43772). Mitigations: the `/audit` orchestrator —
    not its subagents — performs all manifest writes and commits; since 0.6.0
    the plugin ships its own agents with PINNED tool lists (`audit-explorer`
-   has no Edit/Write/Bash at all, `audit-executor` no web tools,
-   `audit-reviewer` no edit tools, and since 0.31.0 `guide` only
-   Read/Grep/Glob) — a hard boundary that does not depend on
-   hook inheritance; subagent prompts still restate the hard rules.
+   has no Edit/Write/Bash at all, `audit-reviewer` no edit tools, and since
+   0.31.0 `guide` only Read/Grep/Glob) — a hard boundary that does not depend on
+   hook inheritance; those agents' prompts still restate the hard rules. A
+   task's writer is not one of them: it is a top-level session with no agent
+   definition.
 3. **Self-modification.** `guard-edits` denies edits to the installed plugin's
    own directory and to `plan-bypass-*` state files (bypass forgery), with a
    dev-mode exception when the plugin checkout IS the working repo. Claude Code

@@ -831,7 +831,7 @@ depending on an implementation:
   writer, per-task reviewer, phase reviewer and wave member is a `run-agent-session.py` session,
   and the drive reads a session's last message itself and files it. A call to the removed verb
   exits 2 as an unknown verb, and a command after `--` is refused on every verb, since `submit`
-  was the one that took one,
+  was the one that took one.
 - **`audit-lookup.py brief --role executor` — removed in 4.0.0, a major.** A task's writer is a
   headless session handed the writer prompt the drive builds, so the executor brief the verb
   printed has no reader. Passed `--role executor`, it exits 2 naming the writer prompt; the

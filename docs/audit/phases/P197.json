@@ -2095,7 +2095,7 @@
     {
       "id": "P197.4",
       "title": "Reference documents describe only sessions",
-      "status": "pending",
+      "status": "cancelled",
       "description": "PROPERTY: no reference document, README or guide describes an executor Agent, a filed return, submit, or 'under executor.writerModel' as the condition for a headless writer - the writer is always a session, on the task's own model when executor.writerModel is unset (e.g. execute-task.md ~244 'With executor.writerModel set, the writer is a headless session' is false). COMPATIBILITY.md: check every 4.0.0 entry from this line of work is present in one place (writer model default, writerBudgetUsd required, driveWithoutModel, submit removed, file-return/--from-return removed, filed returns not written, audit-executor removed); add any missing. RED-FIRST: extend the test__refs case from the previous task to plugins/audit/reference and the README. DEPENDANTS: tools/gate-parity.py (SECURITY.md fail-mode table must stay the one hooks.json registers), the guide agent reads reference/ - run gate-parity and the refs suite.",
       "files": [
         "plugins/audit/reference/orchestrator.md",
@@ -2128,15 +2128,15 @@
         "P197.3",
         "P197.35-m4f"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
-        "descriptive": null
+        "descriptive": "Cancelled: its description asks the documents to call file-return and done --from-return removed, but P197.35 restored both as the drive's filing of the writer's claim; re-added with the corrected property before its writer ran"
       },
-      "startedAt": null,
-      "completedAt": null,
+      "startedAt": "2026-12-02T11:20:24Z",
+      "completedAt": "2026-12-02T11:20:50Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -2158,8 +2158,72 @@
           "at": "2026-12-01T00:35:55Z",
           "text": "the task only adds 4.0.0 removal entries to COMPATIBILITY.md; it does not touch the quoted passage, and the reader's own suite would go red if it did",
           "waives": "tests/test__manifest_phases.py"
+        },
+        {
+          "at": "2026-12-02T11:20:07Z",
+          "text": "this task rewrites executor-agent and filed-return wording and keeps the quoted sentence or heading as it is",
+          "waives": ".claude/hooks/guard-uncommitted.py"
+        },
+        {
+          "at": "2026-12-02T11:20:07Z",
+          "text": "this task rewrites executor-agent and filed-return wording and keeps the quoted sentence or heading as it is",
+          "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-02T11:20:07Z",
+          "text": "this task rewrites executor-agent and filed-return wording and keeps the quoted sentence or heading as it is",
+          "waives": ".github/ISSUE_TEMPLATE/config.yml"
+        },
+        {
+          "at": "2026-12-02T11:20:07Z",
+          "text": "this task rewrites executor-agent and filed-return wording and keeps the quoted sentence or heading as it is",
+          "waives": "tests/test__panel_page.py"
+        },
+        {
+          "at": "2026-12-02T11:20:07Z",
+          "text": "this task rewrites executor-agent and filed-return wording and keeps the quoted sentence or heading as it is",
+          "waives": "tests/test_guard_secrets_read.py"
+        },
+        {
+          "at": "2026-12-02T11:20:07Z",
+          "text": "this task rewrites executor-agent and filed-return wording and keeps the quoted sentence or heading as it is",
+          "waives": "tests/test_hooks.py"
+        },
+        {
+          "at": "2026-12-02T11:20:07Z",
+          "text": "this task rewrites executor-agent and filed-return wording and keeps the quoted sentence or heading as it is",
+          "waives": "tools/check-committed-pii.py"
+        },
+        {
+          "at": "2026-12-02T11:20:07Z",
+          "text": "this task rewrites executor-agent and filed-return wording and keeps the quoted sentence or heading as it is",
+          "waives": "tools/check-git-pipeline.py"
+        },
+        {
+          "at": "2026-12-02T11:20:07Z",
+          "text": "this task rewrites executor-agent and filed-return wording and keeps the quoted sentence or heading as it is; gate-parity is in its DEPENDANTS and is run",
+          "waives": "tools/gate-parity.py"
+        },
+        {
+          "at": "2026-12-02T11:20:07Z",
+          "text": "this task rewrites executor-agent and filed-return wording and keeps the quoted sentence or heading as it is",
+          "waives": "docs/research/guard-ownership-design.md"
+        },
+        {
+          "at": "2026-12-02T11:20:19Z",
+          "text": "it quotes the model-refusal sentence; this task only gathers the 4.0.0 entries and leaves that sentence as it is",
+          "waives": "tests/test__config_rules.py"
+        },
+        {
+          "at": "2026-12-02T11:20:28Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-02T11:20:24Z over scope 9b7a8b5a78f4"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-02T11:20:24Z"
+      },
+      "reviewPerTask": "signals"
     },
     {
       "id": "P197.5",
@@ -13887,7 +13951,7 @@
     {
       "id": "P197.35-m4f",
       "title": "Restore the writer-claim filing the drive runs on",
-      "status": "in_progress",
+      "status": "done",
       "description": "PROPERTY: the drive files a writer's claim and closes a task again. The previous removal deleted audit-task.py file-return, done --from-return and the record half of _filed_returns, but those are not only a user surface: drive-phase.py files every writer claim through 'audit-task.py file-return --role executor' (the writer-claim filing, the claim re-bound to a recut tree, and the submit body) and closes every task with 'done --commit <sha> --from-return'. At that commit test_drive_phase (most wave, close and carry blocks), test_commit_task_work (ctw21), test_close_phase (rs1-rs8b, ie1), test__deps and ruff (tests/test_audit_lookup.py, five errors) are red. RESTORE from the commit before that removal: file-return and done --from-return in audit-task.py, the record half of _filed_returns.py, RETURNS_PLACE in _evidence_io.record_places and its readers in commit-task-work.py, _invariants.py and close-phase.py, with their suites as they were. KEEP the removal of the executor brief in audit-lookup.py (brief --role executor exits 2) and its tests, fixing only the ruff errors there. COMPATIBILITY.md and the changelog fragment of that removal stop claiming file-return and --from-return are removed; the executor-brief removal stays recorded. REGRESSION: the gate's suites are green. Do not edit drive-phase.py. ALSO, from the executor agent definition's deletion: tests/test__filed_returns.py fr6 opens agents/audit-executor.md unconditionally and crashes the suite; tests/test__help.py g1 expects audit-executor among the agent cards; tests/test__deps.py ae2 expects it among submit_filing_agents() - move each to what the agents directory now holds (the reviewer). Comments and the schema description naming agents/audit-executor.md (hooks/require-plan.py, hooks/remind-tdd.py, schema/audit-plan.schema.json, _filed_returns.py) state the constraint without that file.",
       "files": [
         "plugins/audit/scripts/manifest/audit-task.py",
@@ -13944,13 +14008,13 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "27bfda8a1912",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches COMPATIBILITY.md, PLUGIN-BUILD-GUIDE.md, changelog.d/P197.2.removed.md, changelog.d/P197.3.removed.md, changelog.d/P197.35.fixed.md, plugins/audit/README.md, plugins/audit/commands/phase.md, plugins/audit/commands/task.md, plugins/audit/hooks/remind-tdd.py, plugins/audit/hooks/require-plan.py, plugins/audit/schema/audit-plan.schema.json, plugins/audit/scripts/git/close-phase.py, plugins/audit/scripts/governance/_evidence_io.py, plugins/audit/scripts/governance/_invariants.py, plugins/audit/scripts/governance/commit-task-work.py, plugins/audit/scripts/manifest/_filed_returns.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__deps.py, tests/test__evidence_io.py, tests/test__filed_returns.py, tests/test__help.py, tests/test__panel_write.py, tests/test__refs.py, tests/test_audit_lookup.py, tests/test_audit_task.py, tests/test_drive_phase.py, tests/test_require_plan.py, tests/test_run_test_gate.py, tests/test_stamp_verification.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P197.35-m4f written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-02T09:40:34Z",
-      "completedAt": null,
+      "completedAt": "2026-12-02T11:19:24Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -14146,17 +14210,30 @@
             "ms": 96448,
             "round": 1,
             "startedAt": "2026-12-02T11:16:56Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 27bfda8a1912",
+            "kind": "commit",
+            "ms": 2714,
+            "startedAt": "2026-12-02T11:19:19Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-02T10:14:16Z.11ab03",
+            "kind": "wait",
+            "ms": 3000,
+            "startedAt": "2026-12-02T10:09:39Z"
+          },
+          {
+            "basis": "durationMs in run 2026-12-02T10:14:16Z.11ab03",
+            "kind": "base",
+            "ms": 274467,
+            "runId": "2026-12-02T10:14:16Z.11ab03",
+            "startedAt": "2026-12-02T10:09:42Z"
           }
         ],
         "firstStartedAt": "2026-12-02T09:40:34Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-02T09:40:34Z",
-        "dirtyPaths": 3,
-        "record": "5b771269da1d3bfb90f29eb165a2c514"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -14738,6 +14815,388 @@
             "returnDigest": "sha256:be66bc64bdc793e5836fd98f9d7ed15256ef0678b83b15685f0eae5da3f5c38f"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "27bfda8a1912",
+        "at": "2026-12-02T11:19:24Z",
+        "return": "P197.35-m4f `reviewerRecord` (start 2026-12-02T09:40:34Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-02T09:59:05Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "0da932fef6f7e845ce42c3c058ac60b6119b6851",
+        "status": "not-attempted"
+      }
+    },
+    {
+      "id": "P197.36-m4f",
+      "title": "Reference documents describe only the writer session",
+      "status": "in_progress",
+      "description": "PROPERTY: no reference document, README or guide describes an executor Agent, the executor brief (audit-lookup.py brief --role executor, removed), drive-phase.py submit (removed), or 'under executor.writerModel' as the condition for a headless writer - the writer is always a session, on the task's own model when executor.writerModel is unset (e.g. execute-task.md 'With executor.writerModel set, the writer is a headless session' is false). audit-task.py file-return and done --from-return STAY: they are how the drive files the writer session's claim on the task in its shard and closes on it - describe them as the drive's steps, never as something an agent runs. COMPATIBILITY.md: check every 4.0.0 entry from this line of work is present in one place (writer model default, writerBudgetUsd required, driveWithoutModel, submit removed, executor brief removed, audit-executor agent removed); add any missing, and none claims file-return or --from-return removed. RED-FIRST: extend the test__refs case that holds agents/ and commands/ free of the executor agent to plugins/audit/reference and the README. DEPENDANTS: tools/gate-parity.py (SECURITY.md fail-mode table must stay the one hooks.json registers), the guide agent reads reference/ - run gate-parity and the refs suite.",
+      "files": [
+        "plugins/audit/reference/orchestrator.md",
+        "plugins/audit/reference/execute-task.md",
+        "plugins/audit/reference/phase-signoff.md",
+        "plugins/audit/reference/verbs-in-full.md",
+        "plugins/audit/README.md",
+        "PLUGIN-BUILD-GUIDE.md",
+        "SECURITY.md",
+        "COMPATIBILITY.md",
+        "tests/test__refs.py",
+        "changelog.d/P197.36.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__refs.py: no reference/ or README file names the executor agent, the executor brief or drive-phase.py submit"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__refs.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-02T11:21:24Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-02T11:21:07Z",
+          "text": "this task rewrites executor-agent and submit wording and keeps the quoted sentence or heading as it is",
+          "waives": ".claude/hooks/guard-uncommitted.py"
+        },
+        {
+          "at": "2026-12-02T11:21:07Z",
+          "text": "this task rewrites executor-agent and submit wording and keeps the quoted sentence or heading as it is",
+          "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-02T11:21:07Z",
+          "text": "this task rewrites executor-agent and submit wording and keeps the quoted sentence or heading as it is",
+          "waives": ".github/ISSUE_TEMPLATE/config.yml"
+        },
+        {
+          "at": "2026-12-02T11:21:07Z",
+          "text": "this task rewrites executor-agent and submit wording and keeps the quoted sentence or heading as it is",
+          "waives": "tests/test__panel_page.py"
+        },
+        {
+          "at": "2026-12-02T11:21:07Z",
+          "text": "this task rewrites executor-agent and submit wording and keeps the quoted sentence or heading as it is",
+          "waives": "tests/test_guard_secrets_read.py"
+        },
+        {
+          "at": "2026-12-02T11:21:07Z",
+          "text": "this task rewrites executor-agent and submit wording and keeps the quoted sentence or heading as it is",
+          "waives": "tests/test_hooks.py"
+        },
+        {
+          "at": "2026-12-02T11:21:07Z",
+          "text": "this task rewrites executor-agent and submit wording and keeps the quoted sentence or heading as it is",
+          "waives": "tools/check-committed-pii.py"
+        },
+        {
+          "at": "2026-12-02T11:21:07Z",
+          "text": "this task rewrites executor-agent and submit wording and keeps the quoted sentence or heading as it is",
+          "waives": "tools/check-git-pipeline.py"
+        },
+        {
+          "at": "2026-12-02T11:21:07Z",
+          "text": "this task rewrites executor-agent and submit wording and keeps the quoted sentence or heading as it is; gate-parity is run as a dependant",
+          "waives": "tools/gate-parity.py"
+        },
+        {
+          "at": "2026-12-02T11:21:07Z",
+          "text": "this task rewrites executor-agent and submit wording and keeps the quoted sentence or heading as it is",
+          "waives": "docs/research/guard-ownership-design.md"
+        },
+        {
+          "at": "2026-12-02T11:21:07Z",
+          "text": "this task rewrites executor-agent and submit wording and keeps the quoted sentence or heading as it is",
+          "waives": "tests/test__config_rules.py"
+        },
+        {
+          "at": "2026-12-02T11:21:20Z",
+          "text": "this task rewrites executor-agent and submit wording and keeps the quoted sentence as it is",
+          "waives": "plugins/audit/hooks/_config.py"
+        },
+        {
+          "at": "2026-12-02T11:21:20Z",
+          "text": "this task rewrites executor-agent and submit wording and keeps the quoted sentence as it is",
+          "waives": "plugins/audit/scripts/manifest/_branch.py"
+        },
+        {
+          "at": "2026-12-02T11:21:20Z",
+          "text": "this task rewrites executor-agent and submit wording and keeps the quoted sentence as it is",
+          "waives": "plugins/audit/scripts/manifest/_manifest_vocab.py"
+        },
+        {
+          "at": "2026-12-02T11:21:20Z",
+          "text": "this task rewrites executor-agent and submit wording and keeps the quoted sentence as it is",
+          "waives": "tests/test__manifest_phases.py"
+        },
+        {
+          "at": "2026-12-02T11:21:28Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-02T11:21:24Z over scope 08ce2fd2d5b3"
+        },
+        {
+          "at": "2026-12-02T11:29:14Z",
+          "text": "writer session 72ef99d6-0585-4cdd-b1fb-3cdd08d79b4b round 0: total_cost_usd=1.741504900000001 (from its own result; stream P197.36-m4f.writer.20261202T112135Z.16245.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        }
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P197.36-m4f.20261202T112124Z.0.jsonl",
+            "kind": "wait",
+            "ms": 6000,
+            "startedAt": "2026-12-02T11:21:29Z"
+          },
+          {
+            "basis": "durationMs in session record P197.36-m4f.20261202T112124Z.0.jsonl",
+            "kind": "writer",
+            "ms": 444476,
+            "round": 1,
+            "startedAt": "2026-12-02T11:21:35Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-02T11:29:50Z",
+            "ms": 15655,
+            "basis": "selectionMs in run 2026-12-02T11:30:35Z.c74810's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-02T11:30:35Z.c74810"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-02T11:30:06Z",
+            "ms": 28391,
+            "basis": "durationMs in run 2026-12-02T11:30:35Z.c74810's record (run-test-gate --record)",
+            "runId": "2026-12-02T11:30:35Z.c74810"
+          }
+        ],
+        "firstStartedAt": "2026-12-02T11:21:24Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-02T11:21:24Z",
+        "dirtyPaths": 3,
+        "record": "cecc80ded4b871a5b811f74711875efc"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261202T112124Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "72ef99d6-0585-4cdd-b1fb-3cdd08d79b4b",
+          "record": ".claude/state/sessions/drive/P197.36-m4f.20261202T112124Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 1.741504900000001,
+          "stream": ".claude/state/sessions/P197.36-m4f.writer.20261202T112135Z.16245.jsonl",
+          "head": "27bfda8a1912416b0577d21abe3e8a7e27418973",
+          "startedAt": "2026-12-02T11:21:35Z",
+          "ms": 444476
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-02T11:30:35Z.c74810",
+        "status": "passed",
+        "durationMs": 28391,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test__refs.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test__refs.py"
+          ],
+          "coverageBasis": "the runner named 7 path(s); the work under test declares 10 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 1/1 and 2 more; declared but not named by the run: COMPATIBILITY.md, PLUGIN-BUILD-GUIDE.md, SECURITY.md, changelog.d/P197.36.changed.md, plugins/audit/README.md, plugins/audit/reference/execute-task.md and 3 more; breadth: the run named 2 suite path(s) and this task declares 10 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:f39bbce3a64a8e9c094b040fa9d406b7c1477239b692aec21098ca4b7c0199b2",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          ".claude/hooks/guard-uncommitted.py",
+          ".claude/hooks/require-claim-block.py",
+          "tests/test__ado_connect.py",
+          "tests/test__ado_conventions.py",
+          "tests/test__ado_drift.py",
+          "tests/test__ado_fetch.py",
+          "tests/test__ado_fields.py",
+          "tests/test__ado_parent.py",
+          "tests/test__ado_tracked.py",
+          "tests/test__affected_tests.py",
+          "tests/test__areas.py",
+          "tests/test__branch.py",
+          "tests/test__claude_home.py",
+          "tests/test__clause_coverage.py",
+          "tests/test__cli_fmt.py",
+          "tests/test__commit_trail.py",
+          "tests/test__config.py",
+          "tests/test__config_rules.py",
+          "tests/test__config_rules_lints.py",
+          "tests/test__decide.py",
+          "tests/test__demo_cast.py",
+          "tests/test__deps.py",
+          "tests/test__doctor_ado.py",
+          "tests/test__doctor_completions.py",
+          "tests/test__doctor_hygiene.py",
+          "tests/test__doctor_policy.py",
+          "tests/test__doctor_report.py",
+          "tests/test__doctor_setup.py",
+          "tests/test__doctor_trail.py",
+          "tests/test__evidence_io.py",
+          "tests/test__evidence_view.py",
+          "tests/test__excerpt.py",
+          "tests/test__filed_returns.py",
+          "tests/test__fmt.py",
+          "tests/test__gate_derive.py",
+          "tests/test__gate_feed.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py"
+        ],
+        "deferredDropped": 155,
+        "reuseKey": "1:sha256:e671a3fa437f75ce1490455f3804b76aa1dfccf768619ba92e4698b8145d1eec",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-02T11:30:06Z",
+        "selectionMs": 15655,
+        "at": "2026-12-02T11:30:35Z",
+        "testedState": {
+          "head": "27bfda8a",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:0acb18446c50bdd8104a8715352371d969041ef50c7415292a08d253286a0d36",
+          "scopeBasis": "10 declared file(s); 10 read, 0 missing",
+          "scopeListDigest": "sha256:e473828979398726ea029ee98184c54001b15f4aa205e9923b3decd1c4823b7b",
+          "dirtyDigest": "sha256:8242efbe21b2747b3cd4a2c6cb76bf7fb77396793a69e4eeef8a4e15c304256a",
+          "dirtyBasis": "git described the tree before the run; 13 dirty path(s)"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 8988,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test__refs.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 19348,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 293,
+              "files": [
+                {
+                  "path": "tests/test__refs.py",
+                  "cases": 293,
+                  "seconds": 19.2
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test__refs.py 19.2s",
+            "command": "python3 tools/sweep-selftests.py tests/test__refs.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-02T11:30:35Z.c74810",
+        "status": "passed",
+        "at": "2026-12-02T11:30:35Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-02T11:21:24Z",
+        "round": 1,
+        "at": "2026-12-02T11:30:45Z",
+        "scopeDigest": "sha256:0acb18446c50bdd8104a8715352371d969041ef50c7415292a08d253286a0d36",
+        "scope": [
+          "plugins/audit/reference/orchestrator.md",
+          "plugins/audit/reference/execute-task.md",
+          "plugins/audit/reference/phase-signoff.md",
+          "plugins/audit/reference/verbs-in-full.md",
+          "plugins/audit/README.md",
+          "PLUGIN-BUILD-GUIDE.md",
+          "SECURITY.md",
+          "COMPATIBILITY.md",
+          "tests/test__refs.py",
+          "changelog.d/P197.36.changed.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches COMPATIBILITY.md, PLUGIN-BUILD-GUIDE.md, SECURITY.md, changelog.d/P197.36.changed.md, plugins/audit/README.md, plugins/audit/reference/execute-task.md, plugins/audit/reference/orchestrator.md, plugins/audit/reference/phase-signoff.md, plugins/audit/reference/verbs-in-full.md, tests/test__refs.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P197.36-m4f written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__refs.py: no reference/ or README file names the executor agent, the executor brief or drive-phase.py submit"
+          ],
+          "redFirst": {
+            "at": "2026-12-02T11:29:48Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test__refs.py` in a throwaway tree at HEAD exited 1 with 1 of 293 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - ed1 (house FAIL): SELFTEST FAILED: 292/293 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:922dc9dcbb4037ed3d2c23873c8a69e72adc77164b87490b9d1d72c6b7d22b2f; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-02T11:30:35Z.c74810, held for this start, ran the proof's command `python3 tools/sweep-selftests.py tests/test__refs.py` as a step of its own, exit 0 over 293 check(s) - no fewer than the task leg's 293 collected - and named tests/test__refs.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "27bfda8a1912416b0577d21abe3e8a7e27418973",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__refs.py",
+                  "sha256": "sha256:294a3ec89f34510391445b0cb46c49a531f38f25940103755e6e66f9b3cb18f6"
+                }
+              ],
+              "sha256": "sha256:fe2d160be4d93b66988c494ec6879c9457e5f57b8ecb710f2d7fb21c3fa230e0"
+            },
+            "fixLegRunId": "2026-12-02T11:30:35Z.c74810"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:0e027448c46fb39ed1473f29f5df6eada473680f050eedfba6391a513d06b198\",\"dirtyDigest\":\"sha256:78a76ee6bb1e0ce6284b75aacc07e89b669ba21c912badb50f87f53aa3afb4cf\",\"dirtyPaths\":{\"COMPATIBILITY.md\":\"7c804fd83041d656\",\"PLUGIN-BUILD-GUIDE.md\":\"46c7d4b023f6d212\",\"SECURITY.md\":\"3b1178ff2d26e130\",\"changelog.d/P197.36.changed.md\":\"082b6e9c81090570\",\"plugins/audit/README.md\":\"b36a8f1f976cad74\",\"plugins/audit/reference/execute-task.md\":\"2a5e1c53a9132eaf\",\"plugins/audit/reference/orchestrator.md\":\"4defd5d8a12fa91f\",\"plugins/audit/reference/phase-signoff.md\":\"92001836cf9424f7\",\"plugins/audit/reference/verbs-in-full.md\":\"195ab938989f5517\",\"tests/test__refs.py\":\"294a3ec89f345103\"},\"head\":\"27bfda8a\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"COMPATIBILITY.md\",\"PLUGIN-BUILD-GUIDE.md\",\"SECURITY.md\",\"changelog.d/P197.36.changed.md\",\"plugins/audit/README.md\",\"plugins/audit/reference/execute-task.md\",\"plugins/audit/reference/orchestrator.md\",\"plugins/audit/reference/phase-signoff.md\",\"plugins/audit/reference/verbs-in-full.md\",\"tests/test__refs.py\"],\"scopeDigest\":\"sha256:0acb18446c50bdd8104a8715352371d969041ef50c7415292a08d253286a0d36\",\"v\":2}",
+          "writerClaim": "The reference documents, README and guides now describe only the writer session, and `tests/test__refs.py --selftest` passes 293/293. The wrapper `python3 tools/sweep-selftests.py tests/test__refs.py` still reports FAIL, because it flags a rewrite of this writer session's own record, `state/sessions/P197.36-m4f.writer…jsonl`, under the checkout's `.claude/`. The suite is green and the file is the harness's, not the suite's. Stripping `AUDIT_WRITER_SESSION` did not help. A sweep run outside this writer session should clear it.\n\n**What changed**\n- **Test:** a new case group `ed1`–`ed4` in `tests/test__refs.py` scans `plugins/audit/reference/*.md` and the README. It reports the executor agent, the executor brief, the removed `submit` verb, and `executor.writerModel` as the condition for a headless writer. `ed2` is the allow case: `file-return` and `done --from-return` named as the drive's steps stay quiet.\n- **Red-first:** I ran the scan against HEAD's copies of those documents, and it reported 11 hits across five files.\n- **Docs:**\n  - `execute-task.md`: step 3 is now \"start the writer session\", with the prompt from `audit-lookup.py brief --role writer`. The executor-agent paragraphs, the `submit` filing and the \"continue the running agent\" paragraphs became the drive's steps.\n  - `phase-signoff.md`, `verbs-in-full.md`, `orchestrator.md` and the README had the same wording replaced.\n  - In `PLUGIN-BUILD-GUIDE.md` I fixed the agents section (three agents now), the brief paragraph and the sign-off paragraph.\n  - In `SECURITY.md` I dropped `audit-executor` from the pinned-tools list.\n- **`COMPATIBILITY.md`:** all six 4.0.0 entries were already present: writer model default, `writerBudgetUsd` required, `driveWithoutModel`, `submit` removed, executor brief removed, `audit-executor` agent removed. None says `file-return` or `--from-return` was removed. I only fixed one sentence that ended in a comma.\n- **Changelog:** `changelog.d/P197.36.changed.md`.\n- **Checks:** the pre-gate (`--register-citations`) reports 0 citations, `gate-parity.py` passes, and `release.py changelog-check` and `test__deps.py` pass.\n\n**Not touched:** `PLUGIN-BUILD-GUIDE.md` sections 6870–6999 describe the internal `submit` function and `agent_stage`. I left them as the guide's own account of the code, and the new test does not cover the guide.\n\n**Removed as stale:** two lines claimed code that no longer exists: a `return_shape_drift` lint (gone) and a `bf3` case (not in `test_audit_lookup.py`).\n\n**Dependants**\n- `execute-task.md` dependants (`test_drive_phase.py`, `prove-gates.py`, `_config.py`, the schema, `_invariants.py`, `commit-task-work.py`, `record-risk-confirmation.py`, `run-test-gate.py`): still correct. They name the file by path or basename and no heading or anchor they use moved. `tests/test_run_test_gate.py`'s prose pointer at `execute-task.md`:2091 was already past the file's end and stays stale.\n- `SECURITY.md` dependants (guards, hooks, `.gitignore` and others): still correct, since only the agents sentence changed. The fail-mode table is untouched, and `gate-parity.py` passes.\n- `COMPATIBILITY.md` dependants: still correct, since only a trailing comma changed.\n- `tests/test__refs.py` dependants: still correct. Existing cases are unchanged and `gp2`/`gp3` pass again after I restored the `executor.runsGate` reading in `execute-task.md`.\n- `orchestrator.md`, `phase-signoff.md`, `verbs-in-full.md`, README and `PLUGIN-BUILD-GUIDE.md` dependants: still correct. No file or verb they name changed, only the wording about who runs it.\n- `changelog.d/P197.36.changed.md`: new, and nothing tracked names it.\n\nclaims:\n- docs now say a writer is always a session: backed by `ed1` passing over the real tree and failing on HEAD's copies\n- `file-return` and `done --from-return` are not described as removed: backed by `ed2` and a grep of `COMPATIBILITY.md`\n- the six 4.0.0 entries are present: read at `COMPATIBILITY.md` lines 681–703 and 829–848\n- the sweep wrapper FAIL comes from the live session's own state file, not the suite: the direct `--selftest` run exits 0\n\n```json\n{\"1\": {\"delivered\": true, \"file\": \"tests/test__refs.py\", \"line\": 4048}}\n```",
+          "diffPaths": [
+            "COMPATIBILITY.md",
+            "PLUGIN-BUILD-GUIDE.md",
+            "SECURITY.md",
+            "changelog.d/P197.36.changed.md",
+            "plugins/audit/README.md",
+            "plugins/audit/reference/execute-task.md",
+            "plugins/audit/reference/orchestrator.md",
+            "plugins/audit/reference/phase-signoff.md",
+            "plugins/audit/reference/verbs-in-full.md",
+            "tests/test__refs.py"
+          ],
+          "reproofs": [],
+          "testsAddGaps": [
+            "tests/test__refs.py: no reference/ or README file names the executor agent, the executor brief or drive-phase.py submit - no case id bound (`casesAdded[0]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
       }
     }
   ],
@@ -14787,10 +15246,10 @@
     "waves": 1
   },
   "ci": {
-    "runId": "46848236265",
-    "sha": "45f49ec61592a0483ad49590fa2f36905b7532ff",
-    "at": "2026-12-02T09:39:40Z",
+    "runId": "46853254419",
+    "sha": "0da932fef6f7e845ce42c3c058ac60b6119b6851",
+    "at": "2026-12-02T11:19:26Z",
     "conclusion": "failure",
-    "supersedes": "46840665417"
+    "supersedes": "46848236265"
   }
 }

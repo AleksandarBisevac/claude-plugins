@@ -12,8 +12,8 @@ resolution, preflight, guardrails, readiness, the lock, branch-per-phase, resume
 agent, for a reader who asks, and for the commands outside the pipeline (`/audit:report`,
 `/audit:worktree`, `/audit:layout`) that still read it first. **Execute the task** and **Phase
 sign-off** are in `reference/execute-task.md` and `reference/phase-signoff.md`.
-A headless role run: `run-agent-session.py`; under `executor.writerModel` each writer and
-per-task reviewer runs through it (the drive files the reviewer's return), and a red its base
+A headless role run: `run-agent-session.py`; every writer and
+per-task reviewer runs through it, on `executor.writerModel` when that is set and on the task's own model when it is not (the drive files the reviewer's return), and a red its base
 does not share resumes the session up to `MAX_RESUME_ROUNDS` times. A gate or base
 unmeasured or past the Bash bound is a background step (`dispatch-gate`; `dispatch-base`, a red
 waits for it); an unknowable base is `gate-red-base-unknown` (execute-task.md).

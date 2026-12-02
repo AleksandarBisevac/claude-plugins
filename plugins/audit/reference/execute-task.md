@@ -4,7 +4,7 @@
 by hand any more.** The step driver, `scripts/governance/drive-phase.py`, performs every step
 below that needs no judgement - the start, the computed brief, the recorded gate, the stamp
 grade, the commit and the close - as the existing verbs, in this order, and prints the rule a
-step needs at that step; the agents file their returns through `drive-phase.py submit`.
+step needs at that step; every writer and reviewer is a session, and the drive files its last message itself.
 `tools/measure-context.py --gate` (in the source repository) holds that no pipeline command reads a reference file first.
 This file is the reference for what each step does and why, for the guide agent and for a
 reader who asks: where it says "you", read the step the driver runs. What each `/audit:task`
@@ -39,74 +39,31 @@ verb writes and refuses, and what the run commands leave behind, is
    row; nothing refuses a hand edit of the status, but only the verb records why. A task entering
    `blocked` gets the **ADO echo** (`reference/orchestrator.md` → **ADO echo**), which the verb
    does not send.
-3. **Spawn the plugin's executor agent** via the `Agent` tool —
-   `subagent_type: "audit:audit-executor"`, `model = task.model`, and **`description` starting with
-   the task id** (e.g. `"P3.2 shard writer"`). The id prefix is what makes token metering exact:
-   every subagent gets its own transcript, and `meter-usage.py` reads the id back out of the
-   spawn record — so three tasks running in parallel still get three separate token totals
-   instead of collapsing to a phase average. It costs nothing and nothing breaks without it
-   (spend just falls back to phase-level), so never let it block a run. Pass **only** the model;
-   do **not** set reasoning effort — effort is pinned in each audit agent's own definition
-   (`effort:` in its frontmatter), deliberately **decoupled from the calling session** so an
-   audit's cost/latency is reproducible no matter what effort the invoking session runs at.
-   (There is no per-spawn effort override anyway; the frontmatter is the only lever. On the
-   general-purpose fallback below, effort cannot be pinned and reverts to the session's — an
-   accepted degradation.) Its tool list is pinned (no web tools, no nested agents) and its
-   system prompt carries the invariants; if that agent type is unavailable (older Claude
-   Code), fall back to a general-purpose subagent and **paste `agents/audit-executor.md` into
-   its prompt** rather than restating the rules below from memory. That file is the
-   declaration of both the rules and the return shape, and restating it is how this path came
-   to ask for no `testsAdded` — the field `task.verifiedBy` is filled from — while every rule
-   beside it was faithfully copied. In the spawn prompt:
-   - **The brief is computed, and the executor is handed its path.**
+3. **Start the writer session - the drive does, through `run-agent-session.py --role writer`.**
+   The dispatch it prints is one `run:` line. The writer is always a top-level session in the
+   task's own tree: never an Agent, and never a definition from `agents/`. It runs on
+   `executor.writerModel` when that key is set and on the task's own `model` when it is not
+   (resolved through the shipped model table, `_config_rules.MODEL_TABLE`), under the ceiling
+   `executor.writerBudgetUsd` names, which a run that writes requires. Effort and model ride the
+   run line, so an audit's cost and latency do not depend on the effort the invoking session runs at.
+   - **The prompt is computed, and the session is started on it.**
      ```
-     python3 "${CLAUDE_PLUGIN_ROOT}/scripts/status/audit-lookup.py" <manifestPath> brief <taskId> --role executor
+     python3 "${CLAUDE_PLUGIN_ROOT}/scripts/status/audit-lookup.py" <manifestPath> brief <taskId> --role writer
      ```
-     writes the whole brief to a file under `stateDir` and prints one line naming it; the spawn
-     prompt is that path and the task id. The bullets below are what the script puts in it —
-     read them as its specification, not as text to compose: the resolved skills, the
-     description verbatim, the files with their last declarer, the docs, the desired outcome,
-     the gate resolved, the `executor.runsGate` reading with its command, the stamp and red-first
-     helpers resolved against this plugin copy, the filing command, and the retry context when
-     `attempts > 1`. A brief typed by hand instead is checked by nothing; the computed one is
-     held by `audit-lookup.py`'s cases in `tests/test_audit_lookup.py` (in the source repository).
-   - Tell it to **first invoke each resolved skill** via the `Skill` tool (load conventions before coding).
-     Resolve them as **each tag's `meta.areas[tag].skills` first, then `task.skills`, deduped, area
-     first** — house conventions before task specifics, because a subagent that reads the specifics
-     first has already made the decisions the conventions were meant to inform. With no registered
-     area this is exactly `task.skills`, unchanged.
-   - Give it `task.description`, `task.files`, `task.docs`, the phase's `desiredOutcome` (so the work
-     aims at the phase's stated goal), and the repo hard-rules (no token logging, no secret
-     reads, plus any `meta`-level conventions). It must load project skills for domain rules.
-   - **Alongside `task.files`, run the one question an executor would otherwise grep the manifest
-     or the journal for, and paste the answer in — never the command.**
-     ```
-     python3 "${CLAUDE_PLUGIN_ROOT}/scripts/status/audit-lookup.py" <manifestPath> brief <taskId>
-     ```
-     This folds `fileIndex` over the task's own `files`, one call, and answers which task last
-     declared each of them. It is context the plan already carries, so an executor that has it
-     has no need to search the tree for it — which is what turns exploring from this agent's
-     default first move into a deliberate step it justifies in its own outcome when it does reach
-     for one. A task with no declared files yet gets an empty answer, which is itself worth
-     pasting in rather than silently skipping the step: it tells the executor the plan has nothing
-     to say about its files, not that you forgot to ask. Its last line,
-     `executor.runsGate: <word> (<basis>)`, is the reading the executor runs — paste it with the
-     rest; with `own-tests`, also hand it the command the *What you run* section of
-     `audit-lookup.py brief <taskId> --role executor` prints. That section chooses between
-     `run-test-gate.py ... --own --quiet` and a command that can run when `--own` would find
-     nothing of the task's own; pass on what it printed, and do not write the `--own` line
-     yourself.
-     When `brief` exits non-zero and names the config instead, the value is unrecognised or the
-     file does not parse: stop and ask the human — `audit-lookup.py` refuses to print a default
-     there, and you must not supply one.
-   - **Test discipline by `task.tests.mode`:**
-     - `tdd` → draft a test asserting each item in `task.tests.add` **from the task's own
-       text, before reading the implementation it will run against** (a test written
-       after seeing the code tends to confirm what the code already does rather than
-       probe what the task asked for), confirm it **FAILS on current code** first
-       (run it, confirm red — proves the bug), THEN implement until green. (`tests.expectRedFirst` is true here; a tdd fix task that names no case has it false, owes no red, and `submit` files red-first `not-attempted` for it with no command after `--`.)
-     - `regression` → implement the fix and add a test locking the corrected behavior (`task.tests.add`).
-     - `gate-only` → no new test; only ensure `task.tests.gate` stays green.
+     writes the prompt a plain top-level session is started on (`compose_writer_prompt`): the
+     task's own text in the layout the baseline measured, with no rules, skills or filing command in
+     it. The red-first proof, the stamp, the recorded gate and the filing of the writer's claim
+     are the drive's steps, in the order *The drive settles the writer session* below gives. A
+     prompt typed by hand is checked by nothing; the computed one is held by
+     `audit-lookup.py`'s cases in `tests/test_audit_lookup.py` (in the source repository).
+   - **Test discipline by `task.tests.mode`** is what the task owes, and the drive checks it:
+     - `tdd` → a test asserting each item in `task.tests.add`, written from the task's own
+       text before the implementation it will run against, that **FAILS on current code**
+       (proves the bug) and is green once the work is in. (`tests.expectRedFirst` is true here; a
+       tdd fix task that names no case has it false, owes no red, and is filed red-first
+       `not-attempted` with no command.)
+     - `regression` → the fix, and a test locking the corrected behavior (`task.tests.add`).
+     - `gate-only` → no new test; only `task.tests.gate` stays green.
 
      **Ask what happened to the PROOF, not only to the gate.** A gate verdict says the
      suite is green; it cannot say whether the new assertion was ever watched failing, and
@@ -118,11 +75,11 @@ verb writes and refuses, and what the run commands leave behind, is
      assertion: a compile error, an import error or zero tests collected is not a red
      unless the task introduces the symbol the run fails on; a refusal goes in the basis
      **verbatim**), or `not-attempted` (none was owed, and the basis says why).
-     `agents/audit-executor.md` states the rule for the executor and
-     `schema/audit-plan.schema.json`'s `redFirst` block declares the words.
+     `schema/audit-plan.schema.json`'s `redFirst` block declares the words, and the drive,
+     not the writer, takes the proof and files it.
 
      **A red proved after the fix is in runs in a throwaway tree, never in the shared one.**
-     Put the resolved helper in the spawn prompt beside the stamp command below:
+     The drive runs the resolved helper, beside the stamp command below:
 
      ```
      python3 "${CLAUDE_PLUGIN_ROOT}/scripts/governance/stamp-verification.py" red \
@@ -157,7 +114,7 @@ verb writes and refuses, and what the run commands leave behind, is
      fresh home and temp directory of its own. A command
      already red at HEAD is `could-not-prove`: narrow the command to the task's cases.
      `--case` narrows to the ids or labels it names, held to that same test: it must name a
-     case that failed an assertion in the task's run. `submit`
+     case that failed an assertion in the task's run. The drive
      derives the introduced symbols from the task's diff and passes them as
      `--derive-introduces`; `--introduces <symbol>` is the override, and is where "the task introduces the symbol" is decided: an
      identifier absent from HEAD's copy of every declared implementation file and present
@@ -181,68 +138,55 @@ verb writes and refuses, and what the run commands leave behind, is
      wrapper counts when the runner it wraps prints its own tally, and a run printing
      none of theirs is `could-not-prove` whatever was linked in. `runner_list_drift()`
      in `tools/lints/_refs.py` (in the source repository) reads that list off `TALLY_READERS` and fails
-     the build when this sentence or the executor's drifts from it. The executor used to be
-     told to undo its fix in the shared tree for the length of the run, which is a write
-     over ground siblings are editing; a host refused it beside a sibling's uncommitted
-     work. Nothing stops an executor overwriting a file anyway — the plan gate grades which
-     files it touches, not why — so asking for the helper is yours.
+     the build when this sentence drifts from it. The drive runs the helper itself, so a writer
+     is never asked to undo its fix in the shared tree for the length of the run, which is a write
+     over ground siblings are editing.
 
-     **One vocabulary, checked.** The schema enum is the one source: the executor's return
+     **One vocabulary, checked.** The schema enum is the one source: the writer's claim
      offers exactly its words, and the reviewer's offers those plus its declared
      reviewer-only `not-proved` — `red_first_vocabulary_drift()` in
      `tools/lints/_refs.py` (in the source repository) fails the build otherwise, and `red_first_drift()`
      beside it holds that every document naming a red-first proof offers the third word.
-     **A FILED return carries the block, and the filing verb is what checks it**:
-     `audit-task.py file-return` refuses an executor return whose `redFirst` is missing, has
-     no basis, or holds a word outside the schema enum, writing nothing. A return the
-     executor handed back without filing is checked by nothing — the `redFirst` enum refuses
-     a fourth spelling only once one is written down and only under the `ajv` step CI and
-     `tools/verify.sh` (in the source repository) run — so asking for the filing is yours, and a block that did not
-     come back is recorded as absent rather than filled in.
+     **A FILED claim carries the block, and the filing verb is what checks it**: the drive files
+     the writer session's claim on the task in its shard through `audit-task.py file-return`,
+     which refuses a claim whose `redFirst` is missing, has no basis, or holds a word outside the
+     schema enum, writing nothing. Words left in the session's message and never filed are
+     checked by nothing, so a block that did not come back is recorded as absent rather than
+     filled in.
    - **A reported verification carries the tree it was taken on.** Evidence names a command and
      an exit code; it does not say *which tree*, and a claim about a tree that has since moved
      reads exactly like one that is still true. That is one structure behind five separate
      failures in a single parallel run here — case counts quoted after the patch they described
      had landed on a different tree, a patch taken against a branch that had moved and silently
-     reverting a sibling's work, a green gate still being cited after an edit landed. So tell the
-     executor to stamp what it verified and hand the line back in `stamp`:
+     reverting a sibling's work, a green gate still being cited after an edit landed. So the drive
+     takes the stamp of what it verified itself, after the red-first helper and before it files the
+     claim, and the claim carries it in `stamp`:
 
      ```
      python3 "${CLAUDE_PLUGIN_ROOT}/scripts/governance/stamp-verification.py" take \
          --project <gitRoot> --manifest <manifestPath> --task <taskId>
      ```
 
-     Resolve `${CLAUDE_PLUGIN_ROOT}` yourself, per spawn, from the copy THIS SESSION is running —
-     a subagent's prompt is not a hook command string, so the variable may reach it unsubstituted —
-     and put the finished command in the spawn prompt. Re-resolve it if the plugin updates mid-run
-     rather than reusing a root a brief resolved before the update, and say in the run's output that
-     you re-resolved and why; `reference/orchestrator.md`'s non-negotiable guardrails say where a
-     session still spawning from the old copy would show up.
-   - **It must run whichever reading of `executor.runsGate` you handed it** — the whole of
-     `task.tests.gate` on `full` (through `run-test-gate.py`, which applies `meta.nodePreamble`
-     itself), only its own added test(s) on `own-tests`, or nothing on `never` — and return **the
-     shape `agents/audit-executor.md` declares** — `gates` per gate command it actually ran (`{}`
-     on `never`), `outcome` = `{ technical, descriptive }`, `testsAdded` (the test names that
-     become `task.verifiedBy`), `casesAdded` (**the one binding of a declared test to its case:
-     per `tests.add` entry, by index, the case id the suite prints - never a title**; no title
-     wording is read, an entry with no id or with an id the suite did not print is named as a gap
-     by `drive-phase.py submit` and printed in the reviewer's brief, and nothing refuses the
-     filing over it), `redFirst` (above), `stamp` (the tree its claims are about) and,
-     when a skill asked for one, `claims`. The
-     brief holds the wording of each, including
-     the pass/fail/could-not-run distinction the arms in step 4 turn on;
-     `return_shape_drift()` in `tools/lints/_refs.py` (in the source repository) fails the build when this list
-     falls behind the brief's. **The executor files that object through `drive-phase.py
-     submit <taskId> --role executor`** (the object on stdin, the test command after `--` on a
-     task that owes a red-first proof): `submit` checks the shape and writes nothing when a field is missing, runs
-     the red-first helper, takes the stamp after it, and hands the object to `audit-task.py
-     file-return`. `file-return` checks the shape again - it exits 2 naming a missing field and
-     writes nothing - and writes a well-formed return once, to a path it derives from the task
-     and its current start. The agent hands back the one line `submit` printed.
-     **A return handed back without filing is prose, and nothing parses it**, so a field
-     that did not come back is recorded as absent and never filled in.
-   - **With `executor.writerModel` set, the writer is a headless session that runs no
-     `submit`, so the drive runs the same verbs once the session's record holds a result**
+     The drive resolves `${CLAUDE_PLUGIN_ROOT}` from the copy the session it runs in is on and
+     re-resolves it if the plugin updates mid-run, saying so in its output;
+     `reference/orchestrator.md`'s non-negotiable guardrails say where a session still running
+     from the old copy would show up.
+   - **What the writer's claim holds, once the drive has filed it.** The gate it covers follows
+     `executor.runsGate`: the whole of `task.tests.gate` on `full` (through `run-test-gate.py`,
+     which applies `meta.nodePreamble` itself), only its own added test(s) on `own-tests`, or
+     nothing on `never`. `gates` is per gate command that ran (`{}` on `never`), `outcome` = `{ technical, descriptive }`, `testsAdded` (the
+     test names that become `task.verifiedBy`), `casesAdded` (**the one binding of a declared
+     test to its case: per `tests.add` entry, by index, the case id the suite prints - never a
+     title**; no title wording is read, an entry with no id or with an id the suite did not print
+     is named as a gap by the drive and printed in the reviewer's brief, and nothing refuses the
+     filing over it), `redFirst` (above), `stamp` (the tree its claims are about) and, when a
+     skill asked for one, `claims`. The drive hands that object to `audit-task.py file-return`, which checks the shape
+     - it exits 2 naming a missing field and writes nothing - and writes a well-formed claim
+     once, to a path it derives from the task and its current start. **Words in the session's
+     message that were never filed are prose, and nothing parses them**, so a field that did not
+     come back is recorded as absent and never filled in.
+   - **The drive settles the writer session, whichever model it ran on: it runs the verbs
+     once the session's record holds a result**
      (`writer_settle` in `drive-phase.py`); a round that produced no result proves and
      files nothing and meets `no-writer-result`, which names the record and the stream it
      read and takes `retry` or `block`. Every session a start runs is recorded on the task
@@ -264,11 +208,11 @@ verb writes and refuses, and what the run commands leave behind, is
         other mode is `not-attempted` with the mode as its basis, and a `tdd` task whose
         `expectRedFirst` is false is `not-attempted` with that field as its basis.
         `stamp-verification.py red` runs with
-        the arguments `submit` builds (`red_args`) over the gate command naming a
+        the arguments the drive builds (`red_args`) over the gate command naming a
         `tests.add` file as a path (`_filed_returns.red_command`, the reader the brief's
         `--` command comes from) in a throwaway at HEAD with only the task's test files
         copied over it, so it proves red on the uncommitted change - plus
-        `--fix-by-gate`, which `submit` never passes: the helper makes the baseline and
+        `--fix-by-gate`, which the first proof never passes: the helper makes the baseline and
         the task's run and leaves the fix run to the task gate, its block saying
         `fixLeg: task-gate`. No derivable command
         is `could-not-prove` with that basis. A red the helper will not grade, or a
@@ -406,7 +350,7 @@ verb writes and refuses, and what the run commands leave behind, is
         a single proof file needs a count no lower than the task run collected -
         several such files do not stand. Any other spelling binds nothing.
         Otherwise the helper is run again without `--fix-by-gate`, making the fix run
-        as `submit`'s proof does, and that proof is held and filed, the reason noted
+        as the first proof does, and that proof is held and filed, the reason noted
         in what the drive did (`fix_leg_proof`). `_filed_returns.fix_leg_problem`
         refuses a `fixLeg: task-gate` block with no run id, so neither path can file
         one unbound.
@@ -458,7 +402,7 @@ verb writes and refuses, and what the run commands leave behind, is
      (`repeats:`) and, when a newer row exists for the identity, says why that one was not taken
      (`newer row:`). To measure instead, pass `--no-reuse`; the drive's `rerun` answer does.
 
-     The subagent's own run is what it develops against; **this** run is the one that becomes
+     The writer's own run is what it develops against; **this** run is the one that becomes
      evidence. It has to be yours and not its, for the reason the script exists at all: the
      bracket, the check count, the coverage answer and the tree comparison are only true of a run
      the wrapper made. `--task` resolves that task's `tests.gate` when it declares one and falls
@@ -499,11 +443,8 @@ verb writes and refuses, and what the run commands leave behind, is
      the comparison says that a rewrite of an undeclared dirty file was not compared. Every field
      prints its own limit (`says:`) beside it. **A filed return carries a stamp, because
      `file-return` refuses one without it**; a return handed back without filing is checked
-     by nothing. `return_shape_drift()` in
-     `tools/lints/_refs.py` (in the source repository) holds only that this document asks for every field
-     `agents/audit-executor.md` declares — it cannot see whether an executor filled one in. The
-     command makes a stamp checkable once it is there; asking for the filing, and re-asking when
-     it is absent, is yours.
+     by nothing. The command makes a stamp checkable once it is there; the drive takes it and
+     files it, and a claim that arrives without one is refused.
 
      **When the return and the row disagree, that is a DISCREPANCY and not a correction.**
      A return calling every gate green, against a row whose `status` is anything but
@@ -574,7 +515,7 @@ verb writes and refuses, and what the run commands leave behind, is
      current start - the return its writer's claim record holds as the brief is computed - so
      it is REFUSED (exit 4, no brief written) while there is none for that start: a reviewer
      cannot be briefed before the claim it checks exists. Its filed return names that record
-     (`reviewedRecord`), and a reviewer return files once per writer round: a submit after the
+     (`reviewedRecord`), and a reviewer return files once per writer round: a claim filed after the
      review replaces the writer's record, and the review - of claims it never saw - is set aside
      by every reader (`_filed_returns.reviewer_return`): `done` and the commit bind no review of an
      older round. The drive dispatches the reviewer again for the round the task holds before it
@@ -623,7 +564,7 @@ verb writes and refuses, and what the run commands leave behind, is
        may be the code, the description or the claim, and a fix run would edit code to match
        a description nobody checked.
      - `cannot-tell` → record it WITH the reviewer's `missing` list, and read it as neither of
-       the other two. A missing input is a gap in what YOU passed — repair the spawn prompt,
+       the other two. A missing input is a gap in what YOU passed — repair what the drive passed,
        not the code.
      - `redFirst` of `not-proved` on a `tdd` task → a human action item too. A test seen only
        passing may assert nothing, and the task's own gate cannot tell you that.
@@ -637,11 +578,11 @@ verb writes and refuses, and what the run commands leave behind, is
        sheet the record invented.
 
      **`intent.answer` itself reaches the close through the reviewer's FILED return, whichever
-     of the three words it was.** The reviewer files its return with `drive-phase.py submit
-     <taskId> --role reviewer`, which hands it to `audit-task.py file-return` — its one write —
+     of the three words it was.** The drive reads the reviewer session's last message and files it
+     through `audit-task.py file-return --role reviewer` — its one write —
      and the close in
      step 4c reads it: `/audit:task done <taskId> --commit <sha> --from-return` takes the
-     outcome, `verifiedBy` and the red-first block from the executor's return (the task's
+     outcome, `verifiedBy` and the red-first block from the writer's claim (the task's
      writer's claim record) and the intent answer from the reviewer's filed return, in one
      write. That single write is what makes the
      answer NAME the diff it was given — `task.intentCheck.commit` becomes the same SHA
@@ -663,45 +604,23 @@ verb writes and refuses, and what the run commands leave behind, is
      hold up a commit would be a second gate with none of the first one's bracketing. Nothing
      enforces this routing either — no hook reads a subagent's return — so the run's own
      recorded outcome is the verdict either way.
-   - **The refusal the executor reports is a widening REQUEST, never a cue to work around the
-     gate.** `agents/audit-executor.md`'s own hard rule says to name the file and why, and stop —
-     not to ship an inferior design that avoids touching it. P6.3's plugin executor was refused
+   - **The refusal the writer reports is a widening REQUEST, never a cue to work around the
+     gate.** A writer refused a file should name the file and why, and stop — not ship an inferior
+     design that avoids touching it. P6.3's plugin executor was refused
      `playwright.config.ts`, so it faked a "Resend mock" by rewriting the browser's own response
      instead; a plain session with no such refusal edited the config and ran a real mock. A test
-     double standing in for a file the executor could not touch is the same workaround as editing
+     double standing in for a file the writer could not touch is the same workaround as editing
      it without permission — grade the request on its merits (does the task genuinely need the
-     file) and widen `task.files`, rather than reading the executor's workaround as "it managed
+     file) and widen `task.files`, rather than reading the workaround as "it managed
      without".
-   - **A widened scope CONTINUES the executor; it does not replace it.** When the plan gate refuses
-     a file the task genuinely needs, you widen `task.files` (`/audit:task scope`) and then send the
-     running executor a message telling it to carry on — you do **not** spawn a fresh one. A
-     re-spawn throws away everything it has read and re-reads it: measured on a live run, five
-     refusals out of twelve tasks were resolved by re-spawning at 60–150k tokens each, about a
-     third of that phase's whole cost. The gate was right every time; the re-spawn was the waste.
-   - **A message that hands a running executor a DIFFERENT task starts with that task's id** —
-     the same convention as the `description` in step 3, one message later. A continued agent
-     keeps the spawn record it was created with, so without the id every token it spends on the
-     next task is billed to the one it was spawned for and the next task reads as free:
-     `meter-usage.py` reads the id off the first line you wrote and moves the attribution from
-     there on. Carrying on with the SAME task needs nothing — a message naming no task leaves
-     attribution where the spawn description put it, which is coarse rather than wrong. It costs
-     nothing and nothing breaks without it, so never let it hold up a hand-off.
-   - **One task per agent is the default shape, and continuing across the bullet above is a
-     bounded exception to it, not a standing preference.** Below `executor.maxHours` (default 3
-     when the key is absent — `hooks/_config.executor_context_bound_hours(cfg)`, refusing rather
-     than guessing on anything that is not a positive number) the bullet above is still the right
-     call: hand the running agent its next task's id and let it keep the context it has already
-     paid for. AT OR PAST it, stop preferring that. Every later turn of a continued agent still
-     carries everything earlier, and the cache backing that context is rewritten as it lapses, so
-     an agent continued past the bound pays close to three times per turn what it paid before —
-     almost all of it material it had already read once — for reasons that have nothing to do
-     with the difficulty of the task in front of it. So: ask it to hand back instead of handing it
-     another task — a short summary a fresh agent starts from (what is finished, what is left,
-     anything not already in the plan), never a stop mid-task — then spawn a FRESH executor for
-     the next ready task, briefed from that summary the same way a retry is briefed from the last
-     attempt below. **Nothing measures an agent's own elapsed time for you** — no hook watches a
-     subagent's clock, so reading the bound against how long THIS agent has actually been running,
-     from when it was spawned (step 3) or last continued, is yours.
+   - **A widened scope RESUMES the writer's recorded session; it does not start another.** When
+     the plan gate refuses a file the task genuinely needs, widen `task.files`
+     (`/audit:task scope`) and let the drive resume the session recorded on the task
+     (`sessions`): a fresh session throws away everything the first one has read and re-reads
+     it, and measured on a live run, five refusals out of twelve tasks were resolved by starting
+     afresh at 60–150k tokens each, about a third of that phase's whole cost. The gate was right
+     every time; the fresh start was the waste. One task per session is the shape: a session is
+     never handed a second task.
    - **A retry is not a fresh start: when `task.attempts > 1`, the prompt carries what the
      last attempt already proved.** Nothing of one attempt reaches the next on its own, so an
      executor re-runs the gate to rediscover a red you have already recorded and then walks
@@ -733,14 +652,8 @@ verb writes and refuses, and what the run commands leave behind, is
      nothing, so those edits are in the working tree the retry inherits: the tree is the
      attempt, and the brief is the record of what the attempt ANSWERED.
 
-     **The computed brief carries this when `attempts > 1`**: `audit-lookup.py brief
-     --role executor` puts `outcome.technical` verbatim, `testEvidence` and `redFirst` in a
-     retry section, and `bf3` in `tests/test_audit_lookup.py` (in the source repository) holds it. The
-     gate's own output and the `raw log:` path are this session's, not the record's, so adding
-     them to the prompt beside the path is still yours; and a retry briefed by hand instead of
-     by the script is checked by nothing — no gate reads a prompt.
-   - The subagent does **not** commit — the orchestrator commits (step 4).
-   - **The subagent must NEVER run `git stash`** (a stash in a shared working tree destroys sibling tasks' work).
+   - The writer session does **not** commit — the orchestrator commits (step 4).
+   - **The writer session must NEVER run `git stash`** (a stash in a shared working tree destroys sibling tasks' work).
      To read a baseline it should use `git diff`/`git show HEAD:<file>` to stdout instead, never redirected
      over a file; a red against HEAD is `stamp-verification.py red`'s job. Put this in every subagent prompt.
    - **No usable return** (the subagent died, timed out, or came back with no parseable outcome / no

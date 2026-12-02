@@ -4006,6 +4006,71 @@ def _executor_agent_cases(check):
                              ("commands/next.md", "an Agent per subject")], 3))
     check("ea5 a directory that does not exist reads no file, so the scan cannot "
           "answer clean over nothing: %r" % (empty,), empty == ([], 0))
+    _executor_doc_cases(check, live_dir)
+
+
+# The reference documents and the README describe the same writer the commands do: a
+# session the drive starts, whose last message the drive files. What follows names the
+# retired dispatch and the retired filing verb; `file-return` and `done --from-return`
+# are NOT in it, because they are the drive's own steps and stay.
+_ED_PATTERNS = (
+    ("the executor agent", r"audit-executor|executor agent|an Agent per subject"),
+    ("the executor brief", r"executor brief|brief[^\n]{0,80}--role executor"),
+    ("the removed submit verb", r"drive-phase\.py\W+submit|`submit`|submit block|submit <"),
+    ("writerModel as the headless condition",
+     r"[Uu]nder `executor\.writerModel`|[Ww]ith `executor\.writerModel` set"),
+)
+
+
+def _ed_hits(plugin_dir):
+    """`(hits, files)` - every `(relative path, label)` where `reference/*.md` or
+    `README.md` of `plugin_dir` matches a retired description, and how many files
+    were read (an empty list over files never read asserts nothing)."""
+    paths = []
+    folder = os.path.join(plugin_dir, "reference")
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
+        if name.endswith(".md"):
+            paths.append(("reference/" + name, os.path.join(folder, name)))
+    paths.append(("README.md", os.path.join(plugin_dir, "README.md")))
+    hits, files = [], 0
+    for rel, path in paths:
+        if not os.path.isfile(path):
+            continue
+        with open(path, "r", encoding="utf-8") as fh:
+            text = fh.read()
+        files += 1
+        hits += [(rel, label) for label, rx in _ED_PATTERNS if re.search(rx, text)]
+    return hits, files
+
+
+def _executor_doc_cases(check, live_dir):
+    live, live_files = _ed_hits(live_dir)
+    check("ed1 no reference/ document or README names the executor agent, the "
+          "executor brief or drive-phase.py submit, over files that were read: %r"
+          % (live,), live == [] and live_files > 1)
+    tmp = tempfile.mkdtemp(prefix="qg-ed-")
+    try:
+        _write(tmp, "README.md", "The drive files the claim through `file-return`, "
+               "and `done --from-return` closes on it.\n")
+        _write(tmp, "reference/a.md", "The writer is a session on the task's own model.\n")
+        allow = _ed_hits(tmp)
+        _write(tmp, "reference/a.md", "Spawn the executor agent; hand it the executor brief.\n")
+        _write(tmp, "reference/b.md", "run `drive-phase.py submit` after.\n")
+        _write(tmp, "reference/c.md", "Under `executor.writerModel` the writer is headless.\n")
+        red = _ed_hits(tmp)
+        empty = _ed_hits(os.path.join(tmp, "nowhere"))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    check("ed2 THE ALLOW CASE: file-return and done --from-return named as the "
+          "drive's steps are quiet over files that were read: %r" % (allow,),
+          allow == ([], 2))
+    check("ed3 each retired description is reported by file and label: %r" % (red,),
+          red == ([("reference/a.md", "the executor agent"),
+                   ("reference/a.md", "the executor brief"),
+                   ("reference/b.md", "the removed submit verb"),
+                   ("reference/c.md", "writerModel as the headless condition")], 4))
+    check("ed4 a plugin directory that does not exist reads no file: %r" % (empty,),
+          empty == ([], 0))
 
 
 def _grep_hits(root, pattern, pathspecs):

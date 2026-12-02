@@ -94,7 +94,6 @@ claude-plugins/                           # this repo (personal, public)
         sync.md                           # /audit:sync — Azure DevOps work-item sync
       agents/
         audit-explorer.md                 # mechanically read-only auditor (no Edit/Write/Bash)
-        audit-executor.md                 # task executor (no web tools, no nested agents)
         audit-reviewer.md                 # per-task intent check + sign-off review (no edit tools)
         guide.md                          # answers questions about the plugin (Read/Grep/Glob, haiku)
       hooks/
@@ -450,7 +449,7 @@ commit stages a task's `files` and its own outputs and no row, so a path counted
 be neither staged nor refused and left dirty behind a closed task (`ctw-fi1` in
 `tests/test_commit_task_work.py`).
 `declared_outputs` is the other half of that reading: the honoured `outputs` patterns of the same
-tasks, which the gate reads as `in_progress_outputs`. The task commit, the drive's `submit` and the
+tasks, which the gate reads as `in_progress_outputs`. The task commit, the drive's filing and the
 close each count a changed path as declared through both (`declared_git_rels`: the `files` entries
 spelled from the checkout's top, and the changed paths `git status` lists that a counted task's
 pattern covers, `output_git_rels`), so a path the plan gate opened by a task's `files` or
@@ -463,7 +462,7 @@ path loads nothing from `scripts/`; its text is read by `porcelain_z_paths`, the
 `tests/test__config.py` reports by name a call under `hooks/` or `scripts/` handing it, as
 `changed`, an empty literal, an `or` fallback ending in one, or a conditional with one as a
 branch, and any reader its `_DECLARED_READERS` names that stops reaching it — a fixed list of
-the predicate's callers, the commit, the drive's submit and HEAD check, the close, integration
+the predicate's callers, the commit, the drive's filing and HEAD check, the close, integration
 and the commit-scope invariant; it cannot see a
 listing bound to a name earlier, or a `tree` git will not list. `dg8` holds the rest of the
 class as a rule whose reach is derived (`_files_half_reach`) through fixed lists of the names
@@ -663,21 +662,20 @@ ordered writes this one file, and a wall clock answered it by the platform's tim
 granularity instead: on Windows consecutive passes of one session landed on the same value
 and the peer went unseen, so the withdrawal fired according to how fast the machine was.
 
-### `plugins/audit/agents/` (v0.6.0, a fourth in v0.31.0)
-Four pinned-tool agents, three of which the commands spawn via `subagent_type` (with a
-general-subagent
-fallback for older Claude Code): `audit-explorer` (Glob/Grep/Read — mechanically read-only;
-/audit:init fan-out), `audit-executor` (Read/Edit/Write/Glob/Grep/Bash/Skill — no web tools,
-no nested agents; task execution and review fixes), `audit-reviewer`
-(Read/Glob/Grep/Bash/Skill — no edit tools; spawned per task to ask whether the diff does what
-the task's description asked and whether the executor's returned claim describes it, and again
-at sign-off, where it runs the project review skill inside the agent so the diff stays out of
-the orchestrator's context). Tool lists are a hard
-boundary that does not depend on subagent hook inheritance (#43772); the agent system
-prompts carry the invariants (no commits, no stash, red-first discipline, JSON return
-shapes) while spawn prompts add the per-task specifics.
+### `plugins/audit/agents/` (v0.6.0, a third in v0.31.0)
+Three pinned-tool agents: `audit-explorer` (Glob/Grep/Read — mechanically read-only;
+/audit:init fan-out), `audit-reviewer`
+(Read/Glob/Grep/Bash/Skill — no edit tools; started as a session from its definition by
+`run-agent-session.py --role reviewer`, never dispatched as an Agent, to ask whether the diff
+does what the task's description asked and whether the writer's claim describes it, and again at
+sign-off, where it runs the project review skill so the diff stays out of the orchestrator's
+context) and `guide`. A task's writer has no definition here: it is a plain top-level session
+(`run-agent-session.py --role writer`), so no agent file carries its rules. Tool lists are a hard
+boundary that does not depend on subagent hook inheritance (#43772); the reviewer's system
+prompt carries the invariants (no commits, JSON return shape) while the brief adds the per-task
+specifics.
 
-The fourth, `guide` (qualified `audit:guide`; Read/Grep/Glob, `model: haiku`), is invoked by a **human**, not by
+The third, `guide` (qualified `audit:guide`; Read/Grep/Glob, `model: haiku`), is invoked by a **human**, not by
 the pipeline: it answers questions about the plugin from the plugin's own README, reference
 docs, schemas and SECURITY.md, with a citation per claim. It is deliberately not a skill —
 a skill auto-triggers, and billing a model for a question `/api/help` already answers for
@@ -1290,7 +1288,7 @@ file path, so a lockfile inside a declared directory is caught) and otherwise me
 undeclared paths a **decision** (exit 3: widen, discard or block). Declared is the one reading
 (`undeclared_paths` asks `_config.declared_git_rels` over this task alone, about the changed
 paths themselves): its `files` entries and each changed path its own honoured `outputs` cover,
-which the member's submit already counted, so its own output is never asked after the review
+which the member's filing already counted, so its own output is never asked after the review
 (`iw1`, `iw2` in `tests/test_integrate_task.py`) — except a **follower**. Each
 script `_evidence_io.FOLLOWER_OWNERS` names that the task tree holds is asked as
 `<script> --follower-for <path>...` and answers with a `FOLLOWER-OWED` line for each path it
@@ -1475,7 +1473,7 @@ outside it too.
 positional.** argparse before 3.12 matches an optional positional (`nargs="?"` or `"*"`) that follows
 another positional against the words before the first option and then refuses the value that
 comes after the option, so `drive-phase.py submit <id> --role executor <manifest>` - the spelling
-every brief prints - exited 2 on the 3.8-3.11 interpreters the plugin supports, while every suite
+the removed verb took - exited 2 on the 3.8-3.11 interpreters the plugin supports, while every suite
 ran on a newer one. A flat parser reads its argv with `parse_intermixed_args`; a parser with verbs
 cannot (the intermixed reading refuses sub-parsers), so its verbs are built with
 `add_subparsers(parser_class=_output.IntermixedParser)`, the class that gives each sub-parser the
@@ -1486,7 +1484,7 @@ and takes `parser_class` at its word, and it refuses a lone optional positional 
 old matcher read right, because telling that one apart means following `parents=`. The cases
 are `op1`-`op6` in `tests/test__output_lints.py`, the class's are `im1`-`im3` in
 `tests/test__output.py`, and `ap1`-`ap3` in `tests/test_drive_phase.py` parse every printed
-spelling both ways and the submit line a brief prints.
+spelling both ways and the lines the drive prints.
 
 **`ts_order_violations()` holds the timestamp-order rule**: no `sorted`, `max`, `min` or
 `.sort` is keyed on (or taken over) a `ts` field's text, and no `<`/`<=`/`>`/`>=` has one as
@@ -3786,30 +3784,25 @@ through `subject_aliases` so a moved task still answers under its live id), neve
 output, because a gate run under `run_in_background` writes its verdict there long before its
 own terminal is read again; the failing lines and `failingSuites` cross through exactly as the
 writer already bounded and redacted them, never re-cut here, and an unreadable ledger file is
-said rather than read as "no such run". `brief <id> --role executor|reviewer|phase` writes
+said rather than read as "no such run". `brief <id> --role writer|reviewer|phase` writes
 the WHOLE spawn brief to a file under `stateDir` (`briefs/<id>/<start>.<role>.md`, or
-`briefs/<phaseId>/phase.md`) and prints its path, so the agent is handed a path and the brief
-never passes through the main loop. The executor's carries the resolved skills (area first),
-the description verbatim, the files with their last declarer, the docs, the desired outcome,
-the gate resolved through `meta.buildCommands`, the `executor.runsGate` reading with its
-command, the filing command — one `drive-phase.py submit`, resolved against this plugin copy,
-carrying, on a task that owes a red-first proof (`_filed_returns.owes_red_first`: `tdd`, with
-`tests.expectRedFirst` not false), the gate command that names its `tests.add` file after `--`
-(`red_command`), since `submit` takes the stamp and runs the red-first helper itself — and,
-only when `attempts > 1`, what the last attempt left on the record. Both reviewer briefs file
-through `submit` too, the phase review's with `--head` - but a per-task reviewer run as a
-session under `executor.writerModel` is told not to, and the drive files its return. The
-reviewer's carries the executor's return for the task's current start - the writer's claim
+`briefs/<phaseId>/phase.md`) and prints its path, so the session is handed a path and the brief
+never passes through the main loop. The writer's is not a brief but the prompt a plain top-level
+session starts on (`compose_writer_prompt`): the task's own text, with no rules, skills or filing
+command in it - the red-first proof, the stamp and the filing of its claim are the drive's steps.
+`--role executor` is removed and exits 2 naming the writer prompt. The drive files both
+reviewers' returns itself, the phase review's with its `--head`. The
+reviewer's carries the writer's claim for the task's current start - the writer's claim
 record's return as JSON, or a start's return file byte-identical - the diff, the recorded run and the gate commands, and is refused with exit 4
 (`E_REFUSED`), writing nothing, until that return is filed. The phase reviewer's carries a
 `## Review skill` section naming the skill `_areas.resolve_review_skill` resolves and the basis
 it returns, and asking for it to be named in the return's `skillsInvoked` or, when the Skill
-tool will not load it, for what the tool said in `skillUnavailable` — `drive-phase.py submit`
+tool will not load it, for what the tool said in `skillUnavailable` — the drive's filing
 refuses a phase return carrying neither, and its header says the section adds both fields to
-the agent file's shape (`review_skill_lines`; no section, and the plain header, when none
+the reviewer's return shape (`review_skill_lines`; no section, and the plain header, when none
 resolves or an explicit null stops the lookup, `rk1`-`rk7`), the request as saved (`phase.request`, or a sentence saying none was saved), one fixed question
 about what the request left open, and per task its commit, files, description, filed
-executor return, recorded run and `tests.gate` — an entry naming a `key:project` the plan
+writer claim, recorded run and `tests.gate` — an entry naming a `key:project` the plan
 cannot resolve is kept and said to be unresolved — and is refused while any task has no
 commit yet. It reads the executor's return off the task's writer's claim record
 (`filed_return`, `_filed_returns.writer_record`), and a reviewer's off the task's reviewer
@@ -3886,8 +3879,8 @@ full, a directory by its path with the slash, or a file by its basename standing
 heading listing sibling modules after the first one's path, when no other tracked file carries
 that basename (`heading_words`) — with the document's line, the heading as written and whether
 that document is among the task's files. The section of this guide describing a module is the edit an
-executor most often makes outside its files, and before this section the brief named the module
-but not the paragraph about it, so the out-of-scope edit surfaced only at `submit`. One
+writer most often makes outside its files, and before this section the brief named the module
+but not the paragraph about it, so the out-of-scope edit surfaced only at the drive's filing. One
 `git grep` over the `.md`/`.markdown` files finds the documents holding a declared basename, the
 plan's own directory left out; only those are read, `git ls-files` then says which basenames are
 shared, and a heading is `_impact._headings`' reading (ATX, outside a fence), the one
@@ -5937,8 +5930,8 @@ its members' own dispatch lines while they fit the bound, and always for one mem
 (`WAVE_HEAD`), and the members' lines are notes `--explain` prints. `sp1`-`sp5` in
 `tests/test_drive_phase.py` hold these, and `lp7` holds the bound over a session drive's sign-off.
 The reviewer's session files
-nothing: its prompt ends with `REVIEWER_SESSION_RULE`, which tells it not to run its brief's
-`submit`, and the drive files the JSON object its last message ends with through `submit` itself
+nothing: its prompt ends with `REVIEWER_SESSION_RULE`, which tells it to file
+nothing, and the drive files the JSON object its last message ends with itself
 (`reviewer_session_step`), once the saved stream shows the session opened something. A writer runs
 on `executor.writerModel` when it is set, else on its task's own `model` resolved through
 `_config_rules.MODEL_TABLE` (`task_writer`), and the dispatch line prints that basis beside the
@@ -5954,7 +5947,7 @@ reaches them; the suite drives them through a seam in its own loader (`_agent_wr
 until they are deleted.
 
 **Every verb's optional manifest parses wherever it is printed.** The sub-parsers are built with
-`_output.IntermixedParser`, so `submit <id> --role executor <manifest>` reads the same on python
+`_output.IntermixedParser`, so `<verb> <id> --role <role> <manifest>` reads the same on python
 3.8 as on 3.12 (see `optional_positional_violations()` under `_output.py`).
 
 **No decision is kept as truth; every `next` computes it again.** The drive runs from the plan, git
@@ -6570,27 +6563,27 @@ dispatched, and what is computed is the stall on it (`rf2`).
 A recorded wave's member that has not started is started only while it is ready
 (`step_member`, `not_ready_why`): one that gained a blocker after the wave opened is dropped from
 the wave with what it waits on, and the walk goes on with the rest (`rf8`, `rf9`). And `brief
---role executor` writes the brief for a task in progress that no dispatch briefed - one started
+--role writer` writes the prompt for a task in progress that no dispatch briefed - one started
 by the verb - through the call the dispatch makes, then reads it back as it reads any other
 (`run_brief`; `rf10`, `rf11`).
 
 **Sign-off is the same loop.** When every task is terminal, `sign_off` takes over from `finish`.
 The phase reviewer is dispatched (`dispatch_phase_review`, with the brief `audit-lookup.py brief
 --role phase` wrote and the head that brief names kept in the state) when a review skill
-resolves for the phase or a task is owed its answers there (`review_due`); the reviewer files
-through `submit <phaseId> --head`. Under `executor.writerModel` it is no Agent but a reviewer
+resolves for the phase or a task is owed its answers there (`review_due`); the reviewer's return is
+filed by the drive with its `--head`. It is no Agent but a reviewer
 session at phase level (`phase_review_session_dispatch`): `run-agent-session.py --role reviewer
 --task <phaseId>` as the `run:` line, one per slice of a brief cut at the reader budget, each
 kept on a record of its own (`phase_review_node`, `phase_review_key`), starting with the review
 skill the phase resolves when the runner can load it (`session_skills` with `phase_review`), its
-prompt the Agent's own and `REVIEWER_SESSION_RULE`. The `next` after it files the session's last
-message through `submit` - with the head, the slice and the shown set the brief recorded -
+prompt the phase brief and `REVIEWER_SESSION_RULE`. The `next` after it files the session's last
+message - with the head, the slice and the shown set the brief recorded -
 once the saved stream shows a tool call (`phase_review_session_step`), its `skillsInvoked` the
 runner's reading of the stream where it has one (`phase_review_body`); a session that opened no
 file is dispatched once more, a second one is a stop. A return the filing refuses is recorded
 against its dispatch and handed to one more session's prompt (`phase_review_redispatch`), and a
 second refusal is the `no-phase-review-return` decision (`refused_review_decision`) - a session
-that has ended cannot submit again. The dispatches are read back from disk on every reading
+that has ended cannot file again. The dispatches are read back from disk on every reading
 (`writer_state`, and `phase_review_resumed` in the triage), so a lost state never
 starts a second session beside one still out nor hands a new one an old record; a slice's record
 is named by its number and the slice total. `session_outcome` is the one reading of a
@@ -6836,7 +6829,7 @@ its pin stays (`sd18`).
 head - the signal line's basis, the first line `--explain` cuts, a suite's diagnostic slice - and
 a temp or project path is as long as the machine makes it. So the redo stops, the recut's and the
 keeping's, the unsettled-tree, kept-tree and kept-marker stops, a wave's or a recut's missing
-HEAD, the writer's unreadable brief and unwritable resume prompt, and the submit-side tree and
+HEAD, the writer's unreadable brief and unwritable resume prompt, and the filing-side tree and
 stamp stops word what they name - the task, the patch by its name, the pin, the verb - with no path in
 it, and hand every path, and every command spelled with one, to `paths_last`, which places them
 after (`sd14` under a long spaced root, `sd15` the formatter itself). `ps1` walks every
@@ -6858,7 +6851,7 @@ not established (`wh1`-`wh3`). A task tree a wave leaves standing stays named in
 (`kept_trees_block`) for as long as git lists it, not only in the print of the run that
 kept it: status reads git's worktree list and the markers (`_worktrees.marked_trees`) and lists
 every tree a redo kept, and every task tree whose task the plan does not hold in progress, so a
-lost drive state hides none (`kt1`, `kt1b`). A phase review's `submit` takes a `--head` and an entry commit written as any
+lost drive state hides none (`kt1`, `kt1b`). A phase review's filing takes a `--head` and an entry commit written as any
 unambiguous prefix of the whole one (`whole_head`, `agreed_commits`), since the plan records
 twelve characters and git prints forty.
 
@@ -6994,7 +6987,7 @@ replaced bytes on every rerun. `up5b` holds the planner's two arms and `wl7` dri
 path, red after the filing to a commit over round 2.
 
 **The writer path leaves the fix leg to the task gate.** `writer_prove` asks for
-`red --fix-by-gate` (`red_args`' `fix_by_gate`, which `submit` never sets), so the held proof
+`red --fix-by-gate` (`red_args`' `fix_by_gate`, which the first proof never sets), so the held proof
 made the baseline and the task's run only, and keeps the helper's `fixLegOwes` - the task run's
 collected count and each file a sweep graded red - beside it. `file_writer_return` files it bound
 to the green run the return is filed over - the run `held_run` reads, read back from the ledger -
@@ -7441,7 +7434,7 @@ no test name, such as `tests/_harness.py` or `conftest.py`) that HEAD has and th
 carry the work itself, so a task's run that passes with it laid over is made again with HEAD's copy
 of it (`support_at_head()`), and only the fix run lays it over then; one new at HEAD is laid over
 as before, since the suite importing it would otherwise stop on the import. The payload's
-`printed` labels, which `drive-phase.py submit` binds a task's case ids against, come from the
+`printed` labels, which the drive binds a task's case ids against, come from the
 run that holds the work — the fix run, else the `--introduces` second run, else the task's own —
 and `printedFrom` names which (`printed_run()`). A throwaway it could
 not remove is exit `4`, never folded into the verdict. A command naming the shared tree by path is
@@ -7651,7 +7644,7 @@ name a case that failed an assertion, because the flag is chosen by the party be
 basis names the case and says whether it was named or derived. A house suite whose every failure is a block that raised while being built, a
 run with errors and nothing asserted, zero collected, and a bare traceback ending in a compile or
 import error are `collection-error`, which prints `could-not-prove` — unless the task
-**introduces the symbol**: `drive-phase.py submit` passes `--derive-introduces`, which names the
+**introduces the symbol**: the drive's proof passes `--derive-introduces`, which names the
 top-level def, class and assignment names the declared Python implementation files add over HEAD
 (and the name of a file HEAD does not have, hyphenated included), and `--introduces S` stays the
 override that names one more; each symbol needs an identifier, absent from HEAD's copy of every
@@ -8073,9 +8066,9 @@ a `--no-change` close keeps the rule it had. Under `phase`, a recorded fix task 
 `verifiedBy` (from `testsAdded`) and the red-first block — onto `task.redFirst` — from the
 executor's filed return, and refuses when that return is not filed for the current start.
 
-**`file-return <taskId> --role executor|reviewer` is the one write a returning agent
-makes**, reached through `drive-phase.py submit`. The return arrives as JSON on stdin; the verb checks the shape the role's agent
-definition declares (`_filed_returns.return_problems`) and takes no path argument, refusing
+**`file-return <taskId> --role executor|reviewer` is the one write the drive files a
+session's claim with**, run by the drive and by no agent. The claim arrives as JSON on stdin; the verb checks the shape the role's
+record declares (`_filed_returns.return_problems`) and takes no path argument, refusing
 one that reads as a path. **A reviewer's return is a record in the shard**, the same write
 `finding <id> --role reviewer` makes (`_reviewer_record_door`, `_locked_reviewer_record`, a
 `PLAN_WRITERS` row of its own): on the task as `reviewerRecord` for its current `startedAt` -

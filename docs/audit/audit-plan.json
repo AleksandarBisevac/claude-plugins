@@ -1783,7 +1783,8 @@
       "P197.7-m4f",
       "P197.10-m4f",
       "P197.13-m4f",
-      "P197.35-m4f"
+      "P197.35-m4f",
+      "P197.36-m4f"
     ],
     "CONTRIBUTING.md": [
       "P2.2",
@@ -2486,7 +2487,8 @@
       "P197.33-m4f",
       "P197.34-m4f",
       "P197.2",
-      "P197.35-m4f"
+      "P197.35-m4f",
+      "P197.36-m4f"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -2601,7 +2603,8 @@
       "P169.28-6l3",
       "P169.32-6l3",
       "P169.38-6l3",
-      "P197.4"
+      "P197.4",
+      "P197.36-m4f"
     ],
     "docs/audit/audit-plan.json": [
       "P2.7",
@@ -3071,7 +3074,8 @@
       "P197.4",
       "P197.13-m4f",
       "P197.3",
-      "P197.35-m4f"
+      "P197.35-m4f",
+      "P197.36-m4f"
     ],
     "plugins/audit/SECURITY.md": [
       "P72.1"
@@ -4141,7 +4145,8 @@
       "P192.1",
       "P195.3",
       "P197.4",
-      "P197.13-m4f"
+      "P197.13-m4f",
+      "P197.36-m4f"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -4294,7 +4299,8 @@
       "P169.7",
       "P169.41-6l3",
       "P169.37-6l3",
-      "P197.4"
+      "P197.4",
+      "P197.36-m4f"
     ],
     "plugins/audit/reference/phase-signoff.md": [
       "P61.5",
@@ -4354,7 +4360,8 @@
       "P187.1",
       "P188.1",
       "P195.3",
-      "P197.4"
+      "P197.4",
+      "P197.36-m4f"
     ],
     "plugins/audit/schema/audit-config.schema.json": [
       "P41.1",
@@ -12686,7 +12693,8 @@
       "P192.1",
       "P195.3",
       "P195.13-fj9",
-      "P197.4"
+      "P197.4",
+      "P197.36-m4f"
     ],
     "docs/research/pipeline-cost-results.md": [
       "P118.19-v7t",
@@ -14300,7 +14308,8 @@
       "P197.4",
       "P197.5",
       "P197.13-m4f",
-      "P197.35-m4f"
+      "P197.35-m4f",
+      "P197.36-m4f"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -16279,6 +16288,9 @@
     ],
     "changelog.d/P197.35.fixed.md": [
       "P197.35-m4f"
+    ],
+    "changelog.d/P197.36.changed.md": [
+      "P197.36-m4f"
     ]
   },
   "bugs": [

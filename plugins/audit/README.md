@@ -413,7 +413,7 @@ a guarantee.
 | `attempts` increments per execution, and `attempts >= maxAttempts` sets `status = "blocked"` and surfaces to the human | step `decide-gate-red` | **post-hoc**, from the shard: `attempts`, `maxAttempts` and `status` are all recorded |
 | An infrastructure failure — gates could not run — is measured again (`rerun`) instead of burning a retry | step `decide-gate-red` | **post-hoc**, partly: a `rerun` is a second gate row under one start, a `retry` a second start with its attempt spent - both recorded. Whether the red was the runner's or the work's is the decision itself, and that is recorded nowhere |
 | A gate whose run was cancelled before a verdict is launched again with no attempt spent, and once `CANCELLED_BOUND` runs of it in a row were cancelled the drive asks instead of launching it again | step `decide-gate-cancelled` | **post-hoc**, partly: each cancelled run is a record with status `cancelled` and its own launch token, and `attempts` stays as it was. The count itself is on the gate's launch file under `.claude/state/sessions/drive/`, which is not committed |
-| An executor that ended without running its submit block is resumed (`resume`, no attempt spent), not retried | step `decide-no-executor-return` | **post-hoc**: `resume` leaves `attempts` as it was, a `retry` is a second start with its attempt spent - both visible in the shard |
+| A writer session that ended with no claim to file is resumed (`resume`, no attempt spent), not retried | step `decide-no-executor-return` | **post-hoc**: `resume` leaves `attempts` as it was, a `retry` is a second start with its attempt spent - both visible in the shard |
 | Test discipline follows `tests.mode` — `tdd` proves red first, `regression` locks the corrected behaviour, `gate-only` keeps the gate green | step `decide-red-refused` | **partly checked**: the gate run itself is recorded. `run-test-gate.py --record` writes the run as the task's record and points `task.testEvidence` at it, so *that a gate ran for this task, when, and what it answered* is a record — `--fail-on failing-tests` and `--fail-on no-test-evidence` are what read it. **The red-first run is the drive's, not the session's**: on a `tdd` task the drive runs `stamp-verification.py red` in a throwaway tree and puts the helper's block on `task.redFirst`, so a session's own word is not what is recorded. `task.verifiedBy` names the tests added, which stays a claim. See [Test evidence](#test-evidence) |
 | The gate that becomes evidence is the orchestrator's own, run through `run-test-gate.py --record` rather than by hand | step `dispatch-gate` | **partly checked**: a run made through the script leaves a record and a pointer, and a `done` task or phase carrying no pointer is what `--fail-on no-test-evidence` names. A gate somebody ran by hand instead leaves no record at all, which reads exactly like a subject nobody gated |
 | The writer session does not commit; the drive does | step `decide-writer-committed` | **nothing**: the commit's author is the same either way |
@@ -1562,10 +1562,10 @@ travel with the plan a clone receives.
 `evidence.dir` moves the directory; unset keeps it beside `manifestPath`.
 
 **What it does not prove.** That a gate ran and what it answered — not that a `tdd` task's
-test was red before the fix. The recorded run is the orchestrator's, made after the subagent
-returns, so a red-then-green cycle inside the subagent records the green run and nothing
-before it. Red-first is the executor prompt's **Test discipline** rule plus the block
-`drive-phase.py submit` files from the red-first helper, and this record does not promote it.
+test was red before the fix. The recorded run is the drive's, made after the writer session
+ends, so a red-then-green cycle inside the session records the green run and nothing
+before it. Red-first is the block the drive files from the red-first helper, and this record
+does not promote it.
 
 **The derived gate.** With `meta.phaseGate.mode` set, `scripts/governance/derive-phase-gate.py`
 computes a phase's sign-off gate from what the phase's own tasks already declare — their
