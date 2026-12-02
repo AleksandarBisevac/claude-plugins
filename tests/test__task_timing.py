@@ -449,9 +449,81 @@ def _session_cases(check):
           % (none,), "writer" not in (none.get("byKind") or {}))
 
 
+def _resolution_task(first, completed, gate_ms):
+    # The stages of the drive's run that once read as an overrun: a gate over
+    # two runs, a wait over two whole-second hand-out -> start stages, and the
+    # commit, proof and selection, all in milliseconds but the wait.
+    return {"id": "P0.2", "title": "t", "status": "done", "completedAt": completed,
+            "timing": {"firstStartedAt": first, "stages": [
+                _stage("gate", first, gate_ms, run_id="r1"),
+                _stage("wait", first, 1000),
+                _stage("commit", first, 152),
+                _stage("proof", first, 272),
+                _stage("selection", first, 38)]}}
+
+
+def _adds_up(s):
+    return (s.get("missing") == [] and s["attributedMs"] - s["overrunMs"]
+            + s["unattributedMs"] == s["windowMs"])
+
+
+def _resolution_cases(check):
+    # --- the window is read at its stamps' resolution ---
+    check("tr1 a stamp's resolution is read off its own spelling: whole "
+          "seconds 1000 ms, one decimal 100, three or more 1, and a stamp that "
+          "will not read None",
+          [T.stamp_resolution_ms(v) for v in
+           ("2026-01-01T00:00:03Z", "2026-01-01T00:00:03.5Z",
+            "2026-01-01T00:00:03.123Z", "2026-01-01T00:00:03.123456+00:00",
+            "yesterday", None)] == [1000, 100, 1, 1, None, None])
+    # Whole-second stamps 3000 ms apart; the stages sum to 3521, 521 ms past
+    # the stamps' difference - under one step of their resolution.
+    s = T.summarize(_resolution_task("2026-01-01T00:00:00Z",
+                                     "2026-01-01T00:00:03Z", 2059))
+    check("tr2 whole-second window stamps, millisecond stages summing UNDER one "
+          "resolution step past them: no overrun, the window read as the "
+          "stages' sum, and the basis says it was read at 1000 ms and by how "
+          "much: %r" % (s,),
+          s.get("attributedMs") == 3521 and s.get("overrunMs") == 0
+          and s.get("windowMs") == 3521 and s.get("unattributedMs") == 0
+          and s.get("windowResolutionMs") == 1000
+          and "1000 ms" in s["windowBasis"] and "521 ms" in s["windowBasis"]
+          and "3000 ms" in s["windowBasis"] and _adds_up(s))
+    s = T.summarize(_resolution_task("2026-01-01T00:00:00Z",
+                                     "2026-01-01T00:00:03Z", 3059))
+    check("tr3 ...and PAST one step (1521 ms over the whole-second window) the "
+          "overrun is reported, against the stamps' own difference, with the "
+          "plain basis: %r" % (s,),
+          s.get("attributedMs") == 4521 and s.get("overrunMs") == 1521
+          and s.get("windowMs") == 3000 and s.get("unattributedMs") == 0
+          and s.get("windowBasis") == T.WINDOW_BASIS and _adds_up(s))
+    s = T.summarize(_resolution_task("2026-01-01T00:00:00Z",
+                                     "2026-01-01T00:00:03Z", 2538))
+    check("tr4 BOUNDARY: a sum exactly one step past the stamps is an overrun - "
+          "whole seconds floor, so the true window is under a step longer than "
+          "their difference: %r" % (s,),
+          s.get("attributedMs") == 4000 and s.get("overrunMs") == 1000
+          and s.get("windowMs") == 3000)
+    s = T.summarize(_resolution_task("2026-01-01T00:00:00.000Z",
+                                     "2026-01-01T00:00:03.000Z", 2059))
+    check("tr5 SECOND-DIRECTION CASE: the same 521 ms excess over MILLISECOND "
+          "stamps is an overrun - the allowance is the stamps' resolution, not "
+          "a fixed second: %r" % (s,),
+          s.get("windowResolutionMs") == 1 and s.get("overrunMs") == 521
+          and s.get("windowMs") == 3000 and s.get("windowBasis") == T.WINDOW_BASIS)
+    s = T.summarize(_resolution_task("2026-01-01T00:00:00Z",
+                                     "2026-01-01T00:00:03.000Z", 2059))
+    check("tr6 the window's step is the COARSER of its two stamps: a whole-"
+          "second first start under a millisecond completion still allows a "
+          "second: %r" % (s,),
+          s.get("windowResolutionMs") == 1000 and s.get("overrunMs") == 0
+          and s.get("windowMs") == 3521)
+
+
 def _selftest():
     def body(check):
         _cases(check)
+        _resolution_cases(check)
         _unreadable_cases(check)
         _schema_cases(check)
         _run_stage_cases(check)

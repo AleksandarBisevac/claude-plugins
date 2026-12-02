@@ -25129,6 +25129,17 @@ def _timing_close_cases(check):
                   and r.get(_evio.VERDICT_SOURCE) != _evio.REUSED)
     summary = _task_timing.summarize(task)
     verb_ms = sum(lengths)
+    # The window's stamps are whole seconds and most stages milliseconds, so
+    # the stages may sum past the stamps' difference by under one step of
+    # their resolution with nothing overrun; the summary reads the window at
+    # that resolution and says so in its basis. `excess` is that difference.
+    parse = _task_timing._usage_core.parse_ts
+    stamps_ms = int(round((parse(task.get("completedAt")) - parse(
+        (task.get("timing") or {}).get("firstStartedAt"))) * 1000)) \
+        if parse(task.get("completedAt")) is not None \
+        and parse((task.get("timing") or {}).get("firstStartedAt")) is not None \
+        else None
+    excess = (summary.get("attributedMs") or 0) - (stamps_ms or 0)
     # The drive times inside the wrapper's own window, so its figure is at
     # least the wrapper's sum less a millisecond a call for the drive's whole
     # milliseconds, and at most that sum plus a margin far under the second
@@ -25136,10 +25147,11 @@ def _timing_close_cases(check):
     check("tm10 on the set-aside path the commit stage is the commit verb's own "
           "calls - not the proof and the gate run between them - the gate "
           "run again is one gate stage of its own, and the task's stages do not "
-          "overrun its window: %r"
+          "overrun its window read at its stamps' resolution - any excess over "
+          "the stamps' difference is under one step and named in the basis: %r"
           % ((code, line[-300:], lengths, commits, [(g.get("runId"), g["ms"])
                                                     for g in gates], runs,
-              summary),),
+              stamps_ms, summary),),
           code == 0 and task.get("status") == "done" and len(lengths) >= 2
           and len(commits) == 1
           and verb_ms - len(lengths) <= commits[0]["ms"] <= verb_ms + 250
@@ -25151,7 +25163,11 @@ def _timing_close_cases(check):
           and gates[-1].get("runId") in runs
           and set(runs) <= set(g.get("runId") for g in gates)
           and all(g["ms"] >= 1000 for g in gates)
-          and summary.get("overrunMs") == 0 and _tm_parts_add_up(summary))
+          and summary.get("overrunMs") == 0 and _tm_parts_add_up(summary)
+          and stamps_ms is not None
+          and excess < (summary.get("windowResolutionMs") or 0)
+          and (excess <= 0 or ("resolution" in summary["windowBasis"]
+                               and summary["windowMs"] == summary["attributedMs"])))
 
     # (b) THE NO-CHANGE ANSWER: the commit finds nothing to commit, the drive
     # asks, and the answer closes the task through `done --no-change`. On the

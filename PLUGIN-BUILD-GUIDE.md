@@ -2626,6 +2626,16 @@ moves, so a reopened task's window runs from it to the new completion, and the t
 sat closed is inside it as unattributed time: a median of windows is time on the plan, not
 time worked, for a task that was reopened.
 
+**The window is read at its stamps' resolution.** `firstStartedAt` and `completedAt` are
+written in whole seconds while most stages are timed in milliseconds, so stages that fit inside
+the true window can sum past the stamps' difference by up to one step of the stamps' own
+resolution. `stamp_resolution_ms` reads that step off a stamp's spelling, and `summarize` reports
+the coarser of the two as `windowResolutionMs`. A sum past the difference by less than one step
+is rounding: `windowMs` is read as the sum, `overrunMs` stays 0, and `windowBasis` names the
+stamps' difference and the step. A whole step or more is an overrun, measured against the
+stamps' difference, so the parts still add up to `windowMs` either way. Wait stages are
+themselves read off whole-second stamps; their rounding is not part of this allowance.
+
 **The schema is never looser than the Python check.** `$defs/timingStamp` is the stamp
 `_usage_core.parse_ts` reads, `basis` and `runId` refuse a blank string, and `tests/test__task_timing.py`
 holds each looseness refused by both readers. An integral float length (`7.0`) is the one

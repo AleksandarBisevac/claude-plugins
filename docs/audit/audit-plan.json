@@ -1253,6 +1253,12 @@
       "title": "Retire the executor Agent path: every writer and reviewer is a session",
       "status": "done",
       "shard": "phases/P197.json"
+    },
+    {
+      "id": "P198",
+      "title": "Timing window at the stamps' own resolution",
+      "status": "in_progress",
+      "shard": "phases/P198.json"
     }
   ],
   "fileIndex": {
@@ -2488,7 +2494,8 @@
       "P197.34-m4f",
       "P197.2",
       "P197.35-m4f",
-      "P197.36-m4f"
+      "P197.36-m4f",
+      "P198.1"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -12396,7 +12403,8 @@
       "P197.25-m4f",
       "P197.27-m4f",
       "P197.33-m4f",
-      "P197.34-m4f"
+      "P197.34-m4f",
+      "P198.1"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -15077,7 +15085,8 @@
       "P197.32-m4f",
       "P197.33-m4f",
       "P197.34-m4f",
-      "P197.35-m4f"
+      "P197.35-m4f",
+      "P198.1"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -15873,14 +15882,16 @@
       "P167.7-fge",
       "P169.3",
       "P173.1",
-      "P182.1"
+      "P182.1",
+      "P198.1"
     ],
     "tests/test__task_timing.py": [
       "P167.2",
       "P167.7-fge",
       "P169.3",
       "P173.1",
-      "P182.1"
+      "P182.1",
+      "P198.1"
     ],
     "tools/replay-affected.py": [
       "P168.7"
@@ -16326,6 +16337,9 @@
     ],
     "changelog.d/P197.39.fixed.md": [
       "P197.39-m4f"
+    ],
+    "changelog.d/P198.1.fixed.md": [
+      "P198.1"
     ]
   },
   "bugs": [

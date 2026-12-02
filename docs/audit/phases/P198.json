@@ -1,0 +1,511 @@
+{
+  "id": "P198",
+  "title": "Timing window at the stamps' own resolution",
+  "status": "in_progress",
+  "description": "A task's stages are attributed against a window read off whole-second stamps, while gate and commit stages are measured in milliseconds; on a slow runner the sum overruns the window by under a second and the drive reports an overrun that is rounding. Found by tm10 on CI's linux stress leg after the drive suite moved to writer sessions.",
+  "desiredOutcome": "No task timing reports an overrun that the whole-second stamps cannot resolve, and tm10 holds on every CI leg.",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [],
+  "baseRef": "5c90f47b7043f9e200691fbe17096c207242f14e",
+  "branch": "audit/p198-timing-window-at-the-stamps-ow",
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": [
+      {
+        "id": "P198-R1",
+        "severity": "low",
+        "file": "plugins/audit/scripts/manifest/_task_timing.py:386-388",
+        "issue": "The allowance is `max()` of the two stamps' steps, and tr6 (tests/test__task_timing.py:213-219) asserts that a whole-second firstStartedAt under a millisecond completedAt still allows a full second. Read from the stamp side, a floored start only makes the measured window longer than the true one (completedAt - floor(start) >= completedAt - start). So a millisecond-exact completedAt over a whole-second start gives no reason for stages to exceed the stamps' difference. Up to 999 ms of real overrun is then reported as 0, with a basis saying it was rounding. What the diff's own justification (and the PLUGIN-BUILD-GUIDE paragraph) shows is that the under-read comes from completedAt's flooring, which the `max()` over both stamps does not follow.",
+        "resolution": "Either take the step from `completedAt` alone, or state in the docstring, the guide paragraph and tr6 why the start stamp's coarseness also licenses an excess. If the latter, name the mechanism: stages are stamped inside the first second, so what is judged is not the window's resolution."
+      },
+      {
+        "id": "P198-R2",
+        "severity": "low",
+        "file": "plugins/audit/scripts/status/_status_facts.py:1413-1419",
+        "issue": "`phase_timing` sums the per-task `windowMs`. Under this diff a task's `windowMs` may now be the stages' sum rather than the stamps' difference, but the phase aggregate still labels the figure with the plain `_task_timing.WINDOW_BASIS` (stamps' difference). The per-task basis carries the resolution note and the aggregate drops it, so a phase total claims a basis that is no longer true for those tasks. The writer's claim says as much and calls it still correct.",
+        "resolution": "Have the aggregate carry a note, or a count of tasks whose window was read at resolution, when any windowed task's `windowBasis` differs from `WINDOW_BASIS`."
+      }
+    ],
+    "outcome": "[findings: 2 - 0 high, 0 med, 2 low; 0 with a recorded fix commit]"
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P198.1",
+      "title": "Read a task's timing window at its stamps' resolution",
+      "status": "in_progress",
+      "description": "PROPERTY: a task's timing never reports an overrun that the stamps' own resolution cannot tell from rounding. Evidence: tests/test_drive_phase.py tm10 fails on CI's linux stress leg (runs 46883266176 and 46899575345; green on other legs and runs): windowBasis 'timing.firstStartedAt -> completedAt' = 3000 ms off whole-second stamps, attributedMs 3521 (gate 2059 over two runs, wait 1000 over two whole-second hand-out -> startedAt stages, commit 152, proof 272, selection 38), overrunMs 521. The window and the wait stages are read off whole-second stamps (drive-phase.py wait_stage; _task_timing.whole_ms/stamp_less), the gate/commit stages in milliseconds, so the sum can exceed the window by up to a second per whole-second boundary although nothing overran. Decide the structurally right fix in the timing module (plugins/audit/scripts/manifest/_task_timing.py, imported as _timing and drive-phase.py's stage attribution), e.g. read the window at the stamps' resolution (an overrun counts only past the rounding the window's own stamps allow, with the basis saying so), or stamp the window in milliseconds where the drive writes it - and state which and why. Do not loosen tm10 to pass: make it hold for the reason the product now gives, and add a case with whole-second stamps where the millisecond sum exceeds the window by under the resolution (no overrun reported) and one past it (overrun reported). REGRESSION: tests/test_drive_phase.py and tests/test__task_timing.py are green.",
+      "files": [
+        "plugins/audit/scripts/manifest/_task_timing.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test__task_timing.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P198.1.fixed.md",
+        "PLUGIN-BUILD-GUIDE.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__task_timing.py: whole-second window, millisecond stages summing under one resolution step past it report no overrun; past it, an overrun"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__task_timing.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-02T14:27:13Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-02T14:27:09Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/manifest/_task_timing.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/manifest/_task_timing.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-02T14:27:18Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-02T14:27:13Z over scope 211d942479e3"
+        },
+        {
+          "at": "2026-12-02T14:35:04Z",
+          "text": "writer session 16f86e55-6b0d-40e2-af1a-38bbd5fa3cac round 0: total_cost_usd=1.4699152000000002 (from its own result; stream P198.1.writer.20261202T142726Z.97911.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-02T14:55:25Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-02T14:27:13Z over round {\"at\":\"2026-12-02T14:55:19Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-02T14:56:27Z",
+          "text": "reviewer session 3ef5da3a-99f8-44f2-ac7e-cbf9ebaa94e0 round 0: total_cost_usd=0.34082650000000003 (from its own result; stream P198.1.reviewer.20261202T145534Z.47772.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        }
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P198.1.20261202T142713Z.0.jsonl",
+            "kind": "wait",
+            "ms": 7000,
+            "startedAt": "2026-12-02T14:27:19Z"
+          },
+          {
+            "basis": "durationMs in session record P198.1.20261202T142713Z.0.jsonl",
+            "kind": "writer",
+            "ms": 440159,
+            "round": 1,
+            "startedAt": "2026-12-02T14:27:26Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-02T14:43:07Z",
+            "ms": 24038,
+            "basis": "selectionMs in run 2026-12-02T14:47:08Z.846300's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-02T14:47:08Z.846300"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-02T14:43:32Z",
+            "ms": 215293,
+            "basis": "durationMs in run 2026-12-02T14:47:08Z.846300's record (run-test-gate --record)",
+            "runId": "2026-12-02T14:47:08Z.846300"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 470.06 s, task 469.06 s, fix not run (the proof stopped before it was made: the run timed out after 469 s and its process group was torn down) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 480806,
+            "startedAt": "2026-12-02T14:35:05Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 470.06 s, task 470.04 s, fix not run (the proof stopped before it was made: the run timed out after 470 s and its process group was torn down) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 481307,
+            "startedAt": "2026-12-02T14:47:15Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P198.1.20261202T142713Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 9000,
+            "startedAt": "2026-12-02T14:55:25Z"
+          },
+          {
+            "basis": "durationMs in session record P198.1.20261202T142713Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 45775,
+            "round": 1,
+            "startedAt": "2026-12-02T14:55:34Z"
+          }
+        ],
+        "firstStartedAt": "2026-12-02T14:27:13Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-02T14:27:13Z",
+        "dirtyPaths": 3,
+        "record": "559aab7649968b3c091378c2d24c86c0"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261202T142713Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "16f86e55-6b0d-40e2-af1a-38bbd5fa3cac",
+          "record": ".claude/state/sessions/drive/P198.1.20261202T142713Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 1.4699152000000002,
+          "stream": ".claude/state/sessions/P198.1.writer.20261202T142726Z.97911.jsonl",
+          "head": "5c90f47b7043f9e200691fbe17096c207242f14e",
+          "startedAt": "2026-12-02T14:27:26Z",
+          "ms": 440159
+        },
+        {
+          "role": "reviewer",
+          "start": "20261202T142713Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "3ef5da3a-99f8-44f2-ac7e-cbf9ebaa94e0",
+          "record": ".claude/state/sessions/drive/P198.1.20261202T142713Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.34082650000000003,
+          "stream": ".claude/state/sessions/P198.1.reviewer.20261202T145534Z.47772.jsonl",
+          "head": "5c90f47b7043f9e200691fbe17096c207242f14e",
+          "startedAt": "2026-12-02T14:55:34Z",
+          "ms": 45775
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-02T14:47:13Z.4de4ba",
+        "status": "passed",
+        "durationMs": 505,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateSource": "task",
+        "gateDigest": "sha256:959f060e42e587713bbdc0e522021abe06a2233f097c1fb6195632ed8b427d0a",
+        "deferredDropped": 154,
+        "reuseKey": "1:sha256:3bfce26801d210d1bdf9c3e8f84eefc85a1774399cb65e13350ef2f55a70a677",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-02T14:47:08Z.846300",
+          "ts": "2026-12-02T14:47:08Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 140,
+        "at": "2026-12-02T14:47:13Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-02T14:47:08Z.846300",
+          "startedAt": "2026-12-02T14:43:32Z",
+          "durationMs": 215293,
+          "selectionMs": 24038,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:3bfce26801d210d1bdf9c3e8f84eefc85a1774399cb65e13350ef2f55a70a677",
+          "gateDigest": "sha256:959f060e42e587713bbdc0e522021abe06a2233f097c1fb6195632ed8b427d0a",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__deps.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py"
+          ],
+          "deferredDropped": 154,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-02T14:43:08Z-992e3032",
+          "gateReach": {
+            "gaps": [
+              {
+                "path": "PLUGIN-BUILD-GUIDE.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              }
+            ]
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test__task_timing.py tests/test_drive_phase.py), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__task_timing.py",
+              "tests/test_drive_phase.py"
+            ],
+            "coverageBasis": "the runner named 9 path(s); the work under test declares 6 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 2/2 and 4 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P198.1.fixed.md, plugins/audit/scripts/governance/drive-phase.py, plugins/audit/scripts/manifest/_task_timing.py; breadth: the run named 4 suite path(s) and this task declares 6 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-02T14:47:08Z",
+          "testedState": {
+            "head": "5c90f47b",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:4cc4a8ceefb2582f07f264182e39c47e3851a89e80745492ba702a23cb33d446",
+            "scopeBasis": "6 declared file(s); 6 read, 0 missing",
+            "scopeListDigest": "sha256:834b3808ef6ffac71cb84b9d3ef07f6685e104c8629ca0d4ce89dbd48252c545",
+            "dirtyDigest": "sha256:0587105d3eca6ca2e633c7e46e03ff399f651abfa2595436ec97569786488eff",
+            "dirtyBasis": "git described the tree before the run; 8 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 8766,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test__task_timing.py tests/test_drive_phase.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 206402,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 1311,
+                "files": [
+                  {
+                    "path": "tests/test__task_timing.py",
+                    "cases": 39,
+                    "seconds": 0.4
+                  },
+                  {
+                    "path": "tests/test_drive_phase.py",
+                    "cases": 1272,
+                    "seconds": 1585.3
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (2 timed); tests/test_drive_phase.py 1585.3s; tests/test__task_timing.py 0.4s",
+              "command": "python3 tools/sweep-selftests.py tests/test__task_timing.py tests/test_drive_phase.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "gateReach",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-02T14:47:08Z.846300",
+            "launch": "2026-12-02T14:43:08Z-992e3032",
+            "status": "passed",
+            "at": "2026-12-02T14:47:08Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-02T14:47:13Z.4de4ba",
+        "status": "passed",
+        "at": "2026-12-02T14:47:13Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-02T14:27:13Z",
+        "round": 1,
+        "at": "2026-12-02T14:55:19Z",
+        "scopeDigest": "sha256:4cc4a8ceefb2582f07f264182e39c47e3851a89e80745492ba702a23cb33d446",
+        "scope": [
+          "plugins/audit/scripts/manifest/_task_timing.py",
+          "plugins/audit/scripts/governance/drive-phase.py",
+          "tests/test__task_timing.py",
+          "tests/test_drive_phase.py",
+          "changelog.d/P198.1.fixed.md",
+          "PLUGIN-BUILD-GUIDE.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P198.1.fixed.md, plugins/audit/scripts/manifest/_task_timing.py, tests/test__task_timing.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P198.1 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__task_timing.py: whole-second window, millisecond stages summing under one resolution step past it report no overrun; past it, an overrun"
+          ],
+          "redFirst": {
+            "at": "2026-12-02T14:55:15Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test__task_timing.py tests/test_drive_phase.py` in a throwaway tree at HEAD: the run timed out after 470 s and its process group was torn down; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:7725d983085ce3a11cb78877899389e658aadf45092ed9a52988bc2751793cb5; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "head": "5c90f47b7043f9e200691fbe17096c207242f14e",
+            "implementationDigest": {
+              "files": [
+                {
+                  "path": "PLUGIN-BUILD-GUIDE.md",
+                  "sha256": "sha256:4a56c14400b1d1955485c565d5a82423a60b187f725b9e38021c66ddaead5930"
+                },
+                {
+                  "path": "changelog.d/P198.1.fixed.md",
+                  "sha256": "sha256:0c65893bdca55b703798a5a1abb3b86efe7d352e35971c26bc0926c32d8c1a39"
+                },
+                {
+                  "path": "plugins/audit/scripts/governance/drive-phase.py",
+                  "sha256": "sha256:b5ca1880da421236527dac6cfeaa8232e29b6fc33d94c8b8e77628cf09533b73"
+                },
+                {
+                  "path": "plugins/audit/scripts/manifest/_task_timing.py",
+                  "sha256": "sha256:c45498306b440930c4f9689f0b34537e35ebfcd436870f1be5b56b85b690885c"
+                }
+              ],
+              "sha256": "sha256:cd832ea005eeb2d9182ad30144acb250bdc3d4e28c62e2d0ce165d099bd3db16"
+            },
+            "source": "red-first-helper",
+            "status": "could-not-prove",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__task_timing.py",
+                  "sha256": "sha256:4f9325efa447c6f2471cc29a124723ae768a270eb217e939e4fa68f233e24966"
+                },
+                {
+                  "path": "tests/test_drive_phase.py",
+                  "sha256": "sha256:0c1ffa73133698905a5dfb5e9765c74e2f53c9b435b5df5e81db175611a5d089"
+                }
+              ],
+              "sha256": "sha256:1f5d580f27fd000afe6c3ff67c551dfbaec4509c01537be8d71166a0e0079981"
+            }
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:0f22e166f749d2f4b01f9edb02eff4abcf645bfff3d7133b8047135c2df3391f\",\"dirtyDigest\":\"sha256:67cdbaf44d7a3cb86c4a7f3c86a9f9fe533fe9bcd645863ab6e6eface030bd44\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"4a56c14400b1d195\",\"changelog.d/P198.1.fixed.md\":\"0c65893bdca55b70\",\"plugins/audit/scripts/manifest/_task_timing.py\":\"c45498306b440930\",\"tests/test__task_timing.py\":\"4f9325efa447c6f2\",\"tests/test_drive_phase.py\":\"0c1ffa7313369890\"},\"head\":\"5c90f47b\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P198.1.fixed.md\",\"plugins/audit/scripts/governance/drive-phase.py\",\"plugins/audit/scripts/manifest/_task_timing.py\",\"tests/test__task_timing.py\",\"tests/test_drive_phase.py\"],\"scopeDigest\":\"sha256:4cc4a8ceefb2582f07f264182e39c47e3851a89e80745492ba702a23cb33d446\",\"v\":2}",
+          "writerClaim": "The timing summary no longer reports an overrun that whole-second stamps can't tell apart from rounding, and tm10 now passes for that reason. In the required sweep, `tests/test__task_timing.py` passed (39/39) and every one of the 1272 `tests/test_drive_phase.py` cases passed. But the sweep exited 1: it marked `test_drive_phase.py` red for rewriting `.claude/state/sessions/P198.1.writer.20261202T142726Z.97911.jsonl`. That file is this writer session's own record; it carries `P198.1.writer` and a pid the suite can't know, and its modification time matched the current second when nothing was running. The runner's `CLAUDE_LIVE_WRITES` table in `tools/sweep-selftests.py` doesn't list `state/sessions/`, so the live session's own writes get blamed on whichever suite is running. That's a sweep gap, not this change, and the file isn't one this task declares, so it belongs in the Faults section rather than being fixed here. The pre-gate passed (0 register citations), and so did ruff, the changelog check, and the prose-number and house-style lints on the touched files. The changes are uncommitted.\n\n**Which fix, and why.** I read the window at its stamps' resolution, in `_task_timing.summarize`. The other option was writing the window's stamps in milliseconds where the drive writes them. That would mean changing the start and done verbs and the stamp format, none of which this task declares. It would also still leave plans already recorded with whole-second stamps reporting false overruns. Reading the resolution off each stamp's own spelling fixes old and new records alike, in the one module every reader goes through.\n\n**What it does:**\n- **New helper:** `stamp_resolution_ms` gives a stamp's step: 1000 ms for whole seconds, 100 for one decimal, 1 for three or more.\n- **New field:** the summary now carries `windowResolutionMs`, the coarser of the two stamps' steps.\n- **Under one step:** if the stages sum past the stamps' difference by less than one step, the window is read as the stages' sum, `overrunMs` is 0, and `windowBasis` gives the difference, the step and the excess.\n- **One step or more:** that is reported as an overrun, measured against the stamps' difference.\n- **Exactly one step** counts as an overrun, because floored stamps put the true window strictly less than one step past their difference.\n- `attributedMs - overrunMs + unattributedMs == windowMs` still holds either way, so the per-phase totals in `_status_facts` still add up.\n\n**Tests:**\n- **New cases tr1–tr6** in `tests/test__task_timing.py`: the step read off a stamp, the CI failure's own figures (3000 ms window, 3521 ms of stages, so no overrun), the same stages 1521 ms past (overrun), the exact one-step boundary, the same 521 ms over millisecond stamps (an overrun), and the coarser-stamp rule.\n- **Shown to fail when the fix is broken:** removing the widening turns tr2 and tr6 red; replacing the step with a fixed 1000 ms turns tr5 red. Restoring the file turns all of them green again.\n- **tm10** is not loosened. It still requires no overrun and parts that add up. It now also requires that any excess over the stamps' difference is under `windowResolutionMs`, and that a positive excess is named in the basis with the window equal to the stages' sum.\n\n**What it doesn't cover:** the allowance is one step of the window's own stamps. The wait stages are also read off whole-second stamps and can each be off by nearly a second, so two of them over-reading could still push a real run past one step. The build guide says this.\n\nclaims:\n- The fix is in `summarize`. Shown to fail by two mutations, each turning the new cases red, then restored and green.\n- tm10 passes (the tm10 block ran 7/7), and every `test_drive_phase.py` case passed in the sweep.\n- No numbers were written into prose that something else prints; the lints checked over the touched files found nothing.\n\n**Dependants:**\n- `_task_timing.py` (changed): the existing summary fields keep their meaning, apart from the window-widening rule, and one field was added.\n  - `_evidence_io.py`, `_manifest_phases.py`, `audit-task.py`: still correct; they use `_is_count`, `timing_problems` and the stage builders, none of which changed.\n  - `drive-phase.py`: still correct; it uses `_timing_of`, `whole_ms`, `stamp_less`, `_is_count` and `make_stage` (unchanged) and never reads `summarize`.\n  - `_status_facts.py`: still correct; it sums the per-task `windowMs`, `overrunMs` and `unattributedMs`, and the arithmetic still holds. Its aggregate `windowBasis` is still the plain constant; the per-task basis carries the resolution note.\n  - `audit-status.py`: still correct; it prints an overrun only when it isn't 0.\n  - `tests/test__status_facts.py`: still correct; its fixtures sit well past a second, and no case checks the exact set of summary keys.\n  - `tools/demo/gen-demo-manifest.py`: still correct; it uses `stamp_less`, which didn't change.\n- `drive-phase.py`: not changed. Its `wait_stage` docstring already says the waits are whole seconds, and its other dependants are untouched.\n- `tests/test__task_timing.py`: changed, with the new cases; `_task_timing.py` and the build guide still name it correctly.\n- `tests/test_drive_phase.py`: changed, only tm10's assertion and its comment. `test_drive_without_model.py`'s imports and the `.github/sweep-costs.json` and `ci.yml` paths are unaffected; block names didn't change.\n- `changelog.d/P198.1.fixed.md`: new fragment; nothing names it, and it passed `release.py changelog-check`.\n- `PLUGIN-BUILD-GUIDE.md`: changed, with one paragraph added under `_task_timing.py`. The files that cite it by name still resolve, and `_doctor_hygiene.py`'s mention of it is still correct.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test__task_timing.py\", \"line\": 483}}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P198.1.fixed.md",
+            "plugins/audit/scripts/manifest/_task_timing.py",
+            "tests/test__task_timing.py",
+            "tests/test_drive_phase.py"
+          ],
+          "reproofs": [],
+          "testsAddGaps": [
+            "tests/test__task_timing.py: whole-second window, millisecond stages summing under one resolution step past it report no overrun; past it, an overrun - no case id bound (`casesAdded[0]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-02T14:27:13Z",
+        "at": "2026-12-02T14:56:29Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "plugins/audit/scripts/manifest/_task_timing.py:386-388",
+              "issue": "The allowance is `max()` of the two stamps' steps, and tr6 (tests/test__task_timing.py:213-219) asserts that a whole-second firstStartedAt under a millisecond completedAt still allows a full second. Read from the stamp side, a floored start only makes the measured window longer than the true one (completedAt - floor(start) >= completedAt - start). So a millisecond-exact completedAt over a whole-second start gives no reason for stages to exceed the stamps' difference. Up to 999 ms of real overrun is then reported as 0, with a basis saying it was rounding. What the diff's own justification (and the PLUGIN-BUILD-GUIDE paragraph) shows is that the under-read comes from completedAt's flooring, which the `max()` over both stamps does not follow.",
+              "resolution": "Either take the step from `completedAt` alone, or state in the docstring, the guide paragraph and tr6 why the start stamp's coarseness also licenses an excess. If the latter, name the mechanism: stages are stamped inside the first second, so what is judged is not the window's resolution."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": "plugins/audit/scripts/status/_status_facts.py:1413-1419",
+              "issue": "`phase_timing` sums the per-task `windowMs`. Under this diff a task's `windowMs` may now be the stages' sum rather than the stamps' difference, but the phase aggregate still labels the figure with the plain `_task_timing.WINDOW_BASIS` (stamps' difference). The per-task basis carries the resolution note and the aggregate drops it, so a phase total claims a basis that is no longer true for those tasks. The writer's claim says as much and calls it still correct.",
+              "resolution": "Have the aggregate carry a note, or a count of tasks whose window was read at resolution, when any windowed task's `windowBasis` differs from `WINDOW_BASIS`."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Task clause: 'make it hold for the reason the product now gives, and add a case with whole-second stamps where the millisecond sum exceeds the window by under the resolution (no overrun reported) and one past it (overrun reported)', and 'state which and why'. The diff reads the window at its stamps' resolution in `summarize` (`if 0 < attributed - window < step`). tr2 (3521 ms of stages over a 3000 ms window, no overrun) and tr3 (1521 ms past, overrun) are the two cases, plus a boundary case, a millisecond-stamp case and a mixed-stamp case. tm10 is tightened rather than loosened: it still requires `overrunMs == 0` and the parts adding up, and now also that the excess is under `windowResolutionMs` and is named in the basis. The writer states which option and why. The claim's 'drive-phase.py: not changed' is true: it is in the scope list but has no diff hunk. Its dependants list (`_status_facts`, `audit-status`, `gen-demo-manifest`) matches what I read. The claim that the `_status_facts` aggregate basis is 'still correct' is only partly true (finding 2). The sweep-red remark about `state/sessions/` is environmental and outside the diff. 'Not covered': wait stages are themselves whole-second and not part of the allowance, and the guide says so.",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "Filed basis, verbatim in substance: `python3 tools/sweep-selftests.py tests/test__task_timing.py tests/test_drive_phase.py` in a throwaway tree at HEAD: the run timed out after 470 s and its process group was torn down; 'fix run: none made'. Status is could-not-prove with source red-first-helper. The writer's claim that mutating the fix turned tr2/tr5/tr6 red is its own claim, with no command or exit code in the filed return, so I did not read it as proved. Also: `testsAdded` has one entry and no case id is bound (`casesAdded[0]` absent).",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "Read tests.gate: `python3 tools/sweep-selftests.py tests/test__task_timing.py tests/test_drive_phase.py`, a literal command selecting those two files. In tests/test__task_timing.py, the existing summarize cases use windows far above a second, so deleting the widening would not turn them red, and tr2/tr6 are the cases that depend on it. In tests/test_drive_phase.py I read the changed tm10 block (about lines 25129-25175). Its added `excess < windowResolutionMs` is redundant with `overrunMs == 0` for the over-step branch. The `windowMs == attributedMs` branch does depend on the new behaviour, so it fails if the widening is removed. I did not read the other 1270+ cases in that file, so no claim about them."
+          },
+          "verdict": "findings",
+          "reviewedRecord": {
+            "start": "2026-12-02T14:27:13Z",
+            "round": 1,
+            "tag": "2026-12-02T14:27:13Z round 1 sha256:5aa2e6d6a4f7a4228cb8306c766512f3ab819a50a178ccc3fc853cd64d68dc88",
+            "returnDigest": "sha256:17ada1d688ea0b5ee396bbf9ff36e28210dc69ecd60abd4f43fb895e5d381afd"
+          }
+        }
+      }
+    }
+  ],
+  "reviewPerTask": "signals",
+  "claim": {
+    "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+    "branch": "audit/p198-timing-window-at-the-stamps-ow",
+    "at": "2026-12-02T14:27:13Z"
+  },
+  "startedAt": "2026-12-02T14:27:13Z"
+}

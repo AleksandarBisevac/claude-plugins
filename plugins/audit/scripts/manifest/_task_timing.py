@@ -26,6 +26,14 @@ first start to its NEW completion, and the time it sat closed is inside it as
 unattributed time. A median of windows is therefore time on the plan, not
 time worked, for any task that was reopened.
 
+THE WINDOW IS READ AT ITS STAMPS' RESOLUTION. Its two stamps are written in
+whole seconds while most stages are timed in milliseconds, so a window whose
+true length is 3999 ms reads as 3000, and stages that really fit inside it can
+sum past it by up to one resolution step. An excess under that step is
+rounding, not an overrun: the window is read as the stages' sum and
+`windowBasis` says by how much and why. An excess of a whole step or more is
+reported as `overrunMs`, against the stamps' own difference.
+
 This module carries no `--selftest` of its own; its cases live in
 `tests/test__task_timing.py` - see `tests/_harness.py`.
 
@@ -135,6 +143,18 @@ def whole_ms(value):
             or value != value or value < 0 or value == float("inf"):
         return None
     return int(round(value))
+
+
+def stamp_resolution_ms(stamp):
+    """The smallest step, in whole milliseconds, a stamp's own spelling can
+    tell apart: 1000 for whole seconds, 100 for one decimal, 1 for three or
+    more; None when the stamp will not read. Read off the same pattern
+    `_usage_core.parse_ts` reads, so the two never disagree on what a stamp
+    is."""
+    if _usage_core.parse_ts(stamp) is None:
+        return None
+    fraction = _usage_core._TS_RE.match(stamp.strip()).group(7) or ""
+    return 10 ** (3 - min(len(fraction), 3))
 
 
 def stamp_less(stamp, ms):
@@ -318,6 +338,13 @@ def summarize(task):
     window, `unattributedMs` is 0 and `overrunMs` says by how much, so
     `attributedMs - overrunMs + unattributedMs` is the window either way.
 
+    `windowResolutionMs` is the coarser step of the window's two stamps
+    (`stamp_resolution_ms`). A sum past the stamps' difference by less than
+    that step is rounding the stamps cannot tell from no overrun: `windowMs`
+    is then the sum, `overrunMs` 0, and `windowBasis` names the stamps'
+    difference and the step it was read at. A sum a whole step or more past
+    it is an overrun, measured against the stamps' difference.
+
     The window is first start to completion even across a reopen: the time the
     task sat closed is inside it, unattributed (the module docstring says
     why)."""
@@ -344,7 +371,8 @@ def summarize(task):
     if completed is None:
         missing.append("completedAt")
     summary = {"byKind": _by_kind(stages), "windowBasis": WINDOW_BASIS,
-               "windowMs": None, "attributedMs": None, "unattributedMs": None,
+               "windowMs": None, "windowResolutionMs": None,
+               "attributedMs": None, "unattributedMs": None,
                "overrunMs": None, "missing": missing}
     if missing:
         return summary
@@ -355,6 +383,15 @@ def summarize(task):
                               "timing.firstStartedAt"]
         return summary
     attributed = sum(row["ms"] for row in summary["byKind"].values())
+    step = max(stamp_resolution_ms(timing["firstStartedAt"]),
+               stamp_resolution_ms(task["completedAt"]))
+    summary["windowResolutionMs"] = step
+    if 0 < attributed - window < step:
+        summary["windowBasis"] = (
+            "%s, read at its stamps' resolution of %d ms: the stages sum %d ms "
+            "past the stamps' difference of %d ms, under one step, so the "
+            "window is that sum" % (WINDOW_BASIS, step, attributed - window, window))
+        window = attributed
     summary.update(windowMs=window, attributedMs=attributed,
                    unattributedMs=max(0, window - attributed),
                    overrunMs=max(0, attributed - window))
