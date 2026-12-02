@@ -2481,7 +2481,8 @@
       "P197.23-m4f",
       "P197.24-m4f",
       "P197.25-m4f",
-      "P197.27-m4f"
+      "P197.27-m4f",
+      "P197.33-m4f"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -12350,7 +12351,8 @@
       "P197.23-m4f",
       "P197.24-m4f",
       "P197.25-m4f",
-      "P197.27-m4f"
+      "P197.27-m4f",
+      "P197.33-m4f"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14999,7 +15001,9 @@
       "P197.28-m4f",
       "P197.29-m4f",
       "P197.30-m4f",
-      "P197.31-m4f"
+      "P197.31-m4f",
+      "P197.32-m4f",
+      "P197.33-m4f"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -16205,6 +16209,9 @@
     ],
     "changelog.d/P197.27.fixed.md": [
       "P197.27-m4f"
+    ],
+    "changelog.d/P197.33.fixed.md": [
+      "P197.33-m4f"
     ]
   },
   "bugs": [

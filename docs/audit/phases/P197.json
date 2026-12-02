@@ -352,9 +352,44 @@
         "file": "tests/test_drive_phase.py:29780-29795",
         "issue": "The whole `_slice_cases` block is now wrapped in `_part_on_agent_path`. It is justified in the docstring by the cases reading the reviewer Agent's `brief=` dispatch line and the `submit --slice` command. Slicing of a session reviewer's phase brief therefore gets no session-path coverage here. The executor points to prs5-prs8 as the substitute but did not verify that those cases cover it.",
         "resolution": "Check that prs5-prs8 hold the slice-boundary and one-return-filed assertions. If they do not, port the session-form assertions."
+      },
+      {
+        "id": "P197-R48",
+        "severity": "med",
+        "file": "tests/test_drive_phase.py:155-164",
+        "issue": "contradicts task clause: 'PROPERTY: _AGENT_PATH_BLOCKS in tests/test_drive_phase.py is empty and deleted'. The tuple still holds 8 rows: _carry_cases, _e2e_signoff_cases and six parts of _e2e_steps_cases. The diff also adds a part the task did not list among the Agent-path-only cases (the new _part_on_agent_path 'vc' with _verdict_current_on_agent_path). The ta21h block (13683) and lm1r (27607) are still wrapped in _part_on_agent_path, but the task said to move them onto sessions. The budget clause ('near the cap stop with the tree green and all work in place; list what is left') excuses the stop, and the executor's writerClaim lists what is left. It does not make the property hold.",
+        "resolution": "Carry the remainder into the next session of this migration: carry (cr) and e2e_signoff on planted records, the six e2e-steps parts, ta21h and lm1r/lm2r. Then empty and delete _AGENT_PATH_BLOCKS, along with _unnamed_writer_is_agent and _wrap_agent_path_blocks. Keep _part_on_agent_path only on the cases about the Agent path, each saying it goes with the removal."
+      },
+      {
+        "id": "P197-R49",
+        "severity": "low",
+        "file": "tests/test_drive_phase.py:27455-27462",
+        "issue": "_lw_drive fabricates a success value when the first member's run is absent: `ran, _said = _play_gate(root, first) if first else (0, \"\")`. _play_gate returns the gate's exit code (0 is green) and uses None for 'not a gate command'. lsw1 asserts `lost[\"ran\"] == 0` (27896), so a missing run now reads as a green gate played. The tail of lsw1 (status, measured count) offers some cover, but this assertion no longer tests that the first gate ran.",
+        "resolution": "Use a sentinel the success path never writes, for example `(None, 'no run of P1.1 to play')` when `first` is absent. Then make lsw1 assert explicitly that the first member was measured inside the filing call, or play it when its run is present."
+      },
+      {
+        "id": "P197-R50",
+        "severity": "low",
+        "file": "tests/test_drive_phase.py:6978-6992",
+        "issue": "sz2 now derives its round from the printed text: `round_two = {\"round\": 2} if \"round 2/\" in after else {}`. The check `round_two.get(\"round\") == 2` therefore asserts only that a substring appears in the next call's output. The old check read the stored writerClaim record. The comment says a red gate leaves no writerClaim, but the stored session record is not read at all.",
+        "resolution": "Read the round from the task's writer session record (the one the next `next` files), or assert on the gate-line round together with that record. Prove sz2 red by mutating the round counter."
+      },
+      {
+        "id": "P197-R51",
+        "severity": "low",
+        "file": ".claude/audit.config.json:10",
+        "issue": "The tree carries `writerBudgetUsd` 2.5 -> 6 in .claude/audit.config.json. It is listed in the executor's diffPaths but is outside the task's tests/test_drive_phase.py scope. It matches the task's own 6 USD cap, so it is probably the drive's. Committing it with this task would change the repo's standing writer budget.",
+        "resolution": "Confirm the change is the session-cap setting. Do not let it land in this task's commit, or revert it once the migration sessions end."
+      },
+      {
+        "id": "P197-R52",
+        "severity": "low",
+        "file": "tests/test_drive_phase.py:155-164",
+        "issue": "The executor reports a possible product defect: the `gate-red-writer` decision prints 334 bytes, over the suite's 300-byte BOUND, so dd1 fails on sessions. `_decide_cases` was put back on the list rather than the bound loosened. The executor reports this and the diff holds nothing to check it against. The line is a product-side question: either the decision text is too long or the bound is stale for writer sessions.",
+        "resolution": "File it in the plan's Faults section. Decide whether to shorten the decision's print or move the bound, then move _decide_cases off the list with that fix."
       }
     ],
-    "outcome": "[findings: 47 - 0 high, 22 med, 25 low; 0 with a recorded fix commit]"
+    "outcome": "[findings: 52 - 0 high, 23 med, 29 low; 0 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -3214,7 +3249,7 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [
-        "P197.31-m4f"
+        "P197.33-m4f"
       ],
       "attempts": 0,
       "maxAttempts": 3,
@@ -8724,7 +8759,7 @@
     {
       "id": "P197.30-m4f",
       "title": "Make ce4 hold on Windows",
-      "status": "in_progress",
+      "status": "done",
       "description": "CI run 46771705099 on c9157451 is red on the windows plain 1 and cp1252 1 legs, both on one case: 'FAIL ce4 a TRACKED file outside the task's files ... closes on the declared work alone: (0, \"done\", \"[drive-phase] P1: writer session ... P1.1: set aside before the commit, outside the task's files: notes.txt - the writer's change kept as .claude/state/set-aside/P1/P1.1-<stamp>.patch ... and put back to HEAD; the drive proves and gates the declared work again, then asks the commit again; gate P1.1 green\")'. So the code is 0, the status is done and the set-aside text names notes.txt; one of the remaining clauses in tests/test_drive_phase.py's ce4 (around line 14111) fails on Windows only: the commit sha, the bytes read back from notes.txt compared to b'v0\\\\n', or notes.txt absent from the commit's file list. Find which (the likeliest is the byte comparison: a file put back by git can come back with CRLF line endings on Windows), and make the check state the property rather than the platform's bytes: the file equals HEAD's content (compare with git's own view, e.g. git status --porcelain -- notes.txt is empty, or git show HEAD:notes.txt), and the commit does not carry it. Make the failure message print each clause's value so the next red names its cause. Prove the case still goes red when the drive leaves notes.txt modified (break the product in a scratch worktree made with git worktree add --detach, never this tree). Run python3 tests/test_drive_phase.py --selftest --stage <ce's stage label>. BUDGET: hard cost cap; stop with the tree green and list what is left.",
       "files": [
         "tests/test_drive_phase.py"
@@ -8747,13 +8782,13 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "e0d197952591",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches tests/test_drive_phase.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P197.30-m4f written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-01T23:53:38Z",
-      "completedAt": null,
+      "completedAt": "2026-12-02T00:03:02Z",
       "verifiedBy": [],
       "timing": {
         "stages": [
@@ -8796,17 +8831,17 @@
             "ms": 22753,
             "round": 1,
             "startedAt": "2026-12-02T00:02:23Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit e0d197952591",
+            "kind": "commit",
+            "ms": 2561,
+            "startedAt": "2026-12-02T00:02:57Z"
           }
         ],
         "firstStartedAt": "2026-12-01T23:53:38Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-01T23:53:38Z",
-        "dirtyPaths": 3,
-        "record": "491ac6aa0866591792a29d963592accb"
-      },
       "notes": [
         {
           "at": "2026-12-01T23:53:42Z",
@@ -9109,12 +9144,24 @@
             "returnDigest": "sha256:f28c391820e003464cce7270c78e69fb8ed27994857a093bbf299b5a0722a7a0"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "e0d197952591",
+        "at": "2026-12-02T00:03:02Z",
+        "return": "P197.30-m4f `reviewerRecord` (start 2026-12-01T23:53:38Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-01T23:55:07Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "c9157451ef66e6cb83cb507b588a8c86d123884f",
+        "status": "not-attempted"
       }
     },
     {
       "id": "P197.31-m4f",
       "title": "Move the drive suite's last eight blocks onto writer sessions",
-      "status": "pending",
+      "status": "in_progress",
       "description": "THIS SESSION HAS A 6 USD COST CAP: keep working until done or within about 0.8 USD of it. This is the SECOND of at most three sessions for this migration; the third may only plant finished session records. PROPERTY: _AGENT_PATH_BLOCKS in tests/test_drive_phase.py is empty and deleted; _on_agent_path/_part_on_agent_path remain only on cases ABOUT the Agent path (rf3-rf5, sd4-sd4e, the sl block, the cl resume case as the previous round left them), each saying it goes with the removal. Blocks still listed: drive_record, readback, verdict_current, stored_red_reviewed, carry, lost_wave, e2e_signoff, e2e_steps. PREFER PLANTING: where a block tests the drive's carry, close, readback or record logic rather than the session itself, build the member's finished session record (result, duration, return) directly with the suite's existing _play_printed_session / _play_dispatched_session helpers or a planted record, instead of driving a live session; carry needs a filed member held open, which a planted reviewer record that has not answered yet can give. Also move ta21h and lm1r/lm2r onto sessions, and prove red the rewritten checks the previous round left unproven (ce4, the cl push cases including which push removes the ref from origin, tm12's narrowing): break the product in a scratch worktree (git worktree add --detach), never this tree. Where the product behaves differently under sessions, do not bend the case: state what it does and list it. Iterate per stage with python3 tests/test_drive_phase.py --selftest --stage LABEL, also under a deep spaced TMPDIR, with CLAUDE_* and AUDIT_WRITER_SESSION stripped. Pre-existing, NOT yours: sh1/sh1a/sh1b. BUDGET: near the cap stop with the tree green and all work in place (never revert); list what is left. DEPENDANTS: tests/test_drive_without_model.py imports _Env, _base_mark and _base_measure_repo; .github/sweep-costs.json names the stage labels - rename none.",
       "files": [
         "tests/test_drive_phase.py"
@@ -9134,6 +9181,502 @@
       "blockedBy": [],
       "dependsOn": [
         "P197.30-m4f"
+      ],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-02T00:03:17Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P197.31-m4f.20261202T000317Z.0.jsonl",
+            "kind": "wait",
+            "ms": 955000,
+            "startedAt": "2026-12-02T00:03:22Z"
+          },
+          {
+            "basis": "durationMs in session record P197.31-m4f.20261202T000317Z.0.jsonl",
+            "kind": "writer",
+            "ms": 885205,
+            "round": 1,
+            "startedAt": "2026-12-02T00:19:17Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-02T00:34:49Z",
+            "ms": 15295,
+            "basis": "selectionMs in run 2026-12-02T00:41:44Z.1d4cfc's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-02T00:41:44Z.1d4cfc"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-02T00:35:05Z",
+            "ms": 398509,
+            "basis": "durationMs in run 2026-12-02T00:41:44Z.1d4cfc's record (run-test-gate --record)",
+            "runId": "2026-12-02T00:41:44Z.1d4cfc"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P197.31-m4f.20261202T000317Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 9000,
+            "startedAt": "2026-12-02T00:41:58Z"
+          },
+          {
+            "basis": "durationMs in session record P197.31-m4f.20261202T000317Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 54968,
+            "round": 1,
+            "startedAt": "2026-12-02T00:42:07Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-02T00:43:46Z",
+            "ms": 14274,
+            "basis": "selectionMs in run 2026-12-02T00:50:39Z.60739f's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-02T00:50:39Z.60739f"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-02T00:44:01Z",
+            "ms": 397923,
+            "basis": "durationMs in run 2026-12-02T00:50:39Z.60739f's record (run-test-gate --record)",
+            "runId": "2026-12-02T00:50:39Z.60739f"
+          }
+        ],
+        "firstStartedAt": "2026-12-02T00:03:17Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-02T00:03:17Z",
+        "dirtyPaths": 3,
+        "record": "5d70bbf1af26a688a54b4f398d868744"
+      },
+      "notes": [
+        {
+          "at": "2026-12-02T00:03:21Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-02T00:03:17Z over scope bcd0717dd34e"
+        },
+        {
+          "at": "2026-12-02T00:34:47Z",
+          "text": "writer session ee504680-3aae-4403-ae7b-ef42d822ba38 round 0: total_cost_usd=4.4926992 (from its own result; stream P197.31-m4f.writer.20261202T001917Z.11354.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-02T00:41:57Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-02T00:03:17Z over round {\"at\":\"2026-12-02T00:41:53Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-02T00:43:09Z",
+          "text": "reviewer session a49eebb8-c78d-4a71-96a0-72aa6da24b40 round 0: total_cost_usd=0.33219129999999997 (from its own result; stream P197.31-m4f.reviewer.20261202T004207Z.26112.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-02T00:43:32Z",
+          "text": "drive mark: confirmed for the start of 2026-12-02T00:03:17Z"
+        },
+        {
+          "at": "2026-12-02T00:43:41Z",
+          "text": "set aside before the commit, outside the task's files: .claude/audit.config.json - the writer's change kept as .claude/state/set-aside/P197/P197.31-m4f-20261202T004340Z.patch (`git apply` it from the checkout's top to take it back) and put back to HEAD; the drive proves and gates the declared work again, then asks the commit again"
+        }
+      ],
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261202T000317Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "ee504680-3aae-4403-ae7b-ef42d822ba38",
+          "record": ".claude/state/sessions/drive/P197.31-m4f.20261202T000317Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 4.4926992,
+          "stream": ".claude/state/sessions/P197.31-m4f.writer.20261202T001917Z.11354.jsonl",
+          "head": "e0d19795259137177a15810deea93af4b9545adf",
+          "startedAt": "2026-12-02T00:19:17Z",
+          "ms": 885205
+        },
+        {
+          "role": "reviewer",
+          "start": "20261202T000317Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "a49eebb8-c78d-4a71-96a0-72aa6da24b40",
+          "record": ".claude/state/sessions/drive/P197.31-m4f.20261202T000317Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.33219129999999997,
+          "stream": ".claude/state/sessions/P197.31-m4f.reviewer.20261202T004207Z.26112.jsonl",
+          "head": "e0d19795259137177a15810deea93af4b9545adf",
+          "startedAt": "2026-12-02T00:42:07Z",
+          "ms": 54968
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-02T00:50:44Z.a7d55a",
+        "status": "passed",
+        "durationMs": 481,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:540201968a8778097427844b2ff7845bf6aa4fb7457eb6529fb7229219c3bd35",
+        "reuseKey": "1:sha256:704f03d55858f2baadee3fe5a1ffc1d1a3281f0ee16b047150272c15eb9587f3",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-02T00:50:39Z.60739f",
+          "ts": "2026-12-02T00:50:39Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 140,
+        "at": "2026-12-02T00:50:44Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-02T00:50:39Z.60739f",
+          "startedAt": "2026-12-02T00:44:01Z",
+          "durationMs": 397923,
+          "selectionMs": 14274,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:704f03d55858f2baadee3fe5a1ffc1d1a3281f0ee16b047150272c15eb9587f3",
+          "gateDigest": "sha256:540201968a8778097427844b2ff7845bf6aa4fb7457eb6529fb7229219c3bd35",
+          "gateSource": "task",
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-02T00:43:42Z-f1e50113",
+          "gateReach": {
+            "gaps": []
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 1 more), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test_drive_phase.py"
+            ],
+            "coverageBasis": "the runner named 27 path(s); the work under test declares 1 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 16/16 and 22 more; every declared file was named by the run; breadth: the run named 18 suite path(s) and this task declares 1 file(s), and 16 of them are suites the task neither declares nor is named after (test__deps.py, test__output.py, test_run_test_gate.py, test_stamp_verification.py, tests/_harness.py, tests/test__affected_tests.py, tests/test__deps.py and 9 more) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-02T00:50:39Z",
+          "testedState": {
+            "head": "e0d19795",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:2026bd0cc79a922e3833423fa7dc85405e4d4fa5ba0831fae1ab8a5d6beb4f78",
+            "scopeBasis": "1 declared file(s); 1 read, 0 missing",
+            "scopeListDigest": "sha256:88c417416a30968eebb727c3aa592c5f7bdab0c54b3e11c8635508492091f3ca",
+            "dirtyDigest": "sha256:ef532dc6657c18e4a0680a130efe32a4b44b3fc5f79fb6c5d821178e8b500e38",
+            "dirtyBasis": "git described the tree before the run; 4 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 8641,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test_drive_phase.py + affected/related: tests/test__refs.py, tests/test_drive_without_model.py + affected/walk: tests/test__affected_tests.py, tests/test__deps.py, tests/test__help_lints.py, tests/test__output.py, tests/test__output_lints.py, tests/test__panel_settings.py, tests/test_derive_phase_gate.py, tests/test_run_test_gate.py, tests/test_stamp_verification.py, tools/_suite.py, tools/affected.py, tools/count-ui-pins.py, tools/sweep-selftests.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 389216,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 4102,
+                "files": [
+                  {
+                    "path": "tests/test__affected_tests.py",
+                    "cases": 92,
+                    "seconds": 78.2
+                  },
+                  {
+                    "path": "tests/test__deps.py",
+                    "cases": 313,
+                    "seconds": 121.2
+                  },
+                  {
+                    "path": "tests/test__help_lints.py",
+                    "cases": 22,
+                    "seconds": 2.4
+                  },
+                  {
+                    "path": "tests/test__output.py",
+                    "cases": 94,
+                    "seconds": 16.4
+                  },
+                  {
+                    "path": "tests/test__output_lints.py",
+                    "cases": 189,
+                    "seconds": 79.4
+                  },
+                  {
+                    "path": "tests/test__panel_settings.py",
+                    "cases": 83,
+                    "seconds": 0.3
+                  },
+                  {
+                    "path": "tests/test__refs.py",
+                    "cases": 292,
+                    "seconds": 20.0
+                  },
+                  {
+                    "path": "tests/test_derive_phase_gate.py",
+                    "cases": 40,
+                    "seconds": 15.0
+                  },
+                  {
+                    "path": "tests/test_drive_phase.py",
+                    "cases": 1350,
+                    "seconds": 1553.7
+                  },
+                  {
+                    "path": "tests/test_drive_without_model.py",
+                    "cases": 74,
+                    "seconds": 12.3
+                  },
+                  {
+                    "path": "tests/test_run_test_gate.py",
+                    "cases": 862,
+                    "seconds": 121.7
+                  },
+                  {
+                    "path": "tests/test_stamp_verification.py",
+                    "cases": 410,
+                    "seconds": 245.5
+                  },
+                  {
+                    "path": "tools/_suite.py",
+                    "cases": 35,
+                    "seconds": 49.1
+                  },
+                  {
+                    "path": "tools/affected.py",
+                    "cases": 68,
+                    "seconds": 35.9
+                  },
+                  {
+                    "path": "tools/count-ui-pins.py",
+                    "cases": 9,
+                    "seconds": 3.3
+                  },
+                  {
+                    "path": "tools/sweep-selftests.py",
+                    "cases": 169,
+                    "seconds": 47.2
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (16 timed); tests/test_drive_phase.py 1553.7s; tests/test_stamp_verification.py 245.5s; tests/test_run_test_gate.py 121.7s",
+              "commandBytes": 443,
+              "commandSha256": "652731936df52b98b2a06329770a019d3a7fbfd50076c6d26de64d6f45f88a2d",
+              "program": "python3"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-02T00:50:39Z.60739f",
+            "launch": "2026-12-02T00:43:42Z-f1e50113",
+            "status": "passed",
+            "at": "2026-12-02T00:50:39Z"
+          },
+          {
+            "runId": "2026-12-02T00:41:44Z.1d4cfc",
+            "launch": "2026-12-02T00:34:49Z-eaff2c44",
+            "status": "passed",
+            "at": "2026-12-02T00:41:44Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-02T00:50:44Z.a7d55a",
+        "status": "passed",
+        "at": "2026-12-02T00:50:44Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-02T00:03:17Z",
+        "round": 1,
+        "at": "2026-12-02T00:41:53Z",
+        "scopeDigest": "sha256:2026bd0cc79a922e3833423fa7dc85405e4d4fa5ba0831fae1ab8a5d6beb4f78",
+        "scope": [
+          "tests/test_drive_phase.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches .claude/audit.config.json, tests/test_drive_phase.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P197.31-m4f written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [],
+          "redFirst": {
+            "at": "2026-12-02T00:34:48Z",
+            "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+            "head": "e0d19795259137177a15810deea93af4b9545adf",
+            "status": "not-attempted"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:4aedddbdad3662b1755bedd9ae97dfee80712e992a89208484c1ad39f60403a8\",\"dirtyDigest\":\"sha256:8317add0ba666e57c1f47843c083aac7448b6deb3583f90ac21dc1bb13a3907d\",\"dirtyPaths\":{\".claude/audit.config.json\":\"1c91ec6857885b7a\",\"tests/test_drive_phase.py\":\"136f906c3b1ff0ac\"},\"head\":\"e0d19795\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"tests/test_drive_phase.py\"],\"scopeDigest\":\"sha256:2026bd0cc79a922e3833423fa7dc85405e4d4fa5ba0831fae1ab8a5d6beb4f78\",\"v\":2}",
+          "writerClaim": "I stopped short of the full property: `_AGENT_PATH_BLOCKS` still exists and is not empty. Six of the eight blocks now run on writer sessions, and two are still listed. All the work is in place and green, and I left it uncommitted. I stopped at about 4.4 USD because the next item would not have fit under the cap.\n\n**Moved onto sessions** (each stage run plain and under a deep spaced TMPDIR, with `CLAUDE_*` and `AUDIT_WRITER_SESSION` stripped, and all pass in both):\n- **zv**: `_rf_refile` now plays a real writer-session round (a `resume` answer, then the printed session) instead of `submit`. The red decision is `gate-red-writer`.\n- **sz**: this one sits inside e2e-steps. It now runs on sessions.\n- **rd**: `_rb_next` reads the did-line through `_whole_did`, because a session's extra clauses push the printed line past the bound.\n- **dsr**: only the decision name changed, to `gate-red-writer`.\n- **lsw**: the wave fixture reads each member's runs from its own `--explain`.\n- **vc**: only vc5 can happen under a session, and it runs there.\n- **ce-block / nx1**: nx1 now expects the step `dispatch-writer`; the ce4 rewrite came from the previous round.\n\n**Where the product behaves differently under sessions.** I stated each of these in the code rather than bending the case:\n1. The `next` that files a reviewer session's record closes the task in that same call. That holds even for a `diverges` answer, which is asked after the close. So no writer round can be filed after a review, and vc1–vc4, vc6 and vc7 can only happen through `submit`. They now run in a new `_part_on_agent_path(check, \"vc\")`, with a docstring saying they go when the Agent path is removed. This adds one to the set of Agent-path parts the task listed.\n2. While a base run is pending the drive just waits. The red is asked only afterwards, and round 2 comes only through `resume`, which is why vc3 also stays on the Agent path.\n3. In a wave, the filing `next` gates the first member inside that call and sends only the second to the background. A wave dropped from the plan therefore resumes over the open member only, and lsw4–lsw6 now expect `P1.2`.\n4. A red writer round leaves no `writerClaim`, so sz2 reads the round from the gate line instead.\n5. **Possible product defect:** the writer's `gate-red-writer` decision prints 334 bytes, over the suite's 300-byte `BOUND`, so dd1 fails on sessions. I put `_decide_cases` back on the list instead of loosening the check; this probably belongs in the register.\n\n**Proven red** in scratch `git worktree add --detach` trees, now removed. In every run the base tree passed and only the named cases failed:\n- **ce4**, two ways: putting the old refusal back makes it fail, and claiming the set-aside without reverting the file also makes it fail.\n- **tm12's narrowing**: a gate wait stage queued over an unreadable ledger makes tm12 fail.\n- **cl push**: removing the push at the close that deletes the ref from origin makes the `pushCarry true` case fail. Pushing regardless of `pushCarry` makes the four opt-out cases fail.\n\n**What is left:**\n- These rows are still listed: `_carry_cases` (cr), `_e2e_signoff_cases`, and six parts of e2e-steps (`_drive_cases`, `_decide_cases`, `_fix_batch_cases`, `_key_cases`, `_scope_change_cases`, `_follower_cases`). The list's comment now says rows can name parts of e2e-steps.\n- ta21h and lm1r/lm2r are not moved.\n- My own rewrites in zv, sz, rd, lsw and vc5 are green but not proven red.\n- The `_vc_refile` helper still files through `submit`, which matches the Agent-path vc part it serves.\n\nThe pre-gate (`python3 tools/lints/_deps.py --register-citations`) finds no citations and exits 0, and `ruff` passes on the suite.\n\n**Dependants:**\n- `tests/test_drive_without_model.py`: still correct. `_Env`, `_base_mark` and `_base_measure_repo` are unchanged.\n- `.github/sweep-costs.json`: still correct. No stage label was renamed and STAGES is unchanged.\n- `.github/workflows/ci.yml`: still correct. The path is unchanged.\n- `plugins/audit/scripts/governance/drive-phase.py`: still correct. It is unchanged here; the mutations existed only in the scratch worktrees.\n- `tests/test__evidence_io.py`, `tests/test__runner_output.py`, `tests/test_run_test_gate.py`, `tests/test_stamp_verification.py` (which uses `_actions`): still correct. No name they use changed. The helpers I changed (`_rf_refile`, `_rb_next`, `_lw_drive`, the vc split) have no users outside this file; I checked with grep over `tests`, `tools` and `.github`.\n\nclaims:\n- \"six blocks green on sessions\": `--stage` runs for the zv, rd, dsr, lsw, vc and e2e-steps stages, plain and deep spaced, all exit 0. Measured once per TMPDIR shape and not repeated with a gap.\n- \"ce4, tm12 and cl were proven red\": the mutant runs exited 1, the base runs exited 0, and I counted which cases failed.\n- \"334 bytes\": measured with `len(text.encode())` on the dd1 print. That number is history, not a claim about the product today.\n- No number was written into a comment.\n\n{}",
+          "diffPaths": [
+            ".claude/audit.config.json",
+            "tests/test_drive_phase.py"
+          ],
+          "reproofs": [],
+          "testsAddGaps": [],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-02T00:03:17Z",
+        "at": "2026-12-02T00:43:11Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "med",
+              "file": "tests/test_drive_phase.py:155-164",
+              "issue": "contradicts task clause: 'PROPERTY: _AGENT_PATH_BLOCKS in tests/test_drive_phase.py is empty and deleted'. The tuple still holds 8 rows: _carry_cases, _e2e_signoff_cases and six parts of _e2e_steps_cases. The diff also adds a part the task did not list among the Agent-path-only cases (the new _part_on_agent_path 'vc' with _verdict_current_on_agent_path). The ta21h block (13683) and lm1r (27607) are still wrapped in _part_on_agent_path, but the task said to move them onto sessions. The budget clause ('near the cap stop with the tree green and all work in place; list what is left') excuses the stop, and the executor's writerClaim lists what is left. It does not make the property hold.",
+              "resolution": "Carry the remainder into the next session of this migration: carry (cr) and e2e_signoff on planted records, the six e2e-steps parts, ta21h and lm1r/lm2r. Then empty and delete _AGENT_PATH_BLOCKS, along with _unnamed_writer_is_agent and _wrap_agent_path_blocks. Keep _part_on_agent_path only on the cases about the Agent path, each saying it goes with the removal."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": "tests/test_drive_phase.py:27455-27462",
+              "issue": "_lw_drive fabricates a success value when the first member's run is absent: `ran, _said = _play_gate(root, first) if first else (0, \"\")`. _play_gate returns the gate's exit code (0 is green) and uses None for 'not a gate command'. lsw1 asserts `lost[\"ran\"] == 0` (27896), so a missing run now reads as a green gate played. The tail of lsw1 (status, measured count) offers some cover, but this assertion no longer tests that the first gate ran.",
+              "resolution": "Use a sentinel the success path never writes, for example `(None, 'no run of P1.1 to play')` when `first` is absent. Then make lsw1 assert explicitly that the first member was measured inside the filing call, or play it when its run is present."
+            },
+            {
+              "id": 3,
+              "severity": "low",
+              "file": "tests/test_drive_phase.py:6978-6992",
+              "issue": "sz2 now derives its round from the printed text: `round_two = {\"round\": 2} if \"round 2/\" in after else {}`. The check `round_two.get(\"round\") == 2` therefore asserts only that a substring appears in the next call's output. The old check read the stored writerClaim record. The comment says a red gate leaves no writerClaim, but the stored session record is not read at all.",
+              "resolution": "Read the round from the task's writer session record (the one the next `next` files), or assert on the gate-line round together with that record. Prove sz2 red by mutating the round counter."
+            },
+            {
+              "id": 4,
+              "severity": "low",
+              "file": ".claude/audit.config.json:10",
+              "issue": "The tree carries `writerBudgetUsd` 2.5 -> 6 in .claude/audit.config.json. It is listed in the executor's diffPaths but is outside the task's tests/test_drive_phase.py scope. It matches the task's own 6 USD cap, so it is probably the drive's. Committing it with this task would change the repo's standing writer budget.",
+              "resolution": "Confirm the change is the session-cap setting. Do not let it land in this task's commit, or revert it once the migration sessions end."
+            },
+            {
+              "id": 5,
+              "severity": "low",
+              "file": "tests/test_drive_phase.py:155-164",
+              "issue": "The executor reports a possible product defect: the `gate-red-writer` decision prints 334 bytes, over the suite's 300-byte BOUND, so dd1 fails on sessions. `_decide_cases` was put back on the list rather than the bound loosened. The executor reports this and the diff holds nothing to check it against. The line is a product-side question: either the decision text is too long or the bound is stale for writer sessions.",
+              "resolution": "File it in the plan's Faults section. Decide whether to shorten the decision's print or move the bound, then move _decide_cases off the list with that fix."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "diverges",
+            "note": "Task clause: 'PROPERTY: _AGENT_PATH_BLOCKS ... is empty and deleted; _on_agent_path/_part_on_agent_path remain only on cases ABOUT the Agent path (rf3-rf5, sd4-sd4e, the sl block, the cl resume case...)' and 'Also move ta21h and lm1r/lm2r onto sessions, and prove red the rewritten checks the previous round left unproven'. Diff: the tuple at test_drive_phase.py:155 shrinks from 8 rows to 8 rows of different shape (six former rows removed, six e2e-steps parts added). _AGENT_PATH_BLOCKS is neither empty nor deleted, and ta21h and lm1r/lm2r are not moved. A new Agent-path part ('vc') is added. The executor's writerClaim says all of this ('I stopped short of the full property') and lists what is left; the budget clause permits stopping at the cap with the tree green. The claim matches the diff: moves of zv, sz, rd, dsr, lsw, vc5 and nx1 are present, and the gate-red-writer and dispatch-writer renames are consistent. The claim's red-proofs for ce4, tm12 and the cl push cases happened in scratch worktrees and show nothing in this diff, so I could not check them. Dependants (_Env, _base_mark, _base_measure_repo, the stage labels) are unchanged in the diff, so the executor's answers hold. Nothing in the diff renames a stage label.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "The executor filed redFirst status not-attempted with the basis 'tests.mode regression: only a tdd task owes a red-first proof'. tests.add is 'none', so the task owes none. Its claim of proving red the earlier rewrites (ce4, tm12, cl push) was done in scratch worktrees and left no artefact in this diff. Its own rewrites in zv, sz, rd, lsw and vc5 are not proven red by its own account.",
+            "inheritedTests": "flagged",
+            "inheritedTestsBasis": "tests.gate is `python3 tools/sweep-selftests.py tests/test_drive_phase.py`, a literal command that selects the whole suite, which is the file this task edits. I read the changed regions only and ran nothing. Two shapes would pass with the behaviour deleted: (1) lsw1's `lost[\"ran\"] == 0` now holds when the first member's run is absent, because _lw_drive substitutes (0, \"\") at tests/test_drive_phase.py ~27455-27462; (2) sz2's round is derived from a printed-text substring rather than the stored record, at ~6978-6992. These are in findings 2 and 3."
+          },
+          "verdict": "findings",
+          "reviewedRecord": {
+            "start": "2026-12-02T00:03:17Z",
+            "round": 1,
+            "tag": "2026-12-02T00:03:17Z round 1 sha256:a30e7ae766f4c28c75f0df9118dbeebfd57d72abaebfc0c1aecdc339fa2ebfc4",
+            "returnDigest": "sha256:c423a2e840dd4a6d3999e4a5765cbbe05e23732212e5083dee7ec35357276524"
+          }
+        }
+      }
+    },
+    {
+      "id": "P197.32-m4f",
+      "title": "Plant finished session records for the drive suite's last Agent-path rows",
+      "status": "pending",
+      "description": "THIS SESSION HAS A 6 USD COST CAP: keep working until done or within about 0.8 USD of it. This is the THIRD AND LAST session of this migration, and the agreed rule for it is: do NOT drive live writer sessions; for each remaining case, plant the finished record the case needs (a session record with result, duration and return, or a reviewer record not yet answered so a filed member stays open) with the suite's existing helpers (_play_printed_session, _play_dispatched_session, _plant_carry) or a written record, then run the drive over it. PROPERTY: _AGENT_PATH_BLOCKS in tests/test_drive_phase.py is empty and deleted; _on_agent_path/_part_on_agent_path remain only on cases ABOUT the Agent path (rf3-rf5, sd4-sd4e, the sl block, the cl resume case, the vc part), each saying it goes with the removal. Rows still listed: _carry_cases (cr), _e2e_signoff_cases, and the e2e-steps parts _drive_cases, _decide_cases, _fix_batch_cases, _key_cases, _scope_change_cases, _follower_cases. Also move ta21h and lm1r/lm2r. KNOWN PRODUCT DEFECT, NOT YOURS: the writer's gate-red-writer decision prints 334 bytes against the 300-byte bound, so dd1 fails on sessions; a later task fixes the product - keep dd1's check as it is, run dd1 on sessions and pin only dd1 with _part_on_agent_path naming that defect, so the rest of _decide_cases moves. Prove red the rewrites the previous round left unproven (zv, sz, rd, lsw, vc5): break the product in a scratch worktree (git worktree add --detach), never this tree. Where the product behaves differently, state it; do not bend the case. Iterate per stage with python3 tests/test_drive_phase.py --selftest --stage LABEL, plain and under a deep spaced TMPDIR, with CLAUDE_* and AUDIT_WRITER_SESSION stripped. Pre-existing, NOT yours: sh1/sh1a/sh1b. BUDGET: near the cap stop with the tree green and all work in place; list what is left. DEPENDANTS: tests/test_drive_without_model.py imports _Env, _base_mark and _base_measure_repo; .github/sweep-costs.json names the stage labels - rename none.",
+      "files": [
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "files"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P197.31-m4f"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P197.33-m4f",
+      "title": "Refuse to file a session claim over a lost tree, and bound the red writer decision",
+      "status": "pending",
+      "description": "THIS SESSION HAS A 6 USD COST CAP. TWO DEFECTS in plugins/audit/scripts/governance/drive-phase.py, both found while moving tests/test_drive_phase.py onto writer sessions. (1) A session's work is carried only when its return is filed at the green gate, so a wave member whose tree is lost while its gate is red has no carry ref: the drive recuts an empty tree, gates it green, files the writer's claim over the empty tree and carries the empty work; only the commit refuses, because the declared files carry no change (cases ar11/ar12 now assert only that the task never closes). EXPECTED: a lost tree with no carry is a stop that names the lost work (retry|block, like the lost-record stop P197.27 added) and never files a claim over a tree the writer did not produce. Decide whether carrying a session's work before filing is the right fix (it would also restore the carry-ref behaviour ar3/ar8/ar17 lost) or whether the stop alone is; say which and why. Make ar11/ar12 assert the stop. (2) The gate-red-writer decision prints 334 bytes against INSTRUCTION_BYTES (300); dd1 checks that bound. Make it fit without dropping what the reader must act on, and unpin dd1 from _part_on_agent_path. TDD: each new case red first. Changelog fragment changelog.d/P197.33.fixed.md; update PLUGIN-BUILD-GUIDE.md if the drive's documented behaviour changes. BUDGET: hard cap; stop green and list what is left.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P197.33.fixed.md",
+        "PLUGIN-BUILD-GUIDE.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a session member whose tree is lost while its gate is red stops naming the lost work and files no claim",
+          "tests/test_drive_phase.py: the gate-red-writer decision prints within INSTRUCTION_BYTES"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P197.32-m4f"
       ],
       "attempts": 0,
       "maxAttempts": 3,
@@ -9156,18 +9699,19 @@
   "startedAt": "2026-12-01T00:36:01Z",
   "drive": {
     "stop": {
-      "at": "2026-12-01T23:38:38Z",
-      "decision": "review-answer",
-      "subject": "P197.28-m4f",
-      "basis": "intent diverges",
+      "at": "2026-12-02T00:43:14Z",
+      "decision": "high-risk",
+      "subject": "P197.31-m4f",
+      "basis": "decide high-risk P197.31-m4f: risk is high, so a human confirms before its commit",
       "options": [
-        "continue"
+        "confirm",
+        "block"
       ]
     },
     "answer": {
-      "word": "continue",
-      "reason": "partial as budgeted: 7 of 15 blocks moved; the last eight are P197.29",
-      "at": "2026-12-01T23:38:48Z"
+      "word": "confirm",
+      "reason": "standing high-risk approval (owner, 2026-10-14)",
+      "at": "2026-12-02T00:43:30Z"
     },
     "signOff": {
       "continued": [
@@ -9187,10 +9731,10 @@
     }
   },
   "ci": {
-    "runId": "46717444440",
-    "sha": "c0dcd1d0f6ed96d708684ddc3e6c50b2350eb07f",
-    "at": "2026-12-01T23:38:29Z",
-    "conclusion": "success",
-    "supersedes": "46707807427"
+    "runId": "46771705099",
+    "sha": "c9157451ef66e6cb83cb507b588a8c86d123884f",
+    "at": "2026-12-02T00:03:04Z",
+    "conclusion": "failure",
+    "supersedes": "46717444440"
   }
 }

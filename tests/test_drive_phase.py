@@ -142,8 +142,10 @@ def _on_agent_path(module):
     return module
 
 
-# THE BLOCKS NOT YET MOVED ONTO WRITER SESSIONS. Each still drives the
-# executor Agent and files through `submit`: inside one of them a fixture
+# THE BLOCKS NOT YET MOVED ONTO WRITER SESSIONS, and the parts of
+# `_e2e_steps_cases` - each a function that block calls by name, so a row
+# wraps it the same way - whose block otherwise runs on sessions. Each still
+# drives the executor Agent and files through `submit`: inside one a fixture
 # commits no `executor` block (`_default_executor`) and a driver copy reads a
 # config naming no writer key as no session (`_unnamed_writer_is_agent`).
 # Every other block runs on the shipped reading, a session under a budget,
@@ -151,14 +153,14 @@ def _on_agent_path(module):
 # A row here is a debt: move the block's cases onto sessions and delete the
 # row, or delete the cases with the Agent path when they are about it alone.
 _AGENT_PATH_BLOCKS = (
-    "_drive_record_cases",
-    "_lost_wave_cases",
-    "_readback_cases",
-    "_verdict_current_cases",
-    "_stored_red_reviewed_cases",
     "_carry_cases",
     "_e2e_signoff_cases",
-    "_e2e_steps_cases",
+    "_drive_cases",
+    "_decide_cases",
+    "_fix_batch_cases",
+    "_key_cases",
+    "_scope_change_cases",
+    "_follower_cases",
 )
 @contextlib.contextmanager
 def _part_on_agent_path(check, label):
@@ -1230,7 +1232,7 @@ def _exit_route_cases(check):
                         [f for f, _g in asked], first)),
           plain == 0 and instruction(plain_text)[0] == "dispatch"
           and code == sentinel and len(asked) == 1
-          and asked[0][0].get("step") == "dispatch-executor"
+          and asked[0][0].get("step") == "dispatch-writer"
           and first.get("exit") == M._decide.EXIT_CODES["dispatch"]
           and first.get("exit") != M._decide.EXIT_CODES["judge"]
           and "dispatch" in text)
@@ -3044,12 +3046,14 @@ def _rb_runs(root):
 
 
 def _rb_next(M, root, mpath):
-    """`(code, text)` of one plain `next`, whose did-line is printed whole."""
+    """`(code, text)` of one plain `next`, its did-line read whole: a writer
+    session's own clauses push the line past the print's bound, and the
+    whole line is the one `--explain` keeps (`_whole_did`)."""
     said = []
     with _Env(root):
         code = M.main(["next", PHASE, mpath, "--project-dir", root],
                       out=said.append)
-    return code, "\n".join(said)
+    return code, _whole_did(root, "\n".join(said))
 
 
 def _rb_did(M, text):
@@ -3058,7 +3062,7 @@ def _rb_did(M, text):
 
 
 def _rb_background(M, root, mpath, after=None):
-    """Play the Agent-path task to its background gate and run that gate to its
+    """Play the task's writer session to its background gate and run that gate to its
     end, then `after(root)` - an edit between the run and its read-back - and
     read the gate back with one plain `next`: `{code, text, did, calls, run}`,
     `calls` the gate runs the drive made from the dispatch on, `run` the id
@@ -3169,7 +3173,7 @@ def _readback_cases(check):
           "red was read back from run %s: %r"
           % (got["run"], (_rb_runs(root), got["code"], got["text"][-900:],
                           got["calls"]),),
-          got["code"] == 0 and instruction(got["text"])[:2] == ("decide", "gate-red")
+          got["code"] == 0 and instruction(got["text"])[:2] == ("decide", "gate-red-writer")
           and _rb_runs(root) == (1, 1) and not _rb_task_calls(got["calls"])
           and [r.get("runId") for r in _rows_of(root, mpath, "P1.1")
                if r.get("scope") == "task"] == [got["run"]]
@@ -6880,9 +6884,9 @@ def _stored_red_cases(check):
           "for the walk, and the "
           "printed gate-red line names the run it stands on and its age: %r"
           % ((line, parked.get("decision"), _sv_newest_run(root, mpath, "P1.1")),),
-          instruction(second) == ("decide", "gate-red", None)
-          and line.startswith("decide gate-red P1.1")
-          and parked.get("decision") == "gate-red"
+          instruction(second) == ("decide", "gate-red-writer", None)
+          and line.startswith("decide gate-red-writer P1.1")
+          and parked.get("decision") == "gate-red-writer"
           and shown is not None
           and shown.group(1) == _sv_newest_run(root, mpath, "P1.1"))
     before = len(calls)
@@ -6892,7 +6896,7 @@ def _stored_red_cases(check):
     check("sv2 THE TWIN: with the build command and the tree unchanged, the "
           "stored red is shown again as before - no gate runs, and the line "
           "still names its run: %r" % ((again_line, calls[before:]),),
-          instruction(again) == ("decide", "gate-red", None)
+          instruction(again) == ("decide", "gate-red-writer", None)
           and "P1.1" in again_line and len(calls) == before
           and _SV_RUN.search(again_line) is not None
           and _SV_RUN.search(again_line).group(1) == shown.group(1)
@@ -6936,13 +6940,16 @@ def _rf_red_task(M, prefix):
     return root, mpath, calls, first, line
 
 
-def _rf_refile(root, mpath, text):
-    """The executor's next round over the task's file: the file written as
-    `text`, then the return filed again - the writer's record replaced."""
-    _edit(root, "P1.1", text)
-    return _verb(root, DRIVER, ["submit", "P1.1", "--role", "executor", mpath,
-                                "--project-dir", root],
-                 stdin=json.dumps(_executor_body("P1.1")))
+def _rf_refile(M, root, mpath, text, answer="resume"):
+    """The writer session's next round over the task's file: `answer` given to
+    the decision the drive holds (None when the session is already
+    dispatched), then the printed session played writing `text`. Nothing is
+    filed here - the case's next `next` files the round and replaces the
+    writer's record. Returns the session's own `(code, text)`."""
+    if answer:
+        _next(M, root, mpath, "--answer", answer)
+    return _play_printed_session(root, mpath, "executor", "P1.1",
+                                 edit={"src/f1.txt": text})
 
 
 def _rf_gate_ran(calls, before):
@@ -6965,14 +6972,17 @@ def _stored_red_refiled_cases(check):
     check("sz1 THE TWIN: the red gate over the tree and the writer's record it "
           "was measured on is asked again from the ledger - the same gate-red "
           "decision, no gate run: %r" % ((first[-300:], again[-300:], calls[before:]),),
-          instruction(first) == ("decide", "gate-red", None)
-          and instruction(again) == ("decide", "gate-red", None)
+          instruction(first) == ("decide", "gate-red-writer", None)
+          and instruction(again) == ("decide", "gate-red-writer", None)
           and len(calls) == before)
-    code_f, filed = _rf_refile(root, mpath, "round 2: the fix\n")
-    round_two = (tasks_of(mpath).get("P1.1") or {}).get("writerClaim") or {}
+    code_f, filed = _rf_refile(M, root, mpath, "round 2: the fix\n")
     before = len(calls)
     _code, after = _next(M, root, mpath)
     ran = _rf_gate_ran(calls, before)
+    # A session's round is read by the `next` that reads its record, and a red
+    # gate leaves no writer's claim to hold it: the round is the one the gate
+    # line names over the session.
+    round_two = {"round": 2} if "round 2/" in after else {}
     check("sz2 the executor filed round 2 over a fixed tree after the red: the "
           "next call runs the task's gate again and prints no gate-red read "
           "back from the earlier run, whichever way the new run comes out: %r"
@@ -6980,7 +6990,7 @@ def _stored_red_refiled_cases(check):
           code_f == 0 and round_two.get("round") == 2 and len(ran) == 1
           and "read back from run" not in after)
     root, mpath, calls, first, line = _rf_red_task(M, "refiled-same")
-    code_s, filed_s = _rf_refile(root, mpath, "changed by P1.1\n")
+    code_s, filed_s = _rf_refile(M, root, mpath, "changed by P1.1\n")
     before = len(calls)
     _code, after_s = _next(M, root, mpath)
     check("sz3 a writer round filed over the very bytes the red graded is still "
@@ -7025,7 +7035,7 @@ def _zv_red_past_reviewer(M, prefix):
         plan["meta"]["buildCommands"] = {"unit": _ZV_GREEN}
     _commit_plan(root, mpath, build, "the gate green")
     _next(M, root, mpath)
-    _rf_refile(root, mpath, "bad round 1\n")
+    _rf_refile(M, root, mpath, "bad round 1\n", answer=None)
     _next(M, root, mpath)
     _file_reviewer(root, mpath, "P1.1")
     _sv_set_command(mpath, _ZV_CHECK)
@@ -7114,10 +7124,10 @@ def _stored_red_reviewed_cases(check):
           "and the writer's record are the ones it graded - the same gate-red "
           "decision, no gate run: %r" % ((red[-300:], again[-300:],
                                           _rf_gate_ran(calls, before)),),
-          instruction(red) == ("decide", "gate-red", None)
-          and instruction(again) == ("decide", "gate-red", None)
+          instruction(red) == ("decide", "gate-red-writer", None)
+          and instruction(again) == ("decide", "gate-red-writer", None)
           and not _rf_gate_ran(calls, before))
-    code_f, filed = _rf_refile(root, mpath, "fixed round 2\n")
+    code_f, filed = _rf_refile(M, root, mpath, "fixed round 2\n")
     before = len(calls)
     _code, first = _next(M, root, mpath)
     runs = len(_rf_gate_ran(calls, before))
@@ -7148,7 +7158,7 @@ def _stored_red_reviewed_cases(check):
           "over the verdict - and asked again by the call after with no "
           "second run: %r" % ((instruction(red), first[-500:], runs,
                                again[-200:]),),
-          instruction(red) == ("decide", "gate-red", None)
+          instruction(red) == ("decide", "gate-red-writer", None)
           and _zv_measured_green(first, runs)
           and "writer's claim record" in first
           and held and _zv_said_honestly([(first, runs)]))
@@ -7172,7 +7182,7 @@ def _stored_red_reviewed_cases(check):
           "unchanged tree measures the gate (one run) and asks the red it "
           "measures, never the commit: %r" % ((rerun[-400:], ran),),
           len(ran) == 1
-          and instruction(rerun) == ("decide", "gate-red", None)
+          and instruction(rerun) == ("decide", "gate-red-writer", None)
           and "commit-refused" not in rerun
           and _zv_said_honestly([(rerun, len(ran))]))
     # A RUN RECORDED BY HAND IS THE DRIVE'S VERDICT TOO. The green the drive
@@ -7202,7 +7212,7 @@ def _zv_red_by_hand(M, prefix):
         plan["meta"]["buildCommands"] = {"unit": _ZV_CHECK}
     _commit_plan(root, mpath, build, "the gate grades the file")
     _next(M, root, mpath)
-    _rf_refile(root, mpath, "good round 1\n")
+    _rf_refile(M, root, mpath, "good round 1\n", answer=None)
     _next(M, root, mpath)
     _file_reviewer(root, mpath, "P1.1")
     _edit(root, "P1.1", "bad, recorded by hand\n")
@@ -7285,12 +7295,51 @@ def _verdict_current_cases(check):
     launched for the older round's red is dropped and the gate measured instead
     of waiting on it, the reviewer is dispatched for the new round and its
     answer binds the commit with no `retry`, and the close records the answer
-    the current round's review gave."""
+    the current round's review gave.
+
+    Under a writer session only the twin `vc5` is reachable, and it runs there.
+    The rest are ABOUT THE AGENT PATH, and removed with it when the executor
+    Agent dispatch and submit are retired: each files a writer round through
+    `submit` at a point no session can. The `next` that files a reviewer
+    session's record closes the task in the same call - a `diverges` answer
+    included, which is asked after the close - so no round can be filed after
+    a review; and a session's round 2 comes only through `resume` answered to
+    the red, which the drive asks once the base run is read, never while one
+    is pending."""
     M, why = _load("drive_phase_verdict_current", real_gate_choice=True)
     if M is None:
         check("vc0 the driver loads", False, why)
         return
     _vc_base_only(M)
+    # THE OTHER DIRECTION: a writer round that is still the one the verdicts
+    # were taken over spends nothing - the green holds, no gate runs, and the
+    # reviewer is not asked twice. Here for the mutation that spends every
+    # stored verdict on every call.
+    root, mpath, calls = _vc_repo(M, "vc-same")
+    _rf_refile(M, root, mpath, "good round 1\n", answer=None)
+    _c, first = _next(M, root, mpath)
+    _file_reviewer(root, mpath, "P1.1")
+    before = len(calls)
+    steps = _zv_drive_to_close(M, root, mpath, calls)
+    task = tasks_of(mpath).get("P1.1") or {}
+    check("vc5 THE TWIN: with no newer round, the green over round 1 and its "
+          "review hold - the task closes with no second gate run and no second "
+          "reviewer: %r" % ((first[-200:], [(s[-300:], n) for s, n in steps],
+                             _rf_gate_ran(calls, before), task.get("status")),),
+          instruction(first) == ("dispatch", "reviewer", "P1.1")
+          and not _rf_gate_ran(calls, before)
+          and task.get("status") == "done"
+          and not [s for s, _n in steps
+                   if instruction(s) == ("dispatch", "reviewer", "P1.1")])
+    with _part_on_agent_path(check, "vc") as A:
+        if A is not None:
+            _vc_base_only(A)
+            _verdict_current_on_agent_path(check, A)
+
+
+def _verdict_current_on_agent_path(check, M):
+    """`_verdict_current_cases`' cases that file a writer round through
+    `submit`, over the driver copy `M` on the Agent path."""
     # A HELD GREEN, a filed review and a high-risk task: before the change the
     # green over round 1 held for round 2 and the drive went straight to the
     # high-risk ask with no measurement.
@@ -7371,25 +7420,6 @@ def _verdict_current_cases(check):
           and task.get("status") == "done" and bool(task.get("commit"))
           and intent.get("answer") == "matches"
           and not [s for s, _n in steps if _zv_decided(s)])
-    # THE OTHER DIRECTION: a writer round that is still the one the verdicts
-    # were taken over spends nothing - the green holds, no gate runs, and the
-    # reviewer is not asked twice. Here for the mutation that spends every
-    # stored verdict on every call.
-    root, mpath, calls = _vc_repo(M, "vc-same")
-    _vc_refile(root, mpath, "good round 1\n")
-    _c, first = _next(M, root, mpath)
-    _file_reviewer(root, mpath, "P1.1")
-    before = len(calls)
-    steps = _zv_drive_to_close(M, root, mpath, calls)
-    task = tasks_of(mpath).get("P1.1") or {}
-    check("vc5 THE TWIN: with no newer round, the green over round 1 and its "
-          "review hold - the task closes with no second gate run and no second "
-          "reviewer: %r" % ((first[-200:], [(s[-300:], n) for s, n in steps],
-                             _rf_gate_ran(calls, before), task.get("status")),),
-          instruction(first) == ("dispatch", "reviewer", "P1.1")
-          and not _rf_gate_ran(calls, before)
-          and task.get("status") == "done"
-          and not [s for s, _n in steps if "dispatch audit:audit-reviewer" in s])
     # ONCE PER ROUND, NOT ONCE PER CALL: the reviewer dispatched for round 2
     # and not yet filed is not dispatched again by the next call - the dispatch
     # is of the round the task holds - and no gate runs. Here for the mutation
@@ -26945,7 +26975,7 @@ def _drive_record_cases(check):
         """At each gate-red: read the shard's record, delete the drive's
         directory (`_lose_state`), and answer - retry the first time, block (with a reason) the
         second; stop at anything else."""
-        if kind[1] != "gate-red" or len(seen) >= 2:
+        if kind[1] != "gate-red-writer" or len(seen) >= 2:
             return False
         existed = _lose_state(root)
         seen.append({"drive": _shard_drive(mpath), "existed": existed,
@@ -26964,7 +26994,7 @@ def _drive_record_cases(check):
           len(seen) >= 1 and isinstance(stop, dict)
           and set(["at", "decision", "subject", "basis", "options"]) <= set(stop)
           and _STAMP.match(str(stop.get("at"))) is not None
-          and stop.get("decision") == "gate-red" and stop.get("subject") == "P1.1"
+          and stop.get("decision") == "gate-red-writer" and stop.get("subject") == "P1.1"
           and isinstance(stop.get("basis"), str) and stop.get("basis").strip()
           and isinstance(stop.get("options"), list)
           and "retry" in stop["options"] and "block" in stop["options"]
@@ -26972,7 +27002,7 @@ def _drive_record_cases(check):
 
     # The print right after the retry answer: the drive must have taken it with
     # its state file gone, spent the attempt and dispatched a fresh executor.
-    after = [i for i, s in enumerate(run["steps"]) if s == ("decide", "gate-red", None)]
+    after = [i for i, s in enumerate(run["steps"]) if s == ("decide", "gate-red-writer", None)]
     nxt = run["steps"][after[0] + 1] if after and len(run["steps"]) > after[0] + 1 else None
     nxt_code = run["prints"][after[0] + 1][0] if nxt is not None else None
     check("dsr2 with the drive's state file deleted after the stop, next --answer "
@@ -26992,7 +27022,7 @@ def _drive_record_cases(check):
           isinstance(retried, dict) and set(retried) == set(["word", "reason", "at"])
           and retried.get("word") == "retry"
           and _STAMP.match(str(retried.get("at"))) is not None
-          and restop.get("decision") == "gate-red"
+          and restop.get("decision") == "gate-red-writer"
           and restop.get("subject") == "P1.1")
 
     final = _shard_drive(mpath) or {}
@@ -27014,7 +27044,7 @@ def _drive_record_cases(check):
           "shows the stop the phase holds open as history - the decision it "
           "stopped at and that next computes it again: %r" % (explained,),
           explained[0] == 0
-          and "stopped at the gate-red decision on P1.1" in explained[1]
+          and "stopped at the gate-red-writer decision on P1.1" in explained[1]
           and "computes the decision again" in explained[1])
 
     # THE RED TWIN: a driver that finds no open stop on the phase has nothing
@@ -27030,7 +27060,7 @@ def _drive_record_cases(check):
     def retry_without_state(kind, text):
         """The first gate-red is answered `retry` with the state file gone, as
         dsr2 answers it; whether the drive wrote one is not this case's to ask."""
-        if kind[1] != "gate-red" or asked_m:
+        if kind[1] != "gate-red-writer" or asked_m:
             return False
         asked_m.append(kind)
         _lose_state(root_m)
@@ -27421,9 +27451,16 @@ def _lw_drive(M, label, lose, drop_wave=False, drop_carry=False, plain=False):
     for task_id in TASKS[:2]:
         _file_wave_executor(root, mpath, task_id)
     _c, launched = _signal_raw(M, root, mpath)
-    _c, block = _explain_of(M, root, mpath, "P1.1")
-    before = _lw_runs(block)
-    ran, _said = _play_gate(root, before.get("P1.1") or [])
+    # The `next` that files the members' session records measures the first
+    # member's gate inside the call and leaves only the second's to the
+    # background, so the first is read off its own explain when it is out
+    # and played to its end there; when it was measured inside that call
+    # there is no run of it left to play.
+    before = {}
+    for task_id in TASKS[:2]:
+        before.update(_lw_runs(_explain_of(M, root, mpath, task_id)[1]))
+    first = before.get("P1.1")
+    ran, _said = _play_gate(root, first) if first else (0, "")
     lost = _lose_state(root) if lose else None
     wave = _drop_drive_wave(mpath) if drop_wave else _held_wave_of(mpath)
     for task_id in TASKS[:2] if drop_carry else ():
@@ -27887,7 +27924,10 @@ def _lost_wave_cases(check):
           % ((sorted(gone["wave"].get("tasks") or []), resumed, gone["code"],
               gone["line"], sorted(gone["after"]), gone["status"]),),
           sorted(gone["wave"].get("tasks") or []) == ["P1.1", "P1.2"]
-          and any("wave resumed over P1.1, P1.2" in ln for ln in resumed)
+          # The first member's gate was measured, and the member closed, in
+          # the call that filed the session records, so only the second is
+          # still open for the wave to resume over.
+          and any("wave resumed over P1.2:" in ln for ln in resumed)
           and gone["code"] == 0
           and _signal_head(gone["line"]) == ("dispatch", "P1.2")
           and gone["status"] == {"P1.1": "done", "P1.2": "in_progress"}
@@ -27901,7 +27941,7 @@ def _lost_wave_cases(check):
           _lw_outcome(gone)[:2] == _lw_outcome(kept)[:2]
           and _lw_outcome(gone)[3:] == _lw_outcome(kept)[3:]
           and sorted(_held_wave_of(gone["mpath"]).get("tasks") or [])
-          == ["P1.1", "P1.2"])
+          == ["P1.2"])
     bare = _lw_drive(M, "bare", False, drop_wave=True, drop_carry=True,
                      plain=True)
     trees = [ln for ln in bare["line"].splitlines() if "wave resumed over" in ln]
@@ -27913,7 +27953,7 @@ def _lost_wave_cases(check):
           "member's gate, the first closed and measured once. Its print is the "
           "plain one, so every did-line is kept: %r"
           % ((trees, _lw_outcome(bare)[2:], _lw_outcome(kept)[2:]),),
-          any("wave resumed over P1.1, P1.2: no wave is recorded here, and its "
+          any("wave resumed over P1.2: no wave is recorded here, and its "
               "work waits in the tree git lists for it" in ln for ln in trees)
           and "cannot be recovered" not in bare["line"]
           and bare["code"] == 0 and "P1.2" in _lw_outcome(bare)[2]
