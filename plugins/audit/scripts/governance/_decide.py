@@ -194,9 +194,7 @@ PHASE_DECISIONS = ("triage", "round-cap", "no-phase-review-return",
 # `next`.
 VERBS = ("dispatch", "wait", "ask", "judge", "review", "done", "stop")
 SIGNAL_VERBS = {
-    "dispatch-executor": "dispatch", "dispatch-reviewer": "dispatch",
-    "dispatch-wave": "dispatch", "dispatch-phase-review": "dispatch",
-    "resume-executor": "dispatch", "dispatch-writer": "dispatch",
+    "dispatch-wave": "dispatch", "dispatch-writer": "dispatch",
     "resume-writer": "dispatch", "decide-gate-red-writer": "judge",
     "decide-gate-red-base": "ask", "decide-gate-red-base-unknown": "ask",
     "decide-gate-cancelled": "ask", "decide-phase-gate-cancelled": "ask",
@@ -224,9 +222,8 @@ SIGNAL_VERBS = {
     "decide-triage": "review",
     "follow-browser": "wait", "stop-index-lock": "wait",
     "done": "done", "done-chain-next": "done", "done-task": "done",
-    "ado-echo": "done", "handback-filed": "done",
+    "ado-echo": "done",
     "stop-blocked": "stop", "stop-lock": "stop", "stopped": "stop",
-    "handback-refused": "stop",
 }
 
 # The code each outcome of `next` has: every verb above, and a usage refusal.

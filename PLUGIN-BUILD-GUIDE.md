@@ -190,7 +190,7 @@ claude-plugins/                           # this repo (personal, public)
           run-test-gate.py                # runs a phase's gate bracketed by a tree snapshot; counts what ran; states what it touched
           propose-gates.py                # a plan proposal from what evidence history caught, not the tree alone - and says which it drew on
           record-risk-confirmation.py     # the high-risk gate answered BEFORE the run, bounded to named task ids and written to the trail
-          drive-phase.py                  # the step driver: `next <phase>` runs every due step that needs no judgement through the existing verbs, as subprocesses, and prints one instruction - dispatch, decide or done; a refused verb stops it with the verb's own words. Sign-off is the phase review's dispatch, one triage decision, then gate, invariants, sign-off verb, commit, landing and lock release as one step. `submit` is an agent's last act: the stamp, the red-first helper and the filing in one call
+          drive-phase.py                  # the step driver: `next <phase>` runs every due step that needs no judgement through the existing verbs, as subprocesses, and prints one instruction - dispatch, decide or done; a refused verb stops it with the verb's own words. Sign-off is the phase review's dispatch, one triage decision, then gate, invariants, sign-off verb, commit, landing and lock release as one step. `submit` files a session's last message: the stamp, the red-first helper and the filing in one call
           _decide.py                      # what the drive decides, as one table and one pure function: every decision with its answers and the ones that need --reason, each step's verb, the code of each outcome of `next` and the process exit it leaves - decide(facts) opens no file and starts no process
           full-gate.py                    # the one command of the third place: a pre-push hook's whole obligation - run-test-gate.py --full --record as a subprocess, then a coupling and a bug per named selection miss of a red run (the red still blocks), or the sentence and exit 0 when no runnable meta.fullGate entry is declared; --learn-from <runId> runs nothing and learns from a recorded run - the plan's full-run record or an older frozen row - through the same function
           _runner_output.py               # every reading of what a test runner printed: its summary line (how many checks ran) and the lines naming a failing check
@@ -6402,10 +6402,9 @@ decided over what it left, and a run that stopped without a reading is read as c
 call (`cut_short`), its tree and claim removed, and asked as `gate-red-base-unknown`. THE
 INVARIANT behind it: while the base of a start's red is unmeasured, the drive accepts no answer
 that spends and charges the task nothing. What each answer spends is one table, `ANSWER_SPENDS`
-(`retry` an attempt, `resume` on a red a session round, which `MAX_RESUME_ROUNDS` counts; every other answer
-none), keyed by `(decision, answer)` where one word has a cost of its own there - `resume` on
-`no-executor-return` spends none, since it has the executor already dispatched run its submit
-block (`answer_spends`); the start's own mark carries `BASE_OPEN_KEY` while a red decided over it is unknown and its
+(`retry` an attempt, `resume` a session round, which `MAX_RESUME_ROUNDS` counts; every other answer
+none), keyed by `(decision, answer)` where one word could have a cost of its own there
+(`answer_spends`); the start's own mark carries `BASE_OPEN_KEY` while a red decided over it is unknown and its
 base can still be measured (`base_still_open`, `open_mark`: a base settled as unmeasurable, or a
 start past `UNMEASURED_BOUND`, carries none, and a green gate takes it off); and `apply_answer`, the
 one place an answer is applied, refuses before anything is written every answer that spends while
@@ -6870,10 +6869,10 @@ it over the fixture drive, and `--verbose` adds each verb's run above the instru
 path is printed from the project root when it lies inside it (`project_relative`), so the size of
 a print does not grow with where the project sits on disk.
 
-**`submit` is an agent's last act.** `drive-phase.py submit <taskId|phaseId> --role
-executor|reviewer [--head SHA] [--case ...] [--introduces ...] [--deps-from DIR]
-[-- <test command>]` reads the return on stdin and runs, in order, what the agent prompts used
-to explain step by step: the shape check (`submitted_shape`, with the fields `submit` fills set
+**`submit` files a session's last message; no agent runs it.** The `drive-phase.py submit`
+subcommand is removed in 4.0.0: every writer and reviewer is a `run-agent-session.py` session,
+and the drive reads a session's last message itself and hands it to the `submit` function, which
+runs, in order, what the agent prompts used to explain step by step: the shape check (`submitted_shape`, with the fields `submit` fills set
 aside, so a malformed return costs no red run and writes nothing); for a phase reviewer's
 return - whole or one slice - when the phase resolves a review skill
 (`_areas.resolve_review_skill`), a refusal unless its `skillsInvoked` names that skill, a
@@ -7258,8 +7257,7 @@ whether each clause was answered and whether the cited path changed - never whet
 delivers the clause, which the recorded gate and the reviewer judge. `delivered: false` with a reason
 is an answer, listed as `declined`. A gap at a green gate is the drive's `clauses-uncovered-writer`
 decision, whose `resume` sends `resume_text` to the session and counts as a resume round; once the
-rounds are spent, or with the writer setting no longer valid
-(`drive-phase.py`'s `writer_path_on`), it is the plain `clauses-uncovered` - as a red the helper
+rounds are spent, it is the plain `clauses-uncovered` - as a red the helper
 will not grade is `red-refused` rather than `red-refused-writer` then. Its cases are
 `tests/test__clause_coverage.py`.
 

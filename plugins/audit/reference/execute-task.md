@@ -306,8 +306,7 @@ verb writes and refuses, and what the run commands leave behind, is
         line run again after its run ran measures nothing and names what is open.
         Where a decision is
         answered, the drive refuses every answer that spends (`retry` an attempt,
-        `resume` on a red a session round - `resume` on `no-executor-return`
-        spends none - as `ANSWER_SPENDS` prices them) while the start's
+        `resume` a session round, as `ANSWER_SPENDS` prices them) while the start's
         own base mark says its base is unmeasured - running, stopped before a
         reading, or decided unknown while it can still be measured - nothing spent;
         the printed decision does not offer them, and the refusal names the answers

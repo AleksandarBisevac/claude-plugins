@@ -826,6 +826,12 @@ depending on an implementation:
   drop is meant, or `--gate-add CMD`, when the held entries should stay. `--gate` is still read,
   and a list naming every held entry lands exactly as before; `--gate-add`, the success line's
   `tests.gate now holds [...]` clause and the `--json` result's `gateNowHolds` key are additive,
+- **`drive-phase.py submit`, the verb an agent filed its return with — and it changed.**
+  **`drive-phase.py submit` is removed in 4.0.0, a major.** No agent files a return: every
+  writer, per-task reviewer, phase reviewer and wave member is a `run-agent-session.py` session,
+  and the drive reads a session's last message itself and files it. A call to the removed verb
+  exits 2 as an unknown verb, and a command after `--` is refused on every verb, since `submit`
+  was the one that took one,
 - **a `--record` gate run that stored nothing — and it changed.** `run-test-gate.py --record`
   used to print `evidence: NOT recorded - …`, then `GATE GREEN`, and exit 0 when the evidence
   row could not be written (a ledger file the reader cannot decode, an unwritable directory),

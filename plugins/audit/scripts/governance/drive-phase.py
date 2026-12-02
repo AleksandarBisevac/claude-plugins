@@ -80,7 +80,7 @@ is in progress and `_wave.select` picks two or more ready tasks whose declared
 paths - their `files` and their honoured `outputs` patterns - are disjoint, so
 two tasks whose outputs overlap are kept apart as two whose files do. Each
 member is started and given a detached worktree at the phase HEAD (`manage-worktrees.py task-add`), and one print dispatches every
-member's executor together. Each `next` walks the members in id order through
+member's writer session together. Each `next` walks the members in id order through
 the same `advance`, with the gate measured in the member's tree (`run-test-gate.py
 --tree`) and its stamp graded there; before the close, `integrate-task.py`
 carries the tree's bytes into the phase tree, a re-gate runs on the phase tree
@@ -127,13 +127,12 @@ WHERE THE PER-TASK REVIEWER IS DECIDED: `reviewer_due`, alone, from the task's
 until it has), `signals` only where `signals_fired` names a signal. Under every
 key the recorded gate runs before the reviewer or the close.
 
-AN AGENT'S LAST ACT IS `submit`, AND IT IS THE SAME KIND OF STEP. Filing a
-return used to be three procedures the agent's prompt explained and the agent
-ran by hand: take the stamp, prove the red in a throwaway tree, hand the object
-to the filing verb. Each is a verb already, so `submit` runs them in that order
-and the prompt only names the call:
+A SESSION'S RETURN IS FILED BY THE DRIVE, NOT BY AN AGENT. No agent runs a
+filing command: the drive reads a session's last message itself and files it
+through `submit`, which runs the three verbs filing takes in order - the stamp,
+the red-first proof in a throwaway tree, the filing verb:
 
-  * the return arrives on stdin and its shape is checked first, with the fields
+  * the return is the session's last message, and its shape is checked first, with the fields
     `submit` fills set aside, so a malformed one costs no red run and writes
     nothing;
   * an executor's red-first block is `stamp-verification.py red`'s, run with
@@ -150,10 +149,7 @@ and the prompt only names the call:
     REPLACES it as the next round - the record a close binds is the newest
     round's. A reviewer's return is a file written once - a second filing for
     one start, or for one head of a phase review, is refused there and the
-    first stays as filed. Both go to the same verb unchanged;
-  * the last line printed is the hand-back - the filed line above it, or the
-    refusal above it verbatim, as the agent's whole reply (`handback_lines`).
-    It sits where the agent reads last, and the prompts no longer state it.
+    first stays as filed. Both go to the same verb unchanged.
 
 A TASK ID IN THE PHASE'S PLACE DRIVES THAT ONE TASK. `next <taskId>` starts
 it, runs the same steps and prints `done <taskId>` once it is closed, leaving
@@ -322,11 +318,6 @@ Usage:
                  [--verbose] [--signal | --explain ID] [--outcome-exit]
   drive-phase.py brief <id> --role executor|reviewer|phase [manifest]
                  [--project-dir DIR]
-  drive-phase.py submit <taskId|phaseId> --role executor|reviewer [manifest]
-                 [--head SHA] [--shown ID@SHA,...]
-                 [--project-dir DIR] [--case ID ...]
-                 [--introduces SYMBOL ...] [--deps-from DIR] [--verbose]
-                 [-- <test command>]  < return.json
   drive-phase.py restore <taskId> [manifest] [--project-dir DIR]
 
 Exit codes:
@@ -340,17 +331,14 @@ Exit codes:
   for a script that branches on the code alone; `done`, `stop` and `usage` keep
   the 0, 1 and 2 below either way. The plan's index lock held by a live run is
   a wait, not a stop. `auto` exits with its own codes.
-  0  for `submit`, the return was filed; for `brief` and `--explain`, the text
-     was printed; for `restore`, the task tree's work was put back from its
+  0  for `brief` and `--explain`, the text was printed; for `restore`, the task tree's work was put back from its
      copy, or a copy holding nothing to put back was dropped and the tree is
      settled
   1  a verb refused, or a filed return will not read: the drive stopped and the
-     words that stopped it are printed; for `submit`, the return was refused and
-     nothing was written; for `restore`, the work was not put back and the copy
+     words that stopped it are printed; for `restore`, the work was not put back and the copy
      stays
   2  usage error - no manifest, no such phase, an answer no pending decision
-     offers, or an option that needs --reason given none; for `submit`, no such
-     task or phase, or red-first options with no test command; for `brief`, no
+     offers, or an option that needs --reason given none; for `brief`, no
      brief written for the id's current start; for `--explain`, nothing to
      explain for the id; for `restore`, no wave tree recorded for the task, or
      no copy beside it to restore from
@@ -475,9 +463,6 @@ UNTRUSTED_NOTE = (STOP_NOTE_PREFIX
 _UNTRUSTED_NOTE_RE = re.compile(r"^drive stop: named the untrusted edits for the "
                                 r"start of (\S+) \((\w+)\)$")
 
-EXECUTOR_AGENT = "audit:audit-executor"
-REVIEWER_AGENT = "audit:audit-reviewer"
-
 # THE WRITER AS A HEADLESS SESSION. A task's writer is never an Agent carrying
 # the executor body: the main loop runs `run-agent-session.py --role writer` on
 # the prompt `brief --role writer` wrote, on `executor.writerModel` or the task's
@@ -487,8 +472,11 @@ REVIEWER_AGENT = "audit:audit-reviewer"
 # with like; routing it by task is not done here.
 WRITER_RUNNER = "run-agent-session.py"
 WRITER_EFFORT = "high"
-WRITER_MODEL_KEY = "writerModel"
 WRITER_BUDGET_KEY = "writerBudgetUsd"
+# What a dispatch says with no writer setting: there is no Agent to fall back to.
+NO_SESSION_STOP = ("executor.%s is not set, so %%s has no session to run in; "
+                   "the drive dispatches no Agent - set it and run next again"
+                   % (WRITER_BUDGET_KEY,))
 # How often a red task gate goes back to the session that wrote the task before
 # the plain gate-red is asked, whose `retry` starts a fresh one.
 MAX_RESUME_ROUNDS = 2
@@ -558,7 +546,6 @@ RELEASED = "lock released"
 # rule's step, and `_refs.followed_anchor_drift()` holds that every step it names
 # is here with a rule that is not empty. A rule printed on a success step costs
 # bytes inside `INSTRUCTION_BYTES` on every task, so each is one short line.
-DISPATCH_RULE = "Description starts with the id; dispatch nothing alongside."
 # A wave's dispatches are one print, one line per member: sent together, each
 # member works in its own tree, and the next `next` reads every return.
 WAVE_RULE = ("dispatch every member together in one message (--explain <id> "
@@ -581,7 +568,6 @@ DECLINE_REMEDY = ("Add the task that answers it: audit-task.py add \"<the fix>\"
 # where that triage would admit no other answer (`advance_applies`); anywhere
 # else the triage prints and the did-line says the answer was not applied.
 ADVANCE_ANSWER = "sign-off"
-ADVANCE_LINE = "then: next %(phase)s --answer sign-off --reason <the summary>"
 ADVANCE_NOT_APPLIED = "sign-off answered in advance, not applied: %s"
 WRITER_RULE = "Run --explain's run: line in background Bash; next when done."
 # The one statement of whose money a session spends. The run: line is a separate
@@ -653,14 +639,8 @@ STEPS = {
         "line": "decide gate-red-writer %(task)s: %(why)s%(run)s",
         "rule": ("recommended: resume - failing lines to its session, a round "
                  "spent, no attempt; retry spends an attempt.",)},
-    "dispatch-executor": {
-        "line": "dispatch %(agent)s %(task)s model=%(model)s brief=%(brief)s",
-        "rule": (DISPATCH_RULE,)},
-    "dispatch-reviewer": {
-        "line": "dispatch %(agent)s %(task)s model=%(model)s brief=%(brief)s",
-        "rule": (DISPATCH_RULE,)},
     "dispatch-wave": {
-        "line": "dispatch %(agent)s %(task)s model=%(model)s brief=%(brief)s",
+        "line": "dispatch run-agent-session.py for %(task)s: one run: line per member",
         "rule": (WAVE_RULE,)},
     "decide-integration-refused": {
         "line": "decide integration-refused %(task)s: %(why)s",
@@ -791,7 +771,7 @@ STEPS = {
     "decide-no-executor-return": {
         "line": "decide no-executor-return %(task)s: the executor was dispatched "
                 "and filed no return for this start",
-        "rule": ("recommended: resume - it spends no attempt and no round; retry "
+        "rule": ("recommended: resume - a session round, no attempt; retry "
                  "spends an attempt and recuts work that may be finished.",)},
     "decide-scope-changed": {
         "line": "decide scope-changed %(task)s: the filing was made under a "
@@ -800,10 +780,6 @@ STEPS = {
                  "holds now and spends an attempt; close goes on over the gate "
                  "just run under that scope, with --reason recorded; block "
                  "needs a reason.",)},
-    "resume-executor": {
-        "line": "resume the executor dispatched for %(task)s (the agent id your "
-                "dispatch returned) and have it run its submit block",
-        "rule": ()},
     "decide-no-reviewer-return": {
         "line": "decide no-reviewer-return %(task)s: the reviewer was dispatched "
                 "and filed no return for this start",
@@ -823,9 +799,6 @@ STEPS = {
     "decide-stalled": {
         "line": "decide stalled %(phase)s: no task is ready - %(why)s",
         "rule": (UNBLOCK_RULE,)},
-    "dispatch-phase-review": {
-        "line": "dispatch %(agent)s %(phase)s model=%(model)s brief=%(brief)s",
-        "rule": (DISPATCH_RULE,)},
     "decide-triage": {
         "line": "decide triage %(phase)s: %(why)s",
         "rule": ("Fix tasks come first: their edits invalidate a gate taken "
@@ -892,16 +865,6 @@ STEPS = {
         "line": "",
         "rule": ("Relay these words and act on the remedy they name; never edit "
                  "the plan or the journal by hand to get past them.",)},
-    # The agent's, not the main loop's: `submit`'s last line, the last thing the
-    # agent reads before it replies. Its prompt no longer states the hand-back,
-    # so this print is the one place it is said; nothing enforces it, and the
-    # report bytes a session's agents wrote are its reading.
-    "handback-filed": {
-        "line": "hand back the line above as your whole reply",
-        "rule": ()},
-    "handback-refused": {
-        "line": "hand back the refusal above verbatim as your whole reply",
-        "rule": ()},
 }
 # Every rule line a step prints: what a wave print carries of a member's lines
 # past its first, so a member's own reason stays on its `--explain`.
@@ -1070,10 +1033,6 @@ _BRIEF_HEAD = re.compile(r"^head: ([0-9a-f]{7,40})\s*$", re.M)
 # slice: `slice <n>/<total>: <path>`, the line `audit-lookup.py` writes.
 _BRIEF_SLICE = re.compile(r"^slice (\d+)/(\d+): (.+?)\s*$", re.M)
 _SLICE_SPEC = re.compile(r"^(\d+)/(\d+)$")
-# The rule under the dispatch of a sliced phase review: every slice goes out in
-# one message, and the return of the last one files the review.
-SLICE_RULE = ("dispatch the slices together in one message; each files its own "
-              "slice, the last files the review; then next")
 # The finding and preExisting lists of a sliced review are numbered afresh, and
 # the intent of the slice that answered worst stands for the phase.
 INTENT_WORST_FIRST = ("diverges", "cannot-tell", "matches")
@@ -2251,42 +2210,6 @@ def dispatch_prompt(ctx, role, node_id, part=None):
         "" if part is None else " --slice %d" % (part,))
 
 
-def dispatch_said(ctx, role, node_id, agent, model, brief):
-    """The dispatch of `role` for `node_id` - a task's executor or reviewer, or
-    the phase reviewer for `phase` - with the brief it was written. For the
-    phase reviewer `brief` may be the list of a sliced brief's paths: one
-    reviewer is dispatched for each, in one print."""
-    if role == "phase" and isinstance(brief, list):
-        step = "dispatch-phase-review"
-        total = len(brief)
-        lines = [step_text(step, agent=agent, phase="%s slice %d/%d" % (
-            node_id, n, total), model=model, brief=path)[0]
-            for n, path in enumerate(brief, 1)]
-        lines += [ADVANCE_LINE % {"phase": ctx["phase"]}, SLICE_RULE]
-        basis = ("%s model=%s, %d slices; once the last files: --answer "
-                 "sign-off --reason <the summary>" % (agent, model, total))
-        return instruction("dispatch", lines, signal_of(
-            step, node_id, basis, "Agent per slice: brief --role phase %s "
-            "--slice <n>" % (node_id,), prompts=[
-                dispatch_prompt(ctx, role, node_id, n)
-                for n in range(1, total + 1)]))
-    if role == "phase":
-        step = "dispatch-phase-review"
-        lines = step_text(step, agent=agent, phase=node_id, model=model,
-                          brief=brief)
-        lines = lines[:1] + [ADVANCE_LINE % {"phase": ctx["phase"]}] + lines[1:]
-        basis = ("%s model=%s; once it files: --answer sign-off --reason <the "
-                 "summary>" % (agent, model))
-    else:
-        step = "dispatch-%s" % (role,)
-        lines = step_text(step, agent=agent, task=node_id, model=model,
-                          brief=brief)
-        basis = "%s model=%s" % (agent, model)
-    return instruction("dispatch", lines, signal_of(
-        step, node_id, basis, "Agent: brief --role %s %s" % (role, node_id),
-        prompts=[dispatch_prompt(ctx, role, node_id)]))
-
-
 def writer_said(ctx, task_id, setting, prompt, argv, resume=None, round_n=0,
                 role="writer"):
     """The dispatch of a writer session for `task_id`: the line naming the
@@ -2439,14 +2362,6 @@ def follow_said(ctx, task_id, recipes, tree):
     return instruction("follow", lines + list(STEPS["follow-browser"]["rule"]),
                        signal_of("follow-browser", task_id, "browser recipe owed "
                                  "in %s" % (tree,), nxt))
-
-
-def resume_said(ctx, task_id):
-    return instruction("resume", step_text("resume-executor", task=task_id),
-                       signal_of("resume-executor", task_id, "the executor "
-                                 "dispatched for it filed no return",
-                                 "SendMessage to that executor: run your "
-                                 "submit block"))
 
 
 def done_said(ctx, why, next_phase):
@@ -3214,8 +3129,8 @@ def dispatch(ctx, phase, task, role, tree=None):
         return stop
     session, problem = task_writer(ctx, task) if role in (
         "executor", "reviewer") else (None, None)
-    if problem:
-        return _stopped(ctx, problem)
+    if problem or not session:
+        return _stopped(ctx, problem or NO_SESSION_STOP % (task["id"],))
     writer = session if role == "executor" else None
     out, stop = _verb_or_stop(ctx, "audit-lookup.py", [
         ctx["manifest"], "brief", task["id"], "--role",
@@ -3262,12 +3177,7 @@ def dispatch(ctx, phase, task, role, tree=None):
         _record, argv = open_dispatch(ctx, task, 0, lambda record: writer_argv(
             ctx, task, writer, prompt, record, tree), tree)
         return writer_said(ctx, task["id"], writer, brief, argv)
-    if session:
-        return reviewer_dispatch(ctx, phase, task, session, brief, tree)
-    model = (task.get("model") if role == "executor"
-             else (phase.get("review") or {}).get("model")) or "unset"
-    agent = EXECUTOR_AGENT if role == "executor" else REVIEWER_AGENT
-    return dispatch_said(ctx, role, task["id"], agent, model, brief)
+    return reviewer_dispatch(ctx, phase, task, session, brief, tree)
 
 
 # --- the writer's session ----------------------------------------------------------
@@ -3977,12 +3887,18 @@ def writer_wait(ctx, task):
     what it knows is the children it started itself and saw exit, so a wait on
     one of those is a stop and a wait on any other command - which another
     session may be running - is the model's (`auto_answer`). None once a record
-    holds an outcome, or when no writer was dispatched."""
+    holds an outcome, or the task's own session record has noted one for the
+    latest dispatch, or when no writer was dispatched."""
     held = writer_state(ctx, task)
     if not held["dispatches"]:
         return None
     last = held["dispatches"][-1]
     if read_sessions(last["record"]):
+        return None
+    # The record file lives in the state directory, which a fresh clone or a
+    # cleaned checkout does not have; the outcome noted on the task is in the
+    # plan, so a round it notes has ended and is never waited on again.
+    if held["noted"].get(str(last["seq"])):
         return None
     return wait_said(ctx, task["id"], project_relative(ctx, last["record"]),
                      last.get("argv") or [])
@@ -4245,27 +4161,6 @@ def resume_prompt(lines, head=None):
                          "entry per acceptance clause."]) + "\n"
 
 
-def writer_path_on(ctx):
-    """Whether the writer setting reads whole - `executor.writerBudgetUsd`
-    present, `executor.writerModel` a full id when set - so a `resume` has a
-    session to send to."""
-    writer, problem = writer_setting(ctx["config"])
-    return bool(writer) and not problem
-
-
-def without_writer_way(pending, ctx):
-    """What to answer instead of `resume` on the decision `pending` when the
-    writer path is off, read off the answers `DECISIONS` gives it: a fresh
-    `retry` where it offers one the drive would take (`base_refused`, over the
-    start's base mark, `decision_mark`), else `block` - or the setting put
-    back."""
-    _options, needs = DECISIONS[pending["decision"]]
-    if "retry" in answers_open(decision_mark(ctx, pending), pending):
-        return "answer retry"
-    return "answer block%s, or set executor.%s again and answer resume" % (
-        " with --reason" if "block" in needs else "", WRITER_BUDGET_KEY)
-
-
 def resume_writer(ctx, task, pending, tree=None):
     """`--answer resume` on a red gate: the failing lines go to the recorded
     session as its prompt, in the next round, and no attempt is spent - never
@@ -4276,9 +4171,7 @@ def resume_writer(ctx, task, pending, tree=None):
         return stop
     writer, problem = task_writer(ctx, task)
     if problem or not writer:
-        return _stopped(ctx, "%s, so there is no writer session to resume; %s" % (
-            problem or "executor.%s is not set" % (WRITER_BUDGET_KEY,),
-            without_writer_way(pending, ctx)))
+        return _stopped(ctx, problem or NO_SESSION_STOP % (task["id"],))
     held = writer_state(ctx, task)
     round_n = held["resumes"] + 1
     prompt = session_record(ctx, task, held["seq"])[:-len(".jsonl")] + ".prompt.md"
@@ -4856,10 +4749,8 @@ def decided_elsewhere(held, runs, elsewhere):
 # a refused proof or an unanswered clause sends the writer's session a round,
 # which MAX_RESUME_ROUNDS counts rather than the attempts; every other spends
 # none. Keyed by the answer, and by `(decision, answer)` where one word has a
-# cost of its own there: `resume` on `no-executor-return` has the executor
-# this start already dispatched run its submit block, and counts no round
-# (`answer_spends`; a session executor's `resume` is the writer's round like
-# any other, which `resume_writer` counts). The rule lines of STEPS say the same in words, and the
+# cost of its own there (`answer_spends`); none does now, since every `resume`
+# sends a writer session a round. The rule lines of STEPS say the same in words, and the
 # drive's suite holds each such word to this table through a reading built
 # from these words; the lines are not built from it, since each sits in a
 # sentence about its own decision.
@@ -4874,8 +4765,7 @@ ANSWER_SPENDS = {
     "re-review": None,
     "recheck": None, "redispatch": None, "redo": None, "rerun": None,
     "resume": SPENDS_ROUND, "retry": SPENDS_ATTEMPT, "sign-off": None,
-    "widen": None,
-    ("no-executor-return", "resume"): None}
+    "widen": None}
 # The key the start's base mark carries while a red decided over it is
 # unknown and its base can still be measured - stopped before a reading, or
 # measured for another red (`base_still_open`). A base settled as
@@ -4935,8 +4825,7 @@ def answers_open(held, pending):
                  and o not in gone
                  and not (o == "resume" and not pending.get("session")
                           and (pending["decision"] == "gate-red-base-unknown"
-                               or (pending["decision"] == "no-executor-return"
-                                   and pending.get("kind") == "session"))))
+                               or pending["decision"] == "no-executor-return")))
 
 
 def base_still_open(ctx, task, text, unknown):
@@ -7691,8 +7580,7 @@ def red_refused(ctx, task, why):
     re-proof no longer proves: back to the session that wrote it while a round
     is left, else a fresh retry. Nothing is filed and no lock moves."""
     session = recorded_session(task)
-    if (session and writer_path_on(ctx)
-            and writer_state(ctx, task)["resumes"] < MAX_RESUME_ROUNDS):
+    if (session and writer_state(ctx, task)["resumes"] < MAX_RESUME_ROUNDS):
         return decision(ctx, "red-refused-writer", task, _clip(why, 160),
                         extra={"session": session, "failing": [_clip(why, 2000)],
                                "prompt": RED_REFUSED_HEAD})
@@ -7709,8 +7597,7 @@ def clauses_uncovered(ctx, task, result, clauses, left=()):
     if left:
         why = "%s; carried commit(s) left out: %s" % (why, _clip("; ".join(left), 160))
     session = recorded_session(task)
-    if (session and writer_path_on(ctx)
-            and writer_state(ctx, task)["resumes"] < MAX_RESUME_ROUNDS):
+    if (session and writer_state(ctx, task)["resumes"] < MAX_RESUME_ROUNDS):
         return decision(ctx, "clauses-uncovered-writer", task, why, extra={
             "session": session, "prompt": CLAUSES_UNCOVERED_HEAD,
             "failing": _cc.resume_text(result, clauses).splitlines()})
@@ -9803,9 +9690,9 @@ def _lock_turn(facts):
 
 
 def _commit_route(facts):
-    """The writer's own commit when the writer path is on and a session is
-    recorded to resume, else the commit verb."""
-    if _fact(facts, "writerPath") and _fact(facts, "session"):
+    """The writer's own commit when a session is recorded to resume, else the
+    commit verb."""
+    if _fact(facts, "session"):
         return "writer-commit", None
     return "commit-verb", None
 
@@ -9915,7 +9802,6 @@ def close_task(ctx, phase, task, intent_basis=None):
         return decision(ctx, "tests-moved", task, ", ".join(changed),
                         extra={"changed": changed})
     route, _none = _close_plan("route", {
-        "writerPath": lambda: writer_path_on(ctx),
         "session": lambda: recorded_session(task)})
     # THE RECORD COMMIT IS TIMED HERE, as the commit verb's own runs added up
     # (`commit_verb`): no record of it holds a length, and the close below is
@@ -14051,17 +13937,13 @@ def apply_answer(ctx, manifest, phase, pending, answer, reason,
             return stop
         return resume_writer(ctx, task, pending,
                              member_tree(ctx, task["id"]))
-    if answer == "resume" and pending.get("kind") == "session":
+    if answer == "resume" and pending["decision"] == "no-executor-return":
         # A session executor that returned nothing goes back to its recorded
         # session as a round, like a red gate's writer: there is no Agent to
         # message, and `answers_open` offers this only with a session recorded.
         return resume_writer(ctx, task, dict(
             pending, failing=[NO_RETURN_RESUME_LINE],
             prompt=NO_RETURN_RESUME_HEAD), member_tree(ctx, task["id"]))
-    if answer == "resume":
-        # The stop note stays on the task, so a return still unfiled is asked
-        # about again on the next `next`; no attempt is spent.
-        return resume_said(ctx, task["id"])
     if answer == "measure-base":
         # The start's base mark is dropped (`drop_base`), so the red's base is
         # due again: the gate's verdict is repeated rather than measured, its
@@ -14398,8 +14280,8 @@ def dispatch_phase_review(ctx, phase):
     brief - one per slice of a brief cut at the reader budget - and the
     reviewer Agent otherwise."""
     session, problem = writer_setting(ctx["config"])
-    if problem:
-        return _stopped(ctx, problem)
+    if problem or not session:
+        return _stopped(ctx, problem or NO_SESSION_STOP % (phase["id"],))
     out, stop = _verb_or_stop(ctx, "audit-lookup.py", [
         ctx["manifest"], "brief", phase["id"], "--role", "phase",
         "--project", ctx["project"]])
@@ -14419,25 +14301,17 @@ def dispatch_phase_review(ctx, phase):
                              "%s\n(the driver found no brief naming a head in "
                              "this)" % (out,))
     hold_signoff(ctx, "the phase review's head", **{REVIEW_HEAD_FIELD: head.group(1)})
-    model = (phase.get("review") or {}).get("model") or "unset"
     cut = _BRIEF_SLICE.findall(text)
     if not cut:
-        if session:
-            return phase_review_session_dispatch(ctx, phase, head.group(1),
-                                                 session, [None], fresh=True)
-        return dispatch_said(ctx, "phase", phase["id"], REVIEWER_AGENT, model,
-                             project_relative(ctx, brief))
+        return phase_review_session_dispatch(ctx, phase, head.group(1),
+                                             session, [None], fresh=True)
     # A brief past the reader budget: a slice return left by an earlier dispatch
     # at this head is dropped, so this round is the one the last slice completes.
     for held in slice_return_paths(ctx, phase["id"], head.group(1)):
         os.remove(held)
-    if session:
-        return phase_review_session_dispatch(
-            ctx, phase, head.group(1), session,
-            [(int(n), int(total)) for n, total, _path in cut], fresh=True)
-    return dispatch_said(ctx, "phase", phase["id"], REVIEWER_AGENT, model,
-                         [project_relative(ctx, path.strip())
-                          for _n, _total, path in cut])
+    return phase_review_session_dispatch(
+        ctx, phase, head.group(1), session,
+        [(int(n), int(total)) for n, total, _path in cut], fresh=True)
 
 
 # --- the phase review as a reviewer session ------------------------------------
@@ -18826,32 +18700,6 @@ def build_parser():
                           "reader budget that this reviewer holds")
     brf.add_argument("--project-dir", dest="project_dir", default=None)
     brf.add_argument("--verbose", action="store_true")
-    sbm = sub.add_parser("submit", help="file an agent's return, read on stdin: "
-                         "the stamp taken, the red-first helper run, then filed - "
-                         "an executor's as the task's writer's claim record, "
-                         "replaced each round")
-    sbm.add_argument("id", help="the task id, or the phase id of a phase review")
-    sbm.add_argument("manifest", nargs="?", default=None,
-                     help="the manifest (default: the project's configured one)")
-    sbm.add_argument("--role", required=True, choices=_fr.RETURN_ROLES)
-    sbm.add_argument("--head", default=None, metavar="SHA",
-                     help="a phase review's head, as its brief names it")
-    sbm.add_argument("--shown", default=None, metavar="ID@SHA,...",
-                     help="the tasks a phase review's brief showed, as its "
-                          "filing command names them; recorded by the verb")
-    sbm.add_argument("--slice", default=None, metavar="N/TOTAL",
-                     help="a phase review's slice, as its brief prints it: the "
-                          "return is held until every slice has filed, then "
-                          "they file as the one phase return")
-    sbm.add_argument("--project-dir", dest="project_dir", default=None)
-    sbm.add_argument("--case", action="append", default=[],
-                     help="passed to the red-first helper; needs a test command")
-    sbm.add_argument("--introduces", action="append", default=[],
-                     help="passed to the red-first helper; needs a test command")
-    sbm.add_argument("--deps-from", dest="deps_from", default=None,
-                     help="passed to the red-first helper; needs a test command")
-    sbm.add_argument("--verbose", action="store_true",
-                     help="print each verb's run above the result")
     bsr = sub.add_parser(BASE_RUN_VERB, help="measure the base of a red task "
                          "gate that next launched to the background: the "
                          "run: line of its dispatch-base step")
@@ -19042,58 +18890,28 @@ def run_base_run(args, out):
     return code
 
 
-def handback_lines(code):
-    """The line `submit` ends on: hand back the filed line, or the refusal."""
-    return step_text("handback-filed" if code == E_OK else "handback-refused")
-
-
-def run_submit(args, cmd, out, stdin):
-    if (args.case or args.introduces or args.deps_from) and not cmd:
-        sys.stderr.write("drive-phase.py: --case, --introduces and --deps-from are "
-                         "the red-first helper's, and need a test command after "
-                         "`--`\n%s\n" % ("\n".join(handback_lines(E_USAGE)),))
-        return E_USAGE
-    try:
-        manifest, ctx = project_context(args)
-    except Exception as exc:                                   # noqa: BLE001
-        sys.stderr.write("drive-phase.py: %s\n%s\n" % (
-            exc, "\n".join(handback_lines(E_USAGE))))
-        return E_USAGE
-    if stdin is None:
-        stdin = sys.stdin.read() if not sys.stdin.isatty() else ""
-    ctx["phase"] = args.id
-    code, said = submit(ctx, manifest, args, cmd, stdin)
-    out("\n".join([render(ctx, code, said)] + handback_lines(code)))
-    return code
-
-
 def main(argv, out=print, stdin=None):
     argv = list(argv)
-    # Everything after the first `--` is the red-first run's test command, kept
-    # from the parser so that command's own flags are never read as these.
-    cmd = argv[argv.index("--") + 1:] if "--" in argv else None
-    argv = argv[:argv.index("--")] if "--" in argv else argv
+    if "--" in argv:
+        # No verb takes a command after `--` any more: the one that did filed
+        # an agent's return, and no agent files one.
+        sys.stderr.write("drive-phase.py: no verb takes a command after `--`\n")
+        return E_USAGE
     parser = build_parser()
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
         return E_USAGE if exc.code else E_OK
-    if args.action == "submit":
-        return run_submit(args, cmd, out, stdin)
-    if args.action == "brief" and cmd is None:
+    if args.action == "brief":
         return run_brief(args, out)
-    if args.action == "restore" and cmd is None:
+    if args.action == "restore":
         return run_restore(args, out)
-    if args.action == BASE_RUN_VERB and cmd is None:
+    if args.action == BASE_RUN_VERB:
         return run_base_run(args, out)
-    if args.action == "auto" and cmd is None:
+    if args.action == "auto":
         return run_auto(args, out)
-    if args.action == LAUNCH_VERB and cmd is None:
+    if args.action == LAUNCH_VERB:
         return run_launch(args, out)
-    if cmd is not None:
-        sys.stderr.write("drive-phase.py: only `submit` takes a command after "
-                         "`--`\n")
-        return E_USAGE
     try:
         ctx = context(args)
     except Exception as exc:                                   # noqa: BLE001

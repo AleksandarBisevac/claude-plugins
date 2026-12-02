@@ -51,7 +51,7 @@ def _status(status):
 def _rows():
     """Every row of the table the purity case runs, with what it must answer."""
     return [
-        (lambda: _exit("dispatch-executor"), M.EXIT_CODES["dispatch"]),
+        (lambda: _exit("dispatch-writer"), M.EXIT_CODES["dispatch"]),
         (lambda: _exit("decide-gate-red"), M.EXIT_CODES["judge"]),
         (lambda: _exit("done", usage=True), M.EXIT_CODES["usage"]),
         (lambda: _status("no-such-status"), "stop-unknown"),
@@ -99,9 +99,9 @@ def _cases(check):
 
     check("dc2 a dispatch and a decision exit apart - the pair `next` once "
           "exited 0 for both: dispatch %r, judge %r, ask %r, review %r" % (
-              _exit("dispatch-executor"), _exit("decide-gate-red"),
+              _exit("dispatch-writer"), _exit("decide-gate-red"),
               _exit("decide-high-risk"), _exit("decide-triage")),
-          len({_exit("dispatch-executor"), _exit("decide-gate-red"),
+          len({_exit("dispatch-writer"), _exit("decide-gate-red"),
                _exit("decide-high-risk"), _exit("decide-triage"),
                _exit("wait-gate"), _exit("done")}) == 6)
 
@@ -109,7 +109,7 @@ def _cases(check):
           "the script exits with - 0, 1 and 2 - and a usage refusal is usage "
           "whatever step it printed",
           (_exit("done"), _exit("stopped"), _exit("done", usage=True),
-           _exit("dispatch-executor", usage=True)) == (0, 1, 2, 2))
+           _exit("dispatch-writer", usage=True)) == (0, 1, 2, 2))
 
     wrong = [(step, verb, _exit(step)) for step, verb in M.SIGNAL_VERBS.items()
              if _exit(step) != M.EXIT_CODES[verb]]
