@@ -56,13 +56,15 @@ verb writes and refuses, and what the run commands leave behind, is
      are the drive's steps, in the order *The drive settles the writer session* below gives. A
      prompt typed by hand is checked by nothing; the computed one is held by
      `audit-lookup.py`'s cases in `tests/test_audit_lookup.py` (in the source repository).
-   - **The skills the plan names are resolved, not handed over.** `_areas.resolve_skills`
+   - **The skills the plan names are resolved, then named to the session.** `_areas.resolve_skills`
      resolves a task's list as `meta.defaultSkills` first, then each tag's
      `meta.areas[tag].skills`, then `task.skills`, deduped, area first — house conventions
      before task specifics, because a session that reads the specifics first has already made the
-     decisions the conventions were meant to inform. `/audit:doctor` names every skill the plan
-     uses (`plan_skill_refs`); the writer prompt above carries none of them, so nothing here loads
-     a skill into the session, and nothing enforces that a writer applied one.
+     decisions the conventions were meant to inform. The drive passes the resolved names to the
+     session runner (`session_skills`, then one `--skill` per name in `writer_argv`), and the
+     runner discloses each by name, description and checklist, the body loading through the
+     Skill tool; the prompt above carries none of them. `/audit:doctor` names every skill the
+     plan uses (`plan_skill_refs`). Nothing checks whether the writer applied a skill.
    - **Test discipline by `task.tests.mode`** is what the task owes, and the drive checks it:
      - `tdd` → a test asserting each item in `task.tests.add`, written from the task's own
        text before the implementation it will run against, that **FAILS on current code**

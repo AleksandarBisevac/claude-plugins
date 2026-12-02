@@ -3733,7 +3733,8 @@
       "P169.32-6l3",
       "P176.1",
       "P176.2-ihj",
-      "P196.2"
+      "P196.2",
+      "P197.39-m4f"
     ],
     "plugins/audit/hooks/detect-plan-skip.py": [
       "P1.1",
@@ -4148,7 +4149,8 @@
       "P197.13-m4f",
       "P197.36-m4f",
       "P197.37-m4f",
-      "P197.38-m4f"
+      "P197.38-m4f",
+      "P197.39-m4f"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -4394,7 +4396,8 @@
       "P168.4",
       "P169.9",
       "P196.1",
-      "P196.2"
+      "P196.2",
+      "P197.39-m4f"
     ],
     "plugins/audit/schema/audit-plan.schema.json": [
       "P1.5",
@@ -13823,7 +13826,8 @@
       "P176.2-ihj",
       "P195.8-fj9",
       "P197.37-m4f",
-      "P197.38-m4f"
+      "P197.38-m4f",
+      "P197.39-m4f"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -16319,6 +16323,9 @@
     ],
     "changelog.d/P197.38.fixed.md": [
       "P197.38-m4f"
+    ],
+    "changelog.d/P197.39.fixed.md": [
+      "P197.39-m4f"
     ]
   },
   "bugs": [

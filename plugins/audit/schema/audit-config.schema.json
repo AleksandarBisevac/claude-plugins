@@ -475,7 +475,7 @@
         "maxHours": {
           "type": "number",
           "exclusiveMinimum": 0,
-          "description": "How many hours a single spawned executor may be CONTINUED onto further tasks (never re-spawned) before the orchestrator stops preferring that and hands it back instead, with a summary, for a fresh executor to pick up from. Default 3 - the point measured in this project's own runs where a continued agent's per-turn cost roughly triples, almost entirely in material it had already read once. Not enforced by any hook; the orchestrator reads it when it decides whether to continue a running agent (reference/execute-task.md's continuation rule). A value that is not a positive number is refused (hooks/_config.py's executor_context_bound_hours returns null), not read as the default."
+          "description": "How many hours a single spawned executor may be CONTINUED onto further tasks (never re-spawned) before the orchestrator stops preferring that and hands it back instead, with a summary, for a fresh executor to pick up from. Default 3 - the point measured in this project's own runs where a continued agent's per-turn cost roughly triples, almost entirely in material it had already read once. Validated and shown in the panel, read by no run: no hook enforces it and the drive hands a session one task and never a second (reference/execute-task.md's continuation rule). A value that is not a positive number is refused (hooks/_config.py's executor_context_bound_hours returns null), not read as the default."
         },
         "waveWidth": {
           "oneOf": [

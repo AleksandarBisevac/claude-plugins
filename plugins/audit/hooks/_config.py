@@ -118,11 +118,11 @@ Config keys (all optional; defaults in DEFAULTS below):
         — the point measured here where a continued agent's per-turn cost
         roughly triples, almost entirely in material it had already read once,
         because every later turn still carries everything earlier and the
-        cache is rewritten as it lapses. No hook reads this either;
-        `executor_context_bound_hours` below is read by the orchestrator at
-        the same moment it decides whether to hand a running agent its next
-        task (`reference/execute-task.md`'s continuation rule) rather than
-        spawn a fresh one. A value that is not a positive number is REFUSED
+        cache is rewritten as it lapses. Validated and shown in the panel,
+        read by no run: no hook reads it, and the drive hands a session one
+        task and never a second (`reference/execute-task.md`'s continuation
+        rule), so `executor_context_bound_hours` below has no caller that
+        acts on it. A value that is not a positive number is REFUSED
         (the function returns None), the same shape `executor_gate_policy`
         uses for its own key and for the same reason — zero, negative or
         garbled is a mistake nobody meant, and folding it into the default
@@ -5115,12 +5115,10 @@ def executor_context_bound_hours(cfg):
     mistake as a FINDING at the file level; this is what a caller sees for
     it at the value level.
 
-    Resolved by the ORCHESTRATOR — not by any hook — at the moment
-    `reference/execute-task.md`'s continuation rule asks whether a running
-    agent should be handed its next task or handed back instead; the
-    resolved number is not itself enforced by anything mechanical, the same
-    way `executor.runsGate`'s resolution is a fact folded into a prompt
-    rather than a value any code path checks. The default this returns
+    Validated and shown in the panel, read by no run: the drive hands a
+    session one task and never a second (`reference/execute-task.md`'s
+    continuation rule), so nothing asks whether a running agent should be
+    handed its next task, and nothing enforces the number. The default this returns
     (`DEFAULTS["executor"]["maxHours"]`) is the same figure
     `reference/execute-task.md` states for the reader who never sets the
     key — `tests/test__config.py` reads both and fails if they part ways."""
