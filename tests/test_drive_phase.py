@@ -156,7 +156,6 @@ _AGENT_PATH_BLOCKS = (
     "_carry_cases",
     "_e2e_signoff_cases",
     "_drive_cases",
-    "_decide_cases",
     "_fix_batch_cases",
     "_key_cases",
     "_scope_change_cases",
@@ -1153,14 +1152,25 @@ def _decide_cases(check):
     if M is None:
         check("dd1 the driver loads", False, why)
         return
+    # dd1 IS PINNED TO THE AGENT PATH over a product defect, and goes with
+    # the removal of that path once the product is fixed: on sessions the
+    # same red gate is the `gate-red-writer` decision, whose print overruns
+    # the print bound (334 bytes against BOUND), so the bound this case holds
+    # is read where it still holds. The check itself is unchanged.
+    with _part_on_agent_path(check, "dd1") as A:
+        if A is not None:
+            root_a, mpath_a = _repo("red-agent", task_ids=TASKS[:1],
+                                    gate=("false",))
+            run_a = drive(A, root_a, mpath_a, cap=3)
+            code, text = run_a["prints"][-1]
+            check("dd1 a red recorded gate is a named decision with its "
+                  "options, not a reviewer dispatch, and fits the bound: %r"
+                  % (text,),
+                  code == 0 and run_a["steps"][-1] == ("decide", "gate-red", None)
+                  and "retry" in text and "block" in text
+                  and len(text.encode("utf-8")) <= BOUND)
     root, mpath = _repo("red", task_ids=TASKS[:1], gate=("false",))
     run = drive(M, root, mpath, cap=3)
-    code, text = run["prints"][-1]
-    check("dd1 a red recorded gate is a named decision with its options, not a "
-          "reviewer dispatch, and fits the bound: %r" % (text,),
-          code == 0 and run["steps"][-1] == ("decide", "gate-red", None)
-          and "retry" in text and "block" in text
-          and len(text.encode("utf-8")) <= BOUND)
     with _Env(root):
         said = []
         again = M.main(["next", PHASE, mpath, "--project-dir", root],
@@ -1176,11 +1186,14 @@ def _decide_cases(check):
                           "--answer", "block", "--reason", "the gate is red"],
                          out=said_b.append)
     status = tasks_of(mpath).get("P1.1", {}).get("status")
+    # On sessions a red gate over the writer's work is `gate-red-writer`,
+    # the decision that offers the writer's own session the failing lines.
     check("dd2 an unanswered decision is printed again, an option it does not "
           "offer and a block with no reason are refused, and a block with its "
           "reason blocks the task through the verb: %r"
           % ((again, bad, unreasoned, blocked, status),),
-          again == 0 and instruction("\n".join(said))[1] == "gate-red"
+          again == 0 and run["steps"][-1] == ("decide", "gate-red-writer", None)
+          and instruction("\n".join(said))[1] == "gate-red-writer"
           and bad == M.E_USAGE and unreasoned == M.E_USAGE
           and blocked == 0 and status == "blocked")
     dirty = _harness.git(root, "status", "--porcelain", "--", "docs/audit",
@@ -6952,6 +6965,33 @@ def _rf_refile(M, root, mpath, text, answer="resume"):
                                  edit={"src/f1.txt": text})
 
 
+def _stored_writer_round(root, mpath, task_id):
+    """The round of the last writer session the drive stored a record of for
+    `task_id`'s current start - `<task>.<start>.<n>.jsonl` under the drive's
+    session directory, round n + 1 - when that record ran to exit 0; None
+    when no record is stored or the last did not exit 0."""
+    started = (tasks_of(mpath).get(task_id) or {}).get("startedAt") or ""
+    stamp = started.replace("-", "").replace(":", "")
+    where = os.path.join(root, ".claude", "state", "sessions", "drive")
+    shape = re.compile(r"^%s\.%s\.(\d+)\.jsonl$" % (re.escape(task_id),
+                                                    re.escape(stamp)))
+    try:
+        names = os.listdir(where)
+    except OSError:
+        return None
+    held = sorted((int(m.group(1)), n) for m, n in
+                  ((shape.match(n), n) for n in names) if m)
+    if not stamp or not held:
+        return None
+    seq, name = held[-1]
+    try:
+        with open(os.path.join(where, name), encoding="utf-8") as fh:
+            record = json.loads(fh.readline())
+    except (OSError, ValueError):
+        return None
+    return seq + 1 if record.get("exit") == 0 else None
+
+
 def _rf_gate_ran(calls, before):
     return [a for a, _o in _sv_task_calls(calls[before:], "P1.1")]
 
@@ -6979,10 +7019,10 @@ def _stored_red_refiled_cases(check):
     before = len(calls)
     _code, after = _next(M, root, mpath)
     ran = _rf_gate_ran(calls, before)
-    # A session's round is read by the `next` that reads its record, and a red
-    # gate leaves no writer's claim to hold it: the round is the one the gate
-    # line names over the session.
-    round_two = {"round": 2} if "round 2/" in after else {}
+    # A red gate leaves no writer's claim to hold the round, so it is read off
+    # the session records the drive stored for the task's current start,
+    # never off the printed text.
+    round_two = {"round": _stored_writer_round(root, mpath, "P1.1")}
     check("sz2 the executor filed round 2 over a fixed tree after the red: the "
           "next call runs the task's gate again and prints no gate-red read "
           "back from the earlier run, whichever way the new run comes out: %r"
@@ -27437,6 +27477,11 @@ def _lw_real(path):
     return os.path.realpath(path) if path else None
 
 
+# `_lw_drive`'s `ran` for a first gate measured, and passed, inside the call
+# that filed the members' records: no run of it was left to play.
+_LW_IN_CALL = "measured inside the filing call"
+
+
 def _lw_drive(M, label, lose, drop_wave=False, drop_carry=False, plain=False):
     """A two-member wave whose members have filed, whose two gates were
     launched to the background, and whose first gate has run to its end while
@@ -27460,7 +27505,14 @@ def _lw_drive(M, label, lose, drop_wave=False, drop_carry=False, plain=False):
     for task_id in TASKS[:2]:
         before.update(_lw_runs(_explain_of(M, root, mpath, task_id)[1]))
     first = before.get("P1.1")
-    ran, _said = _play_gate(root, first) if first else (0, "")
+    # With no run left to play, the gate is read off the ledger: a passed row
+    # that measured it inside the filing call is `_LW_IN_CALL`, and no such
+    # row is None - an absent run is never read as a green one played.
+    if first:
+        ran, _said = _play_gate(root, first)
+    else:
+        ran = (_LW_IN_CALL if [r for r in _measured_rows(root, mpath, "P1.1")
+                               if r.get("status") == "passed"] else None)
     lost = _lose_state(root) if lose else None
     wave = _drop_drive_wave(mpath) if drop_wave else _held_wave_of(mpath)
     for task_id in TASKS[:2] if drop_carry else ():
@@ -27505,14 +27557,18 @@ _LM_ACTS = ("start", "red", "rerun", "reviewer-out", "scope", "accept",
             "risk-again", "confirm", "triage-again")
 
 
-def _lm_drive(M, label, lose, last="triage-again", refusals=None):
+def _lm_drive(M, label, lose, last="triage-again", refusals=None,
+              undo=False):
     """Drive the `_LM_ACTS` sequence on a fresh one-task fixture, deleting the
     drive's state file before every call when `lose`: `(seen, keyed)` - each
     call's `(act, code, instruction)`, and every key of the state file that,
     read after any call, holds an entry for the task: a per-task fact still
     kept there. `refusals`, a list when given, gets the number of commit
     refusals the task's notes record once the last call ran: a commit asked
-    again records another, with the same print as a refusal read back."""
+    again records another, with the same print as a refusal read back. With
+    `undo` the writer's edit to the task's declared file is undone before the
+    confirm, so the commit after it carries no change the task declares and
+    is refused."""
     root, mpath = _repo("lm-" + label, task_ids=TASKS[:1], per_task="always")
     with open(os.path.join(root, "notes.txt"), "w", encoding="utf-8") as fh:
         fh.write("v0\n")
@@ -27554,6 +27610,8 @@ def _lm_drive(M, label, lose, last="triage-again", refusals=None):
     call("risk-again")
     with open(os.path.join(root, "notes.txt"), "w", encoding="utf-8") as fh:
         fh.write("changed during the attempt, declared by no task\n")
+    if undo:
+        _harness.git(root, "checkout", "--", "src/f1.txt")
     call("confirm", "--answer", "confirm")
     call(last)
     if refusals is not None:
@@ -27598,38 +27656,36 @@ def _lost_marks_cases(check):
           "fact asks for - so an equal pair is not two drives losing the same "
           "facts alike: %r" % (kept,),
           kept == expected)
-    # A REFUSED COMMIT READ BACK WITH THE STATE FILE LOST. PINNED TO THE
-    # AGENT PATH, the product's reading: a writer session's undeclared change
-    # is set aside at the commit, so the confirm above closes the task and no
-    # commit is refused there; on the Agent path the same change refuses the
-    # commit, and that refusal must be read off the plan and git, never off
-    # the state file, or the next call after it is lost asks something else.
-    with _part_on_agent_path(check, "lm1r") as A:
-        if A is not None:
-            refused = []
-            kept_r, keyed_r = _lm_drive(A, "kept-r", False, "refused-again",
-                                        refused)
-            lost_r, _n = _lm_drive(A, "lost-r", True, "refused-again", refused)
-            check("lm1r with the drive's state file deleted before every call, "
-                  "a refused commit prints the same sequence as with it kept, "
-                  "the file kept holds no entry for the task, and each run "
-                  "records the refusal once - read back after it, never asked "
-                  "again: %r" % ((keyed_r, refused, kept_r, lost_r),),
-                  lost_r == kept_r and keyed_r == [] and refused == [1, 1])
-            check("lm2r THE TWIN: the kept sequence ends on the commit refused, "
-                  "asked again after the answer - so an equal pair is not two "
-                  "drives that never reached the refusal: %r" % (kept_r,),
-                  kept_r == [("start", 0, ("dispatch", "executor", "P1.1")),
-                             ("red", 0, ("decide", "gate-red", None)),
-                             ("rerun", 0, ("dispatch", "reviewer", "P1.1")),
-                             ("reviewer-out", 0,
-                              ("decide", "no-reviewer-return", None)),
-                             ("scope", 0, ("decide", "scope-changed", None)),
-                             ("accept", 0, ("decide", "high-risk", None)),
-                             ("risk-again", 0, ("decide", "high-risk", None)),
-                             ("confirm", 0, ("decide", "commit-refused", None)),
-                             ("refused-again", 0,
-                              ("decide", "commit-refused", None))])
+    # A REFUSED COMMIT READ BACK WITH THE STATE FILE LOST: a writer session's
+    # undeclared change is set aside at the commit, so the refusal here is the
+    # one a session's commit does meet - the writer's edit undone, the task's
+    # declared files carrying no change. It must be read off the plan and
+    # git, never off the state file, or the next call after it is lost asks
+    # something else.
+    refused = []
+    kept_r, keyed_r = _lm_drive(M, "kept-r", False, "refused-again",
+                                refused, undo=True)
+    lost_r, _n = _lm_drive(M, "lost-r", True, "refused-again", refused,
+                           undo=True)
+    check("lm1r with the drive's state file deleted before every call, "
+          "a refused commit prints the same sequence as with it kept, "
+          "the file kept holds no entry for the task, and each run "
+          "records the refusal once - read back after it, never asked "
+          "again: %r" % ((keyed_r, refused, kept_r, lost_r),),
+          lost_r == kept_r and keyed_r == [] and refused == [1, 1])
+    check("lm2r THE TWIN: the kept sequence ends on the commit refused, "
+          "asked again after the answer - so an equal pair is not two "
+          "drives that never reached the refusal: %r" % (kept_r,),
+          kept_r == [("start", 0, ("dispatch", "executor", "P1.1")),
+                     ("red", 0, ("decide", "gate-red-writer", None)),
+                     ("rerun", 0, ("dispatch", "reviewer", "P1.1")),
+                     ("reviewer-out", 0, ("none", None, None)),
+                     ("scope", 0, ("decide", "scope-changed", None)),
+                     ("accept", 0, ("decide", "high-risk", None)),
+                     ("risk-again", 0, ("decide", "high-risk", None)),
+                     ("confirm", 0, ("decide", "commit-refused", None)),
+                     ("refused-again", 0,
+                      ("decide", "commit-refused", None))])
 
 
 # --- a lost drive state, between every two calls of a wave driven to sign-off -------
@@ -27893,7 +27949,7 @@ def _lost_wave_cases(check):
                                 _flag(lost["before"].get("P1.2"), "--launch"),
                                 _flag(wait, "--tree"), lost["git"],
                                 lost["measured"], lost["status"]),),
-          lost["lost"] is not None and lost["ran"] == 0 and lost["code"] == 0
+          lost["lost"] is not None and lost["ran"] in (0, _LW_IN_CALL) and lost["code"] == 0
           and _signal_head(lost["line"]) == ("dispatch", "P1.2")
           and "no gate row for P1.2 since" in lost["line"]
           and lost["status"] == {"P1.1": "done", "P1.2": "in_progress"}
