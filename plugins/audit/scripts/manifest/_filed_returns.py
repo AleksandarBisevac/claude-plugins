@@ -743,6 +743,54 @@ def return_body(text, label):
         return None, "%s cannot be read as JSON (%s)" % (label, exc)
 
 
+# The key a return the drive files holds the session's last message under, whole:
+# None when the stream gave no message.
+SESSION_MESSAGE_FIELD = "writerClaim"
+_CLAIMS_HEAD = "claims:"
+
+
+def _paragraph_at(lines, start):
+    """The paragraph headed by `lines[start]`, or None when the head has nothing
+    under or beside it. It ends at a blank line, a code fence or the answer
+    object; blank lines straight under a bare head are stepped over."""
+    block = [lines[start]]
+    for line in lines[start + 1:]:
+        blank = not line.strip()
+        if blank and block == [_CLAIMS_HEAD]:
+            continue
+        if blank or line.lstrip().startswith(("```", "{")):
+            break
+        block.append(line)
+    return None if block == [_CLAIMS_HEAD] else "\n".join(block)
+
+
+def claims_block(message):
+    """The last paragraph of `message` headed by a line starting `claims:`, its
+    head included, or None when it holds none. A head spelled any other way
+    (indented, emphasised, a heading) is not read."""
+    if not isinstance(message, str):
+        return None
+    lines = [line.rstrip() for line in message.splitlines()]
+    blocks = [_paragraph_at(lines, at) for at, line in enumerate(lines)
+              if line.startswith(_CLAIMS_HEAD)]
+    return ([b for b in blocks if b] or [None])[-1]
+
+
+def _unclaimed_said(record):
+    """Why a record the drive filed carries no `claims`, as the tail of its
+    binding line; "" for one that carries them, and for a return no drive filed,
+    which has no session message to speak of."""
+    returned = record.get("return")
+    if not isinstance(returned, dict) or returned.get("claims") \
+            or SESSION_MESSAGE_FIELD not in returned:
+        return ""
+    if not isinstance(returned[SESSION_MESSAGE_FIELD], str):
+        return ("; the session's last message could not be read, so no "
+                "`claims:` paragraph was taken from it")
+    return ("; the session's last message held no `claims:` paragraph, so there "
+            "is none to carry")
+
+
 def claims_from_return(evidence_dir, task, journal_rows, checkout):
     """`(claims, problem)` - the `claims` text of `task`'s executor return for its
     current start (`executor_return`: the writer's record, else a return file
@@ -958,28 +1006,30 @@ def record_verdict_binding(task, verdict, digest_of=None, declared=None):
     if not isinstance(row, dict):
         return None, ("the writer's claim record (round %s) was not compared "
                       "with a graded digest - the verdict is `%s` and binds no "
-                      "gate run" % (record.get("round"), verdict.get("state"))), False
+                      "gate run%s" % (record.get("round"), verdict.get("state"),
+                                      _unclaimed_said(record))), False
     graded = (row.get("testedState") or {}).get("scopeDigest")
     run = row.get("runId")
     if graded is None and record.get("scopeDigest") is None:
         return None, ("the writer's claim record (round %s) is bound to run %s "
                       "as far as a digest can bind it - the task declares no "
                       "file the recorder does not write itself, so neither the "
-                      "run nor the record carries a declared-work digest"
-                      % (record.get("round"), run)), True
+                      "run nor the record carries a declared-work digest%s"
+                      % (record.get("round"), run, _unclaimed_said(record))), True
     problem = record_binding_problem(record, graded, run)
     lead = "the writer's claim record (round %s) is bound to the tree run %s " \
         "graded%s" % (record.get("round"), run, rebound_said(record))
     if problem is None:
-        return None, ("%s - its declared-work digest %s is the run's"
-                      % (lead, graded)), True
+        return None, ("%s - its declared-work digest %s is the run's%s"
+                      % (lead, graded, _unclaimed_said(record))), True
     widened = _widened_binding(task, record, graded, digest_of, declared)
     if widened is not None:
         return None, ("%s - the declared scope grew since it was recorded (by "
                       "%s), and the files it was taken over still hash to its "
                       "digest %s - the bytes its claims are about are the bytes "
-                      "the run graded"
-                      % (lead, ", ".join(widened), record.get("scopeDigest"))), True
+                      "the run graded%s"
+                      % (lead, ", ".join(widened), record.get("scopeDigest"),
+                         _unclaimed_said(record))), True
     return problem, None, False
 
 

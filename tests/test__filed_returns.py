@@ -1040,8 +1040,82 @@ def _falsifiers_cases(check):
           "defined)" % (gone,), gone == [])
 
 
+def _session_claims_cases(check):
+    """The `claims:` paragraph of a writer session's last message, from the
+    message to the commit message's paragraphs."""
+    import _loader                                 # noqa: E402  (load_script)
+    drive = _loader.load_script("drive-phase.py", modname="audit_drive_claims")
+    commit = _loader.load_script("_scoped_commit.py")
+    lift = getattr(M, "claims_block", lambda _message: "absent")
+    claims = "claims:\n1 src/a.py:1 is the change\n  wrapped onto a second line\n2 n/a"
+    tail = '\n{"1": {"delivered": false, "reason": "r"}}\n'
+    message = "All done.\n\n%s\n\nDependants: none.\n%s" % (claims, tail)
+    sha = "sha256:" + "a" * 64
+    row = {"runId": "R1", "testedState": {"scopeDigest": sha}}
+
+    def filed(last, why=None):
+        body = drive.writer_return({"id": "P1.1"}, ["src/a.py"],
+                                   {"status": "not-attempted", "basis": "b"},
+                                   "audit-stamp: v2 x", last, why)
+        body[M.TREE_DIGEST_FIELD] = sha
+        task = {"id": "P1.1", "startedAt": _START}
+        record, _why = M.claim_record(None, task, body, _START)
+        task[M.WRITER_CLAIM_FIELD] = record
+        return task
+
+    def carried(task):
+        return M.claims_from_return(_harness.fixture_root("claims-"), task, [],
+                                    None)
+
+    def line(task):
+        return M.record_verdict_binding(
+            task, {"state": "bound", "measured": row})[1]
+
+    task = filed(message)
+    got, problem = carried(task)
+    paragraphs = commit.commit_message("h", "Co: x", got)
+    check("sc1 a last message holding a claims: block puts the block in the task "
+          "commit's message, as its own paragraph with nothing of the message "
+          "around it: %r" % ((got, problem, paragraphs),),
+          problem is None and paragraphs == ["h", claims, "Co: x"])
+    check("sc2 ...and the binding line of that record says nothing about a "
+          "missing block: %r" % (line(task),),
+          "claims:` paragraph" not in line(task))
+
+    got = [lift("```\n%s\n```\n" % (claims,)),
+           lift("%s\n%s" % (claims, tail)),
+           lift("claims:\n1 old\n\nthen\n\n%s" % (claims,)),
+           lift("claims:\n\n1 spaced from its head\n"),
+           lift(claims.replace("\n", "\r\n"))]
+    check("sc3 the block ends at a closing fence or at the answer object, the "
+          "last of two wins, a blank line under the head is stepped over, and "
+          "CRLF reads as LF: %r" % (got,),
+          got == [claims, claims, claims, "claims:\n1 spaced from its head",
+                  claims])
+    got = [lift("All done." + tail), lift("the claims: were checked"),
+           lift("claims:\n"), lift("claims:\n\n" + tail.lstrip()), lift(None)]
+    check("sc4 a message with no paragraph headed `claims:` gives none - prose "
+          "naming the word, a bare head, a head over the answer object, no "
+          "message: %r" % (got,), got == [None] * 5)
+
+    none = filed("All done." + tail)
+    lost = filed(None, "its stream holds no result text")
+    got = (carried(none), line(none), line(lost),
+           M.record_verdict_binding(none, {"state": "no-gate"})[1])
+    check("sc5 with no block the commit carries no claims and the claims line "
+          "says the session's last message held none - bound or not compared - "
+          "and a message that could not be read is said as unread, not as "
+          "holding none: %r" % (got,),
+          got[0] == (None, None)
+          and "last message held no `claims:` paragraph" in got[1]
+          and "last message held no `claims:` paragraph" in got[3]
+          and "last message could not be read" in got[2]
+          and "held no" not in got[2])
+
+
 def _selftest():
     def body(check):
+        _harness.stage(check, "sc-block", _session_claims_cases)
         _harness.stage(check, "fz-block", _falsifiers_cases)
         _harness.stage(check, "cm-block", _clause_marker_cases)
         _harness.stage(check, "cb-block", _case_binding_cases)

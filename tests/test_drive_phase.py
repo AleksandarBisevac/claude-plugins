@@ -2182,7 +2182,8 @@ def _said(text, numbers=(1,), path=_WF_SRC):
     return "%s\n%s" % (text, _answer_json(numbers, path))
 
 
-_WF_CLAIM = "All clauses done.\n%s\n  " % (_answer_json((1,)),)
+_WF_BLOCK = "claims:\n1 src/mine.py:1 is the change"
+_WF_CLAIM = "All clauses done.\n\n%s\n\n%s\n  " % (_WF_BLOCK, _answer_json((1,)))
 
 
 def _wf_suite(cases):
@@ -4171,6 +4172,9 @@ def _writer_files_cases(check):
           and sorted(body.get("diffPaths") or []) == sorted([_WF_SRC, _WF_TEST])
           and str(body.get("stamp") or "").startswith("audit-stamp:")
           and body.get("gates") == {})
+    check("wf1b the message's `claims:` paragraph is the filed return's `claims`, "
+          "kept by `file-return`: %r" % (body.get("claims"),),
+          body.get("claims") == _WF_BLOCK)
     check("wf2 THE CLAIM IS NOT A VERDICT: the filed outcome says the writer's "
           "words are its claim, and the gate the drive ran is what turned the "
           "step green, not the message: %r" % ((line, body.get("outcome")),),

@@ -1354,6 +1354,27 @@ def _record_claims_cases(check, repos):
           graded is not None and code == 0 and len(paragraphs) == 3
           and paragraphs[1] == _RECORD_CLAIMS and _CLAIMS not in paragraphs)
 
+    # A RECORD THE DRIVE FILED from a message with no `claims:` block: no
+    # claims paragraph, and the claims line says why there is none.
+    bare = repos.make()
+    _write(os.path.join(bare["root"], OWNED), "a = 2  # the session's work\n")
+    _gate(bare)
+    _put_writer_record(bare, (_newest_row(bare).get("testedState")
+                              or {}).get("scopeDigest"), claims=None)
+    shard = _mio.read_json(bare["shard"])
+    for entry in shard["tasks"]:
+        if entry.get("id") == TASK:
+            del entry["writerClaim"]["return"]["claims"]
+            entry["writerClaim"]["return"]["writerClaim"] = "All done."
+    TI._write_json(bare["shard"], shard)
+    ncode, ntext = _cli(bare, "--subject", "the work", "--verbose")
+    nparagraphs = _message(bare, _head(bare)).split("\n\n")
+    check("wcc7 a commit of a drive-filed record whose session message held no "
+          "`claims:` paragraph carries none, and its claims line says so: %r"
+          % ((ncode, ntext[:900], nparagraphs),),
+          ncode == 0 and len(nparagraphs) == 2
+          and "last message held no `claims:` paragraph" in ntext)
+
     # A RECORD STAMPED ON ANOTHER TREE: its digest is not the one the gate
     # graded, so its claims are about bytes this commit does not carry.
     moved = repos.make()

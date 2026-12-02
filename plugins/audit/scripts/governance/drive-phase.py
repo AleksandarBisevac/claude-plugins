@@ -268,7 +268,8 @@ proof's block with its HEAD and digest, every re-proof, the stamp, why no
 `casesAdded` is bound (`casesAddedBasis`), and the last session's final message
 in `writerClaim` - kept as the session wrote it except that `file-return` scrubs
 machine paths from every committed return - a claim the gate and the reviewer
-grade. `close_task` refuses the commit with `tests-moved`, naming the files,
+grade. A `claims:` paragraph of that message is filed as `claims` too
+(`_filed_returns.claims_block`), which the task commit puts in its message. `close_task` refuses the commit with `tests-moved`, naming the files,
 while a test file differs from the locked digest: the filing and its review were
 of other bytes, so `retry` (a new start) is the way on. A file added under a
 declared test directory after the lock is not among the locked paths and is not
@@ -6705,7 +6706,7 @@ def cap_note(ctx, held, session):
 # over the bytes it is filed with. The filing replaces the task's writer's claim
 # record (`_fr.WRITER_CLAIM_FIELD`); the key below is the session's own last
 # message INSIDE that return, a different thing under the same word.
-WRITER_CLAIM_FIELD = "writerClaim"
+WRITER_CLAIM_FIELD = _fr.SESSION_MESSAGE_FIELD
 DIFF_PATHS_FIELD = "diffPaths"
 REPROOFS_FIELD = "reproofs"
 # Why a drive-filed return binds no case to a `tests.add` entry: the binding is
@@ -7781,11 +7782,13 @@ def writer_return(task, paths, block, stamp, claim, claim_why, reproofs=()):
     red-first block, the stamp, every re-proof over changed test files, and the
     last session's final message as the writer's CLAIM - which the recorded
     gate and the reviewer grade, never a verdict itself. `file-return` scrubs
-    machine paths from it as from every committed return."""
+    machine paths from it as from every committed return. A `claims:`
+    paragraph of that message is also set as `claims`, which the task commit
+    puts in its message."""
     tests = task.get("tests") if isinstance(task.get("tests"), dict) else {}
     added = [a for a in tests.get("add") or []
              if isinstance(a, str) and a.split(":", 1)[0].strip() in paths]
-    return {
+    body = {
         "gates": {},
         "outcome": {
             "technical": "Filed by the drive at the writer's green gate: the diff "
@@ -7804,6 +7807,10 @@ def writer_return(task, paths, block, stamp, claim, claim_why, reproofs=()):
         WRITER_CLAIM_FIELD: claim,
         DIFF_PATHS_FIELD: list(paths),
         REPROOFS_FIELD: list(reproofs)}
+    claims = _fr.claims_block(claim)
+    if claims is not None:
+        body["claims"] = claims
+    return body
 
 
 def file_writer_return(ctx, manifest, phase, task, tree=None):

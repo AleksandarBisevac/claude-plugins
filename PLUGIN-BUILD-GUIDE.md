@@ -2495,6 +2495,11 @@ the helper that writes them and the drive that binds them);
 `file_once` is the exclusive create that refuses a second filing and leaves the first
 byte-identical; `read_filed_return` reports a file that will not parse as a problem, never as
 an absence; `claims_from_return` hands the commit path the `claims` text verbatim.
+A writer session files nothing itself, so for a return the drive files `claims_block` lifts that
+text out of the session's last message (kept under `SESSION_MESSAGE_FIELD`): the last paragraph
+headed by a line starting `claims:`, ending at a blank line, a code fence or the answer object.
+With none, `record_verdict_binding`'s line says the message held none, or could not be read
+(`sc1`-`sc5`).
 **The writer's (executor's) return is not a file any more but a record on the task**,
 `writerClaim` (`WRITER_CLAIM_FIELD`, `readOnly` in the schema): `claim_record` builds the record
 a filing makes - start, round (one more within the start, 1 on a new one), moment, the
