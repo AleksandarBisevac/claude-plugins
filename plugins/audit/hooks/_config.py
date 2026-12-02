@@ -587,6 +587,19 @@ def writer_role(data, env=None):
     return value if value in WRITER_ROLES else UNKNOWN_WRITER_ROLE
 
 
+# The same environment names what the session was started FOR - the runner's
+# `--task`, a task id or a phase id - so a hook inside it can attribute the
+# session's spend. Mirrored in `run-agent-session.py`, which sets it.
+SESSION_SUBJECT_ENV = "AUDIT_SESSION_SUBJECT"
+
+
+def session_subject(env=None):
+    """The task or phase this runner-started session is for, or None when the
+    mark is absent or blank. Read from `env`, else this process's environment."""
+    source = os.environ if env is None else env
+    return str(source.get(SESSION_SUBJECT_ENV) or "").strip() or None
+
+
 def _deep_merge(base, over):
     """Shallow-per-key deep merge: nested dicts merged one level, others replaced.
 

@@ -466,11 +466,15 @@ def home_env(home):
 # than written a third time here. The drive's origin mark is how a drive the
 # owner typed names itself on the journal rows written under it, so a sweep that
 # drive started would hand every suite its actor; that name is read off
-# `_journal_io`, which is what reads the mark. Nothing is allowed through by name:
+# `_journal_io`, which is what reads the mark. The session subject says which task
+# or phase a runner-started session is for, so a sweep typed inside one would hand
+# every hook a suite starts that task; its name is read off the hooks' `_config`.
+# Nothing is allowed through by name:
 # CI's runners carry none of this family, and a suite that needs one of them sets it.
 SESSION_PREFIX = "CLAUDE_"
 SESSION_NAMES = ("CLAUDECODE", "AUDIT_LOCK_TOKENS",
                  _loader.load_hooks_config().WRITER_SESSION_ENV,
+                 _loader.load_hooks_config().SESSION_SUBJECT_ENV,
                  _journal_io.DRIVE_ORIGIN_ENV)
 
 # AN IDENTITY THE CALLER EXPORTS IS AMBIENT TOO. Refusing git's guess closes only
@@ -4493,6 +4497,11 @@ def _cases(check):
           "drive the owner typed hands no suite that origin: %r"
           % (sorted(_do_amb),),
           "AUDIT_DRIVE_ORIGIN" not in _do_amb and _do_amb.get("PATH") == "/bin")
+    _ss_amb = ambient_env({"AUDIT_SESSION_SUBJECT": "P9.1", "PATH": "/bin"})
+    check("se0s the session subject is dropped too, so a sweep typed inside a "
+          "task's session attributes no suite's calls to that task: %r"
+          % (sorted(_ss_amb),),
+          "AUDIT_SESSION_SUBJECT" not in _ss_amb and _ss_amb.get("PATH") == "/bin")
     check("se2 git's system config is switched off and identity guessing refused "
           "OVER whatever the caller carried, and no branch or identity is "
           "supplied in their place: %r"
@@ -4762,6 +4771,7 @@ def _cases(check):
                             + "    'prompt': e.get('GIT_TERMINAL_PROMPT'),\n"
                             "    'writer': e.get('AUDIT_WRITER_SESSION'),\n"
                             "    'origin': e.get('AUDIT_DRIVE_ORIGIN'),\n"
+                            "    'subject': e.get('AUDIT_SESSION_SUBJECT'),\n"
                             "    'own': subprocess.run(['git', 'var', "
                             "'GIT_AUTHOR_IDENT'], stdout=subprocess.PIPE, "
                             "stderr=subprocess.PIPE, env=dict(e, "
@@ -4783,6 +4793,7 @@ def _cases(check):
                          "AUDIT_LOCK_TOKENS": "sweep-probe-token",
                          "AUDIT_WRITER_SESSION": "writer",
                          "AUDIT_DRIVE_ORIGIN": "owner-prompt",
+                         "AUDIT_SESSION_SUBJECT": "P9.1",
                          "GIT_CONFIG_NOSYSTEM": "0",
                          "SWEEP_CLAUDE_PROBE": "kept",
                          "GIT_TERMINAL_PROMPT": "0"})
@@ -4824,6 +4835,11 @@ def _cases(check):
               % (_env.get("origin", "<no report>"),),
               ran["code"] == 0 and bool(_env) and "origin" in _env
               and _env.get("origin") is None)
+        check("x8s ...nor the session subject, which a hook the suite starts would "
+              "read as the task its calls belong to: %r"
+              % (_env.get("subject", "<no report>"),),
+              ran["code"] == 0 and bool(_env) and "subject" in _env
+              and _env.get("subject") is None)
         check("x9 ...git's SYSTEM config is switched off in the child, overriding "
               "the value the caller carried, so a default branch the host's git "
               "pins cannot reach a suite: %r" % (_env.get("nosystem"),),

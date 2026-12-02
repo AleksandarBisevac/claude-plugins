@@ -97,9 +97,11 @@ session inherits (`KEEP_SESSION_VARS`, `KEEP_SESSION_PREFIXES` - a judgement,
 unverified against a CLI release). Any other `CLAUDE_CODE_` name is dropped on
 purpose, an exported configuration switch included; the comment above
 `PARENT_SESSION_VARS` says why, and how an operator keeps one. Everything else in
-the environment (PATH, HOME, credentials, provider switches) is passed on, and one
-name is set: `WRITER_SESSION_ENV`, to the role, which is how the session's hooks
-tell its calls from the orchestrator's (`_config.writer_role` reads it).
+the environment (PATH, HOME, credentials, provider switches) is passed on. Beside
+the session's own TMPDIR, two marks are set: `WRITER_SESSION_ENV`, to the role,
+which is how the session's hooks tell its calls from the orchestrator's
+(`_config.writer_role` reads it), and `SESSION_SUBJECT_ENV`, to `--task` - the
+task or phase the session is for (`_config.session_subject` reads it).
 
 THE STREAM IS SAVED under `<state-dir>/sessions/`, one file per run (a resumed
 session is a second stream, which is how a transcript re-price reads a session),
@@ -262,6 +264,8 @@ PURPOSES = ("writer", "task-review", PHASE_REVIEW, "validation")
 # written in both files because a hook may not import `scripts/`; the runner's suite
 # holds the two spellings equal.
 WRITER_SESSION_ENV = "AUDIT_WRITER_SESSION"
+# A mirror of `_config.SESSION_SUBJECT_ENV`, pinned equal by a case.
+SESSION_SUBJECT_ENV = "AUDIT_SESSION_SUBJECT"
 REVIEWER = "audit-reviewer"
 # The effort levels `claude --help` lists (2.1.305, read 2026-10-21).
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
@@ -445,7 +449,9 @@ def _parse_line(line):
 
 def read_stream(path):
     """`{"result": event-or-None, "last": event-or-None, "results": [event],
-    "inits": n, "unparsed": n, "problem": str-or-None}` for the saved stream.
+    "inits": n, "unparsed": n, "session": str-or-None, "problem": str-or-None}`
+    for the saved stream. `session` is the `session_id` of the first event that
+    carries one, so a stream with no result still names its session.
     `results` is every `result` event in stream order and `inits` the number of
     `init` events, which `session_timing` pairs into stretches; a line that is
     JSON but not an object is neither, and an event carrying a string `uuid`
@@ -454,12 +460,12 @@ def read_stream(path):
     event, kept whatever it holds; `result` is that event only when it carries a
     session id and a numeric cost - one missing either is a problem, not a
     zero."""
-    results, inits, unparsed, seen = [], 0, 0, set()
+    results, inits, unparsed, seen, session = [], 0, 0, set(), None
 
     def reading(result, problem):
         return {"result": result, "last": results[-1] if results else None,
                 "results": results, "inits": inits, "unparsed": unparsed,
-                "problem": problem}
+                "session": session, "problem": problem}
     try:
         with open(path, encoding="utf-8", errors="replace") as fh:
             for line in fh:
@@ -471,6 +477,9 @@ def read_stream(path):
                     continue
                 if not isinstance(event, dict):
                     continue
+                named = event.get("session_id")
+                if session is None and isinstance(named, str) and named:
+                    session = named
                 uid = event.get("uuid")
                 if isinstance(uid, str):
                     if uid in seen:
@@ -481,8 +490,9 @@ def read_stream(path):
                 elif _is_init(event):
                     inits += 1
     except OSError as exc:
-        # A stream read only in part is no reading of its stretches: what was
-        # read before the failure is dropped, as a stream that never opened is.
+        # A stream read only in part is no reading of its stretches: the ones
+        # read before the failure are dropped, as a stream that never opened has
+        # none. The session id an event already named is kept.
         results, inits = [], 0
         return reading(None, "the stream could not be read: %s" % exc)
     if not results:
@@ -725,15 +735,17 @@ def _is_parent_session_var(name):
     return name in PARENT_SESSION_VARS or name.startswith(PARENT_SESSION_PREFIXES)
 
 
-def _session_env(tmpdir, role):
+def _session_env(tmpdir, role, subject):
     """The child's environment: the parent's, less its Claude session variables
     (`_is_parent_session_var`), with the session's own TMPDIR and the writer-session
-    marker (`WRITER_SESSION_ENV`) set to `role` - over any value the parent had, so
-    a session started from inside another is marked with its own role."""
+    marker (`WRITER_SESSION_ENV`) set to `role` and `SESSION_SUBJECT_ENV` to
+    `subject` - over any value the parent had, so a session started from inside
+    another is marked with its own."""
     env = dict((k, v) for k, v in os.environ.items() if not _is_parent_session_var(k))
     for name in ("TMPDIR", "TEMP", "TMP"):
         env[name] = tmpdir
     env[WRITER_SESSION_ENV] = role
+    env[SESSION_SUBJECT_ENV] = subject
     return env
 
 
@@ -980,7 +992,7 @@ def session_event(args, code, ran):
     figures = (ran.get("timing") or {}).get("figures") or {}
     facts = (
         ("subject", args.task), ("role", args.role), ("purpose", args.purpose),
-        ("session", heard.get("session_id")), ("model", args.model),
+        ("session", ran.get("session")), ("model", args.model),
         ("effort", args.effort),
         ("budgetUsd", float(args.budget) if _budget_ok(args.budget) else None),
         ("costUsd", heard.get("total_cost_usd")),
@@ -1051,7 +1063,8 @@ def _run(args, stdin, out, refuse, ran):
     `ran["invoked"]` is `invoked_skills` of the saved stream and `ran["timing"]`
     `session_timing` of it, each set once claude ran. For the journal row,
     `ran["result"]` is the result event the run ended on, set only when it ended on
-    one, and `ran["interrupted"]` marks a run a signal stopped."""
+    one, `ran["session"]` the session id its stream named, however it ended, and
+    `ran["interrupted"]` marks a run a signal stopped."""
     if not is_full_model_id(args.model):
         return refuse("--model %r is not a full model id (claude-<family>-<version>); "
                       "an alias resolves to whatever is newest on the day" % args.model)
@@ -1125,7 +1138,8 @@ def _in_session(args, prompt, claude, stream, stderr_path, prepared, out, ran):
                            skills_file=prepared["skills_file"])
     try:
         code, interrupted = run_session(claude, session, prompt, args.tree,
-                                        _session_env(prepared["tmpdir"], args.role),
+                                        _session_env(prepared["tmpdir"], args.role,
+                                                     args.task),
                                         stream,
                                         stderr_path)
     except OSError as exc:
@@ -1133,6 +1147,7 @@ def _in_session(args, prompt, claude, stream, stderr_path, prepared, out, ran):
         return E_IO
     ran["invoked"] = invoked_skills(stream)
     reading = read_stream(stream)
+    ran["session"] = reading["session"]
     ran["timing"] = session_timing(reading, stream)
     if interrupted:
         ran["interrupted"] = True

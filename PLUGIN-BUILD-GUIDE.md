@@ -7953,7 +7953,9 @@ CLI release exports needs no entry. A top-level session does start with the prov
 credential switches, so those are kept (`KEEP_SESSION_VARS`, `KEEP_SESSION_PREFIXES`); the rest of
 the environment is passed on, and `WRITER_SESSION_ENV` is set to the role over any value the parent
 had - the mark `_config.writer_role` reads, which is how the session's hooks refuse it what they
-refuse a subagent. Its stream is saved under
+refuse a subagent. `SESSION_SUBJECT_ENV` is set the same way to `--task`, the task or phase the
+session is for, which `_config.session_subject` reads. The journal row names the session from the
+first stream event carrying a `session_id`, so an interrupted or failed run's row names it too. Its stream is saved under
 `<state-dir>/sessions/`, one file per run, with stderr beside it.
 
 **What it prints**: one line, `session=<id> subtype=<subtype> is_error=<is_error>

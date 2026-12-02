@@ -268,8 +268,10 @@ runner-owned git config in a fourth, for the one git the switches below cannot o
 reach. The rest of the environment is
 filtered rather than pointed anywhere: the Claude session's variables — every `CLAUDE_` name,
 plus `CLAUDECODE`, `AUDIT_LOCK_TOKENS`, the writer-session marker the runner sets
-(`_config.WRITER_SESSION_ENV`, the name the sweep reads) and the origin mark a drive the owner typed
-carries (`_journal_io.DRIVE_ORIGIN_ENV`, likewise) — are dropped, and so is any identity the caller
+(`_config.WRITER_SESSION_ENV`, the name the sweep reads), the session subject it sets beside it,
+`AUDIT_SESSION_SUBJECT` (`_config.SESSION_SUBJECT_ENV`, likewise), and the origin mark a drive the
+owner typed carries, `AUDIT_DRIVE_ORIGIN` (`_journal_io.DRIVE_ORIGIN_ENV`, likewise) — are dropped,
+and so is any identity the caller
 exports (`GIT_AUTHOR_*`, `GIT_COMMITTER_*`, `EMAIL`); git runs with
 `GIT_CONFIG_NOSYSTEM` set and `user.useConfigOnly` refusing a guessed identity. No branch and no
 identity are supplied in their place, so a suite leaning on the host's git fails here the way it

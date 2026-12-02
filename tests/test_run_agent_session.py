@@ -59,6 +59,7 @@ REVIEWER_MD = os.path.join(_harness._PLUGIN_DIR, "agents", "audit-reviewer.md")
 # The environment name that marks a runner-started session, written out here
 # rather than read from either module, so a rename on one side is a failing case.
 WRITER_MARKER = "AUDIT_WRITER_SESSION"
+SUBJECT_NAME = "AUDIT_SESSION_SUBJECT"
 MODEL = "claude-opus-5-5"
 SESSION = "sess-stub-7f3a9c"
 # A recorded id in the shape the CLI writes one (a UUID, as every recorded
@@ -718,6 +719,30 @@ def _cases(check):
                  getattr(_config, "WRITER_SESSION_ENV", None)),
               getattr(M, "WRITER_SESSION_ENV", None) == WRITER_MARKER
               and getattr(_config, "WRITER_SESSION_ENV", None) == WRITER_MARKER)
+
+        # --- the session subject ---------------------------------------------------
+        # What the session was started for, so a hook inside it can say whose spend
+        # its calls are. The parent hands down a FORGED subject: a session started
+        # from inside another is named for its own --task.
+        subject_run = _run(root, bindir, "writer", tag="subj",
+                           env_extra={SUBJECT_NAME: "P0.0-forged"})
+        subject_env = (subject_run[3] or {}).get("env") or {}
+        check("sub1 the session's environment names the --task it was started for, "
+              "over a forged value the parent handed down: %r"
+              % (subject_env.get(SUBJECT_NAME),),
+              subject_env.get(SUBJECT_NAME) == "P9.1")
+        check("sub2 ...and the runner's constant and the hooks' are both %r "
+              "(runner %r, hooks %r)"
+              % (SUBJECT_NAME, getattr(M, "SESSION_SUBJECT_ENV", None),
+                 getattr(_config, "SESSION_SUBJECT_ENV", None)),
+              getattr(M, "SESSION_SUBJECT_ENV", None) == SUBJECT_NAME
+              and getattr(_config, "SESSION_SUBJECT_ENV", None) == SUBJECT_NAME)
+        sweep = _harness._load_sweep()
+        child = sweep.ambient_env(subject_env)
+        check("sub3 a sweep child started from inside that session does not carry "
+              "the subject: %r" % (child.get(SUBJECT_NAME),),
+              SUBJECT_NAME in subject_env and SUBJECT_NAME not in child
+              and child.get("PATH") == subject_env.get("PATH"))
 
         # --- the session TMPDIR lies outside every checkout ------------------------
         # The drive keeps the task's scratch INSIDE the project, so a TMPDIR made under
@@ -1908,6 +1933,27 @@ def _row_cases(check, M, root, bindir):
     ids = M.session_event(dotted, 0, {})[0]
     check("sr7b a stated phase-review is filed under the phase whatever its id "
           "looks like: %r" % (ids,), ids == {"phaseId": "P9.5"})
+    # The init event names the session before any result does. Three ids in one
+    # stream, so the row can only match by taking the FIRST event that has one.
+    stream = os.path.join(root, "no-result.jsonl")
+    with open(stream, "w", encoding="utf-8") as fh:
+        for event in ({"type": "system", "subtype": "hook_started"},
+                      {"type": "system", "subtype": "init", "session_id": SESSION},
+                      {"type": "assistant", "session_id": RESUME_ID}):
+            fh.write(json.dumps(event) + "\n")
+    run, rows, det, _w = journaled("sr12", env_extra={"STUB_STREAM": stream})
+    check("sr12 a stream with an init event and no result gives a row naming that "
+          "session: %r %r" % (run[0], det),
+          run[0] == 3 and len(rows) == 1 and det.get("session") == SESSION)
+    if os.name == "nt":
+        _harness.skip(check, "sr13 a stopped session's row names the session",
+                      "no POSIX signal to send")
+    else:
+        run, rows, det, _w = journaled("sr13", mode="hang", stop="SIGTERM")
+        check("sr13 a stopped session's row names the session its stream named: "
+              "%r %r" % (run[0], det),
+              det.get("exitReason") == "interrupted"
+              and det.get("session") == SESSION)
     where = project("sr8")
     os.makedirs(os.path.join(where, ".git"))
     below = os.path.join(where, "deep")

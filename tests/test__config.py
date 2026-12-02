@@ -2464,6 +2464,32 @@ def _cases(check):
     check("wsc5 a marker present but blank is no writer session: %r"
           % ([_ws_role({}, {_ws_name: v}) for v in ("", "   ")],),
           all(_ws_role({}, {_ws_name: v}) is None for v in ("", "   ")))
+    # The subject the runner marks beside the role: what the session was started
+    # for. Same boundary as the role - the environment, never the payload.
+    _ss_ask = getattr(M, "session_subject", None)
+    _ss_name = getattr(M, "SESSION_SUBJECT_ENV", None)
+
+    def _ss(env):
+        return _ss_ask(env=env) if callable(_ss_ask) else "<session_subject missing>"
+
+    check("wss1 the subject the runner sets is read back, under the name it sets: "
+          "%r %r" % (_ss_name, _ss({"AUDIT_SESSION_SUBJECT": "P9.1"})),
+          _ss_name == "AUDIT_SESSION_SUBJECT"
+          and _ss({"AUDIT_SESSION_SUBJECT": "P9.1"}) == "P9.1")
+    check("wss2 no mark and a blank mark are no subject: %r"
+          % ([_ss(e) for e in ({}, {"AUDIT_SESSION_SUBJECT": "  "})],),
+          _ss({}) is None and _ss({"AUDIT_SESSION_SUBJECT": "  "}) is None)
+    _ss_held = os.environ.get("AUDIT_SESSION_SUBJECT")
+    try:
+        os.environ["AUDIT_SESSION_SUBJECT"] = "P9"
+        _ss_live = _ss(None)
+    finally:
+        if _ss_held is None:
+            os.environ.pop("AUDIT_SESSION_SUBJECT", None)
+        else:
+            os.environ["AUDIT_SESSION_SUBJECT"] = _ss_held
+    check("wss3 with no env handed in it reads the process environment: %r"
+          % (_ss_live,), _ss_live == "P9")
     _ws_held = os.environ.get("AUDIT_WRITER_SESSION")
     try:
         os.environ["AUDIT_WRITER_SESSION"] = "reviewer"
