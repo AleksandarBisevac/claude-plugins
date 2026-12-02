@@ -37,6 +37,7 @@ import _harness                                    # sets sys.path for scripts/ 
 from _output import safe_stdio                     # noqa: E402
 import _evidence_io as M                           # noqa: E402
 import _journal_io                                 # noqa: E402
+import _excerpt                                    # noqa: E402  (MAX_CHARS: the bound on a quoted output)
 import _locks                                      # noqa: E402
 import _manifest_vocab                             # noqa: E402
 import _loader                                     # noqa: E402  (the entry points that read the full gate)
@@ -1705,6 +1706,120 @@ def _cases(check):
               refused["written"] is False and jr2 == [])
         _locks.release(held_proj, "index", session="other", out=lambda *_a: None)
 
+        # --- every recorded run keeps its verdict and why ------------------
+        vproj, vpath = _manifest_project("verdicts")
+        vshard = os.path.join(vproj, "docs", "audit", "phases", "P1.json")
+        vids = {"taskId": "P1.1", "phaseId": "P1"}
+
+        def _recorded(run_id, scope, status, steps, failed, extra=None):
+            result = dict({"status": status, "failed": failed, "steps": steps,
+                           "durationMs": 4321, "gateDigest": "sha256:gate"},
+                          **(extra or {}))
+            row = M.row_for(vproj, result, scope, vids, {"runId": run_id})
+            return M.write_record(vproj, vpath, scope, vids, M.run_record(row),
+                                  config=None)
+
+        def _moved_rows():
+            return dict((r["details"]["runId"], r["details"])
+                        for r in _journal_io.read_all(vproj)
+                        if r.get("action") == "task.testEvidence")
+
+        bad = [{"name": "lint", "exit": 1,
+                "failing": ["FAIL tests/test_x.py::test_one"]},
+               {"name": "plan", "exit": 0}]
+        good = [{"name": "lint", "exit": 0}, {"name": "plan", "exit": 0}]
+        first = _recorded("V-red", "task", "failed", bad, ["lint"])
+        second = _recorded("V-green", "task", "passed", good, [])
+        rows = _moved_rows()
+        red, green = rows.get("V-red") or {}, rows.get("V-green") or {}
+        with io.open(vshard, encoding="utf-8") as fh:
+            vtask = _json.load(fh)["tasks"][0]
+        check("jv1 a red run then a green one on a task leave TWO rows: the "
+              "red one names the failing step, carries the excerpt of its "
+              "failing lines, the gate digest, the duration and the scope, "
+              "while `lastRun` holds only the green run: %r"
+              % ((first["written"], second["written"], red, green,
+                  vtask["lastRun"].get("runId")),),
+              sorted(rows) == ["V-green", "V-red"]
+              and red.get("status") == "failed" and red.get("failed") == "lint"
+              and red.get("failTail") == "FAIL tests/test_x.py::test_one"
+              and red.get("gateDigest") == "sha256:gate"
+              and red.get("durationMs") == 4321 and red.get("scope") == "task"
+              and vtask["lastRun"]["runId"] == "V-green"
+              and "FAIL tests" not in _json.dumps(vtask["lastRun"]))
+        check("jv1a ...and the green row says passed, with no failed step and "
+              "no excerpt to read as one: %r" % (green,),
+              green.get("status") == "passed" and "failed" not in green
+              and "failTail" not in green)
+
+        loud = [{"name": "lint", "exit": 1,
+                 "failing": ["FAIL case %02d %s" % (n, "y" * 90)
+                             for n in range(M.MAX_FAILING)]},
+                {"name": "flaky", "exit": 1, "muted": [{"bug": "BUG-1"}],
+                 "failing": ["FAIL quarantined"]}]
+        _recorded("V-loud", "task", "failed", loud, ["lint"])
+        tail = (_moved_rows().get("V-loud") or {}).get("failTail") or ""
+        check("jv1b a long failure is ONE excerpt inside the quoted-output "
+              "bound, keeping its first and last lines, and a quarantined "
+              "step's lines are not quoted as this run's failure: %r" % (tail,),
+              0 < len(tail) <= _excerpt.MAX_CHARS and _excerpt.is_excerpt(tail)
+              and tail.startswith("FAIL case 00")
+              and tail.endswith("y" * 90) and "quarantined" not in tail)
+
+        _recorded("V-phase", "phase", "failed", bad, ["lint"])
+        on_gate = _moved_rows().get("V-phase") or {}
+        check("jv1c a task's run on its phase's gate says which gate measured "
+              "it, though the row is the task's: %r" % (on_gate,),
+              on_gate.get("scope") == "phase" and on_gate.get("taskId") == "P1.1")
+
+        _recorded("V-src", "task", "failed", bad, ["lint"])
+        _recorded("V-again", "task", "failed", [], ["lint"],
+                  extra={M.VERDICT_SOURCE: M.REUSED,
+                         "reusedFrom": {"runId": "V-src"}})
+        again_row = _moved_rows().get("V-again") or {}
+        check("jv1d a repeat's row keeps the why too, although its record "
+              "stores what it shares with the run it copied only once: %r"
+              % (again_row,),
+              again_row.get("status") == "failed"
+              and again_row.get("failed") == "lint"
+              and again_row.get("failTail") == "FAIL tests/test_x.py::test_one")
+
+        _recorded("V-last", "phase", "failed", bad, ["lint"])
+        with io.open(vshard, encoding="utf-8") as fh:
+            body = _json.load(fh)
+        body["tasks"][0].pop("testEvidence", None)
+        with io.open(vshard, "w", encoding="utf-8") as fh:
+            _json.dump(body, fh)
+        restored = M.reconcile(vproj, vpath)
+        twice = [r["details"] for r in _journal_io.read_all(vproj)
+                 if r.get("action") == "task.testEvidence"
+                 and r["details"]["runId"] == "V-last"]
+        said = [dict((k, d.get(k)) for k in ("status", "failed", "failTail",
+                                             "gateDigest", "durationMs",
+                                             "scope")) for d in twice]
+        check("jv1f a pointer reconcile restores FROM A RECORD writes a row "
+              "saying all that the record's own write said, the failing lines "
+              "and the gate that measured it included: %r / %r"
+              % (restored.get("moved"), said),
+              len(said) == 2 and said[0] == said[1]
+              and said[1]["failTail"] == "FAIL tests/test_x.py::test_one"
+              and said[1]["scope"] == "phase")
+
+        wproj, wpath = _manifest_project("verdicts-pointer")
+        M.write_pointer(wproj, wpath, "task", vids,
+                        M.row_for(wproj, {"status": "failed", "steps": bad,
+                                          "failed": ["lint"]},
+                                  "task", vids, {"runId": "V-ptr"}))
+        by_pointer = [r["details"] for r in _journal_io.read_all(wproj)
+                      if r.get("action") == "task.testEvidence"]
+        check("jv1e a pointer written from a row carries the same verdict, and "
+              "a run with no digest or duration names neither: %r" % (by_pointer,),
+              len(by_pointer) == 1 and by_pointer[0].get("status") == "failed"
+              and by_pointer[0].get("failed") == "lint"
+              and by_pointer[0].get("failTail") == "FAIL tests/test_x.py::test_one"
+              and "gateDigest" not in by_pointer[0]
+              and "durationMs" not in by_pointer[0])
+
         # A DECLINED RELEASE IS THE ONLY NEWS OF A TAKEOVER THE LOSER GETS, and
         # it used to go into a printer that discards beside a code nothing read.
         # The lock is made to decline rather than raced into declining: the
@@ -1747,7 +1862,7 @@ def _cases(check):
         body = _json.loads(io.open(os.path.join(rproj, "docs", "audit",
                                                 "phases", "P1.json"),
                                    encoding="utf-8").read())
-        check("ed12 reconcile points every subject at its NEWEST run, task and "
+        check("vk1 reconcile points every subject at its NEWEST run, task and "
               "phase apart - and newest is by `ts`, never by position: rows land "
               "in one file per writer per month, so two worktrees concatenate in "
               "no meaningful order and reading position would make 'the latest' "

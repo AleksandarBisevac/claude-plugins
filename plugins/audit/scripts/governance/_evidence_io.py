@@ -3553,16 +3553,41 @@ def write_pointer(project, manifest_path, scope, ids, row, session_id=None,
     if not got["written"]:
         return {"written": False, "reason": got["reason"], "path": None,
                 "releaseRefused": got["releaseRefused"]}
-    _say_moved(project, path, scope, ids, got["answer"], pointer, session_id,
-               config)
+    _say_moved(project, path, scope, ids, got["answer"], pointer, row,
+               session_id, config)
     return {"written": True, "reason": None, "path": path,
             "releaseRefused": got["releaseRefused"]}
 
 
-def _say_moved(project, path, scope, ids, previous, pointer, session_id, config):
+def _verdict_details(run, scope):
+    """What the journal row of a pointer move says of `run` (its ledger row,
+    or its record resolved by `resolved_shared`): `status`, the `failed` step
+    names, `failTail` - the failing lines of its steps, a quarantined step's
+    left out - `gateDigest`, `durationMs` and `scope`, the gate that measured
+    it (`run`'s own where it names one, since a record does not). A field the
+    run does not hold is left out. The journal bounds and redacts each, and
+    cuts `failTail` to one excerpt."""
+    steps = [s for s in (run.get("steps") or []) if isinstance(s, dict)]
+    lines = [str(line) for s in steps if not s.get("muted")
+             for line in (s.get("failing") or [])]
+    said = {"status": run.get("status"),
+            "failed": list(run.get("failed") or []) or None,
+            "failTail": "\n".join(lines) or None,
+            GATE_DIGEST_KEY: run.get(GATE_DIGEST_KEY),
+            "durationMs": run.get("durationMs"),
+            "scope": run.get("scope") or scope}
+    return dict((key, value) for key, value in said.items()
+                if value is not None)
+
+
+def _say_moved(project, path, scope, ids, previous, pointer, run, session_id,
+               config):
     """The journal row saying the plan's pointer moved - the row every pointer
-    write ends with. The shard write's redaction report stays with each write,
-    beside its save, where the plan-writer contract reads it.
+    write ends with. It also keeps `run`'s verdict and why
+    (`_verdict_details`): `lastRun` shows the subject's newest run only, so
+    this row still says it once a later run replaces that one. The shard
+    write's redaction report stays with each write, beside its save, where
+    the plan-writer contract reads it.
 
     ONLY AFTER THE WRITE. This row says the PLAN moved, and it is written after
     the move rather than beside the attempt: a refused write returns before
@@ -3571,9 +3596,11 @@ def _say_moved(project, path, scope, ids, previous, pointer, session_id, config)
     release before this one wrote for a run: that one's subject is the evidence
     file. The pointer moved is the one
     `_holders` placed: a task's, whenever `ids` names a task."""
+    details = _verdict_details(run, scope)
+    details.update({"runId": pointer.get("runId"), "field": POINTER_KEY,
+                    "from": (previous or {}).get("runId"),
+                    "to": pointer.get("runId")})
     scope = "task" if ids.get("taskId") is not None else scope
-    details = {"runId": pointer.get("runId"), "field": POINTER_KEY,
-               "from": (previous or {}).get("runId"), "to": pointer.get("runId")}
     for key in ("taskId", "phaseId"):
         if ids.get(key) is not None:
             details[key] = str(ids[key])
@@ -4209,7 +4236,8 @@ def write_record(project, manifest_path, scope, ids, record, stages=(),
     # The pointer's row, then the boundary's: the order the journal has always
     # held them in, the record being what the stamp is dated by.
     _say_moved(project, path, scope, ids, previous,
-               pointer_from_record(written), session_id, config)
+               pointer_from_record(written), resolved_shared(written),
+               session_id, config)
     if since["written"]:
         _say_since(project, manifest_path, derived, ids.get("phaseId"),
                    session_id, config)
@@ -6591,8 +6619,11 @@ def reconcile(project, manifest_path, session_id=None, config=None, wait=None):
         record = None
         if str(row.get("runId")) in ledger_runs:
             record = run_record(row, source=repeat_source(row, read["rows"]))
+        # A SUBJECT HELD BY ITS RECORD STANDS IN `best` AS ITS POINTER ALONE,
+        # so the journal row is given the run as read, with its verdict.
+        run = row_by_run(read["rows"], str(row.get("runId"))) or row
         out = _reconcile_subject(project, manifest_path, scope, ids, row,
-                                 record, session_id, config, wait)
+                                 record, run, session_id, config, wait)
         said = "%s %s" % (scope, subject)
         if out["written"]:
             moved.append("%s -> %s" % (said, out["runId"]))
@@ -6612,10 +6643,11 @@ def reconcile(project, manifest_path, session_id=None, config=None, wait=None):
 
 
 def _reconcile_subject(project, manifest_path, scope, ids, target, record,
-                       session_id, config, wait):
+                       run, session_id, config, wait):
     """Point one subject at `target`, with `record` (the record of `target`'s
     run, built from its ledger row) written beside the pointer when there is
-    one -> `{"written", "reason", "runId"}`; `reason` None with nothing
+    one -> `{"written", "reason", "runId"}`; `run` is that run as read, for
+    the journal row; `reason` None with nothing
     written is a subject already pointing there."""
     path, sharded = _phase_file(manifest_path, ids.get("phaseId"))
     if not path or not os.path.exists(path):
@@ -6630,7 +6662,8 @@ def _reconcile_subject(project, manifest_path, scope, ids, target, record,
     if not got["written"]:
         return {"written": False, "reason": got["reason"], "runId": None}
     previous, pointer = got["answer"]
-    _say_moved(project, path, scope, ids, previous, pointer, session_id, config)
+    _say_moved(project, path, scope, ids, previous, pointer, run,
+               session_id, config)
     return {"written": True, "reason": None, "runId": pointer.get("runId")}
 
 

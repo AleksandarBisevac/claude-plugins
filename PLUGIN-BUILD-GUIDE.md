@@ -4597,6 +4597,14 @@ refused write returns before reaching it, so the chain can never assert a transi
 happen. That is why it is a separate action from the anchor below, whose subject is the evidence
 file and which was true the moment it was written.
 
+**That row also keeps the run's verdict and why.** `lastRun` shows a subject's newest run
+only, so `_verdict_details()` puts onto the row what a later run would otherwise replace:
+`status`, the `failed` step names, `failTail` (the failing lines of its steps, a quarantined step's
+left out, cut by the journal to one `_excerpt` excerpt), `gateDigest`, `durationMs` and `scope`
+(the gate that measured it, which on a task's row may be its phase's). A field the run does not
+hold is left out. Every writer that reaches `_say_moved()` hands it the run itself, so a pointer
+`reconcile()` restores from a record says what the record says.
+
 **A full run is recorded in the plan as every other run is.** `write_full_record()` writes the
 newest full run of any verdict as the index's `meta.lastFullRun` — `run_record()`'s shape and its
 `RECORD_MAX_BYTES` bound, its steps, observations and `selectionMiss` — and, when that run was
