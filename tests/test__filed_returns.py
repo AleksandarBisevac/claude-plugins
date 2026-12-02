@@ -1112,6 +1112,35 @@ def _session_claims_cases(check):
           and "last message could not be read" in got[2]
           and "held no" not in got[2])
 
+    # A RECORD FILED BEFORE THE DRIVE LIFTED THE PARAGRAPH: its message ends
+    # in a `claims:` block and it carries no `claims` key.
+    older = filed(message)
+    del older[M.WRITER_CLAIM_FIELD]["return"]["claims"]
+    got = (carried(older), line(older),
+           M.record_verdict_binding(older, {"state": "no-gate"})[1])
+    check("sc6 a record carrying no claims whose session message does hold a "
+          "`claims:` paragraph is said to have been filed without it - bound or "
+          "not compared - never to hold none: %r" % (got,),
+          got[0] == (None, None)
+          and all("holds a `claims:` paragraph the record was filed without"
+                  in said and "held no" not in said for said in got[1:]))
+
+    # A RETURN NO DRIVE FILED has no session message to speak of, and is still
+    # said to carry none; blank claims are none, as the commit reads them.
+    plain = filed(message)
+    del plain[M.WRITER_CLAIM_FIELD]["return"]["claims"]
+    del plain[M.WRITER_CLAIM_FIELD]["return"][M.SESSION_MESSAGE_FIELD]
+    blank = filed(message)
+    blank[M.WRITER_CLAIM_FIELD]["return"]["claims"] = "  \n"
+    got = (carried(plain), line(plain), carried(blank), line(blank))
+    check("sc7 a record carrying no claims says so on its binding line though no "
+          "drive filed it, and claims that are only blanks are not claims: %r"
+          % (got,),
+          got[0] == (None, None) and got[2] == (None, None)
+          and "the record carries no `claims`" in got[1]
+          and "session's last message" not in got[1]
+          and "filed without" in got[3])
+
 
 def _selftest():
     def body(check):

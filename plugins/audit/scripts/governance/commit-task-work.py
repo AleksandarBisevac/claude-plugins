@@ -1943,9 +1943,8 @@ def _commit_state(manifest, phase, manifest_path, project, git_root, subject,
 
 def success_line(lines):
     """A commit's one line: the SHA it wrote, how many paths it carries, the
-    verdict it rests on, what its claims paragraph stands on (the writer's
-    record bound, not compared, or none for the start), and that the index
-    rode along when it did; or, for a
+    verdict it rests on, what its claims paragraph stands on (`claims_word`),
+    and that the index rode along when it did; or, for a
     state commit with nothing to carry, that nothing was uncommitted.
 
     None - the long form - for a run that committed with anything beside those
@@ -1978,13 +1977,20 @@ def claims_word(line):
     """The success line's word for what a commit's claims paragraph stands on,
     read off its `claims:` line - placed before the verdict, so the clip at the
     line's bound never takes it: `no record` for a start the writer filed
-    nothing on, `not compared` for a record no bound run was asked about, and
-    `bound` for one bound to the tree the run graded."""
+    nothing on, a `none` word (`UNCLAIMED_WORDS`) for a record carrying no
+    claims, whether or not it was compared, and for one carrying them `not
+    compared` when no bound run was asked about it and `bound` when it was
+    bound to the tree the run graded."""
     said = line[len("claims: "):]
     if said.startswith("no writer's claim record"):
         return "no record for this start"
     if said == LEGACY_CLAIMS_LINE:
         return "a return file's, not compared"
+    # Asked of the whole line and before every word below: the reason is the
+    # line's tail, past the cut `short` makes.
+    for marker, word in UNCLAIMED_WORDS:
+        if marker in said:
+            return word
     short = said.split(" - ")[0]
     if "was not compared" in short:
         return "not compared"
@@ -1992,6 +1998,17 @@ def claims_word(line):
     if rebound:
         return "re-bound by the drive (%s)" % (rebound.group(1),)
     return "bound"
+
+
+# The success line's word for each reason `_filed_returns` gives for a record
+# carrying no claims, keyed on its own marker.
+UNCLAIMED_WORDS = (
+    (_filed_returns.UNCLAIMED_NONE_HELD, "none held by the session's message"),
+    (_filed_returns.UNCLAIMED_UNREAD, "none, the session's message unread"),
+    (_filed_returns.UNCLAIMED_LEFT_OUT,
+     "none, the record left the message's out"),
+    (_filed_returns.UNCLAIMED_NO_MESSAGE, "none in the record"),
+)
 
 
 # `_filed_returns.rebound_said`'s words in a binding line's short form.

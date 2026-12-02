@@ -5574,7 +5574,8 @@
       "P195.3",
       "P195.13-fj9",
       "P197.2",
-      "P197.35-m4f"
+      "P197.35-m4f",
+      "P199.24-qq3"
     ],
     "plugins/audit/scripts/governance/record-risk-confirmation.py": [
       "P42.6",
@@ -12667,7 +12668,8 @@
       "P195.17-fj9",
       "P197.2",
       "P197.35-m4f",
-      "P199.16"
+      "P199.16",
+      "P199.24-qq3"
     ],
     "plugins/audit/tests/test__filed_returns.py": [
       "P118.3",
@@ -14125,7 +14127,8 @@
       "P197.2",
       "P197.35-m4f",
       "P199.6",
-      "P199.7"
+      "P199.7",
+      "P199.23-qq3"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -14152,7 +14155,8 @@
       "P195.17-fj9",
       "P197.2",
       "P197.35-m4f",
-      "P199.16"
+      "P199.16",
+      "P199.24-qq3"
     ],
     "tests/test__fmt.py": [
       "P131.1"
@@ -14967,7 +14971,8 @@
       "P197.35-m4f",
       "P199.1",
       "P199.6",
-      "P199.16"
+      "P199.16",
+      "P199.24-qq3"
     ],
     "tests/test_derive_phase_gate.py": [
       "P131.1",
@@ -15770,7 +15775,8 @@
       "P187.1",
       "P199.4",
       "P199.5",
-      "P199.12"
+      "P199.12",
+      "P199.23-qq3"
     ],
     "plugins/audit/scripts/governance/_clause_coverage.py": [
       "P131.7",
@@ -16552,13 +16558,15 @@
       "P199.10",
       "P199.14",
       "P199.15",
-      "P199.22-qq3"
+      "P199.22-qq3",
+      "P199.23-qq3"
     ],
     "tests/test__trail_audit.py": [
       "P199.10",
       "P199.14",
       "P199.15",
-      "P199.22-qq3"
+      "P199.22-qq3",
+      "P199.23-qq3"
     ],
     "changelog.d/P199.10.added.md": [
       "P199.10"
@@ -16598,6 +16606,12 @@
     ],
     "changelog.d/P199.22-qq3.fixed.md": [
       "P199.22-qq3"
+    ],
+    "changelog.d/P199.23-qq3.fixed.md": [
+      "P199.23-qq3"
+    ],
+    "changelog.d/P199.24-qq3.fixed.md": [
+      "P199.24-qq3"
     ]
   },
   "bugs": [
@@ -17753,6 +17767,22 @@
       "taskId": null,
       "fixedIn": null,
       "notes": "tm10 (a timing window) failed on the linux stress leg only; the next commit's CI run 46885801310 is green on every leg with no change to that case or its code - a load-sensitive case, recorded with the other flakes"
+    },
+    {
+      "id": "BUG-67-qq3",
+      "title": "CI red on ci/p199 at bf8665d (run 46977708296)",
+      "status": "in_progress",
+      "severity": "high",
+      "reportedAt": "2026-12-02T22:21:07Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 46977708296 of phase P199 on ci/p199 at bf8665d4722598d487d4df6428cde5268e078df7 ended failure. Failed jobs: selftests (linux, plain 2), selftests (linux, stress 2), selftests (windows, plain 5), selftests (linux, floor 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/46977708296 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": "P199.23-qq3",
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {

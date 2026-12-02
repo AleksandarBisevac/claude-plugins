@@ -776,19 +776,39 @@ def claims_block(message):
     return ([b for b in blocks if b] or [None])[-1]
 
 
+# Why a record carries no `claims`, as `_unclaimed_said` words each reason. A
+# reader that shortens a binding line looks for these, so each is spelled once.
+UNCLAIMED_NONE_HELD = "the session's last message held no `claims:` paragraph"
+UNCLAIMED_UNREAD = "the session's last message could not be read"
+UNCLAIMED_LEFT_OUT = ("the session's last message holds a `claims:` paragraph "
+                      "the record was filed without")
+UNCLAIMED_NO_MESSAGE = "the record carries no `claims`"
+
+
+def _carried_claims(body):
+    """The `claims` text a commit carries from the return `body`, verbatim, or
+    None - absent, blank and not text are all none."""
+    claims = (body or {}).get("claims")
+    return claims if isinstance(claims, str) and claims.strip() else None
+
+
 def _unclaimed_said(record):
-    """Why a record the drive filed carries no `claims`, as the tail of its
-    binding line; "" for one that carries them, and for a return no drive filed,
-    which has no session message to speak of."""
+    """Why `record` carries no `claims`, as the tail of its binding line; "" for
+    one that carries them. A return holding no session message - one no drive
+    filed - says only that the record has none. A message that is held is read
+    (`claims_block`) before anything is said about what it holds."""
     returned = record.get("return")
-    if not isinstance(returned, dict) or returned.get("claims") \
-            or SESSION_MESSAGE_FIELD not in returned:
+    if not isinstance(returned, dict) or _carried_claims(returned):
         return ""
-    if not isinstance(returned[SESSION_MESSAGE_FIELD], str):
-        return ("; the session's last message could not be read, so no "
-                "`claims:` paragraph was taken from it")
-    return ("; the session's last message held no `claims:` paragraph, so there "
-            "is none to carry")
+    if SESSION_MESSAGE_FIELD not in returned:
+        return "; %s, so there is none to carry" % (UNCLAIMED_NO_MESSAGE,)
+    message = returned[SESSION_MESSAGE_FIELD]
+    if not isinstance(message, str):
+        return ("; %s, so no `claims:` paragraph was taken from it"
+                % (UNCLAIMED_UNREAD,))
+    if claims_block(message) is not None:
+        return "; %s, so none is carried" % (UNCLAIMED_LEFT_OUT,)
+    return "; %s, so there is none to carry" % (UNCLAIMED_NONE_HELD,)
 
 
 def claims_from_return(evidence_dir, task, journal_rows, checkout):
@@ -806,8 +826,7 @@ def claims_from_return(evidence_dir, task, journal_rows, checkout):
         evidence_dir, task, journal_rows, checkout)
     if problem:
         return None, problem
-    claims = (body or {}).get("claims")
-    return (claims if isinstance(claims, str) and claims.strip() else None), None
+    return _carried_claims(body), None
 
 
 # --- the writer's claim: a record on the task, replaced every round --------------

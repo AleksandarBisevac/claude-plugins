@@ -1318,6 +1318,24 @@ def _put_writer_record(fx, digest, claims=_RECORD_CLAIMS, round_=2,
     TI._write_json(fx["shard"], shard)
 
 
+def _journal_writer_record(fx):
+    """The row the filing verb appends for the record the fixture task holds
+    (`_filed_returns.record_row` reads it back). Without it the commit says the
+    record was read unchecked and prints in full, so a case about the one-line
+    form has no such line to read."""
+    import _filed_returns
+    task = [t for t in _mio.read_json(fx["shard"])["tasks"]
+            if t.get("id") == TASK][0]
+    _journal_io.append_from_cli(fx["root"], {
+        "action": _filed_returns.WRITER_CLAIM_ACTION,
+        "target": os.path.relpath(fx["shard"], fx["root"]),
+        "summary": "%s writer's claim recorded" % (TASK,),
+        "details": {"taskId": TASK, "phaseId": "P1", "changes": [
+            {"id": TASK, "field": _filed_returns.WRITER_CLAIM_FIELD,
+             "from": None,
+             "to": _filed_returns.record_tag(task["writerClaim"])}]}})
+
+
 def _put_reviewer_return(fx):
     """File a reviewer return for the fixture task's current start naming the
     writer's record the task holds now, as `audit-task.py file-return --role
@@ -1374,6 +1392,51 @@ def _record_claims_cases(check, repos):
           % ((ncode, ntext[:900], nparagraphs),),
           ncode == 0 and len(nparagraphs) == 2
           and "last message held no `claims:` paragraph" in ntext)
+
+    # THE ONE-LINE FORM OF A COMMIT CARRYING NO CLAIMS: its own word for each
+    # reason the record has none - never `bound`, which reads as claims
+    # carried and checked.
+    for case, last, said in (
+            ("wcc8", "All done.", "none held by the session's message"),
+            ("wcc9", None, "none, the session's message unread"),
+            ("wcc10", "All done.\n\n%s" % (_RECORD_CLAIMS,),
+             "none, the record left the message's out"),
+            ("wcc11", False, "none in the record")):
+        quiet = repos.make()
+        _write(os.path.join(quiet["root"], OWNED),
+               "a = 2  # the session's work\n")
+        _gate(quiet)
+        _put_writer_record(quiet, (_newest_row(quiet).get("testedState")
+                                   or {}).get("scopeDigest"))
+        shard = _mio.read_json(quiet["shard"])
+        for entry in shard["tasks"]:
+            if entry.get("id") == TASK:
+                del entry["writerClaim"]["return"]["claims"]
+                if last is not False:
+                    entry["writerClaim"]["return"]["writerClaim"] = last
+        TI._write_json(quiet["shard"], shard)
+        _journal_writer_record(quiet)
+        qcode, qout = _cli(quiet, "--subject", "the work")
+        qparagraphs = _message(quiet, _head(quiet)).split("\n\n")
+        check("%s the one-line answer of a commit that carries no claims says "
+              "`claims: %s` and never `bound`: %r"
+              % (case, said, (qcode, qout, qparagraphs)),
+              qcode == 0 and len(qparagraphs) == 2
+              and len(qout.splitlines()) == 1
+              and "claims: %s)" % (said,) in qout
+              and "claims: bound" not in qout)
+
+    # ...and the word is not given to a record that does carry them.
+    full = repos.make()
+    _write(os.path.join(full["root"], OWNED), "a = 2  # the session's work\n")
+    _gate(full)
+    _put_writer_record(full, (_newest_row(full).get("testedState")
+                              or {}).get("scopeDigest"))
+    _journal_writer_record(full)
+    ucode, uout = _cli(full, "--subject", "the work")
+    check("wcc12 ...while a bound record that carries claims still says "
+          "`claims: bound`: %r" % ((ucode, uout),),
+          ucode == 0 and "claims: bound)" in uout)
 
     # A RECORD STAMPED ON ANOTHER TREE: its digest is not the one the gate
     # graded, so its claims are about bytes this commit does not carry.
@@ -1435,6 +1498,18 @@ def _record_claims_cases(check, repos):
           and "set aside" in stext and "round 1" in stext and "round 2" in stext
           and fcode == 0 and "set aside" not in ftext
           and "reviewed the writer's record the task holds" in ftext)
+
+    # A RECORD NO BOUND RUN WAS ASKED ABOUT, holding no claims: the missing
+    # claims are what the one line says, ahead of `not compared`.
+    import _filed_returns
+    unasked = {"id": TASK, "startedAt": "2026-01-01T00:00:00Z",
+               "writerClaim": {"start": "2026-01-01T00:00:00Z", "round": 1,
+                               "return": {"writerClaim": "All done."}}}
+    said = _filed_returns.record_verdict_binding(unasked, {"state": "no-gate"})[1]
+    word = M.claims_word("claims: %s" % (said,))
+    check("wcc13 an uncompared record with no claims is worded as holding none, "
+          "not as merely `not compared`: %r" % ((said, word),),
+          word == "none held by the session's message")
 
     # A RECORD THE DRIVE RE-BOUND: the one-line answer names the drive's act.
     rebound = repos.make()
