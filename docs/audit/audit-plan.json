@@ -4146,7 +4146,8 @@
       "P195.3",
       "P197.4",
       "P197.13-m4f",
-      "P197.36-m4f"
+      "P197.36-m4f",
+      "P197.37-m4f"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -4300,7 +4301,8 @@
       "P169.41-6l3",
       "P169.37-6l3",
       "P197.4",
-      "P197.36-m4f"
+      "P197.36-m4f",
+      "P197.37-m4f"
     ],
     "plugins/audit/reference/phase-signoff.md": [
       "P61.5",
@@ -13759,7 +13761,8 @@
     "tests/test__areas.py": [
       "P131.1",
       "P138.2",
-      "P169.7"
+      "P169.7",
+      "P197.37-m4f"
     ],
     "tests/test__branch.py": [
       "P131.1",
@@ -13815,7 +13818,8 @@
       "P169.32-6l3",
       "P176.1",
       "P176.2-ihj",
-      "P195.8-fj9"
+      "P195.8-fj9",
+      "P197.37-m4f"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -14726,7 +14730,8 @@
       "P195.13-fj9",
       "P195.16-fj9",
       "P197.2",
-      "P197.35-m4f"
+      "P197.35-m4f",
+      "P197.37-m4f"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -16291,6 +16296,18 @@
     ],
     "changelog.d/P197.36.changed.md": [
       "P197.36-m4f"
+    ],
+    "examples/acme-store/.claude/usage/2026-05.jsonl": [
+      "P197.37-m4f"
+    ],
+    "changelog.d/P197.37.changed.md": [
+      "P197.37-m4f"
+    ],
+    "examples/acme-store/.claude/usage/2026-06.jsonl": [
+      "P197.37-m4f"
+    ],
+    "examples/acme-store/.claude/usage/2026-07.jsonl": [
+      "P197.37-m4f"
     ]
   },
   "bugs": [
@@ -17359,6 +17376,70 @@
       "reportedAt": "2026-12-02T00:03:09Z",
       "reportedBy": "full-gate.py --ci-run",
       "description": "CI run 46771705099 of phase P197 on ci/p197 at c9157451ef66e6cb83cb507b588a8c86d123884f ended failure. Failed jobs: selftests (windows, cp1252 1), selftests (windows, plain 1). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/46771705099 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-57-m4f",
+      "title": "CI red on ci/p197 at 45f49ec (run 46848236265)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-02T09:39:45Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 46848236265 of phase P197 on ci/p197 at 45f49ec61592a0483ad49590fa2f36905b7532ff ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (linux, stress 1), selftests (linux, floor 2), selftests (windows, plain 2), selftests (windows, cp1252 1), selftests (linux, floor 1), selftests (windows, plain 3), selftests (linux, plain 1), selftests (windows, plain 1), selftests (linux, stress 2), selftests (windows, plain 5), selftests (windows, plain 4), selftests (windows, cp1252 2), selftests (windows, cp1252 3), selftests (linux, plain 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/46848236265 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-58-m4f",
+      "title": "CI red on ci/p197 at 0da932f (run 46853254419)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-02T11:19:32Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 46853254419 of phase P197 on ci/p197 at 0da932fef6f7e845ce42c3c058ac60b6119b6851 ended failure. Failed jobs: selftests (linux, floor 1), lint + manifests + e2e (linux), selftests (linux, plain 1), selftests (linux, plain 2), selftests (linux, stress 1), selftests (windows, plain 1), selftests (linux, floor 2), selftests (windows, cp1252 1), selftests (windows, plain 2), selftests (windows, cp1252 3), selftests (windows, cp1252 2), selftests (windows, plain 3), selftests (windows, plain 4), selftests (linux, stress 2), selftests (windows, plain 5). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/46853254419 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-59-m4f",
+      "title": "Low findings from the reviews of the phase that retired the executor Agent path",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-02T11:33:06Z",
+      "reportedBy": null,
+      "description": "The low findings of P197's task reviews, and three meds that are test strength or wording only (R26 gc7/lm1r never seen red, R38 wave print notes wording, R54 lm1r/lm2r cannot tell their refusal apart), carried here for the next release's low batch.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-60-m4f",
+      "title": "CI red on ci/p197 at 27bfda8 (run 46870087904)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-02T11:33:19Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 46870087904 of phase P197 on ci/p197 at 27bfda8a1912416b0577d21abe3e8a7e27418973 ended failure. Failed jobs: lint + manifests + e2e (linux). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/46870087904 Filed by full-gate.py --ci-run.",
       "repro": null,
       "expected": null,
       "actual": null,

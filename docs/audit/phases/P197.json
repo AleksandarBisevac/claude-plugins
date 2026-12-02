@@ -29,42 +29,60 @@
         "severity": "med",
         "file": "tests/test_drive_phase.py:111-143,1057",
         "issue": "contradicts task clause \"the fixture config sets executor.writerBudgetUsd\": the shared fixture still loads the driver through `_agent_writer_setting`, which reads a config naming neither writer key as `(None, None)`. That sends it to the executor Agent dispatch, and the diff does not touch it. The writer's own message says making `{\"writerBudgetUsd\": 2.5}` the fixture default 'reddened 111 cases' and was not done, and lists 'Delete `_agent_writer_setting`' as left.",
-        "resolution": "Make the shared fixture config carry `executor.writerBudgetUsd` (and `writerModel`, as `WRITER_EXECUTOR` does), delete `_agent_writer_setting` and its install in `_load`, and fix the cases that turn red until only the Agent-only and submit-only cases are left."
+        "resolution": "fixed in P197.12-m4f (ba586eb65864): Make the shared fixture config carry `executor.writerBudgetUsd` (and `writerModel`, as `WRITER_EXECUTOR` does), delete `_agent_writer_setting` and its install in `_load`, and fix the cases that turn red until only the Agent-only and submit-only cases are left.",
+        "fixTask": "P197.12-m4f",
+        "commit": "ba586eb65864",
+        "status": "fixed"
       },
       {
         "id": "P197-R2",
         "severity": "med",
         "file": "tests/test_drive_phase.py:513-541",
         "issue": "contradicts task clause \"no case relies on an executor or reviewer Agent being dispatched or on a return being filed through drive-phase.py submit\": `_file_executor` and `_file_reviewer` still file through `drive-phase.py submit`, and `drive()` still calls them on every dispatch that is not a `run-agent-session.py` line (lines 716-720). The writer lists items 1 and 3 of its own message (the `_file_*` helpers, and the dp* cases that hook `M.dispatch` to call `submit`) as not done.",
-        "resolution": "Have `_file_executor`, `_file_reviewer` and `_file_wave_executor` play the printed session (`_play_dispatched_session` and `_play_session`) instead of calling `submit`, and update the dp* cases that call `submit` mid-drive."
+        "resolution": "fixed in P197.13-m4f (1c2ab4b64464): Have `_file_executor`, `_file_reviewer` and `_file_wave_executor` play the printed session (`_play_dispatched_session` and `_play_session`) instead of calling `submit`, and update the dp* cases that call `submit` mid-drive.",
+        "fixTask": "P197.13-m4f",
+        "commit": "1c2ab4b64464",
+        "status": "fixed"
       },
       {
         "id": "P197-R3",
         "severity": "med",
         "file": "tests/test_drive_phase.py (whole task)",
         "issue": "contradicts task clause \"Cases that exist only to test the Agent path or submit stay as they are ... list them by id in your report\": nothing filed lists them. The writer's message has 'Apply the removal patch in a scratch copy to list the cases' as item 5 of what is left, and the measurement against `.claude/state/p197/agent-fallback-removal.patch` was not taken.",
-        "resolution": "Apply the saved removal patch in a scratch copy of the finished tree, run the suite, and report by id the cases that still go red. Each of them should be about the Agent path or `submit` only."
+        "resolution": "fixed in P197.13-m4f (1c2ab4b64464): Apply the saved removal patch in a scratch copy of the finished tree, run the suite, and report by id the cases that still go red. Each of them should be about the Agent path or `submit` only.",
+        "fixTask": "P197.13-m4f",
+        "commit": "1c2ab4b64464",
+        "status": "fixed"
       },
       {
         "id": "P197-R4",
         "severity": "med",
         "file": "tests/test_drive_phase.py:529-541",
         "issue": "_play_printed_session returns (0, \"\") unconditionally: _play_dispatched_session discards _play_session's (code, output), and when _run_argv finds no single `run:` line argv is [] and a bare interpreter is started instead of the session. A caller of _file_executor/_file_reviewer asserting code == 0 is green whether or not a session was played - the success sentinel is the only value the path can return besides a load failure.",
-        "resolution": "Have _play_printed_session read the explain itself (or have _play_dispatched_session return the session's (code, output)), return a distinct non-zero code with the explain text when no single run: line is found, and propagate the stub session's exit code instead of a constant 0."
+        "resolution": "fixed in P197.12-m4f (ba586eb65864): Have _play_printed_session read the explain itself (or have _play_dispatched_session return the session's (code, output)), return a distinct non-zero code with the explain text when no single run: line is found, and propagate the stub session's exit code instead of a constant 0.",
+        "fixTask": "P197.12-m4f",
+        "commit": "ba586eb65864",
+        "status": "fixed"
       },
       {
         "id": "P197-R5",
         "severity": "med",
         "file": "tests/test_drive_phase.py:553-554,570-571",
         "issue": "The new session branches of _file_executor and _file_reviewer are taken only when the fixture config names a writer key, and step (2) - making {\"writerBudgetUsd\": 2.5} the _repo_files default - was not done. Reading the suite, no case function both configures a writer key and calls these helpers, so the recorded green gate likely never executed the new code; the gate run is evidence about the unchanged Agent/submit path only.",
-        "resolution": "Land step (2) (or at least one case that drives a writer-keyed fixture through _file_executor and _file_reviewer and asserts on the filed result) so the new branch is executed by the gate before this migration is counted as progress."
+        "resolution": "fixed in P197.12-m4f (ba586eb65864): Land step (2) (or at least one case that drives a writer-keyed fixture through _file_executor and _file_reviewer and asserts on the filed result) so the new branch is executed by the gate before this migration is counted as progress.",
+        "fixTask": "P197.12-m4f",
+        "commit": "ba586eb65864",
+        "status": "fixed"
       },
       {
         "id": "P197-R6",
         "severity": "med",
         "file": "tests/test_drive_phase.py:717,758-762,774",
         "issue": "contradicts task clause \"(a) ... return the real code/output and assert on it\": drive() now collects failed sessions into `session_failures`, but neither drive() nor any case reads that key, so a session that fails inside drive() still leaves every case green. The helper can report failure, but nothing that calls it fails because of it.",
-        "resolution": "Make the failure visible: have drive() return `session_failures` and assert `run[\"session_failures\"] == []` in the shared step-sequence check (or have drive() stop with that failure as a print), and prove it red once by forcing the stub into mode=none for one dispatched session."
+        "resolution": "fixed in P197.12-m4f (ba586eb65864): Make the failure visible: have drive() return `session_failures` and assert `run[\"session_failures\"] == []` in the shared step-sequence check (or have drive() stop with that failure as a print), and prove it red once by forcing the stub into mode=none for one dispatched session.",
+        "fixTask": "P197.12-m4f",
+        "commit": "ba586eb65864",
+        "status": "fixed"
       },
       {
         "id": "P197-R7",
@@ -92,7 +110,10 @@
         "severity": "med",
         "file": "tests/test_drive_phase.py:101-172",
         "issue": "contradicts task clause \"PROPERTY: the shared fixture drives a phase the way 4.0.0 does, so that afterwards deleting the Agent dispatch and drive-phase.py submit leaves every case not ABOUT those paths green\" and step (2) \"fix each group\": `_AGENT_PATH_BLOCKS` names 54 blocks in which `_default_executor()` returns None (no executor block) and `_unnamed_writer_is_agent` reads that config as the executor Agent. Those blocks never run the writer-session path, so deleting the Agent dispatch still turns them red, and the step (3) dp cases are still on submit, run inside `_e2e_steps_cases`.",
-        "resolution": "Make a follow-up task that moves each listed block onto writer sessions and deletes its row, or deletes its cases when they exist only for the Agent path or submit. Start from the step-5 list in the writerClaim, and end with `_AGENT_PATH_BLOCKS` empty and removed together with `_unnamed_writer_is_agent` and `_default_executor`."
+        "resolution": "fixed in P197.13-m4f (1c2ab4b64464): Make a follow-up task that moves each listed block onto writer sessions and deletes its row, or deletes its cases when they exist only for the Agent path or submit. Start from the step-5 list in the writerClaim, and end with `_AGENT_PATH_BLOCKS` empty and removed together with `_unnamed_writer_is_agent` and `_default_executor`.",
+        "fixTask": "P197.13-m4f",
+        "commit": "1c2ab4b64464",
+        "status": "fixed"
       },
       {
         "id": "P197-R11",
@@ -120,7 +141,10 @@
         "severity": "med",
         "file": "tests/test_drive_phase.py:4233-4241, 21999-22011",
         "issue": "contradicts task clause \"_on_agent_path left only on cases that are ABOUT the Agent path (rv6, prs4, tm8, the sn5 block)\" and \"A case that, after the move, exists only to test the Agent path or submit is listed by id in your report instead of being kept\": the diff keeps xs3 (_writer_scope_cases, `agent_m = _on_agent_path(agent_m)` with executor={}) and pf7 (_widen_rule_cases, `M, why = _load(\"drive_phase_widen_rule\")` then `_on_agent_path(M)`) alive on private Agent-path driver copies. The writer's claim does not list them by id: it only says \"15 blocks are off\", \"39 blocks are still on it\" and \"The earlier report still stands\". pf7's own new docstring says the widen rule \"is in the Agent's brief alone - a writer session's prompt does not carry it\". compose_writer_prompt (plugins/audit/scripts/status/audit-lookup.py:1501) carries \"no rules\" by design, so the WIDEN_RULE's only carrier and its only test leave together with the Agent path, and nothing records that.",
-        "resolution": "List xs3 and pf7 by id in the report as cases that exist only for the Agent path, to be deleted with it, rather than keeping them as additional _on_agent_path users. Record the WIDEN_RULE consequence as a phase fault so its loss is a decision and not a side effect. The alternative is to carry the rule into the writer prompt and point pf7 at the session prompt through _brief_of's new session branch."
+        "resolution": "fixed in P197.13-m4f (1c2ab4b64464): List xs3 and pf7 by id in the report as cases that exist only for the Agent path, to be deleted with it, rather than keeping them as additional _on_agent_path users. Record the WIDEN_RULE consequence as a phase fault so its loss is a decision and not a side effect. The alternative is to carry the rule into the writer prompt and point pf7 at the session prompt through _brief_of's new session branch.",
+        "fixTask": "P197.13-m4f",
+        "commit": "1c2ab4b64464",
+        "status": "fixed"
       },
       {
         "id": "P197-R15",
@@ -148,28 +172,40 @@
         "severity": "med",
         "file": "tests/test_drive_phase.py:27133-27164",
         "issue": "contradicts task clause \"do not bend the assertion - pin the case with _part_on_agent_path\": lsd1 now compares two drives of the Agent-path copy A (kept_a vs lost), but its twin lsd2 still reads `kept`, the writer-session drive. Nothing shows the Agent pair ran to sign-off, so lsd1 passes when both Agent drives stop alike at the first call, which is the exact case the twin exists to rule out.",
-        "resolution": "Give the pinned part its own twin over kept_a, with the Agent spelling: [c for c,_l in kept_a] all 0 and steps == ['dispatch audit:audit-executor','dispatch audit:audit-reviewer']*2 + ['decide triage','done P1:']. Keep lsd2 as the twin of lsd3/lsd4 over `kept`."
+        "resolution": "fixed in P197.13-m4f (1c2ab4b64464): Give the pinned part its own twin over kept_a, with the Agent spelling: [c for c,_l in kept_a] all 0 and steps == ['dispatch audit:audit-executor','dispatch audit:audit-reviewer']*2 + ['decide triage','done P1:']. Keep lsd2 as the twin of lsd3/lsd4 over `kept`.",
+        "fixTask": "P197.13-m4f",
+        "commit": "1c2ab4b64464",
+        "status": "fixed"
       },
       {
         "id": "P197-R19",
         "severity": "med",
         "file": "tests/test_drive_phase.py:12536-12543,12561-12568",
         "issue": "ar5 and ar6 dropped `carry` / `carry_a` from their conjunctions, and on the session path the fixture reaches the redo with no carry ref. `_carry_at(root, 'P1.1') == carry` now compares None with None, so 'the carry ref as it was' cannot fail: a redo that deleted or rewrote an existing carry ref on failure would stay green. `_recut_crash_staged_cases` also left the Agent-path list, so no case in the file still crashes a redo over an existing carry ref.",
-        "resolution": "Have the fixture file the member, or plant refs/audit/carry/P1.1 before the redo, so the ref exists. Assert it is present and unchanged afterwards (`carry and _carry_at(...) == carry`). Or keep that part on _part_on_agent_path, naming why."
+        "resolution": "fixed in P197.18-m4f (498a275d86d7): Have the fixture file the member, or plant refs/audit/carry/P1.1 before the redo, so the ref exists. Assert it is present and unchanged afterwards (`carry and _carry_at(...) == carry`). Or keep that part on _part_on_agent_path, naming why.",
+        "fixTask": "P197.18-m4f",
+        "commit": "498a275d86d7",
+        "status": "fixed"
       },
       {
         "id": "P197-R20",
         "severity": "med",
         "file": "tests/test_drive_phase.py:13159-13187 (product: plugins/audit/scripts/governance/drive-phase.py:12864-12869)",
         "issue": "ta21 was the only case asserting the redo_held True stop ('its tree already holds that work, so nothing is to be put back'). The diff turns it into `\"already holds that work\" not in said_k` and asserts the held-False apply path instead. grep finds no other test reaching that branch, so deleting it turns nothing red.",
-        "resolution": "Keep one case reaching the held-True stop: a session fixture whose recut tree already carries the work (for example, apply the kept patch before the next, or file the member so the carry ref restores it). Assert the stop names 'already holds that work' and prescribes no apply."
+        "resolution": "fixed in P197.18-m4f (498a275d86d7): Keep one case reaching the held-True stop: a session fixture whose recut tree already carries the work (for example, apply the kept patch before the next, or file the member so the carry ref restores it). Assert the stop names 'already holds that work' and prescribes no apply.",
+        "fixTask": "P197.18-m4f",
+        "commit": "498a275d86d7",
+        "status": "fixed"
       },
       {
         "id": "P197-R21",
         "severity": "med",
         "file": "tests/test_drive_phase.py:9035-9041,23950-23958,27129-27150",
         "issue": "Three cases are newly pinned to the Agent path as product gaps, and no bug or task records them: (lp7) a writer session's dispatch print exceeds INSTRUCTION_BYTES; (wo1bc, wo2bc) with no writer budget configured, the decision offers `retry`, then apply_answer refuses every answer for the missing budget, so the offered answer never leaves the decision; (lsd1) deleting .claude/state between a writer session ending and the next `next` loses its return. The task said to 'name it in your report with what the product does'. The filed claim names none of them, so the defects live only in test comments.",
-        "resolution": "File each as a manifest bug (/audit:bug add) giving the product behaviour stated in its pin comment, and cite the bug's verb-printed id in the report, not in the comment. Unpin each case when its fix lands."
+        "resolution": "fixed in P197.27-m4f (966168845da6): File each as a manifest bug (/audit:bug add) giving the product behaviour stated in its pin comment, and cite the bug's verb-printed id in the report, not in the comment. Unpin each case when its fix lands.",
+        "fixTask": "P197.27-m4f",
+        "commit": "966168845da6",
+        "status": "fixed"
       },
       {
         "id": "P197-R22",
@@ -190,14 +226,20 @@
         "severity": "med",
         "file": "tests/test_drive_phase.py:152-170",
         "issue": "contradicts task clause \"THEN empty _AGENT_PATH_BLOCKS: recut_refused_move, ... e2e_signoff (16 failures on sessions), e2e_steps (dp*)\": the tuple still holds all 17 block names. The writer's claim says this outright ('`_AGENT_PATH_BLOCKS` is not emptied ... every one failed, about 116 cases'), so the phase outcome 'No step of the drive dispatches an Agent' is still not met by this suite.",
-        "resolution": "Move each listed block onto writer sessions (or pin each product gap with _part_on_agent_path and a reason at the call site, as the task allows only for lp7/wo1b/c/wo2b/c/lsd1), then delete the name from the tuple, running each block with --stage LABEL and the full sweep."
+        "resolution": "fixed in P197.13-m4f (1c2ab4b64464): Move each listed block onto writer sessions (or pin each product gap with _part_on_agent_path and a reason at the call site, as the task allows only for lp7/wo1b/c/wo2b/c/lsd1), then delete the name from the tuple, running each block with --stage LABEL and the full sweep.",
+        "fixTask": "P197.13-m4f",
+        "commit": "1c2ab4b64464",
+        "status": "fixed"
       },
       {
         "id": "P197-R25",
         "severity": "med",
         "file": "tests/test_drive_phase.py:17697-17720",
         "issue": "contradicts task clause \"a case covers the triage round-cap stop under a writer's validation pass (rc5 now runs config={})\": rc5 still runs `_step_ctx(..., config={})` and no case was added that reaches the round-cap stop with a writer configured. The writer's claim says 'rc5: no case yet covers the triage round-cap stop under a writer's validation pass'.",
-        "resolution": "Add a case (e.g. rc5w) that drives the triage at the round cap with a writer configured, so the findings go to the validation pass first, and asserts the round-cap decision that pass reaches. Prove it red by breaking the cap check in a scratch worktree."
+        "resolution": "fixed in P197.21-m4f (c0dcd1d0f6ed): Add a case (e.g. rc5w) that drives the triage at the round cap with a writer configured, so the findings go to the validation pass first, and asserts the round-cap decision that pass reaches. Prove it red by breaking the cap check in a scratch worktree.",
+        "fixTask": "P197.21-m4f",
+        "commit": "c0dcd1d0f6ed",
+        "status": "fixed"
       },
       {
         "id": "P197-R26",
@@ -211,7 +253,10 @@
         "severity": "med",
         "file": "tests/test_drive_phase.py:1442-1485",
         "issue": "`_explain_of` now goes through `_with_kept_runs`, which puts `run:` lines back from the drive's kept file whenever the printed `--explain` was cut. The writer found that the product's cut drops `run:` lines for a real main loop on Windows-length or spaced paths, but filed no fault, and the plan's bugs hold none. Every case that plays a session through `_explain_of` now passes over that product defect instead of exposing it.",
-        "resolution": "File the product defect with /audit:bug: explain_text keeps the first line and every `answer:` line but not `run:` lines inside the 2048-byte bound. Add a product-side case asserting that a cut `--explain` print still carries the subject's `run:` line, red until the product is fixed. Keep `_with_kept_runs` only as the harness bridge, with that bug's constraint stated in its docstring."
+        "resolution": "fixed in P197.23-m4f (ec874829ec05): File the product defect with /audit:bug: explain_text keeps the first line and every `answer:` line but not `run:` lines inside the 2048-byte bound. Add a product-side case asserting that a cut `--explain` print still carries the subject's `run:` line, red until the product is fixed. Keep `_with_kept_runs` only as the harness bridge, with that bug's constraint stated in its docstring.",
+        "fixTask": "P197.23-m4f",
+        "commit": "ec874829ec05",
+        "status": "fixed"
       },
       {
         "id": "P197-R28",
@@ -239,7 +284,10 @@
         "severity": "med",
         "file": "tests/test_drive_phase.py:1488-1504",
         "issue": "The new subject filter in `_run_argv` only runs when an `--explain` print holds more than one `run:` line. That only happens when the temp path is short enough that the print is not cut. The task's own gate (`python3 tools/sweep-selftests.py tests/test_drive_phase.py`) makes its scratch directory with `tempfile.mkdtemp`, which uses the system temp. On macOS that path is long, so the print is always cut and `_with_kept_runs` (1457-1485) adds back only the subject's line. Read this way, deleting the filter leaves the recorded gate green on this machine. The writer saw it red only by hand with TMPDIR=/tmp/dpx. This is the same kind of host-dependent branch that let CI run 46656328437 go red after a green local sweep.",
-        "resolution": "Make the narrowed branch run on every host. Option 1: add a case that calls `_run_argv` on a fixed two-member print (two `run:` lines with different `--task` values) and checks that the subject's argv comes back with a subject and None without one. Option 2: pin the wave cases' fixture root to a short path so the uncut print happens everywhere. Prove the case red by removing the filter."
+        "resolution": "fixed in P197.23-m4f (ec874829ec05): Make the narrowed branch run on every host. Option 1: add a case that calls `_run_argv` on a fixed two-member print (two `run:` lines with different `--task` values) and checks that the subject's argv comes back with a subject and None without one. Option 2: pin the wave cases' fixture root to a short path so the uncut print happens everywhere. Prove the case red by removing the filter.",
+        "fixTask": "P197.23-m4f",
+        "commit": "ec874829ec05",
+        "status": "fixed"
       },
       {
         "id": "P197-R32",
@@ -253,14 +301,20 @@
         "severity": "med",
         "file": "tests/test_drive_phase.py:9195-9198",
         "issue": "contradicts task clause \"Then move lp7 off _part_on_agent_path onto the session path\": lp7 is still pinned to the Agent path. The diff only rewords its comment to admit that on the session path the did-line riding on the phase reviewer's dispatch and on the triage carries the session's filing and runs the print past INSTRUCTION_BYTES. So property (b), that a session dispatch print which is not a stop stays inside INSTRUCTION_BYTES, still fails for those prints. Separately, changelog.d/P197.23.fixed.md says 'a session dispatch print stays inside the bound every print that is not a stop keeps' without that qualification.",
-        "resolution": "Shorten the session-path did-lines on the phase-review dispatch and the triage, for example by moving the filing detail to --explain the way SESSION_BUDGET_RULE now moves through `notes`, so they fit INSTRUCTION_BYTES. Then run lp7 under the session path rather than _part_on_agent_path, and narrow the changelog sentence to what is actually bounded until that lands."
+        "resolution": "fixed in P197.25-m4f (dba4be975d9b): Shorten the session-path did-lines on the phase-review dispatch and the triage, for example by moving the filing detail to --explain the way SESSION_BUDGET_RULE now moves through `notes`, so they fit INSTRUCTION_BYTES. Then run lp7 under the session path rather than _part_on_agent_path, and narrow the changelog sentence to what is actually bounded until that lands.",
+        "fixTask": "P197.25-m4f",
+        "commit": "dba4be975d9b",
+        "status": "fixed"
       },
       {
         "id": "P197-R34",
         "severity": "med",
         "file": "plugins/audit/scripts/governance/drive-phase.py:2317-2357",
         "issue": "session_command builds the handle relative to ctx['project'], but run_launch resolves it against --project-dir (which the printed run: line never carries), else CLAUDE_PROJECT_DIR, else the cwd. When `next` was run with --project-dir and the shell's cwd or CLAUDE_PROJECT_DIR differs (for example a shell left inside a wave member's tree, which the DISPATCH_PROMPT comment at :937-942 already names as a real case), launch refuses with exit 2 and the session never starts. The previous whole command did not depend on the cwd. This breaks the clause 'the main loop must still need nothing but the print' outside the documented no-flag path. sp3 covers only cwd == project.",
-        "resolution": "Make the handle independent of the shell: emit `--project-dir` on the run: line only when ctx['project'] differs from what launch would resolve on its own, or fall back to the absolute hand-out path in that case. Add a case running launch from a cwd other than the project, with --project-dir given to next."
+        "resolution": "fixed in P197.25-m4f (dba4be975d9b): Make the handle independent of the shell: emit `--project-dir` on the run: line only when ctx['project'] differs from what launch would resolve on its own, or fall back to the absolute hand-out path in that case. Add a case running launch from a cwd other than the project, with --project-dir given to next.",
+        "fixTask": "P197.25-m4f",
+        "commit": "dba4be975d9b",
+        "status": "fixed"
       },
       {
         "id": "P197-R35",
@@ -330,7 +384,10 @@
         "severity": "med",
         "file": "tests/test_drive_phase.py:153-162",
         "issue": "contradicts task clause: \"PROPERTY: _AGENT_PATH_BLOCKS in tests/test_drive_phase.py is empty and deleted\". The diff removes 7 of the 15 rows (ready_first, scope_declared, slice, settle_stale_gate, timing_close, close_evidence, carry_local). Eight rows remain: _drive_record_cases, _lost_wave_cases, _readback_cases, _verdict_current_cases, _stored_red_reviewed_cases, _carry_cases, _e2e_signoff_cases, _e2e_steps_cases. The task also says \"move ta21h and lm1r/lm2r onto sessions\". The tree still calls `_part_on_agent_path(check, \"ta21h\")` at line 13653 and `\"lm1r\"` at line 27557. The executor's writerClaim admits both gaps.",
-        "resolution": "Open a follow-up task covering the eight remaining blocks and ta21h/lm1r/lm2r. For each block, either build a session fixture or turn it into a part that is only about the Agent path and name the removal task. Then delete `_AGENT_PATH_BLOCKS`. Do not close this task as done against the stated property."
+        "resolution": "fixed in P197.13-m4f (1c2ab4b64464): Open a follow-up task covering the eight remaining blocks and ta21h/lm1r/lm2r. For each block, either build a session fixture or turn it into a part that is only about the Agent path and name the removal task. Then delete `_AGENT_PATH_BLOCKS`. Do not close this task as done against the stated property.",
+        "fixTask": "P197.13-m4f",
+        "commit": "1c2ab4b64464",
+        "status": "fixed"
       },
       {
         "id": "P197-R45",
@@ -358,7 +415,10 @@
         "severity": "med",
         "file": "tests/test_drive_phase.py:155-164",
         "issue": "contradicts task clause: 'PROPERTY: _AGENT_PATH_BLOCKS in tests/test_drive_phase.py is empty and deleted'. The tuple still holds 8 rows: _carry_cases, _e2e_signoff_cases and six parts of _e2e_steps_cases. The diff also adds a part the task did not list among the Agent-path-only cases (the new _part_on_agent_path 'vc' with _verdict_current_on_agent_path). The ta21h block (13683) and lm1r (27607) are still wrapped in _part_on_agent_path, but the task said to move them onto sessions. The budget clause ('near the cap stop with the tree green and all work in place; list what is left') excuses the stop, and the executor's writerClaim lists what is left. It does not make the property hold.",
-        "resolution": "Carry the remainder into the next session of this migration: carry (cr) and e2e_signoff on planted records, the six e2e-steps parts, ta21h and lm1r/lm2r. Then empty and delete _AGENT_PATH_BLOCKS, along with _unnamed_writer_is_agent and _wrap_agent_path_blocks. Keep _part_on_agent_path only on the cases about the Agent path, each saying it goes with the removal."
+        "resolution": "fixed in P197.13-m4f (1c2ab4b64464): Carry the remainder into the next session of this migration: carry (cr) and e2e_signoff on planted records, the six e2e-steps parts, ta21h and lm1r/lm2r. Then empty and delete _AGENT_PATH_BLOCKS, along with _unnamed_writer_is_agent and _wrap_agent_path_blocks. Keep _part_on_agent_path only on the cases about the Agent path, each saying it goes with the removal.",
+        "fixTask": "P197.13-m4f",
+        "commit": "1c2ab4b64464",
+        "status": "fixed"
       },
       {
         "id": "P197-R49",
@@ -393,7 +453,10 @@
         "severity": "med",
         "file": "tests/test_drive_phase.py:155-163",
         "issue": "contradicts task clause: 'PROPERTY: _AGENT_PATH_BLOCKS in tests/test_drive_phase.py is empty and deleted'. The tuple still lists seven rows: _carry_cases, _e2e_signoff_cases, _drive_cases, _fix_batch_cases, _key_cases, _scope_change_cases and _follower_cases. The diff removes only `_decide_cases`. The clause also says 'Also move ta21h'; `_ta21h_case` (line 12248) is untouched. The writer stopped at about 4.0 USD of the 6 USD cap, although the clause says to keep working until done or within about 0.8 USD of it. The writer's own return says it is partial.",
-        "resolution": "Continue the migration for each remaining row using planted records (_play_printed_session, _play_dispatched_session, _plant_carry) until the tuple is empty and deleted. Move ta21h. Where a block covers only the Agent path (fb1/fb3, sg4-sg6, sf1-sf3, cv1-cv3, rg1-rg3, dw1), either delete the cases with a stated reason or keep them under _part_on_agent_path with a comment saying they go with the removal."
+        "resolution": "fixed in P197.13-m4f (1c2ab4b64464): Continue the migration for each remaining row using planted records (_play_printed_session, _play_dispatched_session, _plant_carry) until the tuple is empty and deleted. Move ta21h. Where a block covers only the Agent path (fb1/fb3, sg4-sg6, sf1-sf3, cv1-cv3, rg1-rg3, dw1), either delete the cases with a stated reason or keep them under _part_on_agent_path with a comment saying they go with the removal.",
+        "fixTask": "P197.13-m4f",
+        "commit": "1c2ab4b64464",
+        "status": "fixed"
       },
       {
         "id": "P197-R54",
@@ -421,7 +484,10 @@
         "severity": "med",
         "file": "plugins/audit/scripts/governance/drive-phase.py:12846-12870",
         "issue": "contradicts task clause: 'Decide whether carrying a session's work before filing is the right fix ... or whether the stop alone is; say which and why.' The `tree_lost` docstring says why the work is unrecoverable at that point. Neither it, the changelog fragment, the PLUGIN-BUILD-GUIDE paragraph nor the writer's final claim (which covers only the bx2 wording fix) says why carry-before-filing was rejected. It also does not say whether ar3/ar8/ar17 stay as they are.",
-        "resolution": "Add one sentence to the `tree_lost` docstring and the changelog fragment stating the decision. Either the carry is deliberately left at the green gate because carrying before the gate would put unverified bytes in a ref the restore reads, or it is deferred. Say what happens to ar3/ar8/ar17."
+        "resolution": "fixed in P197.33-m4f (080b773adbc5): Add one sentence to the `tree_lost` docstring and the changelog fragment stating the decision. Either the carry is deliberately left at the green gate because carrying before the gate would put unverified bytes in a ref the restore reads, or it is deferred. Say what happens to ar3/ar8/ar17.",
+        "fixTask": "P197.33-m4f",
+        "commit": "080b773adbc5",
+        "status": "fixed"
       },
       {
         "id": "P197-R58",
@@ -435,21 +501,30 @@
         "severity": "med",
         "file": "plugins/audit/scripts/governance/drive-phase.py:2844-2920 (UNFILED_SUBMIT_ROLE, submit_block_of, brief_submit, unfiled_submit_lines); callers 2817-2818, 10033, 14598, 15089",
         "issue": "contradicts task clause 'DELETE the drive-phase.py submit subcommand' and 'no agent files a return; the drive reads a session's last message itself'. The subcommand is gone from the parser, but the `no-reviewer-return` and `no-phase-review-return` decisions still print 'A reviewer that printed its return object instead of running its submit block files it with the block its brief carries:' plus the brief's `drive-phase.py submit ...` block. A user or main loop that follows it gets exit 2, unknown verb. `tests/test_drive_phase.py` pins this text (ur7 at 19302-19320 and the cases at 5570, 19141, 19220), so the suite keeps the dead instruction green. The writer's register list names stale submit text in `_filed_returns.py`, `audit-lookup.py` and `stamp-verification.py`, but not these functions in the file it edited.",
-        "resolution": "Delete `UNFILED_SUBMIT_ROLE`, `submit_block_of`, `brief_submit` and `unfiled_submit_lines`, and the `submit`/`submitWhy` fields they put on the decisions. Make the two no-return decisions offer only the answers that apply to a session (redispatch, block). Delete or rewrite the ur cases that pin the printed block."
+        "resolution": "fixed in P197.34-m4f (5d0156a2c1a4): Delete `UNFILED_SUBMIT_ROLE`, `submit_block_of`, `brief_submit` and `unfiled_submit_lines`, and the `submit`/`submitWhy` fields they put on the decisions. Make the two no-return decisions offer only the answers that apply to a session (redispatch, block). Delete or rewrite the ur cases that pin the printed block.",
+        "fixTask": "P197.34-m4f",
+        "commit": "5d0156a2c1a4",
+        "status": "fixed"
       },
       {
         "id": "P197-R60",
         "severity": "med",
         "file": "plugins/audit/scripts/governance/drive-phase.py:771-776 (STEPS decide-no-executor-return), 9509, 9979-9982, 12754, 13940",
         "issue": "contradicts task clause 'DELETE the drive-phase.py submit subcommand and the no-executor-return decision'. The decision, its step text ('the executor was dispatched and filed no return for this start'), its planner turn and its `resume` branch in `apply_answer` all remain. `answers_open` and `apply_answer` were only narrowed from `kind == session` to the decision name. The writer's register item 7 records the choice ('kept, not renamed ... P197.33's fix'), but the clause does not make it optional.",
-        "resolution": "Either delete the decision as the task says, with its steps, the planner turn, `NO_RETURN_RESUME_*` and the cases that pin it, or file an explicit task clause change to rename it. Do not leave the executor-return wording on a session-only decision."
+        "resolution": "fixed in P197.34-m4f (5d0156a2c1a4): Either delete the decision as the task says, with its steps, the planner turn, `NO_RETURN_RESUME_*` and the cases that pin it, or file an explicit task clause change to rename it. Do not leave the executor-return wording on a session-only decision.",
+        "fixTask": "P197.34-m4f",
+        "commit": "5d0156a2c1a4",
+        "status": "fixed"
       },
       {
         "id": "P197-R61",
         "severity": "med",
         "file": "tests/test_drive_phase.py:16855-16866 (nag1), 16880-16886 (nag4)",
         "issue": "contradicts task clause 'a case walks every dispatch step of a fixture phase through to sign-off and finds no Agent form; a config whose policy still names the old agent still gets a session'. nag1 inspects the static `STEPS` table, and only the entries whose names start with `dispatch` or `resume`. It does not walk a fixture phase, and an Agent form printed from another step, or from a code path that builds its own line, is invisible to it. nag4 calls `writer_setting` and never reaches a dispatch.",
-        "resolution": "Drive a fixture phase through `next` to sign-off, collect every printed instruction, and assert none carries an Agent form. Do the same for nag4, with a config that names the old agent, and assert a `run:` line is printed."
+        "resolution": "fixed in P197.34-m4f (5d0156a2c1a4): Drive a fixture phase through `next` to sign-off, collect every printed instruction, and assert none carries an Agent form. Do the same for nag4, with a config that names the old agent, and assert a `run:` line is printed.",
+        "fixTask": "P197.34-m4f",
+        "commit": "5d0156a2c1a4",
+        "status": "fixed"
       },
       {
         "id": "P197-R62",
@@ -477,21 +552,30 @@
         "severity": "med",
         "file": "tests/test__filed_returns.py:70-84",
         "issue": "The task deletes plugins/audit/agents/audit-executor.md, and `fr6` still does `open(.../agents/audit-executor.md)` unconditionally. That is a FileNotFoundError, so the whole suite crashes. The file is not in the task's `files` or `tests.gate`, so the recorded green gate cannot see it. Both sides of the boundary are named: the deleted agent file, and the test that reads it as the source of `_refs._return_block`.",
-        "resolution": "Drop or rewrite `fr6` in this task or an explicitly named follow-up, and add tests/test__filed_returns.py to a gate. `fr6` reads the removed executor brief's return block, which `return_shape_drift()` also lost."
+        "resolution": "fixed in P197.35-m4f (27bfda8a1912): Drop or rewrite `fr6` in this task or an explicitly named follow-up, and add tests/test__filed_returns.py to a gate. `fr6` reads the removed executor brief's return block, which `return_shape_drift()` also lost.",
+        "fixTask": "P197.35-m4f",
+        "commit": "27bfda8a1912",
+        "status": "fixed"
       },
       {
         "id": "P197-R66",
         "severity": "med",
         "file": "tests/test__help.py:527-529",
         "issue": "`g1` asserts `{audit-executor, audit-explorer, audit-reviewer, guide} <= set(cards)`. `_help.agent_cards()` (plugins/audit/scripts/config/_help.py:751) lists whatever files sit under agents/. With audit-executor.md deleted, the subset check is false and `g1` goes red. The file is not in the task's `files` or gate.",
-        "resolution": "Remove `audit-executor` from the expected set in `g1`, and add tests/test__help.py to this task's gate."
+        "resolution": "fixed in P197.35-m4f (27bfda8a1912): Remove `audit-executor` from the expected set in `g1`, and add tests/test__help.py to this task's gate.",
+        "fixTask": "P197.35-m4f",
+        "commit": "27bfda8a1912",
+        "status": "fixed"
       },
       {
         "id": "P197-R67",
         "severity": "med",
         "file": "tests/test__deps.py:1595-1599",
         "issue": "`ae2` requires `audit-executor.md` to be among `_deps.submit_filing_agents()`, which is read off the agents/ directory. The deleted file makes `ae2` red. Its message still says 'the executor's and the reviewer's definitions'. This test is outside the task's gate.",
-        "resolution": "Assert only audit-reviewer.md, keeping audit-explorer.md excluded. Reword the message, and add tests/test__deps.py to the gate."
+        "resolution": "fixed in P197.35-m4f (27bfda8a1912): Assert only audit-reviewer.md, keeping audit-explorer.md excluded. Reword the message, and add tests/test__deps.py to the gate.",
+        "fixTask": "P197.35-m4f",
+        "commit": "27bfda8a1912",
+        "status": "fixed"
       },
       {
         "id": "P197-R68",
@@ -515,7 +599,7 @@
         "resolution": "Add a loop in fr6, or a sibling case, that deletes each top-level key `_executor_problems` demands (`gates`, `outcome`, `testsAdded`, `redFirst`, `stamp`) from `_executor()` and asserts `return_problems('executor', ...)` names it. Or reword the comment to say which cases pin which parts."
       }
     ],
-    "outcome": "[findings: 70 - 0 high, 32 med, 38 low; 0 with a recorded fix commit]"
+    "outcome": "[findings: 70 - 0 high, 32 med, 38 low; 28 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -14832,7 +14916,7 @@
     {
       "id": "P197.36-m4f",
       "title": "Reference documents describe only the writer session",
-      "status": "in_progress",
+      "status": "done",
       "description": "PROPERTY: no reference document, README or guide describes an executor Agent, the executor brief (audit-lookup.py brief --role executor, removed), drive-phase.py submit (removed), or 'under executor.writerModel' as the condition for a headless writer - the writer is always a session, on the task's own model when executor.writerModel is unset (e.g. execute-task.md 'With executor.writerModel set, the writer is a headless session' is false). audit-task.py file-return and done --from-return STAY: they are how the drive files the writer session's claim on the task in its shard and closes on it - describe them as the drive's steps, never as something an agent runs. COMPATIBILITY.md: check every 4.0.0 entry from this line of work is present in one place (writer model default, writerBudgetUsd required, driveWithoutModel, submit removed, executor brief removed, audit-executor agent removed); add any missing, and none claims file-return or --from-return removed. RED-FIRST: extend the test__refs case that holds agents/ and commands/ free of the executor agent to plugins/audit/reference and the README. DEPENDANTS: tools/gate-parity.py (SECURITY.md fail-mode table must stay the one hooks.json registers), the guide agent reads reference/ - run gate-parity and the refs suite.",
       "files": [
         "plugins/audit/reference/orchestrator.md",
@@ -14864,14 +14948,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "e85a22e107ad",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches COMPATIBILITY.md, PLUGIN-BUILD-GUIDE.md, SECURITY.md, changelog.d/P197.36.changed.md, plugins/audit/README.md, plugins/audit/reference/execute-task.md, plugins/audit/reference/orchestrator.md, plugins/audit/reference/phase-signoff.md, plugins/audit/reference/verbs-in-full.md, tests/test__refs.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P197.36-m4f written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-02T11:21:24Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-02T11:30:53Z",
+      "verifiedBy": [
+        "tests/test__refs.py: no reference/ or README file names the executor agent, the executor brief or drive-phase.py submit"
+      ],
       "notes": [
         {
           "at": "2026-12-02T11:21:07Z",
@@ -14985,17 +15071,23 @@
             "ms": 28391,
             "basis": "durationMs in run 2026-12-02T11:30:35Z.c74810's record (run-test-gate --record)",
             "runId": "2026-12-02T11:30:35Z.c74810"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 22.29 s, task 22.21 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 33163,
+            "startedAt": "2026-12-02T11:29:16Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit e85a22e107ad",
+            "kind": "commit",
+            "ms": 2644,
+            "startedAt": "2026-12-02T11:30:48Z"
           }
         ],
         "firstStartedAt": "2026-12-02T11:21:24Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-02T11:21:24Z",
-        "dirtyPaths": 3,
-        "record": "cecc80ded4b871a5b811f74711875efc"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -15197,7 +15289,381 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "e85a22e107ad",
+        "at": "2026-12-02T11:30:53Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-02T11:29:48Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test__refs.py` in a throwaway tree at HEAD exited 1 with 1 of 293 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - ed1 (house FAIL): SELFTEST FAILED: 292/293 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:922dc9dcbb4037ed3d2c23873c8a69e72adc77164b87490b9d1d72c6b7d22b2f; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-02T11:30:35Z.c74810, held for this start, ran the proof's command `python3 tools/sweep-selftests.py tests/test__refs.py` as a step of its own, exit 0 over 293 check(s) - no fewer than the task leg's 293 collected - and named tests/test__refs.py, its recorded digest of the declared files matching them as filed",
+        "fixLeg": "task-gate",
+        "head": "27bfda8a1912416b0577d21abe3e8a7e27418973",
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__refs.py",
+              "sha256": "sha256:294a3ec89f34510391445b0cb46c49a531f38f25940103755e6e66f9b3cb18f6"
+            }
+          ],
+          "sha256": "sha256:fe2d160be4d93b66988c494ec6879c9457e5f57b8ecb710f2d7fb21c3fa230e0"
+        },
+        "fixLegRunId": "2026-12-02T11:30:35Z.c74810"
       }
+    },
+    {
+      "id": "P197.37-m4f",
+      "title": "Derive the example usage ledger again",
+      "status": "blocked",
+      "description": "PROPERTY: the committed example ledger matches a fresh deterministic run. The tools change that dropped the executor from tools/demo/gen-demo-usage.py left examples/acme-store/.claude/usage/2026-05.jsonl stale; CI 27bfda8 fails 'committed example ledger is reproducible from the generator'. Run exactly: python3 tools/demo/gen-demo-usage.py examples/acme-store/audit-plan.json --out-dir examples/acme-store/.claude/usage - and nothing else by hand. Then run python3 tools/check-rendered-artifacts.py --before-commit; if a rendered artifact now differs, name it in your last message (do not regenerate it here). No code changes.",
+      "files": [
+        "examples/acme-store/.claude/usage/2026-05.jsonl",
+        "changelog.d/P197.37.changed.md",
+        "examples/acme-store/.claude/usage/2026-06.jsonl",
+        "examples/acme-store/.claude/usage/2026-07.jsonl",
+        "plugins/audit/reference/execute-task.md",
+        "plugins/audit/reference/orchestrator.md",
+        "tests/test__areas.py",
+        "tests/test__config.py",
+        "tests/test_audit_task.py"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "sh tools/verify.sh --only manifests"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-02T11:34:10Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P197.37-m4f.20261202T113410Z.0.jsonl",
+            "kind": "wait",
+            "ms": 8000,
+            "startedAt": "2026-12-02T11:34:15Z"
+          },
+          {
+            "basis": "durationMs in session record P197.37-m4f.20261202T113410Z.0.jsonl",
+            "kind": "writer",
+            "ms": 214142,
+            "round": 1,
+            "startedAt": "2026-12-02T11:34:23Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-02T11:38:11Z",
+            "ms": 1501,
+            "basis": "selectionMs in run 2026-12-02T11:49:12Z.126ef4's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-02T11:49:12Z.126ef4"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-02T11:38:13Z",
+            "ms": 657663,
+            "basis": "durationMs in run 2026-12-02T11:49:12Z.126ef4's record (run-test-gate --record)",
+            "runId": "2026-12-02T11:49:12Z.126ef4"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-02T12:01:23Z",
+            "ms": 1462,
+            "basis": "selectionMs in run 2026-12-02T12:02:06Z.d102a5's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-02T12:02:06Z.d102a5"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-02T12:01:25Z",
+            "ms": 40100,
+            "basis": "durationMs in run 2026-12-02T12:02:06Z.d102a5's record (run-test-gate --record)",
+            "runId": "2026-12-02T12:02:06Z.d102a5"
+          }
+        ],
+        "firstStartedAt": "2026-12-02T11:34:10Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-02T11:34:10Z",
+        "dirtyPaths": 3,
+        "record": "b2abb1098f626f64e37261987a358337"
+      },
+      "notes": [
+        {
+          "at": "2026-12-02T11:34:14Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-02T11:34:10Z over scope da456450f02d"
+        },
+        {
+          "at": "2026-12-02T11:38:09Z",
+          "text": "writer session e1926c05-89cc-4c53-8038-c4688191456e round 0: total_cost_usd=0.26643140000000004 (from its own result; stream P197.37-m4f.writer.20261202T113423Z.20717.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-02T12:01:10Z",
+          "text": "Widened to repair the reference documents the previous task rewrote: its gate deferred the suites that pin their text, and a full sweep of this tree is red only there (test__areas oa1/oa5, test__config mh7, test_audit_task ic6/wd12)."
+        },
+        {
+          "at": "2026-12-02T12:02:57Z",
+          "text": "drive mark: spent for the start of 2026-12-02T11:34:10Z: \"2026\\u002d12\\u002d02T12\\u003a02\\u003a06Z.d102a5\""
+        }
+      ],
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261202T113410Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "e1926c05-89cc-4c53-8038-c4688191456e",
+          "record": ".claude/state/sessions/drive/P197.37-m4f.20261202T113410Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.26643140000000004,
+          "stream": ".claude/state/sessions/P197.37-m4f.writer.20261202T113423Z.20717.jsonl",
+          "head": "e85a22e107ade4368bea221560af7e4310b278c0",
+          "startedAt": "2026-12-02T11:34:23Z",
+          "ms": 214142
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-02T12:02:06Z.d102a5",
+        "status": "failed",
+        "durationMs": 40100,
+        "failed": [
+          "red-first/affected/related: tests/test__areas.py, tests/test__config.py, tests/test_audit_task.py"
+        ],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, red-first/affected/related: tests/test__areas.py, tests/test__config.py, tests/test_audit_task.py, sh tools/verify.sh --only manifests and 1 more), so the size of this gate is not knowable from its output",
+          "treeMutated": null,
+          "treeBasis": "a step was torn down when the red-first stage came back red (sh tools/verify.sh --only manifests), so a tree comparison would be a race",
+          "coverage": [
+            "plugins/audit/reference/execute-task.md",
+            "plugins/audit/reference/orchestrator.md",
+            "tests/test__areas.py",
+            "tests/test__config.py",
+            "tests/test_audit_task.py"
+          ],
+          "coverageBasis": "the runner named 715 path(s); the work under test declares 9 file(s); 45 of them are test paths, matched to the files they are named after; among them: --accept-open/--carried, --repro/--expected/--actual, --sources/--basis-run/--basis-head, <outside-repo>, <outside-repo>, <outside-repo>, <outside-repo>, <outside-repo> and 707 more; declared but not named by the run: changelog.d/P197.37.changed.md, examples/acme-store/.claude/usage/2026-05.jsonl, examples/acme-store/.claude/usage/2026-06.jsonl and 1 more; breadth: the run named 101 suite path(s) and this task declares 9 file(s), and 97 of them are suites the task neither declares nor is named after (backend/tests/test_a.py, backend/tests/test_b.py, backend/tests/test_c.py, backend/tests/test_d.py, backend/tests/test_dup.py, backend/tests/test_nn2.py and 91 more) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "baseRed": {
+          "head": "e85a22e1",
+          "verdict": "no-base",
+          "atBase": [],
+          "introduced": [],
+          "unknown": [],
+          "basis": "no run of this gate is recorded at base e85a22e1 on a clean tree, so whether the base is red too is not known",
+          "baseRuns": [
+            {
+              "runId": "2026-12-02T11:51:10Z.40215c",
+              "at": "2026-12-02T11:51:10Z",
+              "startedAt": "2026-12-02T11:49:22Z",
+              "durationMs": 108426,
+              "status": "failed",
+              "testedState": {
+                "head": "e85a22e1",
+                "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+                "scopeDigest": null,
+                "scopeBasis": "the work under test declares no files, so there is nothing to fingerprint",
+                "scopeListDigest": null,
+                "dirtyDigest": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                "dirtyBasis": "git described the tree before the run; 0 dirty path(s); 3 more the caller's recorder writes were left out",
+                "treeKey": "b91c8757ca3f"
+              },
+              "steps": [
+                {
+                  "name": "sh tools/verify.sh --only manifests",
+                  "exit": 1,
+                  "ran": null,
+                  "measured": "not-knowable",
+                  "durationMs": 79600,
+                  "failing": [],
+                  "failingBasis": "no failing case readable from step sh tools/verify.sh --only manifests: no runner this gate reads wrote failure lines in its output",
+                  "suiteReader": "none",
+                  "command": "sh tools/verify.sh --only manifests"
+                },
+                {
+                  "name": "affected/related: tests/test__areas.py, tests/test__config.py, tests/test_audit_task.py",
+                  "exit": 1,
+                  "ran": null,
+                  "measured": "not-knowable",
+                  "durationMs": 28315,
+                  "failing": [
+                    "tests/test__areas.py: FAIL oa1 THE LIVE CLAIM: every anchored claim in reference/orchestrator.md is stated b [truncated]",
+                    "tests/test__areas.py: FAIL oa5 the fixture door is the same door: handing the real document in as `text` giv [truncated]",
+                    "tests/test__config.py: FAIL mh7 reference/execute-task.md's continuation rule states this same default, in t [truncated]",
+                    "tests/test_audit_task.py: FAIL wd12 THE DOCUMENTED RECOVERY, DRIVEN: `execute-task.md` sets `in_progress` an [truncated]",
+                    "tests/test_audit_task.py: FAIL ic6 `reference/execute-task.md` tells the orchestrator that the reviewer's an [truncated]"
+                  ],
+                  "failingBasis": "the 5 check(s) the sweep named as failing, read from its own failure lines",
+                  "failingSuites": [
+                    "tests/test__areas.py",
+                    "tests/test__config.py",
+                    "tests/test_audit_task.py"
+                  ],
+                  "failingSuitesBasis": "the 3 suite file(s) the sweep named as failing, read from its FAIL <path>: <why> line(s)",
+                  "suiteReader": "none",
+                  "sweepCases": {
+                    "total": 0,
+                    "files": [
+                      {
+                        "path": "tests/test__areas.py",
+                        "cases": 130
+                      },
+                      {
+                        "path": "tests/test__config.py",
+                        "cases": 429
+                      },
+                      {
+                        "path": "tests/test_audit_task.py",
+                        "cases": 1332
+                      }
+                    ]
+                  },
+                  "commandBytes": 100,
+                  "commandSha256": "01caca23f5cf17ccf120794e758ec7fbe855424a3d6839dee9037921efec28bd",
+                  "program": "python3"
+                }
+              ],
+              "baseOf": "2026-12-02T11:49:12Z.126ef4"
+            }
+          ]
+        },
+        "stepTime": {
+          "verdict": "within",
+          "run": "2026-12-02T11:49:12Z.126ef4",
+          "steps": [],
+          "basis": "1 step(s) compared, each with the newest run that timed it: pre-gate/preGate with run 2026-12-02T11:49:12Z.126ef4"
+        },
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:2ced4c6568bc26c326695154a2f5ca80cac0d3b9239a093a9df528d5809d915e",
+        "reuseKey": "1:sha256:1363a2b041b71f1fd7e0272336451245a2bba528c02e315dc97a2d807facca2a",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-02T12:01:25Z",
+        "launch": "2026-12-02T12:01:19Z-1ab45a7c",
+        "selectionMs": 1462,
+        "at": "2026-12-02T12:02:06Z",
+        "testedState": {
+          "head": "e85a22e1",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:eb08789711eab0e4d7bafdd86b7201e8feb43ef414f70e1d9d4056cb5fced674",
+          "scopeBasis": "9 declared file(s); 9 read, 0 missing",
+          "scopeListDigest": "sha256:202cb58d2a4a85b3834e4f3b6de20ae5279000b4436d58b520a703b18c62980e",
+          "dirtyDigest": "sha256:de1ab3c29cb0e54e9b2b053818b2c0dc07859e2ea2a382cdcbd5776bc2d656c6",
+          "dirtyBasis": "git described the tree before the run; 7 dirty path(s)"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 8646,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations"
+          },
+          {
+            "name": "red-first/affected/related: tests/test__areas.py, tests/test__config.py, tests/test_audit_task.py",
+            "exit": 1,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 30893,
+            "failing": [
+              "tests/test__areas.py: FAIL oa1 THE LIVE CLAIM: every anchored claim in reference/orchestrator.md is stated b [truncated]",
+              "tests/test__areas.py: FAIL oa5 the fixture door is the same door: handing the real document in as `text` giv [truncated]",
+              "tests/test__config.py: FAIL mh7 reference/execute-task.md's continuation rule states this same default, in t [truncated]",
+              "tests/test_audit_task.py: FAIL wd12 THE DOCUMENTED RECOVERY, DRIVEN: `execute-task.md` sets `in_progress` an [truncated]",
+              "tests/test_audit_task.py: FAIL ic6 `reference/execute-task.md` tells the orchestrator that the reviewer's an [truncated]"
+            ],
+            "failingBasis": "the 5 check(s) the sweep named as failing, read from its own failure lines",
+            "failingSuites": [
+              "tests/test__areas.py",
+              "tests/test__config.py",
+              "tests/test_audit_task.py"
+            ],
+            "failingSuitesBasis": "the 3 suite file(s) the sweep named as failing, read from its FAIL <path>: <why> line(s)",
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 0,
+              "files": [
+                {
+                  "path": "tests/test__areas.py",
+                  "cases": 130
+                },
+                {
+                  "path": "tests/test__config.py",
+                  "cases": 429
+                },
+                {
+                  "path": "tests/test_audit_task.py",
+                  "cases": 1332
+                }
+              ]
+            },
+            "command": "python3 tools/sweep-selftests.py tests/test__areas.py tests/test__config.py tests/test_audit_task.py"
+          },
+          {
+            "name": "sh tools/verify.sh --only manifests",
+            "exit": null,
+            "ran": null,
+            "measured": "not-knowable",
+            "outcome": "could-not-run",
+            "outcomeBasis": "not run: red-first (red-first/affected/related: tests/test__areas.py, tests/test__config.py, tests/test_audi [truncated]",
+            "command": "sh tools/verify.sh --only manifests"
+          },
+          {
+            "name": "affected/related: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, tests/test__ado_connect.py, tests/test__ado_conventions.py, tests/test__ado_drift.py, tests/test__ado_fetch.py, tests/test__ado_fields.py, tests/test__ado_parent.py, tests/test__ado_tracked.py, tests/test__affected_tests.py, tests/test__areas.py, tests/test__branch.py, tests/test__claude_home.py, tests/test__clause_coverage.py, tests/test__cli_fmt.py, tests/test__commit_trail.py, tests/test__config.py, tests/test__config_rules.py, tests/test__config_rules_lints.py, tests/test__decide.py, tests/test__demo_cast.py, tests/test__deps.py, tests/test__doctor_ado.py, tests/test__doctor_completions.py, tests/test__doctor_hygiene.py, tests/test__doctor_policy.py, tests/test__doctor_report.py, tests/test__doctor_setup.py, tests/test__doctor_trail.py, tests/test__evidence_io.py, tests/test__evidence_view.py, tests/test__excerpt.py, tests/test__filed_returns.py, tests/test__fmt.py, tests/test__gate_derive.py, tests/test__gate_feed.py, tests/test__help.py, tests/test__help_lints.py, tests/test__id_refs.py, tests/test__id_shape.py, tests/test__impact.py, tests/test__invariants.py, tests/test__journal_io.py, tests/test__json_schema.py, tests/test__live_copy.py, tests/test__loader.py, tests/test__locks.py, tests/test__machine_paths.py, tests/test__manifest_ado.py, tests/test__manifest_crossrefs.py, tests/test__manifest_io.py, tests/test__manifest_merge.py, tests/test__manifest_phases.py, tests/test__manifest_rules.py, tests/test__manifest_typos.py, tests/test__manifest_vocab.py, tests/test__merge_install.py, tests/test__output.py, tests/test__output_lints.py, tests/test__panel_composition.py, tests/test__panel_discovery.py, tests/test__panel_page.py, tests/test__panel_paths.py, tests/test__panel_policy.py, tests/test__panel_runstate.py, tests/test__panel_settings.py, tests/test__panel_state.py, tests/test__panel_ui.py, tests/test__panel_usage.py, tests/test__panel_viewer.py, tests/test__panel_write.py, tests/test__policy.py, tests/test__priority.py, tests/test__proc_group.py, tests/test__proposals.py, tests/test__refs.py, tests/test__report_html.py, tests/test__report_md.py, tests/test__report_page.py, tests/test__report_ui.py, tests/test__report_usage.py, tests/test__runner_collects.py, tests/test__runner_output.py, tests/test__scope_companions.py, tests/test__scoped_commit.py, tests/test__skill_places.py, tests/test__status_facts.py, tests/test__surface_digest.py, tests/test__task_outputs.py, tests/test__task_timing.py, tests/test__tree_stamp.py, tests/test__ui_theme.py, tests/test__ui_theme_lints.py, tests/test__usage_bench.py, tests/test__usage_core.py, tests/test__usage_coverage.py, tests/test__usage_detail.py, tests/test__usage_economics.py, tests/test__usage_load.py, tests/test__usage_markdown.py, tests/test__usage_overview.py, tests/test__usage_routing.py, tests/test__usage_spend.py, tests/test__usage_viz.py, tests/test__utc_stamp.py, tests/test__verdict_binding.py, tests/test__warning_groups.py, tests/test__wave.py, tests/test__worktrees.py, tests/test_ado_connect.py, tests/test_audit_doctor.py, tests/test_audit_journal.py, tests/test_audit_lock.py, tests/test_audit_logs.py, tests/test_audit_lookup.py, tests/test_audit_status.py, tests/test_audit_task.py, tests/test_audit_usage.py, tests/test_audit_version.py, tests/test_bench_report.py, tests/test_check_ado_item.py, tests/test_close_phase.py, tests/test_commit_task_work.py, tests/test_derive_phase_gate.py, tests/test_detect_plan_skip.py, tests/test_drive_phase.py, tests/test_drive_without_model.py, tests/test_explain_ado_drift.py, tests/test_fetch_ado_items.py, tests/test_full_gate.py, tests/test_gen_demo_manifest.py, tests/test_gen_demo_usage.py, tests/test_guard_bash_writes.py, tests/test_guard_capabilities.py, tests/test_guard_edits.py, tests/test_guard_history_rewrite.py, tests/test_guard_secrets_read.py, tests/test_hooks.py, tests/test_integrate_task.py, tests/test_journal_writes.py, tests/test_manage_worktrees.py, tests/test_materialize_proposal.py, tests/test_merge_manifest.py, tests/test_meter_usage.py, tests/test_migrate_json_encoding.py, tests/test_migrate_manifest.py, tests/test_panel_server.py, tests/test_plan_window.py, tests/test_propose_gates.py, tests/test_py_launch.py, tests/test_read_ado_links.py, tests/test_record_risk_confirmation.py, tests/test_remind_tdd.py, tests/test_render_report.py, tests/test_repair_commits.py, tests/test_repair_tests_add.py, tests/test_require_plan.py, tests/test_resolve_ado_parent.py, tests/test_resolve_ado_tracked.py, tests/test_resolve_branch.py, tests/test_run_agent_session.py, tests/test_run_test_gate.py, tests/test_set_priority.py, tests/test_stamp_verification.py, tests/test_usage_ledger.py, tests/test_validate_config.py, tests/test_validate_manifest.py, tests/test_verify_invariants.py, tools/_suite.py, tools/affected.py, tools/bench-hooks.py, tools/capture-demo-gif.py, tools/check-browser-install.py, tools/check-committed-pii.py, tools/check-example-ledgers.py, tools/check-example-pins.py, tools/check-git-pipeline.py, tools/check-plan-gate-e2e.py, tools/check-prohibitions.py, tools/check-release-published.py, tools/check-rendered-artifacts.py, tools/ci-verified.py, tools/count-ui-pins.py, tools/gate-parity.py, tools/harvest-worktree.py, tools/measure-affected-miss.py, tools/measure-context.py, tools/orchestrator-state.py, tools/prove-gates.py, tools/reach-diff.py, tools/release.py, tools/stream-cost.py, tools/sweep-selftests.py, tools/where.py",
+            "exit": null,
+            "ran": null,
+            "measured": "not-knowable",
+            "outcome": "could-not-run",
+            "outcomeBasis": "not run: red-first (red-first/affected/related: tests/test__areas.py, tests/test__config.py, tests/test_audi [truncated]",
+            "commandSha256": "0d57e7667203bd52f0845b16a6c7e736be4031a1e53e5efbc3f2a2ccbc339ca9",
+            "commandBytes": 5354,
+            "program": "python3"
+          }
+        ],
+        "machine": "this run had the machine to itself",
+        "attribution": "this run's own verdict - recorded: `startedAt` and `ts`; no run from outside this gate shares that window",
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-02T11:49:12Z.126ef4",
+            "launch": "2026-12-02T11:38:11Z-24e4ca3a",
+            "status": "failed",
+            "at": "2026-12-02T11:49:12Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-02T12:02:06Z.d102a5",
+        "status": "failed",
+        "at": "2026-12-02T12:02:06Z"
+      },
+      "blockedReason": "red at base from the previous task's reference rewrite (test__areas, test__config, test_audit_task); this task is cancelled and re-added with those failures in its description"
     }
   ],
   "reviewPerTask": "signals",
@@ -15209,20 +15675,22 @@
   "startedAt": "2026-12-01T00:36:01Z",
   "drive": {
     "stop": {
-      "at": "2026-12-02T11:18:59Z",
-      "decision": "high-risk",
-      "subject": "P197.35-m4f",
-      "basis": "decide high-risk P197.35-m4f: risk is high, so a human confirms before its commit",
+      "at": "2026-12-02T12:02:14Z",
+      "decision": "gate-red-base-unknown",
+      "subject": "P197.37-m4f",
+      "basis": "GATE RED: red-first/affected/related: tests/test__areas.py, tests/test__config.p; the base measured for this start was taken for run 2026-12-02T11:49:12Z.126ef4, not for this red (2026-12-02T12:02:06Z.d102a5), and this red's own reading names no base run",
       "options": [
-        "confirm",
+        "rerun",
+        "measure-base",
         "block"
       ]
     },
     "answer": {
-      "word": "confirm",
-      "reason": "standing high-risk approval (owner, 2026-10-14)",
-      "at": "2026-12-02T11:19:11Z"
+      "word": "block",
+      "reason": "red at base from the previous task's reference rewrite (test__areas, test__config, test_audit_task); this task is cancelled and re-added with those failures in its description",
+      "at": "2026-12-02T12:02:54Z"
     },
+    "waves": 1,
     "signOff": {
       "continued": [
         "P197.6-m4f intent diverges: the writer stopped at its cost cap; the remainder (fixture default budget, _file_executor/_file_reviewer through sessions, dp* hooks, _agent_writer_setting, the Agent-only case list) becomes a fix task from triage",
@@ -15241,15 +15709,17 @@
         "P197.32-m4f intent diverges: last block session as agreed: the remaining pins go to the removal task with the stated delete/keep decision",
         "P197.33-m4f intent cannot-tell: both defects fixed and proven red; the carry-before-filing reasoning is in the session's first report and recorded with the fault",
         "P197.13-m4f intent diverges: Agent path removed, gate green; the stale submit text and the static nag walk go to P197.34"
-      ]
-    },
-    "waves": 1
+      ],
+      "leftOpen": {
+        "P197-R16": "the config edit the finding names was never committed by a task; the repository's writerBudgetUsd is committed on its own (f6647327)"
+      }
+    }
   },
   "ci": {
-    "runId": "46853254419",
-    "sha": "0da932fef6f7e845ce42c3c058ac60b6119b6851",
-    "at": "2026-12-02T11:19:26Z",
+    "runId": "46870087904",
+    "sha": "27bfda8a1912416b0577d21abe3e8a7e27418973",
+    "at": "2026-12-02T11:33:14Z",
     "conclusion": "failure",
-    "supersedes": "46848236265"
+    "supersedes": "46853254419"
   }
 }
