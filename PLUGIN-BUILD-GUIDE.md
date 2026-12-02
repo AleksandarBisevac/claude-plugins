@@ -885,6 +885,9 @@ to a phase/task, and appends aggregated rows — never blocking, and driven by f
 it stays correct regardless of which of the three events fired. Config lives under
 `.claude/audit.config.json` -> `usage` (enabled/ledgerDir/authorMode/backfillOnFirstRun/
 maxScanBytes/pricing); the mechanics (dedup, attribution precedence) live in `usage_ledger.py`.
+In a session started for a task or phase (`AUDIT_SESSION_SUBJECT`, read through
+`_config.session_subject`), the hook passes that subject to the scan, which puts the rows it
+writes on it.
 
 **It also keeps `stateDir` from growing for ever**, as the plugin's only SessionStart and
 SessionEnd handler. SessionEnd writes a `session-ended-<id>.json` marker
@@ -2112,8 +2115,10 @@ JSONL directly — `message.usage` alongside `message.model`/`timestamp`/`gitBra
 plus each subagent's sibling `subagents/agent-<id>.jsonl` + `.meta.json`. The one correctness
 trap it exists to close: a single `message.usage` block repeats across every transcript entry
 sharing a `message.id`, so naive summation overcounts spend by roughly 2.4x — this module dedups
-by `message.id` within and across scans. Attribution runs task -> phase -> window ->
-unattributed, highest precision first, nothing ever dropped. The layer beneath it (`_usage_core`)
+by `message.id` within and across scans. Attribution runs session -> task -> phase -> window ->
+unattributed, highest precision first, nothing ever dropped. `session` is the subject the caller
+passes in; the module reads no environment, so `--backfill`, which passes none, attributes a
+re-read session by the other layers. The layer beneath it (`_usage_core`)
 was split out when the file passed 2,600 lines, along with the analytics that are now four
 modules, and every public name those five define is RE-EXPORTED here: nothing imports this
 module by name — every

@@ -504,6 +504,9 @@ def meter(data, ul=None, cfg=None, root=None, notices=None):
             # silent — orchestrator spend just stays `unattributed`. Used only to
             # match a claim; every ledger row still carries `session_id` itself.
             "sessionAliases": [os.environ.get("CLAUDE_CODE_SESSION_ID")],
+            # The task or phase this session was started for, when something
+            # started it for one. Only readable here, inside the session.
+            "sessionSubject": _config.session_subject(),
         })
 
     written = ul.append_rows(ledger, rows)

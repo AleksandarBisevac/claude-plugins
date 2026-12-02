@@ -430,6 +430,24 @@ def _cases(check):
           unclaimed.attribute({"description": "P3.2 x"}, None)
           == ("P3", "P3.2", "task"))
 
+    # --- the session's own subject: what a runner started it for ------------
+    def told(att_obj, subject_meta, at, handoff=None):
+        return att_obj.attribute(subject_meta, M.parse_ts(at), handoff=handoff)
+
+    inside = "2026-08-06T07:05:00Z"
+    for_task = M.Attributor(manifest, "sess-1", subject="P4.1")
+    got = told(for_task, {"description": "P3.2 x"}, inside, handoff="P3.1")
+    check("attr: the session's task subject outranks a hand-off, a subagent "
+          "label and a claimed window",
+          got == ("P4", "P4.1", "session"), got)
+    got = told(M.Attributor(manifest, "sess-other", subject="P4"), {}, inside)
+    check("attr: a phase subject lands on the phase with no task",
+          got == ("P4", None, "session"), got)
+    # Naming nothing this manifest knows must not invent a task or a phase.
+    got = told(M.Attributor(manifest, "sess-1", subject="Z9.9"), {}, inside)
+    check("attr: a subject naming no known task or phase changes nothing",
+          got == ("P3", "P3.1", "window"), got)
+
     # --- author ------------------------------------------------------------
     # A FIXTURE REPOSITORY, NOT `"."`. These cases passed the PROCESS CWD as
     # the project root, so the identity they hashed was whatever the directory the

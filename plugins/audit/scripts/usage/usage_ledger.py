@@ -34,7 +34,12 @@ why that, and not "count only the final entry" or "trust `stop_reason`".
 
 Attribution, highest precision first (nothing is ever dropped):
 
-  1. task          - the subagent's `.meta.json` description starts with a task id.
+  1. session       - the session was started FOR a task or a phase: `meter-usage.py`
+                     reads that subject from the environment at write time and
+                     passes it as `opts["sessionSubject"]`. It covers every
+                     transcript of the session, subagents included. A subject the
+                     manifest does not know is ignored.
+  2. task          - the subagent's `.meta.json` description starts with a task id.
                      Exact even when a phase runs several tasks in parallel, because
                      each subagent owns a separate transcript file.
                      An agent that is CONTINUED rather than replaced keeps that
@@ -42,14 +47,14 @@ Attribution, highest precision first (nothing is ever dropped):
                      may name the next task on its first line and everything it
                      spends afterwards lands there instead. A message naming no
                      task changes nothing: the description still answers.
-  2. phase         - main-session (orchestrator) spend, matched on
+  3. phase         - main-session (orchestrator) spend, matched on
                      `phase.claim.sessionId` against ANY name this session answers
                      to (see `_session_ids`): the claim is written from Bash under
                      $CLAUDE_CODE_SESSION_ID while the meter is driven by its hook
                      payload's id, and those are not the same value.
-  3. window        - no subagent label, but exactly one task's
+  4. window        - no subagent label, but exactly one task's
                      [startedAt, completedAt] window contains the entry timestamp.
-  4. unattributed  - everything else (ad-hoc edits, `#no-plan`, work outside any
+  5. unattributed  - everything else (ad-hoc edits, `#no-plan`, work outside any
                      phase). Still recorded, tagged with branch / repo / author.
 
 Rows are aggregated per HOUR BUCKET, so the ledger keeps enough resolution for the
@@ -601,11 +606,12 @@ class Attributor(object):
     task-id set makes description parsing safe: a description is only read as a task
     label when it actually names a task this manifest knows about."""
 
-    def __init__(self, manifest, session_id, session_aliases=None):
+    def __init__(self, manifest, session_id, session_aliases=None, subject=None):
         """`session_id` is the canonical id; `session_aliases` are other names the
         same session answers to, used ONLY to match a `phase.claim` — see
         `_session_ids`. The canonical id is what lands on every ledger row, so it
-        stays a plain string and the ledger's shape is unchanged."""
+        stays a plain string and the ledger's shape is unchanged. `subject` is
+        the task or phase id the session was started for, when it was."""
         self.session_id = session_id
         self.session_ids = _session_ids(session_id, session_aliases)
         # `{task id: phase id}` is exactly what `_manifest_io` owns, down to the truthy-id
@@ -613,6 +619,7 @@ class Attributor(object):
         # as a MEMBERSHIP set, so an id-less task admitted under a falsy key would
         # be a task id this manifest does not know.
         self.phase_of_task = _manifest_io.phase_of_task(manifest)
+        self.subject = self._place_of(manifest, subject)
         self.task_windows = []          # (taskId, startEpoch, endEpoch or None)
         self.claimed_phase = None
         phases = [p for p in ((manifest or {}).get("phases") or [])
@@ -633,6 +640,17 @@ class Attributor(object):
                     continue
                 self.task_windows.append(
                     (t["id"], start, parse_ts(t.get("completedAt"))))
+
+    def _place_of(self, manifest, subject):
+        """-> (phaseId, taskId) for a task or phase id this manifest knows,
+        else None, so an unknown subject never invents a row's place."""
+        if subject in self.phase_of_task:
+            return self.phase_of_task[subject], subject
+        phases = (manifest or {}).get("phases") or []
+        if subject and any(isinstance(p, dict) and p.get("id") == subject
+                           for p in phases):
+            return subject, None
+        return None
 
     def task_from_description(self, description):
         """Leading task id in a subagent's Agent `description`, when it names a task
@@ -663,12 +681,17 @@ class Attributor(object):
     def attribute(self, agent_meta, ts_epoch, handoff=None):
         """-> (phaseId, taskId, attribution). Never raises, never returns None.
 
+        The session's own subject outranks everything below: it is what the
+        session was started for, not a reading of what was said inside it.
+
         `handoff` is the task the last message to this agent named, and it comes
-        FIRST because it is the more recent fact: the description says what the
+        before the description because it is the more recent fact: the description says what the
         agent was spawned for, the hand-off says what it was asked for since. A
         hand-off naming nothing changes nothing -- the description still answers,
         which keeps a coarse attribution rather than inventing a precise one.
         """
+        if self.subject is not None:
+            return self.subject + ("session",)
         if handoff and handoff in self.phase_of_task:
             return self.phase_of_task.get(handoff), handoff, "task"
         if agent_meta:
@@ -940,7 +963,8 @@ def scan_transcripts(transcript_path, session_id, cursor, manifest, opts):
     cursor = dict(cursor or {})
     files = dict(cursor.get("files") or {})
     attributor = Attributor(manifest, session_id,
-                            session_aliases=opts.get("sessionAliases"))
+                            session_aliases=opts.get("sessionAliases"),
+                            subject=opts.get("sessionSubject"))
     pricing = opts.get("pricing")
     # The table's OWN date and source - never a rate itself, so these travel
     # with a row even when its model carries none (`rate` stamps None, these

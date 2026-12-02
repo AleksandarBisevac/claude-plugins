@@ -944,9 +944,64 @@ def _sweep_cases(check):
         shutil.rmtree(root, ignore_errors=True)
 
 
+def _subject_cases(check):
+    """A runner-started session's spend lands on the task or phase it was
+    started for, which the runner names in the environment."""
+    ul = M._load_ledger_lib()
+    name = _config.SESSION_SUBJECT_ENV
+    held = os.environ.get(name)
+    tmp = Path(tempfile.mkdtemp(prefix="meter-usage-subject-"))
+    try:
+        (tmp / "docs" / "audit").mkdir(parents=True)
+        (tmp / "docs" / "audit" / "audit-plan.json").write_text(json.dumps({
+            "meta": {"version": 2},
+            "phases": [{"id": "P1", "title": "Alpha",
+                        "tasks": [{"id": "P1.2", "status": "in_progress"}]}],
+        }), encoding="utf-8")
+        cfg = _config.load(tmp)
+        ledger = str(_config.ledger_dir(tmp, cfg))
+
+        def metered(sid, subject):
+            transcript = tmp / ("%s.jsonl" % sid)
+            transcript.write_text(json.dumps({
+                "type": "assistant", "timestamp": "2026-08-06T07:20:10Z",
+                "message": {"id": "m-" + sid, "model": "claude-opus-5",
+                            "usage": {"input_tokens": 1, "output_tokens": 9}}})
+                + "\n", encoding="utf-8")
+            if subject is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = subject
+            M.meter({"session_id": sid, "cwd": str(tmp),
+                     "transcript_path": str(transcript),
+                     "hook_event_name": "Stop"},
+                    ul=ul, cfg=cfg, root=tmp)
+            return [(r.get("attr"), r.get("phaseId"), r.get("taskId"))
+                    for r in ul.read_ledger(ledger) if r.get("sessionId") == sid]
+
+        got = metered("w-task", "P1.2")
+        check("sj1 a writer session's transcript scanned with the subject P1.2 "
+              "gives rows with attr session, taskId P1.2",
+              got == [("session", "P1", "P1.2")], repr(got))
+        got = metered("w-phase", "P1")
+        check("sj2 a phase subject lands on the phase and names no task",
+              got == [("session", "P1", None)], repr(got))
+        # The other direction: it goes red if the mark is read as always set.
+        got = metered("w-none", None)
+        check("sj3 with no subject in the environment the row is attributed as "
+              "before", got == [("unattributed", None, None)], repr(got))
+    finally:
+        if held is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = held
+        shutil.rmtree(str(tmp), ignore_errors=True)
+
+
 def _selftest():
     def body(check):
         _cases(check)
+        _subject_cases(check)
         _sweep_cases(check)
     return _harness.run(body)
 
