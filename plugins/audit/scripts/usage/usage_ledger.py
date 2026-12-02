@@ -11,7 +11,7 @@ Subagent (Task/Agent) work lands in a sibling tree:
     <projects>/<slug>/<sessionId>.jsonl                     <- main session
     <projects>/<slug>/<sessionId>/subagents/agent-<id>.jsonl  <- one per subagent
     <projects>/<slug>/<sessionId>/subagents/agent-<id>.meta.json
-        { "agentType": "audit-executor", "description": "P3.2 shard writer",
+        { "agentType": "audit-reviewer", "description": "P3.2 task review",
           "toolUseId": "toolu_...", "spawnDepth": 1 }
 
 THE ONE CORRECTNESS TRAP: a single `message.usage` block is REPEATED across every

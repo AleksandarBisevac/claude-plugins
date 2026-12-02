@@ -1,6 +1,6 @@
 ---
 description: 'Audit pipeline: resume an interrupted run — find the in-progress phase and continue from the first uncommitted task.'
-allowed-tools: Read, Edit, Bash, Agent, Skill, Glob, Grep, AskUserQuestion
+allowed-tools: Read, Edit, Bash, Skill, Glob, Grep, AskUserQuestion
 ---
 
 # /audit:resume — continue an interrupted run
@@ -35,13 +35,10 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/governance/drive-phase.py" next <phaseId>
 Do what its one line says, `audit <phase> <verb> <subject> ... | <basis> | next: <command>`,
 until `done`; the whole step is `next <phaseId> --explain <subject>`.
 
-- `dispatch` → an Agent per subject (`subagent_type`, `model`: the basis), the prompt
-  `Follow the brief this prints: python3 "${CLAUDE_PLUGIN_ROOT}/scripts/governance/drive-phase.py" brief --manifest "<manifest>" --project-dir "<project>" --role <role> <id>`.
-  Wait for each one-line hand-back, then `next <phaseId> --signal`.
-  On every config, a writer's `dispatch` is a `run:` line under `--explain` instead:
-  run it in background Bash and call next after it exits. The session is its own
-  process under its own --budget-usd, set by executor.writerBudgetUsd; it is not drawn from this
-  session's budget, so launch the run: line as printed.
+- `dispatch` → the `run:` line under `--explain`, never an Agent: a writer's and a reviewer's
+  are each a headless session. Run it in background Bash and call next after it exits. The session
+  is its own process under its own --budget-usd, set by executor.writerBudgetUsd; it is not drawn
+  from this session's budget, so launch the run: line as printed.
 - `judge`, `wait` → do `next:`; `ask` → the human first (AskUserQuestion), then `next:` with
   their option; `review` → read it whole under `--explain`, and answer.
   **The operator's words go in VERBATIM**: a `--reason` is theirs, unparaphrased, and reaches the

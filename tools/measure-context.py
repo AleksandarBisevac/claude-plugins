@@ -96,21 +96,19 @@ PIPELINE = (
     ("/audit:phase run form, before sign-off", "command", "commands/phase.md"),
     ("/audit:phase run form, at sign-off", "at sign-off", "commands/phase.md"),
     ("sign-off (/audit:review)", "command", SIGNOFF_COMMAND),
-    ("executor", "agent", "agents/audit-executor.md"),
     ("reviewer", "agent", "agents/audit-reviewer.md"),
 )
 # The most bytes each agent's start may load. An agent's start is written once and read
 # by every request that agent makes, so a sentence added there is paid per request; the
-# ceiling is the design document's target for the trimmed prompts, whose procedure
-# moved into `drive-phase.py submit`. `mc19` in this file's selftest holds the shipped
-# tree under it, so a prompt that grows past one fails the sweep rather than a review.
+# ceiling is the design document's target for the trimmed prompt. `mc19` in this
+# file's selftest holds the shipped tree under it, so a prompt that grows past one fails the sweep rather than a review.
 # The prompt is the one lever on an agent's start taken. Leaving out the project's
 # CLAUDE.md saves cents and drops the rules the benchmark found separate a run that
 # breaks things from one that does not; preloading skills writes the same content the
 # first request's Skill call does and saves no request, and a plugin agent cannot know a
 # project's skills; a longer agent cache bridges nothing between requests seconds apart
 # and raises every agent write's rate (docs/research/pipeline-cost-design.md prices each).
-AGENT_CEILINGS = {"executor": 9000, "reviewer": 7000}
+AGENT_CEILINGS = {"reviewer": 7000}
 # The most bytes each pipeline entry may load before any work - its command body
 # plus every file it reads first, the same `total` line the report prints - from the
 # pipeline-cost design's T2 table. The main loop is the dearest place in the pipeline
@@ -857,7 +855,7 @@ def _fx_write(root, rel, text):
     return len(text.encode("utf-8"))
 
 
-def _fx_plugin(root, executor_skills=True):
+def _fx_plugin(root, agent_skills=True):
     """A plugin tree whose every size is known. `run.md` names four reference files in
     four different ways, and only the first two are an up-front read."""
     sizes = {}
@@ -885,14 +883,12 @@ def _fx_plugin(root, executor_skills=True):
     task_body = "# task\n\nRead `%sreference/b.md` FIRST.\n" % _FX_ROOT
     _fx_write(root, "commands/task.md", "---\ndescription: x\n---\n" + task_body)
     sizes["task body"] = len(task_body.encode("utf-8"))
-    agent_body = "You execute one task.\n"
-    head = "---\nname: audit-executor\ndescription: 'Executes.'\n"
-    if executor_skills:
+    agent_body = "You review one task.\n"
+    head = "---\nname: audit-reviewer\ndescription: 'Reviews.'\n"
+    if agent_skills:
         head += "skills:\n  - house-style\n"
-    _fx_write(root, "agents/audit-executor.md", head + "---\n" + agent_body)
-    sizes["executor body"] = len(agent_body.encode("utf-8"))
-    _fx_write(root, "agents/audit-reviewer.md",
-              "---\nname: audit-reviewer\ndescription: Reviews.\n---\nReview.\n")
+    _fx_write(root, "agents/audit-reviewer.md", head + "---\n" + agent_body)
+    sizes["agent body"] = len(agent_body.encode("utf-8"))
     skill_body = "Write it this way.\n"
     _fx_write(root, "skills/house-style/SKILL.md",
               "---\nname: house-style\ndescription: The dialect.\nwhen_to_use: Always.\n---\n"
@@ -929,11 +925,11 @@ def _cases(check):
               run["bytes"] == sizes["run body"] + sizes["a"] + sizes["b"]
               and not run["missing"])
 
-        exe = _entry(measured, "executor")
-        parts = [(r["part"], r["path"], r["bytes"]) for r in exe["rows"]]
+        agent = _entry(measured, "reviewer")
+        parts = [(r["part"], r["path"], r["bytes"]) for r in agent["rows"]]
         check("mc4 an agent loads its system prompt and every skill its frontmatter preloads, "
               "the skill counted by its body: %r" % (parts,),
-              parts == [("system prompt", "agents/audit-executor.md", sizes["executor body"]),
+              parts == [("system prompt", "agents/audit-reviewer.md", sizes["agent body"]),
                         ("preloaded skill", "skills/house-style/SKILL.md", sizes["skill body"])])
         on_disk = os.path.getsize(os.path.join(scratch, "commands", "run.md"))
         written = len(("---\ndescription: 'Run one task.'\nargument-hint: '<id>'\n---\n"
@@ -956,11 +952,11 @@ def _cases(check):
         want = (len("audit:run" + "Run one task.")
                 + sum(len(name + "x") for name in ("audit:next", "audit:phase", "audit:review",
                                                          "audit:task"))
-                + len("audit-executor" + "Executes.") + len("audit-reviewer" + "Reviews.")
+                + len("audit-reviewer" + "Reviews.")
                 + len("house-style" + "The dialect." + "Always."))
         check("mc5 the always-on listing is the name and description of every command, agent "
               "and skill, plus a skill's when_to_use - counted, not guessed (%d)" % lst["bytes"],
-              lst["bytes"] == want and (lst["commands"], lst["agents"], lst["skills"]) == (5, 2, 1))
+              lst["bytes"] == want and (lst["commands"], lst["agents"], lst["skills"]) == (5, 1, 1))
 
         check("mc6 without --claude-md the project's CLAUDE.md is NOT counted as nothing - "
               "no agent row claims it and the report says it was not measured",
@@ -970,7 +966,7 @@ def _cases(check):
         check("mc7 ...and with it, it is counted in every agent and in no command - a command "
               "inherits it from the session, an agent loads it again",
               all(any(r["part"] == "CLAUDE.md" and r["bytes"] == 777 for r in e["rows"])
-                  for e in given["entries"] if e["entry"] in ("executor", "reviewer"))
+                  for e in given["entries"] if e["entry"] == "reviewer")
               and not any(r["part"] == "CLAUDE.md" for e in given["entries"]
                           if e["entry"].startswith(("/", "sign-off")) for r in e["rows"]))
 
@@ -999,15 +995,15 @@ def _cases(check):
     small = tempfile.mkdtemp(prefix="measure-context-a-")
     large = tempfile.mkdtemp(prefix="measure-context-b-")
     try:
-        _fx_plugin(small, executor_skills=False)
-        _fx_plugin(large, executor_skills=False)
+        _fx_plugin(small, agent_skills=False)
+        _fx_plugin(large, agent_skills=False)
         _fx_write(large, "reference/a.md", "A" * 1600)
         pair = [measure(tree_source(small)), measure(tree_source(large))]
         line = [l for l in _compare(pair, DEFAULT_BYTES_PER_TOKEN, 5)
                 if l.strip().startswith("reference/a.md")]
         check("mc10 two sources side by side carry each file's growth as a delta: %r" % (line,),
               len(line) == 1 and "+600" in line[0])
-        none = _entry(pair[0], "executor")
+        none = _entry(pair[0], "reviewer")
         check("mc11 an agent whose frontmatter preloads nothing gets no skill row, rather "
               "than a row guessed from the plugin's own skills",
               [r["part"] for r in none["rows"]] == ["system prompt"])
@@ -1034,7 +1030,7 @@ def _cases(check):
               "sets it false is listed: %r" % (lst,),
               lst["bytes"] == want + len("audit:status" + "Show status.")
               and (lst["commands"], lst["agents"], lst["skills"], lst["withheld"])
-              == (6, 2, 1, 2)
+              == (6, 1, 1, 2)
               and "2 command(s) or skill(s) set disable-model-invocation" in shown)
     finally:
         remove_tree(quiet)
@@ -1126,24 +1122,24 @@ def _cases(check):
           ceiling_breaches(shipped) == [])
     scratch = tempfile.mkdtemp(prefix="measure-context-ceiling-")
     try:
-        _fx_plugin(scratch, executor_skills=False)
+        _fx_plugin(scratch, agent_skills=False)
         within = ceiling_breaches(measure(tree_source(scratch)))
         _fx_write(scratch, "agents/audit-reviewer.md",
                   "---\nname: audit-reviewer\ndescription: Reviews.\n---\n"
                   + "R" * (AGENT_CEILINGS["reviewer"] + 1))
         over = ceiling_breaches(measure(tree_source(scratch)))
-        os.remove(os.path.join(scratch, "agents", "audit-executor.md"))
+        os.remove(os.path.join(scratch, "agents", "audit-reviewer.md"))
         gone = ceiling_breaches(measure(tree_source(scratch)))
     finally:
         remove_tree(scratch)
     check("mc20 THE RED TWIN: a reviewer one byte past its ceiling is named with its size, "
-          "the executor within its own is not, and an agent whose prompt is missing is a "
-          "breach rather than a zero; the small fixture breaches nothing: %r"
+          "the fixture's reviewer within its own is not, and an agent whose prompt is "
+          "missing is a breach rather than a zero: %r"
           % ((within, over, gone),),
           within == []
           and over == [("reviewer", AGENT_CEILINGS["reviewer"] + 1,
                         AGENT_CEILINGS["reviewer"])]
-          and [b[0] for b in gone] == ["executor", "reviewer"])
+          and [b[0] for b in gone] == ["reviewer"])
 
     _gate_cases(check, shipped)
     _signal_form_cases(check, shipped)
@@ -1222,7 +1218,7 @@ def _eol_cases(check):
 def _fx_lean(root):
     """A plugin tree whose pipeline commands read no reference file first and
     whose every body is far inside its ceiling - the shape the gate allows."""
-    _fx_plugin(root, executor_skills=False)
+    _fx_plugin(root, agent_skills=False)
     for rel in ("commands/run.md", "commands/next.md", "commands/phase.md",
                 "commands/review.md", "commands/task.md", "commands/resume.md"):
         _fx_write(root, rel, "---\ndescription: x\n---\nRun `drive-phase.py next`, "

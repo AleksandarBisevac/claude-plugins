@@ -827,23 +827,6 @@ TABLE = (
  # an entry the verb refuses, and sign-off can never write the answers.
  ("phase_return_key_drift", "plugins/audit/agents/audit-reviewer.md", "replace",
   ' "commit": "<the SHA the brief handed>",', "", REF, "prk1"),
- # THE BRIEF GROWS A FIELD AND THE REFERENCE DOES NOT FOLLOW; renaming a key
- # is that event with a shorter diff. `testsAdded` is what fills `task.verifiedBy`,
- # so this is the shipped defect with the name changed - the field was declared,
- # the fallback path restated every rule beside it, and nobody asked for this one.
- ("return_shape_drift", "plugins/audit/agents/audit-executor.md", "replace",
-  '"testsAdded"', '"testsWritten"', REF, "rs1"),
- # ...and the direction that actually shipped: the reference stops naming a field
- # AS a field. The backticks are the whole rule rather than a typographic taste -
- # `gates` in a sentence is a report about a run, in backticks it is a key a prompt
- # can ask a subagent for - so taking them off is taking the ask away.
- ("return_shape_drift", "plugins/audit/reference/execute-task.md", "replace",
-  "`gates` per gate", "gates per gate", REF, "rs1"),
- # ...and the DECLARATION going missing, which neither row above reaches: with no
- # trigger there is no block, and a check that read a clean sheet out of that would
- # be grading a reference which asks for nothing as one that asks for everything.
- ("return_shape_drift", "plugins/audit/agents/audit-executor.md", "replace",
-  "Report back a structured outcome:", "Report back what happened:", REF, "rs2"),
  # The runner list loses a runner red still reads - the reference keeps telling an
  # operator the helper reads fewer runners than it does, which is the shape a list
  # written from memory takes the day the table grows a reader.
@@ -1932,14 +1915,6 @@ ALLOW = (
  ("phase_return_key_drift", L + "_refs.py", "replace",
   "                        for k in verb if k not in brief)\n",
   "                        for k in verb)\n", REF, "prk3"),
- # The TOP-LEVEL restriction dropped, so every nested key of the declared
- # shape is demanded as a standalone backticked word of its own: a reference that
- # writes `outcome` = `{ technical, descriptive }` is convicted for naming both
- # halves in one breath, which is honest prose and the ordinary way to write it.
- # The restriction is the only thing keeping this check's width from becoming
- # noise, which is the same argument `rf7` makes for its trigger.
- ("return_shape_drift", L + "_refs.py", "replace",
-  "            if (depth == 1\n", "            if (True\n", REF, "rs6"),
  # The list sentence's end dropped, so every backticked word after it in the
  # document reads as a runner - `could-not-prove`, a flag, a file name - and a
  # document naming exactly the table's runners is convicted for the sentences

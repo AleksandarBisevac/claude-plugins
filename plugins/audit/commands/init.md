@@ -321,8 +321,7 @@ Parse each result; findings that don't parse as JSON get one retry prompt, then 
      written with the implementation already visible tends to agree with it rather than
      probe the behavior it claims to check. So draft every `tdd` task's `tests.add` from
      the finding alone, confirm each entry would fail against the change being
-     described, and only then open the file it is about to change — the same ordering
-     `agents/audit-executor.md` states for the executor that later implements it.
+     described, and only then open the file it is about to change.
    - **`tests.gate` — and a task gate is not a small phase gate.** A **phase** gate asks
      *is the repository still whole*: it runs once, at sign-off, over everything the phase's
      tasks touched together, and it is the only thing that can catch the interaction no single

@@ -1,7 +1,7 @@
 ---
 description: 'Audit pipeline: re-run Phase sign-off for a phase on demand (e.g. after fixes) — review, test gate, invariant check, optional runtime boot, merge.'
 argument-hint: '<phaseId> [--full]'
-allowed-tools: Read, Edit, Bash, Agent, Skill, Glob, Grep, AskUserQuestion
+allowed-tools: Read, Edit, Bash, Skill, Glob, Grep, AskUserQuestion
 ---
 
 # /audit:review — re-run a phase's sign-off
@@ -17,14 +17,10 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/governance/drive-phase.py" next <phaseId>
 Its one line is `audit <phase> <verb> <subject> ... | <basis> | next: <command>`; the whole
 step is `next <phaseId> --explain <subject>`.
 
-- `dispatch` → an Agent per subject (`subagent_type`, `model`: the basis), the prompt
-  `Follow the brief this prints: python3 "${CLAUDE_PLUGIN_ROOT}/scripts/governance/drive-phase.py" brief --manifest "<manifest>" --project-dir "<project>" --role <role> <id>`.
-  Wait for its one-line hand-back, then `next <phaseId> --signal`.
-  On every config, a writer's `dispatch` - and a reviewer's, the phase
-  reviewer's included - is a `run:` line under `--explain` instead: run it in background Bash
-  and call next after it exits. The session is its own
-  process under its own --budget-usd, set by executor.writerBudgetUsd; it is not drawn from this
-  session's budget, so launch the run: line as printed.
+- `dispatch` → the `run:` line under `--explain`, never an Agent: a writer's, a reviewer's
+  and the phase reviewer's are each a headless session. Run it in background Bash and call next after it exits. The session
+  is its own process under its own --budget-usd, set by executor.writerBudgetUsd; it is not drawn
+  from this session's budget, so launch the run: line as printed.
 - `judge`, `wait` → do `next:`; `ask` → the human first (AskUserQuestion), then `next:` with
   their option; `review` → read the triage whole under `--explain`, and answer.
   **The operator's words go in VERBATIM**: a `--reason` is theirs, unparaphrased, and reaches the

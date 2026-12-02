@@ -835,6 +835,15 @@ depending on an implementation:
   returns an earlier release wrote under `evidence.dir` are no longer written, and the
   directory is read as history and never rewritten: the report and the example ledgers still
   read a return committed in a repository, with the basis named.
+- **the `audit:audit-executor` agent — removed in 4.0.0, a major.** A task's writer is a headless
+  session (`run-agent-session.py --role writer`) with no agent definition, and no command
+  dispatches an Agent for it, so `agents/audit-executor.md` is deleted and the name resolves
+  to nothing. **The published consequence:** a `policy` rule whose `agents` list names
+  `audit:audit-executor` matches no call from 4.0.0 on, because no tool call carries that
+  `subagent_type` any more; the rule stays in the config, allows and denies nothing, and the
+  writer is now a top-level session, which a rule over Agent calls does not reach.
+  `audit-reviewer` keeps its definition and is started as a session from it rather than
+  dispatched as an Agent.
 - **a `--record` gate run that stored nothing — and it changed.** `run-test-gate.py --record`
   used to print `evidence: NOT recorded - …`, then `GATE GREEN`, and exit 0 when the evidence
   row could not be written (a ledger file the reader cannot decode, an unwritable directory),

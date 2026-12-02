@@ -1,7 +1,7 @@
 ---
 description: 'Audit pipeline: execute exactly one task by id, with status guards (done/blocked/in_progress) and blocker checks. --dry-run previews without mutating.'
 argument-hint: '<taskId> [--dry-run]'
-allowed-tools: Read, Edit, Bash, Agent, Skill, Glob, Grep, AskUserQuestion
+allowed-tools: Read, Edit, Bash, Skill, Glob, Grep, AskUserQuestion
 ---
 
 # /audit:run — execute one task
@@ -29,11 +29,10 @@ step is `next <taskId> --explain <subject>`. The `drive-without-model.py` hook m
 have driven this task before this prompt reached you, stopping at a step that needs you: `next`
 continues from where it stands.
 
-- `dispatch` → a `run:` line under `--explain`, never an Agent: the writer's and the
-  reviewer's are each a headless session. Run it in background Bash and call next after
-  it exits. The session is its own
-  process under its own --budget-usd, set by executor.writerBudgetUsd; it is not drawn from this
-  session's budget, so launch the run: line as printed.
+- `dispatch` → the `run:` line under `--explain`, never an Agent: a writer's and a reviewer's
+  are each a headless session. Run it in background Bash and call next after it exits. The session
+  is its own process under its own --budget-usd, set by executor.writerBudgetUsd; it is not drawn
+  from this session's budget, so launch the run: line as printed.
 - `judge`, `wait` → do `next:`; `ask` → the human first (AskUserQuestion), then `next:` with
   their option.
 - `done` → report the outcome and what is ready next (`/audit:status`), and stop.

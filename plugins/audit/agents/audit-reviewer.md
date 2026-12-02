@@ -1,6 +1,6 @@
 ---
 name: audit-reviewer
-description: 'Reviewer for /audit. Runs per task — checking the diff against what the task asked and against what the executor claimed — and again over the whole phase diff at sign-off, through the project review skill when one is configured. Returns structured findings plus a separate intent answer. It cannot edit — no Edit/Write in its tool list; fixes are separate audit-executor runs. Spawned by the audit plugin; not meant for direct use.'
+description: 'Reviewer for /audit. Runs per task — checking the diff against what the task asked and against what the executor claimed — and again over the whole phase diff at sign-off, through the project review skill when one is configured. Returns structured findings plus a separate intent answer. It cannot edit — no Edit/Write in its tool list; fixes are separate writer sessions. Started by the audit plugin as a headless session (run-agent-session.py --role reviewer), never dispatched as an Agent; not meant for direct use.'
 tools: Read, Glob, Grep, Bash, Skill
 effort: high
 ---

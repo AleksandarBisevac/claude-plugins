@@ -2070,7 +2070,7 @@ def _fx_session():
     """The known-answer session. Each request is (id, context, model, cr, cw, ttl,
     blocks); each result is (tool id, bytes, parent). The answer per stage is in
     `_FX_EXPECTED`, worked out by hand from these numbers, not by this tool."""
-    exe = _fx_input({"description": "d", "subagent_type": "audit:audit-executor"}, 698)
+    exe = _fx_input({"description": "d", "subagent_type": "audit:executor"}, 698)
     rev = _fx_input({"description": "r", "subagent_type": "audit:audit-reviewer"}, 300)
     t = lambda tid, name, data: {"type": "tool_use", "id": tid, "name": name, "input": data}  # noqa: E731
     flow = [
@@ -2402,7 +2402,7 @@ def _cases(check):
           "the biggest thing the main loop typed - and ranked first: %r"
           % ([(r["stage"], r["emitted"]) for r in loud],),
           loud and loud[0]["stage"] == "plan"
-          and any("brief for audit:audit-executor" in e for e in loud[0]["emitted"]))
+          and any("brief for audit:executor" in e for e in loud[0]["emitted"]))
 
     reads_paid = sum(c["cr"] for c in reading["costs"].values())
     carried = sum(i["carryUSD"] for i in reading["content"]["items"])
@@ -2562,7 +2562,7 @@ def _cases(check):
           and not [r for r in extra if r["id"].startswith("residual:")]
           and sum(1 for n in notes if "[estimate]" in n) == 2)
 
-    exe2 = _fx_input({"description": "d2", "subagent_type": "audit:audit-executor"}, 300)
+    exe2 = _fx_input({"description": "d2", "subagent_type": "audit:executor"}, 300)
     second = list(flow) + [
         ("req", "m9", None, _FX_OPUS, 1710, 20, "1h",
          [{"type": "tool_use", "id": "t11", "name": "Agent", "input": exe2}]),
@@ -2780,7 +2780,7 @@ def _fx_launch(background, handback):
     read from the prefix identity rather than from the model's residual. The executor's
     final request is in the stream only when it ran in the background, and its
     hand-back then is the launch notice; the result event is the same in both."""
-    exe = {"description": "d", "subagent_type": "audit:audit-executor"}
+    exe = {"description": "d", "subagent_type": "audit:executor"}
     rev = {"description": "r", "subagent_type": "audit:audit-reviewer"}
     t = lambda tid, name, data: {"type": "tool_use", "id": tid, "name": name, "input": data}  # noqa: E731
     look = {"command": "git diff"}
@@ -2931,7 +2931,7 @@ def _span_cases(check):
           _close(prices[0][0], prices[1][0]) and _close(prices[0][1], prices[1][1])
           and not phantom
           and not [r for r in fore["requests"] if r["id"].startswith("residual:")]
-          and rows == [("audit:audit-executor", True, 0), ("audit:audit-reviewer", False, 1)]
+          and rows == [("audit:executor", True, 0), ("audit:audit-reviewer", False, 1)]
           and _close(sum(c["total"] for c in fore["costs"].values()),
                      sum(c["total"] for c in back["costs"].values())))
 
@@ -2984,13 +2984,13 @@ def _fx_driven(steps):
 def _driver_span_cases(check):
     # The prints are the driver's own shape: a did-line, then the instruction.
     drive = [(_FX_DRIVE, "[drive-phase] P1: started P1.1\n"
-                         "dispatch audit:audit-executor P1.1 model=sonnet brief=/b/1"),
+                         "dispatch audit:executor P1.1 model=sonnet brief=/b/1"),
              ("ls", "x"),
              (_FX_DRIVE, "[drive-phase] P1: gate P1.1 green; stamp current\n"
                          "dispatch audit:audit-reviewer P1.1 model=sonnet brief=/b/2"),
              ("ls", "x"),
              (_FX_DRIVE, "[drive-phase] P1: closed P1.1 at abc1234; started P1.2\n"
-                         "dispatch audit:audit-executor P1.2 model=sonnet brief=/b/3"),
+                         "dispatch audit:executor P1.2 model=sonnet brief=/b/3"),
              (_FX_DRIVE, "[drive-phase] P1: closed P1.2 at def5678\n"
                          "done P1: every task is closed; sign-off is next")]
     _r, spread = _fx_driven(drive)
@@ -3016,7 +3016,7 @@ def _driver_span_cases(check):
     # task added and started inside the driver, its close beside the triage again,
     # and the final step that signs off, lands and releases the lock.
     signed = [(_FX_DRIVE, "[drive-phase] P1: started P1.1\n"
-                          "dispatch audit:audit-executor P1.1 model=sonnet brief=/b/1"),
+                          "dispatch audit:executor P1.1 model=sonnet brief=/b/1"),
               (_FX_DRIVE, "[drive-phase] P1: gate P1.1 green; stamp current; closed "
                           "P1.1 at abc1234\n"
                           "dispatch audit:audit-reviewer P1 model=sonnet brief=/b/2"),
@@ -3024,7 +3024,7 @@ def _driver_span_cases(check):
                           "decide triage P1: the phase review returned `findings`"),
               (_FX_DRIVE, "[drive-phase] P1: fix task P1.2-fcb added for P1-R1; "
                           "started P1.2-fcb\n"
-                          "dispatch audit:audit-executor P1.2-fcb model=sonnet brief=/b/3"),
+                          "dispatch audit:executor P1.2-fcb model=sonnet brief=/b/3"),
               (_FX_DRIVE, "[drive-phase] P1: gate P1.2-fcb green; stamp current; "
                           "closed P1.2-fcb at def5678\n"
                           "decide triage P1: the phase review returned `findings`"),

@@ -68,21 +68,6 @@ _FX_TESTS_OLD = M.PLUGIN_REL + "/tests/"
 # The two lint modules left `scripts/`; their own root is anchor enough.
 _FX_LINTS = "tools/lints/"
 
-# A brief that declares a return shape, written the way the real one is: the block
-# is the paragraph after the trigger, nested keys sit inside the objects that name
-# them, and a placeholder stands where a gate's own name would.
-_RS_BRIEF = (
-    "You execute exactly one task.\n"
-    "\n"
-    "Report back a structured outcome:\n"
-    "\n"
-    '{"gates": {"<gate>": "pass|fail|could-not-run", ...},\n'
-    ' "outcome": {"technical": "what was done", "descriptive": "one line"},\n'
-    ' "testsAdded": ["test name/id", ...]}\n'
-    "\n"
-    "Nothing after the block belongs to it.\n")
-
-
 # The two tools, named rather than spelled as paths, for the same reason every fixture
 # path above is built: a basename is what survives a move, and `tool_basename_drift()`
 # is the lint that makes that true of `tools/` prose as well.
@@ -2251,16 +2236,6 @@ def _cases(check):
           and M.RED_FIRST_CANNOT.startswith("could-not-")
           and M.RED_FIRST_CANNOT not in _rf_te)
 
-    _rf_brief = _product_doc("agents/audit-executor.md")
-    check("rf4 the executor's RETURN SHAPE carries the vocabulary and not only the "
-          "prose above it. A rule an agent reads and a block it fills in are two "
-          "different asks, and the field case was an agent that had read the rule: "
-          "missing from the shape %r"
-          % ([w for w in M.RED_FIRST_WORDS if w not in _rf_brief],),
-          all(w in _rf_brief for w in M.RED_FIRST_WORDS)
-          and '"redFirst"' in _rf_brief
-          and "|".join(M.RED_FIRST_WORDS) in _rf_brief)
-
     # `## Execute the task` moved into `reference/execute-task.md`, split off so a
     # command that never runs a task does not have to read it - this arm lives there.
     _rf_orch = _product_doc("reference/execute-task.md")
@@ -2312,25 +2287,21 @@ def _cases(check):
     finally:
         shutil.rmtree(_tmp_rf, ignore_errors=True)
 
-    # --- (rv) one red-first vocabulary across the executor, reviewer and schema --
-    # The executor returned `proved|could-not-prove|not-attempted`, the schema
-    # declared the same three, and the reviewer graded with
-    # `proved|not-proved|could-not-prove|not-applicable` - two words the schema
-    # rejects, one of them standing in for the executor's `not-attempted`, and a
-    # sentence telling the reviewer the executor sends `not-proved`, which it never
-    # does. Nothing compared the three, so each read as consistent on its own.
+    # --- (rv) one red-first vocabulary across the reviewer and the schema --------
+    # The schema declared `proved|could-not-prove|not-attempted`, and the reviewer
+    # graded with `proved|not-proved|could-not-prove|not-applicable` - two words
+    # the schema rejects, one of them standing in for `not-attempted`. Nothing
+    # compared the two, so each read as consistent on its own.
     _rv = M.red_first_vocabulary_drift()
-    check("rv1 the executor's return, the reviewer's return and the schema enum "
-          "carry ONE red-first vocabulary: the executor offers exactly the schema's "
-          "words, and the reviewer offers those plus the grades declared "
-          "reviewer-only and nothing else: %r" % (_rv["problems"],),
+    check("rv1 the reviewer's return and the schema enum carry ONE red-first "
+          "vocabulary: the reviewer offers the schema's words plus the grades "
+          "declared reviewer-only and nothing else: %r" % (_rv["problems"],),
           _rv["problems"] == [] and _rv["schema"]
-          and set(_rv["executor"]) == set(_rv["schema"])
           and set(_rv["reviewer"]) - set(_rv["schema"])
           == set(M.RED_FIRST_REVIEWER_ONLY))
     check("rv2 ...and the schema is the one source: the lint reads the enum off "
           "`schema/audit-plan.schema.json` rather than a copy of its own, so a word "
-          "added there is a word both briefs owe the day it lands: %r"
+          "added there is a word the reviewer owes the day it lands: %r"
           % (_rv["schema"],),
           sorted(_rv["schema"]) == sorted(
               json.loads(_product_doc(M.RED_FIRST_SCHEMA))["$defs"]
@@ -2339,46 +2310,38 @@ def _cases(check):
     _RV_SCHEMA = json.dumps({"$defs": {"redFirst": {"properties": {
         "status": {"enum": ["proved", "could-not-prove", "not-attempted"]},
         "basis": {"type": "string"}}}}})
-    _RV_EXEC_OK = ('Report back a structured outcome:\n\n{"gates": {},\n'
-                   ' "redFirst": {"status": "proved|could-not-prove|not-attempted",'
-                   '\n              "basis": "..."}}\n')
     _RV_REV_OK = ('## Return format\n\n{"intent": {"redFirst": '
                   '"proved|not-proved|could-not-prove|not-attempted"}}\n')
 
-    def _rv_tree(executor, reviewer, schema=_RV_SCHEMA):
+    def _rv_tree(reviewer, schema=_RV_SCHEMA):
         tmp = tempfile.mkdtemp(prefix="qg-rv-")
-        _write(tmp, M.PLUGIN_REL + "/" + M.RED_FIRST_EXECUTOR_BRIEF, executor)
         _write(tmp, M.PLUGIN_REL + "/" + M.RED_FIRST_REVIEWER_BRIEF, reviewer)
         if schema is not None:
             _write(tmp, M.PLUGIN_REL + "/" + M.RED_FIRST_SCHEMA, schema)
         return tmp
 
     _rv_cases = (
-        ("allow", _RV_EXEC_OK, _RV_REV_OK, _RV_SCHEMA),
-        ("rev-alien", _RV_EXEC_OK,
-         _RV_REV_OK.replace("not-attempted", "not-applicable"), _RV_SCHEMA),
-        ("exec-short", _RV_EXEC_OK.replace("|not-attempted", ""), _RV_REV_OK,
+        ("allow", _RV_REV_OK, _RV_SCHEMA),
+        ("rev-alien", _RV_REV_OK.replace("not-attempted", "not-applicable"),
          _RV_SCHEMA),
-        ("stale-decl", _RV_EXEC_OK, _RV_REV_OK.replace("not-proved|", ""),
-         _RV_SCHEMA),
-        ("twice", _RV_EXEC_OK, _RV_REV_OK + _RV_REV_OK, _RV_SCHEMA),
-        ("no-schema", _RV_EXEC_OK, _RV_REV_OK, None),
-        ("prose-retired", _RV_EXEC_OK,
+        ("stale-decl", _RV_REV_OK.replace("not-proved|", ""), _RV_SCHEMA),
+        ("twice", _RV_REV_OK + _RV_REV_OK, _RV_SCHEMA),
+        ("no-schema", _RV_REV_OK, None),
+        ("prose-retired",
          _RV_REV_OK + "\nIn phase mode `redFirst` is `not-applicable`.\n",
          _RV_SCHEMA),
     )
     _rv_out = {}
-    for _name, _ex, _re, _sc in _rv_cases:
-        _tmp_rv = _rv_tree(_ex, _re, _sc)
+    for _name, _re, _sc in _rv_cases:
+        _tmp_rv = _rv_tree(_re, _sc)
         try:
             _rv_out[_name] = M.red_first_vocabulary_drift(_tmp_rv)
         finally:
             shutil.rmtree(_tmp_rv, ignore_errors=True)
     # THE ALLOW CASE: it is what fails when the lint is widened into refusing the
     # declared reviewer-only grade, which is the direction that gets it deleted.
-    check("rv3 THE ALLOW CASE: an executor offering exactly the schema's words and "
-          "a reviewer offering those plus the declared reviewer-only grade is "
-          "quiet: %r" % (_rv_out["allow"]["problems"],),
+    check("rv3 THE ALLOW CASE: a reviewer offering the schema's words plus the "
+          "declared reviewer-only grade is quiet: %r" % (_rv_out["allow"]["problems"],),
           _rv_out["allow"]["problems"] == [])
     check("rv4 a reviewer grade the schema rejects and nothing declares "
           "reviewer-only is reported BY WORD - the shipped defect, "
@@ -2389,11 +2352,6 @@ def _cases(check):
                   for p in _rv_out["rev-alien"]["problems"])
           and any("'not-attempted'" in p
                   for p in _rv_out["rev-alien"]["problems"]))
-    check("rv5 an executor that cannot say a schema word is reported: the record "
-          "then has a word nobody is able to write onto it: %r"
-          % (_rv_out["exec-short"]["problems"],),
-          len(_rv_out["exec-short"]["problems"]) == 1
-          and "'not-attempted'" in _rv_out["exec-short"]["problems"][0])
     check("rv6 a reviewer-only declaration the reviewer no longer uses is "
           "reported - a declaration nothing reads is an exemption waiting to "
           "admit the next alien word: %r" % (_rv_out["stale-decl"]["problems"],),
@@ -2427,28 +2385,24 @@ def _cases(check):
           "demanded one refused the block the sanctioned helper prints",
           "`--introduces` basis" in _rv_rev_text
           and "a second run with the working tree's implementation" in _rv_rev_text)
-    _rv_exec = _squash(_product_doc("agents/audit-executor.md"))
     _rv_rev = _squash(_product_doc("agents/audit-reviewer.md"))
     _rv_ref = _squash(_product_doc("reference/execute-task.md"))
     _rv_ptr = dict((rel, ("stamp-verification.py red" in text,
                           "red_first_vocabulary_drift()" in text))
-                   for rel, text in (("executor", _rv_exec),
-                                     ("reviewer", _rv_rev),
+                   for rel, text in (("reviewer", _rv_rev),
                                      ("execute-task", _rv_ref)))
-    check("rv9 all three documents point at the sanctioned red-first helper and "
+    check("rv9 both documents point at the sanctioned red-first helper and "
           "name the lint that holds the vocabulary, in the rule's own text rather "
           "than in a note beside it: %r" % (_rv_ptr,),
           all(a and b for a, b in _rv_ptr.values()))
-    _rv_undo = [rel for rel, text in (("executor", _rv_exec),
-                                      ("execute-task", _rv_ref))
+    _rv_undo = [rel for rel, text in (("execute-task", _rv_ref),)
                 if "undoing the fix for as long" in text
                 or "temporarily undoes the fix" in text]
     check("rv10 no brief still describes proving red as undoing the fix in the "
           "shared tree - the instruction a host refused beside a sibling's "
           "uncommitted work: %r" % (_rv_undo,),
           _rv_undo == [])
-    _rv_compile = [rel for rel, text in (("executor", _rv_exec),
-                                         ("reviewer", _rv_rev),
+    _rv_compile = [rel for rel, text in (("reviewer", _rv_rev),
                                          ("execute-task", _rv_ref))
                    if not re.search(r"zero tests collected.{0,160}"
                                     r"introduces the symbol", text)]
@@ -2495,17 +2449,6 @@ def _cases(check):
           "STOPS with its own human action item, unchanged",
           "STOP with a human action item" in _cv_ref)
 
-    _cv_exec = _squash(_product_doc("agents/audit-executor.md"))
-    check("cv4 audit-executor.md tells the executor to report that SAME refusal "
-          "as `could-not-run`, never as `fail`, with the refusal verbatim in "
-          "`task.outcome.technical` - the field a retry and a reviewer both "
-          "read, so a paraphrase here is the same inference-from-a-refusal "
-          "defect the red-first rule already exists to refuse",
-          "auto mode cannot determine the safety" in _cv_exec
-          and "gave no verdict" in _cv_exec
-          and "`could-not-run`, never as `fail`" in _cv_exec
-          and "verbatim" in _cv_exec)
-
     _cv_orch = _squash(_product_doc("reference/orchestrator.md"))
     check("cv5 orchestrator.md's progress output carries the matching line, so "
           "a long-running phase reports the classifier's unavailability the "
@@ -2513,106 +2456,17 @@ def _cases(check):
           "[NO-VERDICT]" in _cv_orch and "classifier gave no verdict" in _cv_orch
           and "no retry spent" in _cv_orch)
 
-    # --- (rs) P42: the return shape, and the path that stopped asking for it ----
-    # A return the executor files is parsed by `audit-task.py file-return` (its
-    # cases are `fr` in test_audit_task.py); one handed back without filing is
-    # prose nothing parses, and its only reader is the orchestrator - the one
-    # actor that could fill a missing field in without noticing. What these cases
-    # hold is the pair of DOCUMENTS. The brief declares the shape; the reference tells an
-    # orchestrator what to ask for and carries the fallback path that restates the
-    # rules inline when the agent type is unavailable - and that path named no
-    # `testsAdded`, which is the field `task.verifiedBy` is filled from. Every rule
-    # beside it had been copied faithfully.
-    _rs = M.return_shape_drift()
-    check("rs1 every field of the executor's declared return is a field the "
-          "orchestrator reference ASKS FOR, in backticks. The word in a sentence "
-          "is a report about a run; the word in backticks is a key of the object a "
-          "subagent hands back, and only the second is something a prompt can ask "
-          "for: %r" % (_rs,),
-          _rs["missing"] == [] and "testsAdded" in _rs["keys"])
-    _rs_brief = _product_doc(M.RETURN_SHAPE_BRIEF)
-    check("rs2 ...and the field list is READ OFF the brief rather than kept here. "
-          "A second copy of the shape in this file would be the very drift the "
-          "check exists to refuse - it would keep passing on the day the brief "
-          "grew a field nobody else heard of: %r" % (_rs["keys"],),
-          bool(_rs["keys"])
-          and all(('"%s"' % (k,)) in _rs_brief for k in _rs["keys"]))
-    _rs_orch = _product_doc("reference/execute-task.md")
-    check("rs3 the reference names what enforces the shape IN THE RULE'S OWN "
-          "SENTENCE - the drift lint for the documents and the filing verb for a "
-          "filed return - says in the same breath that a return handed back "
-          "without filing is prose and unparsed, sends the fallback path to PASTE "
-          "the brief instead of restating it, briefs a retry with what the last "
-          "attempt proved, and calls a return that disagrees with the recorded "
-          "row a discrepancy rather than a thing its own measurement quietly "
-          "corrects",
-          "`return_shape_drift()` in" in _rs_orch
-          and "`file-return` checks the shape" in _rs_orch
-          and "A return handed back without filing is prose, and nothing "
-              "parses it" in _rs_orch
-          and "paste `agents/audit-executor.md` into" in _rs_orch
-          and "A retry is not a fresh start" in _rs_orch
-          and "the failing gate ENTRY, never the failing test" in _rs_orch
-          and "that is a DISCREPANCY and not a correction" in _rs_orch)
-
-    _tmp_rs = tempfile.mkdtemp(prefix="qg-rs-")
-    try:
-        _write(_tmp_rs, _FX_AGENTS + "audit-executor.md", _RS_BRIEF)
-        _d = M.return_shape_drift(_tmp_rs)
-        check("rs4 a reader that cannot be READ is a finding and not a skip. A "
-              "check that lost the document it grades would otherwise report a "
-              "clean sheet over the one thing it could no longer see: %r"
-              % (_d["missing"],),
-              _d["keys"] == ["gates", "outcome", "testsAdded"]
-              and len(_d["missing"]) == 1
-              and _d["missing"][0].startswith(M.RETURN_SHAPE_READER
-                                              + " <unreadable:"))
-        _write(_tmp_rs, _FX_REFERENCE + "execute-task.md",
-               "The subagent returns `gates` and `outcome`.\n")
-        _d = M.return_shape_drift(_tmp_rs)
-        check("rs5 THE DENY CASE: a field the brief declares and the reference "
-              "never asks for is reported BY NAME - which is the live defect, with "
-              "the names changed: %r" % (_d["missing"],),
-              _d["missing"] == ["testsAdded: %s never asks for it"
-                                % (M.RETURN_SHAPE_READER,)])
-        _write(_tmp_rs, _FX_REFERENCE + "execute-task.md",
-               "It returns `gates`, `outcome` and `testsAdded`, and the halves of\n"
-               "`outcome` are named by the object that holds them.\n")
-        _d = M.return_shape_drift(_tmp_rs)
-        # THE ALLOW CASE, and it is the one that decides whether this check
-        # survives contact with a real document. Drop the top-level restriction and
-        # every nested key is demanded as a standalone backticked word - a
-        # reference that writes `outcome` = `{ technical, descriptive }` is
-        # convicted for naming both halves in one breath, which is honest prose and
-        # how a check gets routed around inside a day.
-        check("rs6 THE ALLOW CASE: a reference that names every TOP-LEVEL field "
-              "owes nothing for the nested ones, which the object holding them "
-              "already names: %r" % (_d,),
-              _d["missing"] == [])
-        _write(_tmp_rs, _FX_AGENTS + "audit-executor.md",
-               "You execute one task. Report what happened when you are done.\n")
-        _d = M.return_shape_drift(_tmp_rs)
-        check("rs7 a brief that declares NO shape is a finding too, and for the "
-              "reason above: the silent reading of it is a reference that asks for "
-              "nothing being graded as a reference that asks for everything: %r"
-              % (_d["missing"],),
-              _d["keys"] == [] and len(_d["missing"]) == 1
-              and _d["missing"][0].startswith(M.RETURN_SHAPE_BRIEF
-                                              + ": no return shape"))
-    finally:
-        shutil.rmtree(_tmp_rs, ignore_errors=True)
-
     # --- (rl) the runners red reads, named where its reader looks ---------------
     # "A run whose output carries no tally the helper reads" told an operator the
     # answer and not which runners the helper reads, so somebody who had just
     # fixed their dependencies learned nothing about whether their runner was one.
-    # The list now sits in both documents and is DERIVED from red's tally table.
+    # The list sits in the document and is DERIVED from red's tally table.
     # The live case compares against the table as IMPORTED, while the check reads
     # it by AST - two readings from two places, so the comparison can fail.
     import _runner_output                          # noqa: E402
     _rl = M.runner_list_drift()
     _rl_table = [name for name, _reader in _runner_output.TALLY_READERS]
-    check("rl1 THE ALLOW CASE, on the shipped tree: both documents name exactly "
+    check("rl1 THE ALLOW CASE, on the shipped tree: the document names exactly "
           "the runners red's tally table holds, and the list the check read off "
           "the source is the one the module really carries: %r" % (_rl,),
           _rl["problems"] == [] and _rl["runners"] == _rl_table
@@ -2630,28 +2484,26 @@ def _cases(check):
     _tmp_rl = tempfile.mkdtemp(prefix="qg-rl-")
     try:
         _write(_tmp_rl, _rl_src, _rl_table_src)
-        _write(_tmp_rl, _FX_AGENTS + "audit-executor.md",
-               _rl_doc(["house", "pytest", "nose"]))
         _write(_tmp_rl, _FX_REFERENCE + "execute-task.md",
-               _rl_doc(["house", "pytest", "vitest"]))
+               _rl_doc(["house", "pytest", "nose"]))
         _d = M.runner_list_drift(_tmp_rl)
         check("rl2 THE DENY CASE: a document naming a runner the table does not "
               "hold, and omitting one it holds, is reported BY DOCUMENT AND "
-              "RUNNER - and the document that agrees is not reported: %r" % (_d,),
+              "RUNNER: %r" % (_d,),
               _d["runners"] == ["house", "pytest", "vitest"]
               and _d["problems"] == [
                   "%s: names the runner 'nose', which red's tally table does "
-                  "not hold" % (M.RED_FIRST_EXECUTOR_BRIEF,),
+                  "not hold" % (M.RUNNER_LIST_READER,),
                   "%s: omits the runner 'vitest', which red's tally table "
-                  "holds" % (M.RED_FIRST_EXECUTOR_BRIEF,)])
-        _write(_tmp_rl, _FX_AGENTS + "audit-executor.md",
+                  "holds" % (M.RUNNER_LIST_READER,)])
+        _write(_tmp_rl, _FX_REFERENCE + "execute-task.md",
                _rl_doc(["vitest", "house", "pytest"]))
         _d = M.runner_list_drift(_tmp_rl)
         # The twin of rl2, there for the mutation that reports every document:
         # the same table, the same order-free list, and nothing to say. The word
         # after the sentence (`other`) is outside the list and must stay outside.
-        check("rl3 THE ALLOW TWIN: both documents naming exactly the table's "
-              "runners, in any order, owe nothing, and a backticked word after "
+        check("rl3 THE ALLOW TWIN: the document naming exactly the table's "
+              "runners, in any order, owes nothing, and a backticked word after "
               "the sentence ends is not read as a runner: %r" % (_d,),
               _d["problems"] == [])
         _write(_tmp_rl, _FX_REFERENCE + "execute-task.md",
@@ -2660,7 +2512,7 @@ def _cases(check):
         check("rl4 a document that names no runner list at all is a finding, "
               "never a clean sheet over a sentence that is not there: %r" % (_d,),
               len(_d["problems"]) == 1
-              and _d["problems"][0].startswith(M.RETURN_SHAPE_READER + ":"))
+              and _d["problems"][0].startswith(M.RUNNER_LIST_READER + ":"))
         _write(_tmp_rl, _rl_src, "TALLY_READERS = build_readers()\n")
         _write(_tmp_rl, _FX_REFERENCE + "execute-task.md",
                _rl_doc(["house", "pytest", "vitest"]))
@@ -3151,7 +3003,6 @@ def _cases(check):
     # therefore says nothing about either. `iq2` and `iq8` are those allow cases and
     # they are what goes red when a pin here is widened.
     _REV = _product_doc("agents/audit-reviewer.md")
-    _EXE = _product_doc("agents/audit-executor.md")
     _EXP = _product_doc("agents/audit-explorer.md")
     _ORC = _product_doc("reference/orchestrator.md")
     # `## Execute the task` and `## Phase sign-off` moved into their own files,
@@ -3167,8 +3018,7 @@ def _cases(check):
           _iq_asked != [])
     _iq_elsewhere = dict((rel, _question_lines(_product_doc(rel),
                                                "description", "outcome"))
-                         for rel in ("agents/audit-executor.md",
-                                     "agents/audit-explorer.md"))
+                         for rel in ("agents/audit-explorer.md",))
     check("iq2 ...and the briefs that legitimately do NOT ask it stay quiet. The "
           "executor is HANDED a description and WRITES an outcome - it names both "
           "in ordinary prose and grades neither - and the explorer never sees a "
@@ -3241,20 +3091,13 @@ def _cases(check):
           "bracketing: %r" % ((len(_iq_run), "Must not:" in _iq_run),),
           "run-test-gate.py" in _iq_run and "Must not:" in _iq_run
           and "`testsAdded`" in _iq_run)
-    check("iq10 ...and that pin is scoped to the SECTION rather than to the "
-          "document, because the executor brief names the same script and is "
-          "right to - it RUNS it. THE ALLOW CASE for iq9: a pin asking whether a "
-          "brief mentions the gate script passes on the executor and so says "
-          "nothing about either brief",
-          "run-test-gate.py" in _EXE
-          and _md_section(_EXE, "## What you may run") == "")
     check("iq11 ...over documents that were actually READ and sections that "
           "actually resolved: `_product_doc` returns empty for an unreadable file "
           "and `_md_section` returns empty for a heading that moved, and either "
-          "would leave iq8's and iq10's `not in` halves green over nothing: %r"
-          % ((len(_REV), len(_EXE), len(_EXP), len(_iq_exec), len(_iq_signoff),
+          "would leave iq8's `not in` half green over nothing: %r"
+          % ((len(_REV), len(_EXP), len(_iq_exec), len(_iq_signoff),
               len(_iq_run)),),
-          min(len(_REV), len(_EXE), len(_EXP), len(_iq_exec), len(_iq_signoff),
+          min(len(_REV), len(_EXP), len(_iq_exec), len(_iq_signoff),
               len(_iq_run)) > 400)
     # --- the inherited test: the question reaches a test the task did NOT write ----
     # WHAT WAS WRONG. "Can this test fail?" had one subject - the tests the executor
@@ -3282,13 +3125,12 @@ def _cases(check):
           "report actually named: %r" % (_ih_asked,),
           _ih_asked != [] and any("deleted" in q for q in _ih_asked))
     _ih_elsewhere = dict((rel, _question_lines(_product_doc(rel), *_ih_toks))
-                         for rel in ("agents/audit-executor.md",
-                                     "agents/audit-explorer.md"))
+                         for rel in ("agents/audit-explorer.md",))
     _ih_weakenable = dict((rel, all(tok in _product_doc(rel) for tok in _ih_toks))
                           for rel in _ih_elsewhere)
     check("ih2 ...and the briefs that legitimately do not ask it stay quiet, while "
           "carrying every token of it as ordinary prose. THE ALLOW CASE: weaken "
-          "ih1 to a substring over the document and both go red, which the second "
+          "ih1 to a substring over the document and it goes red, which the second "
           "half is what proves - a quiet that came from a token nobody writes "
           "would be a quiet this case never earned: %r"
           % ((_ih_elsewhere, _ih_weakenable),),
@@ -3393,7 +3235,7 @@ def _cases(check):
     # that have no sign-off order to give a reason for, while so1 and so2 stay green.
     _SO_TOKENS = ("fix task", "invalidate", "gate")
     _SO_UNENFORCED = "Nothing measures whether you held the order"
-    _SO_QUIET = ("commands/review.md", "commands/run.md", "agents/audit-executor.md")
+    _SO_QUIET = ("commands/review.md", "commands/run.md")
     _so_signoff = _md_section(_PSODOC, "## Phase sign-off")
     _so_phase = _product_doc("commands/phase.md")
     _so_ref = _reason_blocks(_so_signoff, *_SO_TOKENS)
@@ -3424,8 +3266,7 @@ def _cases(check):
     check("so4 ...while the documents with no sign-off order to explain stay quiet. "
           "`/audit:review` re-runs sign-off and is a POINTER at the section, which "
           "is where a second copy would land first; `/audit:run` executes one task "
-          "and never signs off; the executor is what a fix run spawns and never "
-          "orders one. THE ALLOW CASE: widen the predicate towards ordinary gate "
+          "and never signs off. THE ALLOW CASE: widen the predicate towards ordinary gate "
           "prose and these go red while so1 and so2 stay green: %r" % (_so_quiet,),
           all(v == [] for v in _so_quiet.values()))
     _so_steps = dict((tok, tok in _so_phase)
@@ -3482,27 +3323,24 @@ def _cases(check):
     # task does not have to read it; that is the reference side these cases read.
     _gp_hooks = _loader.load_hooks_config(modname="audit__refs_gate_policy_cfg")
     _gp_words = tuple(_gp_hooks.RUNS_GATE_MODES)
-    _gp_exec = _product_doc("agents/audit-executor.md")
     _gp_orch = _product_doc("reference/execute-task.md")
     check("gp1 hooks/_config.py still carries the three-word vocabulary this "
           "case reads - a word added or renamed there is what should move this "
           "check, not a hand-kept copy of it: %r" % (_gp_words,),
           len(_gp_words) == 3 and "own-tests" in _gp_words)
-    check("gp2 both documents that tell the executor how much of the gate to "
-          "run name the config key itself, not only its effect",
-          "executor.runsGate" in _gp_exec and "executor.runsGate" in _gp_orch)
+    check("gp2 the document that tells the writer how much of the gate to "
+          "run names the config key itself, not only its effect",
+          "executor.runsGate" in _gp_orch)
     _gp_missing = dict(
         (rel, [w for w in _gp_words if ("`" + w + "`") not in text])
-        for rel, text in (("agents/audit-executor.md", _gp_exec),
-                          ("reference/execute-task.md", _gp_orch)))
-    check("gp3 every word of the vocabulary is named, backticked, in BOTH "
-          "documents - a word dropped from either one is a reading a subagent "
-          "or the orchestrator can no longer recognise: %r" % (_gp_missing,),
+        for rel, text in (("reference/execute-task.md", _gp_orch),))
+    check("gp3 every word of the vocabulary is named, backticked, in the "
+          "reference - a word dropped from it is a reading the orchestrator "
+          "can no longer recognise: %r" % (_gp_missing,),
           all(v == [] for v in _gp_missing.values()))
     check("gp4 ...over documents that were actually read, so a rename or a "
-          "missing file cannot pass this by returning empty text for both "
-          "sides: %r" % ((len(_gp_exec), len(_gp_orch)),),
-          min(len(_gp_exec), len(_gp_orch)) > 400)
+          "missing file cannot pass this by returning empty text: %r"
+          % ((len(_gp_orch),),), len(_gp_orch) > 400)
 
 
     _placeholder_cases(check)
@@ -4112,6 +3950,106 @@ def _agent_effort_cases(check):
           len(out["typo"]) == 1 and len(out["empty"]) == 1)
 
 
+# --- (ea) no agent or command names the retired executor agent ------------------
+# The writer is a headless session (`run-agent-session.py --role writer`) and the
+# reviewer a session started from its definition, so a command that says "an Agent
+# per subject" for the writer, or a definition naming `audit-executor`, describes
+# a dispatch the driver no longer prints. `audit-executor` is the one name whose
+# `agents/` file is deleted: a surviving mention is a pointer at nothing.
+_EA_NAMES = ("audit-executor", "an Agent per subject")
+
+
+def _ea_hits(plugin_dir):
+    """`(hits, files)` - every `(relative path, name)` where a markdown file under
+    `agents/` or `commands/` of `plugin_dir` carries a retired name, and how many
+    files were read. `files` rides beside the list because an empty list over a
+    directory that was never read is a pass that asserted nothing."""
+    hits, files = [], 0
+    for sub in ("agents", "commands"):
+        folder = os.path.join(plugin_dir, sub)
+        for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
+            if not name.endswith(".md"):
+                continue
+            with open(os.path.join(folder, name), "r", encoding="utf-8") as fh:
+                text = fh.read()
+            files += 1
+            hits += [(sub + "/" + name, w) for w in _EA_NAMES if w in text]
+    return hits, files
+
+
+def _executor_agent_cases(check):
+    live_dir = os.path.join(M.REPO_ROOT, M.PLUGIN_REL.replace("/", os.sep))
+    live, live_files = _ea_hits(live_dir)
+    check("ea1 no file under plugins/audit/agents or plugins/audit/commands names the "
+          "executor agent or 'an Agent per subject' for the writer, over files that "
+          "were read: %r" % (live,), live == [] and live_files > 0)
+    check("ea2 the executor agent's definition is gone, and the reviewer's is not "
+          "the one that went with it",
+          not os.path.exists(os.path.join(live_dir, "agents", "audit-executor.md"))
+          and os.path.exists(os.path.join(live_dir, "agents", "audit-reviewer.md")))
+    tmp = tempfile.mkdtemp(prefix="qg-ea-")
+    try:
+        _write(tmp, "agents/audit-reviewer.md", "---\nname: audit-reviewer\n---\nfixes are separate writer sessions.\n")
+        _write(tmp, "commands/run.md", "- `dispatch` -> the run: line, never an Agent.\n")
+        allow = _ea_hits(tmp)
+        _write(tmp, "commands/next.md", "- `dispatch` -> an Agent per subject.\n")
+        _write(tmp, "agents/audit-reviewer.md", "fixes are separate audit-executor runs.\n")
+        red = _ea_hits(tmp)
+        empty = _ea_hits(os.path.join(tmp, "nowhere"))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    check("ea3 THE ALLOW CASE: a reviewer definition and a run line that say writer "
+          "session, and 'never an Agent', are quiet over files that were read: %r"
+          % (allow,), allow == ([], 2))
+    check("ea4 either retired name is reported by file and name, one entry each: %r"
+          % (red,), red == ([("agents/audit-reviewer.md", "audit-executor"),
+                             ("commands/next.md", "an Agent per subject")], 3))
+    check("ea5 a directory that does not exist reads no file, so the scan cannot "
+          "answer clean over nothing: %r" % (empty,), empty == ([], 0))
+
+
+def _grep_hits(root, pattern, pathspecs):
+    """`(exit code, [file, ...])` of `git grep -l` over `pathspecs` under `root`,
+    untracked files included, so a file a task has not added yet is read too. Exit 1
+    is git's "no match" and is the only clean answer; anything else is a failure to
+    ask, which the caller reads as one."""
+    proc = subprocess.run(["git", "-C", root, "grep", "--untracked", "-l", "-e", pattern,
+                           "--"] + list(pathspecs),
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return proc.returncode, sorted(proc.stdout.decode("utf-8", "replace").split())
+
+
+def _executor_name_cases(check):
+    """The tooling and the usage and policy docstrings name no executor agent.
+
+    The pathspecs are the surfaces this line of work has emptied: every file under
+    `tools/`, and the two scripts whose docstrings used the agent as their example.
+    The rest of the plugin is emptied surface by surface, each widening this list.
+    """
+    name = "audit" + "-executor"
+    specs = ("tools", M.PLUGIN_REL + "/scripts/usage",
+             M.PLUGIN_REL + "/scripts/governance/_policy.py")
+    code, hits = _grep_hits(M.REPO_ROOT, name, specs)
+    check("nx1 no tool, usage script or policy docstring names the removed executor "
+          "agent (git grep exit %d, hits %r)" % (code, hits), code == 1 and hits == [])
+    # The control: the same pathspecs, asked for a word they certainly hold, answer
+    # with a hit. Without it a mistyped pathspec reads as the clean sheet above.
+    code, hits = _grep_hits(M.REPO_ROOT, "safe_stdio", specs)
+    check("nx2 the pathspecs reach files at all: a word they hold is found "
+          "(exit %d, %d file(s))" % (code, len(hits)), code == 0 and len(hits) >= 3)
+    tmp = tempfile.mkdtemp(prefix="qg-nx-")
+    try:
+        subprocess.run(["git", "-C", tmp, "init", "-q"], check=True)
+        _write(tmp, "tools/x.py", "# agent: %s\n" % (name,))
+        _write(tmp, "plugins/other.md", "%s\n" % (name,))
+        code, hits = _grep_hits(tmp, name, ("tools",))
+        check("nx3 THE RED TWIN: a file under a listed pathspec that names the agent "
+              "is reported by path, and one outside the list is not: %r"
+              % ((code, hits),), code == 0 and hits == ["tools/x.py"])
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def _selftest():
     def body(check):
         _cases(check)
@@ -4119,6 +4057,8 @@ def _selftest():
         _harness.stage(check, "prk-block", _phase_key_cases)
         _harness.stage(check, "fa-block", _followed_anchor_cases)
         _harness.stage(check, "sl-block", _split_literal_cases)
+        _harness.stage(check, "ea-block", _executor_agent_cases)
+        _harness.stage(check, "nx-block", _executor_name_cases)
     return _harness.run(body)
 
 

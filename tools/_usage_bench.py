@@ -169,7 +169,7 @@ def _bench_rows(n):
             "model": _BENCH_MODELS[i % len(_BENCH_MODELS)],
             "author": _BENCH_AUTHORS[i % len(_BENCH_AUTHORS)],
             "sessionId": "sess-%d" % (i % 40),
-            "agentType": None if adhoc else "audit-executor",
+            "agentType": None,
             "phaseId": None if adhoc else tid.split(".")[0],
             "taskId": None if adhoc else tid,
             "attr": "unattributed" if adhoc else "task",

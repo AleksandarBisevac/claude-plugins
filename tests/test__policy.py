@@ -133,8 +133,9 @@ def _cases(check):
           "commands, skills and agents are all there",
           "audit:next" in req["skills"] and "audit:bug" in req["skills"]
           and "audit:audit-codebase" in req["skills"]
-          and "audit:audit-executor" in req["agents"]
-          and "audit:audit-explorer" in req["agents"], repr(req))
+          and "audit:audit-reviewer" in req["agents"]
+          and "audit:audit-explorer" in req["agents"]
+          and "audit:audit-executor" not in req["agents"], repr(req))
     check("r2 both spellings, since a hand-written policy may use either",
           "next" in req["skills"] and "audit-reviewer" in req["agents"])
     check("r3 mcp is deliberately empty - the plugin owns no server, and "

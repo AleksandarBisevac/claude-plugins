@@ -989,7 +989,7 @@ def verbatim_rule_drift(repo_root=None):
 # inference from the code, not as an observed red".
 #
 # The refusal is the host's and is not a defect. The INFERENCE is this plugin's.
-# `agents/audit-executor.md` already says a verification claim carries its
+# the executor's brief, since retired, said a verification claim carries its
 # evidence and that a bare "verified" is reported as UNVERIFIED instead, so the
 # rule was followed to the letter and still produced a sentence with no
 # observation under it: a proof MADE and a proof NOT ATTEMPTED were the whole
@@ -1114,26 +1114,22 @@ def red_first_drift(repo_root=None):
 
 # --- one red-first vocabulary, from the schema outward -------------------------
 # `red_first_drift` above holds that a document OFFERS the third word. This holds
-# which words the two returns that carry a red-first grade may use at all, because
-# they had drifted apart while each read as consistent on its own: the executor
-# and the schema said `proved|could-not-prove|not-attempted`, and the reviewer
-# graded with two words the schema rejects - one of them standing where the
-# executor's `not-attempted` belonged - and told its reader the executor sends
-# a word it never sends.
+# which words the reviewer's return may grade with, because a reviewer once graded
+# with two words the schema rejects and told its reader a writer sends a word it
+# never sends, while the return read as consistent on its own.
 #
-# THE SCHEMA ENUM IS THE ONE SOURCE, read here rather than copied. The executor's
-# return writes onto `task.redFirst`, so it offers exactly those words: one fewer
-# is a word nobody can write, one more is a word the record refuses. The
-# reviewer ECHOES the executor's word when its basis holds, so it offers every
-# schema word, plus the grades declared reviewer-only below and nothing else.
+# THE SCHEMA ENUM IS THE ONE SOURCE, read here rather than copied. What a writer's
+# claim writes onto `task.redFirst` is exactly those words: one fewer is a word
+# nobody can write, one more is a word the record refuses. The reviewer ECHOES the
+# writer's word when its basis holds, so it offers every schema word, plus the
+# grades declared reviewer-only below and nothing else.
 #
 # PROSE IS READ FOR THE RETIRED WORDS ONLY. A word the vocabulary gave up is
-# refused anywhere in either brief, as a backticked value, because a sentence
+# refused anywhere in the reviewer's brief, as a backticked value, because a sentence
 # telling an agent to write it is the drift the shape check cannot see. Other
 # backticked words in prose are not graded: the gate words and the
 # inherited-test words share this vocabulary's spelling shape, and a word being
 # CURRENT is what the return shapes decide.
-RED_FIRST_EXECUTOR_BRIEF = "agents/audit-executor.md"
 RED_FIRST_REVIEWER_BRIEF = "agents/audit-reviewer.md"
 
 # Grades only the reviewer gives, each with the reason no executor may use it.
@@ -1145,12 +1141,11 @@ RED_FIRST_REVIEWER_BRIEF = "agents/audit-reviewer.md"
 # grading evidence it was handed, not reporting an attempt of its own.
 RED_FIRST_REVIEWER_ONLY = ("not-proved",)
 
-# Words this vocabulary retired, refused anywhere in either brief. `not-applicable`
+# Words this vocabulary retired, refused anywhere in the reviewer's brief. `not-applicable`
 # was the reviewer's word for a proof nobody owed, which the schema spells
 # `not-attempted`.
 RED_FIRST_RETIRED = ("not-applicable",)
 
-_RF_EXEC_SHAPE = re.compile(r'"redFirst":\s*\{\s*"status":\s*"([a-z|-]+)"')
 _RF_REV_SHAPE = re.compile(r'"redFirst":\s*"([a-z|-]+)"')
 
 
@@ -1187,7 +1182,7 @@ def _declared_words(root, rel, shape):
 
 
 def red_first_vocabulary_drift(repo_root=None):
-    """{"schema", "executor", "reviewer": [word, ...], "problems": [str, ...]}.
+    """{"schema", "reviewer": [word, ...], "problems": [str, ...]}.
 
     Empty `problems` is the healthy answer. A list that could not be read is
     `[]` beside a problem naming why, never a list compared as if it were empty.
@@ -1195,40 +1190,29 @@ def red_first_vocabulary_drift(repo_root=None):
     root = repo_root or REPO_ROOT
     schema, problem = _red_first_enum(root)
     problems = [problem] if problem else []
-    execw, problem = _declared_words(root, RED_FIRST_EXECUTOR_BRIEF, _RF_EXEC_SHAPE)
-    if problem:
-        problems.append(problem)
     revw, problem = _declared_words(root, RED_FIRST_REVIEWER_BRIEF, _RF_REV_SHAPE)
     if problem:
         problems.append(problem)
     if schema is None:
-        return {"schema": [], "executor": execw or [], "reviewer": revw or [],
-                "problems": problems}
+        return {"schema": [], "reviewer": revw or [], "problems": problems}
     allowed = set(schema) | set(RED_FIRST_REVIEWER_ONLY)
     problems.extend("%s: declared reviewer-only, but the schema declares it too, so "
                     "an executor may write it after all" % (w,)
                     for w in RED_FIRST_REVIEWER_ONLY if w in schema)
-    if execw is not None:
-        problems.extend("%s: offers %r, which the schema does not declare"
-                        % (RED_FIRST_EXECUTOR_BRIEF, w)
-                        for w in execw if w not in schema)
-        problems.extend("%s: omits %r, which the schema declares, so no executor "
-                        "can write it" % (RED_FIRST_EXECUTOR_BRIEF, w)
-                        for w in schema if w not in execw)
-    for rel in (RED_FIRST_EXECUTOR_BRIEF, RED_FIRST_REVIEWER_BRIEF):
-        try:
-            with open(os.path.join(root, PLUGIN_REL, *rel.split("/")), "r",
-                      encoding="utf-8", errors="replace") as fh:
-                text = fh.read()
-        except OSError:
-            continue
-        problems.extend("%s: carries the retired word %r %d time(s) - the "
-                        "vocabulary gave it up, so no sentence may ask for it"
-                        % (rel, w, text.count("`%s`" % (w,)) + text.count(
-                            '"%s"' % (w,)) + text.count("|%s" % (w,)))
-                        for w in RED_FIRST_RETIRED
-                        if ("`%s`" % (w,)) in text or ("|%s" % (w,)) in text
-                        or ('"%s"' % (w,)) in text)
+    rel = RED_FIRST_REVIEWER_BRIEF
+    try:
+        with open(os.path.join(root, PLUGIN_REL, *rel.split("/")), "r",
+                  encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
+    except OSError:
+        text = ""
+    problems.extend("%s: carries the retired word %r %d time(s) - the "
+                    "vocabulary gave it up, so no sentence may ask for it"
+                    % (rel, w, text.count("`%s`" % (w,)) + text.count(
+                        '"%s"' % (w,)) + text.count("|%s" % (w,)))
+                    for w in RED_FIRST_RETIRED
+                    if ("`%s`" % (w,)) in text or ("|%s" % (w,)) in text
+                    or ('"%s"' % (w,)) in text)
     if revw is not None:
         problems.extend("%s: grades with %r, which is neither a schema word nor a "
                         "declared reviewer-only grade" % (RED_FIRST_REVIEWER_BRIEF, w)
@@ -1240,8 +1224,7 @@ def red_first_vocabulary_drift(repo_root=None):
                         "return, so the declaration admits a word nothing uses"
                         % (RED_FIRST_REVIEWER_BRIEF, w)
                         for w in RED_FIRST_REVIEWER_ONLY if w not in revw)
-    return {"schema": schema, "executor": execw or [], "reviewer": revw or [],
-            "problems": problems}
+    return {"schema": schema, "reviewer": revw or [], "problems": problems}
 
 
 # --- the keys of a phase review's per-task entry ----------------------------------
@@ -1313,53 +1296,7 @@ def phase_return_key_drift(repo_root=None):
     return {"brief": brief or [], "verb": verb or [], "problems": problems}
 
 
-# --- the shape the executor hands back, and who has to keep asking for it -------
-# A RETURN THE AGENT FILES IS CHECKED AT THE BOUNDARY; ONE IT DOES NOT IS PROSE.
-# `audit-task.py file-return` parses a filed return and refuses one missing a
-# field the brief declares (`_filed_returns.return_problems`), and `fr6` in
-# `tests/test__filed_returns.py` deletes each declared field in
-# turn and holds that the check names it - so the
-# brief and the verb cannot drift apart. A return handed back without filing is
-# still prose nothing parses, and the orchestrator -- the one actor that could
-# quietly fill a gap in -- is its only reader. What THIS function checks is the
-# other pair: the brief that declares the shape and the reference that has to ask
-# for every field of it.
-#
-# THE DEFECT IT WAS WRITTEN FOR. `agents/audit-executor.md` declares the shape.
-# `reference/execute-task.md` (the `## Execute the task` section, split out of
-# `orchestrator.md` so a command that never runs a task does not read it) tells an
-# orchestrator what to ask for, and carries a FALLBACK path -- the agent type is
-# unavailable, so the rules get restated inline -- which named no `testsAdded` at
-# all. That is the field `task.verifiedBy` is filled from, so on that path the
-# test names an executor reported were asked for by nobody and recorded nowhere,
-# and no gate could say so.
-#
-# WHY NOT THE OTHER TWO ROUTES, because both were available and neither reaches it.
-# A manifest vocabulary entry grades a value once it has been WRITTEN INTO the plan,
-# and a field nobody asked for never is -- the same blind spot the `redFirst` enum
-# one function up states about itself. A script the orchestrator runs on the
-# returned object would grade what the ORCHESTRATOR TYPED, which is a transcription
-# made by the actor whose omission is the bug.
-#
-# WHAT IT STILL CANNOT SEE, written here because a green run is evidence of nothing
-# wider: that the reader asks for a field in the right place, that it does anything
-# with the answer, or that an executor ever filled the field in. A document naming
-# every key in one dead sentence passes.
-RETURN_SHAPE_BRIEF = RED_FIRST_EXECUTOR_BRIEF
-RETURN_SHAPE_READER = "reference/execute-task.md"
-
-# The sentence the declared block follows. The brief keeps the shape in one place
-# and this reads it from there; a copy of the keys here would be the second
-# declaration this check exists to refuse.
-RETURN_SHAPE_TRIGGER = "Report back a structured outcome:"
-
-# ...and how the reader has to name a field: IN BACKTICKS, never as the English
-# word. `RED_FIRST_POINTER` makes this argument one function up -- `gates` in a
-# sentence is a report about a run, `gates` in backticks is a key of the object a
-# subagent hands back, and only the second is something a prompt can ask for.
-_RETURN_IDENT = re.compile(r"^[A-Za-z][A-Za-z0-9]*$")
-
-
+# --- a plugin document read whole ---------------------------------------------
 def _plugin_doc(root, rel):
     """(text, finding) for a document under the plugin, read whole.
 
@@ -1375,92 +1312,6 @@ def _plugin_doc(root, rel):
         return None, "%s <unreadable: %s>" % (rel, exc)
 
 
-def _return_block(text):
-    """The declared return object in the brief, or None when it declares none.
-
-    The paragraph after the trigger, read by position: the brief writes the shape as
-    one unbroken block, so blank-line to blank-line is the whole rule and no needle
-    per field has to be kept in step with it.
-    """
-    at = (text or "").find(RETURN_SHAPE_TRIGGER)
-    if at < 0:
-        return None
-    lines, started = [], False
-    for line in text[at + len(RETURN_SHAPE_TRIGGER):].splitlines():
-        if not line.strip():
-            if started:
-                break
-            continue
-        started = True
-        lines.append(line)
-    return "\n".join(lines) if started else None
-
-
-def _return_keys(block):
-    """The TOP-LEVEL field names of the declared block, in written order.
-
-    DEPTH-AWARE RATHER THAN A LINE REGEX, and the restriction is the rule rather
-    than an implementation detail. A nested key is named by the object that holds
-    it -- `outcome` = `{ technical, descriptive }` names both halves in one breath
-    -- so demanding each one again as a standalone backticked word would convict a
-    reader for prose it has no reason to carry, and a check that over-fires on
-    honest documents is one somebody routes around. A placeholder (`"<gate>"`) is
-    not an identifier and is not one of these.
-    """
-    keys, depth, i = [], 0, 0
-    while i < len(block):
-        ch = block[i]
-        if ch == '"':
-            end = block.find('"', i + 1)
-            if end < 0:
-                break
-            word = block[i + 1:end]
-            after = end + 1
-            while after < len(block) and block[after] in " \t\r\n":
-                after += 1
-            if (depth == 1
-                    and after < len(block) and block[after] == ":"
-                    and _RETURN_IDENT.match(word) and word not in keys):
-                keys.append(word)
-            i = end + 1
-            continue
-        if ch in "{[":
-            depth += 1
-        elif ch in "}]":
-            depth -= 1
-        i += 1
-    return keys
-
-
-def return_shape_drift(repo_root=None):
-    """{"missing": [finding, ...], "keys": [field, ...]} -- fields of the executor's
-    declared return that the orchestrator reference never asks for.
-
-    Empty `missing` is the healthy answer. A brief that declares no shape, a block
-    with no field in it and a document that cannot be read are all findings rather
-    than skips, for the reason `_plugin_doc` gives.
-    """
-    root = repo_root or REPO_ROOT
-    brief, unreadable = _plugin_doc(root, RETURN_SHAPE_BRIEF)
-    if unreadable is not None:
-        return {"missing": [unreadable], "keys": []}
-    block = _return_block(brief)
-    if block is None:
-        return {"missing": ["%s: no return shape under %r"
-                            % (RETURN_SHAPE_BRIEF, RETURN_SHAPE_TRIGGER)],
-                "keys": []}
-    keys = _return_keys(block)
-    if not keys:
-        return {"missing": ["%s: a declared return shape with no field in it"
-                            % (RETURN_SHAPE_BRIEF,)], "keys": []}
-    reader, unreadable = _plugin_doc(root, RETURN_SHAPE_READER)
-    if unreadable is not None:
-        return {"missing": [unreadable], "keys": keys}
-    missing = ["%s: %s never asks for it" % (key, RETURN_SHAPE_READER)
-               for key in keys if ("`" + key + "`") not in reader]
-    return {"missing": missing, "keys": keys}
-
-
 # --- the runners red reads, named in the documents that send an executor to it ---
 # "A run whose output carries no tally the helper reads is `could-not-prove`" told
 # an operator the answer and never which runners the helper reads, so one who had
@@ -1474,7 +1325,8 @@ def return_shape_drift(repo_root=None):
 # being literal is a finding, never an empty list the documents are graded against.
 RUNNER_LIST_SOURCE = ("scripts", "governance", "_runner_output.py")
 RUNNER_LIST_TABLE = "TALLY_READERS"
-RUNNER_LIST_DOCS = (RED_FIRST_EXECUTOR_BRIEF, RETURN_SHAPE_READER)
+RUNNER_LIST_READER = "reference/execute-task.md"
+RUNNER_LIST_DOCS = (RUNNER_LIST_READER,)
 
 # The sentence each document carries, once. The runners are the backticked words
 # from here to the sentence's first full stop, so the sentence holds the list and

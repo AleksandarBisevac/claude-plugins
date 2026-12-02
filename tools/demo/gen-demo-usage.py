@@ -215,8 +215,7 @@ def generate(manifest, seed=7, authors=DEFAULT_AUTHORS, adhoc_days=0, repo="demo
             buckets = _hours(ul, task.get("startedAt"), task.get("completedAt"))
             for i, bucket in enumerate(buckets):
                 emit(bucket, pid, tid, "task", task.get("model"), author,
-                     "audit-executor", "a%s%d" % (str(tid).replace(".", ""), i),
-                     scale, hit)
+                     None, None, scale, hit)
                 # the orchestrator's own turns around each task
                 if i % 3 == 0:
                     emit(bucket, pid, None, "phase", ph.get("model"), author,

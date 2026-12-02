@@ -1,7 +1,7 @@
 ---
 description: 'Audit pipeline: everything a phase has done to it — add one to a plan that already exists, run it end to end (every ready task, one at a time or as waves, then sign-off), pin which phase the pipeline reaches for first, or cancel one that will not be done. A bare `<phaseId>` runs it; --dry-run previews the run without mutating.'
 argument-hint: '<phaseId> [--dry-run] [--confirm-high-risk "<your words>"] | add "<title>" --outcome "<what success is>" [--park] [--id P7] [--description TEXT] [--area a,b] [--gate <entry>] [--gate-clear] [--blocked-by id,id] [--review-skill NAME] [--parent-branch NAME] | retarget <phaseId> [--gate <entry>] [--gate-clear] [--gate-set <entry> ...] [--gate-drop <entry>] [--area a,b] [--outcome TEXT] [--description TEXT] [--rename TITLE] [--parent-branch NAME] | priority <phaseId> <tier> [--force] | priority <phaseId> --clear | cancel <phaseId> --reason "<why>" | signoff <phaseId[,phaseId...]> --verdict VERDICT --summary TEXT [--review-outcome TEXT] [--no-evidence-reason TEXT] [--accept-open ID=REASON] [--carried ID=ID] [--branch NAME] [--plan] [--bind] [--accept SHA --reason TEXT] | settle'
-allowed-tools: Read, Write, Edit, Bash, Agent, Skill, Glob, Grep, AskUserQuestion
+allowed-tools: Read, Write, Edit, Bash, Skill, Glob, Grep, AskUserQuestion
 ---
 
 # /audit:phase — add, run, order, close a phase
@@ -26,11 +26,10 @@ phase id to run. A phase id spelling a verb: ask (AskUserQuestion) which.
 2. Run `S/governance/drive-phase.py" next <phaseId> --signal` and do what it says until
    `done` (a hook may start it): `audit <phase> <verb> <subject> ... | <basis> | next: <command>`, whole at
    `next <phaseId> --explain <subject>`.
-3. `dispatch` → `run:` line under `--explain`: background Bash. The session is its own
+3. `dispatch` → `run:` line under `--explain`: background Bash, whichever session it names
+   (a writer's, a reviewer's, the phase reviewer's). The session is its own
    process under its own --budget-usd, set by executor.writerBudgetUsd; it is not drawn from this
-   session's budget, so launch the run: line as printed. Else an Agent per
-   subject (`subagent_type`, `model`: basis), prompt
-   `Follow the brief this prints: S/governance/drive-phase.py" brief --manifest "<manifest>" --project-dir "<project>" --role <role> <id>`; `judge`,
+   session's budget, so launch the run: line as printed; `judge`,
    `wait` → do `next:`; `ask` → the human first (AskUserQuestion); `review` → read it whole,
    answer; `stop` → relay it whole.
 4. `done` → report what landed and where. **Phase sign-off** (orchestrator) is the drive's last

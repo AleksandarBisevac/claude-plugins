@@ -48,7 +48,7 @@ call spells it (`fnmatchcase`, not `fnmatch`, which normalises case on macOS and
 Windows and would make one policy mean two things on two machines):
 
     skills   the Skill tool's `skill` argument      e.g. `audit:next`, `dataviz`
-    agents   the Task/Agent tool's `subagent_type`  e.g. `audit:audit-executor`
+    agents   the Task/Agent tool's `subagent_type`  e.g. `audit:audit-reviewer`
     mcp      the whole tool name                    e.g. `mcp__github__get_issue`,
              so `mcp__github__*` is how a server is named
 
