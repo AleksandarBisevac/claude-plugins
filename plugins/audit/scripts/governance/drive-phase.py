@@ -2465,12 +2465,69 @@ def _put_drive(body, sharded, phase_id, change, task_id=None):
     return body, None, made
 
 
+def _event_ids(ctx, subject):
+    """The `ids` of a drive row about `subject`: the phase, and the task when
+    the subject is one."""
+    ids = {"phaseId": str(ctx["phase"])}
+    if subject and str(subject) != str(ctx["phase"]):
+        ids["taskId"] = str(subject)
+    return ids
+
+
+def _drive_rows(ctx, before, record, answered):
+    """`(action, ids, details)` for what a write of the phase's drive record
+    added to its history, `before` the record it replaced. A stop is one that
+    is open (holds `PARKED_FIELD`) and differs from the one held, so closing a
+    stop appends none. An answer is one this write put there (`answered`), and
+    it names the stop `before` held. Neither carries `at`: a row has its `ts`."""
+    rows = []
+    stop = record.get("stop")
+    if isinstance(stop, dict) and PARKED_FIELD in stop \
+            and stop != before.get("stop"):
+        rows.append((_journal_io.DRIVE_STOP_ACTION,
+                     _event_ids(ctx, stop.get("subject")),
+                     {"decision": stop.get("decision"),
+                      "subject": stop.get("subject"),
+                      "options": stop.get("options"),
+                      "basis": stop.get("basis")}))
+    answer = record.get("answer")
+    if answered and isinstance(answer, dict):
+        asked = before.get("stop")
+        asked = asked if isinstance(asked, dict) else {}
+        rows.append((_journal_io.DRIVE_ANSWER_ACTION,
+                     _event_ids(ctx, asked.get("subject")),
+                     {"word": answer.get("word"),
+                      "reason": answer.get("reason"),
+                      "decision": asked.get("decision"),
+                      "subject": asked.get("subject")}))
+    return rows
+
+
+def _journal_drive(ctx, rows):
+    """Append `rows`, each with the actor `append_event` derives. The record is
+    already written, so a row that is not appended is warned of, never raised;
+    a journal switched off writes none and says nothing."""
+    config = ctx.get("config")
+    if config is None:
+        config = _journal_io.load_config(ctx["project"])
+    if not _journal_io.enabled(config):
+        return
+    for action, ids, details in rows:
+        path, why = _journal_io.append_event(ctx["project"], action, ids,
+                                             details, config=config)
+        if not path:
+            warn(ctx, "%s on phase %s is not in the journal: %s"
+                 % (action, ctx["phase"], why))
+
+
 def write_drive_record(ctx, change, what, task_id=None):
     """Put what `change(record)` makes of phase `ctx["phase"]`'s `drive` record
     - or, given `task_id`, of that task's session record (`SESSIONS_KEY`) - on
     the phase, in the file that holds it, under the plan-file lock, scrubbed of
     machine paths and revalidated; raise ValueError naming `what` when it was
-    not written. Returns the record as written."""
+    not written. A new stop or answer in the phase's record is appended to the
+    journal as well (`_drive_rows`): the record keeps only the newest of each,
+    and every caller writes through here. Returns the record as written."""
     try:
         path, sharded = _evio._phase_file(ctx["manifest"], ctx["phase"])
     except (OSError, ValueError) as exc:
@@ -2482,9 +2539,19 @@ def write_drive_record(ctx, change, what, task_id=None):
                          % (ctx["phase"], what))
     validator = _rules.bound_validator()
     key = DRIVE_KEY if task_id is None else SESSIONS_KEY
+    # The record as the lock found it, and whether `change` put an answer
+    # there. The latter is read by identity, not equality: the same word and
+    # reason given within one stamp compare equal to the answer before them.
+    seen = {"before": {}, "answered": False}
 
     def scrubbed(held):
-        return _mio.scrubbed_plan(path, {key: change(held)})[key]
+        if task_id is None:
+            seen["before"] = json.loads(json.dumps(held))
+            earlier = held.get("answer")
+        made = change(held)
+        if task_id is None:
+            seen["answered"] = made.get("answer") is not earlier
+        return _mio.scrubbed_plan(path, {key: made})[key]
 
     def checked(body):
         new, problem, record = _put_drive(body, sharded, ctx["phase"], scrubbed,
@@ -2520,6 +2587,9 @@ def write_drive_record(ctx, change, what, task_id=None):
     if got["releaseRefused"]:
         warn(ctx, "%s written on phase %s: %s" % (what, ctx["phase"],
                                                    got["releaseRefused"]))
+    if task_id is None:
+        _journal_drive(ctx, _drive_rows(ctx, seen["before"], got["answer"],
+                                        seen["answered"]))
     return got["answer"]
 
 

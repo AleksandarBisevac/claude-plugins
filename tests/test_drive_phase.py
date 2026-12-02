@@ -26028,6 +26028,78 @@ def _drive_scrubbed_parked_cases(check):
           sent == [[raw_line]] and isinstance(gone, tuple) and gone[0] == 0)
 
 
+def _event_rows(root, action):
+    """The `details` of every journal row of `action` under `root`, in order."""
+    import _journal_io
+    return [r.get("details") or {} for r in _journal_io.read_all(root)
+            if r.get("action") == action]
+
+
+def _drive_row_cases(M, check):
+    """What `write_drive_record` appends to the journal beside the record, over
+    writes made one by one with the stamp held still."""
+    root, mpath = _sharded_red_repo("dsr-rows")
+    ctx = {"manifest": mpath, "phase": PHASE, "project": root, "config": None,
+           "did": []}
+    M._utc_stamp = lambda: "2026-01-02T03:04:05Z"
+
+    def stop_at(task_id):
+        stop = {"at": M._utc_stamp(), "decision": "gate-red-writer",
+                "subject": task_id, "basis": "the gate is red",
+                "options": ["retry", "block"],
+                M.PARKED_FIELD: {"decision": "gate-red-writer",
+                                 "task": task_id, "start": "s"}}
+        M.write_drive_record(ctx, lambda held: dict(held, stop=stop), "a stop")
+
+    # The drive marker alone, so the actor the rows must carry is known.
+    pinned = {M._journal_io.DRIVE_ORIGIN_ENV: M._journal_io.DRIVE_ORIGIN_OWNER,
+              M._journal_io.WRITER_SESSION_ENV: ""}
+    held_env = dict((k, os.environ.get(k)) for k in pinned)
+    os.environ.update(pinned)
+    try:
+        for _n in (1, 2):
+            stop_at("P1.1")
+            M.unpark(ctx, "retry", "")
+    finally:
+        for key, value in held_env.items():
+            os.environ.pop(key, None)
+            if value is not None:
+                os.environ[key] = value
+    kinds = [(r.get("actor") or {}).get("kind")
+             for r in M._journal_io.read_all(root)
+             if str(r.get("action")).startswith("drive.")]
+    answers = _event_rows(root, "drive.answer")
+    stops = _event_rows(root, "drive.stop")
+    check("dsr11 the same word and reason given to two successive stops within "
+          "one stamp still leaves two drive.answer rows, every row naming the "
+          "actor derived from the writing process: %r" % ((answers, kinds),),
+          [a.get("word") for a in answers] == ["retry", "retry"]
+          and len(stops) == 2 and kinds == ["drive"] * 4)
+
+    stop_at("P1.1")
+    stop_at("P1.1")
+    M.put_wave(ctx, {"id": "w1"}, "a wave")
+    M.unpark(ctx)
+    M.spend_drive_record(ctx)
+    after = (_event_rows(root, "drive.stop"), _event_rows(root, "drive.answer"))
+    check("dsr12 THE TWIN: a stop written again unchanged, a wave, a stop set "
+          "aside and a spent record are no new stop and no answer - one row "
+          "for the stop, none for the rest: %r" % (after,),
+          len(after[0]) == 3 and len(after[1]) == 2)
+
+    real = M._journal_io.append_event
+    M._journal_io.append_event = lambda *a, **k: (False, "no room")
+    try:
+        stop_at("P1.1")
+    finally:
+        M._journal_io.append_event = real
+    check("dsr13 a row that could not be appended is warned of by name, and "
+          "the record is written all the same: %r" % (ctx.get("warnings"),),
+          any("drive.stop" in w and "no room" in w
+              for w in ctx.get("warnings") or [])
+          and M.PARKED_FIELD in ((_shard_drive(mpath) or {}).get("stop") or {}))
+
+
 def _drive_record_cases(check):
     """Every stop writes its decision on the phase in its shard, and every
     answer writes itself there; the answer path reads the parked decision off
@@ -26105,7 +26177,34 @@ def _drive_record_cases(check):
           and _STAMP.match(str(blocked.get("at"))) is not None
           and tasks_of(mpath).get("P1.1", {}).get("status") == "blocked")
 
+    answered = _event_rows(root, "drive.answer")
+    stopped = [d for d in _event_rows(root, "drive.stop")
+               if d.get("decision") == "gate-red-writer"]
+    kinds = [(r.get("actor") or {}).get("kind")
+             for r in M._journal_io.read_all(root)
+             if str(r.get("action")).startswith("drive.")]
+    check("dsr10 two answers to two successive stops leave two drive.answer "
+          "rows - word, reason and the decision answered - and two drive.stop "
+          "rows with options and basis, each with a derived actor, while "
+          "phase.drive.answer holds only the newest: %r"
+          % ((answered, stopped, kinds, blocked),),
+          [(a.get("word"), a.get("reason"), a.get("decision"), a.get("subject"),
+            a.get("taskId"), a.get("phaseId")) for a in answered]
+          == [("retry", "", "gate-red-writer", "P1.1", "P1.1", PHASE),
+              ("block", "the gate is red", "gate-red-writer", "P1.1", "P1.1",
+               PHASE)]
+          and len(stopped) == 2
+          and all("retry" in str(d.get("options")) and d.get("basis")
+                  and d.get("subject") == "P1.1" for d in stopped)
+          and len(kinds) >= 4 and set(kinds) <= set(M._journal_io.ACTOR_KINDS)
+          and blocked.get("word") == "block")
+
     _drive_record_window_case(M, check)
+    unit, why_u = _load("drive_phase_record_rows")
+    if unit is None:
+        check("dsr11 the driver loads", False, why_u)
+        return
+    _drive_row_cases(unit, check)
     _drive_scrubbed_parked_cases(check)
 
     explained = seen[0]["explain"] if seen else (None, "")

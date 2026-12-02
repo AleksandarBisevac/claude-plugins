@@ -6028,6 +6028,17 @@ stop and each answer, and `dsr6` is the plan-writer case `_deps.PLAN_WRITERS` ci
 `write_drive_record`. The record is written already scrubbed (`_manifest_io.scrubbed_plan`), which
 costs the drive nothing: nothing it sends on is ever taken off the record.
 
+**The record keeps the newest stop and answer; the journal keeps each one.** `write_drive_record`
+compares the phase record it replaced with the one it wrote (`_drive_rows`) and appends through
+`append_event`, whose actor is derived from the writing process. An open stop that differs from
+the one held appends `drive.stop` (`decision`, `subject`, `options`, `basis`); a write that put an
+answer there appends `drive.answer` (`word`, `reason`, and the `decision` and `subject` of the stop
+it answers). The row's `ts` is when; `normalise_details` clips each value, so a long basis or
+reason is whole only on the phase, and only while it is the newest. A journal switched off writes
+no row; an append that fails is warned of, and the record stands. `--answer sign-off` given in
+advance writes no record, so it appends no `drive.answer` (`dsr10`-`dsr13` in
+`tests/test_drive_phase.py`).
+
 **The sessions a start ran are on the task, through the same write.** `write_drive_record` given a
 `task_id` puts that task's `sessions` record (`SESSIONS_KEY`) instead: one entry per outcome a
 session runner recorded - `role`, `sessionId` (null for an outcome with no result), `model`, `seq`,
