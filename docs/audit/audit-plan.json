@@ -1257,7 +1257,7 @@
     {
       "id": "P198",
       "title": "Timing window at the stamps' own resolution",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P198.json"
     }
   ],

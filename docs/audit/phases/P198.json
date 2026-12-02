@@ -1,7 +1,7 @@
 {
   "id": "P198",
   "title": "Timing window at the stamps' own resolution",
-  "status": "in_progress",
+  "status": "done",
   "description": "A task's stages are attributed against a window read off whole-second stamps, while gate and commit stages are measured in milliseconds; on a slow runner the sum overruns the window by under a second and the drive reports an overrun that is rounding. Found by tm10 on CI's linux stress leg after the drive suite moved to writer sessions.",
   "desiredOutcome": "No task timing reports an overrun that the whole-second stamps cannot resolve, and tm10 holds on every CI leg.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "5c90f47b7043f9e200691fbe17096c207242f14e",
   "branch": "audit/p198-timing-window-at-the-stamps-ow",
-  "mergedAt": null,
+  "mergedAt": "2026-12-02T15:41:42Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -1267,5 +1267,6 @@
     "runId": "2026-12-02T15:39:35Z.91029b",
     "status": "passed",
     "at": "2026-12-02T15:39:35Z"
-  }
+  },
+  "mergedHead": "5195eea76215dbed01c024b42c4660ab5cd22277"
 }
