@@ -1911,9 +1911,14 @@ def _row_cases(check, M, root, bindir):
               len(rows) == 1 and run[0] == code and det.get("exit") == code
               and det.get("exitReason") == reason and "costUsd" not in det
               and det.get("budgetUsd") == 2.5)
-    if os.name == "nt":
+    # The stop cases (sr6, sr13) need the group teardown a stop signal reaches,
+    # asked as ras55/ras56 ask it.
+    no_killpg = not hasattr(os, "killpg")
+    no_killpg_why = ("no os.killpg: the script's group teardown on a stop signal "
+                     "is POSIX-only")
+    if no_killpg:
         _harness.skip(check, "sr6 a stopped session's row says interrupted",
-                      "no POSIX signal to send")
+                      no_killpg_why, no_killpg)
     else:
         run, rows, det, _w = journaled("sr6", mode="hang", stop="SIGTERM")
         check("sr6 a stopped session's row says interrupted, with no cost: %r %r"
@@ -1945,9 +1950,9 @@ def _row_cases(check, M, root, bindir):
     check("sr12 a stream with an init event and no result gives a row naming that "
           "session: %r %r" % (run[0], det),
           run[0] == 3 and len(rows) == 1 and det.get("session") == SESSION)
-    if os.name == "nt":
+    if no_killpg:
         _harness.skip(check, "sr13 a stopped session's row names the session",
-                      "no POSIX signal to send")
+                      no_killpg_why, no_killpg)
     else:
         run, rows, det, _w = journaled("sr13", mode="hang", stop="SIGTERM")
         check("sr13 a stopped session's row names the session its stream named: "

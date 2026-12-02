@@ -144,6 +144,17 @@ def _gate_event(subject, record, index, where):
                    str(run_id) in index["runs"])]
 
 
+def _last_run_events(subject, holder, task, index):
+    """The gate event of `holder`'s own run record (`task` None for a
+    phase's), read through `_evidence_io.held_record`. A record that reader
+    refuses still names its run on the problem, and that run still owes a row;
+    nothing else of it is read, so its time is the run id's stamp or none."""
+    record, problem = _evidence_io.held_record(holder, task)
+    if problem is not None:
+        record = {"runId": problem.get("runId")}
+    return _gate_event(subject, record, index, "lastRun")
+
+
 def _session_events(task, index):
     tid = str(task.get("id"))
     events = []
@@ -192,13 +203,13 @@ def _task_events(task, index, rows):
         if isinstance(stage, dict):
             events += _gate_event(tid, stage, index, "a %s timing stage"
                                   % (stage.get("kind") or "timing",))
-    events += _gate_event(tid, task.get("lastRun"), index, "lastRun")
+    events += _last_run_events(tid, task, task, index)
     return events + _claim_events(task, rows)
 
 
 def _phase_events(phase, index):
     pid = str(phase.get("id"))
-    events = _gate_event(pid, phase.get("lastRun"), index, "lastRun")
+    events = _last_run_events(pid, phase, None, index)
     for run in phase.get("fullGateRuns") or []:
         events += _gate_event(pid, run, index, "fullGateRuns")
     ci = phase.get("ci")
