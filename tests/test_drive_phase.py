@@ -1152,25 +1152,18 @@ def _decide_cases(check):
     if M is None:
         check("dd1 the driver loads", False, why)
         return
-    # dd1 IS PINNED TO THE AGENT PATH over a product defect, and goes with
-    # the removal of that path once the product is fixed: on sessions the
-    # same red gate is the `gate-red-writer` decision, whose print overruns
-    # the print bound (334 bytes against BOUND), so the bound this case holds
-    # is read where it still holds. The check itself is unchanged.
-    with _part_on_agent_path(check, "dd1") as A:
-        if A is not None:
-            root_a, mpath_a = _repo("red-agent", task_ids=TASKS[:1],
-                                    gate=("false",))
-            run_a = drive(A, root_a, mpath_a, cap=3)
-            code, text = run_a["prints"][-1]
-            check("dd1 a red recorded gate is a named decision with its "
-                  "options, not a reviewer dispatch, and fits the bound: %r"
-                  % (text,),
-                  code == 0 and run_a["steps"][-1] == ("decide", "gate-red", None)
-                  and "retry" in text and "block" in text
-                  and len(text.encode("utf-8")) <= BOUND)
     root, mpath = _repo("red", task_ids=TASKS[:1], gate=("false",))
     run = drive(M, root, mpath, cap=3)
+    code, text = run["prints"][-1]
+    # On sessions a red gate over the writer's work is `gate-red-writer`, and
+    # its print carries the session's round besides the options.
+    check("dd1 a red recorded gate is a named decision with its options, not a "
+          "reviewer dispatch, and its print fits the bound (%d bytes): %r"
+          % (len(text.encode("utf-8")), text),
+          code == 0 and run["steps"][-1] == ("decide", "gate-red-writer", None)
+          and _offers(text) == ["resume", "retry", "rerun", "block"]
+          and "round 1/" in text
+          and len(text.encode("utf-8")) <= M.INSTRUCTION_BYTES)
     with _Env(root):
         said = []
         again = M.main(["next", PHASE, mpath, "--project-dir", root],
@@ -12427,26 +12420,27 @@ def _recut_precondition_cases(check, M):
           "%r" % ((code_h2, again_h[-300:]),),
           instruction(again_h)[0] == "decide" and _offers(again_h) == ["block"])
 
-    # The tree is gone and git has forgotten it. Which trees stand is git's
-    # answer, so the member's tree is cut again. A session writer's work is
+    # The tree is gone and git has forgotten it. A session writer's work is
     # carried only when its return is filed, at the green gate, so a member red
-    # at its base has no carry ref and its work went with its tree: the tree
-    # cut again holds none of it. What must hold is that the member never
-    # closes on that empty tree - the commit refuses a task whose declared
-    # files carry no change, and the decision stands for a human.
+    # at its base has no carry ref and its work went with its tree. The drive
+    # stops on that by name - retry (a fresh session, an attempt spent) or
+    # block - and neither cuts a tree nor files the writer's claim over one
+    # the writer did not produce.
     root_g, mpath_g, _hg, tree_g, _bg, _rg, _c, _t = _ar_at_decision(M, "arecutg")
     carry_g = _carry_at(root_g, "P1.1")
     _gone(root_g, tree_g)
     code_g, said_g = _next(M, root_g, mpath_g, "--answer", "redo")
-    sha_g = tasks_of(mpath_g)["P1.1"].get("commit")
-    check("ar11 a redo with the tree gone and no carry ref cuts the member's tree "
-          "again and never closes the member on that empty tree: the commit is "
-          "refused for declared files carrying no change, and the decision "
-          "stands: %r" % ((code_g, carry_g, sha_g, said_g[-400:]),),
+    task_g = tasks_of(mpath_g)["P1.1"]
+    check("ar11 a redo with the tree gone and no carry ref is the lost-tree stop: "
+          "it names the lost work, offers retry|block, cuts no tree and files "
+          "no claim: %r" % ((code_g, carry_g, said_g[-400:]),),
           not carry_g and code_g == 0
-          and tasks_of(mpath_g)["P1.1"].get("status") == "in_progress"
-          and not sha_g and instruction(said_g)[:2] == ("decide", "commit-refused")
-          and "carry no change" in said_g
+          and instruction(said_g)[:2] == ("decide", "no-executor-return")
+          and "tree of P1.1 was lost" in said_g
+          and _offers(said_g) == ["retry", "block"]
+          and _tree_of(root_g, "P1.1") is None
+          and M._fr.writer_record(task_g) is None
+          and task_g.get("status") == "in_progress" and not task_g.get("commit")
           and _read(os.path.join(root_g, "src", "f1.txt")) != _AR_MERGED
           and _no_patch(root_g))
 
@@ -12454,15 +12448,26 @@ def _recut_precondition_cases(check, M):
     carry_p = _carry_at(root_p, "P1.1")
     _gone(root_p, tree_p)
     code_p, text_p = _next(M, root_p, mpath_p, "--answer", "rerun")
-    check("ar12 a member whose tree is gone, with no carry ref to restore from, "
-          "is cut a tree again and never closes on it empty: the commit is "
-          "refused and the decision stands: %r"
-          % ((code_p, carry_p, text_p[-400:]),),
+    task_p = tasks_of(mpath_p)["P1.1"]
+    check("ar12 a member whose tree is gone while its gate is red, with no carry "
+          "ref to restore from, is the lost-tree stop - retry|block, no tree cut, "
+          "no claim filed: %r" % ((code_p, carry_p, text_p[-400:]),),
           not carry_p and code_p == 0
           and "restored from refs/audit/carry/P1.1" not in text_p
-          and instruction(text_p)[:2] == ("decide", "commit-refused")
-          and tasks_of(mpath_p)["P1.1"].get("status") == "in_progress"
-          and not tasks_of(mpath_p)["P1.1"].get("commit"))
+          and instruction(text_p)[:2] == ("decide", "no-executor-return")
+          and "tree of P1.1 was lost" in text_p
+          and _offers(text_p) == ["retry", "block"]
+          and _tree_of(root_p, "P1.1") is None
+          and M._fr.writer_record(task_p) is None
+          and task_p.get("status") == "in_progress" and not task_p.get("commit"))
+    code_r, text_r = _next(M, root_p, mpath_p, "--answer", "retry")
+    check("ar12b ...and retry leaves that stop: the task starts again, a tree is "
+          "cut for it and a fresh writer session is dispatched into it: %r"
+          % ((code_r, text_r[-400:]),),
+          code_r == 0 and instruction(text_r)[0] == "dispatch"
+          and _tree_of(root_p, "P1.1") is not None
+          and tasks_of(mpath_p)["P1.1"].get("startedAt")
+          != task_p.get("startedAt"))
 
     # A nested repository in the tree: the mover will not copy it, and a recut
     # would carry it as a link to objects the tree's removal deletes.

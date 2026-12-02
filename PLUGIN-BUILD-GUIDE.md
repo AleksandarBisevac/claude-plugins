@@ -6702,11 +6702,17 @@ into, or an integration of, a tree `_worktrees.tree_unsettled` names unsettled (
 names the copy's files and `drive-phase.py restore <taskId> [manifest] [--project-dir DIR]`, the
 verb that puts the work back from it under the phase lock, after which the next `next` goes on
 (`ab9`). Every other way the mover declines - a tree not at its
-recorded base, one gone or without its marker, a nested repository - stops at `tree-not-moved`,
-which offers `block` alone and gates nothing either (`ar9`, `ar10b`, `ar12`, `ar13`). `redo`
+recorded base, one without its marker, a nested repository - stops at `tree-not-moved`,
+which offers `block` alone and gates nothing either (`ar9`, `ar10b`, `ar13`). A member whose
+tree is gone while its writer session's return is unfiled - red at its gate, say - has no carry
+ref, since a session's work is carried only when its return is filed at the green gate, so its
+work went with the tree: `tree_lost` stops before any tree is cut, on a `no-executor-return`
+that says the tree was lost and offers `retry` (a fresh session in a new tree, an attempt spent)
+or `block`, and no claim is filed over a tree the writer did not produce (`ar11`, `ar12`,
+`ar12b`). `redo`
 (`recut_tree`, the one recut for both) refuses before the old tree is touched unless the tree is
 there with its marker and its HEAD at the recorded base, so the work read is exactly that base to
-the working tree (`ar10`, `ar11`); the work is read the way the carry does, from a scratch index
+the working tree (`ar10`); the work is read the way the carry does, from a scratch index
 seeded with the tree's own, so a file forced in with `git add -f` is carried (`ar15`) and a
 skip-worktree file absent from disk is not read as deleted (`ar21`), the record paths left out
 (`ar4`); that read refuses when a path `git status` lists, or one the index flags so status does

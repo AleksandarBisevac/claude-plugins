@@ -647,10 +647,12 @@ STEPS = {
         "rule": ("Started: wait for it to exit, then next. Not started: run the "
                  "run: line --explain prints, in the background.",)},
     "decide-gate-red-writer": {
-        "line": "decide gate-red-writer %(task)s: recorded gate red (%(why)s)%(run)s",
-        "rule": ("recommended: resume - the session that wrote it gets the "
-                 "failing lines, a round spent and no attempt; retry spends an "
-                 "attempt.",)},
+        # The why opens with the gate's own red line and the run clause names
+        # the recorded run, so the line says neither again: with the session
+        # and round the why carries, the print stays inside `INSTRUCTION_BYTES`.
+        "line": "decide gate-red-writer %(task)s: %(why)s%(run)s",
+        "rule": ("recommended: resume - failing lines to its session, a round "
+                 "spent, no attempt; retry spends an attempt.",)},
     "dispatch-executor": {
         "line": "dispatch %(agent)s %(task)s model=%(model)s brief=%(brief)s",
         "rule": (DISPATCH_RULE,)},
@@ -2840,12 +2842,22 @@ SESSION_RECORD_LOST = ("the writer session's record was lost - its hand-out and 
                        "it ran and what it returned cannot be read")
 
 
+# Why a `no-executor-return` over a member whose tree went before its return
+# was filed is asked (`tree_lost`): its work was carried nowhere.
+TREE_LOST = ("the tree of %s was lost before the writer session's return was "
+             "filed, and its work was carried nowhere, so it cannot be recovered")
+
+
 def session_no_return_rule(pending):
     """The rule lines of a `no-executor-return` whose executor was a headless
     writer session: there is no agent id to message, so the line says what
     is on offer instead - the recorded session resumed, or a fresh start;
     for a session whose record was lost (`no_return_facts`), that it is not
     known to have filed nothing."""
+    if pending.get("treeLost"):
+        return ["No tree is cut and no claim filed over one the writer did not "
+                "write. retry starts a fresh writer session in a new tree and "
+                "spends an attempt; block keeps the task."]
     if pending.get("lost"):
         return ["The executor was a writer session, not an Agent, and nothing "
                 "says it filed nothing: its record went with the state "
@@ -12831,6 +12843,33 @@ def carried_commit(ctx, task_id):
     return None
 
 
+def tree_lost(ctx, task):
+    """The stop for a member whose writer session was handed out at its current
+    start, whose return is not filed, and whose tree no longer stands - else
+    None. A session's work reaches its carry ref only when its return is filed,
+    at the green gate, so with the tree gone and nothing filed the work is
+    nowhere: a tree cut again would be empty, would gate green over nothing,
+    and the writer's claim would be filed over bytes the writer never wrote.
+    So no tree is cut and nothing is filed; the decision is the one a session
+    with no return asks, saying the tree went, offering a fresh session
+    (`retry`, which restarts the task and cuts its tree anew) or `block`.
+    A filed member is not asked: its carry ref is read back
+    (`restore_carry`), or the did-line says it is missing. Nor is one a redo
+    left mid-way, whose work is still held - in the patch the redo kept, or
+    in the old tree it set aside (`ASIDE_KEY`): the walk's own redo stop
+    names those."""
+    held = hand_out(task)
+    if held is None or held[0] != "session" or already_filed(ctx, task):
+        return None
+    aside = (ASIDE_KEY % (task["id"], 0))[:-1]
+    if os.path.lexists(redo_patch(ctx, task["id"])) or any(
+            str(key).startswith(aside) for key in marked_trees(ctx)):
+        return None
+    return decision(ctx, "no-executor-return", task, TREE_LOST % (task["id"],),
+                    {"kind": "session", "session": None, "lost": True,
+                     "treeLost": True})
+
+
 def restore_carry(ctx, task, tree):
     """Put the work a filed member left in its carry ref into `tree`, a tree cut
     fresh for it. Only for a member whose return is filed for its current start,
@@ -13509,6 +13548,10 @@ def step_member(ctx, task_id):
                 return "stop", stop
             continue
         tree = member_tree(ctx, task_id)
+        if not tree:
+            lost = tree_lost(ctx, task)
+            if lost is not None:
+                return "decided", lost
         if not tree or task_id not in (held_wave(ctx).get("held") or []):
             # A tree the wave does not hold yet - a kept one, or one a lost
             # state left - is adopted by its marker, which `task-add` reads.
