@@ -23,6 +23,12 @@ WHAT IS PINNED, and why each one is here rather than trusted:
   action turns these red instead of leaving a fixture that matches nothing real.
 - **Gaps before `since` are returned apart** (ta8), and a gap with no time of
   its own is never excused by it.
+- **A `lastRun` is read on both of its branches, for a task and for a phase.**
+  The record `_evidence_io.held_record` accepts is built by the writer's own
+  `run_record`, and ta6 asserts it is accepted, so the fixture cannot slide
+  into the refused branch unnoticed (ta6, ta7). Its own `at` is what `since`
+  is compared with (ta13). A record that reader refuses still owes its run's
+  row, timed by the run id's stamp alone (ta14).
 
 Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
@@ -42,6 +48,7 @@ RUN = "2026-12-02T16:47:06Z.b0101d"
 SELECTION_RUN = "2026-12-02T16:47:01Z.023aea"
 FULL_RUN = "2026-12-02T18:00:00Z.ffff01"
 CI_RUN = "46966707324"
+PHASE_RUN = "2026-12-02T18:30:00Z.9a5e01"
 
 
 def _session_row(session=None, record=None, task="P9.1"):
@@ -112,6 +119,16 @@ def _session_task(**entry):
     return {"id": "P9.1", "sessions": [session]}
 
 
+def _writer_record(run, scope, **fields):
+    """A `lastRun` as the recorder writes it for a `scope` subject: the
+    writer's own `run_record` over a ledger row of run `run`, `fields` laid
+    over that row (`ts` is what becomes the record's `at`)."""
+    row = {"runId": run, "ts": run[:20], "status": "passed", "scope": scope,
+           "gateSource": scope, "steps": []}
+    row.update(fields)
+    return _evidence_io.run_record(row)
+
+
 def _full_task():
     """A task holding one of each per-task event, and its phase one of each
     per-phase event, so a case can drop one row and see exactly that gap."""
@@ -122,9 +139,10 @@ def _full_task():
                           "startedAt": "2026-12-02T16:29:02Z"}],
             "timing": {"stages": [{"kind": "selection", "runId": SELECTION_RUN,
                                    "startedAt": "2026-12-02T16:37:04Z"}]},
-            "lastRun": {"runId": RUN, "status": "passed"},
+            "lastRun": _writer_record(RUN, "task"),
             _filed_returns.WRITER_CLAIM_FIELD: claim}
     phase = {"id": "P9", "tasks": [task],
+             "lastRun": _writer_record(PHASE_RUN, "phase"),
              "fullGateRuns": [{"runId": FULL_RUN, "at": "2026-12-02T18:00:00Z"}],
              "ci": {"runId": CI_RUN, "at": "2026-12-02T21:06:04Z",
                     "conclusion": "failure"},
@@ -138,7 +156,8 @@ def _full_task():
                        STOP),
             _drive_row(_journal_io.DRIVE_ANSWER_ACTION, "2026-12-02T19:31:12Z",
                        ANSWER, STOP),
-            _claim_row(task, claim)]
+            _claim_row(task, claim),
+            _run_row(PHASE_RUN, _evidence_io.ACTION_MOVED["phase"])]
     return [phase], rows
 
 
@@ -185,10 +204,16 @@ def _cases(check):
 
     phases, rows = _full_task()
     whole = M.trail_gaps(phases, rows, None)
+    held = [_evidence_io.held_record(phases[0], None),
+            _evidence_io.held_record(phases[0]["tasks"][0],
+                                     phases[0]["tasks"][0])]
     check("ta6 a plan holding one of every event, each with its row, has no gap "
-          "and counts what it looked at by kind: %r" % (whole,),
-          whole["gaps"] == [] and whole["basis"] is None
-          and whole["looked"] == {M.KIND_SESSION: 1, M.KIND_GATE: 3,
+          "and counts what it looked at by kind, its task's and its phase's "
+          "lastRun both records held_record accepts: %r / %r" % (whole, held),
+          all(record is not None and problem is None
+              for record, problem in held)
+          and whole["gaps"] == [] and whole["basis"] is None
+          and whole["looked"] == {M.KIND_SESSION: 1, M.KIND_GATE: 4,
                                   M.KIND_CI: 1, M.KIND_DRIVE: 2,
                                   M.KIND_CLAIM: 1})
 
@@ -206,7 +231,8 @@ def _cases(check):
         [(M.KIND_CI, "P9", CI_RUN)],
         [(M.KIND_DRIVE, "P9", _journal_io.DRIVE_STOP_ACTION)],
         [(M.KIND_DRIVE, "P9", _journal_io.DRIVE_ANSWER_ACTION)],
-        [(M.KIND_CLAIM, "P9.1", "2026-12-02T16:29:02Z round 1")]]
+        [(M.KIND_CLAIM, "P9.1", "2026-12-02T16:29:02Z round 1")],
+        [(M.KIND_GATE, "P9", PHASE_RUN)]]
     check("ta7 dropping any ONE row gives exactly that event's gap and no other "
           "- each event is matched by its own key: %r" % (missing,),
           [missing[key] for key in sorted(missing, key=lambda k: int(
@@ -280,6 +306,44 @@ def _cases(check):
           and sorted(g["ref"] for g in split["gaps"])
           == sorted([OTHER, "no-time-of-its-own", "empty-time"])
           and split["since"] == "2026-12-02T18:10:41Z")
+
+    # The record's `at` is later than the stamp its run id opens with and than
+    # its `startedAt`, and `since` falls between: reading either of those as
+    # the run's time would excuse a run the plan claims a trail for.
+    times = {"ts": "2026-12-02T18:40:00Z", "startedAt": "2026-12-02T16:00:00Z"}
+    late = [{"id": "P9", "lastRun": _writer_record(PHASE_RUN, "phase", **times),
+             "tasks": [{"id": "P9.1",
+                        "lastRun": _writer_record(RUN, "task", **times)}]}]
+    got = M.trail_gaps(late, [], "2026-12-02T18:35:00Z")
+    check("ta13 an accepted lastRun's gap is timed by the record's own `at`, "
+          "not by its run id's stamp or its startedAt, when `since` is "
+          "applied: %r" % (got,),
+          got["before"] == []
+          and [(g["subject"], g["ref"], g["at"]) for g in got["gaps"]]
+          == [("P9.1", RUN, times["ts"]), ("P9", PHASE_RUN, times["ts"])])
+
+    # No `gateSource`, so the reader refuses each; the `at` each carries is
+    # not its run id's stamp, which is what tells "only the run id is read"
+    # apart from reading the refused record.
+    def refused(run):
+        return {"runId": run, "status": "passed", "at": "2026-12-02T23:00:00Z"}
+
+    task = {"id": "P9.1", "lastRun": refused(RUN)}
+    phase = {"id": "P9", "tasks": [task], "lastRun": refused(PHASE_RUN)}
+    held = [_evidence_io.held_record(task, task),
+            _evidence_io.held_record(phase, None)]
+    got = M.trail_gaps([phase], [], None)
+    logged = M.trail_gaps([phase], [
+        _run_row(RUN, _evidence_io.ACTION_MOVED["task"]),
+        _run_row(PHASE_RUN, _evidence_io.ACTION_MOVED["phase"])], None)
+    check("ta14 a lastRun held_record refuses still owes its run's row, for "
+          "the task and the phase, timed by the run id's stamp; the rows close "
+          "both: %r / %r / %r" % (held, got["gaps"], logged["gaps"]),
+          all(record is None and problem is not None
+              for record, problem in held)
+          and [(g["subject"], g["ref"], g["at"]) for g in got["gaps"]]
+          == [("P9.1", RUN, RUN[:20]), ("P9", PHASE_RUN, PHASE_RUN[:20])]
+          and logged["gaps"] == [] and logged["looked"][M.KIND_GATE] == 2)
 
     plan_doc = {"meta": {"lastFullRun": {"runId": FULL_RUN}},
                 "phases": [{"id": "P9", "tasks": []}]}
