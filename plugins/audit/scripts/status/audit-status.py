@@ -100,6 +100,8 @@ import _proposals  # noqa: E402  (the proposal READ side: one derivation of the 
 #                                  all print)
 import _status_facts  # noqa: E402  (what the manifest SAYS: rollup, readiness, the gate)
 import _invariants  # noqa: E402  (what GIT says: the post-hoc check behind --fail-on invariant-breach)
+import _journal_io  # noqa: E402  (the rows `--fail-on trail-gap` reads, and whether any are kept)
+import _trail_audit  # noqa: E402  (which of the plan's events have no row)
 import _commit_trail  # noqa: E402  (the verdict a done task's own commit carries)
 import _evidence_io  # noqa: E402  (where a run's record lives - and WHEN this
 #                                   plan could first have recorded one at all)
@@ -2136,6 +2138,11 @@ CONDITION_HELP = {
                         "Opt-in and out of the --gate default for the same "
                         "reason `provisional` is; a plan naming no "
                         "`meta.fullGate` never trips it)",
+    "trail-gap": "an event past `meta.trailSince` with no journal row "
+                 "(a session, gate run, CI run, drive stop or answer, or "
+                 "writer's claim; a journal that cannot be read fails it too. "
+                 "Opt-in; a journal switched off, and events before the "
+                 "boundary, are said and not failed)",
 }
 # What `--help` says about a condition CONDITION_HELP has no entry for. It is a
 # `.get` default rather than a KeyError because the caller is `--help`: a condition
@@ -2484,6 +2491,24 @@ def _kept_tree_lines(summary, pt=None):
     return out
 
 
+def trail_gap_block(manifest, manifest_path, project):
+    """`summary["auditTrail"]`: `{"gaps": [sentence, ...], "notes": [...]}` -
+    the events past `meta.trailSince` with no journal row, and what was not
+    graded - or `{"error": why}` when the trail could not be read. A journal
+    switched off grades nothing and says so in a note."""
+    try:
+        _root, config = _evidence_io.project_config_for(manifest_path, project)
+        if not _journal_io.enabled(config):
+            return {"gaps": [], "notes": [_trail_audit.TRAIL_OFF]}
+        found = _trail_audit.plan_trail(manifest,
+                                        _journal_io.read_all(project, config))
+    except Exception as exc:                       # the gate fails on it, by name
+        return {"error": "the trail could not be read: %s" % (exc,)}
+    notes = [line for line in (_trail_audit.before_line(found), found["basis"])
+             if line]
+    return {"gaps": [gap["says"] for gap in found["gaps"]], "notes": notes}
+
+
 def standing_approval_block(manifest_path, project):
     """The owner's standing high-risk approval as the hooks read it: `{}` when
     none was ever armed or revoked (nothing to say), else the answer of
@@ -2712,6 +2737,10 @@ def main(argv):
         # the repository's `.claude/` tree.
         summary["portability"] = portability_block(manifest, project)
 
+    if want_gate and "trail-gap" in conditions:
+        summary["auditTrail"] = trail_gap_block(manifest, manifest_path,
+                                                project)
+
     # THE ONE INJECTED BLOCK THE HUMAN RENDER ASKS FOR TOO, and that asymmetry is
     # the point rather than an oversight. A run stopping mid-phase is not a gate
     # that passed wrongly - no gate had been asked anything. A run stopped between
@@ -2889,6 +2918,11 @@ def main(argv):
                 say(line)
         for line in _set_aside_lines(summary["gate"].get("setAside")):
             say(line)
+        # SAID ON BOTH PATHS: a pass over a trail nothing graded is not a pass
+        # over a complete one.
+        if "trail-gap" in conditions:
+            for line in (gv.get("auditTrail") or {}).get("notes") or []:
+                say("trail-gap: %s" % (line,))
         failed = summary["gate"]["failed"]
         if failed:
             for c in failed:
@@ -2912,6 +2946,8 @@ def main(argv):
                     "provisional": _provisional_detail(gv),
                     "stale-full-run": _stale_full_run_detail(gv),
                     "unknown-full-run": _unknown_full_run_detail(gv),
+                    "trail-gap": "; ".join(
+                        _status_facts.trail_gap_breaches(gv) or []),
                 }.get(c, "")
                 say("GATE FAILED: %s (%s)" % (c, detail))
             return 1

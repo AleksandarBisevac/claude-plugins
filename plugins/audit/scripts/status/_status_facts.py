@@ -75,7 +75,7 @@ CONDITIONS = ("invalid", "open-high-bugs", "open-bugs", "blocked-tasks",
               "in-progress", "over-budget", "budget-80", "invariant-breach",
               "failing-tests", "no-test-evidence", "stranded-skills",
               "unfinished-run", "provisional", "stale-full-run",
-              "unknown-full-run")
+              "unknown-full-run", "trail-gap")
 # The conditions whose reader grades `summary["fullRun"]`, a block
 # `audit-status.py` pays a ledger read and git calls to inject, so it fetches it
 # under --gate only when one of these was named. Declared here, beside the
@@ -130,6 +130,9 @@ FULL_RUN_CONDITIONS = ("provisional", "stale-full-run", "unknown-full-run")
 # on it, so a default holding this would fail such a build on upgrade exactly as
 # `provisional` would; and an unreadable ledger is a fact about the checkout the
 # gate ran on as much as about the plan.
+#
+# `trail-gap` IS OUT TOO: it asks about the journal beside the plan, and a
+# repository that never asked for the question must not start failing on it.
 DEFAULT_GATE = ("invalid", "open-high-bugs", "blocked-tasks")
 # Warn threshold for the interactive path and the `budget-80` condition. 80% is far
 # enough in to be real and early enough to act on.
@@ -1924,7 +1927,25 @@ def evaluate_gate(summary, conditions, exempt=None, ci_job=False):
             failed.append(c)
         elif c == "unknown-full-run" and unknown_full_runs(summary) is not None:
             failed.append(c)
+        elif c == "trail-gap" and trail_gap_breaches(summary) is not None:
+            failed.append(c)
     return failed
+
+
+def trail_gap_breaches(summary):
+    """The events past `meta.trailSince` with no journal row, or None. Never [].
+
+    `auditTrail` is INJECTED by `audit-status.py` (this module may not read the
+    journal), so a block nobody computed, or one that could not be, is a breach
+    saying so rather than a complete trail."""
+    block = summary.get("auditTrail")
+    if not isinstance(block, dict):
+        return ["the trail was never checked"]
+    if block.get("error"):
+        return [block["error"]]
+    if "gaps" not in block:
+        return ["the trail block names no gap list"]
+    return block["gaps"] or None
 
 
 def provisional_phases(summary):

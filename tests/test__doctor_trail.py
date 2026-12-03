@@ -3143,8 +3143,70 @@ def _doctor_trail_cases(check):
         _harness.remove_tree(tmp)
 
 
+def _trail_complete_cases(check):
+    """`check_trail_complete`: one FINDING per event the plan holds with no row,
+    past `meta.trailSince`; older ones counted in one WARNING."""
+    tmp = _harness.fixture_root("doctor-trail-complete-")
+    name = "trail complete"
+
+    def plan(since, *sids):
+        meta = {"trailSince": since} if since else {}
+        return {"meta": meta, "phases": [{"id": "P1", "tasks": [{
+            "id": "P1.1", "sessions": [
+                {"sessionId": sid, "startedAt": "2026-03-01T10:00:00Z"}
+                for sid in sids]}]}]}
+
+    def run(manifest, config=None):
+        rep = base.Report()
+        M.check_trail_complete(rep, tmp, manifest, config or {},
+                               _loader.load_hooks_config())
+        return rep
+    try:
+        after, before = "2026-01-01T00:00:00Z", "2026-06-01T00:00:00Z"
+        rep = run(plan(after, "s-1", "s-2"))
+        check("tc1 RED-FIRST: a session with no session.ran row after "
+              "meta.trailSince is a FINDING, one per gap, each naming its "
+              "session: %r" % (rep.rows,),
+              _levels(rep, name) == ["FINDING", "FINDING"]
+              and "s-1" in rep.rows[0]["detail"]
+              and "s-2" in rep.rows[1]["detail"])
+        rep = run(plan(before, "s-1", "s-2"))
+        check("tc2 the same entries older than meta.trailSince are one WARNING "
+              "carrying their count, and no FINDING: %r" % (rep.rows,),
+              _levels(rep, name) == ["WARNING"]
+              and "2 event(s)" in _detail(rep, name))
+        rep = run(plan(None, "s-1"))
+        check("tc3 a plan recording no meta.trailSince claims no complete trail: "
+              "its gap is a WARNING saying so: %r" % (rep.rows,),
+              _levels(rep, name) == ["WARNING"]
+              and "no meta.trailSince" in _detail(rep, name))
+        rep = run(plan(after, "s-1"), {"journal": {"enabled": False}})
+        check("tc4 journal.enabled false is a WARNING that the trail is switched "
+              "off, never a FINDING per gap: %r" % (rep.rows,),
+              _levels(rep, name) == ["WARNING"]
+              and "journal.enabled" in _detail(rep, name))
+        rep = run(plan(after))
+        check("tc5 a plan holding no event is not reported as a complete trail: "
+              "%r" % (rep.rows,),
+              _levels(rep, name) == ["OK"]
+              and "not a complete trail" in _detail(rep, name))
+        written = _journal_io.append_event(
+            tmp, _journal_io.SESSION_RAN_ACTION, {"taskId": "P1.1"},
+            {"session": "s-1"}, {})
+        rep = run(plan(after, "s-1"))
+        check("tc6 the other direction: with the row appended the same plan is "
+              "OK: %r %r" % (written, rep.rows),
+              bool(written[0]) and _levels(rep, name) == ["OK"])
+        doctor = _loader.load_script("audit-doctor.py", modname="audit_doctor_tc")
+        check("tc7 the doctor runs this check",
+              doctor.check_trail_complete is M.check_trail_complete)
+    finally:
+        _harness.remove_tree(tmp)
+
+
 def _selftest():
     def body(check):
+        _trail_complete_cases(check)
         _cases(check)
         _ledger_failure_cases(check)
         _ttl_trade_cases(check)

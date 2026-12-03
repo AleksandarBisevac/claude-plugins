@@ -168,6 +168,20 @@ what every reader is already treating it as.
 If the run reports **no hook state**, the most likely cause is not a broken hook but a
 plugin that is installed yet not enabled for this project — check `/plugin` → Installed.
 
+## The `trail complete` row — an event the plan holds with no journal row
+
+The plan holds each task session, gate run, CI run, drive stop and answer, and writer's claim;
+each of those writers also appends a journal row. This row looks for every one of them
+(`/audit:status --gate --fail-on trail-gap` asks the same in CI).
+
+- **FINDING**, one per event with no row that is after `meta.trailSince` or carries no time of
+  its own. Find out why it is missing, and do not write the row by hand (nothing in this check
+  tells a hand-written row from the writer's, so that is on you).
+- **WARNING** with a count: events with no row that are older than `meta.trailSince`, or a plan
+  that records none yet. The plan claims no complete trail there.
+- **WARNING**: `journal.enabled` is false, so the trail is switched off and nothing was checked.
+- **OK** saying nothing was looked for is not a complete trail: report it in those words.
+
 ## The `running plugin` line — the copy in force, not the copy on disk
 
 Directly under `hooks`, and it completes it: `hooks` says whether anything has run here,

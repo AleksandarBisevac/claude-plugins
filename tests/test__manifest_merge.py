@@ -384,12 +384,36 @@ def _cases(check):
           == ["BUG-2", "BUG-12", "P9", "P10"])
     _whole_value_cases(check)
     _newest_cases(check)
+    _earliest_cases(check)
     _drive_record_cases(check)
     _session_record_cases(check)
     _review_record_cases(check)
     _start_record_cases(check)
     _schema_table_cases(check)
     _co_write_cases(check)
+
+
+# --- a value that means "the earliest one" --------------------------------------
+def _earliest_cases(check):
+    def plan(since):
+        doc = _base()
+        if since is not None:
+            doc["meta"]["trailSince"] = since
+        return doc
+    early, late = "2026-03-01T10:00:00Z", "2026-03-02T09:00:00Z"
+    for base_since, what in ((None, "added on both sides"),
+                             ("2026-04-01T00:00:00Z", "changed on both sides")):
+        b = plan(base_since)
+        r = M.merge3(b, plan(late), plan(early))
+        rev = M.merge3(b, plan(early), plan(late))
+        check("es1 (%s) two different meta.trailSince stamps merge to the "
+              "earlier, either way round, with no conflict" % (what,),
+              r["conflicts"] == [] and rev["conflicts"] == []
+              and r["doc"]["meta"]["trailSince"] == early
+              and rev["doc"]["meta"]["trailSince"] == early)
+    r = M.merge3(plan(None), plan(early), plan("yesterday"))
+    check("es2 a stamp not in the recorder's form orders nothing: it stays a "
+          "conflict", len(r["conflicts"]) == 1)
 
 
 # --- a value that means "the newest one" ----------------------------------------
@@ -1603,7 +1627,7 @@ def _schema_table_cases(check):
                     if len(set(row[1])) != len(row[1]))
     vocab = sorted(set(row[2] for row in M.MERGE_UNITS)
                    - set(["whole", "newest", "container", "map", "by-start",
-                          "by-head"]))
+                          "by-head", "earliest"]))
     # A `newest` row is ONE key: its sides are ordered by that value's own moment,
     # and two keys in one row would make one key's moment decide the other's.
     groups = [row for row in M.MERGE_UNITS if len(row[1]) > 1 and row[2] != "whole"]

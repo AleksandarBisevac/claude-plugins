@@ -168,6 +168,7 @@ check_dispatch_cache = _trail.check_dispatch_cache
 _journal_never_committed = _trail._journal_never_committed
 _anchor_row = _trail._anchor_row
 check_journal = _trail.check_journal
+check_trail_complete = _trail.check_trail_complete
 check_standing_approval = _trail.check_standing_approval
 check_task_restarts = _trail.check_task_restarts
 check_gate_patterns = _trail.check_gate_patterns
@@ -276,6 +277,8 @@ def diagnose(project, deep=False, transcript_path=None):
     check_dispatch_cache(rep, transcript_path)
     check_unpriced_models(rep, project, cfg, manifest_rel, pricing, cost_state)
     check_journal(rep, project, cfg, cfg_mod, git_root)
+    # Directly after: the rows that are there, then the rows that should be.
+    check_trail_complete(rep, project, manifest, cfg, cfg_mod)
     # Directly after: the same trail, read for the one approval that lets a
     # high-risk commit through without asking.
     check_standing_approval(rep, project, cfg, cfg_mod)

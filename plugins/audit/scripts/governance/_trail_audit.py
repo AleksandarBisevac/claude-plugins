@@ -309,3 +309,32 @@ def trail_gaps(bodies, rows, since):
             "looked": looked,
             "basis": None if events else LOOKED_AT_NOTHING,
             "since": since}
+
+
+# --- one plan, as the doctor and the gate grade it ---------------------------
+TRAIL_OFF = ("journal.enabled is false: the trail is switched off, so no event "
+             "was checked for its row - this is not a complete trail")
+
+
+def plan_trail(manifest, rows):
+    """`trail_gaps` for one assembled plan under its own `meta.trailSince`.
+
+    A plan recording none claims no complete trail yet - no start has stamped
+    the boundary - so every gap is returned in `before` and none in `gaps`."""
+    meta = manifest.get("meta") if isinstance(manifest, dict) else None
+    since = meta.get("trailSince") if isinstance(meta, dict) else None
+    found = trail_gaps([manifest], rows, since)
+    if since:
+        return found
+    return dict(found, gaps=[], before=found["gaps"])
+
+
+def before_line(found):
+    """The sentence for the gaps `plan_trail` does not grade, or None."""
+    if not found["before"]:
+        return None
+    where = ("older than meta.trailSince (%s), where the plan does not claim a "
+             "complete trail" % (found["since"],) if found["since"] else
+             "and the plan records no meta.trailSince, so it claims no complete "
+             "trail yet")
+    return ("%d event(s) have no row, %s" % (len(found["before"]), where))

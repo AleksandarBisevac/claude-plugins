@@ -2094,7 +2094,7 @@ def _cases(_record):
     _missing_ap = [c for c in M.CONDITIONS if c not in _o_h]
     check("ap8 --help LISTS all %d --fail-on conditions - the listing that did "
           "not exist" % len(M.CONDITIONS),
-          _missing_ap == [] and len(M.CONDITIONS) == 15,
+          _missing_ap == [] and len(M.CONDITIONS) == 16,
           "absent from --help: %r" % (_missing_ap,))
     _help_txt = getattr(M, "CONDITION_HELP", None)
     check("ap9 ...and every condition's MEANING is rendered there too, so the "
@@ -5716,8 +5716,72 @@ def _stop_note_cases(check):
           and "stop" in answered and drv.PARKED_FIELD not in answered["stop"])
 
 
+def _trail_gap_cases(check):
+    """`--fail-on trail-gap`: opt-in, fails on any event past `meta.trailSince`
+    that has no row, and says what it did not grade."""
+    import contextlib
+    import io
+    import _journal_io
+
+    root = _harness.fixture_root("status-trail-gap-")
+
+    def gate(name, since, config=None, fail_on="trail-gap", row=False):
+        proj = os.path.join(root, name)
+        os.makedirs(os.path.join(proj, ".claude"))
+        os.makedirs(os.path.join(proj, ".git"))
+        plan = _fixture()
+        if since:
+            plan["meta"]["trailSince"] = since
+        plan["phases"][0]["tasks"][0]["sessions"] = [
+            {"sessionId": "s-gap", "startedAt": "2026-03-01T10:00:00Z"}]
+        os.makedirs(os.path.join(proj, "docs", "audit"))
+        path = os.path.join(proj, "docs", "audit", "audit-plan.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(plan, fh)
+        if config is not None:
+            with open(os.path.join(proj, ".claude", "audit.config.json"), "w",
+                      encoding="utf-8") as fh:
+                json.dump(config, fh)
+        if row:
+            _journal_io.append_event(proj, _journal_io.SESSION_RAN_ACTION,
+                                     {"taskId": "P1.1"}, {"session": "s-gap"})
+        out, err = io.StringIO(), io.StringIO()
+        argv = [path, "--gate"] + (["--fail-on", fail_on] if fail_on else [])
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = M.main(argv)
+        return code, out.getvalue() + err.getvalue()
+    try:
+        after, before = "2026-01-01T00:00:00Z", "2026-06-01T00:00:00Z"
+        code, said = gate("after", after)
+        check("tg1 RED-FIRST: a session with no row after meta.trailSince "
+              "fails --fail-on trail-gap and names it",
+              code == 1 and "GATE FAILED: trail-gap" in said and "s-gap" in said,
+              repr((code, said)))
+        code, said = gate("before", before)
+        check("tg2 the same entry before meta.trailSince passes, and the line "
+              "says it was not graded",
+              code == 0 and "GATE PASSED: trail-gap" in said
+              and "1 event(s)" in said, repr((code, said)))
+        code, said = gate("logged", after, row=True)
+        check("tg3 the other direction: with its row the gate passes",
+              code == 0 and "GATE PASSED: trail-gap" in said, repr((code, said)))
+        code, said = gate("off", after, config={"journal": {"enabled": False}})
+        check("tg4 journal.enabled false passes and says the trail is switched "
+              "off", code == 0 and "journal.enabled" in said, repr((code, said)))
+        code, said = gate("default", after, fail_on=None)
+        check("tg5 opt-in: the default gate does not grade the trail",
+              "trail-gap" not in said
+              and "trail-gap" not in M.DEFAULT_GATE, repr((code, said)))
+        check("tg6 a summary nobody injected the block into fails rather than "
+              "reading as a complete trail",
+              M.evaluate_gate({}, ["trail-gap"]) == ["trail-gap"])
+    finally:
+        _harness.remove_tree(root)
+
+
 def _selftest():
     def body(record):
+        _harness.stage(record, "tg", _trail_gap_cases)
         _harness.stage(record, "ru", _unreadable_record_cases)
         _harness.stage(record, "trs", _trail_render_cases)
         _harness.stage(record, "tc", _timing_render_cases)

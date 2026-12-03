@@ -89,6 +89,7 @@ _output.install_path()
 
 import _commit_trail  # noqa: E402  (the verdict a task commit's trailers carry)
 import _doctor_report as _base  # noqa: E402  (Report, the loader, the constants)
+import _trail_audit  # noqa: E402  (which of the plan's events have no row)
 import _journal_io  # noqa: E402  (read/verify the audit trail)
 import _evidence_io  # noqa: E402  (the ledger tally)
 import _fmt  # noqa: E402  (human_duration)
@@ -1313,6 +1314,53 @@ def check_standing_approval(rep, project, cfg, cfg_mod):
     if state["revokedAt"]:
         detail += "; last revoked %s" % (state["revokedAt"],)
     rep.ok("standing approval", detail)
+
+
+# --- checks: is every event in the trail ----------------------------------------
+TRAIL_COMPLETE_CHECK = "trail complete"
+_TRAIL_GAP_FIX = ("the writer of this event left no row: check that the "
+                  "journal was on and writable when it ran (`audit-journal.py "
+                  "verify`); do not write the row by hand, which would hide the gap")
+
+
+def check_trail_complete(rep, project, manifest, cfg, cfg_mod):
+    """Does every event the plan holds have its journal row?
+
+    A FINDING per event past `meta.trailSince` with no row, so a writer that
+    skipped its row cannot go unnoticed; one WARNING counting those the plan
+    does not claim (`_trail_audit.plan_trail`). A journal switched off is the
+    user's own switch (COMPATIBILITY.md), so it is a WARNING that nothing was
+    checked and never a FINDING per event - and never an OK either."""
+    if not cfg_mod.journal_enabled(cfg):
+        rep.warn(TRAIL_COMPLETE_CHECK, _trail_audit.TRAIL_OFF,
+                 "remove journal.enabled false to keep the trail from here on")
+        return
+    if not isinstance(manifest, dict):
+        rep.ok(TRAIL_COMPLETE_CHECK,
+               "no plan was read, so no event was looked for a row of")
+        return
+    try:
+        found = _trail_audit.plan_trail(manifest,
+                                        _journal_io.read_all(project, cfg))
+    except Exception as exc:
+        rep.warn(TRAIL_COMPLETE_CHECK,
+                 "whether the trail is complete could not be computed: %s" % (exc,),
+                 "run `audit-journal.py verify` by hand to see why")
+        return
+    for gap in found["gaps"]:
+        rep.finding(TRAIL_COMPLETE_CHECK, gap["says"], _TRAIL_GAP_FIX)
+    ungraded = _trail_audit.before_line(found)
+    if ungraded:
+        rep.warn(TRAIL_COMPLETE_CHECK, ungraded)
+    if found["gaps"] or ungraded:
+        return
+    if found["basis"]:
+        rep.ok(TRAIL_COMPLETE_CHECK, found["basis"])
+        return
+    rep.ok(TRAIL_COMPLETE_CHECK,
+           "every event the plan holds has its row (%s)"
+           % (", ".join("%s: %d" % (kind, n) for kind, n in
+                        sorted(found["looked"].items()) if n),))
 
 
 # --- checks: patterns, not only state -------------------------------------------

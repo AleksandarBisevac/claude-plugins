@@ -7269,7 +7269,10 @@ which the journal clips); a `writerClaim` against its `task.writerClaim` row by 
 gaps older than `since`, the plan's `meta.trailSince`, which the plan does not claim complete),
 `looked` (the events read, by kind) and `basis`: `LOOKED_AT_NOTHING` when the plan held no event,
 so an empty answer is never read as a complete trail. A gap whose event carries no time is never
-put in `before`. It sits in `usage_ledger`'s layer because its deepest edge, `_evidence_io`, is one
+put in `before`. `plan_trail` is the grading `/audit:doctor`'s
+`trail complete` row and `audit-status.py --fail-on trail-gap` share: it reads `since` off the
+plan, and a plan recording none gets every gap in `before`; `before_line` and `TRAIL_OFF` are the
+sentences both print. It sits in `usage_ledger`'s layer because its deepest edge, `_evidence_io`, is one
 layer down. Its cases are `tests/test__trail_audit.py`, whose fixture rows are built from the
 writers' own action constants.
 
@@ -8635,7 +8638,9 @@ phase's `reviewerRecords` is a list too, with the verdict `by-head`: a review is
 head, so changed on both sides it is the union by head, the base's records in the base's order
 and each side's additions after them sorted by moment and head, so the merge reads the same
 whichever side is ours; one head recorded differently on the two sides, or a head the base held
-that a side dropped, is a conflict (`_merge_by_head`, `mh1`-`mh3`). A task's `reviewerRecord` is
+that a side dropped, is a conflict (`_merge_by_head`, `mh1`-`mh3`). `meta.trailSince` is `earliest`: two checkouts cut from an unstamped plan each stamp
+their own first start, and the earlier stamp is the merged one (`_earlier`, `es1`; a stamp not
+in the recorder's form stays a conflict, `es2`). A task's `reviewerRecord` is
 `newest`. A task's `startSnapshot` is `whole`: two branches re-recording one start are one
 conflict, never a marker taking a field from each, and a close's removal on one side survives a
 side that left it alone (`mss1`, `mss2`). A group of sibling

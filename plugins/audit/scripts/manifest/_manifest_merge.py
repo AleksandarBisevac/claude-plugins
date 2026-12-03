@@ -123,7 +123,10 @@ _END = object()
 # records each naming the head it was recorded at, written once per head and
 # never rewritten, so changed on both sides it is every head either side holds,
 # each once, and a conflict only where the two sides hold one head differently
-# (`_merge_by_head`). A key no row
+# (`_merge_by_head`). `earliest`: one moment a claim holds from, so changed on
+# both sides it is the earlier of the two - what holds since the earlier moment
+# holds since the later one too - and a conflict only when one of them is not in
+# the recorder's form (`_earlier`). A key no row
 # names merges as a container, which is what the merge did for every value before
 # this table - and what the schema case refuses for any object value the schema
 # declares.
@@ -170,6 +173,9 @@ MERGE_UNITS = (
      "one reading of the connection, with when and on what basis"),
     ("plan.meta", ("evidenceSince",), "whole",
      "one moment the ledger is read from, with the run and the basis that set it"),
+    ("plan.meta", ("trailSince",), "earliest",
+     "the moment the trail is complete from, stamped by each checkout's first start: "
+     "complete since the earlier stamp is complete since the later one too"),
     ("plan.meta", ("lastFullRun",), "newest",
      "the plan's newest full run of any verdict: the later of two branches' runs"),
     ("plan.meta", ("lastMeasuredFullRun",), "newest",
@@ -266,11 +272,12 @@ ELEMENT_KINDS = {"plan.phases": "phase", "phase.tasks": "task", "plan.bugs": "bu
 # {kind: [keys of each whole value]} and the kinds that are maps, read off the table.
 # A `newest` value is whole too - one unit, held whole by a hand resolution - and
 # `_NEWEST` names the ones whose two changed sides are ordered by their moment.
-_UNIT_VERDICTS = ("whole", "newest")
+_UNIT_VERDICTS = ("whole", "newest", "earliest")
 _WHOLE = dict((kind, tuple(row[1] for row in MERGE_UNITS
                            if row[0] == kind and row[2] in _UNIT_VERDICTS))
               for kind in set(row[0] for row in MERGE_UNITS if row[2] in _UNIT_VERDICTS))
 _NEWEST = frozenset((row[0], row[1]) for row in MERGE_UNITS if row[2] == "newest")
+_EARLIEST = frozenset((row[0], row[1]) for row in MERGE_UNITS if row[2] == "earliest")
 _MAPS = frozenset("%s.%s" % (row[0], row[1][0]) for row in MERGE_UNITS if row[2] == "map")
 _BY_START = frozenset("%s.%s" % (row[0], row[1][0]) for row in MERGE_UNITS
                       if row[2] == "by-start")
@@ -588,7 +595,16 @@ def _newer(keys, o, t):
     return (o if mo > mt else t), None
 
 
-def _merge_whole(path, keys, b, o, t, state, newest=False):
+def _earlier(keys, o, t):
+    """The side of an `earliest` value holding the earlier moment, or None when
+    either is not a moment in the recorder's form, which orders nothing."""
+    mo, mt = o[keys[0]], t[keys[0]]
+    if not all(isinstance(m, str) and _MOMENT_FORM.match(m) for m in (mo, mt)):
+        return None
+    return o if mo < mt else t
+
+
+def _merge_whole(path, keys, b, o, t, state, newest=False, earliest=False):
     """{key: merged value or `_ABSENT`} of one whole value - `b`, `o`, `t` each its
     `_group` - taken from one side, or one conflict over all of `keys`. A `newest`
     value both sides changed is the side `_newer` names, when it names one."""
@@ -605,6 +621,10 @@ def _merge_whole(path, keys, b, o, t, state, newest=False):
         if side is not None:
             return side
         reason = reason_newest
+    if earliest and not (absent[1] or absent[2]):
+        side = _earlier(keys, o, t)
+        if side is not None:
+            return side
     label = _unit_label(path, keys)
     if len(keys) == 1:
         return {keys[0]: _conflict(state, path + (keys[0],), o[keys[0]], t[keys[0]],
@@ -684,7 +704,8 @@ def _merge_dict(path, b, o, t, state, kind):
         grouped.update(present)
         merged = _merge_whole(path, present, _group(b, present), _group(o, present),
                               _group(t, present), state,
-                              newest=(kind, present) in _NEWEST)
+                              newest=(kind, present) in _NEWEST,
+                              earliest=(kind, present) in _EARLIEST)
         values.update((k, v) for k, v in merged.items() if v is not _ABSENT)
     for k in (set(b) | set(o) | set(t)) - grouped:
         v = _merge(path + (k,), b.get(k, _ABSENT), o.get(k, _ABSENT),
