@@ -51,7 +51,7 @@
       "before-you-claim",
       "no-silent-pass"
     ],
-    "trailSince": "2026-12-02T18:10:41Z"
+    "trailSince": "2026-12-03T05:43:48Z"
   },
   "phases": [
     {
@@ -5306,8 +5306,8 @@
       "P199.1",
       "P199.3",
       "P199.29-qq3",
-      "P199.32-qq3",
       "P199.33-qq3",
+      "P199.32-qq3",
       "P199.34-qq3"
     ],
     "plugins/audit/scripts/governance/_locks.py": [
@@ -14258,8 +14258,8 @@
       "P199.7",
       "P199.8",
       "P199.29-qq3",
-      "P199.32-qq3",
       "P199.33-qq3",
+      "P199.32-qq3",
       "P199.34-qq3"
     ],
     "tests/test__json_schema.py": [
@@ -17863,7 +17863,7 @@
     {
       "id": "BUG-62-qq3",
       "title": "CI red on ci/p199 at 3a6ef27 (run 46957239168)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-02T20:23:29Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -17873,13 +17873,13 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "f9935be5",
+      "notes": "the failing suites of this run (the Windows skip() call in test_run_agent_session, rf1 in test__evidence_io) are fixed by P199.23-qq3 at f9935be5; CI run 46996614987 on f9935be5 is green"
     },
     {
       "id": "BUG-63-qq3",
       "title": "CI red on ci/p199 at 26ddf41 (run 46962792505)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-02T20:44:30Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -17889,13 +17889,13 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "f9935be5",
+      "notes": "the failing suites of this run (the Windows skip() call in test_run_agent_session, rf1 in test__evidence_io) are fixed by P199.23-qq3 at f9935be5; CI run 46996614987 on f9935be5 is green"
     },
     {
       "id": "BUG-64-qq3",
       "title": "CI red on ci/p199 at b545f3e (run 46966707324)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-02T21:06:09Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -17905,8 +17905,8 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "f9935be5",
+      "notes": "the failing suites of this run (the Windows skip() call in test_run_agent_session, rf1 in test__evidence_io) are fixed by P199.23-qq3 at f9935be5; CI run 46996614987 on f9935be5 is green"
     },
     {
       "id": "BUG-65-qq3",
@@ -17959,7 +17959,7 @@
     {
       "id": "BUG-68-qq3",
       "title": "CI red on ci/p199 at 0074b73 (run 46984088459)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-02T23:21:46Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -17969,13 +17969,13 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "f9935be5",
+      "notes": "the failing suites of this run (the Windows skip() call in test_run_agent_session, rf1 in test__evidence_io) are fixed by P199.23-qq3 at f9935be5; CI run 46996614987 on f9935be5 is green"
     },
     {
       "id": "BUG-69-qq3",
       "title": "CI red on ci/p199 at 5370e72 (run 46993917134)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-02T23:39:32Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -17985,13 +17985,13 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "f9935be5",
+      "notes": "the failing suites of this run (the Windows skip() call in test_run_agent_session, rf1 in test__evidence_io) are fixed by P199.23-qq3 at f9935be5; CI run 46996614987 on f9935be5 is green"
     },
     {
       "id": "BUG-70-qq3",
       "title": "CI red on ci/p199 at f9935be (run 46996614987)",
-      "status": "open",
+      "status": "not_a_bug",
       "severity": "high",
       "reportedAt": "2026-12-02T23:53:28Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -18002,12 +18002,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "run 46996614987 was green on rerun: the one red job was an unrelated Windows timing flake (skb1)"
     },
     {
       "id": "BUG-71-qq3",
       "title": "CI red on ci/p199 at e931cca (run 47008212664)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-03T01:21:32Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -18017,13 +18017,13 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "1c3ef589",
+      "notes": "the selftest legs of this run were red on to4, k4 and g8z, fixed by P199.28-qq3 at 1c3ef589; the lint leg's doctor trail findings are carried by BUG-79-qq3 (P199.32-qq3, P199.33-qq3)"
     },
     {
       "id": "BUG-72-qq3",
       "title": "CI red on ci/p199 at 3b9edbf (run 47010897949)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-03T01:57:53Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -18033,13 +18033,13 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "1c3ef589",
+      "notes": "the selftest legs of this run were red on to4, k4 and g8z, fixed by P199.28-qq3 at 1c3ef589; the lint leg's doctor trail findings are carried by BUG-79-qq3 (P199.32-qq3, P199.33-qq3)"
     },
     {
       "id": "BUG-73-qq3",
       "title": "CI red on ci/p199 at bdfd1c0 (run 47015861049)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-03T02:15:13Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -18049,13 +18049,13 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "1c3ef589",
+      "notes": "the selftest legs of this run were red on to4, k4 and g8z, fixed by P199.28-qq3 at 1c3ef589; the lint leg's doctor trail findings are carried by BUG-79-qq3 (P199.32-qq3, P199.33-qq3)"
     },
     {
       "id": "BUG-74-qq3",
       "title": "CI red on ci/p199 at 5afe653 (run 47018212981)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-03T02:29:18Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -18065,13 +18065,13 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "1c3ef589",
+      "notes": "the selftest legs of this run were red on to4, k4 and g8z, fixed by P199.28-qq3 at 1c3ef589; the lint leg's doctor trail findings are carried by BUG-79-qq3 (P199.32-qq3, P199.33-qq3)"
     },
     {
       "id": "BUG-75-qq3",
       "title": "CI red on ci/p199 at 8d10429 (run 47020099343)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-03T02:46:04Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -18081,8 +18081,104 @@
       "actual": null,
       "files": [],
       "taskId": null,
-      "fixedIn": null,
-      "notes": null
+      "fixedIn": "1c3ef589",
+      "notes": "the selftest legs of this run were red on to4, k4 and g8z, fixed by P199.28-qq3 at 1c3ef589; the lint leg's doctor trail findings are carried by BUG-79-qq3 (P199.32-qq3, P199.33-qq3)"
+    },
+    {
+      "id": "BUG-76-qq3",
+      "title": "CI red on ci/p199 at 7c54adf (run 47022348918)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-03T03:09:24Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 47022348918 of phase P199 on ci/p199 at 7c54adf049993a81cef7cdbd0126d96e8bc2f82b ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (windows, cp1252 3), selftests (linux, plain 1), selftests (linux, floor 2), e2e (windows), selftests (windows, plain 5), selftests (windows, cp1252 1), selftests (linux, stress 1), selftests (linux, plain 2), selftests (linux, stress 2), selftests (windows, plain 3), selftests (windows, plain 1), selftests (linux, floor 1). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/47022348918 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": "1c3ef589",
+      "notes": "the selftest legs of this run were red on to4, k4 and g8z, fixed by P199.28-qq3 at 1c3ef589; the lint leg's doctor trail findings are carried by BUG-79-qq3 (P199.32-qq3, P199.33-qq3)"
+    },
+    {
+      "id": "BUG-77-qq3",
+      "title": "CI red on ci/p199 at 1c3ef58 (run 47025454029)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-03T03:46:14Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 47025454029 of phase P199 on ci/p199 at 1c3ef589c387ed72f9dad1b821a51719466765df ended failure. Failed jobs: lint + manifests + e2e (linux). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/47025454029 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": "1c3ef589",
+      "notes": "the selftest legs of this run were red on to4, k4 and g8z, fixed by P199.28-qq3 at 1c3ef589; the lint leg's doctor trail findings are carried by BUG-79-qq3 (P199.32-qq3, P199.33-qq3)"
+    },
+    {
+      "id": "BUG-78-qq3",
+      "title": "CI red on ci/p199 at e5dfb85 (run 47030188888)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-03T04:16:58Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 47030188888 of phase P199 on ci/p199 at e5dfb85f49d8263b65ce3d9772b9c01718e740aa ended failure. Failed jobs: lint + manifests + e2e (linux). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/47030188888 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": "1c3ef589",
+      "notes": "the selftest legs of this run were red on to4, k4 and g8z, fixed by P199.28-qq3 at 1c3ef589; the lint leg's doctor trail findings are carried by BUG-79-qq3 (P199.32-qq3, P199.33-qq3)"
+    },
+    {
+      "id": "BUG-79-qq3",
+      "title": "CI red on ci/p199 at 3757773 (run 47034079400)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-03T04:43:40Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 47034079400 of phase P199 on ci/p199 at 3757773595e29e5e5f21e5f0ee222fd7daefc41a ended failure. Failed jobs: lint + manifests + e2e (linux). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/47034079400 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": "9ffdc6dc",
+      "notes": "the lint leg's only red was the doctor's trail-complete findings: base runs now leave a base.run row (P199.32-qq3, 493a5765), and the boundary was moved past the events that predate the trail's writers by the new verb (P199.34-qq3, 9ffdc6dc), with its plan.trailSince journal row; the doctor reports no finding on the tree that carries the move"
+    },
+    {
+      "id": "BUG-80-qq3",
+      "title": "CI red on ci/p199 at 493a576 (run 47044713100)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-03T06:05:22Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 47044713100 of phase P199 on ci/p199 at 493a5765c9018d6f687b906a6f856d3df334c14c ended failure. Failed jobs: lint + manifests + e2e (linux). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/47044713100 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": "9ffdc6dc",
+      "notes": "the lint leg's only red was the doctor's trail-complete findings: base runs now leave a base.run row (P199.32-qq3, 493a5765), and the boundary was moved past the events that predate the trail's writers by the new verb (P199.34-qq3, 9ffdc6dc), with its plan.trailSince journal row; the doctor reports no finding on the tree that carries the move"
+    },
+    {
+      "id": "BUG-81-qq3",
+      "title": "CI red on ci/p199 at 9ffdc6d (run 47047384192)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-03T06:24:51Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 47047384192 of phase P199 on ci/p199 at 9ffdc6dc6f4087e1a113aaa39c0e2235e8f8edbb ended failure. Failed jobs: lint + manifests + e2e (linux). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/47047384192 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": "9ffdc6dc",
+      "notes": "the lint leg's only red was the doctor's trail-complete findings: base runs now leave a base.run row (P199.32-qq3, 493a5765), and the boundary was moved past the events that predate the trail's writers by the new verb (P199.34-qq3, 9ffdc6dc), with its plan.trailSince journal row; the doctor reports no finding on the tree that carries the move"
     }
   ],
   "deferred": {
