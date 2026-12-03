@@ -6195,7 +6195,7 @@
     {
       "id": "P199.11",
       "title": "The doctor and the status gate name every event without its row",
-      "status": "in_progress",
+      "status": "done",
       "description": "Plan: quality-gates-internal plans/2026-12-02-complete-trail.md (the owner's requirement: who did what, when, at what cost, with which verdict, must not be lost). PROPERTY: a writer that skips its row cannot go unnoticed: `_doctor_trail.check_trail_complete` reports one FINDING per gap after `meta.trailSince`, a WARNING count before it, and a warning when `journal.enabled` is false (the trail is switched off, honoured under COMPATIBILITY); `audit-status.py --fail-on trail-gap` (opt-in) fails on any FINDING. TDD FIRST: a missing session row is a FINDING; the same entry before trailSince is a WARNING. REGRESSION: the gate is green. ALSO (review finding on the trailSince task): the first start writes a wall-clock meta.trailSince into the shared index, so two branches or worktrees cut from an unstamped plan each write a different value and their index merge conflicts - `_manifest_merge` has no rule for the key. Add one: the merged value is the EARLIER of the two (a trail complete since the earlier instant is complete since the later one too); a case that merges two different stamps and gets the earlier with no conflict.",
       "files": [
         "plugins/audit/scripts/status/_doctor_trail.py",
@@ -6237,14 +6237,16 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "bdfd1c05dcbc",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P199.11.added.md, plugins/audit/commands/doctor.md, plugins/audit/commands/status.md, plugins/audit/scripts/governance/_trail_audit.py, plugins/audit/scripts/manifest/_manifest_merge.py, plugins/audit/scripts/status/_doctor_trail.py, plugins/audit/scripts/status/_status_facts.py, plugins/audit/scripts/status/audit-doctor.py, plugins/audit/scripts/status/audit-status.py, tests/test__doctor_trail.py, tests/test__manifest_merge.py, tests/test_audit_status.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P199.11 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-03T01:21:43Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-03T01:57:46Z",
+      "verifiedBy": [
+        "tests/test__doctor_trail.py: a missing session row is a FINDING; the same entry before trailSince is a WARNING."
+      ],
       "notes": [
         {
           "at": "2026-12-02T18:10:24Z",
@@ -6352,17 +6354,17 @@
             "ms": 29233,
             "basis": "durationMs in run 2026-12-03T01:57:37Z.d9b81d's record (run-test-gate --record)",
             "runId": "2026-12-03T01:57:37Z.d9b81d"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit bdfd1c05dcbc",
+            "kind": "commit",
+            "ms": 2595,
+            "startedAt": "2026-12-03T01:57:41Z"
           }
         ],
         "firstStartedAt": "2026-12-03T01:21:43Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-03T01:21:43Z",
-        "dirtyPaths": 3,
-        "record": "9bb4f1da2c10a6e8882bc0d66c892024"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -6723,6 +6725,77 @@
             "tag": "2026-12-03T01:21:43Z round 1 sha256:5de942e753a96856908dc13f846272319d6a442b9079f2a1e3d09cdc1538fafc",
             "returnDigest": "sha256:39705689393c4317fdf27ab1ee35884fb5911724a4ad252bd7cc58f5e0d25fe5"
           }
+        }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "bdfd1c05dcbc",
+        "at": "2026-12-03T01:57:46Z",
+        "return": "P199.11 `reviewerRecord` (start 2026-12-03T01:21:43Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-03T01:53:41Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test__doctor_trail.py tests/test_audit_status.py tests/test_audit_doctor.py tests/test__doctor_report.py tests/test__refs.py` in a throwaway tree at HEAD exited 1 with failing cases tg1 (house FAIL), tg2 (house FAIL), tg3 (house FAIL), tg4 (house FAIL), tg6 (house FAIL), ap8 (house FAIL), but with the working tree's implementation the task's tests do not all pass (SELFTEST FAILED: 246/254 cases passed; the sweep failed tests/test__doctor_trail.py (exited 1), tests/test_audit_status.py (exited 1; and wrote outside the fixtures it makes for itself: working directory: left behind: tmp_h518x3p.json)), so the red is not one the fix turns green - SELFTEST FAILED: 449/455 cases passed; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: no time held back, .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; task leg keyed on the declared tests' code without comments (sha256:19141ac64189be09cc2988714caae518f0cf6d6bddd72d6c0bc4adf6de0f2fd2; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; the fix leg was made here because the task gate could not stand for it: run 2026-12-03T01:52:50Z.ef1ea3 (whose verdict held run 2026-12-03T01:52:56Z.7d5b36 repeated) did not name tests/test__manifest_merge.py",
+        "head": "3b9edbf9143aea00f9e3fdbf4194373262e38275",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "sha256": "sha256:d895417ba8f8242d232c55147f74e20c93b6bf76428b523b75b4901ae6dfdef9"
+            },
+            {
+              "path": "changelog.d/P199.11.added.md",
+              "sha256": "sha256:f18cfa62fb84fb5f639a6c3c37b3d6776c0689c2e3dca8f9f21df72319e45f52"
+            },
+            {
+              "path": "plugins/audit/commands/doctor.md",
+              "sha256": "sha256:aa891e196d7f89b316e014d464c50da1e7f6e7848006b4fcf4607809bcef5381"
+            },
+            {
+              "path": "plugins/audit/scripts/manifest/_manifest_merge.py",
+              "sha256": "sha256:81850aeffa2eb38c76531ca6e4150a53a6ce8d04e7812587340d98925a89cf5b"
+            },
+            {
+              "path": "plugins/audit/scripts/status/_doctor_trail.py",
+              "sha256": "sha256:b4691b40a44aef076f688b6d44cf1d4c2deadcdc60a4348b845a1e39486c5bd2"
+            },
+            {
+              "path": "plugins/audit/scripts/status/audit-status.py",
+              "sha256": "sha256:65680d760518ab8267e4ffe805b63fa118bf08d3062bf4b6560da13b05344be8"
+            }
+          ],
+          "sha256": "sha256:e50a648c846aff14a4fedc80ebffcac5eeac8a45748607c04ee789f07f9b5096"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__doctor_report.py",
+              "sha256": "sha256:d762e09d527c82301afc38b9e7554e2a13280808f685f79c097a22e55f07d8e2"
+            },
+            {
+              "path": "tests/test__doctor_trail.py",
+              "sha256": "sha256:7105a7606de1db3a673d1978712c1a40f36f9fb69c35d5d3281edbef795cafa9"
+            },
+            {
+              "path": "tests/test__manifest_merge.py",
+              "sha256": "sha256:bf963705f5d6314ae1d502f5752a64bf5ac934687c86d8cbaf952be7cdf1479c"
+            },
+            {
+              "path": "tests/test__refs.py",
+              "sha256": "sha256:294a3ec89f34510391445b0cb46c49a531f38f25940103755e6e66f9b3cb18f6"
+            },
+            {
+              "path": "tests/test_audit_doctor.py",
+              "sha256": "sha256:298ca22f6d13f6432ec900c8052755d1b335997586616ef9848897fee1190c5a"
+            },
+            {
+              "path": "tests/test_audit_status.py",
+              "sha256": "sha256:99a683c04246bdb8e9280cec12a28dac3392fb1c6818d63d5be7a550b5c12196"
+            }
+          ],
+          "sha256": "sha256:041f5487bd5757511ce624df8b64f35ecd518e2957d69c1d3c97ce0b0bf6efcc"
         }
       }
     },
@@ -12307,7 +12380,7 @@
     {
       "id": "P199.26-qq3",
       "title": "Every path a real gate record takes through the trail reader is held by a case",
-      "status": "in_progress",
+      "status": "blocked",
       "description": "PROPERTY: every path of the completeness reader that a real gate record takes is held by a case that goes red without it. Today no case in tests/test__trail_audit.py reaches the accepted-record path of `_last_run_events` in plugins/audit/scripts/governance/_trail_audit.py - the path a writer-shaped `lastRun` takes. The only `lastRun` fixture is `{\"runId\": RUN, \"status\": \"passed\"}`, which carries no `gateSource`, so the projection refuses it and ta6/ta7 only exercise the refused branch; no fixture gives a phase a `lastRun`. Returning no event for an accepted record, or dropping the `_last_run_events` call in `_phase_events`, leaves every case green while real gate runs with no journal row go unreported.\nMake `_full_task`'s task `lastRun` a record the projection accepts (with `at` and `gateSource`) and give the phase one too, each with its own run row, so ta6/ta7 require both gaps. Keep a separate case for a refused record that still owes its run's row. Show each new case red by removing the path it covers, and say in the return which mutation turned which case red. Change `_trail_audit.py` only if a case shows it wrong.\nDEPENDANTS: the suites in the gate. REGRESSION: the gate is green.",
       "files": [
         "tests/test__trail_audit.py",
@@ -12409,7 +12482,8 @@
           "startedAt": "2026-12-03T01:22:07Z",
           "ms": 254638
         }
-      ]
+      ],
+      "blockedReason": "a test-only coverage task cannot go red at HEAD; it was set as tdd by mistake; re-added as regression carrying the same patch"
     }
   ],
   "reviewPerTask": "signals",
@@ -12421,20 +12495,19 @@
   "startedAt": "2026-12-02T16:29:02Z",
   "drive": {
     "stop": {
-      "at": "2026-12-03T01:56:15Z",
-      "decision": "undeclared-change",
-      "subject": "P199.11",
-      "basis": "plugins/audit/commands/status.md, plugins/audit/scripts/governance/_trail_audit.py, plugins/audit/scripts/status/_sta...",
+      "at": "2026-12-03T02:00:03Z",
+      "decision": "red-refused-writer",
+      "subject": "P199.26-qq3",
+      "basis": "the helper gave no block (exit 1): `python3 tools/sweep-selftests.py tests/test__trail_audit.py tests/test__evidence_io.py` in a throwaway tree at HEAD exite...",
       "options": [
-        "widen",
-        "discard",
+        "resume",
         "block"
       ]
     },
     "answer": {
-      "word": "widen",
-      "reason": "the doctor check and status --fail-on trail-gap share one plan_trail reader in _trail_audit, and status.md documents the new condition; these are the task's own files",
-      "at": "2026-12-03T01:56:39Z"
+      "word": "block",
+      "reason": "a test-only coverage task cannot go red at HEAD; it was set as tdd by mistake; re-added as regression carrying the same patch",
+      "at": "2026-12-03T02:00:48Z"
     },
     "waves": 4,
     "signOff": {
@@ -12665,14 +12738,17 @@
         "docs/audit/phases/P198.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P199.11"
       ]
     }
   },
   "ci": {
-    "runId": "47008212664",
-    "sha": "e931cca510ac463a2696d66f3500b9fa6162f9ae",
-    "at": "2026-12-03T01:21:28Z",
+    "runId": "47010897949",
+    "sha": "3b9edbf9143aea00f9e3fdbf4194373262e38275",
+    "at": "2026-12-03T01:57:48Z",
     "conclusion": "failure",
-    "supersedes": "47001629689"
+    "supersedes": "47008212664"
   }
 }
