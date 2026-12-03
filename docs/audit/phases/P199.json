@@ -1,7 +1,7 @@
 {
   "id": "P199",
   "title": "Complete trail",
-  "status": "in_progress",
+  "status": "done",
   "description": "The owner's requirement (2026-12-02): the audit trail - who did what, when, at what cost - must not be lost in 4.0.0; the hash-chained journal stays as the one append-only committed trail. Measured: under writer sessions the trail has gaps (phase reviewer and validation cost uncommitted, earlier starts' sessions dropped, gate-run history newest-only, writer claims replaced per round, claims gone from task commits, drive answers newest-only with no actor, session spend unattributed in the usage ledger). This phase closes them with one invariant read back by the doctor.",
   "desiredOutcome": "Every session, gate run and drive decision of a phase leaves one committed, hash-chained journal row - who did it (owner, panel, drive, session and role, ci or shell, each saying what it can prove), when, about which task or phase, at what cost and under which cap, with which verdict and why - and the doctor names any event without its row.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "068c5d76a67992a7d3e39865460c5b7b14395137",
   "branch": "audit/p199-complete-trail",
-  "mergedAt": null,
+  "mergedAt": "2026-12-03T06:54:17Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -19508,5 +19508,6 @@
     "runId": "2026-12-03T06:27:41Z.2539be",
     "status": "passed",
     "at": "2026-12-03T06:27:41Z"
-  }
+  },
+  "mergedHead": "cde5c4e08dea8645ea36283fdc2903f1dd59442b"
 }

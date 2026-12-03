@@ -1264,7 +1264,7 @@
     {
       "id": "P199",
       "title": "Complete trail",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P199.json"
     }
   ],
