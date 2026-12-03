@@ -559,7 +559,7 @@ def _cases(check):
              "cwd": str(kproj)}
     os.environ["CLAUDE_PROJECT_DIR"] = str(kproj)
     try:
-        for _sid in (ksid, "bw-k2"):
+        for _sid in (ksid, "bw-k2", "bw-k4"):
             seed(_sid, use_cfg=kcfg, state_dir=ksd, cwd=kproj)
         _jmod = _config._load_journal_lib()
         _entries = _jw.post_entries(kdata, cfg=kcfg_rec, root=str(kproj))
@@ -597,18 +597,38 @@ def _cases(check):
         check("k3 the journal warning tells the reader how to read a clean "
               "verify: a fresh chained row was likely the plugin itself",
               "likely the plugin itself" in M.JOURNAL_TEMPLATE)
-        # The default twin: unset, the hook makes no append for the same edit,
-        # so it leaves nothing in the trail for the guard to blame on a shell
-        # and no claim of its own. What a user gets by default from the
-        # plugin's appends is the CLI's and the panel's, held by cw and pw.
+        # The default twin: unset, the same edit appends one light row and
+        # keeps no pre-image of the plan. That append dirties a journal file
+        # too, so the hook has to claim it as it does a recorded one - the
+        # session was seeded above, before the row existed.
         _k4 = {"tool_name": "Edit", "session_id": "bw-k4",
                "tool_input": dict(kdata["tool_input"]), "cwd": str(kproj)}
+        _jw.pre_cache(_k4, cfg=kcfg, root=str(kproj))
+        _k4_slot = "journal-preimage-%s." % _config.writer_key(_k4)
+        _k4_slots = sorted(n for n in (os.listdir(str(ksd))
+                                       if ksd.is_dir() else [])
+                           if n.startswith(_k4_slot))
         _k4_rows = _jw.post_entries(_k4, cfg=kcfg, root=str(kproj))
-        check("k4 under the default configuration the same edit makes no "
-              "append and leaves no claim, so there is no journal write for "
-              "the next Bash pass to report: %r / %r"
-              % (_k4_rows, sorted(M._plugin_wrote(ksd, "bw-k4"))),
-              _k4_rows == [] and M._plugin_wrote(ksd, "bw-k4") == set())
+        _k4_paths = [_jmod.append(str(kproj), _e, config=kcfg)
+                     for _e in _k4_rows]
+        for _p in _k4_paths:
+            if _p:
+                _jw.record_plugin_write(str(kproj), kcfg, _k4, _p)
+        _k4_rels = [_config.rel_path(kproj, _p) for _p in _k4_paths if _p]
+        _k4_shapes = [(_e.get("action"), (_e.get("details") or {}).get("mode"))
+                      for _e in _k4_rows]
+        _k4_got = M.decide({"tool_name": "Bash",
+                            "tool_input": {"command": "x"},
+                            "session_id": "bw-k4", "cwd": str(kproj)},
+                           cfg=kcfg, state_dir=ksd, dirty=_k4_rels)
+        check("k4 under the default configuration the same edit appends one "
+              "light row and keeps no pre-image, and the claim on that append "
+              "keeps the next Bash pass silent about it: %r / pre-images %r / "
+              "%r / %r" % (_k4_shapes, _k4_slots, _k4_rels, _k4_got),
+              _k4_shapes == [("manifest.edit", "light")] and _k4_slots == []
+              and len(_k4_rels) == 1
+              and M._plugin_wrote(ksd, "bw-k4") == set(_k4_rels)
+              and _k4_got[0] == "silent")
     finally:
         os.environ["CLAUDE_PROJECT_DIR"] = str(tmp)
 

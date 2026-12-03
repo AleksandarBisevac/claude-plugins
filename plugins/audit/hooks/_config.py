@@ -4950,17 +4950,27 @@ def _row_ref(row):
 def stop_row(rows, phase_id, stop):
     """The hash prefix of the newest `drive.stop` row in `rows` recording
     `stop` on `phase_id` - its decision and subject, written no earlier than
-    the stop's `at` - or None when the journal holds none."""
-    at = str(stop.get("at") or "")
+    the stop's `at` - or None when the journal holds none.
+
+    Both stamps are read as moments (`ts_epoch`): an appended entry may bring
+    its own `ts`, so one writer and one spelling are not given. A stamp
+    `ts_epoch` cannot read names no moment, so such a row is not shown to be
+    late enough, and such an `at` finds none. A stop with no `at` sets no
+    bound."""
+    at = stop.get("at")
+    floor = ts_epoch(at) if at else float("-inf")
+    if floor is None:
+        return None
     found = None
     for row in rows or ():
         if not (isinstance(row, dict) and row.get("action") == DRIVE_STOP_ACTION):
             continue
         d = _details_of(row)
+        moment = ts_epoch(row.get("ts"))
         if (str(d.get("phaseId")) == str(phase_id)
                 and d.get("decision") == stop.get("decision")
                 and d.get("subject") == stop.get("subject")
-                and str(row.get("ts") or "") >= at):
+                and moment is not None and moment >= floor):
             found = _row_ref(row) or found
     return found
 

@@ -518,9 +518,10 @@ def check_rewrite_denies_force_push(fx):
                                                   (reason or "")[:160])
 
 
-def check_journal_default_records_no_call(fx):
+def check_journal_default_records_light_row(fx):
     """`journal-writes.py` through the launcher under the DEFAULT config: the same
-    two passes and the same edit leave no row and no pre-image file.
+    two passes and the same edit leave one light `manifest.edit` row - its
+    `stateHash`, no field diff - and no pre-image file.
 
     The fixture's config turns per-call recording on for the checks after this
     one; it is set aside here so the hook reads what a project that never wrote
@@ -544,9 +545,12 @@ def check_journal_default_records_no_call(fx):
         rows = journal_rows(fx)
     finally:
         os.replace(aside, cfg)
-    ok = codes == [0, 0] and rows == [] and slots == []
-    return ok, "exits %r, rows %r, pre-images %r" % (
-        codes, [r.get("action") for r in rows], slots)
+    shapes = [(r.get("action"), sorted(r.get("details") or {}),
+               (r.get("details") or {}).get("mode"), bool(r.get("stateHash")))
+              for r in rows]
+    ok = (codes == [0, 0] and slots == []
+          and shapes == [("manifest.edit", ["basis", "mode"], "light", True)])
+    return ok, "exits %r, rows %r, pre-images %r" % (codes, shapes, slots)
 
 
 def check_journal_wiring(fx):
@@ -2326,9 +2330,9 @@ CHECKS = (
      check_rewrite_denies_orphaning_reset),
     ("g7  a force-push is refused while a SHA is recorded",
      check_rewrite_denies_force_push),
-    ("g8z journal-writes under the DEFAULT config: both passes, no row and "
-     "no pre-image",
-     check_journal_default_records_no_call),
+    ("g8z journal-writes under the DEFAULT config: both passes, one light row "
+     "and no pre-image",
+     check_journal_default_records_light_row),
     ("g8  journal-writes is WIRED: both passes, three chained rows",
      check_journal_wiring),
     ("g9  committing the journal is not itself a finding",
