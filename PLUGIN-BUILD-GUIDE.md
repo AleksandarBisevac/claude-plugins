@@ -2205,9 +2205,9 @@ derived, since the prompt hook and the panel server both run with a session's en
 word only from the closed list, and a role only when the process proves it (`ak1`–`ak9` in
 `test__journal_io.py`).
 
-**Session, gate, CI and drive events have one builder.** `append_event(project, action, ids,
+**Session, gate, CI, drive and trail-boundary events have one builder.** `append_event(project, action, ids,
 details, config)` takes an action from `_journal_io.EVENT_ACTIONS` (`session.ran`, `full.run`,
-`phase.ci`, `drive.stop`, `drive.answer`, `base.run`), merges `ids` over `details`, and appends through
+`phase.ci`, `drive.stop`, `drive.answer`, `base.run`, `plan.trailSince`), merges `ids` over `details`, and appends through
 `append_from_cli_why`, so it answers `(path, None)` or `(False, reason)` and never raises. An
 action outside the list is refused. The bounds are `normalise_details`' own, so they hold for any
 writer of these keys: `lastMessage` and `failTail` are excerpted (`_excerpt`), `failed` is joined
@@ -8512,6 +8512,12 @@ unless `--replace`; `--replace` or `--remove` of an absent key is refused; `--re
 refused, naming each entry, while a phase's `testGate` or a task's `tests.gate` names the key.
 The write is index-only and records `buildcommand.change` with the key, the old and the new value.
 
+`trail-since --at <ISO UTC> --reason "<why>"` moves `meta.trailSince`, in either direction, and
+appends one `plan.trailSince` row through `append_event`: `from`, `to`, `reason`, and `toBefore` /
+`toGraded`, the events with no row that `_trail_audit.plan_trail` stops and starts grading. The
+time must be spelled as `_utc_stamp` writes it and not be in the future. The row is a condition of
+the move: with the journal off the verb refuses, and a failed append restores the plan.
+
 `default-skills --skills a,b [--replace]` / `default-skills --remove` sets or drops
 `meta.defaultSkills`, the plan-wide list `_areas.resolve_skills` reads before the areas' skills
 and the task's own. The list is set whole, trimmed and deduped; an existing list is refused,
@@ -8662,7 +8668,8 @@ head, so changed on both sides it is the union by head, the base's records in th
 and each side's additions after them sorted by moment and head, so the merge reads the same
 whichever side is ours; one head recorded differently on the two sides, or a head the base held
 that a side dropped, is a conflict (`_merge_by_head`, `mh1`-`mh3`). `meta.trailSince` is `earliest`: two checkouts cut from an unstamped plan each stamp
-their own first start, and the earlier stamp is the merged one (`_earlier`, `es1`; a stamp not
+their own first start, and the earlier stamp is the merged one, as it is when both sides moved
+a recorded one with `trail-since` (a move on one side alone is taken as it is) (`_earlier`, `es1`; a stamp not
 in the recorder's form stays a conflict, `es2`). A task's `reviewerRecord` is
 `newest`. A task's `startSnapshot` is `whole`: two branches re-recording one start are one
 conflict, never a marker taking a field from each, and a close's removal on one side survives a

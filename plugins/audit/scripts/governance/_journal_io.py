@@ -325,7 +325,9 @@ DETAILS_VERSION = 2
 # `exitReason`, `exit`, `durationMs`, `numTurns`, `record`, `resumed`,
 # `lastMessage`), a full-gate or CI run (`status`, `failed`, `failTail`,
 # `gateDigest`, `scope`, `head`, `conclusion`) and a drive's stop or the answer
-# to it (`decision`, `word`, `subject`, `options`). They meet the three tests
+# to it (`decision`, `word`, `subject`, `options`), and a move of the trail's
+# boundary (`from`, `to`, `reason`, `toBefore`, `toGraded` - the last two are
+# counts of plan events, which name nothing). They meet the three tests
 # unevenly, so each is named. First test: what was asked for and what was
 # decided (`purpose`, `role`, `model`, `effort`, `budgetUsd`, `scope`,
 # `gateDigest`, `head`, `decision`, `word`, `subject`, `options`) is the plan's
@@ -345,7 +347,8 @@ DETAILS_KEYS = ("changes", "taskId", "phaseId", "field", "from", "to", "commit",
                 "model", "effort", "budgetUsd", "costUsd", "exitReason", "exit",
                 "durationMs", "numTurns", "record", "resumed", "lastMessage",
                 "status", "failed", "failTail", "gateDigest", "scope", "head",
-                "conclusion", "decision", "word", "subject", "options")
+                "conclusion", "decision", "word", "subject", "options",
+                "toBefore", "toGraded")
 # The actions of the rows `append_event` writes, and the whole list it accepts.
 SESSION_RAN_ACTION = "session.ran"
 FULL_RUN_ACTION = "full.run"
@@ -355,8 +358,11 @@ DRIVE_ANSWER_ACTION = "drive.answer"
 # A run of a task run's red steps at that run's base commit: no subject's
 # evidence and no pointer move, so none of the gate actions above says it.
 BASE_RUN_ACTION = "base.run"
+# The move of `meta.trailSince`, written by `audit-task.py trail-since`.
+TRAIL_SINCE_ACTION = "plan.trailSince"
 EVENT_ACTIONS = (SESSION_RAN_ACTION, FULL_RUN_ACTION, PHASE_CI_ACTION,
-                 DRIVE_STOP_ACTION, DRIVE_ANSWER_ACTION, BASE_RUN_ACTION)
+                 DRIVE_STOP_ACTION, DRIVE_ANSWER_ACTION, BASE_RUN_ACTION,
+                 TRAIL_SINCE_ACTION)
 EVENT_VIA = "event"
 CHANGE_KEYS = ("id", "field", "from", "to")
 # The one key a writer may hand over that is NOT kept: `normalise_details` turns
@@ -1869,7 +1875,7 @@ def append_from_cli_why(project, entry, config=None):
 
 
 def append_event(project, action, ids, details, config=None):
-    """The one builder of a session, gate, CI or drive event row: `(path, None)`
+    """The one builder of a session, gate, CI, drive or trail-boundary event row: `(path, None)`
     or `(False, reason)`, and it never raises.
 
     `action` is one of EVENT_ACTIONS. `ids` names what the event is about

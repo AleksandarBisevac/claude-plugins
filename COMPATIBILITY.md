@@ -441,10 +441,11 @@ current. Neither is legacy, and a mutating command does not nudge you off either
 
 - **`meta.trailSince` is an additive key.** It is the time from which the plan claims a complete
   audit trail. `audit-task.py start` stamps it when the plan has none and leaves it alone
-  afterwards (on a sharded plan that first start writes the index too), and merging two branches
-  that each stamped it keeps the earlier one. A plan without it validates, and a missing journal
-  row is then a warning, never a finding. The `trail-gap` gate condition is opt-in through
-  `--fail-on`.
+  afterwards (on a sharded plan that first start writes the index too). `audit-task.py
+  trail-since` moves it and appends a `plan.trailSince` journal row. Merging two branches takes
+  the one side's value when only one changed it, and the earlier one when both did. A plan
+  without it validates, and a missing journal row is then a warning, never a finding. The
+  `trail-gap` gate condition is opt-in through `--fail-on`.
 
 ### Not promised
 
@@ -1154,12 +1155,12 @@ promise, as *Not promised* below says.
 
 - **Actions:** `session.ran`, `full.run`, `phase.ci`, `drive.stop`, `drive.answer`,
   `owner.prompt`, `task.writerClaim`, `review.return`, `task.hold`, `task.release`,
-  `base.run`.
+  `base.run`, `plan.trailSince`.
 - **Actor fields:** `actor.kind` and `actor.role`.
 - **`details` keys:** `session`, `role`, `purpose`, `model`, `effort`, `budgetUsd`, `costUsd`,
   `exitReason`, `exit`, `durationMs`, `numTurns`, `record`, `resumed`, `lastMessage`, `status`,
   `failed`, `failTail`, `gateDigest`, `scope`, `head`, `conclusion`, `decision`, `word`,
-  `subject`, `options`. Which row carries which is in the plugin README's *Audit trail*.
+  `subject`, `options`, `toBefore`, `toGraded`. Which row carries which is in the plugin README's *Audit trail*.
 - **`meta.trailSince`** in the plan, promised as in section 1.
 
 ### Not promised

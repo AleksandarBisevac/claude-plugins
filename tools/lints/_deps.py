@@ -2839,6 +2839,7 @@ PLAN_WRITERS = (
     (_PW_AT, "cmd_settle", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
     (_PW_AT, "cmd_signoff", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
     (_PW_AT, "cmd_start", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
+    (_PW_AT, "cmd_trail_since", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
     (_PW_AT, "cmd_unblock", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
     (_PW_AT, "cmd_uncouple", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
     (_PW_AT, "cmd_unmute", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),

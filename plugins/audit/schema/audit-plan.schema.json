@@ -963,7 +963,7 @@
         "trailSince": {
           "readOnly": true,
           "type": "string",
-          "description": "ISO time (UTC) from which this plan's trail is meant to be complete: history from before it is to be counted and named apart, never reported as a fault of the current trail - the schema states that intent and enforces none of it. Stamped by `audit-task.py start` when absent and left alone by every later start. ABSENT MEANS no start has recorded the boundary, not that the whole history is complete."
+          "description": "ISO time (UTC) from which this plan's trail is meant to be complete: history from before it is to be counted and named apart, never reported as a fault of the current trail - the schema states that intent and enforces none of it. Stamped by `audit-task.py start` when absent and left alone by every later start; moved only by `audit-task.py trail-since`, which appends a `plan.trailSince` journal row naming from, to, the reason and how many events with no row changed sides - the schema enforces no more than the type, so a hand edit writes no such row. ABSENT MEANS nothing has recorded the boundary, not that the whole history is complete."
         },
         "evidenceSince": {
           "readOnly": true,

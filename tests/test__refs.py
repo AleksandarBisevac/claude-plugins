@@ -2786,7 +2786,7 @@ def _cases(check):
           _tk_shared == ["add", "add-phase", "block", "build-command", "cancel",
                          "couple", "done", "hold", "move", "mute", "note",
                          "reindex", "release", "reopen", "scope", "start",
-                         "unblock", "uncouple", "unmute"]
+                         "trail-since", "unblock", "uncouple", "unmute"]
           and "move" in _tk_flags and "move" in _at_usage)
     # `_tk_all`, not `_tk_flags`: the latter has no row for a verb that came from
     # the other document, and indexing it here raised `KeyError` the first time
@@ -2968,7 +2968,7 @@ def _cases(check):
           and _pf_verbs == ["add", "add-phase", "block", "build-command",
                             "cancel", "couple", "done", "hold", "move", "mute",
                             "note", "release", "reopen", "scope", "start",
-                            "unblock", "uncouple", "unmute"]
+                            "trail-since", "unblock", "uncouple", "unmute"]
           and _pf_same != "" and _pf_same == _at_src
           and _at_dest.get("--gate-clear") == "gate_clear"
           and _at_dest.get("--blocked-by") == "blocked_by")

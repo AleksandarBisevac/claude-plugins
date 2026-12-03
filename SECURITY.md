@@ -205,6 +205,7 @@ verdict. Not every writer says so, so the last column is what is left to find it
 | `phase.ci` | `full-gate.py` | **no** | yes, when the plan's record holds a run id |
 | `drive.stop`, `drive.answer` | `drive-phase.py` | yes, as a warning; silent when the journal is off | yes |
 | `task.writerClaim` | `audit-task.py file-return` | yes, in the verb's output | yes |
+| `plan.trailSince` | `audit-task.py trail-since` | yes, and the move is refused or rolled back | **no** |
 | `owner.prompt` | `detect-plan-skip` | yes, in the hook's message | **no**; the `drive.answer` row then says no owner prompt named the word |
 
 The doctor reads the plan against the journal (`_trail_audit.trail_gaps`), so it finds only an

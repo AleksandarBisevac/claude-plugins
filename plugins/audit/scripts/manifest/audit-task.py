@@ -111,6 +111,8 @@ Usage:
   audit-task.py default-skills (--skills a,b [--replace] | --remove)
                 [manifest] [--reason TEXT|-]
                 [--project-dir DIR] [--takeover] [--json]
+  audit-task.py trail-since --at <YYYY-MM-DDTHH:MM:SSZ> --reason TEXT|-
+                [manifest] [--project-dir DIR] [--takeover] [--json]
   audit-task.py reindex [manifest]
                 [--project-dir DIR] [--takeover] [--json]
   audit-task.py mute --test <path> --reason TEXT|- --owner NAME
@@ -366,6 +368,7 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 import types
 
 # The path bootstrap: byte-identical in every `.py` under `scripts/`, counted by
@@ -423,6 +426,7 @@ import _commit_trail          # noqa: E402  (is a SHA still in this clone? A dow
 #                                            walk putting that question to git would
 #                                            be a third answer to disagree with)
 import _branch                # noqa: E402  (parent_branch: which branch is the development one)
+import _trail_audit           # noqa: E402  (plan_trail: what a moved boundary excuses)
 import _journal_io            # noqa: E402  (read_all: the phase.add rows a side-branch
                               # warning is read back from; MAX_VALUE_CHARS, the
                               # per-value bound a long outcome is fitted into)
@@ -5145,7 +5149,8 @@ def _stamp_trail_since(assembled, now):
     """Set `meta.trailSince` to `now` on a plan that records none; returns the
     index keys the write then has to carry, `()` when nothing moved.
 
-    SET ONCE BY THIS VERB, never moved by it. The key divides the plan's history:
+    SET ONCE BY THIS VERB, never moved by it (`trail-since` moves it, with its
+    own row). The key divides the plan's history:
     what came before is to be counted apart rather than read as a fault of the
     trail, so a later start that re-stamped it would move records across that
     line. This function only records the line; it counts nothing.
@@ -16277,6 +16282,121 @@ def _locked_record_listing(args, project, config, mpath, out):
     return 0
 
 
+# --- trail-since: the move of meta.trailSince, with its row ---------------------
+# THE BOUNDARY DECIDES WHICH MISSING ROWS ARE FINDINGS, so a move of it that
+# left nothing behind would be a way to excuse a gap in silence. The row says
+# from, to, why, and how many events with no row changed sides. IT IS THE MOVE'S
+# CONDITION, not its report: with the journal off the verb refuses, and a row the
+# journal does not take puts the plan back.
+def _trail_time_refusal(at, now):
+    """Why `at` may not be the boundary, or None. The spelling is exact because
+    `_trail_audit` compares the boundary with event times as strings."""
+    try:
+        exact = time.strftime(_utc_stamp.STAMP_FORMAT,
+                              time.strptime(at, _utc_stamp.STAMP_FORMAT)) == at
+    except ValueError:
+        exact = False
+    if not exact:
+        return ("trail-since: --at %r is not a UTC time spelled "
+                "YYYY-MM-DDTHH:MM:SSZ; nothing written" % (at,))
+    if at > now:
+        return ("trail-since: --at %s is in the future (it is %s now), which "
+                "would excuse events that have not happened; nothing written"
+                % (at, now))
+    return None
+
+
+def cmd_trail_since(args, out):
+    # No id, so a lone positional is the manifest - `reindex`'s shape.
+    _manifest_from_positional(args)
+    project = _resolve_project(args)
+    if not os.path.isdir(project):
+        out("[audit-task] not a directory: %s" % project)
+        return E_USAGE
+    at = args.at or ""
+    if not at:
+        out("[audit-task] trail-since needs --at <YYYY-MM-DDTHH:MM:SSZ>; "
+            "nothing written")
+        return E_USAGE
+    refusal = _trail_time_refusal(at, _utc_stamp.utc_stamp())
+    if refusal:
+        out("[audit-task] " + refusal)
+        return E_USAGE
+    reason = (args.reason or "").strip()
+    if not reason:
+        out("[audit-task] trail-since needs --reason \"<why>\" -- the row has "
+            "to say why the boundary moved; nothing written")
+        return E_USAGE
+    return _under_lock(args, project, out,
+                       lambda config, mpath: _locked_trail_since(
+                           args, project, config, mpath, at, reason, out))
+
+
+def _trail_moved(assembled, rows, at):
+    """`(toBefore, toGraded)`: the events with no row that moving the boundary
+    to `at` takes out of the graded set, and those it brings into it."""
+    meta = dict(assembled.get("meta") or {}, trailSince=at)
+    was = _trail_audit.plan_trail(assembled, rows)
+    now = _trail_audit.plan_trail(dict(assembled, meta=meta), rows)
+    return (sum(1 for event in was["gaps"] if event in now["before"]),
+            sum(1 for event in was["before"] if event in now["gaps"]))
+
+
+def _locked_trail_since(args, project, config, mpath, at, reason, out):
+    """Move `meta.trailSince` to `at` and append its one row, under lock."""
+    cfg = _journal_cfg(config, mpath, project)
+    if not _journal_io.enabled(_journal_io.load_config(project)
+                               if cfg is None else cfg):
+        out("[audit-task] trail-since: journal.enabled is false, so the move "
+            "would leave no row; switch the journal on first; nothing written")
+        return E_USAGE
+    plan = _read_plan(mpath, out)
+    if isinstance(plan, int):
+        return plan
+    raw_index, assembled, vm = plan
+    meta = dict(assembled.get("meta") or {})
+    was = meta.get("trailSince")
+    if was == at:
+        out("[audit-task] trail-since: meta.trailSince is already %s; nothing "
+            "written" % (at,))
+        return E_USAGE
+    to_before, to_graded = _trail_moved(
+        assembled, _trail_audit.journal_rows(mpath, project), at)
+    meta["trailSince"] = at
+    assembled["meta"] = meta
+    snap = _snapshot([mpath])
+    wrote = _write_plan(project, mpath, raw_index, assembled, vm, [],
+                        "the trail boundary", out, index_fields=("meta",))
+    if isinstance(wrote, int):
+        return wrote
+    written, written_manifest, warnings = wrote
+    path, why = _journal_io.append_event(
+        project, _journal_io.TRAIL_SINCE_ACTION, {},
+        {"from": was, "to": at, "reason": reason, "toBefore": to_before,
+         "toGraded": to_graded}, config=cfg)
+    if not path:
+        _restore(snap)
+        out("[audit-task] REFUSED: the journal did not take the %s row (%s) -- "
+            "the manifest is rolled back, the boundary did not move"
+            % (_journal_io.TRAIL_SINCE_ACTION, why))
+        return E_INVALID
+    index_note = _index_dirty_note(written, mpath, project, None)
+    summary = ("meta.trailSince moved from %s to %s: %d event(s) with no row "
+               "left the graded set, %d came into it"
+               % (was or "(none)", at, to_before, to_graded))
+    jres = {"journaled": True}
+    if args.as_json:
+        result = {"ok": True, "from": was, "to": at, "toBefore": to_before,
+                  "toGraded": to_graded, "written": written}
+        out(_json_tail(result, args, jres, warnings, written_manifest,
+                       index_note))
+        return 0
+    out("[audit-task] %s" % (summary,))
+    _report_tail(out, jres, _journal_io.TRAIL_SINCE_ACTION, warnings,
+                 written_manifest, written, index_note)
+    return 0
+
+
 # --- build-command: one meta.buildCommands key, set on a plan that exists -------
 # THE FIELD'S ONLY WRITERS WERE `add-phase`'s DRAFT AND THE PANEL'S SAVE, and the
 # panel needs a browser session. A fix task that had to add one key stopped there,
@@ -17052,6 +17172,8 @@ VERB_FLAGS = {
     # command's dest is `build_command` and not `command`, which the parser
     # already holds for the verb word itself.
     "build-command": ("build_command", "replace", "remove", "reason"),
+    # `trail-since` moves `meta.trailSince`: the new time, and why.
+    "trail-since": ("at", "reason"),
     # `default-skills` sets, replaces or drops `meta.defaultSkills`, the plan-wide
     # list `_areas.resolve_skills` reads before the areas'. It names its list
     # with the `--skills` flag `add` already holds, so the two verbs spell a
@@ -17100,7 +17222,7 @@ def build_parser():
                             "uncouple", "finding", "resolve-finding",
                             "correct", "bug-add", "bug-close", "reindex", "mute", "unmute",
                             "record-listing", "build-command",
-                            "default-skills", "file-return"])
+                            "default-skills", "file-return", "trail-since"])
     p.add_argument("title", nargs="?", default="")
     p.add_argument("manifest", nargs="?", default=None)
     p.add_argument("--phase", default=None)
@@ -17488,6 +17610,9 @@ def build_parser():
                    help="build-command: drop the key (refused while a "
                         "phase's testGate or a task's tests.gate names it); "
                         "default-skills: drop meta.defaultSkills")
+    p.add_argument("--at", default=None, metavar="YYYY-MM-DDTHH:MM:SSZ",
+                   help="trail-since: the UTC time the trail is meant to be "
+                        "complete from; not in the future")
     p.add_argument("--takeover", action="store_true")
     p.add_argument("--json", action="store_true", dest="as_json")
     return _claude_home.attach_usage_hint(p)
@@ -18059,7 +18184,8 @@ def _dispatch(args, argv, out):
              "record-listing": cmd_record_listing,
              "build-command": cmd_build_command,
              "default-skills": cmd_default_skills,
-             "file-return": cmd_file_return}
+             "file-return": cmd_file_return,
+             "trail-since": cmd_trail_since}
     try:
         return doors[args.command](args, out)
     except Exception as exc:                    # never leave a caller guessing

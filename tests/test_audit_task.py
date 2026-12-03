@@ -4507,6 +4507,8 @@ def _flag_cases(check):
                    # misplaced-flag check fires before its body asks for the
                    # one flag that decides what it does.
                    "build-command": ["build-command", "k"],
+                   # `trail-since` takes no id, as `record-listing`.
+                   "trail-since": ["trail-since"],
                    # `default-skills` names its list with `--skills`, which its
                    # own door reads, so the bare call is the row.
                    "default-skills": ["default-skills"]}
@@ -4693,6 +4695,10 @@ def _flag_cases(check):
         _vf_ok["build-command/--command"] = run(
             ["build-command", "vitest", "--command", "npx vitest run",
              "--json", "--project-dir", _vf_bc_proj])[0]
+        _vf_tr_proj, _vf_tr_mp = mk("vf-trailsince", base_manifest())
+        _vf_ok["trail-since/--at"] = run(
+            ["trail-since", "--at", "2021-01-01T00:00:00Z", "--reason", "r",
+             "--json", "--project-dir", _vf_tr_proj])[0]
         _vf_ds_proj, _vf_ds_mp = mk("vf-defskills", base_manifest())
         _vf_ok["default-skills/--skills"] = run(
             ["default-skills", "--skills", "writing-python", "--reason", "r",
@@ -5062,6 +5068,121 @@ def _start_cases(check):
                   "alone: %r" % (_ts_name, (code, _ts_after)),
                   code == 0 and _ts_after == _ts_old
                   and task_in(mpts, "P2.4").get("attempts") == 2)
+
+        # ---- (tsm) `trail-since`, the one verb that moves that mark ------------
+        # Two sessions with no row, one on each side of where the mark is moved
+        # to, so "how many left the graded set" and "how many are excused now"
+        # are different numbers.
+        def _tsm_fixture():
+            man = pr_fixture()
+            man["meta"]["trailSince"] = "2020-01-01T00:00:00Z"
+            man["phases"][0]["tasks"][0]["sessions"] = [
+                {"sessionId": "tsm-2019", "startedAt": "2019-06-01T00:00:00Z"},
+                {"sessionId": "tsm-2021", "startedAt": "2021-06-01T00:00:00Z"},
+                {"sessionId": "tsm-2023", "startedAt": "2023-06-01T00:00:00Z"}]
+            return man
+
+        def _tsm_rows(proj):
+            return [r for r in _journal_io.read_all(proj)
+                    if r.get("action") == "plan.trailSince"]
+
+        def _tsm_state(proj, mpath):
+            return (_mio.load_manifest(mpath)["meta"].get("trailSince"),
+                    len(_journal_io.read_all(proj)))
+
+        for _tsm_name, _tsm_sharded in (("single", False), ("sharded", True)):
+            projm, mpm = mk("tsm-%s" % _tsm_name, _tsm_fixture(),
+                            sharded=_tsm_sharded)
+            code, txt = run(["trail-since", "--at", "2022-01-01T00:00:00Z",
+                             "--reason", "no writer existed yet",
+                             "--project-dir", projm])
+            _tsm_all = _journal_io.read_all(projm)
+            _tsm_d = (_tsm_rows(projm) or [{}])[0].get("details")
+            check("tsm1 (%s) a later move writes the mark and exactly one row "
+                  "naming from, to, the reason and the one event that left the "
+                  "graded set: %r" % (_tsm_name, (code, txt, _tsm_d)),
+                  code == 0 and len(_tsm_all) == 1 and len(_tsm_rows(projm)) == 1
+                  and _tsm_state(projm, mpm)[0] == "2022-01-01T00:00:00Z"
+                  and _tsm_d == {"from": "2020-01-01T00:00:00Z",
+                                 "to": "2022-01-01T00:00:00Z",
+                                 "reason": "no writer existed yet",
+                                 "toBefore": 1, "toGraded": 0})
+            code, txt = run(["trail-since", "--at", "2019-01-01T00:00:00Z",
+                             "--reason", "the writers were older",
+                             "--project-dir", projm])
+            _tsm_d = ([r.get("details") for r in _tsm_rows(projm)
+                       if r["details"].get("to") == "2019-01-01T00:00:00Z"]
+                      or [{}])[0]
+            check("tsm2 (%s) an earlier move needs the same row, and counts the "
+                  "two events that came back into the graded set: %r"
+                  % (_tsm_name, (code, txt, _tsm_d)),
+                  code == 0 and len(_tsm_rows(projm)) == 2
+                  and _tsm_d.get("from") == "2022-01-01T00:00:00Z"
+                  and _tsm_d.get("toBefore") == 0
+                  and _tsm_d.get("toGraded") == 2)
+
+        projm, mpm = mk("tsm-refused", _tsm_fixture())
+        _tsm_was = _tsm_state(projm, mpm)
+        _tsm_why = ["--reason", "why"]
+        for _tsm_label, _tsm_argv, _tsm_says in (
+                ("a time in the future",
+                 ["--at", "2999-01-01T00:00:00Z"] + _tsm_why, "future"),
+                ("a month that does not exist",
+                 ["--at", "2021-13-01T00:00:00Z"] + _tsm_why, "UTC time"),
+                ("an unpadded spelling, which would sort wrongly",
+                 ["--at", "2021-1-1T0:0:0Z"] + _tsm_why, "UTC time"),
+                ("a word", ["--at", "yesterday"] + _tsm_why, "UTC time"),
+                ("no --at", _tsm_why, "needs --at"),
+                ("no --reason", ["--at", "2022-01-01T00:00:00Z"],
+                 "needs --reason"),
+                ("a blank --reason",
+                 ["--at", "2022-01-01T00:00:00Z", "--reason", "  "],
+                 "--reason"),
+                ("the time the plan already records",
+                 ["--at", "2020-01-01T00:00:00Z"] + _tsm_why, "already")):
+            code, txt = run(["trail-since"] + _tsm_argv
+                            + ["--project-dir", projm])
+            check("tsm3 %s is refused and nothing is written: %r"
+                  % (_tsm_label, (code, txt)),
+                  code == M.E_USAGE and _tsm_says in txt
+                  and _tsm_state(projm, mpm) == _tsm_was)
+
+        # A plan with no mark grades nothing, so a first one only brings events
+        # in: the one session later than it, and none out.
+        _tsm_bare = _tsm_fixture()
+        del _tsm_bare["meta"]["trailSince"]
+        projb, mpb = mk("tsm-unstamped", _tsm_bare)
+        code, txt = run(["trail-since", "--at", "2022-01-01T00:00:00Z",
+                         "--reason", "why", "--project-dir", projb])
+        _tsm_d = (_tsm_rows(projb) or [{}])[0].get("details") or {}
+        check("tsm6 a plan recording no mark gets one, from nothing, and the "
+              "one later event counts as brought into grading: %r"
+              % ((code, txt, _tsm_d),),
+              code == 0 and _tsm_d.get("from", "") is None
+              and _tsm_d.get("toBefore") == 0 and _tsm_d.get("toGraded") == 1)
+
+        # A move whose row the trail does not take would be the silent move.
+        _tsm_real = M._journal_io.append_event
+        M._journal_io.append_event = lambda *a, **k: (False, "disk full")
+        try:
+            code, txt = run(["trail-since", "--at", "2022-01-01T00:00:00Z",
+                             "--reason", "why", "--project-dir", projm])
+        finally:
+            M._journal_io.append_event = _tsm_real
+        check("tsm4 a row the journal does not take rolls the move back: %r"
+              % ((code, txt),),
+              code == M.E_INVALID and "disk full" in txt
+              and _tsm_state(projm, mpm) == _tsm_was)
+        _panel_write._atomic_write_json(
+            os.path.join(projm, ".claude", "audit.config.json"),
+            {"manifestPath": "docs/audit/audit-plan.json",
+             "journal": {"enabled": False}})
+        code, txt = run(["trail-since", "--at", "2022-01-01T00:00:00Z",
+                         "--reason", "why", "--project-dir", projm])
+        check("tsm5 with the journal switched off the mark does not move: %r"
+              % ((code, txt),),
+              code == M.E_USAGE and "journal.enabled" in txt
+              and _tsm_state(projm, mpm) == _tsm_was)
 
         # THE PHASE HAS A VERB NOW. Until this, the control surface's save was
         # the ONLY site in the tree that moved a phase out of `pending`, so an
@@ -8037,6 +8158,8 @@ def _close_cases(check):
                                 "--verified-on", "echo v-tw"]),
             ("build-command", ["build-command", "vitest", "--command",
                                "npx vitest run"]),
+            ("trail-since", ["trail-since", "--at", "2021-01-01T00:00:00Z",
+                             "--reason", "moved for tw"]),
             ("default-skills", ["default-skills", "--skills",
                                 "writing-python"]),
         )
