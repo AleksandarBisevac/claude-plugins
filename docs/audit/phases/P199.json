@@ -257,11 +257,34 @@
         "severity": "med",
         "file": "docs/handbook.html:1757",
         "issue": "contradicts task clause \"states the 4.0.0 trail: ... journal.enabled\". The `false` row says \"nothing new, except that an edit tool's write switching the trail off still gets its row\". No such row lands. The hook builds the config.edit entry from the pre-image, but `_append_rows` (plugins/audit/hooks/journal-writes.py:1486-1502) passes the config now on disk, which says false. `_journal_io._append` (plugins/audit/scripts/governance/_journal_io.py:1755-1757) then raises \"journal disabled\", and the fail-soft `append` drops the row. tests/test_journal_writes.py:2355-2357 says so: \"`_journal_io.append` refuses every row once the config on disk says false - the row is decided here and refused there\". Cases k1, f10 and do6 assert only what `post_entries` returns, not what reaches the journal. A reader would expect the trail to show who switched it off, and it does not. This is from reading the code and that test comment; I did not run it.",
-        "resolution": "State that with `false` nothing new is written, including no row for the write that switched the trail off. Check the panel's save path before wording it as covering every writer. If the row is meant to land, that is a separate code fix (the append would need the pre-image config), and the handbook should claim it only after a case reads it back from the journal.",
-        "fixTask": "P199.29-qq3"
+        "resolution": "fixed in P199.29-qq3 (e5dfb85f49d8): State that with `false` nothing new is written, including no row for the write that switched the trail off. Check the panel's save path before wording it as covering every writer. If the row is meant to land, that is a separate code fix (the append would need the pre-image config), and the handbook should claim it only after a case reads it back from the journal.",
+        "fixTask": "P199.29-qq3",
+        "commit": "e5dfb85f49d8",
+        "status": "fixed"
+      },
+      {
+        "id": "P199-R32",
+        "severity": "med",
+        "file": "COMPATIBILITY.md:1149-1158",
+        "issue": "contradicts task clause \"the user-facing documents list the additive actions\": the new 'Added in 4.0.0' list gives only session.ran, full.run, phase.ci, drive.stop, drive.answer, owner.prompt and task.writerClaim. The journal actions review.return (_filed_returns.REVIEWER_RECORD_ACTION), task.hold and task.release (audit-task.py:9416, 9484) are also absent at v3.9.0 and written now, and neither COMPATIBILITY.md nor the plugin README names them. A reader of the 4.0.0 list would take them for not added. task.hold and task.release appear in reference/manifest-conventions.md and verbs-in-full.md, and review.return in verbs-in-full.md.",
+        "resolution": "Add review.return, task.hold and task.release to the 'Actions' bullet, and review.return to the README's table of new rows with its details keys. Or, if the list is meant to cover only the complete-trail rows, say that in the section and point to where the other 4.0.0 actions are listed."
+      },
+      {
+        "id": "P199-R33",
+        "severity": "low",
+        "file": "plugins/audit/README.md:1362-1364",
+        "issue": "The sentence says the event rows (session.ran, full.run, phase.ci, drive.stop, drive.answer) and owner.prompt 'name a task or phase, not a document'. full.run names neither: _say_full_run (_evidence_io.py) passes ids {\"runId\"} only, so append_event writes target \"\" and a summary of 'full.run <runId>'. The table's own full.run keys hold no taskId or phaseId.",
+        "resolution": "Say that these rows name a task or phase rather than a document, except full.run, which names only its run id and has an empty target."
+      },
+      {
+        "id": "P199-R34",
+        "severity": "low",
+        "file": "plugins/audit/README.md:1360-1362",
+        "issue": "The section opens '4.0.0 adds these to the trail', and its table includes task.testEvidence and phase.testEvidence. Both actions already exist at v3.9.0 (ACTION_MOVED in _evidence_io.py). What 4.0.0 adds to them is details keys such as status, failed, failTail, gateDigest and scope.",
+        "resolution": "Say that 4.0.0 adds these rows, and for the two testEvidence actions, which existed before, adds the verdict keys to them."
       }
     ],
-    "outcome": "[findings: 31 - 1 high, 9 med, 21 low; 6 with a recorded fix commit]"
+    "outcome": "[findings: 34 - 1 high, 10 med, 23 low; 7 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -10783,6 +10806,14 @@
         {
           "at": "2026-12-03T03:45:36Z",
           "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-03T03:25:45Z over round {\"at\":\"2026-12-03T03:45:30Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-03T03:48:32Z",
+          "text": "reviewer session ab2b9072-558e-4b17-9878-be6336d5419c round 0: total_cost_usd=0.6887825000000001 (from its own result; stream P199.19.reviewer.20261203T034626Z.41134.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-03T03:48:38Z",
+          "text": "drive mark: integrated for the start of 2026-12-03T03:25:45Z: {\"followers\":[],\"over\":\"2026\\u002d12\\u002d03T03\\u003a45\\u003a25Z.ffb9a9\",\"regate\":false}"
         }
       ],
       "timing": {
@@ -10813,6 +10844,19 @@
             "ms": 675942,
             "basis": "durationMs in run 2026-12-03T03:45:19Z.2e509a's record (run-test-gate --record)",
             "runId": "2026-12-03T03:45:19Z.2e509a"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P199.19.20261203T032545Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 49000,
+            "startedAt": "2026-12-03T03:45:37Z"
+          },
+          {
+            "basis": "durationMs in session record P199.19.20261203T032545Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 116951,
+            "round": 1,
+            "startedAt": "2026-12-03T03:46:26Z"
           }
         ],
         "firstStartedAt": "2026-12-03T03:25:45Z"
@@ -10838,6 +10882,20 @@
           "head": "c46424388b098d64aa647b6278696aee4de6a8da",
           "startedAt": "2026-12-03T03:26:05Z",
           "ms": 290840
+        },
+        {
+          "role": "reviewer",
+          "start": "20261203T032545Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "ab2b9072-558e-4b17-9878-be6336d5419c",
+          "record": ".claude/state/sessions/drive/P199.19.20261203T032545Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.6887825000000001,
+          "stream": ".claude/state/sessions/P199.19.reviewer.20261203T034626Z.41134.jsonl",
+          "head": "c46424388b098d64aa647b6278696aee4de6a8da",
+          "startedAt": "2026-12-03T03:46:26Z",
+          "ms": 116951
         }
       ],
       "lastRun": {
@@ -11211,6 +11269,67 @@
           "testsAddGaps": [],
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-03T03:25:45Z",
+        "at": "2026-12-03T03:48:34Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "med",
+              "file": "COMPATIBILITY.md:1149-1158",
+              "issue": "contradicts task clause \"the user-facing documents list the additive actions\": the new 'Added in 4.0.0' list gives only session.ran, full.run, phase.ci, drive.stop, drive.answer, owner.prompt and task.writerClaim. The journal actions review.return (_filed_returns.REVIEWER_RECORD_ACTION), task.hold and task.release (audit-task.py:9416, 9484) are also absent at v3.9.0 and written now, and neither COMPATIBILITY.md nor the plugin README names them. A reader of the 4.0.0 list would take them for not added. task.hold and task.release appear in reference/manifest-conventions.md and verbs-in-full.md, and review.return in verbs-in-full.md.",
+              "resolution": "Add review.return, task.hold and task.release to the 'Actions' bullet, and review.return to the README's table of new rows with its details keys. Or, if the list is meant to cover only the complete-trail rows, say that in the section and point to where the other 4.0.0 actions are listed."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": "plugins/audit/README.md:1362-1364",
+              "issue": "The sentence says the event rows (session.ran, full.run, phase.ci, drive.stop, drive.answer) and owner.prompt 'name a task or phase, not a document'. full.run names neither: _say_full_run (_evidence_io.py) passes ids {\"runId\"} only, so append_event writes target \"\" and a summary of 'full.run <runId>'. The table's own full.run keys hold no taskId or phaseId.",
+              "resolution": "Say that these rows name a task or phase rather than a document, except full.run, which names only its run id and has an empty target."
+            },
+            {
+              "id": 3,
+              "severity": "low",
+              "file": "plugins/audit/README.md:1360-1362",
+              "issue": "The section opens '4.0.0 adds these to the trail', and its table includes task.testEvidence and phase.testEvidence. Both actions already exist at v3.9.0 (ACTION_MOVED in _evidence_io.py). What 4.0.0 adds to them is details keys such as status, failed, failTail, gateDigest and scope.",
+              "resolution": "Say that 4.0.0 adds these rows, and for the two testEvidence actions, which existed before, adds the verdict keys to them."
+            }
+          ],
+          "preExisting": [
+            {
+              "id": 1,
+              "severity": "med",
+              "file": "plugins/audit/scripts/governance/_evidence_io.py:3583-3620,7682-7699; plugins/audit/scripts/governance/full-gate.py:942-959",
+              "issue": "_say_moved, _say_full_run and _say_ci ignore the append result, so a lost testEvidence, full.run or phase.ci row is not reported by its writer. The complete-trail plan's fail mode says a missed row is said on the writer's own output.",
+              "resolution": "Have the three writers report a refused append on their own output, then update SECURITY.md's table."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": "plugins/audit/reference/manifest-conventions.md:490-640",
+              "issue": "The journal action reference names none of session.ran, phase.ci, drive.stop, drive.answer, owner.prompt, task.writerClaim or review.return (grep count 0 for each).",
+              "resolution": "Add them to the reference's action list, or point it at the README's table."
+            }
+          ],
+          "intent": {
+            "answer": "diverges",
+            "note": "Clause 1, 'the user-facing documents list the additive actions, actor fields, details keys and meta.trailSince': actor.kind, actor.role, meta.trailSince and the details keys are listed, and the keys match the DETAILS_KEYS added since v3.9.0. The actions are incomplete: COMPATIBILITY.md's '+- **Actions:** `session.ran`, `full.run`, `phase.ci`, `drive.stop`, `drive.answer`, `owner.prompt`, `task.writerClaim`.' omits review.return, task.hold and task.release. Clause 2, 'SECURITY.md's fail-mode table says the trail rows are advisory (fail-open, said and found by the doctor)': the new table says advisory and fail-open, but marks the failed append as said '**no**' for testEvidence, full.run and phase.ci, and the doctor as '**no**' for owner.prompt. That differs from the clause but matches the writers I read, and the executor says so openly. Clause 3 (REGRESSION): the recorded run 2026-12-03T03:45:25Z.ffb9a9 passed. The claim 'The four documents now list what 4.0.0 adds to the trail' overstates the action list. Its diffPaths match the tree, and the two test files are unchanged as it says. The dependant answers hold: the document edits add text or reword the one lastMessage/failTail sentence, and no heading is renamed or removed.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "The filed redFirst says: 'tests.mode regression: only a tdd task owes a red-first proof' (head c46424388b09). The basis holds: the task adds no test (tests.add: none).",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "The gate selects tests/test__refs.py and tests/test__deps.py through sweep-selftests.py; gate-parity.py is a check, not a test file. This was a limited reading, not a line-by-line one: an AST scan of both suites for swallowing handlers and absence-only or constant conditions, then a spot read of tests/test__deps.py:3622-3636, tests/test__refs.py:3690-3702 and 1140-1148. The one swallowing handler (test__deps.py:3631) feeds an allow corpus that has a size floor, and the constant False at test__refs.py:3700 is a failing branch. Most of the absence-shaped hits were not opened to confirm a paired seeded case. No test was run."
+          },
+          "verdict": "findings",
+          "reviewedRecord": {
+            "start": "2026-12-03T03:25:45Z",
+            "round": 1,
+            "tag": "2026-12-03T03:25:45Z round 1 sha256:824b0e926ba77211de4517c84f2b589b289dab6712349d97c6f40f807ac43857",
+            "returnDigest": "sha256:1ed620a0cff262e9de2a4dbc53b6e5aca4e0bdebfb6839a5b63e57982340cbe8"
+          }
         }
       }
     },
@@ -15389,7 +15508,7 @@
     {
       "id": "P199.29-qq3",
       "title": "Switching the trail off leaves the trail's last row",
-      "status": "in_progress",
+      "status": "done",
       "description": "PROPERTY: the write that switches the trail off leaves the trail's last row - as plugins/audit/README.md (the journal.enabled paragraph), plugins/audit/reference/config.md and docs/handbook.html already state - instead of being built and then refused. Today plugins/audit/hooks/journal-writes.py builds the config.edit row for an edit tool's write that flips journal.enabled to false from the pre-image, but `_append_rows` hands the append the config now on disk, which says false, so `_journal_io._append` raises \"journal disabled\" and the fail-soft append drops the row (tests/test_journal_writes.py, the light-will case, documents that refusal). Make that one row land: the append for the switching-off write is judged under the config the write replaced (the pre-image), and only that write - every later call under false still writes nothing. Keep the hook importless of scripts/ and fail-open.\nTDD FIRST: in tests/test_journal_writes.py, the light-will case (and the same flip with journal.enabled true before it) reads the JOURNAL, not the hook's pass, and finds exactly one config.edit row for the flip, then no row for a following call - red today. Update the existing comment that says the row is refused.\nDEPENDANTS: tests/test__journal_io.py if `_journal_io` gains a parameter; tools/check-git-pipeline.py runs journal-writes under real git. REGRESSION: the gate is green.",
       "files": [
         "plugins/audit/hooks/journal-writes.py",
@@ -15417,14 +15536,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "e5dfb85f49d8",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P199.29-qq3.fixed.md, plugins/audit/hooks/journal-writes.py, tests/test_journal_writes.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P199.29-qq3 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-03T03:25:55Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-03T03:46:07Z",
+      "verifiedBy": [
+        "tests/test_journal_writes.py"
+      ],
       "notes": [
         {
           "at": "2026-12-03T03:25:07Z",
@@ -15483,17 +15604,29 @@
             "ms": 55160,
             "basis": "durationMs in run 2026-12-03T03:35:22Z.35b034's record (run-test-gate --record)",
             "runId": "2026-12-03T03:35:22Z.35b034"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 83.56 s, task 82.87 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 94532,
+            "startedAt": "2026-12-03T03:32:23Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-03T03:35:22Z.35b034",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-03T03:34:00Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit e5dfb85f49d8",
+            "kind": "commit",
+            "ms": 2457,
+            "startedAt": "2026-12-03T03:46:02Z"
           }
         ],
         "firstStartedAt": "2026-12-03T03:25:55Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-03T03:25:55Z",
-        "dirtyPaths": 3,
-        "record": "d1eda079a0cea7b613b348eb009ec4ae"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -15759,6 +15892,34 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "e5dfb85f49d8",
+        "at": "2026-12-03T03:46:07Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-03T03:33:57Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_journal_writes.py tests/test__journal_io.py tests/test_hooks.py tools/check-git-pipeline.py` in a throwaway tree at HEAD exited 1 with 4 of 171 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - do6 (house FAIL), do7 (house FAIL), do8 (house FAIL), do8b (house FAIL): SELFTEST FAILED: 167/171 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:689949a5a7fde312b3eba00712533aa84024d0b639a4f45a7bac051023cb0490; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-03T03:35:22Z.35b034, held for this start as run 2026-12-03T03:45:41Z.d546d3, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test_journal_writes.py tests/test__journal_io.py tests/test_hooks.py tools/check-git-pipeline.py` as a step of its own, exit 0 over 737 check(s) - no fewer than the task leg's 171 collected - and named tests/test__journal_io.py, tests/test_journal_writes.py, its recorded digest of the declared files matching them as filed",
+        "fixLeg": "task-gate",
+        "head": "c46424388b098d64aa647b6278696aee4de6a8da",
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__journal_io.py",
+              "sha256": "sha256:d1e1f7fbeac1eac794438838a3a8e0e2285b707c3ecf44601d997876106dfebd"
+            },
+            {
+              "path": "tests/test_journal_writes.py",
+              "sha256": "sha256:3b7aed17a05bbc54f358c02919421d93d79a6c36c55fbf97692a0222480b7e1a"
+            }
+          ],
+          "sha256": "sha256:f16734cfeb00b446faa7a859801093d539eca2819eae91dca63c39f60d73399b"
+        },
+        "fixLegRunId": "2026-12-03T03:35:22Z.35b034"
       }
     }
   ],
@@ -16014,14 +16175,17 @@
         "docs/audit/phases/P198.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P199.29-qq3"
       ]
     }
   },
   "ci": {
-    "runId": "47022348918",
-    "sha": "7c54adf049993a81cef7cdbd0126d96e8bc2f82b",
-    "at": "2026-12-03T03:09:20Z",
+    "runId": "47025454029",
+    "sha": "1c3ef589c387ed72f9dad1b821a51719466765df",
+    "at": "2026-12-03T03:46:09Z",
     "conclusion": "failure",
-    "supersedes": "47020099343"
+    "supersedes": "47022348918"
   }
 }

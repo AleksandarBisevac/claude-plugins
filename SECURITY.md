@@ -191,6 +191,28 @@ commit and the command above does not.
 | `drive-without-model` | UserPromptSubmit | silent | no-op |
 | `meter-usage` | Stop / SubagentStop / SessionEnd / SessionStart — SessionEnd records the session's end; SessionStart removes ended sessions' state and, while calls are not recorded, every pre-image but the live session's and a running session's config slot | silent | no-op |
 
+**The trail rows are advisory: fail-open, every one.** The table above grades hooks; this one
+grades the rows the trail takes about sessions, gate runs and drive decisions, which the
+scripts mostly write themselves. A row that cannot be appended blocks nothing and changes no
+verdict. Not every writer says so, so the last column is what is left to find it.
+
+| Trail row | Writer | A failed append is said by the writer | `/audit:doctor` finds the event with no row |
+|---|---|---|---|
+| `session.ran` | `run-agent-session.py` | yes, on stderr | yes |
+| `task.testEvidence`, `phase.testEvidence` | the gate recorder (`_evidence_io.py`) | **no** | yes, by run id |
+| `full.run` | the gate recorder (`_evidence_io.py`) | **no** | yes, when no gate-run row names its run id |
+| `phase.ci` | `full-gate.py` | **no** | yes, when the plan's record holds a run id |
+| `drive.stop`, `drive.answer` | `drive-phase.py` | yes, as a warning; silent when the journal is off | yes |
+| `task.writerClaim` | `audit-task.py file-return` | yes, in the verb's output | yes |
+| `owner.prompt` | `detect-plan-skip` | yes, in the hook's message | **no**; the `drive.answer` row then says no owner prompt named the word |
+
+The doctor reads the plan against the journal (`_trail_audit.trail_gaps`), so it finds only an
+event the plan still holds: where a newer one has replaced it in the plan, nothing here finds
+the missing row. A gap older than `meta.trailSince`, or in a plan that records none, is a
+warning rather than a finding, and with `journal.enabled` false it warns that the trail is off
+and checks nothing. Failing a build on a gap is opt-in: `/audit:status --gate --fail-on
+trail-gap`.
+
 **`drive-without-model` is a no-op in the direction that sends the prompt on.** Every failure
 on its internal path (`hooks/drive-without-model.py`'s `main()` catches them, and a case in
 `tests/test_drive_without_model.py` exercises each) lets the prompt reach the model, where the
@@ -979,7 +1001,8 @@ straight answer:
 **What is recorded depends on `journal.enabled`, and the default records the least.**
 Unset - the default from 4.0.0 - the trail holds the rows the plugin's own verbs and
 the panel's saves write: a task started or closed, a bug filed, the row a task commit's
-`Audit-Row` trailer names. The `journal-writes` hook adds a light row for each
+`Audit-Row` trailer names, and the rows about sessions, gate runs and drive decisions
+(README, *Audit trail*, lists them with their `details` keys). The `journal-writes` hook adds a light row for each
 edit-tool write of the plan or the config - who (`kind`, `role`, session) and the
 state it left (`stateHash`), no field diff - and the `bash.unsandboxed` row, and keeps
 no pre-image of the plan (`_config.journal_call_mode`). A shell or MCP write of the
@@ -1056,13 +1079,23 @@ point:
 - **What it records.** The same shape as the ledger's dimensions — the change
   itself (`P1.2 · model · sonnet -> opus`), the resolved author under
   `usage.authorMode`, the session id, and hashes. One exception to what follows:
-  the event rows `_journal_io.append_event` builds may carry `lastMessage` and
-  `failTail`, excerpts of an agent's last message and of a failing run's output,
+  a `session.ran` row may carry `lastMessage`, and a gate run's
+  `task.testEvidence` / `phase.testEvidence` row `failTail` — excerpts of an
+  agent's last message and of a failing run's output —
   and those can repeat file contents, prompt text, a command or a secret —
   machine paths are redacted in them, and nothing looks for secrets. Otherwise
   never file contents, never
   prompt text, and — since the row below — never a command, a machine path or a
   host name.
+- **What `actor.kind` proves.** Each row names one kind of writer, `owner`,
+  `panel`, `drive`, `session`, `ci` or `shell`, with `actor.role` (`writer`,
+  `reviewer`, `main`) where the process shows one. The kind is read off the
+  writing process's environment, except where a writer names a word of that list
+  to the journal library (the panel and the prompt hook do), which is kept. So
+  it says what the writer was started as or called itself, not who a person
+  was: a same-user process can set the variables or call the library with the
+  word. Role `main` cannot tell the owner's `!cmd` from the model's
+  tool call.
 - **Whose answer a drive stop got.** `drive-phase.py answer <word>` can be run
   by any session, so a `drive.answer` row alone cannot say whether the owner
   chose the word. The prompt hook (`detect-plan-skip`) writes an `owner.prompt`

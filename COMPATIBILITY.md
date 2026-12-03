@@ -439,6 +439,13 @@ current. Neither is legacy, and a mutating command does not nudge you off either
   the chain would be opt-out. The verdict a record reaches is the thing to depend on;
   the bytes it reaches it from are not.
 
+- **`meta.trailSince` is an additive key.** It is the time from which the plan claims a complete
+  audit trail. `audit-task.py start` stamps it when the plan has none and leaves it alone
+  afterwards (on a sharded plan that first start writes the index too), and merging two branches
+  that each stamped it keeps the earlier one. A plan without it validates, and a missing journal
+  row is then a warning, never a finding. The `trail-gap` gate condition is opt-in through
+  `--fail-on`.
+
 ### Not promised
 
 - **That newer releases add no keys.** They will. Your reader must tolerate keys it
@@ -1138,6 +1145,21 @@ Its rows' fields are not under this contract; that a row you committed stays is.
   and re-chains the diverged ones: their `prev` and `hash` change, and a row recording the
   merge is added. The rows as each side committed them stay in the commits the two sides
   came from, so keep those reachable.
+
+### Added in 4.0.0
+
+All of this is additive: rows written before it keep their content and are not rewritten.
+It is listed so a reader of the files knows what is new; names and fields stay outside the
+promise, as *Not promised* below says.
+
+- **Actions:** `session.ran`, `full.run`, `phase.ci`, `drive.stop`, `drive.answer`,
+  `owner.prompt`, `task.writerClaim`.
+- **Actor fields:** `actor.kind` and `actor.role`.
+- **`details` keys:** `session`, `role`, `purpose`, `model`, `effort`, `budgetUsd`, `costUsd`,
+  `exitReason`, `exit`, `durationMs`, `numTurns`, `record`, `resumed`, `lastMessage`, `status`,
+  `failed`, `failTail`, `gateDigest`, `scope`, `head`, `conclusion`, `decision`, `word`,
+  `subject`, `options`. Which row carries which is in the plugin README's *Audit trail*.
+- **`meta.trailSince`** in the plan, promised as in section 1.
 
 ### Not promised
 

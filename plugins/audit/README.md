@@ -835,6 +835,7 @@ commands. All fields are optional except `version`; the orchestrator resolves th
 | `phaseGate` | `{always, exclude}` — what a **new** phase's gate defaults to, and the one declared way to narrow it. `always` puts the named `buildCommands` keys first, in the order given; `exclude` leaves the named keys OUT (`always` outranks `exclude`: a key in both stays IN). Absent means today's behaviour exactly — every `buildCommands` key, in `buildCommands` order. | `{}` |
 | `gateBudgetMs` | Advisory per-run cost budget (ms) for a phase's gate, read by `/audit:doctor`'s gate-economy row against a gate that has never failed. Absent means nothing is graded on cost. | `null` |
 | `muted` | Quarantine: `[{test, reason, owner, until, bugId}]`, written only by `audit-task.py mute`/`unmute`. A muted suite still runs and is recorded, and a failure the mute may cover does not fail the run until `until` passes — see [Quarantine](#quarantine--metamuted). Absent means nothing is quarantined. | — |
+| `trailSince` | The time from which the [audit trail](#audit-trail) claims to be complete. `/audit:task start` stamps it on a plan that has none and leaves it alone afterwards; an event older than it with no journal row is a warning, not a finding. | absent: no complete trail claimed |
 
 **No state a plan reaches may make the sign-off gate run FEWER suites than it does today, unless
 the plan declares that narrowing and the gate itself prints it.** `meta.phaseGate.exclude` is the
@@ -1288,7 +1289,8 @@ true the `journal-writes.py` hook also appends one for every tool call that writ
 Each row carries the change, the person, the session, how the write arrived, and a hash of
 the document it left behind. Unset is the default, and it records no tool call: a write no
 command made shows up to `verify` as a document that changed since the last row that recorded
-it, not as a row.
+it, not as a row. The plugin also appends rows about what ran and what was decided,
+listed under [*Rows about sessions, gates and drive decisions*](#rows-about-sessions-gates-and-drive-decisions).
 
 ```
 docs/audit/journal/2026-08.<writerId>.jsonl        # one file per writer per month
@@ -1354,6 +1356,46 @@ against the working tree, and names a committed file that is gone. A file that w
 committed still leaves nothing behind when it goes; that is what the doctor's *never
 committed* warning is for. It is a smoke detector wired to three alarms, not a vault. See
 [SECURITY.md](../../SECURITY.md#the-audit-trail-tamper-evident-not-tamper-proof).
+
+### Rows about sessions, gates and drive decisions
+
+4.0.0 adds these to the trail. The ones whose `action` is an event (`session.ran`, `full.run`,
+`phase.ci`, `drive.stop`, `drive.answer`) and `owner.prompt` name a task or phase, not a
+document, so their `stateHash` is empty.
+
+| `action` | Appended when | `details` keys |
+|---|---|---|
+| `session.ran` | a writer or reviewer session the plugin started has ended | `taskId` or `phaseId`, `subject`, `role`, `purpose`, `session`, `model`, `effort`, `budgetUsd`, `costUsd`, `exitReason`, `exit`, `durationMs`, `numTurns`, `record`, `resumed`, `lastMessage` |
+| `task.testEvidence`, `phase.testEvidence` | a recorded gate run moved the plan's pointer | `runId`, `field`, `from`, `to`, `taskId`, `phaseId`, `status`, `failed`, `failTail`, `gateDigest`, `durationMs`, `scope` |
+| `full.run` | a full run was recorded in the plan | `runId`, `status`, `head`, `scope`, `durationMs` |
+| `phase.ci` | a CI record was written on a phase | `phaseId`, `runId`, `head`, `conclusion`, `basis` |
+| `drive.stop` | the drive stopped at a decision | `phaseId`, `taskId`, `decision`, `subject`, `options`, `basis` |
+| `drive.answer` | an answer was applied to a stop | `phaseId`, `taskId`, `word`, `reason`, `decision`, `subject`, `parent`, `basis` |
+| `owner.prompt` | your typed prompt carried an option word of an open stop | `word`, `phaseId`, `decision`, `subject`, `parent`, `basis` |
+| `task.writerClaim` | a writer's claim was recorded on a task | `taskId`, `phaseId`, `changes` |
+
+A row holds the keys its writer had a value for, so one listed here can be absent. Nothing
+checks this table against the code; `DETAILS_KEYS` in `scripts/governance/_journal_io.py` is
+the list of keys a row may keep. `lastMessage` and `failTail` are excerpts of an agent's
+message and of failing output, and **they are committed with the journal**: machine paths are
+redacted, secrets are not looked for.
+
+**Who wrote a row** is in `actor`, on every row from 4.0.0:
+
+| `actor.kind` | The row was written by |
+|---|---|
+| `owner` | the prompt hook, from words you typed |
+| `panel` | a save in the control panel |
+| `drive` | a drive started by the run command you typed |
+| `session` | a Claude session: `actor.role` is `writer` or `reviewer` in a session the plugin started, `main` in your own session (which does not tell your `!cmd` from the model's call) |
+| `ci` | a process in CI |
+| `shell` | a process showing none of these |
+
+A kind is not proof of a person; [SECURITY.md](../../SECURITY.md#the-audit-trail-tamper-evident-not-tamper-proof)
+says what it can prove. These rows are advisory: a failed append blocks nothing.
+`/audit:doctor` names an event the plan still holds with no row, as a finding when it is later
+than `meta.trailSince`; `/audit:status --gate --fail-on trail-gap` fails a build on the same.
+Which writers say a failed append themselves is in SECURITY.md's *Fail modes*.
 
 The **completion records** are journal rows the `journal-writes` hook derives from the
 manifest diff — `task.complete` (a task's status moved to done), `task.commit` (its commit
