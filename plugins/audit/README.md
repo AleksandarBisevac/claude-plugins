@@ -294,8 +294,10 @@ page behind it, read against the form rather than instead of it. All of it is
     `journal.enabled` true**, appends one
     hash-chained row to the **audit trail** for every write to the manifest or to
     `.claude/audit.config.json`, **whatever tool made it**: who, when, what, and the
-    state it left behind. Unset — the default — it records no call and keeps no
-    pre-image file, and the plugin's own commands and the panel still write their
+    state it left behind. Unset — the default — it records an edit tool's write of
+    the plan or the config as a light row (who and the state it left, no field
+    diff) plus any unsandboxed Bash run, keeps no pre-image of the plan, and the
+    plugin's own commands and the panel still write their
     rows; the one call it still judges is a write to the config that turns the key
     off, which it records as the trail's last row. The
     Pre pass caches the file's pre-image so the Post pass can record a **field-level

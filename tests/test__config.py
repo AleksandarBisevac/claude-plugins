@@ -717,6 +717,20 @@ def _cases(check):
               "recorder, a set true reads as on and a set false as off, and a "
               "non-bool is read as unset rather than trusted (wrong: %r)"
               % (_jc_bad,), not _jc_bad)
+        # The recorder's three modes off the same table: unset (and a
+        # non-bool, read as unset) is LIGHT, never off - a reader that kept
+        # the old all-or-nothing default fails every unset row, and one that
+        # took unset for full fails them too.
+        _jm_want = {True: "full", False: "off"}
+        _jm_bad = [(c, M.journal_call_mode(c)) for c, _w in _jc
+                   if M.journal_call_mode(c) != _jm_want.get(
+                       M._journal_switch(c), "light")]
+        _jm_seen = sorted(set(M.journal_call_mode(c) for c, _w in _jc))
+        check("jcm1 journal.enabled true records calls in full, false records "
+              "none, and unset or a non-bool records the light row (wrong: "
+              "%r; modes seen %r)" % (_jm_bad, _jm_seen),
+              not _jm_bad and _jm_seen == ["full", "light", "off"]
+              and M.journal_call_mode({}) == "light")
         # Through the loader a hook actually calls, from a file on disk: the
         # merge is where a default would have been folded in.
         _jc_proj = tmp_j / "jc2"

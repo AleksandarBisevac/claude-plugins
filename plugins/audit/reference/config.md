@@ -109,7 +109,7 @@ One key, three values, and the default is the middle one:
 
 | Value | The verbs' own rows | Each Edit, Write and Bash call |
 |---|---|---|
-| unset (default) | written | not recorded: no row, no pre-image file |
+| unset (default) | written | an edit tool's write of the plan or the config: a light row (actor, `stateHash`, no field diff), no pre-image of the plan; a Bash or MCP write of the plan: not recorded; an unsandboxed Bash run: recorded |
 | `true` | written | recorded, as every release before 4.0.0 did unset |
 | `false` | not written | not recorded |
 

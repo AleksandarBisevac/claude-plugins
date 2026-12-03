@@ -2087,6 +2087,20 @@ def journal_records_calls(cfg):
     return _journal_switch(cfg) is True
 
 
+def journal_call_mode(cfg):
+    """How journal-writes.py records a tool call's write of the plan or the
+    config: "full" when `journal.enabled` is true (the field diff, the derived
+    completion rows, the pre-image file per writer and target), "off" when it
+    is false, and "light" when it is unset - one row naming the actor, whose
+    state digest `append` takes, with no field diff and no pre-image of the
+    plan, since those pre-images are what grew a state directory into
+    gigabytes."""
+    switch = _journal_switch(cfg)
+    if switch is True:
+        return "full"
+    return "off" if switch is False else "light"
+
+
 def journal_dir(root, cfg):
     """Absolute path of the journal directory, or None when there can be no
     journal (the module is unavailable). `journal.dir` when set, else

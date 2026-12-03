@@ -1094,9 +1094,9 @@ PER_CALL_CHECK = "journal calls"
 def _per_call_row(rep, cfg, cfg_mod):
     """Whether each tool call's write gets a row, and what the config says.
 
-    ALWAYS AN OK LINE. Off is the default and the user's own switch, so a
-    trail with no per-call rows is what the config asked for and never a
-    finding; the line exists so the reader of `verify`'s drift warnings knows
+    ALWAYS AN OK LINE. Light is the default and off is the user's own
+    switch, so a trail with fewer per-call rows is what the config asked for
+    and never a finding; the line exists so the reader of `verify`'s drift warnings knows
     whether an edit no command made could have left a row at all. The basis is
     the key as written: unset, false, or a value that is not a bool and so
     reads as unset."""
@@ -1108,15 +1108,18 @@ def _per_call_row(rep, cfg, cfg_mod):
                "that writes the plan or the config gets a row")
         return
     if raw is False:
-        basis = "journal.enabled is false, so no row is written at all"
-    elif raw is None:
-        basis = ("journal.enabled is unset, the default - the commands' and "
-                 "the panel's rows are written, tool calls are not")
+        rep.ok(PER_CALL_CHECK, "per-call recording off: journal.enabled is "
+               "false, so no row is written at all")
+        return
+    light = ("an edit tool's write of the plan or the config gets a light "
+             "row - who and the state it left, no field diff - and a shell "
+             "or MCP write of the plan gets none")
+    if raw is None:
+        basis = "journal.enabled is unset, the default - %s" % light
     else:
-        basis = ("journal.enabled is %r, not a bool, so it reads as unset - the "
-                 "commands' and the panel's rows are written, tool calls are "
-                 "not" % (raw,))
-    rep.ok(PER_CALL_CHECK, "per-call recording off: %s" % basis)
+        basis = ("journal.enabled is %r, not a bool, so it reads as unset - %s"
+                 % (raw, light))
+    rep.ok(PER_CALL_CHECK, "per-call recording light: %s" % basis)
 
 
 def _anchor_row(rep, res):

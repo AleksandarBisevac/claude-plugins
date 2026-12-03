@@ -855,11 +855,11 @@ def _cases(check):
         entries = M.post_entries(payload("Edit", cfg_rel, sid="pp-9b"),
                                  cfg=unset_cfg, root=pproj)
         check("k1b deleting a journal.enabled that said true IS journalled as "
-              "the flip it is - per-call recording true->off, read off the "
+              "the flip it is - per-call recording full->light, read off the "
               "pre-image: %r" % (entries,),
               len(entries) == 1 and entries[0]["action"] == "config.edit"
               and (entries[0].get("details") or {}).get("changes") ==
-              [{"field": "journal.enabled", "from": True, "to": False}]
+              [{"field": "journal.enabled", "from": True, "to": None}]
               and entries[0]["summary"] == "journal.enabled true->unset")
         write_cfg_file({"journal": {"enabled": False}})
         check("k2 a config edit while the journal was already off records "
@@ -2239,19 +2239,55 @@ def _do_left(proj):
 
 def _default_off_cases(check):
     """`journal.enabled` absent is the default, and under it the per-call
-    recorder writes nothing: no row, no pre-image file. Set true, it writes
-    and verifies as it always did - the second direction, which is the case a
-    recorder switched off for good would fail."""
+    recorder writes LIGHT rows: an edit-tool write of the plan or the config
+    leaves one row naming the actor, with the state digest `append` takes,
+    and no field diff and no pre-image file. Set true, it writes and verifies
+    as it always did; set false, it writes nothing - the two other directions,
+    which are the cases a recorder that ignored the switch would fail."""
     root = tempfile.mkdtemp(prefix="jw-default-off-")
     try:
         off = _do_project(root, "absent")
         _do_drive(off, _do_steps(off))
         rows, slots = _do_left(off)
-        check("do1 under the default configuration an Edit of the manifest and "
-              "an unsandboxed Bash call that rewrites it write no journal row "
-              "and no pre-image file: rows %r, slots %r"
-              % ([r.get("action") for r in rows], slots),
-              rows == [] and slots == [])
+        man = "docs/audit/audit-plan.json"
+        edits = [r for r in rows if r.get("action") == "manifest.edit"]
+        light = edits[0] if len(edits) == 1 else {}
+        actor = light.get("actor") or {}
+        details = light.get("details") or {}
+        with open(os.path.join(off, man), "rb") as fh:
+            now_sha = "sha256:" + hashlib.sha256(fh.read()).hexdigest()
+        check("do1 under the default configuration an Edit of the manifest "
+              "leaves exactly one manifest.edit row naming the actor and the "
+              "state digest, with no field diff and no pre-image file: "
+              "actions %r, slots %r, row %r"
+              % ([r.get("action") for r in rows], slots, light),
+              len(edits) == 1 and light.get("target") == man
+              and actor.get("sessionId") == "do-sess"
+              and actor.get("via") == "hook" and actor.get("kind")
+              and details.get("mode") == "light"
+              and "changes" not in details
+              and isinstance(light.get("stateHash"), str)
+              and light["stateHash"].startswith("sha256:")
+              and slots == [])
+        # The Bash rewrite after the Edit moved the plan to `done`, so the
+        # edit row's digest must be the Edit's state, not today's file.
+        check("do1b ...the digest is the state the Edit left, not the file "
+              "as a later shell write left it: %r vs now %r"
+              % (light.get("stateHash"), now_sha),
+              light.get("stateHash")
+              == "sha256:" + hashlib.sha256(_do_manifest_text(
+                  "in_progress").encode("utf-8")).hexdigest()
+              and light.get("stateHash") != now_sha)
+        unsand = [r for r in rows if r.get("action") == "bash.unsandboxed"]
+        check("do1c ...and the unsandboxed Bash run is recorded by default "
+              "too, as its command's digest: %r" % (unsand,),
+              len(unsand) == 1
+              and "commandSha256" in (unsand[0].get("details") or {})
+              and "command" not in (unsand[0].get("details") or {}))
+        check("do1d ...and no task.complete is derived from a light row - "
+              "deriving one needs the field diff the default does not keep: "
+              "%r" % ([r.get("action") for r in rows],),
+              not [r for r in rows if r.get("action") == "task.complete"])
 
         on = _do_project(root, "on", {"journal": {"enabled": True}})
         printed = _do_drive(on, _do_steps(on))
@@ -2290,17 +2326,75 @@ def _default_off_cases(check):
         changes = [(r.get("details") or {}).get("changes") for r in rows
                    if r.get("action") == "config.edit"]
         check("do3 removing journal.enabled from a config that set it true is "
-              "the switch going off, and is journalled as its own last row "
-              "with the flip in details: %r" % (changes,),
+              "the move to the light default, and is journalled as the "
+              "config's own row with the flip in details: %r" % (changes,),
               changes == [[{"field": "journal.enabled", "from": True,
-                            "to": False}]])
+                            "to": None}]])
         _do_drive(will, _do_steps(will))
-        check("do3b ...and the calls after it are recorded no more",
-              len(_do_left(will)[0]) == len(rows))
+        after = [r for r in _do_left(will)[0]
+                 if (r.get("actor") or {}).get("sessionId") == "do-sess"]
+        check("do3b ...and the calls after it are recorded light: one edit "
+              "row with no field diff, no derived completion: %r"
+              % ([(r.get("action"), (r.get("details") or {}).get("mode"))
+                  for r in after],),
+              [(r.get("action"), (r.get("details") or {}).get("mode"))
+               for r in after if r.get("action") != "bash.unsandboxed"]
+              == [("manifest.edit", "light")])
+
+        # The light rows obey the switch's other side: false writes nothing.
+        shut = _do_project(root, "false", {"journal": {"enabled": False}})
+        _do_drive(shut, _do_steps(shut))
+        rows, slots = _do_left(shut)
+        check("do5 with journal.enabled false the same calls write no row and "
+              "no pre-image file: rows %r, slots %r"
+              % ([r.get("action") for r in rows], slots),
+              rows == [] and slots == [])
+
+        # The light default's last will: the flip from unset to false is the
+        # trail going off, and the hook builds the config's own row for it.
+        # Read off the hook's pass rather than the journal, because
+        # `_journal_io.append` refuses every row once the config on disk says
+        # false - the row is decided here and refused there.
+        lw = _do_project(root, "light-will", {})
+        lw_abs = os.path.join(lw, _config.CONFIG_REL)
+
+        def lw_call(event):
+            return {"hook_event_name": event, "tool_name": "Edit",
+                    "tool_input": {"file_path": lw_abs, "old_string": "x",
+                                   "new_string": "y"},
+                    "session_id": "do-lw", "cwd": lw,
+                    "tool_use_id": "toolu_do_lw"}
+
+        _do_drive(lw, [lw_call("PreToolUse"),
+                       {"write": _config.CONFIG_REL,
+                        "text": json.dumps({"journal": {"enabled": False}})}])
+        _rows, slots = _do_left(lw)
+        prev_lw = os.environ.get("CLAUDE_PROJECT_DIR")
+        os.environ["CLAUDE_PROJECT_DIR"] = lw
+        try:
+            will_rows = M.post_entries(lw_call("PostToolUse"))
+        finally:
+            if prev_lw is None:
+                os.environ.pop("CLAUDE_PROJECT_DIR", None)
+            else:
+                os.environ["CLAUDE_PROJECT_DIR"] = prev_lw
+        changes = [(r.get("details") or {}).get("changes") for r in will_rows
+                   if r.get("action") == "config.edit"]
+        check("do6 setting journal.enabled false over the unset default is "
+              "the config's own last row, read off the config's pre-image - "
+              "the one pre-image the default keeps: %r, slots %r"
+              % (changes, slots),
+              changes == [[{"field": "journal.enabled", "from": None,
+                            "to": False}]]
+              and slots == ["journal-preimage-do-lw.%s.json" % hashlib.sha256(
+                  _config.CONFIG_REL.encode("utf-8")).hexdigest()[:12]])
+        _do_drive(lw, _do_steps(lw))
+        check("do6b ...and the calls after it are recorded no more",
+              _do_left(lw)[0] == [])
 
         # What the disabled path costs, in modules: nothing beyond what loading
         # the hook already pulled - not the trail's library, not git.
-        probe = _do_project(root, "probe")
+        probe = _do_project(root, "probe", {"journal": {"enabled": False}})
         out = subprocess.run(
             [sys.executable, "-c", _IMPORT_PROBE, _harness.HOOKS_DIR, probe,
              json.dumps(_do_steps(probe))],
@@ -2310,7 +2404,8 @@ def _default_off_cases(check):
             extra = json.loads(out.stdout.decode("utf-8", "replace"))
         except ValueError:
             extra = None
-        check("do4 the disabled path imports nothing beyond what loading the "
+        check("do4 the disabled path (journal.enabled false) imports nothing "
+              "beyond what loading the "
               "hook already imported - every call above, in a fresh "
               "interpreter: %r (exit %s, stderr %r)"
               % (extra, out.returncode,

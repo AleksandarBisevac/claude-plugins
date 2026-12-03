@@ -662,22 +662,30 @@ is still true of a nested key.
   and `true` and `false` mean what they always meant. What changes is absence: a config
   that does not set the key used to record every Edit, Write and Bash call that touched
   the plan or this config as a journal row, keeping a pre-image file per session and
-  target under `stateDir`; it now records none of those calls and keeps no pre-image.
-  The rows the plugin's own verbs write — a task started or closed, a bug filed, the row
+  target under `stateDir`; it now records an Edit, Write, MultiEdit or NotebookEdit of
+  the plan or the config as a LIGHT row - `manifest.edit` or `config.edit`, the actor
+  (`kind`, `role`, session) and the state the write left as `stateHash`, with no field
+  diff and no pre-image of the plan - and keeps one small pre-image, the config's, so
+  that unsetting the trail with `false` is still told on the config's own row. A Bash
+  or MCP call that rewrites the plan is not recorded under the default: telling it
+  happened needs a baseline per file, which is the pre-image the default stopped
+  keeping. A `bash.unsandboxed` row is written under the default, as a digest of the
+  command. The rows the plugin's own verbs write — a task started or closed, a bug filed, the row
   a task commit's `Audit-Row` trailer names — are written exactly as before, so the drive
   still finds a task's commit. What you see the first time: no new journal rows from
   edits and shell commands, and a plan file changed by one of them rather than by a verb
   is reported by `audit-journal.py verify` as changed since the last row that recorded it
   — a warning, which `/audit:doctor` reports as out-of-band drift — until a verb's next
-  row on that file records its state again. The derived `task.complete`, `task.commit`
-  and `phase.signoff` rows and the `bash.unsandboxed` row are no longer written either.
+  row, or an edit tool's light row, on that file records its state again. The derived
+  `task.complete`, `task.commit` and `phase.signoff` rows are no longer written by this
+  hook, since deriving them needs the field diff.
   And the next session start clears the state directory: every pre-image but the
   running session's and a still-running session's copy of the config, and every state
   file of a session whose end the plugin recorded.
   `"journal": {"enabled": true}` restores the previous behaviour exactly; `false` still
   stops the verbs' rows as well. It changed because those pre-images grew a busy
-  checkout's state directory into gigabytes. `tests/test_journal_writes.py` (`do1`-`do4`),
-  `tests/test__config.py` (`jrc1`, `jrc2`), `tests/test__journal_io.py` (`vr1`, `vr2`)
+  checkout's state directory into gigabytes. `tests/test_journal_writes.py` (`do1`-`do6`),
+  `tests/test__config.py` (`jrc1`, `jrc2`, `jcm1`), `tests/test__journal_io.py` (`vr1`, `vr2`)
   and `tests/test_meter_usage.py` (`sw1`-`sw4`) hold the behaviour this paragraph
   describes; nothing checks the paragraph itself against them.
 

@@ -331,13 +331,13 @@ def _cases(check):
             _pc[_name] = (_levels(rep, M.PER_CALL_CHECK),
                           _detail(rep, M.PER_CALL_CHECK),
                           _levels(rep, "journal"))
-        check("dt13b per-call recording off is an OK line naming its basis - "
+        check("dt13b per-call recording light is an OK line naming its basis - "
               "unset, the default, as written or merged - and the journal "
               "beside it carries no finding for the per-call rows it lacks: %r"
               % ({k: _pc[k] for k in ("unset", "merged")},),
               all(_pc[k][0] == ["OK"]
-                  and "per-call recording off: journal.enabled is unset, the "
-                      "default" in _pc[k][1]
+                  and "per-call recording light: journal.enabled is unset, "
+                      "the default" in _pc[k][1]
                   and "FINDING" not in _pc[k][2] and "WARNING" not in _pc[k][2]
                   for k in ("unset", "merged")))
         check("dt13c ...the other way: true says per-call recording is on, false "

@@ -20,13 +20,19 @@ every write to the MANIFEST (index or phase shard) or to
 Nothing else is recorded: the journal is the audit trail of the plan and the
 rules, not a log of the repository.
 
-OFF UNLESS `journal.enabled` IS TRUE (`_config.journal_records_calls`). Unset,
-this hook writes no row and no pre-image file - on a busy checkout those
-pre-images filled the state directory by the gigabyte - while the rows the
-plugin's own verbs write (a task started, a bug filed, the row a task commit's
-`Audit-Row` trailer names) are written all the same, because those are what
-the drive reads. The one write it still makes when off is the call-start
-record `_config.record_call_start` keeps for guard-bash-writes.
+THREE MODES, READ BY `_config.journal_call_mode`. True is everything below.
+False writes nothing. UNSET, the default, writes a LIGHT row for an edit
+tool's write of the plan or the config - the action, the actor and the
+`stateHash` `append` takes, with no field diff and no derived completion rows
+- and the `bash.unsandboxed` row, and keeps no pre-image of the plan: on a
+busy checkout those pre-images filled the state directory by the gigabyte.
+The config's own small pre-image is kept, so a flip to false is still told.
+A Bash or MCP write of the plan is NOT recorded unset, because noticing one
+needs the per-file baseline the default does not keep. The rows the plugin's
+own verbs write (a task started, a bug filed, the row a task commit's
+`Audit-Row` trailer names) are written in every mode but false. The call-start
+record `_config.record_call_start` keeps for guard-bash-writes is written
+whatever the switch says.
 
 WHICH TOOL WROTE IT IS NO LONGER THE QUESTION. The derived rows below used
 to exist only for a write that arrived through an edit tool, because
@@ -106,9 +112,9 @@ THE DISABLE LOOPHOLE, CLOSED. `journal.enabled` used to be read from the config
 AFTER the write, so flipping it true->false silenced the very row that would
 have recorded the flip. The Post pass now judges `enabled` against the PRE-IMAGE
 config when the config itself is the target, so the flip is journalled as a
-final config.edit row -- the last will. Removing the key from a config that set
-it true is the same flip. Nothing overrides the user's switch: once off, edits
-record nothing.
+final config.edit row -- the last will, built from true or from the unset
+default. Removing the key from a config that set it true is a flip too, to
+light. Nothing overrides the user's switch: once false, edits record nothing.
 
 Fail-open at every step: no cache, unparseable JSON, an over-the-cap file --
 each falls back to today's generic "<tool> wrote <path>" summary, never to a
@@ -175,6 +181,11 @@ PHASE_FIELDS = ("status", "mergedAt", "branch")
 # `details.reason`, an existing `_journal_io.DETAILS_KEYS` entry -- that allow-list
 # DROPS what it does not know, so a freshly invented key would have left a row
 # that verifies perfectly and says nothing.
+LIGHT_BASIS = ("light row (journal.enabled unset): the write and its actor, "
+               "with the state it left as stateHash; the state before it is "
+               "the stateHash of this target's previous row. No field diff and "
+               "no derived completion rows - set journal.enabled true for those")
+
 DERIVATION_MISSED = ("no pre-image, so the completion records "
                      "(task.complete, task.commit, phase.signoff) were NOT "
                      "derived from this write")
@@ -442,15 +453,22 @@ def pre_cache(data, *, cfg=None, root=None):
             # is on. One small write, no read; the call's id rides in it.
             _config.record_call_start(root, cfg, data,
                                       call=_tool_use_id(data))
-        if not _config.journal_records_calls(cfg):
+        mode = _config.journal_call_mode(cfg)
+        if mode == "off":
             return None            # on Pre, the config on disk IS the pre-image
+        if mode == "light" and not _may_be_config(data):
+            # The light default keeps no pre-image of the plan - those are the
+            # files that grew a state directory by the gigabyte - and no sweep
+            # baseline. Only the config's own slot is kept, because a flip of
+            # the switch to false is otherwise silenced by itself.
+            return None
         if _swept_tool(data.get("tool_name")):
             last = None
             for troot in _sweep_roots(data, cfg, root):
                 last = _pre_seed_sweep(troot, cfg, data) or last
             return last
         action, rel, _tool, _ti, troot = _classify_placed(data, cfg, root)
-        if action is None:
+        if action is None or (mode == "light" and action != "config.edit"):
             return None
         return _write_slot(troot, cfg, data, rel, call=_tool_use_id(data))
     except Exception:
@@ -796,15 +814,18 @@ def semantic_diff(old_obj, new_obj):
 
 def _journal_flip(old_obj, new_obj):
     """Did `journal.enabled` move between two config documents? Judged on the
-    EFFECTIVE value for this recorder (absent = off), so deleting a key that
-    said true reads as the flip it is. Returns one change dict, or None."""
+    recorder's MODE (`_config.journal_call_mode`), so deleting a key that said
+    true reads as the move to the light default it is, and a non-bool reads as
+    the unset it is treated as. `from`/`to` are the key as each document has
+    it - true, false, or null for unset. Returns one change dict, or None."""
     try:
-        ov = _config.journal_records_calls(
-            old_obj if isinstance(old_obj, dict) else {})
-        nv = _config.journal_records_calls(
-            new_obj if isinstance(new_obj, dict) else {})
-        if ov != nv:
-            return {"field": "journal.enabled", "from": ov, "to": nv}
+        old_cfg = old_obj if isinstance(old_obj, dict) else {}
+        new_cfg = new_obj if isinstance(new_obj, dict) else {}
+        if _config.journal_call_mode(old_cfg) != _config.journal_call_mode(
+                new_cfg):
+            return {"field": "journal.enabled",
+                    "from": _config._journal_switch(old_cfg),
+                    "to": _config._journal_switch(new_cfg)}
     except Exception:
         pass
     return None
@@ -857,14 +878,15 @@ def unsandboxed_entries(data, *, cfg=None, root=None):
     layer; everything else is recorded here, and a recorded bypass is a bypass
     somebody can audit.
 
-    The user's switch still wins: `journal.enabled` anything but true records
-    nothing, exactly as for an edit."""
+    ON BY DEFAULT: an unset `journal.enabled` records it, because the row is a
+    digest and a byte count - nothing that grows a state directory. Only an
+    explicit false records nothing, exactly as for an edit."""
     ti = data.get("tool_input", {}) or {}
     if not sandbox_disabled(ti):
         return []
     home = _config.tree_for(data, _config.PROJECT_ONLY, cfg, project=root)
     root, cfg = home["project"], home["cfg"]
-    if not _config.journal_records_calls(cfg):
+    if not _config.journal_enabled(cfg):
         return []
     command = str(ti.get("command", ""))
     return [{
@@ -1312,6 +1334,25 @@ def _may_be_config(data):
     return name == os.path.basename(_config.CONFIG_REL)
 
 
+def _may_be_plan(data):
+    """Could this edit-tool write be to the plan? Every manifest file, index or
+    shard, is a `.json`, so its suffix alone answers before the path is placed
+    - the light default's version of `_may_be_config`, which keeps an ordinary
+    source edit off the trail's library."""
+    tool = (data or {}).get("tool_name", "")
+    return _target_of(tool, (data or {}).get("tool_input")).endswith(".json")
+
+
+def _light_row(entry):
+    """The light default's row for a write of the plan: the entry's action,
+    target and actor, and `LIGHT_BASIS` saying what it does not carry. The
+    after-state digest is `stateHash`, which `_journal_io.append` takes from
+    the file at append time, so this hook hashes nothing and keeps nothing."""
+    row = dict(entry)
+    row["details"] = {"mode": "light", "basis": LIGHT_BASIS}
+    return row
+
+
 def post_rows(data, *, cfg=None, root=None):
     """`post_entries`' pass, each row with the tree whose journal it belongs to.
 
@@ -1324,16 +1365,21 @@ def post_rows(data, *, cfg=None, root=None):
             return _swept_rows(data, cfg=cfg, root=root)
         home = _config.tree_for(data, _config.PROJECT_ONLY, cfg, project=root)
         root, cfg = home["project"], home["cfg"]
-        if not (_config.journal_records_calls(cfg)
-                or _may_be_config(data)):
-            # Off: only the config's own last will can still owe a row, so a
-            # write to anything else is answered before it is placed - which
-            # is what keeps the default path off the trail's library.
+        mode = _config.journal_call_mode(cfg)
+        if not (mode == "full" or _may_be_config(data)
+                or (mode == "light" and _may_be_plan(data))):
+            # Only a write that can be the plan or the config owes a row, so
+            # anything else is answered before it is placed - which is what
+            # keeps an ordinary edit off the trail's library. Off, only the
+            # config's own last will can still owe one.
             return []
         action, rel, tool, ti, troot = _classify_placed(data, cfg, root)
         if action is None:
             return []
         root = troot
+        if mode == "light" and action == "manifest.edit":
+            return [(root, _light_row(_entry(action, rel, tool, ti, data,
+                                             root, cfg)))]
         pre = _read_preimage(root, cfg, data, rel)
         old_obj = _parse_preimage(pre)
         # REFRESHED, NOT CONSUMED, and here rather than after the row is
@@ -1342,23 +1388,28 @@ def post_rows(data, *, cfg=None, root=None):
         # SAW, which is what lets the next write be diffed whatever makes it. The
         # current config gates it, not the pre-image judgement below: once the
         # switch is off there is no next row for a baseline to serve.
-        enabled = _config.journal_records_calls(cfg)
-        if enabled:
+        if mode == "full":
             _write_slot(root, cfg, data, rel)
+        # The mode the write was made UNDER: the config's own pre-image when
+        # the config is the target, so the flip that turns recording off -
+        # from true or from the light default - is still recorded.
+        before = mode
         if action == "config.edit" and old_obj is not None:
-            enabled = _config.journal_records_calls(
+            before = _config.journal_call_mode(
                 old_obj if isinstance(old_obj, dict) else {})
-        if not enabled:
+        if before == "off":
             return []
         entry = _entry(action, rel, tool, ti, data, root, cfg)
         new_obj = (_read_json(os.path.join(str(root), rel))
                    if old_obj is not None else None)
-        primary, chained = (_config_rows(entry, old_obj, new_obj)
-                            if action == "config.edit"
-                            else _manifest_rows(entry, rel, old_obj, new_obj,
-                                                marks=_call_marks(
-                                                    pre, _slot_start(pre,
-                                                                     data))))
+        if action == "config.edit":
+            primary, chained = _config_rows(entry, old_obj, new_obj)
+            if before == "light" and "details" not in primary:
+                primary = _light_row(primary)
+        else:
+            primary, chained = _manifest_rows(
+                entry, rel, old_obj, new_obj,
+                marks=_call_marks(pre, _slot_start(pre, data)))
         return [(root, row) for row in [primary] + chained]
     except Exception:
         return []

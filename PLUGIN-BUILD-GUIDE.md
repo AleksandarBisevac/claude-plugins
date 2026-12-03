@@ -796,8 +796,14 @@ instruction on purpose: a model that forgets to log a change leaves a gap that l
 like a covered-up one. Config `journal.enabled`. `--selftest` (incl. an end-to-end
 append + verify).
 
-**Off unless `journal.enabled` is true.** `_config.journal_records_calls` is the one reader
-this hook asks; unset, every pass returns before it writes a row or a pre-image, and before it
+**Three modes, one reader.** `_config.journal_call_mode` is what this hook asks: `full`
+when `journal.enabled` is true (everything below), `off` when it is false, and `light`
+when it is unset. Light writes one row per edit-tool write of the plan or the config -
+the action, the actor and the `stateHash` `append` takes, `details.mode` `light` and no
+field diff - and the `bash.unsandboxed` row, and keeps no pre-image of the plan; a
+sweep-lane write of the plan goes unrecorded there, because noticing it needs that
+baseline. An edit to anything that is not a `.json` is answered before it is placed.
+Off, every pass returns before it writes a row or a pre-image, and before it
 places a path or asks where the journal lives, so the disabled path imports nothing beyond
 what loading the hook did (`tests/test_journal_writes.py`'s `do4` runs it in a fresh
 interpreter). The exception is the config itself - an edit naming it, or a sweep-lane call
