@@ -1359,20 +1359,26 @@ committed* warning is for. It is a smoke detector wired to three alarms, not a v
 
 ### Rows about sessions, gates and drive decisions
 
-4.0.0 adds these to the trail. The ones whose `action` is an event (`session.ran`, `full.run`,
-`phase.ci`, `drive.stop`, `drive.answer`) and `owner.prompt` name a task or phase, not a
-document, so their `stateHash` is empty.
+4.0.0 adds the rows below to the trail, except `task.testEvidence` and `phase.testEvidence`:
+3.9.0 wrote those already, and 4.0.0 adds the verdict keys to them. The rows whose `action` is
+an event (`session.ran`, `full.run`, `phase.ci`, `drive.stop`, `drive.answer`) and
+`owner.prompt` name no document, so their `stateHash` is empty. `full.run` names no task or
+phase either: its only id is the run's, and its `target` is empty. The others of these name a
+task or a phase.
 
 | `action` | Appended when | `details` keys |
 |---|---|---|
 | `session.ran` | a writer or reviewer session the plugin started has ended | `taskId` or `phaseId`, `subject`, `role`, `purpose`, `session`, `model`, `effort`, `budgetUsd`, `costUsd`, `exitReason`, `exit`, `durationMs`, `numTurns`, `record`, `resumed`, `lastMessage` |
-| `task.testEvidence`, `phase.testEvidence` | a recorded gate run moved the plan's pointer | `runId`, `field`, `from`, `to`, `taskId`, `phaseId`, `status`, `failed`, `failTail`, `gateDigest`, `durationMs`, `scope` |
+| `task.testEvidence`, `phase.testEvidence` | a recorded gate run moved the plan's pointer | in 3.9.0 already: `runId`, `field`, `from`, `to`, `taskId`, `phaseId`; added by 4.0.0: `status`, `failed`, `failTail`, `gateDigest`, `durationMs`, `scope`. The copy another phase of a group sign-off takes holds `phaseId`, `runId` and `fromPhase` only |
 | `full.run` | a full run was recorded in the plan | `runId`, `status`, `head`, `scope`, `durationMs` |
 | `phase.ci` | a CI record was written on a phase | `phaseId`, `runId`, `head`, `conclusion`, `basis` |
 | `drive.stop` | the drive stopped at a decision | `phaseId`, `taskId`, `decision`, `subject`, `options`, `basis` |
 | `drive.answer` | an answer was applied to a stop | `phaseId`, `taskId`, `word`, `reason`, `decision`, `subject`, `parent`, `basis` |
 | `owner.prompt` | your typed prompt carried an option word of an open stop | `word`, `phaseId`, `decision`, `subject`, `parent`, `basis` |
 | `task.writerClaim` | a writer's claim was recorded on a task | `taskId`, `phaseId`, `changes` |
+| `review.return` | a reviewer's answer was recorded on a task or a phase | `taskId` (on a task), `phaseId`, `changes` |
+| `task.hold` | `/audit:task hold` parked a task | `taskId`, `phaseId`, `reason`, `changes` |
+| `task.release` | `/audit:task release` put a held task back to pending | `taskId`, `phaseId`, `reason`, `changes` |
 
 A row holds the keys its writer had a value for, so one listed here can be absent. Nothing
 checks this table against the code; `DETAILS_KEYS` in `scripts/governance/_journal_io.py` is
@@ -1395,7 +1401,8 @@ A kind is not proof of a person; [SECURITY.md](../../SECURITY.md#the-audit-trail
 says what it can prove. These rows are advisory: a failed append blocks nothing.
 `/audit:doctor` names an event the plan still holds with no row, as a finding when it is later
 than `meta.trailSince`; `/audit:status --gate --fail-on trail-gap` fails a build on the same.
-Which writers say a failed append themselves is in SECURITY.md's *Fail modes*.
+Which writers say a failed append themselves is in SECURITY.md's *Fail modes*, whose table
+has no row for `review.return`, `task.hold` or `task.release`.
 
 The **completion records** are journal rows the `journal-writes` hook derives from the
 manifest diff — `task.complete` (a task's status moved to done), `task.commit` (its commit
