@@ -4159,7 +4159,7 @@ def _event_cases(check):
     check("ev9 the event actions, spelled",
           getattr(M, "EVENT_ACTIONS", None) == ("session.ran", "full.run",
                                                 "phase.ci", "drive.stop",
-                                                "drive.answer"))
+                                                "drive.answer", "base.run"))
     _tmp = tempfile.mkdtemp()
     try:
         _cfg = {"journal": {"dir": "j"}}

@@ -201,6 +201,7 @@ verdict. Not every writer says so, so the last column is what is left to find it
 | `session.ran` | `run-agent-session.py` | yes, on stderr | yes |
 | `task.testEvidence`, `phase.testEvidence` | the gate recorder (`_evidence_io.py`) | **no** | yes, by run id |
 | `full.run` | the gate recorder (`_evidence_io.py`) | **no** | yes, when no gate-run row names its run id |
+| `base.run` | the gate recorder (`_evidence_io.py`) | **no** | yes, when a task's timing stage names its run id and no gate-run row does |
 | `phase.ci` | `full-gate.py` | **no** | yes, when the plan's record holds a run id |
 | `drive.stop`, `drive.answer` | `drive-phase.py` | yes, as a warning; silent when the journal is off | yes |
 | `task.writerClaim` | `audit-task.py file-return` | yes, in the verb's output | yes |

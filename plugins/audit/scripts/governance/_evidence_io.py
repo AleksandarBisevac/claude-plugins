@@ -1768,6 +1768,27 @@ def carry_kept_bases(record, replaced):
                            RECORD_MAX_BYTES)
 
 
+def _say_base_run(project, red, base, config):
+    """The `base.run` row of the base run `base` measured for the red task run
+    `red`: its run id, the red's task and phase, the verdict keys a gate row
+    carries (`_verdict_details`) and the base commit as `head`.
+
+    APPENDED WHETHER OR NOT THE RECORD KEPT THE RUN: the row says a gate ran,
+    never that the plan moved, and a run the record refused - the red moved on,
+    the lock was held - was measured all the same. ADVISORY, as `_say_moved`'s
+    row is."""
+    said = _verdict_details(base, BASE_SCOPE)
+    head = (base.get("testedState") or {}).get("head")
+    if head is not None:
+        said["head"] = head
+    ids = {"runId": base.get("runId")}
+    for key in ("taskId", "phaseId"):
+        if (red or {}).get(key) is not None:
+            ids[key] = str(red[key])
+    _journal_io.append_event(project, _journal_io.BASE_RUN_ACTION, ids, said,
+                             config=config)
+
+
 def keep_base(project, manifest_path, red, base, session_id=None, wait=None,
               config=None):
     """Keep the base run `base` (its `BASE_SCOPE` row) on the record of the
@@ -1779,7 +1800,11 @@ def keep_base(project, manifest_path, red, base, session_id=None, wait=None,
     commit (it moved on, or went green), or the lock was not free.
 
     Waited for as a record write is (`RECORD_WAIT_SECONDS`): the base run is
-    the only measurement of its commit a plan with no ledger holds."""
+    the only measurement of its commit a plan with no ledger holds.
+
+    The run's `base.run` journal row (`_say_base_run`) is appended first,
+    whatever the answer."""
+    _say_base_run(project, red, base, config)
     ids = {"taskId": (red or {}).get("taskId"),
            "phaseId": (red or {}).get("phaseId")}
     if not ids["taskId"] or not ids["phaseId"]:

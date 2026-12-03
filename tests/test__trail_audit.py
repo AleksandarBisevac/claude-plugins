@@ -248,6 +248,16 @@ def _cases(check):
           sorted(g["kind"] for g in M.trail_gaps(phases, moved, None)["gaps"])
           == sorted([M.KIND_GATE, M.KIND_DRIVE]))
 
+    based = _plan({"id": "P9.1", "timing": {"stages": [
+        {"kind": "base", "runId": RUN}]}})
+    closed = M.trail_gaps(based, [_run_row(RUN, "base.run")], None)["gaps"]
+    open_gap = M.trail_gaps(based, [], None)["gaps"]
+    check("ta7c a base timing stage's run is closed by the base run's own row, "
+          "and with no row the gap names that action among the ones that would "
+          "close it: %r" % ((open_gap, closed),),
+          closed == [] and len(open_gap) == 1
+          and "base.run" in open_gap[0]["says"])
+
     # The real writer: `stop_record` (or `unpark`'s change) stamps the held
     # `at`, then `write_drive_record` appends the row, whose `ts` is the
     # append - later, and the row carries no `at`. Matching by `ts == at` read

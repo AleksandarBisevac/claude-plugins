@@ -352,8 +352,11 @@ FULL_RUN_ACTION = "full.run"
 PHASE_CI_ACTION = "phase.ci"
 DRIVE_STOP_ACTION = "drive.stop"
 DRIVE_ANSWER_ACTION = "drive.answer"
+# A run of a task run's red steps at that run's base commit: no subject's
+# evidence and no pointer move, so none of the gate actions above says it.
+BASE_RUN_ACTION = "base.run"
 EVENT_ACTIONS = (SESSION_RAN_ACTION, FULL_RUN_ACTION, PHASE_CI_ACTION,
-                 DRIVE_STOP_ACTION, DRIVE_ANSWER_ACTION)
+                 DRIVE_STOP_ACTION, DRIVE_ANSWER_ACTION, BASE_RUN_ACTION)
 EVENT_VIA = "event"
 CHANGE_KEYS = ("id", "field", "from", "to")
 # The one key a writer may hand over that is NOT kept: `normalise_details` turns

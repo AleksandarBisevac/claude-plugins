@@ -36,6 +36,7 @@ import time
 import _harness                                    # sets sys.path for scripts/ + hooks/
 from _output import safe_stdio                     # noqa: E402
 import _evidence_io as M                           # noqa: E402
+import _trail_audit                                # noqa: E402  (which rows close a gate run)
 import _journal_io                                 # noqa: E402
 import _excerpt                                    # noqa: E402  (MAX_CHARS: the bound on a quoted output)
 import _locks                                      # noqa: E402
@@ -4921,6 +4922,53 @@ def _kept_base_cases(check):
               elsewhere.get("written") is False
               and "feedface0000" in str(elsewhere.get("reason"))
               and "RX" in str(elsewhere.get("reason")) and before == after)
+
+        # A BASE RUN IS A GATE RUN, SO IT KEEPS A JOURNAL ROW OF ITS OWN: the
+        # drive times it on the task (`timing.stages`, kind base) and the trail
+        # reader wants a row naming that run id.
+        jroot, jmpath, _jspath = _lr_project(tmp, "journaled")
+        jred = _kb_red("J1", "2026-11-18T04:04:19Z")
+        M.write_record(jroot, jmpath, "task", ids, M.run_record(jred))
+        timed = [{"phases": [{"id": "P1", "tasks": [{
+            "id": "P1.1", "timing": {"stages": [{"kind": "base",
+                                                 "runId": "JB"}]}}]}]}]
+
+        def journal():
+            return list(_journal_io.read_all(jroot))
+
+        def gap_refs():
+            return [g["ref"] for g in _trail_audit.trail_gaps(
+                timed, journal(), None)["gaps"]]
+
+        def base_rows(run_id):
+            return [r for r in journal() if r.get("action") == "base.run"
+                    and (r.get("details") or {}).get("runId") == run_id]
+
+        unrowed = gap_refs()
+        M.keep_base(jroot, jmpath, jred, _kb_base("JB", "J1"))
+        said = [r.get("details") for r in base_rows("JB")]
+        rowed = gap_refs()
+        check("kb6 A RUN MEASURED AT A TASK'S BASE LEAVES ONE JOURNAL ROW, red "
+              "as it is: run id, task, phase, verdict, failing step lines, "
+              "duration, scope and the base commit - and the trail reader's gap "
+              "for its timing stage closes: before %r / after %r / row %r"
+              % (unrowed, rowed, said),
+              unrowed == ["JB"] and rowed == [] and len(said) == 1
+              and dict((k, said[0].get(k)) for k in (
+                  "taskId", "phaseId", "status", "durationMs", "scope", "head"))
+              == {"taskId": "P1.1", "phaseId": "P1", "status": "failed",
+                  "durationMs": 5000, "scope": M.BASE_SCOPE, "head": _KB_HEAD}
+              and "FAIL x1 the case" in str(said[0].get("failTail")))
+
+        green = dict(_kb_base("JG", "J1", head="feedface0000"),
+                     status="passed", steps=[dict(_kb_step([]), exit=0)])
+        refused = M.keep_base(jroot, jmpath, jred, green)
+        kept_none = [(r.get("details") or {}).get("status")
+                     for r in base_rows("JG")]
+        check("kb7 THE ROW IS OF THE RUN, NOT OF THE PLAN WRITE: a green base "
+              "run the record refuses to keep was still measured, and still "
+              "has its row: %r" % ((refused.get("written"), kept_none),),
+              refused.get("written") is False and kept_none == ["passed"])
     except Exception as exc:                                   # noqa: BLE001
         check("kb0 the kept-base block ran to its end (%s: %s)"
               % (type(exc).__name__, exc), False)

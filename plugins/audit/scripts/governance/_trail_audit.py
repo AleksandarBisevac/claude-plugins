@@ -90,7 +90,8 @@ LOOKED_AT_NOTHING = ("the plan holds no session, gate run, CI run, drive stop or
                      "for a row of - this is not a complete trail")
 # The actions whose row records one gate run by its `runId`.
 GATE_ACTIONS = tuple(sorted(set(_evidence_io.ACTION_MOVED.values())
-                            | set([_journal_io.FULL_RUN_ACTION])))
+                            | set([_journal_io.FULL_RUN_ACTION,
+                                   _journal_io.BASE_RUN_ACTION])))
 _STAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 
 

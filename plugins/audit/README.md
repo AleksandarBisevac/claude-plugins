@@ -1361,7 +1361,7 @@ committed* warning is for. It is a smoke detector wired to three alarms, not a v
 
 4.0.0 adds the rows below to the trail, except `task.testEvidence` and `phase.testEvidence`:
 3.9.0 wrote those already, and 4.0.0 adds the verdict keys to them. The rows whose `action` is
-an event (`session.ran`, `full.run`, `phase.ci`, `drive.stop`, `drive.answer`) and
+an event (`session.ran`, `full.run`, `phase.ci`, `drive.stop`, `drive.answer`, `base.run`) and
 `owner.prompt` name no document, so their `stateHash` is empty. `full.run` names no task or
 phase either: its only id is the run's, and its `target` is empty. The others of these name a
 task or a phase.
@@ -1371,6 +1371,7 @@ task or a phase.
 | `session.ran` | a writer or reviewer session the plugin started has ended | `taskId` or `phaseId`, `subject`, `role`, `purpose`, `session`, `model`, `effort`, `budgetUsd`, `costUsd`, `exitReason`, `exit`, `durationMs`, `numTurns`, `record`, `resumed`, `lastMessage` |
 | `task.testEvidence`, `phase.testEvidence` | a recorded gate run moved the plan's pointer | in 3.9.0 already: `runId`, `field`, `from`, `to`, `taskId`, `phaseId`; added by 4.0.0: `status`, `failed`, `failTail`, `gateDigest`, `durationMs`, `scope`. The copy another phase of a group sign-off takes holds `phaseId`, `runId` and `fromPhase` only |
 | `full.run` | a full run was recorded in the plan | `runId`, `status`, `head`, `scope`, `durationMs` |
+| `base.run` | a task run's red steps were run at its base commit, whether or not the plan kept the run | `runId`, `taskId`, `phaseId`, `status`, `failed`, `failTail`, `gateDigest`, `durationMs`, `scope`, `head` (the base commit) |
 | `phase.ci` | a CI record was written on a phase | `phaseId`, `runId`, `head`, `conclusion`, `basis` |
 | `drive.stop` | the drive stopped at a decision | `phaseId`, `taskId`, `decision`, `subject`, `options`, `basis` |
 | `drive.answer` | an answer was applied to a stop | `phaseId`, `taskId`, `word`, `reason`, `decision`, `subject`, `parent`, `basis` |

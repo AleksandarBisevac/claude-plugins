@@ -1153,7 +1153,8 @@ It is listed so a reader of the files knows what is new; names and fields stay o
 promise, as *Not promised* below says.
 
 - **Actions:** `session.ran`, `full.run`, `phase.ci`, `drive.stop`, `drive.answer`,
-  `owner.prompt`, `task.writerClaim`, `review.return`, `task.hold`, `task.release`.
+  `owner.prompt`, `task.writerClaim`, `review.return`, `task.hold`, `task.release`,
+  `base.run`.
 - **Actor fields:** `actor.kind` and `actor.role`.
 - **`details` keys:** `session`, `role`, `purpose`, `model`, `effort`, `budgetUsd`, `costUsd`,
   `exitReason`, `exit`, `durationMs`, `numTurns`, `record`, `resumed`, `lastMessage`, `status`,

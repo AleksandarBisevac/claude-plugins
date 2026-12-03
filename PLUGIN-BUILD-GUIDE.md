@@ -2207,7 +2207,7 @@ word only from the closed list, and a role only when the process proves it (`ak1
 
 **Session, gate, CI and drive events have one builder.** `append_event(project, action, ids,
 details, config)` takes an action from `_journal_io.EVENT_ACTIONS` (`session.ran`, `full.run`,
-`phase.ci`, `drive.stop`, `drive.answer`), merges `ids` over `details`, and appends through
+`phase.ci`, `drive.stop`, `drive.answer`, `base.run`), merges `ids` over `details`, and appends through
 `append_from_cli_why`, so it answers `(path, None)` or `(False, reason)` and never raises. An
 action outside the list is refused. The bounds are `normalise_details`' own, so they hold for any
 writer of these keys: `lastMessage` and `failTail` are excerpted (`_excerpt`), `failed` is joined
@@ -4736,7 +4736,8 @@ reconciled onto it. `base_row_for()` is the one selection of that run for a set 
 the question a base run answers, asked before one starts; a base step answers only when it
 reached a verdict (`step_answered()`, read by `base_step()`), so one that timed out or was killed
 measured nothing. A base run is also KEPT where the red's
-reading lives: `keep_base()` puts it on the red task's record, under the reading's own
+reading lives: `keep_base()` first appends the run's `base.run` journal row (red or green, kept
+or refused; the base commit as `head`), then puts it on the red task's record, under the reading's own
 `BASE_RUNS_KEY` (`baseRed.baseRuns`, keyed by the reading's base commit, the newest
 `MAX_KEPT_BASE_RUNS`); `carry_kept_bases()` carries it to the record that replaces it while that
 run's reading names the same commit; `records_of_bodies()` gives each back as the base-scope row it
@@ -7263,7 +7264,7 @@ outcome with no session id, by its `record` path (repo-relative in the plan and,
 writer logs it, in the row too; an absolute row path ending in the plan's also matches); a
 gate run id the plan holds - a timing stage's, `lastRun`'s, a phase's `fullGateRuns[]`,
 `meta.lastFullRun` - against a row of a gate run's action (`GATE_ACTIONS`: `_evidence_io`'s
-moved-pointer actions and `full.run`) with that `runId`; `phase.ci` against a `phase.ci` row with
+moved-pointer actions, `full.run` and `base.run`) with that `runId`; `phase.ci` against a `phase.ci` row with
 its `runId`; the held `drive.stop` and `drive.answer` against a row of that action on that phase
 recording the same decision - a stop's `decision` and `subject`, an answer's `word` - with a `ts`
 no earlier than the held `at` (never `ts` equal to `at`: the held `at` is stamped before the write
