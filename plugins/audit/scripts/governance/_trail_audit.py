@@ -40,6 +40,10 @@ cannot be shown to be older, so it is not excused.
 
 A plan holding no event at all returns no gap AND `basis` saying it looked at
 nothing, so an empty answer is never read as a complete trail.
+
+The same session records also place spend: `session_subjects()` maps a session
+id to the task or phase it ran for, and `placed_for()` gives the ledger rows
+the meter left unattributed that place, at read time.
 """
 import os
 import re
@@ -309,6 +313,71 @@ def trail_gaps(bodies, rows, since):
             "looked": looked,
             "basis": None if events else LOOKED_AT_NOTHING,
             "since": since}
+
+
+# --- spend a ledger row holds no place for -----------------------------------
+
+def _claimed_sessions(bodies, rows):
+    """`{sessionId: set((phaseId, taskId), ...)}` - every place the plan's
+    `sessions[]` entries and the journal's `session.ran` rows name for each
+    session. A row naming a task or phase the plan does not hold names no
+    place."""
+    places, claims = {}, {}
+    for body in bodies or []:
+        for phase in _phases_of(body):
+            pid = str(phase.get("id"))
+            places[pid] = (pid, None)
+            for task in _dict_rows(phase.get("tasks")):
+                tid = str(task.get("id"))
+                places[tid] = (pid, tid)
+                for entry in _dict_rows(task.get("sessions")):
+                    if entry.get("sessionId"):
+                        claims.setdefault(str(entry["sessionId"]),
+                                          set()).add((pid, tid))
+    for row in _dict_rows(rows):
+        if row.get("action") != _journal_io.SESSION_RAN_ACTION:
+            continue
+        details = _details(row)
+        place = places.get(str(details.get("taskId") or details.get("phaseId")))
+        if details.get("session") and place:
+            claims.setdefault(str(details["session"]), set()).add(place)
+    return claims
+
+
+def session_subjects(bodies, rows):
+    """`{sessionId: (phaseId, taskId)}`, `taskId` None for a phase's own
+    session. A session claimed by more than one place is left out: nothing
+    says which of them its spend belongs to."""
+    return dict((session, next(iter(places)))
+                for session, places in _claimed_sessions(bodies, rows).items()
+                if len(places) == 1)
+
+
+def placed_rows(ledger_rows, subjects):
+    """`ledger_rows`, each unattributed row of a session in `subjects` replaced
+    by a copy carrying that place and the attribution `session`, the word the
+    meter writes for a session started for a task. Every other row is handed
+    back as it is."""
+    def placed(row):
+        place = subjects.get(row.get("sessionId"))
+        if place is None or (row.get("attr") or "unattributed") != "unattributed":
+            return row
+        return dict(row, phaseId=place[0], taskId=place[1], attr="session")
+    return [placed(row) for row in ledger_rows]
+
+
+def placed_for(manifest, manifest_path, ledger_rows, project_dir=None):
+    """`placed_rows` for one plan on disk: its own `sessions[]` and the journal
+    kept for THIS manifest (`_evidence_io.project_config_for`). The ledger is
+    not rewritten, so a reader that wants the place has to call this; nothing
+    enforces that one does. No plan means no task to place on, and the rows
+    come back unchanged."""
+    if not manifest or not manifest_path:
+        return ledger_rows
+    project, config = _evidence_io.project_config_for(manifest_path,
+                                                      project_dir=project_dir)
+    return placed_rows(ledger_rows, session_subjects(
+        [manifest], _journal_io.read_all(project, config)))
 
 
 # --- one plan, as the doctor and the gate grade it ---------------------------

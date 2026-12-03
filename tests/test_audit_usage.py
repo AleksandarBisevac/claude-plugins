@@ -1971,6 +1971,7 @@ def _bw_spanning_cases(check, root):
     _config_only_pricing_cases(check)
     _cli_cost_like_with_like_cases(check)
     _read_time_pricing_cases(check)
+    _session_place_cases(check)
 
 
 # --- every printed cost is priced at read time (ua) -----------------------------
@@ -2057,6 +2058,45 @@ def _read_time_pricing_cases(check):
               and (payload.get("pricingBasis") or {}).get("readPriced") == 2
               and (payload.get("pricingBasis") or {}).get("stamped") == 0
               and len(line) == 1 and "2 priced again" in line[0])
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def _session_place_cases(check):
+    """/audit:usage places a row the meter left unattributed on the task whose
+    `sessions[]` names its session, and places it before the filters run."""
+    import shutil
+    import tempfile
+    root = tempfile.mkdtemp(prefix="audit-usage-session-place-")
+    try:
+        for d in (".git", os.path.join(".claude", "usage"),
+                  os.path.join("docs", "audit")):
+            os.makedirs(os.path.join(root, d))
+        manifest = {"meta": {"version": 2, "repo": "x"}, "phases": [
+            {"id": "P1", "title": "P", "status": "pending", "tasks": [
+                {"id": "P1.1", "title": "T", "status": "done",
+                 "sessions": [{"sessionId": "s-ran"}]}]}]}
+        with open(os.path.join(root, "docs", "audit", "audit-plan.json"), "w",
+                  encoding="utf-8") as fh:
+            json.dump(manifest, fh)
+        with open(os.path.join(root, ".claude", "usage", "2026-09.jsonl"), "w",
+                  encoding="utf-8") as fh:
+            for sid in ("s-ran", "s-other"):
+                fh.write(json.dumps(
+                    {"ts": "2026-09-01T10", "sessionId": sid, "msgs": 1,
+                     "model": "claude-opus-5", "attr": "unattributed",
+                     "in": 10}) + "\n")
+        code, out, err = _cp_run_main(["--json", "--project-dir", root,
+                                       "--task", "P1.1"])
+        try:
+            payload = json.loads(out)
+        except ValueError:
+            payload = {}
+        check("sp1 --task selects the unattributed row of a session the plan "
+              "records for that task, and not another session's: code=%r "
+              "byTask=%r err=%r" % (code, payload.get("byTask"), err[-300:]),
+              code == 0 and sorted(payload.get("byTask") or {}) == ["P1.1"]
+              and payload["totals"]["in"] == 10)
     finally:
         shutil.rmtree(root, ignore_errors=True)
 

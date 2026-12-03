@@ -51,6 +51,7 @@ _output.install_path()
 
 import _loader  # noqa: E402  (the one way scripts/ loads a sibling script)
 import _report_html  # noqa: E402  (the task index, aliased rather than re-walked)
+import _trail_audit  # noqa: E402  (places an unattributed row by its session's record)
 
 
 # --- the small derivations the load needs --------------------------------------
@@ -151,6 +152,9 @@ def load_usage(manifest, manifest_path, project_dir=None):
         rows = ul.read_ledger(ledger_dir)
         if not rows:
             return None
+        # Before every pass below, so each breakdown sees the same place.
+        rows = _trail_audit.placed_for(manifest, manifest_path, rows,
+                                       project_dir)
 
         # Resolved ONCE and shared by every pass below: the table, and which
         # place priced it. Every cost this section sums is `priced_at_read`'s

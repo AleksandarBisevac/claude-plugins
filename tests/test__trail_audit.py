@@ -297,6 +297,38 @@ def _cases(check):
     check("ta10 a row that is not a dict is skipped, never raised on: %r"
           % (junk,), junk["gaps"] == [])
 
+    unplaced = {"sessionId": SESSION, "attr": "unattributed", "phaseId": None,
+                "taskId": None, "in": 7}
+    plan = _plan({"id": "P9.1"})
+    subjects = M.session_subjects(plan, [_session_row(SESSION)])
+    got = M.placed_rows([unplaced], subjects)
+    check("ta20 an unattributed ledger row whose session id appears in a "
+          "session.ran row is placed on that task, on a copy: %r" % (got,),
+          got == [dict(unplaced, phaseId="P9", taskId="P9.1", attr="session")]
+          and unplaced["taskId"] is None and unplaced["attr"] == "unattributed")
+
+    held = M.session_subjects(_plan(_session_task(sessionId=SESSION)), [])
+    phase_row = {"action": _journal_io.SESSION_RAN_ACTION,
+                 "details": {"phaseId": "P9", "session": OTHER}}
+    check("ta21 a shard's sessions[] places a session with no row, and a "
+          "phase's session.ran row places on the phase alone: %r"
+          % ((held, M.session_subjects(plan, [phase_row])),),
+          held == {SESSION: ("P9", "P9.1")}
+          and M.session_subjects(plan, [phase_row]) == {OTHER: ("P9", None)})
+
+    two = _plan({"id": "P9.1"})
+    two[0]["tasks"].append({"id": "P9.2"})
+    check("ta22 nothing is invented: a task the plan does not hold, and a "
+          "session claimed by two tasks, are placed nowhere",
+          M.session_subjects(plan, [_session_row(SESSION, task="P8.1")]) == {}
+          and M.session_subjects(two, [_session_row(SESSION),
+                                       _session_row(SESSION, task="P9.2")]) == {})
+
+    kept = [dict(unplaced, attr="task", phaseId="P1", taskId="P1.1"),
+            dict(unplaced, sessionId=OTHER)]
+    check("ta23 an attributed row keeps its place, and a session nothing names "
+          "stays unattributed", M.placed_rows(kept, subjects) == kept)
+
 
 def _selftest():
     return _harness.run(_cases)

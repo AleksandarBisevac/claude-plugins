@@ -14639,7 +14639,8 @@
       "P131.1"
     ],
     "tests/test__usage_load.py": [
-      "P131.1"
+      "P131.1",
+      "P199.14"
     ],
     "tests/test__usage_markdown.py": [
       "P131.1"
@@ -16571,7 +16572,8 @@
       "P199.22-qq3",
       "P199.23-qq3",
       "P199.26-qq3",
-      "P199.11"
+      "P199.11",
+      "P199.27-qq3"
     ],
     "tests/test__trail_audit.py": [
       "P199.10",
@@ -16579,7 +16581,8 @@
       "P199.15",
       "P199.22-qq3",
       "P199.23-qq3",
-      "P199.26-qq3"
+      "P199.26-qq3",
+      "P199.27-qq3"
     ],
     "changelog.d/P199.10.added.md": [
       "P199.10"
@@ -16631,6 +16634,9 @@
     ],
     "changelog.d/P199.26-qq3.fixed.md": [
       "P199.26-qq3"
+    ],
+    "changelog.d/P199.27-qq3.fixed.md": [
+      "P199.27-qq3"
     ]
   },
   "bugs": [

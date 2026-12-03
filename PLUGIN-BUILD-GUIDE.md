@@ -7276,6 +7276,14 @@ sentences both print. It sits in `usage_ledger`'s layer because its deepest edge
 layer down. Its cases are `tests/test__trail_audit.py`, whose fixture rows are built from the
 writers' own action constants.
 
+The same records place spend the meter left `unattributed`. `session_subjects(bodies, rows)` maps
+a session id to `(phaseId, taskId)` off the tasks' `sessions[]` and the `session.ran` rows,
+leaving out a session claimed by more than one place and a row naming no task or phase of the
+plan. `placed_rows` puts that place, with attribution `session`, on a copy of each unattributed
+ledger row, and `placed_for` does both for one plan on disk, reading the journal kept for that
+manifest. The ledger itself is not rewritten. `_usage_load` and `audit-usage.py` call it before
+anything is filtered or summed.
+
 ### `plugins/audit/scripts/governance/_wave.py`
 Which ready tasks may run together, and what an overlap between two is.
 
@@ -8500,7 +8508,8 @@ The write is index-only and records `defaultskills.change` with the old and the 
 ### `plugins/audit/scripts/usage/audit-usage.py`
 `/audit:usage` — token spend, attributed, rendering its own final ASCII output (no box
 drawing, no ANSI, no emoji) so the command file can print it verbatim without paying a model
-to reformat a JSON rollup. With `--by phase|task|model|author|agent|day|hour|session|branch|
+to reformat a JSON rollup. A ledger row the meter left `unattributed` is placed by its session's
+record (`_trail_audit.placed_for`) before the filters run. With `--by phase|task|model|author|agent|day|hour|session|branch|
 attr` it prints one focused table; without it, the full dashboard. Under a task table (`--by task`,
 TOP TASKS) a `session-record cost` block (`session_cost_lines`) names, for each listed task whose
 current start carries session records, the cost those sessions recorded (`usage_ledger.session_cost`)
@@ -8894,7 +8903,8 @@ categorical slot assignment (by NAME, so re-sorting a chart cannot repaint the s
 ### `plugins/audit/scripts/report/_usage_load.py`
 The Usage section's **only** read: `load_usage()` turns the ledger into the dict every
 other piece renders from, and returns `None` when there is no ledger — the section then renders
-as nothing at all rather than as an empty frame. Deliberately not taken from `audit-status.rollup`
+as nothing at all rather than as an empty frame. A row the meter left `unattributed` is first
+placed by its session's record (`_trail_audit.placed_for`). Deliberately not taken from `audit-status.rollup`
 (the rollup is printed into a model's context, so the bulky series are computed here instead of
 carried through a payload nobody reads). The comparison window is anchored to the **ledger's own
 last day**, not the wall clock, so a committed example report is byte-stable across re-renders

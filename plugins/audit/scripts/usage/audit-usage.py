@@ -71,6 +71,7 @@ import _areas  # noqa: E402  (phase_tags: the read-time area join the ledger rec
 import _cli_fmt  # noqa: E402  (the one place CLI color lives - mode resolution + paint)
 import _ui_theme as _theme  # noqa: E402  (the one place a machine value gets its words)
 import _evidence_io  # noqa: E402  (the OTHER ledger `planCost` reads - gate scope + reuse)
+import _trail_audit  # noqa: E402  (places an unattributed row by its session's record)
 from _usage_economics import (  # noqa: E402  (the one coverage sentence, the one rate basis)
     all_unpriced, coverage_sentence, rate_basis_phrase, unpriced_phrase)
 
@@ -1226,9 +1227,14 @@ def main(argv):
     # read's mix and the rows that kept the figure stored when written ride
     # in the answer the phrase is worded from. After the filters, so the
     # counts are of the rows this run shows.
+    # Placed BEFORE the filters, so --task, --phase, --area and --attr select
+    # on the same place the tables print.
+    placed = _trail_audit.placed_for(
+        manifest, manifest_path,
+        ul.read_ledger(ledger_dir, since, args.until),
+        pricing_root(args, project))
     priced = ul.priced_at_read(
-        apply_filters(ul.read_ledger(ledger_dir, since, args.until), args,
-                      tags_by_phase), pricing)
+        apply_filters(placed, args, tags_by_phase), pricing)
     rows = priced["rows"]
     resolved = dict(resolved, pricedWhenWritten=priced["pricedWhenWritten"],
                     **priced["mix"])

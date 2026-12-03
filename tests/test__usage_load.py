@@ -368,6 +368,29 @@ def _cases(check):
     finally:
         shutil.rmtree(root2, ignore_errors=True)
 
+    # --- spend left unattributed, placed by the session's record ---
+    root3 = tempfile.mkdtemp(prefix="ul-session-place-")
+    try:
+        manifest, mpath = _write_project(root3, [_row(
+            "2026-07-01T03", tokens=40, sessionId="s-ran", phaseId=None,
+            taskId=None, attr="unattributed")])
+        jdir = os.path.join(root3, "docs", "audit", "journal")
+        os.makedirs(jdir)
+        with io.open(os.path.join(jdir, "2026-07.a.jsonl"), "w",
+                     encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps(
+                {"action": "session.ran", "ts": "2026-07-01T03:00:00Z",
+                 "details": {"session": "s-ran", "taskId": "P0.1"}}) + "\n")
+        got = M.load_usage(manifest, mpath, root3)
+        check("ul30 the report's load places an unattributed row on the task "
+              "its session.ran row names",
+              sorted(got["byPhase"]) == ["P0"]
+              and got["taskAuthors"] == {"P0.1": ["a@x.example"]}
+              and got["coverage"]["byAttr"] == {"session": 100.0},
+              (got["byPhase"], got["taskAuthors"], got["coverage"]))
+    finally:
+        shutil.rmtree(root3, ignore_errors=True)
+
     # --- the aliases ---
     _names = ("load_usage", "_iso_day", "_pricing_stale", "_hourly")
     _forked = [n for n in _names if getattr(_RU, n) is not getattr(M, n)]
