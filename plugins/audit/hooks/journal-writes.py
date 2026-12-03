@@ -114,7 +114,10 @@ have recorded the flip. The Post pass now judges `enabled` against the PRE-IMAGE
 config when the config itself is the target, so the flip is journalled as a
 final config.edit row -- the last will, built from true or from the unset
 default. Removing the key from a config that set it true is a flip too, to
-light. Nothing overrides the user's switch: once false, edits record nothing.
+light. The append of the row that says false is judged under that pre-image as
+well (`_last_row_config`), since the config on disk would refuse it. Nothing
+else overrides the user's switch: a call that starts under false drops its
+writer's config baseline, so it has nothing to record from.
 
 Fail-open at every step: no cache, unparseable JSON, an over-the-cap file --
 each falls back to today's generic "<tool> wrote <path>" summary, never to a
@@ -397,6 +400,14 @@ def _write_slot(root, cfg, data, rel, call=None):
         return None
 
 
+def _drop_slot(root, cfg, data, rel):
+    """Remove this writer's slot for `rel`, when it has one."""
+    try:
+        os.remove(_slot_path(root, cfg, data, rel))
+    except OSError:
+        pass
+
+
 # --- the call a row's baseline belongs to --------------------------------------
 # Both PreToolUse and PostToolUse payloads carry the call's `tool_use_id` (read
 # from Claude Code 2.1.311, which builds both hook inputs from the one id it runs
@@ -455,7 +466,13 @@ def pre_cache(data, *, cfg=None, root=None):
                                       call=_tool_use_id(data))
         mode = _config.journal_call_mode(cfg)
         if mode == "off":
-            return None            # on Pre, the config on disk IS the pre-image
+            # On Pre, the config on disk IS the pre-image: this call is not
+            # the one that switches the trail off, so a baseline an earlier call
+            # left must not make its Post say so. A Pre of the same writer that
+            # runs between the flipping write and that write's Post drops the
+            # baseline too, and the last row is then not written.
+            _drop_slot(root, cfg, data, _config.CONFIG_REL)
+            return None
         if mode == "light" and not _may_be_config(data):
             # The light default keeps no pre-image of the plan - those are the
             # files that grew a state directory by the gigabyte - and no sweep
@@ -829,6 +846,38 @@ def _journal_flip(old_obj, new_obj):
     except Exception:
         pass
     return None
+
+
+def _switches_off(row):
+    """Is `row` (an entry, or a row read back) the config.edit that says
+    `journal.enabled` went to false?"""
+    details = row.get("details") or {}
+    return row.get("action") == "config.edit" and any(
+        change.get("field") == "journal.enabled" and change.get("to") is False
+        for change in details.get("changes") or [])
+
+
+def _last_row_config(mod, project, cfg, data):
+    """The config the switching-off row is appended under: the one the write
+    replaced, read from this writer's pre-image. None when no row is owed -
+    there is no pre-image to judge by, or the trail already holds this
+    switch-off, stamped since that pre-image was taken (a call that was open
+    while another one flipped the switch sees the same move)."""
+    pre = _read_preimage(project, cfg, data, _config.CONFIG_REL)
+    old_obj = _parse_preimage(pre)
+    if not isinstance(old_obj, dict):
+        return None
+    replaced = _config._deep_merge(_config.DEFAULTS, old_obj)
+    since = _config.ts_epoch(pre.get("ts"))
+    now_sha = _snapshot(os.path.join(project, _config.CONFIG_REL))[0]
+    for row in mod.read_all(project, replaced):
+        stamp = _config.ts_epoch(row.get("ts"))
+        if (row.get("target") == _config.CONFIG_REL
+                and row.get("stateHash") == now_sha and _switches_off(row)
+                and stamp is not None and since is not None
+                and stamp >= since):
+            return None
+    return replaced
 
 
 def _switch_word(obj):
@@ -1484,7 +1533,10 @@ def main():
 
 def _append_rows(data, rows):
     """Append [(tree root, entry)] to each tree's journal, and claim each
-    project-tree append in this session's sidecar. Nothing to do for []."""
+    project-tree append in this session's sidecar. Nothing to do for [].
+
+    Each append is judged under the project's config as it now stands, except
+    the project's own switching-off row (`_last_row_config`)."""
     if not rows:
         return
     mod = _journal_lib()
@@ -1493,11 +1545,17 @@ def _append_rows(data, rows):
     home = _config.tree_for(data, _config.PROJECT_ONLY)
     project = str(home["project"])
     for troot, entry in rows:
-        written = mod.append(str(troot), entry, home["cfg"])
+        own = _config._same_dir(troot, project)
+        cfg = home["cfg"]
+        if own and _switches_off(entry):
+            cfg = _last_row_config(mod, project, cfg, data)
+            if cfg is None:
+                continue
+        written = mod.append(str(troot), entry, cfg)
         # The sidecar claims a rel in the PROJECT's tree, the one
         # guard-bash-writes watches; a worktree's journal file of the same
         # name is not that file.
-        if written and _config._same_dir(troot, project):
+        if written and own:
             record_plugin_write(project, home["cfg"], data, written)
 
 

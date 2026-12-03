@@ -2225,6 +2225,32 @@ def _do_drive(proj, steps):
     return printed
 
 
+_OFF_WRITE = {"write": _config.CONFIG_REL,
+              "text": json.dumps({"journal": {"enabled": False}})}
+
+
+def _do_call(proj, event, tool, ti, sid, n):
+    return {"hook_event_name": event, "tool_name": tool, "tool_input": ti,
+            "session_id": sid, "cwd": proj, "tool_use_id": "toolu_%s_%d"
+            % (sid, n)}
+
+
+def _do_cfg_call(proj, event, sid, n):
+    ti = {"file_path": os.path.join(proj, _config.CONFIG_REL),
+          "old_string": "x", "new_string": "y"}
+    return _do_call(proj, event, "Edit", ti, sid, n)
+
+
+def _do_bash_call(proj, event, sid, n):
+    return _do_call(proj, event, "Bash", {"command": "ls"}, sid, n)
+
+
+def _do_cfg_changes(proj):
+    """The `changes` of every config.edit row the project's journal holds."""
+    return [(r.get("details") or {}).get("changes")
+            for r in _do_left(proj)[0] if r.get("action") == "config.edit"]
+
+
 def _do_left(proj):
     """(journal rows, pre-image files) a project holds after the calls."""
     jmod = _config._load_journal_lib()
@@ -2350,47 +2376,74 @@ def _default_off_cases(check):
               % ([r.get("action") for r in rows], slots),
               rows == [] and slots == [])
 
-        # The light default's last will: the flip from unset to false is the
-        # trail going off, and the hook builds the config's own row for it.
-        # Read off the hook's pass rather than the journal, because
-        # `_journal_io.append` refuses every row once the config on disk says
-        # false - the row is decided here and refused there.
-        lw = _do_project(root, "light-will", {})
-        lw_abs = os.path.join(lw, _config.CONFIG_REL)
+        # The trail's last row: the write that switches it off is judged under
+        # the config it replaced, so the row lands although the config on disk
+        # now says false - from the unset default and from true alike. Read off
+        # the journal, since a row the hook only built is not on record.
+        for label, name, before, was in (("do6", "light-will", {}, None),
+                                         ("do7", "full-will",
+                                          {"journal": {"enabled": True}},
+                                          True)):
+            lw = _do_project(root, name, before)
+            _do_drive(lw, [_do_cfg_call(lw, "PreToolUse", "do-lw", 1),
+                           _OFF_WRITE,
+                           _do_cfg_call(lw, "PostToolUse", "do-lw", 1)])
+            changes = _do_cfg_changes(lw)
+            check("%s setting journal.enabled false over %r leaves exactly one "
+                  "config.edit row in the journal, with the flip: %r"
+                  % (label, was, changes),
+                  changes == [[{"field": "journal.enabled", "from": was,
+                                "to": False}]]
+                  and _config._load_journal_lib().verify(lw)["ok"])
+            held = _do_left(lw)[0]
+            _do_drive(lw, [_do_cfg_call(lw, "PreToolUse", "do-lw", 2),
+                           {"write": _config.CONFIG_REL,
+                            "text": json.dumps({"journal": {"enabled": False},
+                                                "stateDir": None})},
+                           _do_cfg_call(lw, "PostToolUse", "do-lw", 2),
+                           _do_bash_call(lw, "PreToolUse", "do-lw", 3),
+                           _do_bash_call(lw, "PostToolUse", "do-lw", 3)]
+                      + _do_steps(lw))
+            check("%sb ...and the calls after it write no row: %r"
+                  % (label, _do_left(lw)[0][len(held):]),
+                  _do_left(lw)[0] == held)
 
-        def lw_call(event):
-            return {"hook_event_name": event, "tool_name": "Edit",
-                    "tool_input": {"file_path": lw_abs, "old_string": "x",
-                                   "new_string": "y"},
-                    "session_id": "do-lw", "cwd": lw,
-                    "tool_use_id": "toolu_do_lw"}
+        # A call of another session that was open while the switch went off
+        # sees the config move too; the flip is already on record.
+        both = _do_project(root, "overlap", {"journal": {"enabled": True}})
+        _do_drive(both, [_do_bash_call(both, "PreToolUse", "do-open", 1),
+                         _do_cfg_call(both, "PreToolUse", "do-lw", 2),
+                         _OFF_WRITE,
+                         _do_cfg_call(both, "PostToolUse", "do-lw", 2),
+                         _do_bash_call(both, "PostToolUse", "do-open", 1)])
+        check("do8 a call left open across the flip does not record it a second "
+              "time: %r" % (_do_cfg_changes(both),),
+              len(_do_cfg_changes(both)) == 1)
 
-        _do_drive(lw, [lw_call("PreToolUse"),
-                       {"write": _config.CONFIG_REL,
-                        "text": json.dumps({"journal": {"enabled": False}})}])
-        _rows, slots = _do_left(lw)
-        prev_lw = os.environ.get("CLAUDE_PROJECT_DIR")
-        os.environ["CLAUDE_PROJECT_DIR"] = lw
-        try:
-            will_rows = M.post_entries(lw_call("PostToolUse"))
-        finally:
-            if prev_lw is None:
-                os.environ.pop("CLAUDE_PROJECT_DIR", None)
-            else:
-                os.environ["CLAUDE_PROJECT_DIR"] = prev_lw
-        changes = [(r.get("details") or {}).get("changes") for r in will_rows
-                   if r.get("action") == "config.edit"]
-        check("do6 setting journal.enabled false over the unset default is "
-              "the config's own last row, read off the config's pre-image - "
-              "the one pre-image the default keeps: %r, slots %r"
-              % (changes, slots),
-              changes == [[{"field": "journal.enabled", "from": None,
-                            "to": False}]]
-              and slots == ["journal-preimage-do-lw.%s.json" % hashlib.sha256(
-                  _config.CONFIG_REL.encode("utf-8")).hexdigest()[:12]])
-        _do_drive(lw, _do_steps(lw))
-        check("do6b ...and the calls after it are recorded no more",
-              _do_left(lw)[0] == [])
+        # A later flip is its own: the earlier one's row must not swallow it.
+        # Row and slot stamps are whole seconds, hence the wait.
+        time.sleep(1.1)
+        _do_drive(both, [{"write": _config.CONFIG_REL,
+                          "text": json.dumps({"journal": {"enabled": True}})},
+                         _do_cfg_call(both, "PreToolUse", "do-lw", 3),
+                         _OFF_WRITE,
+                         _do_cfg_call(both, "PostToolUse", "do-lw", 3)])
+        check("do8b ...while switching off again, after the trail was turned "
+              "back on by hand, leaves its own row: %r"
+              % (_do_cfg_changes(both),),
+              len(_do_cfg_changes(both)) == 2)
+
+        # A baseline taken while the trail was on outlives a switch-off no
+        # call made. A call that starts under false is not the one that did it.
+        hand = _do_project(root, "by-hand", {"journal": {"enabled": True}})
+        _do_drive(hand, [_do_bash_call(hand, "PreToolUse", "do-hand", 1),
+                         _do_bash_call(hand, "PostToolUse", "do-hand", 1),
+                         _OFF_WRITE,
+                         _do_bash_call(hand, "PreToolUse", "do-hand", 2),
+                         _do_bash_call(hand, "PostToolUse", "do-hand", 2)])
+        check("do9 a call that starts with the trail already off writes no row, "
+              "whatever older baseline it left: %r" % (_do_cfg_changes(hand),),
+              _do_cfg_changes(hand) == [])
 
         # What the disabled path costs, in modules: nothing beyond what loading
         # the hook already pulled - not the trail's library, not git.
