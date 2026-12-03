@@ -1730,11 +1730,35 @@ GATE FAILED: failing-tests (2 subject(s): task P2.3 failed; task BF1.1 no-checks
       <h2>What the trail records</h2>
     </div>
 
-    <p>Every change the plugin's own commands and the panel make to the plan and the config appends
-      one hash-chained row to a journal beside the manifest &mdash; and with
-      <code>journal.enabled</code> true, every tool call's write does too. It is meant to be <strong>committed</strong> &mdash; that is what makes it evidence
-      rather than a log &mdash; and that single fact decides everything else about what a row may
-      hold.</p>
+    <p>The trail is the answer to who did what, when, at what cost and with which verdict. It is one
+      append-only journal beside the manifest, each row hash-chained to the one before and carrying
+      its time (<code>ts</code>) and actor. It is meant to be <strong>committed</strong> &mdash; that
+      is what makes it evidence rather than a log &mdash; and that single fact decides much of what a
+      row may hold. The plan holds the current view and replaces some of it (the newest gate run, the
+      newest CI run, the drive's open stop); the journal keeps the history. Rows you have committed
+      stay.</p>
+
+    <p><code>journal.enabled</code> decides how much is written:</p>
+
+    <div class="tw">
+      <table>
+        <thead><tr><th>Setting</th><th>What is recorded</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>unset (the default)</td>
+            <td>the rows of the plugin's own commands and the panel; a light <code>manifest.edit</code> or <code>config.edit</code> row for an edit tool's write of the plan or the config (actor and resulting <code>stateHash</code>, no field diff); and a command digest for an unsandboxed Bash call. A shell command that rewrites the plan gets no row of its own &mdash; <code>verify</code> reports the file as changed since its last row</td>
+          </tr>
+          <tr>
+            <td><code>true</code></td>
+            <td>also every tool call&rsquo;s write of the plan or the config, a shell command&rsquo;s included, with the field diff, keeping pre-image files under <code>stateDir</code></td>
+          </tr>
+          <tr>
+            <td><code>false</code></td>
+            <td>nothing new, except that an edit tool&rsquo;s write switching the trail off still gets its row. The trail is off, and <code>/audit:doctor</code> warns that no event was checked rather than reporting a complete trail</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
 
     <figure class="fig">
       <figcaption class="fig-head">
@@ -1754,7 +1778,7 @@ GATE FAILED: failing-tests (2 subject(s): task P2.3 failed; task BF1.1 no-checks
 
     <h3>What a row may hold, and what it may not</h3>
 
-    <p>Because the file ships, no row names a machine. A command is stored as
+    <p>Because the file ships, a row is built to name no machine. A command is stored as
       <code>commandSha256</code> + <code>commandBytes</code> + <code>program</code>, so you can still
       ask <em>&ldquo;was it this command?&rdquo;</em> by hashing your candidate while the arguments
       &mdash; where paths, hostnames and tokens live &mdash; are not there. <code>cwd</code> is
@@ -1765,45 +1789,139 @@ GATE FAILED: failing-tests (2 subject(s): task P2.3 failed; task BF1.1 no-checks
       the chain is seeded from that base name, so a name committed there could never be corrected
       without breaking <code>verify</code> on every clone that already had the file.</p>
 
-    <h3>The rows a test run leaves</h3>
+    <p>Some rows do quote output: a session's <code>lastMessage</code> and a gate's
+      <code>failTail</code> are bounded excerpts, kept because a verdict nobody can read is lost.
+      Machine paths are redacted from them, but nothing else is: that redaction <strong>does not look for
+      secrets</strong>, so what a session or a failing test prints &mdash; a host name included &mdash; can reach a committed file.</p>
 
-    <p>The journal <strong>anchors</strong> the evidence ledger rather than duplicating it: an exit
-      code and a duration are things the plugin observed about the machine, not fields of the
-      plan.</p>
+    <h3>The row kinds</h3>
 
     <div class="tw">
       <table>
         <thead><tr><th>Action</th><th>Says</th><th>Written when</th></tr></thead>
         <tbody>
           <tr>
-            <td><code>test.evidence.recorded</code></td>
-            <td>a gate run was written to the evidence record: <code>runId</code>, and the task or
-              phase it was about</td>
-            <td>its subject is the <strong>evidence file</strong>, so it is true the moment the row
-              lands, whatever happens to the plan afterwards</td>
+            <td><code>session.ran</code></td>
+            <td>the session id, <code>role</code>, <code>purpose</code>, <code>model</code>, <code>effort</code>, <code>budgetUsd</code> (the cap), <code>costUsd</code>, exit reason, duration, turns, and an excerpt of the last message</td>
+            <td>the plugin's session runner finishes a run, writer or reviewer</td>
           </tr>
           <tr>
             <td><code>task.testEvidence</code> / <code>phase.testEvidence</code></td>
-            <td>a <code>testEvidence</code> pointer moved, naming <code>from</code> and <code>to</code></td>
-            <td><strong>only after the pointer actually lands.</strong> A pointer refused by another
-              live session leaves the row above standing and no row here, because the chain must
-              never assert a transition that did not happen</td>
+            <td>the gate's verdict: <code>status</code>, the failed steps, <code>failTail</code>, <code>gateDigest</code>, <code>durationMs</code>, <code>scope</code>, and the run the pointer moved <code>from</code> and <code>to</code></td>
+            <td><strong>only after the plan's pointer actually moves</strong>; a refused write leaves no row here, because the chain must never assert a transition that did not happen</td>
+          </tr>
+          <tr>
+            <td><code>full.run</code></td>
+            <td>a full-gate run: <code>runId</code>, <code>status</code>, the tested <code>head</code>, scope and duration</td>
+            <td>the plan holds the full run's record</td>
+          </tr>
+          <tr>
+            <td><code>phase.ci</code></td>
+            <td>a phase's CI run: <code>runId</code>, <code>head</code>, <code>conclusion</code> and the basis for it</td>
+            <td>the CI result is recorded on the phase</td>
+          </tr>
+          <tr>
+            <td><code>drive.stop</code> / <code>drive.answer</code></td>
+            <td>the decision the drive stopped on, its subject and options; then the word and reason that answered it</td>
+            <td>the drive's record gains an open stop, or an answer</td>
+          </tr>
+          <tr>
+            <td><code>owner.prompt</code></td>
+            <td>your typed prompt named one of an open stop's words &mdash; the word, never the prompt text. The <code>drive.answer</code> row cites it, or says that no owner prompt did and the answer came from the session</td>
+            <td>the prompt is submitted</td>
+          </tr>
+          <tr>
+            <td><code>task.writerClaim</code></td>
+            <td>the writer filed its claim for a task; the row names that record by start, round and digest, so a later edit to it is detected</td>
+            <td>the claim is recorded on the task</td>
+          </tr>
+          <tr>
+            <td><code>review.return</code> / <code>review.finding</code> / <code>review.resolve</code> / <code>review.correct</code></td>
+            <td>a reviewer's answer for a task or phase (named by digest), a finding filed, a finding resolved, a recorded review outcome corrected</td>
+            <td>the matching command writes the plan</td>
           </tr>
           <tr>
             <td><code>audit.state.committed</code></td>
             <td>an audit-state commit was made for work no task commit will carry</td>
-            <td>a task went <code>blocked</code>, an infrastructure stop, a red sign-off gate, or
-              <code>/audit:resume</code>'s opening sweep</td>
+            <td>a task went <code>blocked</code>, an infrastructure stop, a red sign-off gate, or <code>/audit:resume</code>'s opening sweep</td>
           </tr>
         </tbody>
       </table>
     </div>
 
-    <p><strong>Each action has exactly one writer</strong> &mdash; never append one by hand, because
-      two writers means duplicate rows and a doctor that can no longer trust the count. These three
-      are written <em>in process</em> rather than by the <code>journal-writes</code> hook, because the
-      hook watches edit <em>tools</em> and these writers use <code>os.replace</code> and
-      <code>git commit</code>.</p>
+    <p>Rows are written by the plugin's own commands and hooks &mdash; never append one by hand. An
+      event row is advisory: if it cannot be appended the work still stands, and the gap is what the
+      completeness check below is for.</p>
+
+    <h3>Who did it</h3>
+
+    <p>Every row carries a kind from a closed list. It is derived from the writing process, not from
+      what the model sent; <code>owner</code> and <code>panel</code> are named by the hook and the
+      panel server, since their environment cannot show it. None of them is a signature: a process
+      running as you can forge a row. A row older than the field carries no kind and is not given
+      one afterwards.</p>
+
+    <div class="tw">
+      <table>
+        <thead><tr><th><code>actor.kind</code></th><th>What it proves</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><code>owner</code></td>
+            <td>a prompt hook read the words from the typed prompt</td>
+          </tr>
+          <tr>
+            <td><code>panel</code></td>
+            <td>the panel server saved it</td>
+          </tr>
+          <tr>
+            <td><code>drive</code></td>
+            <td>an automatic drive started from the owner's prompt wrote it</td>
+          </tr>
+          <tr>
+            <td><code>session</code></td>
+            <td>a Claude Code session ran it. <code>role</code> is <code>writer</code> or <code>reviewer</code> for a session the runner started, and <code>main</code> for the orchestrating session's own Bash. <code>main</code> does <strong>not</strong> say whether you typed the command or the model ran it</td>
+          </tr>
+          <tr>
+            <td><code>ci</code></td>
+            <td>the process environment says a CI runner</td>
+          </tr>
+          <tr>
+            <td><code>shell</code></td>
+            <td>none of the above: a person at a terminal, or a script</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>What it cost</h3>
+
+    <ul>
+      <li><strong>Per session:</strong> <code>costUsd</code> on the <code>session.ran</code> row,
+        beside the cap it ran under. A resumed session reports its whole total so far, so a session
+        is counted <strong>once, by its last entry</strong>.</li>
+      <li><strong>Per task:</strong> the sessions of the task's current start, writer and reviewer
+        alike.</li>
+      <li><strong>Per phase:</strong> the phase's <code>session.ran</code> rows, read off the
+        journal.</li>
+    </ul>
+
+    <p><code>/audit:usage</code> shows the task figures under its task table and the phase figures with <code>--by phase</code>. A session whose last entry holds no
+      cost makes the total <em>unknown</em>, never smaller; what is known is a floor. One limit: if a resumed run's
+      own row was never appended, the phase total keeps the earlier figure.</p>
+
+    <h3>What stays on this machine</h3>
+
+    <p>A session's full stream and stderr are kept by the drive under <code>stateDir</code>, which
+      is local and kept out of git. They are not part of the trail: the committed summary of a
+      session is its <code>session.ran</code> row.</p>
+
+    <h3>Is anything missing?</h3>
+
+    <p><code>/audit:doctor</code> reads the plan against the journal and reports each session, gate
+      run, CI run, drive stop or answer, and writer's claim the plan holds that has no row.
+      <code>/audit:status --gate --fail-on trail-gap</code> turns the same question into a gate
+      condition. Events older than <code>meta.trailSince</code>, stamped by the first task start,
+      are counted apart, since the plan claims no complete trail for them.</p>
 
     <div class="note">
       <div class="label">Tamper-evident, not tamper-proof</div>
