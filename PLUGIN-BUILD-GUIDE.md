@@ -7255,12 +7255,16 @@ each event and the journal row is the copy that survives its replacement, so an 
 holds with no row is one the trail cannot show. `trail_gaps(bodies, rows, since)` takes plan
 documents or phase shards and the journal's rows and matches each event by its own key: a
 `sessions[]` entry by its `sessionId` against a `session.ran` row's `session`, or, for an
-outcome with no session id, by its `record` path (relative in the plan, absolute in the row); a
+outcome with no session id, by its `record` path (repo-relative in the plan and, as the session
+writer logs it, in the row too; an absolute row path ending in the plan's also matches); a
 gate run id the plan holds - a timing stage's, `lastRun`'s, a phase's `fullGateRuns[]`,
 `meta.lastFullRun` - against a row of a gate run's action (`GATE_ACTIONS`: `_evidence_io`'s
 moved-pointer actions and `full.run`) with that `runId`; `phase.ci` against a `phase.ci` row with
 its `runId`; the held `drive.stop` and `drive.answer` against a row of that action on that phase
-whose `ts` is the held `at`; a `writerClaim` against its `task.writerClaim` row by start and round
+recording the same decision - a stop's `decision` and `subject`, an answer's `word` - with a `ts`
+no earlier than the held `at` (never `ts` equal to `at`: the held `at` is stamped before the write
+that appends the row, and the row carries no `at`; nor the stop's `basis` or answer's `reason`,
+which the journal clips); a `writerClaim` against its `task.writerClaim` row by start and round
 (`_filed_returns.record_row`, the one reader of that row). The answer is `gaps`, `before` (the
 gaps older than `since`, the plan's `meta.trailSince`, which the plan does not claim complete),
 `looked` (the events read, by kind) and `basis`: `LOOKED_AT_NOTHING` when the plan held no event,

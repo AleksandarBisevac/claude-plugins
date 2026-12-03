@@ -14,7 +14,9 @@ WHAT IS PINNED, and why each one is here rather than trusted:
   a `looked` of zero with a basis naming that, which the clean plan of ta2 does
   not carry.
 - **Each kind of event is matched by its own key**: a gate run by its run id, a
-  CI run by its `phase.ci` row, a drive stop and answer by the same `at`, a
+  CI run by its `phase.ci` row, a drive stop by its decision and subject and an
+  answer by its word, each row stamped no earlier than the held `at` (ta11 -
+  the real writer appends after stamping `at`, so `ts` never equals it), a
   writer's claim by its start and round. Each fixture row is built from the
   writers' own constants (`_journal_io`'s event actions, `_evidence_io`'s
   moved-pointer actions, `_filed_returns`' claim action and tag), so a renamed
@@ -62,8 +64,34 @@ def _ci_row(run):
             "details": {"phaseId": "P9", "runId": run}}
 
 
-def _drive_row(action, at):
-    return {"action": action, "ts": at, "details": {"phaseId": "P9"}}
+def _drive_row(action, ts, held, asked=None):
+    """A drive row as `drive-phase.py`'s `_drive_rows` builds its details,
+    beside the ids `_event_ids` gives it, for the `held` stop or answer -
+    `asked` the stop an answer answers. The real writer stamps `ts` when it
+    appends, after the held record's `at` was taken, and puts no `at` in the
+    details, so neither is copied here."""
+    if action == _journal_io.DRIVE_STOP_ACTION:
+        details = {"decision": held.get("decision"), "subject": held.get("subject"),
+                   "options": held.get("options"), "basis": held.get("basis")}
+        subject = held.get("subject")
+    else:
+        asked = asked or {}
+        details = {"word": held.get("word"), "reason": held.get("reason"),
+                   "decision": asked.get("decision"),
+                   "subject": asked.get("subject"), "parent": None,
+                   "basis": "no owner prompt named this word"}
+        subject = asked.get("subject")
+    details["phaseId"] = "P9"
+    if subject and subject != "P9":
+        details["taskId"] = subject
+    return {"action": action, "ts": ts, "details": details}
+
+
+STOP = {"at": "2026-12-02T19:30:51Z", "decision": "gate-red-writer",
+        "subject": "P9.1", "basis": "GATE RED: the suite is red",
+        "options": ["resume", "retry", "rerun", "block"]}
+ANSWER = {"word": "resume", "reason": "back to the writer's session",
+          "at": "2026-12-02T19:31:10Z"}
 
 
 def _claim_row(task, claim):
@@ -100,15 +128,16 @@ def _full_task():
              "fullGateRuns": [{"runId": FULL_RUN, "at": "2026-12-02T18:00:00Z"}],
              "ci": {"runId": CI_RUN, "at": "2026-12-02T21:06:04Z",
                     "conclusion": "failure"},
-             "drive": {"stop": {"at": "2026-12-02T19:30:51Z"},
-                       "answer": {"at": "2026-12-02T19:31:10Z"}}}
+             "drive": {"stop": dict(STOP), "answer": dict(ANSWER)}}
     rows = [_session_row(SESSION),
             _run_row(SELECTION_RUN, _evidence_io.ACTION_MOVED["task"]),
             _run_row(RUN, _evidence_io.ACTION_MOVED["task"]),
             _run_row(FULL_RUN, _journal_io.FULL_RUN_ACTION),
             _ci_row(CI_RUN),
-            _drive_row(_journal_io.DRIVE_STOP_ACTION, "2026-12-02T19:30:51Z"),
-            _drive_row(_journal_io.DRIVE_ANSWER_ACTION, "2026-12-02T19:31:10Z"),
+            _drive_row(_journal_io.DRIVE_STOP_ACTION, "2026-12-02T19:30:53Z",
+                       STOP),
+            _drive_row(_journal_io.DRIVE_ANSWER_ACTION, "2026-12-02T19:31:12Z",
+                       ANSWER, STOP),
             _claim_row(task, claim)]
     return [phase], rows
 
@@ -145,8 +174,8 @@ def _cases(check):
 
     unnamed = _plan(_session_task(record=RECORD))
     absolute = "/home/someone/checkout/" + RECORD
-    check("ta5 an outcome with no session is matched by its record path, the "
-          "row holding it absolute: %r"
+    check("ta5 an outcome with no session is matched by its record path, an "
+          "absolute row path ending in the plan's: %r"
           % (M.trail_gaps(unnamed, [_session_row(record=absolute)], None),),
           M.trail_gaps(unnamed, [_session_row(record=absolute)], None)["gaps"] == []
           and [g["ref"] for g in M.trail_gaps(unnamed, [], None)["gaps"]]
@@ -184,13 +213,57 @@ def _cases(check):
               k.rsplit(":", 1)[1]))] == expected)
 
     moved = [dict(row) for row in rows]
-    moved[5] = _drive_row(_journal_io.DRIVE_STOP_ACTION, "2026-12-02T19:30:52Z")
+    moved[5] = _drive_row(_journal_io.DRIVE_STOP_ACTION, "2026-12-02T19:30:53Z",
+                          dict(STOP, decision="high-risk"))
     moved[1] = _run_row(SELECTION_RUN, _journal_io.PHASE_CI_ACTION)
-    check("ta7b a drive.stop row at another `at`, and a run id under an action "
-          "that is not a gate run's, close nothing: %r"
+    check("ta7b a drive.stop row recording another decision, and a run id under "
+          "an action that is not a gate run's, close nothing: %r"
           % (M.trail_gaps(phases, moved, None)["gaps"],),
           sorted(g["kind"] for g in M.trail_gaps(phases, moved, None)["gaps"])
           == sorted([M.KIND_GATE, M.KIND_DRIVE]))
+
+    # The real writer: `stop_record` (or `unpark`'s change) stamps the held
+    # `at`, then `write_drive_record` appends the row, whose `ts` is the
+    # append - later, and the row carries no `at`. Matching by `ts == at` read
+    # every real decision as a gap; this fixture's ts are each later than the
+    # held `at`, so it tells the two readings apart.
+    drive_plan = [{"id": "P9", "tasks": [],
+                   "drive": {"stop": dict(STOP), "answer": dict(ANSWER)}}]
+    written = [_drive_row(_journal_io.DRIVE_STOP_ACTION, "2026-12-02T19:30:53Z",
+                          STOP),
+               _drive_row(_journal_io.DRIVE_ANSWER_ACTION, "2026-12-02T19:31:12Z",
+                          ANSWER, STOP)]
+    got = M.trail_gaps(drive_plan, written, None)
+    clipped = [dict(written[0], details=dict(written[0]["details"],
+                                             basis="GATE RED: the s")),
+               dict(written[1], details=dict(written[1]["details"],
+                                             reason="back to"))]
+    earlier = [dict(row, ts="2026-12-02T19:00:00Z") for row in written]
+    check("ta11 a drive.stop and drive.answer row written the way "
+          "write_drive_record writes them - ts later than the held at, details "
+          "carrying the decision, subject and word - give no gap, even with the "
+          "journal's clipped basis and reason; the same rows stamped BEFORE the "
+          "held at are an earlier decision and close nothing: %r / %r"
+          % (got, M.trail_gaps(drive_plan, earlier, None)["gaps"]),
+          got["gaps"] == [] and got["looked"][M.KIND_DRIVE] == 2
+          and M.trail_gaps(drive_plan, clipped, None)["gaps"] == []
+          and sorted(g["ref"] for g in M.trail_gaps(
+              drive_plan, earlier, None)["gaps"])
+          == sorted([_journal_io.DRIVE_STOP_ACTION,
+                     _journal_io.DRIVE_ANSWER_ACTION]))
+
+    # The session writer logs `record` repo-relative, exactly as the plan
+    # holds it (docs/audit/journal/2026-12*.jsonl); ta5 feeds only absolute
+    # paths, so this is the case the relative branch answers to.
+    relative = M.trail_gaps(unnamed, [_session_row(record=RECORD)], None)
+    check("ta12 an outcome's repo-relative record path in the row matches the "
+          "plan's relative one, an absolute one ending in it does too, and a "
+          "relative path of another record does not: %r" % (relative,),
+          relative["gaps"] == [] and relative["looked"][M.KIND_SESSION] == 1
+          and M.trail_gaps(unnamed, [_session_row(record=absolute)],
+                           None)["gaps"] == []
+          and M.trail_gaps(unnamed, [_session_row(
+              record=RECORD.replace("P9.1", "P9.2"))], None)["gaps"] != [])
 
     timed = [_session_task(sessionId=SESSION, startedAt="2026-12-02T10:00:00Z")]
     timed[0]["sessions"].append({"sessionId": OTHER,

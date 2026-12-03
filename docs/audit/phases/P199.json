@@ -9232,7 +9232,7 @@
     {
       "id": "P199.21-qq3",
       "title": "An answer the owner typed is recorded as the owner's",
-      "status": "in_progress",
+      "status": "done",
       "description": "Plan: quality-gates-internal plans/2026-12-02-complete-trail.md (owner requirement: who did what, when, at what cost, with which verdict, must not be lost; owner chose this task 2026-12-02). PROPERTY: the trail tells the owner's typed answer to a drive decision apart from the orchestrating model's. On UserPromptSubmit (the existing owner-prompt path: _config.owner_prompt / standing_entry, written by detect-plan-skip.py), when the typed prompt carries one of the open drive stop's option words (phase.drive.stop.options), append an owner.prompt row (actor kind owner, via owner-prompt) holding the word and the decision's identity (phase, decision, stop at) - never the prompt text. The drive.answer row (written by write_drive_record since the drive-stop task) then cites that owner.prompt row when one names the same word for the same stop, or says no owner prompt named it (so the answer came from the session, not shown to be the owner's). TDD FIRST: a prompt 'carry' while a stop offers carry leaves one owner.prompt row; the following drive.answer row cites it; an answer with no such prompt says so. Prompt text is never stored (redaction boundary). MUST STAY GREEN: python3 tools/bench-hooks.py --gate, python3 tools/gate-parity.py (SECURITY.md fail-mode table matches hooks.json). REGRESSION: the gate is green.",
       "files": [
         "plugins/audit/hooks/detect-plan-skip.py",
@@ -9270,14 +9270,16 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "e931cca510ac",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, SECURITY.md, changelog.d/P199.21-qq3.added.md, plugins/audit/hooks/_config.py, plugins/audit/hooks/detect-plan-skip.py, plugins/audit/scripts/governance/drive-phase.py, tests/test_detect_plan_skip.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P199.21-qq3 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-03T00:17:12Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-03T01:02:26Z",
+      "verifiedBy": [
+        "tests/test_detect_plan_skip.py: a prompt 'carry' while a stop offers carry leaves one owner.prompt row; the following drive.answer row cites it; an answer with no such prompt says so. Prompt text is never stored (redaction boundary)."
+      ],
       "notes": [
         {
           "at": "2026-12-02T23:54:57Z",
@@ -9458,17 +9460,42 @@
             "ms": 217672,
             "basis": "durationMs in run 2026-12-03T01:02:02Z.3e7d3c's record (run-test-gate --record)",
             "runId": "2026-12-03T01:02:02Z.3e7d3c"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline not run (reused, key 98013e7c996575d5, recorded at 2026-12-03T00:34:01Z), task 247.12 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 257389,
+            "startedAt": "2026-12-03T00:53:44Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-03T01:02:02Z.3e7d3c",
+            "kind": "wait",
+            "ms": 0,
+            "startedAt": "2026-12-03T00:58:05Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit e931cca510ac",
+            "kind": "commit",
+            "ms": 2310,
+            "startedAt": "2026-12-03T01:02:21Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-03T00:46:25Z.856a07",
+            "kind": "wait",
+            "ms": 3000,
+            "startedAt": "2026-12-03T00:42:58Z"
+          },
+          {
+            "basis": "durationMs in run 2026-12-03T00:46:25Z.856a07",
+            "kind": "base",
+            "ms": 204279,
+            "runId": "2026-12-03T00:46:25Z.856a07",
+            "startedAt": "2026-12-03T00:43:01Z"
           }
         ],
         "firstStartedAt": "2026-12-03T00:17:12Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-03T00:17:12Z",
-        "dirtyPaths": 3,
-        "record": "9d9b267151c442ba8b1d04fea6c9d869"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -9812,12 +9839,52 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "e931cca510ac",
+        "at": "2026-12-03T01:02:26Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-03T00:58:01Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_detect_plan_skip.py tests/test_drive_without_model.py tests/test__config.py tests/test_hooks.py tests/test_drive_phase.py tests/test__journal_io.py tests/test__refs.py` in a throwaway tree at HEAD exited 1 with 4 of 53 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - oa1 (house FAIL), oa2 (house FAIL), oa3 (house FAIL), oa4 (house FAIL): SELFTEST FAILED: 49/53 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:eef3ccfd189f8bac073074dc024efc273b016e8f3c83226b28ec03cff126e1dd; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-03T01:02:02Z.3e7d3c, held for this start as run 2026-12-03T01:02:07Z.7b3d12, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test_detect_plan_skip.py tests/test_drive_without_model.py tests/test__config.py tests/test_hooks.py tests/test_drive_phase.py tests/test__journal_io.py tests/test__refs.py` as a step of its own, exit 0 over 2683 check(s) - no fewer than the task leg's 53 collected - and named tests/test__config.py, tests/test_detect_plan_skip.py, tests/test_drive_phase.py, tests/test_drive_without_model.py, tests/test_hooks.py, its recorded digest of the declared files matching them as filed",
+        "fixLeg": "task-gate",
+        "head": "f877b84326fd4f1abfad6888191e745d7c8409b0",
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__config.py",
+              "sha256": "sha256:2f40b982235c964a11b549c1e6d6c4717d5a26598c5347ae579ccaa6c09fbe4b"
+            },
+            {
+              "path": "tests/test_detect_plan_skip.py",
+              "sha256": "sha256:b7f1c62a0fae26092367177001eeaf7fbee5b4a7ffc0c2813fdcb7862b5279b0"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:6b7da457baef1aa77a13731c9b3eacd9d12a7630943b883bdd2499d01f5ef416"
+            },
+            {
+              "path": "tests/test_drive_without_model.py",
+              "sha256": "sha256:4a4aee4e948268e8d59cf177df7f13cc121eceb26ddc343b3372ae191b80e0a8"
+            },
+            {
+              "path": "tests/test_hooks.py",
+              "sha256": "sha256:87676e6f1c0dd3a666e9dcd41ab82d16d1d115aa5b73f75893119f9f09a4ceec"
+            }
+          ],
+          "sha256": "sha256:df2fccc61e34c01b6fb5da4ab142a8b3c4a105fa02df1039eda9078e7086c6b2"
+        },
+        "fixLegRunId": "2026-12-03T01:02:02Z.3e7d3c"
       }
     },
     {
       "id": "P199.22-qq3",
       "title": "The trail check matches a drive row by the decision it records",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Plan: quality-gates-internal plans/2026-12-02-complete-trail.md. Fixes two review findings on the completeness reader (_trail_audit.py). HIGH: it matched a drive.stop/drive.answer row by the row's `ts` against the held record's `at`, but the real writer stamps those at different moments (the held `at` is taken by stop_record or inside unpark's change before write_drive_record appends the row, whose ts is the append time), so every real drive decision would read as a gap - a false FINDING on every phase. PROPERTY: a drive row is matched by the decision it records - the `at` (and decision/word) the row's own details carry, as write_drive_record writes them (read tests/test_drive_phase.py and drive-phase.py write_drive_record for the real shape; build the fixture by calling the real row builder or copying its exact details keys, never a hand-made row) - never by the row's ts. MED: the docstring, the guide section and case ta5 say a session.ran row holds `record` absolute while the plan holds it relative; real rows (docs/audit/journal/2026-12*.jsonl) hold it repo-relative, and ta5 feeds only absolute paths, so the relative branch of `_record_logged` is untested. Make the docstring and guide true, and add the relative case. Prove both red first: the drive case fails on the current ts matching; deleting the relative branch fails the new record case. REGRESSION: the gate is green.",
       "files": [
         "plugins/audit/scripts/governance/_trail_audit.py",
@@ -9843,22 +9910,331 @@
       "dependsOn": [
         "P199.10"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-03T01:02:38Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
         {
           "at": "2026-12-02T23:40:30Z",
           "text": "Also carries review finding P199-R22 (med): tests/test__trail_audit.py has no case reaching the accepted-record path of _last_run_events. Make _full_task's task lastRun a record held_record accepts (with at and gateSource) and give the phase one too, each with its own run row, so ta6/ta7 require both gaps; keep a separate case for a refused record that still owes its run's row; show each new case red by removing the path it covers."
+        },
+        {
+          "at": "2026-12-03T01:02:42Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-03T01:02:38Z over scope 6c87e7c9e041"
+        },
+        {
+          "at": "2026-12-03T01:08:55Z",
+          "text": "writer session 68253311-d4af-4d6f-8374-ad06ce98ac45 round 0: total_cost_usd=1.3461298000000002 (from its own result; stream P199.22-qq3.writer.20261203T010244Z.39375.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-03T01:21:16Z",
+          "text": "drive mark: confirmed for the start of 2026-12-03T01:02:38Z"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P199.22-qq3.20261203T010238Z.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-03T01:02:43Z"
+          },
+          {
+            "basis": "durationMs in session record P199.22-qq3.20261203T010238Z.0.jsonl",
+            "kind": "writer",
+            "ms": 278831,
+            "round": 1,
+            "startedAt": "2026-12-03T01:02:44Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-03T01:16:43Z",
+            "ms": 18024,
+            "basis": "selectionMs in run 2026-12-03T01:20:39Z.7e00fb's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-03T01:20:39Z.7e00fb"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-03T01:17:02Z",
+            "ms": 217137,
+            "basis": "durationMs in run 2026-12-03T01:20:39Z.7e00fb's record (run-test-gate --record)",
+            "runId": "2026-12-03T01:20:39Z.7e00fb"
+          }
+        ],
+        "firstStartedAt": "2026-12-03T01:02:38Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-03T01:02:38Z",
+        "dirtyPaths": 3,
+        "record": "dc0489a588ce56b08971699e1aea6bee"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261203T010238Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "68253311-d4af-4d6f-8374-ad06ce98ac45",
+          "record": ".claude/state/sessions/drive/P199.22-qq3.20261203T010238Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 1.3461298000000002,
+          "stream": ".claude/state/sessions/P199.22-qq3.writer.20261203T010244Z.39375.jsonl",
+          "head": "e931cca510ac463a2696d66f3500b9fa6162f9ae",
+          "startedAt": "2026-12-03T01:02:44Z",
+          "ms": 278831
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-03T01:20:45Z.05a877",
+        "status": "passed",
+        "durationMs": 578,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:452521fbdaa93b4929f9fc1ca2cac7a9ca36d8cc28937caf30f6a188bc4d06ea",
+        "deferredDropped": 152,
+        "reuseKey": "1:sha256:ece634d1f1a59c2357fc2a5c521e2de18f32a6e033ce6fabdc6d72f6b1336b54",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-03T01:20:39Z.7e00fb",
+          "ts": "2026-12-03T01:20:39Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 138,
+        "at": "2026-12-03T01:20:45Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-03T01:20:39Z.7e00fb",
+          "startedAt": "2026-12-03T01:17:02Z",
+          "durationMs": 217137,
+          "selectionMs": 18024,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:ece634d1f1a59c2357fc2a5c521e2de18f32a6e033ce6fabdc6d72f6b1336b54",
+          "gateDigest": "sha256:452521fbdaa93b4929f9fc1ca2cac7a9ca36d8cc28937caf30f6a188bc4d06ea",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py",
+            "tests/test__id_refs.py"
+          ],
+          "deferredDropped": 152,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-03T01:16:43Z-c9a48c08",
+          "gateReach": {
+            "gaps": []
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 1 more), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__trail_audit.py"
+            ],
+            "coverageBasis": "the runner named 13 path(s); the work under test declares 4 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 5/5 and 8 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P199.22-qq3.fixed.md, plugins/audit/scripts/governance/_trail_audit.py; breadth: the run named 8 suite path(s) and this task declares 4 file(s), and 7 of them are suites the task neither declares nor is named after (test__deps.py, test_drive_phase.py, tests/_harness.py, tests/test__deps.py, tests/test__journal_io.py, tests/test__refs.py, tests/test_drive_phase.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-03T01:20:39Z",
+          "testedState": {
+            "head": "e931cca5",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:77571d0518a50800a76498a4ffe4124b0288fb2a8221b239a34680b87653d620",
+            "scopeBasis": "4 declared file(s); 4 read, 0 missing",
+            "scopeListDigest": "sha256:e69f6b0903d0ac34d48a90e2a8757254b31dedb93e0fb7b0b681b30b4d133a23",
+            "dirtyDigest": "sha256:3db58ed215218ca5ca3f161261478432247263e9cc77595aeaba6aef09372e36",
+            "dirtyBasis": "git described the tree before the run; 7 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 9087,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test__trail_audit.py tests/test_drive_phase.py tests/test__journal_io.py tests/test__deps.py tests/test__refs.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 207993,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 2212,
+                "files": [
+                  {
+                    "path": "tests/test__trail_audit.py",
+                    "cases": 13,
+                    "seconds": 0.2
+                  },
+                  {
+                    "path": "tests/test__deps.py",
+                    "cases": 313,
+                    "seconds": 130.0
+                  },
+                  {
+                    "path": "tests/test__journal_io.py",
+                    "cases": 310,
+                    "seconds": 13.0
+                  },
+                  {
+                    "path": "tests/test__refs.py",
+                    "cases": 293,
+                    "seconds": 21.8
+                  },
+                  {
+                    "path": "tests/test_drive_phase.py",
+                    "cases": 1283,
+                    "seconds": 1466.9
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (5 timed); tests/test_drive_phase.py 1466.9s; tests/test__deps.py 130.0s; tests/test__refs.py 21.8s",
+              "command": "python3 tools/sweep-selftests.py tests/test__trail_audit.py tests/test_drive_phase.py tests/test__journal_io.py tests/test__deps.py tests/test__refs.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-03T01:20:39Z.7e00fb",
+            "launch": "2026-12-03T01:16:43Z-c9a48c08",
+            "status": "passed",
+            "at": "2026-12-03T01:20:39Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-03T01:20:45Z.05a877",
+        "status": "passed",
+        "at": "2026-12-03T01:20:45Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-03T01:02:38Z",
+        "round": 1,
+        "at": "2026-12-03T01:20:56Z",
+        "scopeDigest": "sha256:77571d0518a50800a76498a4ffe4124b0288fb2a8221b239a34680b87653d620",
+        "scope": [
+          "plugins/audit/scripts/governance/_trail_audit.py",
+          "tests/test__trail_audit.py",
+          "PLUGIN-BUILD-GUIDE.md",
+          "changelog.d/P199.22-qq3.fixed.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P199.22-qq3.fixed.md, plugins/audit/scripts/governance/_trail_audit.py, tests/test__trail_audit.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P199.22-qq3 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__trail_audit.py: a drive.stop row written the way write_drive_record writes it (row ts later than the held stop's at, details carrying the stop's own at) gives no gap; a session.ran row whose record is repo-relative matches the plan's relative record and an absolute one does too"
+          ],
+          "redFirst": {
+            "at": "2026-12-03T01:16:41Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test__trail_audit.py tests/test_drive_phase.py tests/test__journal_io.py tests/test__deps.py tests/test__refs.py` in a throwaway tree at HEAD exited 1 with 4 of 13 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - ta6 (house FAIL), ta7 (house FAIL), ta7b (house FAIL), ta11 (house FAIL): SELFTEST FAILED: 9/13 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:9fd98536f549ce3ec1032bcae3527dd60e0042c01a0e94cd681c299a85212674; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-03T01:20:39Z.7e00fb, held for this start as run 2026-12-03T01:20:45Z.05a877, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test__trail_audit.py tests/test_drive_phase.py tests/test__journal_io.py tests/test__deps.py tests/test__refs.py` as a step of its own, exit 0 over 2212 check(s) - no fewer than the task leg's 13 collected - and named tests/test__trail_audit.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "e931cca510ac463a2696d66f3500b9fa6162f9ae",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__trail_audit.py",
+                  "sha256": "sha256:b4c2b09d67bb9543b16fd043ea3710f118a429fc62442073ee5b97717609f35f"
+                }
+              ],
+              "sha256": "sha256:dc5e5c72518c3ff8b6007aeb136ce7a1b186e4ea10f55d8e57f7a98df06df61a"
+            },
+            "fixLegRunId": "2026-12-03T01:20:39Z.7e00fb"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:a5d0d1130e10e23b00a424b78f99a9183a495257b0352a5183cb33b23216edcc\",\"dirtyDigest\":\"sha256:31d26d8a36c57557c49206f9823ed73b8a1e511edb35190fcb112b69ea56b6e7\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"31ef589c53e70a91\",\"changelog.d/P199.22-qq3.fixed.md\":\"68af78c7834ec06c\",\"plugins/audit/scripts/governance/_trail_audit.py\":\"605f77fc46b91d58\",\"tests/test__trail_audit.py\":\"b4c2b09d67bb9543\"},\"head\":\"e931cca5\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P199.22-qq3.fixed.md\",\"plugins/audit/scripts/governance/_trail_audit.py\",\"tests/test__trail_audit.py\"],\"scopeDigest\":\"sha256:77571d0518a50800a76498a4ffe4124b0288fb2a8221b239a34680b87653d620\",\"v\":2}",
+          "writerClaim": "I changed the trail check (`_trail_audit.py`) so it matches a drive row by the decision the row records, not by its `ts`. On the real P199 plan and journal it now reports no drive gaps, where the old match reported both the held stop and the held answer as missing. The selftest for this file passes (13/13) and the pre-gate is clean. In the requested sweep, 4 of 5 files are clean; `tests/test_drive_phase.py` passes all 1283 of its cases but is flagged red for a file my own session wrote while it ran (explained at the end).\n\n**One thing in the brief was wrong.** It said to match on \"the `at` the row's own details carry\". Real drive rows carry no `at`: `_drive_rows` in `drive-phase.py` says so in its docstring (\"Neither carries `at`: a row has its `ts`\"). So a drive row is now matched by:\n- **a stop:** its `decision` and `subject`;\n- **an answer:** its `word`;\n- **both:** the row must be stamped no earlier than the held `at`. The drive takes `at` before the write that adds the row, so a row's `ts` is never earlier.\n\nThe stop's `basis` and the answer's `reason` are not used. The journal shortens long text, and the real P199 stop row's `basis` does not equal the plan's copy. The real data shows the original bug: held stop `at` 00:46:32Z, row `ts` 00:46:34Z.\n\n**`record` paths:** real `session.ran` rows hold `record` as a repo-relative path, the same as the plan. The docstring, the guide section and case ta5 now say that, with an absolute path ending in the plan's path still matching.\n\n**New and changed cases:**\n- **ta11:** stop and answer rows built with `_drive_rows`' exact details keys, stamped later than the held `at`, give no gap. Shortened `basis`/`reason` still match. The same rows stamped before `at` close nothing.\n- **ta12:** a repo-relative row path matches, an absolute one matches, and another task's relative path does not.\n- **Fixture:** the shared drive fixture now uses the real row shape. ta7b now tests \"a row recording another decision\".\n\n**Red-first** (each mutation confirmed applied, file restored, `__pycache__` cleared):\n- Restoring the `ts == at` match fails ta11, ta6, ta7 and ta7b.\n- Deleting the relative branch fails ta12.\n- Removing the `ts >= at` bound fails ta11 (the other direction).\n\n**Checks:** `_deps.py --register-citations` found 0 citations; `release.py changelog-check` refuses no fragment; ruff and vermin are clean on both `.py` files.\n\n**Why `test_drive_phase.py` is flagged:** its cases all passed. The finding is that `.claude/state/sessions/P199.22-qq3.writer.20261203T010244Z.39375.jsonl` was rewritten during the run. That is this session's own record, and it grew from 320678 to 328063 bytes after the sweep had finished, with no sweep running. The sweep runner leaves out the live session's files only by name, and that list does not include `state/sessions/<task>.writer.*.jsonl`. That is a gap in `tools/sweep-selftests.py`, which this task doesn't own, so I left it alone. It should go into the plan's Faults section rather than be fixed here.\n\n**Dependants:**\n- `tests/test__trail_audit.py` (imports the module): changed. It has the new drive fixture shape and ta11/ta12, and its header docstring now describes the drive key.\n- `PLUGIN-BUILD-GUIDE.md` (names the path): changed. The section at about line 7251 now gives the real drive key and the repo-relative `record`. The tree line at 202 is still correct because it describes only what is read, not how.\n- `trail_gaps` (used in the guide, `changelog.d/P199.10.added.md` and the test): still correct. Its signature and return shape are unchanged; only how a drive event counts as logged changed.\n- `tests/test__trail_audit.py` (named by path in the guide): still correct, same path.\n- The guide's dependants (evals, `_doctor_hygiene.py`, other `tests/`): still correct. They name the guide by basename or another section, and only the `_trail_audit.py` section changed.\n- `changelog.d/P199.22-qq3.fixed.md`: new; nothing names it.\n\nThe changes are left uncommitted.\n\n```\nclaims:\n- drive rows carry no `at`: read in drive-phase.py `_drive_rows` (docstring + details keys) and in a real P199 drive.stop row\n- held `at` precedes the row's ts: P199 stop at 00:46:32Z vs row ts 00:46:34Z; answer 00:46:53Z vs 00:46:55Z\n- the journal shortens basis: the real row's basis != the plan's basis (measured above); so neither basis nor reason is a key\n- ta11/ta12 can fail: three mutations each went red (listed above), restored with cmp-verified identity\n- real P199 has no drive gap now: trail_gaps over docs/audit/phases/P199.json + 2026-12 journal -> drive gaps []\n- no number written into prose in the docstring, guide or changelog\n```\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test__trail_audit.py\", \"line\": 242}, \"2\": {\"delivered\": true, \"file\": \"tests/test__trail_audit.py\", \"line\": 259}}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P199.22-qq3.fixed.md",
+            "plugins/audit/scripts/governance/_trail_audit.py",
+            "tests/test__trail_audit.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n- drive rows carry no `at`: read in drive-phase.py `_drive_rows` (docstring + details keys) and in a real P199 drive.stop row\n- held `at` precedes the row's ts: P199 stop at 00:46:32Z vs row ts 00:46:34Z; answer 00:46:53Z vs 00:46:55Z\n- the journal shortens basis: the real row's basis != the plan's basis (measured above); so neither basis nor reason is a key\n- ta11/ta12 can fail: three mutations each went red (listed above), restored with cmp-verified identity\n- real P199 has no drive gap now: trail_gaps over docs/audit/phases/P199.json + 2026-12 journal -> drive gaps []\n- no number written into prose in the docstring, guide or changelog",
+          "testsAddGaps": [
+            "tests/test__trail_audit.py: a drive.stop row written the way write_drive_record writes it (row ts later than the held stop's at, details carrying the stop's own at) gives no gap; a session.ran row whose record is repo-relative matches the plan's relative record and an absolute one does too - no case id bound (`casesAdded[0]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      }
     },
     {
       "id": "P199.23-qq3",
@@ -11454,21 +11830,19 @@
   "startedAt": "2026-12-02T16:29:02Z",
   "drive": {
     "stop": {
-      "at": "2026-12-03T00:46:32Z",
-      "decision": "gate-red-writer",
-      "subject": "P199.21-qq3",
-      "basis": "GATE RED: python3 tools/sweep-selftests.py tests/test_detect_plan_skip.py tests/; red the task introduced: tests/test__journal_io.py, tests/test_detect_plan_skip.py; session f71a42a9, round 1/2",
+      "at": "2026-12-03T01:21:00Z",
+      "decision": "high-risk",
+      "subject": "P199.22-qq3",
+      "basis": "decide high-risk P199.22-qq3: risk is high, so a human confirms before its commit",
       "options": [
-        "resume",
-        "retry",
-        "rerun",
+        "confirm",
         "block"
       ]
     },
     "answer": {
-      "word": "resume",
-      "reason": "red the task introduced: dk1 in test__journal_io and oa1/oa3 in test_detect_plan_skip; back to the writer's session",
-      "at": "2026-12-03T00:46:53Z"
+      "word": "confirm",
+      "reason": "standing high-risk approval (owner, 2026-10-14)",
+      "at": "2026-12-03T01:21:13Z"
     },
     "waves": 3,
     "signOff": {
@@ -11482,10 +11856,10 @@
     }
   },
   "ci": {
-    "runId": "46998656398",
-    "sha": "c26ebd59f6304337459386d12d71642e532dff7c",
-    "at": "2026-12-03T00:14:28Z",
-    "conclusion": "cancelled",
-    "supersedes": "46996614987"
+    "runId": "47001629689",
+    "sha": "0c9ae182a155ba2df1c034b6fbee19943f84b486",
+    "at": "2026-12-03T01:02:28Z",
+    "conclusion": "success",
+    "supersedes": "46998656398"
   }
 }

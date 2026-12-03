@@ -16,14 +16,20 @@ a gap:
 
   session   a `sessions[]` entry, by its `sessionId` against a `session.ran`
             row's `session`; an outcome with no session id by its `record`
-            path, which the row holds absolute and the plan relative
+            path - the same repo-relative path the plan holds, or an absolute
+            one ending in it
   gate      a run id the plan holds (a timing stage's, `lastRun`'s, a phase's
             `fullGateRuns[]`, `meta.lastFullRun`) against a row of a gate
             run's action - a moved pointer or a full run - with that `runId`
   ci        `phase.ci.runId` against a `phase.ci` row with that `runId`
   drive     the held `drive.stop` / `drive.answer` against a row of that action
-            on that phase whose `ts` is the held `at`: neither row carries `at`
-            because a row has its `ts`
+            on that phase recording the same decision - a stop by its
+            `decision` and `subject`, an answer by its `word` - stamped no
+            earlier than the held `at`. Never by `ts` equal to `at`: the held
+            `at` is taken before the write that appends the row, whose `ts` is
+            the append, and the row carries no `at` of its own. Not by the
+            stop's `basis` or the answer's `reason` either: the journal clips
+            long text, so a row's copy can differ from the plan's
   claim     a task's `writerClaim` against its `task.writerClaim` row, by the
             claim's start and round (`_filed_returns.record_row`)
 
@@ -93,7 +99,7 @@ def _dict_rows(rows):
 
 def _row_index(rows):
     """What each kind of event is looked up by, read once off `rows`."""
-    sessions, records, runs, ci, drive = set(), [], set(), set(), set()
+    sessions, records, runs, ci, drive = set(), [], set(), set(), []
     for row in rows:
         action, details = row.get("action"), _details(row)
         if action == _journal_io.SESSION_RAN_ACTION:
@@ -106,13 +112,33 @@ def _row_index(rows):
         elif action == _journal_io.PHASE_CI_ACTION and details.get("runId"):
             ci.add((str(details.get("phaseId")), str(details["runId"])))
         elif action in (_journal_io.DRIVE_STOP_ACTION, _journal_io.DRIVE_ANSWER_ACTION):
-            drive.add((action, str(details.get("phaseId")), row.get("ts")))
+            drive.append((action, str(details.get("phaseId")), str(row.get("ts")),
+                          _drive_key(action, details)))
     return {"sessions": sessions, "records": records, "runs": runs, "ci": ci,
             "drive": drive}
 
 
+def _drive_key(action, decision):
+    """What a drive stop or answer is matched by, read off the row's details
+    or the held record alike: the stop's decision and its subject, the
+    answer's word."""
+    if action == _journal_io.DRIVE_STOP_ACTION:
+        return (str(decision.get("decision")), str(decision.get("subject")))
+    return (str(decision.get("word")),)
+
+
+def _drive_logged(drive, action, pid, held):
+    """True when a row of `action` on phase `pid` records the decision `held`
+    holds, appended at or after the held `at`."""
+    key, at = _drive_key(action, held), str(held["at"])
+    return any(row[:2] == (action, pid) and row[3] == key and row[2] >= at
+               for row in drive)
+
+
 def _record_logged(records, record):
-    """True when a row's (absolute) record path is the plan's (relative) one."""
+    """True when a row's record path is the plan's: the same repo-relative
+    path, which is what the session writer logs, or an absolute one ending in
+    it."""
     wanted = str(record).replace("\\", "/")
     return any(held == wanted or held.endswith("/" + wanted) for held in records)
 
@@ -225,9 +251,9 @@ def _phase_events(phase, index):
         held = drive.get(key)
         if isinstance(held, dict) and held.get("at"):
             events.append(_event(KIND_DRIVE, pid, action, held["at"],
-                                 "%s's held %s at %s has no %s row with that ts"
-                                 % (pid, key, held["at"], action),
-                                 (action, pid, held["at"]) in index["drive"]))
+                                 "%s's held %s at %s has no %s row recording "
+                                 "that decision" % (pid, key, held["at"], action),
+                                 _drive_logged(index["drive"], action, pid, held)))
     return events
 
 
