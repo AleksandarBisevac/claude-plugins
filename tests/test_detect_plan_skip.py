@@ -531,6 +531,102 @@ def _standing_cases(check):
         _sh.rmtree(str(proj), ignore_errors=True)
 
 
+# --- the owner's typed answer to a drive stop ---------------------------------
+# Spelled here, not read off the module: the action is what the trail carries.
+OWNER_PROMPT_ACTION = "owner.prompt"
+# A phrase only the prompt holds, so the journal's bytes can be searched for it.
+PROMPT_ONLY = "zq-prompt-only-phrase"
+
+
+def _owner_answer_cases(check):
+    """A word the owner typed for an open stop is journaled as the owner's,
+    without the prompt; the drive's answer cites it, or says nothing did."""
+    import shutil as _sh
+    import _journal_io
+    proj = Path(tempfile.mkdtemp(prefix="dps-owner-answer-"))
+    held_env = os.environ.get(WRITER_MARKER)
+    os.environ.pop(WRITER_MARKER, None)
+    try:
+        plan = {"meta": {"version": 2}, "phases": [
+            {"id": "P1", "title": "one", "status": "in_progress", "tasks": [
+                {"id": "P1.1", "title": "a", "status": "pending"}]}]}
+        (proj / "docs" / "audit").mkdir(parents=True, exist_ok=True)
+        mpath = proj / "docs" / "audit" / "audit-plan.json"
+        mpath.write_text(json.dumps(plan), encoding="utf-8")
+        drive = _loader.load_script("drive-phase.py", modname="dp_for_owner")
+        ctx = {"manifest": str(mpath), "phase": "P1", "project": str(proj),
+               "config": None, "did": []}
+
+        def stop_at(at):
+            stop = {"at": at, "decision": "undeclared-change",
+                    "subject": "P1.1", "basis": "a stray file",
+                    "options": ["carry", "block"],
+                    drive.PARKED_FIELD: {"decision": "undeclared-change",
+                                         "task": "P1.1", "start": "s"}}
+            drive.write_drive_record(ctx, lambda held: dict(held, stop=stop),
+                                     "a stop")
+
+        def rows(action):
+            return [r for r in _journal_io.read_all(str(proj))
+                    if r.get("action") == action]
+
+        stop_at("2026-01-02T03:04:05Z")
+        rc_plain, _o = _prompt_hook(proj, _owner_payload("go on with it"))
+        rc, out = _prompt_hook(proj, _owner_payload(
+            "carry - %s" % (PROMPT_ONLY,)))
+        owned = rows(OWNER_PROMPT_ACTION)
+        stops = rows("drive.stop")
+        stop_ref = (str(stops[-1].get("hash") or "")[:12]
+                    if len(stops) == 1 else None)
+        one = owned[0] if len(owned) == 1 else {}
+        d = one.get("details") or {}
+        actor = one.get("actor") or {}
+        check("oa1 a prompt 'carry' while a stop offers carry leaves exactly one "
+              "owner.prompt row, the owner's, naming the word and the stop "
+              "(phase, decision, and the stop by its drive.stop row); a prompt "
+              "naming no option leaves "
+              "none: %r" % ((rc_plain, rc, out, owned),),
+              rc_plain == 0 and rc == 0 and len(owned) == 1
+              and d.get("word") == "carry" and d.get("phaseId") == "P1"
+              and d.get("decision") == "undeclared-change"
+              and d.get("subject") == "P1.1"
+              and bool(stop_ref) and d.get("parent") == stop_ref
+              and actor.get("kind") == "owner"
+              and actor.get("via") == "owner-prompt")
+        trail = "".join(p.read_text(encoding="utf-8")
+                        for p in proj.rglob("*.jsonl"))
+        check("oa2 the prompt text is never stored - the phrase only the "
+              "prompt held is nowhere in the journal's bytes, while the word "
+              "is: %r" % (trail.count(PROMPT_ONLY),),
+              trail.count(PROMPT_ONLY) == 0 and '"carry"' in trail)
+
+        drive.unpark(ctx, "carry", "")
+        answers = [r.get("details") or {} for r in rows("drive.answer")]
+        cited = answers[0] if len(answers) == 1 else {}
+        check("oa3 the following drive.answer row cites that owner.prompt row "
+              "by its hash prefix: %r" % ((answers, one.get("hash")),),
+              len(answers) == 1 and bool(one.get("hash"))
+              and cited.get("parent") == str(one["hash"])[:12])
+
+        # THE SECOND DIRECTION: the same word answered to a LATER stop, with
+        # no prompt typed for that one. A matcher that ignored the stop's
+        # identity would cite the first stop's row here.
+        stop_at("2026-01-02T04:00:00Z")
+        drive.unpark(ctx, "carry", "")
+        answers = [r.get("details") or {} for r in rows("drive.answer")]
+        late = answers[1] if len(answers) == 2 else {}
+        check("oa4 an answer with no owner prompt naming its word for that stop "
+              "cites none and says the answer is not shown to be the owner's: "
+              "%r" % (answers,),
+              len(answers) == 2 and late.get("word") == "carry"
+              and late.get("parent") is None
+              and "no owner prompt" in str(late.get("basis") or ""))
+    finally:
+        if held_env is not None:
+            os.environ[WRITER_MARKER] = held_env
+        _sh.rmtree(str(proj), ignore_errors=True)
+
+
 BYPASS_WORD = "#no-plan"
 _PROMPT_FIELDS = ("prompt", "user_prompt", "message")
 
@@ -737,6 +833,7 @@ def _repo_wide_reader_cases(check):
 def _all_cases(check):
     _cases(check)
     _standing_cases(check)
+    _owner_answer_cases(check)
     _bypass_cases(check)
     _writer_session_cases(check)
     _one_reader_cases(check)

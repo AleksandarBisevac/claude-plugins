@@ -1063,6 +1063,21 @@ point:
   never file contents, never
   prompt text, and — since the row below — never a command, a machine path or a
   host name.
+- **Whose answer a drive stop got.** `drive-phase.py answer <word>` can be run
+  by any session, so a `drive.answer` row alone cannot say whether the owner
+  chose the word. The prompt hook (`detect-plan-skip`) writes an `owner.prompt`
+  row — actor kind `owner`, via `owner-prompt` — when the owner's typed prompt
+  (`_config.owner_prompt`, which answers nothing for a subagent or a
+  runner-started session) carries one of an open stop's option words. The row
+  holds the word, the phase, the stop's decision and subject, and in `parent`
+  the hash prefix of the `drive.stop` row that opened the stop — never the
+  prompt. The `drive.answer` row cites the owner row in its own `parent`, or
+  carries `parent: null` and a `basis` saying no owner prompt named the word, so
+  the answer came from the session. What this does not hold: the row is
+  forgeable the way the standing-approval rows are — a same-user process can
+  append one through the journal's own command line — a word typed for another
+  reason (`carry` in a sentence) is recorded as named, and a stop whose
+  `drive.stop` row was never appended cannot be cited at all.
 - **A row's free text is redacted; a caller's is refused before it is ever
   written.** Every writer that appends a row — the hooks, the panel, and the
   argument-taking scripts behind `commit-task-work` (both its commits),

@@ -4880,6 +4880,130 @@ def standing_approval(rows):
             "uses": len(uses), "revokedAt": None}
 
 
+# --- the owner's typed answer to a drive stop ----------------------------------
+# A drive stop offers option words (`phase.drive.stop.options`) and the answer
+# is given by `drive-phase.py answer <word>`, which any session can run - so the
+# answer row alone cannot say whether the owner chose the word or the
+# orchestrating model did. The prompt hook writes an OWNER_PROMPT_ACTION row
+# when a typed prompt (`owner_prompt`) carries one of an open stop's words, and
+# the drive's answer row cites it (`owner_prompt_row`) or says no owner prompt
+# named the word.
+#
+# THE STOP IS NAMED BY ITS OWN JOURNAL ROW. The row holds the word, the phase,
+# the stop's decision and subject, and in `parent` the hash prefix of the
+# `drive.stop` row the drive appended when it opened that stop (`stop_row`),
+# whose `ts` is when the stop was put. A stamp alone would have to be compared,
+# and two stops of one decision put in the same second would read as one; the
+# drive.stop row is one stop. The answer row names the owner row the same way,
+# in its own `parent`. A stop with no drive.stop row (its append failed) cannot
+# be named, so a word typed for it is recorded with `parent` null and no answer
+# cites it.
+#
+# NEVER THE PROMPT TEXT: unlike an approval, the word is the whole of what is
+# answered for, and the rest of a prompt is whatever else the owner said.
+# Forgeable the way the standing rows are: a same-user process can append a
+# row carrying STANDING_VIA.
+OWNER_PROMPT_ACTION = "owner.prompt"
+DRIVE_STOP_ACTION = "drive.stop"
+OWNER_PROMPT_NONE = ("no owner prompt named this word for this stop, so the "
+                     "answer came from the session and is not shown to be the "
+                     "owner's")
+
+
+def open_drive_stops(plan):
+    """`(phase id, stop)` for every phase of `plan` whose drive record holds a
+    stop still open - the reading of `_decide.open_stop`, which a hook may not
+    import: a `parked` dict naming a decision. A plan that is not a dict holds
+    none."""
+    phases = plan.get("phases") if isinstance(plan, dict) else None
+    found = []
+    for phase in phases if isinstance(phases, list) else ():
+        record = phase.get("drive") if isinstance(phase, dict) else None
+        stop = record.get("stop") if isinstance(record, dict) else None
+        parked = stop.get("parked") if isinstance(stop, dict) else None
+        if isinstance(parked, dict) and parked.get("decision"):
+            found.append((str(phase.get("id")), stop))
+    return found
+
+
+def typed_stop_words(prompt, plan):
+    """`(phase id, stop, word)` for each open stop's option word standing in
+    `prompt` as a word of its own (`keyword_typed`)."""
+    typed = []
+    for phase_id, stop in open_drive_stops(plan):
+        options = stop.get("options")
+        for word in options if isinstance(options, list) else ():
+            if isinstance(word, str) and word.strip() \
+                    and keyword_typed(prompt, word):
+                typed.append((phase_id, stop, word))
+    return typed
+
+
+def _details_of(row):
+    return row.get("details") if isinstance(row.get("details"), dict) else {}
+
+
+def _row_ref(row):
+    return str(row.get("hash") or "")[:STANDING_REF_CHARS] or None
+
+
+def stop_row(rows, phase_id, stop):
+    """The hash prefix of the newest `drive.stop` row in `rows` recording
+    `stop` on `phase_id` - its decision and subject, written no earlier than
+    the stop's `at` - or None when the journal holds none."""
+    at = str(stop.get("at") or "")
+    found = None
+    for row in rows or ():
+        if not (isinstance(row, dict) and row.get("action") == DRIVE_STOP_ACTION):
+            continue
+        d = _details_of(row)
+        if (str(d.get("phaseId")) == str(phase_id)
+                and d.get("decision") == stop.get("decision")
+                and d.get("subject") == stop.get("subject")
+                and str(row.get("ts") or "") >= at):
+            found = _row_ref(row) or found
+    return found
+
+
+def owner_answer_entries(typed, rows, session_id, agent):
+    """The journal entries for one prompt's `typed_stop_words`, `rows` the
+    journal the stops are looked up in: the word, the phase, the stop's
+    decision and subject, and its drive.stop row in `parent`. The prompt
+    itself is in none of them. `kind: "owner"` for the reason
+    `standing_entry` gives."""
+    return [{"action": OWNER_PROMPT_ACTION, "target": phase_id,
+             "summary": "the owner's prompt named %s at the %s stop of %s"
+                        % (word, stop.get("decision"), phase_id),
+             "details": {"word": word, "phaseId": phase_id,
+                         "decision": stop.get("decision"),
+                         "subject": stop.get("subject"),
+                         "parent": stop_row(rows, phase_id, stop),
+                         "basis": "the prompt of a %s payload" % (PROMPT_EVENT,)},
+             "actor": {"sessionId": session_id or None, "via": STANDING_VIA,
+                       "kind": "owner", "agent": agent}}
+            for phase_id, stop, word in typed]
+
+
+def owner_prompt_row(rows, phase_id, stop, word):
+    """The hash prefix of the newest owner-written OWNER_PROMPT_ACTION row in
+    `rows` naming `word` for `stop` on `phase_id` - the stop named by its
+    drive.stop row (`stop_row`) - or None when no such row is there, or the
+    stop has no row to be named by."""
+    named = stop_row(rows, phase_id, stop)
+    if not named:
+        return None
+    found = None
+    for row in rows or ():
+        if not (isinstance(row, dict) and _owner_written(row)
+                and row.get("action") == OWNER_PROMPT_ACTION):
+            continue
+        d = _details_of(row)
+        if (str(d.get("phaseId")) == str(phase_id) and d.get("parent") == named
+                and d.get("word") == word):
+            found = _row_ref(row) or found
+    return found
+
+
 def standing_use_entry(task_id, phase_id, digest, approval):
     """The journal entry one commit under the standing approval writes: the
     task, its scope digest, and the arming row it used."""

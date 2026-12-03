@@ -606,7 +606,13 @@ consumes (deletes) the bypass file after the next non-trivial edit actually happ
 single-use. It also stamps `stateDir/running-plugin-<session>.json` (`{root, version}`) on
 every prompt, which is the only record of **which copy of the plugin the harness is actually
 running** — a prompt is the coarsest event a session cannot avoid, so the stamp sits here
-rather than on the per-tool-call path the guards are on. `--selftest`.
+rather than on the per-tool-call path the guards are on. When the owner's typed prompt
+(`_config.owner_prompt`) carries one of an open drive stop's option words
+(`phase.drive.stop.options`), it appends one `owner.prompt` row per word through
+`_config.owner_answer_entries` - the word, phase, the stop's decision and subject, and in
+`parent` the hash prefix of the `drive.stop` row that opened the stop (`_config.stop_row`), actor
+kind `owner`, never the prompt text - which `drive-phase.py`'s `drive.answer` row then cites
+(`_config.owner_prompt_row`). `--selftest`.
 
 ### `plugins/audit/hooks/drive-without-model.py`
 UserPromptSubmit hook. When the prompt is exactly `/audit:run <id>` or `/audit:phase <id>` (one
@@ -6053,7 +6059,9 @@ compares the phase record it replaced with the one it wrote (`_drive_rows`) and 
 `append_event`, whose actor is derived from the writing process. An open stop that differs from
 the one held appends `drive.stop` (`decision`, `subject`, `options`, `basis`); a write that put an
 answer there appends `drive.answer` (`word`, `reason`, and the `decision` and `subject` of the stop
-it answers). The row's `ts` is when; `normalise_details` clips each value, so a long basis or
+it answers), and `parent`: the hash prefix of the `owner.prompt` row the prompt hook wrote when the
+owner typed that word for that stop, or `null` beside a `basis` saying no owner prompt named it -
+the answer came from the session. The row's `ts` is when; `normalise_details` clips each value, so a long basis or
 reason is whole only on the phase, and only while it is the newest. A journal switched off writes
 no row; an append that fails is warned of, and the record stands. `--answer sign-off` given in
 advance writes no record, so it appends no `drive.answer` (`dsr10`-`dsr13` in

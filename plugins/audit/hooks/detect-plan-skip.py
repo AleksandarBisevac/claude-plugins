@@ -39,6 +39,12 @@ UserPromptSubmit hook — plan-first opt-out logger + config-error surfacing.
    one journal row with the prompt's words in it, which is the only record
    `drive-phase.py` reads before letting a high-risk commit through unasked.
 
+4b. The owner's answer to a drive stop. When the typed prompt carries one of
+   an open drive stop's option words (`phase.drive.stop.options`), one
+   `owner.prompt` journal row records the word and the stop's identity - never
+   the prompt - and the drive's `drive.answer` row cites it, so the trail
+   tells the owner's answer apart from one the session gave.
+
 5. Stamping which plugin copy is running. `CLAUDE_PLUGIN_ROOT` is fixed when a
    session starts, so a session that began before an upgrade keeps executing the
    copy it started with — and `/audit:doctor` is a different process that cannot
@@ -212,6 +218,46 @@ def _record_standing(root, cfg, data, session_id, act):
             "asks before its commit again." % (_config.STANDING_REVOKE_KEYWORD,))
 
 
+# --- the owner's answer to a drive stop ---------------------------------------
+def _record_owner_answers(root, cfg, data, session_id, prompt):
+    """Journal one `owner.prompt` row per open drive stop's option word the
+    typed `prompt` carries (`_config.typed_stop_words`); returns the messages
+    to show. Silent when no stop is open or no word was typed - the plain
+    prompt is the common case, and the journal is read only past it. A row
+    that does not land, or names no stop, is said: the drive's answer will
+    then read as the session's rather than the owner's. The prompt text is
+    never written."""
+    manifest_rel = cfg.get("manifestPath") or _config.DEFAULTS["manifestPath"]
+    plan, _problem = _config._read_manifest_assembled(
+        os.path.join(str(root), manifest_rel))
+    typed = _config.typed_stop_words(prompt, plan)
+    if not typed:
+        return []
+    lib = _config.journal_lib()
+    if lib is None:
+        return ["[audit] Your answer %s was NOT recorded as yours: the journal "
+                "module could not be loaded, so the drive's answer will read as "
+                "the session's." % (", ".join(w for _p, _s, w in typed),)]
+    entries = _config.owner_answer_entries(typed, lib.read_all(str(root)),
+                                           session_id, _config.agent_of(data))
+    said = []
+    for entry in entries:
+        details = entry["details"]
+        path, why = lib.append_why(str(root), entry, config=cfg)
+        if path:
+            lib.record_plugin_write(str(root), cfg, session_id, path)
+        if not path or not details["parent"]:
+            said.append("[audit] Your answer %s to the %s stop of %s will NOT "
+                        "read as yours: %s, so the drive's answer will read as "
+                        "the session's." % (
+                            details["word"], details["decision"],
+                            details["phaseId"],
+                            "the journal row could not be written (%s)" % (why,)
+                            if not path else "the journal holds no drive.stop "
+                            "row for that stop to tie it to"))
+    return said
+
+
 # --- detection ----------------------------------------------------------------
 def _observed_message(state_dir, session_id, cfg=None):
     """One line naming what the plan gate would have blocked, then never again.
@@ -319,6 +365,13 @@ def main():
         act = _config.standing_prompt_act(data)
         if act:
             messages.append(_record_standing(root, cfg, data, session_id, act))
+
+        # --- 2c. the owner's typed answer to an open drive stop -------------
+        # Read through `_config.owner_prompt` as well: only a word the owner
+        # typed is recorded as the owner's.
+        if prompt.strip():
+            messages.extend(_record_owner_answers(root, cfg, data, session_id,
+                                                  prompt))
 
         # --- 3. report what the plan gate observed, once per session ----------
         # In a repo with no manifest the gate records rather than denies. Saying so

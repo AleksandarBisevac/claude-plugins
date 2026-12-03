@@ -2475,12 +2475,16 @@ def _event_ids(ctx, subject):
     return ids
 
 
-def _drive_rows(ctx, before, record, answered):
+def _drive_rows(ctx, before, record, answered, prompts=()):
     """`(action, ids, details)` for what a write of the phase's drive record
     added to its history, `before` the record it replaced. A stop is one that
     is open (holds `PARKED_FIELD`) and differs from the one held, so closing a
     stop appends none. An answer is one this write put there (`answered`), and
-    it names the stop `before` held. Neither carries `at`: a row has its `ts`."""
+    it names the stop `before` held. Neither carries `at`: a row has its `ts`.
+    An answer also cites, in `parent`, the owner-prompt row in `prompts`
+    (journal rows) that named its word for that stop, or carries `parent` null
+    and `basis` saying no owner prompt did - the answer then came from the
+    session."""
     rows = []
     stop = record.get("stop")
     if isinstance(stop, dict) and PARKED_FIELD in stop \
@@ -2497,11 +2501,26 @@ def _drive_rows(ctx, before, record, answered):
         asked = asked if isinstance(asked, dict) else {}
         rows.append((_journal_io.DRIVE_ANSWER_ACTION,
                      _event_ids(ctx, asked.get("subject")),
-                     {"word": answer.get("word"),
-                      "reason": answer.get("reason"),
-                      "decision": asked.get("decision"),
-                      "subject": asked.get("subject")}))
+                     dict({"word": answer.get("word"),
+                           "reason": answer.get("reason"),
+                           "decision": asked.get("decision"),
+                           "subject": asked.get("subject")},
+                          **_owner_cite(ctx, asked, answer.get("word"),
+                                        prompts))))
     return rows
+
+
+def _owner_cite(ctx, asked, word, prompts):
+    """`{"parent": <row>}` naming the owner-prompt row that typed `word` for
+    the stop `asked`, or `{"parent": None, "basis": <why>}` when no row in
+    `prompts` did - read by the hooks' own matcher
+    (`_config.owner_prompt_row`), the one reader of the rows the prompt hook
+    writes."""
+    hc = _loader.load_hooks_config(modname="audit__config")
+    ref = hc.owner_prompt_row(prompts, ctx["phase"], asked, word)
+    if ref:
+        return {"parent": ref}
+    return {"parent": None, "basis": hc.OWNER_PROMPT_NONE}
 
 
 def _journal_drive(ctx, rows):
@@ -2589,8 +2608,10 @@ def write_drive_record(ctx, change, what, task_id=None):
         warn(ctx, "%s written on phase %s: %s" % (what, ctx["phase"],
                                                    got["releaseRefused"]))
     if task_id is None:
+        prompts = (_journal_io.read_all(ctx["project"])
+                   if seen["answered"] else ())
         _journal_drive(ctx, _drive_rows(ctx, seen["before"], got["answer"],
-                                        seen["answered"]))
+                                        seen["answered"], prompts))
     return got["answer"]
 
 
