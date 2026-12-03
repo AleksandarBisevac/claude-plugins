@@ -1397,11 +1397,10 @@ def _record_claims_cases(check, repos):
     # reason the record has none - never `bound`, which reads as claims
     # carried and checked.
     for case, last, said in (
-            ("wcc8", "All done.", "none held by the session's message"),
-            ("wcc9", None, "none, the session's message unread"),
-            ("wcc10", "All done.\n\n%s" % (_RECORD_CLAIMS,),
-             "none, the record left the message's out"),
-            ("wcc11", False, "none in the record")):
+            ("wcc8", "All done.", "none held"),
+            ("wcc9", None, "none, unread"),
+            ("wcc10", "All done.\n\n%s" % (_RECORD_CLAIMS,), "none, left out"),
+            ("wcc11", False, "none")):
         quiet = repos.make()
         _write(os.path.join(quiet["root"], OWNED),
                "a = 2  # the session's work\n")
@@ -1509,7 +1508,7 @@ def _record_claims_cases(check, repos):
     word = M.claims_word("claims: %s" % (said,))
     check("wcc13 an uncompared record with no claims is worded as holding none, "
           "not as merely `not compared`: %r" % ((said, word),),
-          word == "none held by the session's message")
+          word == "none held")
 
     # A RECORD THE DRIVE RE-BOUND: the one-line answer names the drive's act.
     rebound = repos.make()
@@ -2719,6 +2718,48 @@ def _success_line_cases(check, repos):
           and "[commit-task-work] REFUSED: no gate verdict" in refused[1]
           and "run-test-gate.py" in refused[1]
           and refused == _cli(rfx, "--subject", "the work", "--verbose"))
+    _whole_one_line_cases(check)
+
+
+def _whole_one_line_cases(check):
+    """The one line of a commit carrying the index part, for every claims word:
+    the word and the verdict both whole inside the bound. The lines are composed
+    as `_print` prints them, with the run id and timestamp at their real width
+    and a three-digit path count."""
+    head = "%s committed %s" % (M.PREFIX, "0123456789ab")
+    run = ("bound to run 2026-12-02T16:47:01Z.023aea at 2026-12-02T16:47:01Z "
+           "(`passed`)")
+    overridden = ("OVERRIDDEN, and the journal records it with the reason "
+                  "given")
+    lead = "the writer's claim record (round 1) "
+    graded = lead + "is bound to the tree run r graded"
+    claims_lines = [
+        "no writer's claim record for P1.1's current start (t) - so no claims",
+        M.LEGACY_CLAIMS_LINE,
+        lead + "was not compared with a graded digest - the verdict binds none",
+        graded + ", re-bound by the drive (redo) from d of round 1 - its digest",
+        graded + " - its digest d is the run's",
+    ] + ["%s - its digest d is the run's; %s, so none" % (graded, marker)
+         for marker, _word in M.UNCLAIMED_WORDS]
+    words = [M.claims_word("claims: %s" % (said,)) for said in claims_lines]
+    check("sl4 each claims line has a word of its own, so none of them reads "
+          "as another: %r" % (words,),
+          len(set(words)) == len(claims_lines))
+    for said, word in zip(claims_lines, words):
+        for verdict in (run, overridden):
+            lines = ([head] + ["    src/f%d.py" % (n,) for n in range(120)]
+                     + ["  %s abc" % (_scoped_commit.ROW_CARRIED.split("%")[0],),
+                        "  index: carried with the fileIndex row(s) src/a.py",
+                        "  verdict: %s - measured under the gate" % (verdict,),
+                        "  claims: %s" % (said,)])
+            one = _output.success_line(M.success_line(lines))
+            check("sl5 `claims: %s` and the verdict `%s` are both whole on the "
+                  "one line of a commit carrying the index part: %r"
+                  % (word, verdict.split(" ")[0], one),
+                  len(one.encode("utf-8")) <= _output.SUCCESS_LINE_BYTES
+                  and "claims: %s)" % (word,) in one
+                  and one.endswith("; verdict: %s" % (verdict,))
+                  and "index part" in one)
 
 
 @_own_repos
