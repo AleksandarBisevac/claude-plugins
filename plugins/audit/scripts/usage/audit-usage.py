@@ -443,7 +443,7 @@ def collect_cli_cost(sessions, ledger_dir, transcripts):
 
 
 def render(rows, args, manifest, window, show_cost, pt=None, pricing=None,
-          cli_cost=None, cli_withheld=None):
+          cli_cost=None, cli_withheld=None, journal=None):
     """The dashboard. `pricing` is `project_pricing`'s answer, `{table, basis,
     asOf, source}`: its table prices the routing advice and the rest is the
     rate basis printed beside the costs. None resolves it from the manifest
@@ -454,7 +454,10 @@ def render(rows, args, manifest, window, show_cost, pt=None, pricing=None,
     transcript's); absent by default; see `cli_cost_lines`. `cli_withheld` is
     the list of flags that narrowed this view (`narrowing_flags`): when it is
     non-empty the comparison is replaced by the line saying why it is not
-    there, because a CLI figure is a whole session's and these rows are not."""
+    there, because a CLI figure is a whole session's and these rows are not.
+    `journal` is the plan's journal rows; given them, `--by phase` adds the
+    session-record column (`_trail_audit.trail_cost`), and None leaves it
+    out."""
     if pricing is None:
         pricing = ul.resolve_pricing(manifest, None)
     phase_titles, task_titles = titles_of(manifest)
@@ -588,7 +591,19 @@ def render(rows, args, manifest, window, show_cost, pt=None, pricing=None,
         return [""] + rendered
 
     if args.by:
-        out += group_table(args.by, args.by.upper(), limit=args.top)
+        recorded = (phase_session_costs(manifest, journal)
+                    if args.by == "phase" and show_cost and journal is not None
+                    else {})
+        shown_phases = []
+
+        def session_record(key, _totals):
+            shown_phases.append(key)
+            return session_record_cell(recorded.get(key))
+
+        out += group_table(args.by, args.by.upper(), limit=args.top,
+                           extra=(("session record", session_record)
+                                  if recorded else None))
+        out += session_record_lines(recorded, shown_phases, fmt=fmt, pt=pt)
         if args.by == "task" and show_cost:
             meta_usage = ((manifest or {}).get("meta") or {}).get("usage") or {}
             bands = ul.cost_bands(manifest, rows,
@@ -806,6 +821,40 @@ def session_cost_lines(manifest, task_ids, show_cost=True, fmt="ascii", pt=None)
         cost = fmt_cost(got["cost"]) if got["cost"] is not None else "unknown"
         out.append(("- %s: %s - %s" if md else "    %-7s %-8s %s")
                    % (tid, cost, got["basis"]))
+    return out
+
+
+def phase_session_costs(manifest, journal):
+    """`{phaseId: _trail_audit.trail_cost answer}` for the plan's phases."""
+    return dict((str(phase.get("id")), _trail_audit.trail_cost(journal, phase))
+                for phase in (manifest or {}).get("phases") or []
+                if isinstance(phase, dict))
+
+
+def session_record_cell(got):
+    """One cell of the session-record column: a dash for a phase with no
+    session recorded (or a row naming no phase of the plan), `unknown` for a
+    cost the records cannot give whole, else the figure."""
+    if not got or not got["sessions"]:
+        return "-"
+    return "unknown" if got["cost"] is None else fmt_cost(got["cost"])
+
+
+def session_record_lines(recorded, phase_ids, fmt="ascii", pt=None):
+    """What the session-record column is, and why each listed phase marked
+    `unknown` in it is. Nothing when no column was printed."""
+    if not phase_ids:
+        return []
+    md = fmt == "md"
+    pt = pt if pt is not None and not md else _cli_fmt.PLAIN
+    head = ("session record - what the phase's sessions, review included, "
+            "recorded as their cost in the journal, each session once, over "
+            "the whole phase: --since and the filters do not narrow it.")
+    out = ["", ("" if md else "  ") + pt.paint(head, "dim")]
+    for pid in phase_ids:
+        got = recorded.get(pid)
+        if got and got["sessions"] and got["cost"] is None:
+            out.append(("- %s" if md else "    %s") % got["basis"])
     return out
 
 
@@ -1305,7 +1354,10 @@ def main(argv):
                                  find_transcripts(project, args.transcript_dir))
                 if sessions_in_view else {})
 
-    print(render(rows, args, manifest, window, show_cost,
+    journal = (_trail_audit.journal_rows(manifest_path,
+                                         pricing_root(args, project))
+               if args.by == "phase" and manifest and manifest_path else None)
+    print(render(rows, args, manifest, window, show_cost, journal=journal,
                  pt=_cli_fmt.painter(args.color), pricing=resolved,
                  cli_cost=cli_cost, cli_withheld=narrowing_flags(args)))
     return 0

@@ -1055,6 +1055,34 @@ def _resolver_cases(check):
           and got_s["table"]["claude-sonnet-5"]
           is not M.DEFAULT_PRICING["claude-sonnet-5"])
 
+    # A resumed run's recorded cost is the whole session's so far, so its
+    # entries are cumulative: the fixture's two figures sum to neither answer.
+    resumed = [{"sessionId": "s-1", "cost": 1.33, "seq": 1},
+               {"sessionId": "s-1", "cost": 2.10, "seq": 2}]
+    got = M._session_sum(resumed)
+    check("sc1 a resumed session with cumulative entries 1.33 then 2.10 counts "
+          "2.10, not 3.43: %r" % (got,),
+          got["cost"] == 2.10 and got["sessions"] == 1 and got["unknown"] == [])
+    got = M._session_sum(list(reversed(resumed)))
+    check("sc2 ...and the last entry is read off seq, not off list position: %r"
+          % (got,), got["cost"] == 2.10)
+    # The second direction: collapsing must not merge what is not one session.
+    got = M._session_sum([{"sessionId": "s-1", "cost": 1.0},
+                          {"sessionId": "s-2", "cost": 2.0},
+                          {"cost": 4.0}, {"cost": 8.0}])
+    check("sc3 distinct sessions, and entries with no session id, are each "
+          "counted: %r" % (got,), got["cost"] == 15.0 and got["sessions"] == 4)
+    open_last = {"sessionId": "s-1", "seq": 3}
+    got = M._session_sum(resumed + [open_last, {"sessionId": "s-2", "cost": 5}])
+    check("sc4 a session whose last entry has no cost makes the cost unknown, "
+          "keeping the rest as the recorded floor: %r" % (got,),
+          got["cost"] is None and got["recorded"] == 5
+          and got["unknown"] == [open_last])
+    got = M._session_sum([])
+    check("sc5 no entry at all is unknown, never a zero: %r" % (got,),
+          got["cost"] is None and got["recorded"] is None
+          and got["sessions"] == 0)
+
 
 def _selftest():
     return _harness.run(_cases)

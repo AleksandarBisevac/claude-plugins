@@ -8,7 +8,7 @@ both need this and neither needs the other. Nothing here reads a file, spawns a
 process or knows what a transcript is: every function takes values and returns
 values, which is why its cases need no fixture directory at all.
 
-Four things live here, and the reason each is HERE rather than beside its caller:
+What lives here, and the reason each is HERE rather than beside its caller:
 
   pricing      - a rate table and the cost of a bag of tokens. `hooks/_config.py`
                  keeps its own copy (hooks may import nothing from scripts/) and
@@ -25,7 +25,10 @@ Four things live here, and the reason each is HERE rather than beside its caller
                  split and the LAYER is why they are here rather than in a base
                  module of their own - the four analytics passes that read them
                  are layer-mates, and a module may not import a layer-mate.
-                 See the section at the foot of this file.
+                 See their section lower in this file.
+  session      - `_session_sum`: what a list of session records cost, each
+  records        session counted once by its last entry. `usage_ledger` reads it
+                 for a task and `_trail_audit` for a phase.
 
 `usage_ledger.py` re-exports every public name defined here, so no call site names
 this module: the split is a structural change, not an API change.
@@ -816,3 +819,56 @@ def _cost(row):
         return 0.0
 
 
+# --- session records ------------------------------------------------------------
+# One rule for what a list of session records cost, read by a task's figure
+# (`usage_ledger.session_cost`) and a phase's (`_trail_audit.trail_cost`).
+def _recorded_cost(entry):
+    """The cost a session entry recorded, as a number, or None when it holds
+    none a sum can use: absent, not a number, a bool, negative or nan. A
+    recorded zero is a cost."""
+    cost = entry.get("cost")
+    if isinstance(cost, bool) or not isinstance(cost, (int, float)):
+        return None
+    return cost if cost == cost and cost >= 0 else None
+
+
+def _order_key(entry):
+    """Where an entry sits in its session's own history: its `seq`, then its
+    `round`, a field that is no non-negative number reading as 0."""
+    def num(value):
+        ok = isinstance(value, (int, float)) and not isinstance(value, bool)
+        return value if ok and value == value else 0
+    return (num(entry.get("seq")), num(entry.get("round")))
+
+
+def _last_per_session(held):
+    """One entry per session of `held`, the last it recorded, in the order the
+    sessions first appear. Entries sharing a `sessionId` are one session - the
+    drive writes an entry per outcome and a resumed run keeps the id - and an
+    entry with no usable `sessionId` is a session of its own, never merged with
+    another that lacks one. A tie on (seq, round) goes to the later-held entry."""
+    last, order = {}, []
+    for index, entry in enumerate(held):
+        sid = entry.get("sessionId")
+        key = sid if isinstance(sid, str) and sid else ("anonymous", index)
+        if key not in last:
+            order.append(key)
+        elif _order_key(entry) < _order_key(last[key]):
+            continue
+        last[key] = entry
+    return [last[key] for key in order]
+
+
+def _session_sum(held):
+    """`{"cost", "recorded", "sessions", "unknown"}` for the session entries
+    `held`, each session counted once by its last entry (`_last_per_session`).
+    `recorded` sums the last entries that hold a cost, None when none does;
+    `unknown` is the last entries that hold none; `cost` is `recorded` only
+    when there is no such entry, else None."""
+    final = _last_per_session(held)
+    costs = [_recorded_cost(e) for e in final]
+    known = [c for c in costs if c is not None]
+    recorded = sum(known) if known else None
+    unknown = [e for e, c in zip(final, costs) if c is None]
+    return {"cost": None if unknown else recorded, "recorded": recorded,
+            "sessions": len(final), "unknown": unknown}

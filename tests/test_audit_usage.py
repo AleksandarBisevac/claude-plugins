@@ -28,6 +28,7 @@ import time
 
 import _harness                                    # sets sys.path for scripts/ + hooks/
 import _output                                     # noqa: E402
+import _journal_io                                # noqa: E402
 from _output import safe_stdio                     # noqa: E402
 import _loader                                     # noqa: E402
 import usage_ledger as _ul                         # noqa: E402  (the rate basis every surface prints)
@@ -2316,6 +2317,66 @@ def _cli_cost_like_with_like_cases(check):
               "whole=%r sliced=%r\nunfiltered:\n%s\n--since:\n%s\n--by attr:"
               "\n%s\nerr=%r" % (whole, sliced, text_u[:900], text_f[:900],
                                  text_a[:900], (err_u + err_f + err_a)[-300:]))
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+    # --- the session-record column on --by phase -------------------------------
+    root = tempfile.mkdtemp(prefix="audit-usage-sc-")
+    try:
+        proj = os.path.join(root, "proj")
+        ledger = os.path.join(proj, ".claude", "usage")
+        for d in (".git", os.path.join(".claude", "usage"),
+                  os.path.join("docs", "audit")):
+            os.makedirs(os.path.join(proj, d))
+        with open(os.path.join(proj, "docs", "audit", "audit-plan.json"), "w",
+                  encoding="utf-8") as fh:
+            json.dump({"meta": {"version": 2, "repo": "x"},
+                       "phases": [{"id": pid, "title": "t", "status": "pending",
+                                   "tasks": [{"id": pid + ".1", "title": "t",
+                                              "status": "done"}]}
+                                  for pid in ("P1", "P2", "P3")]}, fh)
+        with open(os.path.join(ledger, "2026-09.jsonl"), "w",
+                  encoding="utf-8") as fh:
+            for pid, out_tok in (("P1", 3000), ("P2", 2000), ("P3", 1000)):
+                fh.write(json.dumps({
+                    "ts": "2026-09-01T10", "sessionId": "ledger-" + pid,
+                    "model": "claude-opus-5", "taskId": pid + ".1",
+                    "phaseId": pid, "attr": "task", "msgs": 1, "in": 0,
+                    "out": out_tok, "cacheW5m": 0, "cacheW1h": 0,
+                    "cacheR": 0}) + "\n")
+        wrote = []
+        for ids, session, cost in (({"taskId": "P1.1"}, "w", 1.33),
+                                   ({"taskId": "P1.1"}, "w", 2.10),
+                                   ({"phaseId": "P1"}, "review", 0.50),
+                                   ({"taskId": "P2.1"}, "killed", None)):
+            details = {"session": session}
+            if cost is not None:
+                details["costUsd"] = cost
+            wrote.append(_journal_io.append_event(
+                proj, _journal_io.SESSION_RAN_ACTION, ids, details)[0])
+        argv = ["--project-dir", proj, "--color", "never", "--by"]
+        code, text, err = _cp_run_main(argv + ["phase"])
+        lines = text.splitlines()
+        head = [ln for ln in lines if ln.lstrip().startswith("PHASE")]
+        cells = dict((ln.split()[0], ln.split()[-1]) for ln in lines
+                     if ln.split()[:1] and ln.split()[0] in ("P1", "P2", "P3"))
+        check("sr1 --by phase carries a session-record column: a resumed "
+              "session once by its last row plus the phase's own session, "
+              "unknown where a last row holds no cost, a dash where no session "
+              "is recorded",
+              all(wrote) and code == 0 and len(head) == 1
+              and head[0].rstrip().endswith("session record")
+              and cells == {"P1": M.fmt_cost(2.60), "P2": "unknown", "P3": "-"}
+              and M.fmt_cost(3.93) not in text,
+              "wrote=%r cells=%r\n%s\n%s" % (wrote, cells, text, err[-300:]))
+        said = [ln for ln in lines if "no recorded cost" in ln]
+        check("sr2 ...and only the unknown phase is explained under the table",
+              len(said) == 1 and "P2" in said[0], text)
+        code_n, hidden, _e = _cp_run_main(argv + ["phase", "--no-cost"])
+        code_m, models, _e = _cp_run_main(argv + ["model"])
+        check("sr3 --no-cost and another grouping carry no such column",
+              code_n == 0 and code_m == 0
+              and "session record" not in hidden + models, hidden + models)
     finally:
         shutil.rmtree(root, ignore_errors=True)
 

@@ -41,6 +41,9 @@ cannot be shown to be older, so it is not excused.
 A plan holding no event at all returns no gap AND `basis` saying it looked at
 nothing, so an empty answer is never read as a complete trail.
 
+The same journal rows give a phase's session cost: `trail_cost()` sums the
+phase's `session.ran` rows, each session once.
+
 The same session records also place spend: `session_subjects()` maps a session
 id to the task or phase it ran for, and `placed_for()` gives the ledger rows
 the meter left unattributed that place, at read time.
@@ -74,6 +77,7 @@ _output.install_path()
 import _evidence_io  # noqa: E402  (ACTION_MOVED: the actions a recorded gate run's row carries)
 import _filed_returns  # noqa: E402  (the writer's claim: its field, and the row that recorded it)
 import _journal_io  # noqa: E402  (the event actions the plan's events are written as)
+import _usage_core  # noqa: E402  (the one rule for what session entries cost)
 
 KIND_SESSION = "session"
 KIND_GATE = "gate"
@@ -366,6 +370,14 @@ def placed_rows(ledger_rows, subjects):
     return [placed(row) for row in ledger_rows]
 
 
+def journal_rows(manifest_path, project_dir=None):
+    """The journal's rows kept for THIS manifest
+    (`_evidence_io.project_config_for`)."""
+    project, config = _evidence_io.project_config_for(manifest_path,
+                                                      project_dir=project_dir)
+    return _journal_io.read_all(project, config)
+
+
 def placed_for(manifest, manifest_path, ledger_rows, project_dir=None):
     """`placed_rows` for one plan on disk: its own `sessions[]` and the journal
     kept for THIS manifest (`_evidence_io.project_config_for`). The ledger is
@@ -374,10 +386,83 @@ def placed_for(manifest, manifest_path, ledger_rows, project_dir=None):
     come back unchanged."""
     if not manifest or not manifest_path:
         return ledger_rows
-    project, config = _evidence_io.project_config_for(manifest_path,
-                                                      project_dir=project_dir)
     return placed_rows(ledger_rows, session_subjects(
-        [manifest], _journal_io.read_all(project, config)))
+        [manifest], journal_rows(manifest_path, project_dir)))
+
+
+# --- what a phase's sessions cost --------------------------------------------
+
+def _phase_session_rows(rows, pid, tasks):
+    """The `session.ran` rows of phase `pid`, oldest first: those naming the
+    phase or one of its tasks, and those naming a session one of its tasks
+    holds, whose row can carry the id the task had before a move. Ordered by
+    the moment each `ts` names (`_evidence_io.oldest_first`) because the
+    journal is read file by file, and a resumed run's row can sit in another
+    file than its first."""
+    tids = set(str(task.get("id")) for task in tasks)
+    held = set(str(entry["sessionId"]) for task in tasks
+               for entry in _dict_rows(task.get("sessions"))
+               if entry.get("sessionId"))
+
+    def ours(row):
+        details = _details(row)
+        return (str(details.get("phaseId")) == pid
+                or str(details.get("taskId")) in tids
+                or str(details.get("session")) in held)
+    return _evidence_io.oldest_first(
+        [row for row in rows
+         if row.get("action") == _journal_io.SESSION_RAN_ACTION and ours(row)])
+
+
+def _unlogged_sessions(rows, tasks):
+    """The refs of the sessions `tasks` hold that no row logs, each once; an
+    entry naming neither a session id nor a record counts by itself."""
+    index = _row_index(rows)
+    refs = [event["ref"] for task in tasks
+            for event in _session_events(task, index) if not event["logged"]]
+    return [ref for at, ref in enumerate(refs)
+            if ref is None or ref not in refs[:at]]
+
+
+def trail_cost(rows, phase):
+    """What the sessions of `phase` (its plan dict) cost, read off the
+    journal's `rows`: `{"cost", "recorded", "sessions", "unknown", "basis"}`.
+
+    Every `session.ran` row of the phase counts, whatever the session's role or
+    purpose. A session is counted ONCE, by its last row: the runner's total
+    after `--resume` is the whole session's so far.
+
+    `cost` is None when it cannot be given whole - a session's last row holds
+    no cost, a session a task holds has no row, or no session is recorded at
+    all. `recorded` is then the sum of what is known (None when nothing is) and
+    `unknown` names the sessions that are missing a figure.
+
+    A session is matched to its rows by id, so a resumed run whose own row was
+    never appended leaves the earlier total standing: nothing here sees that."""
+    rows = _dict_rows(rows)
+    pid, tasks = str(phase.get("id")), _dict_rows(phase.get("tasks"))
+    entries = [{"sessionId": _details(row).get("session"),
+                "cost": _details(row).get("costUsd")}
+               for row in _phase_session_rows(rows, pid, tasks)]
+    got = _usage_core._session_sum(entries)
+    unlogged = _unlogged_sessions(rows, tasks)
+    sessions = got["sessions"] + len(unlogged)
+    unknown = [e["sessionId"] for e in got["unknown"]] + unlogged
+    if not sessions:
+        basis = ("no session of %s is recorded, so its cost is unknown"
+                 % (pid,))
+    elif unknown:
+        basis = ("%d of %d session(s) of %s have no recorded cost (a last "
+                 "session.ran row without one, or no row), so its cost is "
+                 "unknown" % (len(unknown), sessions, pid))
+        if got["recorded"] is not None:
+            basis += "; the rest sum to %.4g, a floor" % (got["recorded"],)
+    else:
+        basis = ("sum over %d session(s) of %s, each read off its last "
+                 "session.ran row" % (sessions, pid))
+    return {"cost": None if unknown or not sessions else got["cost"],
+            "recorded": got["recorded"], "sessions": sessions,
+            "unknown": unknown, "basis": basis}
 
 
 # --- one plan, as the doctor and the gate grade it ---------------------------

@@ -2074,7 +2074,11 @@ the panel all read, `priced_at_read` which prices the rows those roll-ups sum at
 table and counts the ones it cannot, and the three readers every analytics pass starts from (`task_index`,
 `_tokens`, `_cost`) — here because the four analytics modules sit at one layer and may not
 import a peer. Values in, values out — no file, no process, no transcript — which is why its
-cases need no fixture directory. `pricing_divergences()` lives here too: `hooks/_config.py`
+cases need no fixture directory. The rule for what a list of session records cost is here as
+well (`_session_sum`, over `_last_per_session`): each session counted once, by its last entry,
+because a resumed run's recorded cost is the whole session's so far, and a last entry with no
+cost makes the total unknown. `usage_ledger.session_cost` reads it for a task and
+`_trail_audit.trail_cost` for a phase. `pricing_divergences()` lives here too: `hooks/_config.py`
 must price a model with no config present and may import nothing from `scripts/`, so its copy
 of the rate table is deliberate and the `pp` cases are what keep the two identical. The
 table's as-of date and source URL are mirrored the same way (`PRICING_AS_OF`,
@@ -7275,6 +7279,15 @@ plan, and a plan recording none gets every gap in `before`; `before_line` and `T
 sentences both print. It sits in `usage_ledger`'s layer because its deepest edge, `_evidence_io`, is one
 layer down. Its cases are `tests/test__trail_audit.py`, whose fixture rows are built from the
 writers' own action constants.
+
+`trail_cost(rows, phase)` is a phase's session cost off the journal's rows: every `session.ran`
+row naming the phase (the phase reviewer and validation sessions among them), one of its tasks,
+or a session one of its tasks holds, ordered by the moment each `ts` names and summed through `_usage_core._session_sum`.
+It answers `{cost, recorded, sessions, unknown, basis}`; `cost` is None when a session's last row
+holds none, when a session the plan holds has no row, or when none is recorded, with `recorded`
+the sum of what is known. `/audit:usage --by phase` prints it as the `session record` column,
+beside the token-priced cost and over the whole phase whatever the window or filters.
+`journal_rows` is the one read of this manifest's journal that it and `placed_for` use.
 
 The same records place spend the meter left `unattributed`. `session_subjects(bodies, rows)` maps
 a session id to `(phaseId, taskId)` off the tasks' `sessions[]` and the `session.ran` rows,

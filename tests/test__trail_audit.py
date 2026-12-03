@@ -329,6 +329,59 @@ def _cases(check):
     check("ta23 an attributed row keeps its place, and a session nothing names "
           "stays unattributed", M.placed_rows(kept, subjects) == kept)
 
+    # --- a phase's session cost ---------------------------------------------
+    def ran(ts, session=None, cost=None, **place):
+        details = dict(place or {"taskId": "P9.1"})
+        if session:
+            details["session"] = session
+        if cost is not None:
+            details["costUsd"] = cost
+        return {"action": _journal_io.SESSION_RAN_ACTION, "ts": ts,
+                "details": details}
+
+    phase = {"id": "P9", "tasks": [{"id": "P9.1"}]}
+    # Handed over later-first: the rows of two journal files arrive in file
+    # order, so the stamp and not the position says which entry is last.
+    rows = [ran("2026-12-02T17:00:00Z", SESSION, 2.10),
+            ran("2026-12-02T16:00:00Z", SESSION, 1.33),
+            ran("2026-12-02T18:00:00Z", OTHER, 0.5, phaseId="P9"),
+            ran("2026-12-02T18:00:00Z", "elsewhere", 9.0, taskId="P8.1"),
+            ran("2026-12-02T18:00:00Z", "elsewhere-2", 9.0, phaseId="P8"),
+            {"action": _journal_io.FULL_RUN_ACTION,
+             "details": {"phaseId": "P9", "costUsd": 9.0}}]
+    got = M.trail_cost(rows, phase)
+    check("tk1 a resumed session counts its last row once, the phase's own "
+          "session is included, and other phases and actions are not: %r"
+          % (got,),
+          abs(got["cost"] - 2.60) < 1e-9 and got["sessions"] == 2
+          and got["unknown"] == [])
+
+    got = M.trail_cost(rows + [ran("2026-12-02T19:00:00Z", SESSION)], phase)
+    check("tk2 a session whose last row has no cost makes the phase's cost "
+          "unknown, the rest kept as a floor: %r" % (got,),
+          got["cost"] is None and got["recorded"] == 0.5
+          and got["unknown"] == [SESSION] and "unknown" in got["basis"])
+
+    held = {"id": "P9", "tasks": [_session_task(sessionId="no-row")]}
+    got = M.trail_cost(rows, held)
+    check("tk3 a session the plan holds with no session.ran row is not summed "
+          "as nothing - the cost is unknown and names it: %r" % (got,),
+          got["cost"] is None and got["unknown"] == ["no-row"]
+          and got["sessions"] == 3)
+
+    moved = {"id": "P9", "tasks": [dict(_session_task(sessionId=SESSION),
+                                        id="P9.7")]}
+    got = M.trail_cost(rows[:2], moved)
+    check("tk4 a row under a task's earlier id is still counted through the "
+          "session id the task holds: %r" % (got,),
+          got["cost"] == 2.10 and got["sessions"] == 1)
+
+    got = M.trail_cost([], phase)
+    check("tk5 a phase with no session recorded is unknown, never zero: %r"
+          % (got,),
+          got["cost"] is None and got["recorded"] is None
+          and got["sessions"] == 0 and "unknown" in got["basis"])
+
 
 def _selftest():
     return _harness.run(_cases)
