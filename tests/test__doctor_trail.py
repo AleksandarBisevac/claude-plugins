@@ -3197,9 +3197,24 @@ def _trail_complete_cases(check):
         check("tc6 the other direction: with the row appended the same plan is "
               "OK: %r %r" % (written, rep.rows),
               bool(written[0]) and _levels(rep, name) == ["OK"])
+        # Through `diagnose()` itself: a name the doctor imports and never
+        # calls prints nothing.
         doctor = _loader.load_script("audit-doctor.py", modname="audit_doctor_tc")
-        check("tc7 the doctor runs this check",
-              doctor.check_trail_complete is M.check_trail_complete)
+        plan_dir = os.path.join(tmp, "docs", "audit")
+        os.makedirs(plan_dir, exist_ok=True)    # the row above made it
+        with open(os.path.join(plan_dir, "audit-plan.json"), "w",
+                  encoding="utf-8") as fh:
+            json.dump(plan(after, "s-unlogged"), fh)
+        rows = doctor.diagnose(tmp).rows
+        names = [r["check"] for r in rows]
+        gaps = [r["detail"] for r in rows
+                if r["check"] == name and r["level"] == "FINDING"]
+        check("tc7 diagnose() reports the plan's unlogged session as a %r "
+              "FINDING: %r" % (name, gaps),
+              len(gaps) == 1 and "s-unlogged" in gaps[0])
+        check("tc8 ...directly after the journal's own rows: %r" % (names,),
+              "journal" in names and name in names
+              and names.index(name) == len(names) - names[::-1].index("journal"))
     finally:
         _harness.remove_tree(tmp)
 

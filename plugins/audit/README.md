@@ -1399,8 +1399,11 @@ redacted, secrets are not looked for.
 
 A kind is not proof of a person; [SECURITY.md](../../SECURITY.md#the-audit-trail-tamper-evident-not-tamper-proof)
 says what it can prove. These rows are advisory: a failed append blocks nothing.
-`/audit:doctor` names an event the plan still holds with no row, as a finding when it is later
-than `meta.trailSince`; `/audit:status --gate --fail-on trail-gap` fails a build on the same.
+`/audit:doctor` looks for the rows of these events only, where the plan still holds them: a
+task's session, a gate run, a phase's CI run, the drive's stop and answer, and a writer's claim.
+It names each one with no row, as a finding when it is later than `meta.trailSince`;
+`/audit:status --gate --fail-on trail-gap` fails a build on the same. Neither one checks for a
+`review.return`, `task.hold`, `task.release` or `owner.prompt` row.
 Which writers say a failed append themselves is in SECURITY.md's *Fail modes*, whose table
 has no row for `review.return`, `task.hold` or `task.release`.
 

@@ -29,7 +29,10 @@
         "severity": "med",
         "file": "plugins/audit/scripts/governance/_journal_io.py:1665-1685 (other side, untouched: plugins/audit/hooks/journal-writes.py:279-282 `_actor`)",
         "issue": "contradicts task clause \"this also ends writer-session hook calls being attributed `main`\". The diff adds kind/role but leaves `actor.agent` as it was. `_actor` still sets `agent: _config.agent_of(data)`, and a runner-started session's payload has no agent_id, so that value is MAIN_AGENT. Reproduced with AUDIT_WRITER_SESSION=writer by passing a hook-shaped entry built with agent_of() to _normalise (exit 0): {'via': 'hook', 'kind': 'session', 'role': 'writer', 'agent': 'main'}. The row says writer and main at once. `audit-journal.py show` prints only the agent, so a reader still sees `[agent main]` for a writer's edit. changelog.d/P199.1.added.md says such a call is recorded as the session's role \"rather than as the orchestrator's\", which is not true of the row.",
-        "resolution": "Stop recording MAIN_AGENT for a call from a runner-started session. For example, in journal-writes `_actor`, when `_config.writer_role(data)` is not None, set `agent` to that role word or omit it; a real subagent id stays. Add a case in tests/test_journal_writes.py that runs the hook with the marker set and asserts the row's agent is not `main`, keeping c4a and c4d for the unmarked session. Check that the changelog and PLUGIN-BUILD-GUIDE `actor.agent` text match the result."
+        "resolution": "fixed in P199.3 (2aa7bb764b8d): Stop recording MAIN_AGENT for a call from a runner-started session. For example, in journal-writes `_actor`, when `_config.writer_role(data)` is not None, set `agent` to that role word or omit it; a real subagent id stays. Add a case in tests/test_journal_writes.py that runs the hook with the marker set and asserts the row's agent is not `main`, keeping c4a and c4d for the unmarked session. Check that the changelog and PLUGIN-BUILD-GUIDE `actor.agent` text match the result.",
+        "fixTask": "P199.3",
+        "commit": "2aa7bb764b8d",
+        "status": "fixed"
       },
       {
         "id": "P199-R2",
@@ -57,7 +60,10 @@
         "severity": "med",
         "file": "plugins/audit/scripts/manifest/audit-task.py:5144-5160 (with plugins/audit/scripts/manifest/_manifest_merge.py:171 and plugins/audit/reference/orchestrator.md:55-56)",
         "issue": "The first start now writes a wall-clock `meta.trailSince` into the shared index. Two phase branches or worktrees cut from a plan that has no stamp yet will each write a different value. A state commit that carries the whole index commits it on each branch. In `_manifest_merge`, `trailSince` has no MERGE_UNITS row, so it goes through `_merge`: the base value is absent, the two strings differ, `_empty_like` returns None, and the result is the conflict 'added on both sides with different values'. A person then has to resolve it by hand. This was read from the code, not run. It breaks the unchanged promise in orchestrator.md: 'A phase run therefore touches only its own shard — which is exactly why two phase branches merge without a manifest conflict.' The window is every existing or new plan until a stamped index reaches the branches' common base. The edited case pr12 plants the key beforehand, and no case merges two stamps.",
-        "resolution": "Give `(\"plan.meta\", (\"trailSince\",))` a MERGE_UNITS rule that picks one side by moment without a conflict. State whether the earlier or the later stamp wins, and why. The existing `newest` verdict reads an object's `at`, so a bare string needs its own handling. Add a case in tests/test__manifest_merge.py for two branches each adding a different stamp to a base without one. Qualify the 'only its own shard' sentence in orchestrator.md for the first stamp. This needs the task's files widened."
+        "resolution": "fixed in P199.11 (bdfd1c05dcbc): Give `(\"plan.meta\", (\"trailSince\",))` a MERGE_UNITS rule that picks one side by moment without a conflict. State whether the earlier or the later stamp wins, and why. The existing `newest` verdict reads an object's `at`, so a bare string needs its own handling. Add a case in tests/test__manifest_merge.py for two branches each adding a different stamp to a base without one. Qualify the 'only its own shard' sentence in orchestrator.md for the first stamp. This needs the task's files widened.",
+        "fixTask": "P199.11",
+        "commit": "bdfd1c05dcbc",
+        "status": "fixed"
       },
       {
         "id": "P199-R6",
@@ -99,7 +105,10 @@
         "severity": "med",
         "file": "plugins/audit/scripts/governance/run-agent-session.py:970-995,1137-1146",
         "issue": "contradicts task clause 'append ONE `session.ran` row ...: subject ..., role, purpose, session id, model, ...' (and the PROPERTY's 'a row naming who'). `session_event` takes the session id only from `ran[\"result\"]` (`(\"session\", heard.get(\"session_id\"))`), and `_in_session` sets that only after the interrupted and `reading[\"problem\"]` returns. A session that claude started and that was then interrupted, ended with no result event, or ended on a result with no numeric cost therefore leaves a row with no session id. The saved stream carries the id in its init event (the suite's stub emits one before it hangs), but `read_stream` only counts init events. The row also holds no stream path, so these sessions, which may have spent money, cannot be tied by id to their transcript or to usage ledger rows. P199.14 plans to place spend by the session ids in `session.ran` rows. The writer's claim states this narrowing as its own choice.",
-        "resolution": "Once claude has run, take the session id from the stream (the init event's `session_id`, else the last result event's) into `ran` and use it for the row whether or not the run ended on a usable result. Keep `costUsd` absent when there is no usable result. Have sr3 and sr6 assert the row's `session`, and update the module docstring and the PLUGIN-BUILD-GUIDE sentence saying only a run that ended on a result carries a session id."
+        "resolution": "fixed in P199.12 (bf8665d47225): Once claude has run, take the session id from the stream (the init event's `session_id`, else the last result event's) into `ran` and use it for the row whether or not the run ended on a usable result. Keep `costUsd` absent when there is no usable result. Have sr3 and sr6 assert the row's `session`, and update the module docstring and the PLUGIN-BUILD-GUIDE sentence saying only a run that ended on a result carries a session id.",
+        "fixTask": "P199.12",
+        "commit": "bf8665d47225",
+        "status": "fixed"
       },
       {
         "id": "P199-R12",
@@ -215,7 +224,8 @@
         "severity": "med",
         "file": "tests/test__doctor_trail.py:3200-3202",
         "issue": "tc7 is labelled 'the doctor runs this check' but asserts only the alias `doctor.check_trail_complete is M.check_trail_complete`. It never runs `diagnose()`. A search of tests/ and tools/ for 'trail complete', `check_trail_complete` and `TRAIL_COMPLETE_CHECK` finds no other case, so deleting the call at plugins/audit/scripts/status/audit-doctor.py:281 would leave tc7 passing and `/audit:doctor` silently without the row. This is judged from reading; I did not run the mutation.",
-        "resolution": "Assert through `diagnose()` on a fixture plan with a gap that a 'trail complete' FINDING appears, directly after the journal row, as tests/test_audit_doctor.py does for its other 'wired into diagnose()' rows. Show it red with the call removed."
+        "resolution": "Assert through `diagnose()` on a fixture plan with a gap that a 'trail complete' FINDING appears, directly after the journal row, as tests/test_audit_doctor.py does for its other 'wired into diagnose()' rows. Show it red with the call removed.",
+        "fixTask": "P199.31-qq3"
       },
       {
         "id": "P199-R26",
@@ -267,31 +277,38 @@
         "severity": "med",
         "file": "COMPATIBILITY.md:1149-1158",
         "issue": "contradicts task clause \"the user-facing documents list the additive actions\": the new 'Added in 4.0.0' list gives only session.ran, full.run, phase.ci, drive.stop, drive.answer, owner.prompt and task.writerClaim. The journal actions review.return (_filed_returns.REVIEWER_RECORD_ACTION), task.hold and task.release (audit-task.py:9416, 9484) are also absent at v3.9.0 and written now, and neither COMPATIBILITY.md nor the plugin README names them. A reader of the 4.0.0 list would take them for not added. task.hold and task.release appear in reference/manifest-conventions.md and verbs-in-full.md, and review.return in verbs-in-full.md.",
-        "resolution": "Add review.return, task.hold and task.release to the 'Actions' bullet, and review.return to the README's table of new rows with its details keys. Or, if the list is meant to cover only the complete-trail rows, say that in the section and point to where the other 4.0.0 actions are listed.",
-        "fixTask": "P199.30-qq3"
+        "resolution": "fixed in P199.30-qq3 (3757773595e2): Add review.return, task.hold and task.release to the 'Actions' bullet, and review.return to the README's table of new rows with its details keys. Or, if the list is meant to cover only the complete-trail rows, say that in the section and point to where the other 4.0.0 actions are listed.",
+        "fixTask": "P199.30-qq3",
+        "commit": "3757773595e2",
+        "status": "fixed"
       },
       {
         "id": "P199-R33",
         "severity": "low",
         "file": "plugins/audit/README.md:1362-1364",
         "issue": "The sentence says the event rows (session.ran, full.run, phase.ci, drive.stop, drive.answer) and owner.prompt 'name a task or phase, not a document'. full.run names neither: _say_full_run (_evidence_io.py) passes ids {\"runId\"} only, so append_event writes target \"\" and a summary of 'full.run <runId>'. The table's own full.run keys hold no taskId or phaseId.",
-        "resolution": "Say that these rows name a task or phase rather than a document, except full.run, which names only its run id and has an empty target.",
-        "fixTask": "P199.30-qq3"
+        "resolution": "fixed in P199.30-qq3 (3757773595e2): Say that these rows name a task or phase rather than a document, except full.run, which names only its run id and has an empty target.",
+        "fixTask": "P199.30-qq3",
+        "commit": "3757773595e2",
+        "status": "fixed"
       },
       {
         "id": "P199-R34",
         "severity": "low",
         "file": "plugins/audit/README.md:1360-1362",
         "issue": "The section opens '4.0.0 adds these to the trail', and its table includes task.testEvidence and phase.testEvidence. Both actions already exist at v3.9.0 (ACTION_MOVED in _evidence_io.py). What 4.0.0 adds to them is details keys such as status, failed, failTail, gateDigest and scope.",
-        "resolution": "Say that 4.0.0 adds these rows, and for the two testEvidence actions, which existed before, adds the verdict keys to them.",
-        "fixTask": "P199.30-qq3"
+        "resolution": "fixed in P199.30-qq3 (3757773595e2): Say that 4.0.0 adds these rows, and for the two testEvidence actions, which existed before, adds the verdict keys to them.",
+        "fixTask": "P199.30-qq3",
+        "commit": "3757773595e2",
+        "status": "fixed"
       },
       {
         "id": "P199-R35",
         "severity": "med",
         "file": "plugins/audit/README.md:1400-1405",
         "issue": "The diff adds `review.return`, `task.hold` and `task.release` to the section's table, so the unchanged claim below it now covers them: \"These rows are advisory ... `/audit:doctor` names an event the plan still holds with no row\", with `--fail-on trail-gap` failing a build on the same. `_trail_audit.plan_events` (through `_task_events` and `_phase_events`) builds events only for sessions, gate runs, writer claims, CI runs and drive stops or answers. It never looks for a reviewer record or a held status. A plan can therefore hold a reviewer's answer, or a held task, with no journal row while the doctor and the CI gate report no gap for it. The added caveat mentions only the missing SECURITY.md table rows, not this.",
-        "resolution": "In that paragraph, say that neither `/audit:doctor` nor `--fail-on trail-gap` looks for a missing `review.return`, `task.hold` or `task.release` row, or narrow the sentence to the event kinds `_trail_audit` reads."
+        "resolution": "In that paragraph, say that neither `/audit:doctor` nor `--fail-on trail-gap` looks for a missing `review.return`, `task.hold` or `task.release` row, or narrow the sentence to the event kinds `_trail_audit` reads.",
+        "fixTask": "P199.31-qq3"
       },
       {
         "id": "P199-R36",
@@ -299,9 +316,23 @@
         "file": "tests/test__refs.py:2675-2678",
         "issue": "Inherited test that cannot see the behaviour it names. `pv13` says \"the `/audit:task` row sends new work to the phase spelling\" but asserts `_PRD.count(...) > 0` over the whole plugin README. The `/audit:task` table row (README.md:471) has no mention of `priority`. The only match is in the prose at README.md:480, so the case is satisfied with the row's pointer absent. This comes from reading the code and counting in the file, not from a mutated run.",
         "resolution": "Make the assertion read the row or section meant to carry the pointer, show it red with the pointer removed from there, and word the label to match that place."
+      },
+      {
+        "id": "P199-R37",
+        "severity": "low",
+        "file": "plugins/audit/README.md:1404-1405",
+        "issue": "The rewritten sentence says `/audit:doctor` \"names each one with no row, as a finding when it is later than `meta.trailSince`\". The doctor does not name each one. `check_trail_complete` (plugins/audit/scripts/status/_doctor_trail.py:1350-1354) names only `found[\"gaps\"]`. Events older than `meta.trailSince`, and every gap in a plan with no `trailSince`, appear only as a count in one WARNING (`_trail_audit.before_line`; case tc2 holds this, and commands/doctor.md says the same). An event with no time of its own is also a finding, which \"when it is later than\" does not cover.",
+        "resolution": "Say that each gap later than `meta.trailSince`, or carrying no time of its own, is a named finding, and that older gaps, or all gaps in a plan with no `trailSince`, are only counted in one warning."
+      },
+      {
+        "id": "P199-R38",
+        "severity": "low",
+        "file": "tests/test_audit_doctor.py:549",
+        "issue": "Inherited test in a suite this task's gate selects, judged by reading: `check(\"a `cd x && runner` form resolves the runner, not cd\", True)` passes a literal True. The fixture just above it declares `<python> -c pass` with no `cd` form, so the case would still pass if the named behaviour were deleted.",
+        "resolution": "Give the fixture a `cd x && <runner>` build command and assert that the buildCommands row resolves the runner rather than `cd`, shown red against a resolver that takes the first word. If another case already holds this, delete the line."
       }
     ],
-    "outcome": "[findings: 36 - 1 high, 11 med, 24 low; 7 with a recorded fix commit]"
+    "outcome": "[findings: 38 - 1 high, 11 med, 26 low; 13 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -15962,7 +15993,7 @@
     {
       "id": "P199.30-qq3",
       "title": "The 4.0.0 lists of new journal rows are complete and exact",
-      "status": "in_progress",
+      "status": "done",
       "description": "PROPERTY: the 4.0.0 lists of new journal rows in COMPATIBILITY.md and plugins/audit/README.md are complete and exact, derived from the code rather than from the plan. (1) COMPATIBILITY.md's 'Added in 4.0.0' Actions bullet omits review.return (`_filed_returns.REVIEWER_RECORD_ACTION`), task.hold and task.release (written by audit-task.py's hold/release verbs) - absent at v3.9.0, written now. Derive the list: every action constant a writer under plugins/audit hands to the journal at HEAD minus those at tag v3.9.0 (say in the return the command you used), and list exactly those; add review.return to the README's table of new rows with its details keys. (2) README: the sentence saying these rows 'name a task or phase, not a document' is false for full.run, which carries only its run id and an empty target - say so. (3) README: task.testEvidence and phase.testEvidence existed at v3.9.0; say 4.0.0 adds the verdict keys (status, failed, failTail, gateDigest, scope ...) to them rather than adding the rows.\nDEPENDANTS: tests/test__refs.py, tests/test__deps.py read these documents. REGRESSION: the gate is green and `python3 tools/lints/_deps.py --register-citations COMPATIBILITY.md plugins/audit/README.md` passes.",
       "files": [
         "COMPATIBILITY.md",
@@ -15987,13 +16018,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "3757773595e2",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches COMPATIBILITY.md, changelog.d/P199.30-qq3.fixed.md, plugins/audit/README.md; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P199.30-qq3 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-03T03:49:56Z",
-      "completedAt": null,
+      "completedAt": "2026-12-03T04:16:51Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -16110,17 +16141,17 @@
             "ms": 256988,
             "round": 1,
             "startedAt": "2026-12-03T04:04:08Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 3757773595e2",
+            "kind": "commit",
+            "ms": 2462,
+            "startedAt": "2026-12-03T04:16:46Z"
           }
         ],
         "firstStartedAt": "2026-12-03T03:49:56Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-03T03:49:56Z",
-        "dirtyPaths": 3,
-        "record": "79b48933479f36e49fb5b02b25d0d317"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -16556,6 +16587,458 @@
             "returnDigest": "sha256:cc0c69241bd0ffafc2cd19cbc82183546407fdc3c31dd2463a27094a2840d7f1"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "3757773595e2",
+        "at": "2026-12-03T04:16:51Z",
+        "return": "P199.30-qq3 `reviewerRecord` (start 2026-12-03T03:49:56Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-03T03:54:34Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "9a3de4855faa597e1898a3edf308d324b6c38f8d",
+        "status": "not-attempted"
+      }
+    },
+    {
+      "id": "P199.31-qq3",
+      "title": "The README claims only the trail gaps the doctor checks, and the doctor's check is held by a case",
+      "status": "in_progress",
+      "description": "PROPERTY: (1) plugins/audit/README.md's trail section claims no more than `_trail_audit` checks. The paragraph under the table of new rows says `/audit:doctor` names an event the plan holds with no row and `--fail-on trail-gap` fails a build on the same; the table now lists review.return, task.hold and task.release, which `_trail_audit.plan_events` never looks for (it builds events for sessions, gate runs, writer claims, CI runs and drive stops/answers only). Narrow the sentence to the event kinds `_trail_audit` reads, naming those three as not checked - do not add checks here. (2) The doctor's trail check is held by a case that runs it: tests/test__doctor_trail.py tc7 asserts only the alias `doctor.check_trail_complete is M.check_trail_complete`, so deleting the call in plugins/audit/scripts/status/audit-doctor.py leaves it green. Assert through `diagnose()` on a fixture plan with a gap that a 'trail complete' FINDING appears, the way tests/test_audit_doctor.py checks its other rows wired into diagnose(); show it red with the call removed and say so in the return.\nDEPENDANTS: tests/test__refs.py, tests/test__deps.py read the README. REGRESSION: the gate is green.",
+      "files": [
+        "plugins/audit/README.md",
+        "tests/test__doctor_trail.py",
+        "tests/test_audit_doctor.py",
+        "changelog.d/P199.31-qq3.fixed.md",
+        "tests/test__doctor_trail.py",
+        "tests/test_audit_doctor.py",
+        "plugins/audit/README.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test__doctor_trail.py: Assert through `diagnose()` on a fixture plan with a gap that a 'trail complete' FINDING appears, directly after the journal row, as tests/test_audit_doctor.py ..."
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__doctor_trail.py tests/test_audit_doctor.py tests/test__refs.py tests/test__deps.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-03T04:18:30Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-03T04:18:15Z",
+          "text": "scope: tests/test__doctor_trail.py, tests/test_audit_doctor.py, plugins/audit/README.md, every path the finding(s) P199-R25, P199-R35 name"
+        },
+        {
+          "at": "2026-12-03T04:18:15Z",
+          "text": "no suite: plugins/audit/README.md - a document, so no test of it is inferred; the files that name it, the checks that read it, are .claude/hooks/require-claim-block.py, tests/test__affected_tests.py, tests/test__config.py, tests/test__deps.py, tests/test__doctor_report.py and 26 more"
+        },
+        {
+          "at": "2026-12-03T04:18:15Z",
+          "text": "no tests.add clause for P199-R35: no test file is named, placed or mapped for it; name the case with `scope --tests-add \"<path>: <what it asserts>\"`"
+        },
+        {
+          "at": "2026-12-03T04:18:15Z",
+          "text": "no test runner in this task's gate for the test P199-R25, P199-R35 asks for: the gate is ['python3 tools/sweep-selftests.py tests/test__doctor_trail.py tests/test_audit_doctor.py tests/test__refs.py tests/test__deps.py'], derived as from --gate; name the runner with `retarget --gate-set`, or the test will have nothing that runs it"
+        },
+        {
+          "at": "2026-12-03T04:18:17Z",
+          "text": "the quoted README table row is not edited",
+          "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-03T04:18:19Z",
+          "text": "the guide's README section names the file's role, which a narrowed sentence does not change",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
+        },
+        {
+          "at": "2026-12-03T04:18:34Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-03T04:18:30Z over scope ebedcdee9205"
+        },
+        {
+          "at": "2026-12-03T04:22:55Z",
+          "text": "writer session 15b72eb6-dd41-444c-b8f8-7bdf08fe778a round 0: total_cost_usd=0.6206334 (from its own result; stream P199.31-qq3.writer.20261203T041844Z.78512.jsonl, runner exit 0)"
+        },
+        {
+          "at": "2026-12-03T04:24:07Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-03T04:18:30Z over round {\"at\":\"2026-12-03T04:24:02Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-03T04:25:23Z",
+          "text": "reviewer session 8583d1ba-964e-413e-b17c-58c1fa6eabae round 0: total_cost_usd=0.42352770000000006 (from its own result; stream P199.31-qq3.reviewer.20261203T042409Z.87227.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        }
+      ],
+      "fixes": [
+        "P199-R25",
+        "P199-R35"
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P199.31-qq3.20261203T041830Z.0.jsonl",
+            "kind": "wait",
+            "ms": 9000,
+            "startedAt": "2026-12-03T04:18:35Z"
+          },
+          {
+            "basis": "durationMs in session record P199.31-qq3.20261203T041830Z.0.jsonl",
+            "kind": "writer",
+            "ms": 244475,
+            "round": 1,
+            "startedAt": "2026-12-03T04:18:44Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-03T04:22:59Z",
+            "ms": 15619,
+            "basis": "selectionMs in run 2026-12-03T04:23:51Z.ee7112's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-03T04:23:51Z.ee7112"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-03T04:23:15Z",
+            "ms": 36279,
+            "basis": "durationMs in run 2026-12-03T04:23:51Z.ee7112's record (run-test-gate --record)",
+            "runId": "2026-12-03T04:23:51Z.ee7112"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P199.31-qq3.20261203T041830Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-03T04:24:08Z"
+          },
+          {
+            "basis": "durationMs in session record P199.31-qq3.20261203T041830Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 65701,
+            "round": 1,
+            "startedAt": "2026-12-03T04:24:09Z"
+          }
+        ],
+        "firstStartedAt": "2026-12-03T04:18:30Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-03T04:18:30Z",
+        "dirtyPaths": 3,
+        "record": "cb28161c670576a2fdac8b59ccaf2370"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261203T041830Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "15b72eb6-dd41-444c-b8f8-7bdf08fe778a",
+          "record": ".claude/state/sessions/drive/P199.31-qq3.20261203T041830Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.6206334,
+          "stream": ".claude/state/sessions/P199.31-qq3.writer.20261203T041844Z.78512.jsonl",
+          "head": "3757773595e29e5e5f21e5f0ee222fd7daefc41a",
+          "startedAt": "2026-12-03T04:18:44Z",
+          "ms": 244475
+        },
+        {
+          "role": "reviewer",
+          "start": "20261203T041830Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "8583d1ba-964e-413e-b17c-58c1fa6eabae",
+          "record": ".claude/state/sessions/drive/P199.31-qq3.20261203T041830Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.42352770000000006,
+          "stream": ".claude/state/sessions/P199.31-qq3.reviewer.20261203T042409Z.87227.jsonl",
+          "head": "3757773595e29e5e5f21e5f0ee222fd7daefc41a",
+          "startedAt": "2026-12-03T04:24:09Z",
+          "ms": 65701
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-03T04:23:57Z.70fd01",
+        "status": "passed",
+        "durationMs": 600,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:a1df84e0b0973b9f3e8e39ac55a519ec0f6122a966ec60738bde90a693ee8a5b",
+        "deferredDropped": 153,
+        "reuseKey": "1:sha256:1bb41161e58ee7f660803fe4419e8562f19463be07c196934cf38821f16fbab7",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-03T04:23:51Z.ee7112",
+          "ts": "2026-12-03T04:23:51Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 129,
+        "at": "2026-12-03T04:23:57Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-03T04:23:51Z.ee7112",
+          "startedAt": "2026-12-03T04:23:15Z",
+          "durationMs": 36279,
+          "selectionMs": 15619,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:1bb41161e58ee7f660803fe4419e8562f19463be07c196934cf38821f16fbab7",
+          "gateDigest": "sha256:a1df84e0b0973b9f3e8e39ac55a519ec0f6122a966ec60738bde90a693ee8a5b",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py",
+            "tests/test__id_refs.py",
+            "tests/test__id_shape.py"
+          ],
+          "deferredDropped": 153,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-03T04:22:58Z-0db25778",
+          "gateReach": {
+            "gaps": []
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test__doctor_trail.py tests/test_audit_doctor.py tests/test__refs.py tests/test__deps.py), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__doctor_trail.py",
+              "tests/test__doctor_trail.py",
+              "tests/test_audit_doctor.py",
+              "tests/test_audit_doctor.py"
+            ],
+            "coverageBasis": "the runner named 11 path(s); the work under test declares 7 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 4/4 and 6 more; declared but not named by the run: changelog.d/P199.31-qq3.fixed.md, plugins/audit/README.md; breadth: the run named 6 suite path(s) and this task declares 7 file(s), and 4 of them are suites the task neither declares nor is named after (test__deps.py, tests/_harness.py, tests/test__deps.py, tests/test__refs.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-03T04:23:51Z",
+          "testedState": {
+            "head": "37577735",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:3fb554e41e0f8c0855015caf670ca293cb84ad4ac5c6cf34212fc201d2cde4e4",
+            "scopeBasis": "4 declared file(s); 4 read, 0 missing",
+            "scopeListDigest": "sha256:5ae9a67ff51f4703bcc36720b1bb21982fc546a67b0378e9aef173969f4bfe53",
+            "dirtyDigest": "sha256:82955f24b9c6f06041b281e062cdcc6d07aa08863e129bed80c293d106d5c189",
+            "dirtyBasis": "git described the tree before the run; 6 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 8977,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test__doctor_trail.py tests/test_audit_doctor.py tests/test__refs.py tests/test__deps.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 27251,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 962,
+                "files": [
+                  {
+                    "path": "tests/test__doctor_trail.py",
+                    "cases": 183,
+                    "seconds": 5.7
+                  },
+                  {
+                    "path": "tests/test__deps.py",
+                    "cases": 313,
+                    "seconds": 123.8
+                  },
+                  {
+                    "path": "tests/test__refs.py",
+                    "cases": 293,
+                    "seconds": 20.8
+                  },
+                  {
+                    "path": "tests/test_audit_doctor.py",
+                    "cases": 173,
+                    "seconds": 20.1
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (4 timed); tests/test__deps.py 123.8s; tests/test__refs.py 20.8s; tests/test_audit_doctor.py 20.1s",
+              "command": "python3 tools/sweep-selftests.py tests/test__doctor_trail.py tests/test_audit_doctor.py tests/test__refs.py tests/test__deps.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-03T04:23:51Z.ee7112",
+            "launch": "2026-12-03T04:22:58Z-0db25778",
+            "status": "passed",
+            "at": "2026-12-03T04:23:51Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-03T04:23:57Z.70fd01",
+        "status": "passed",
+        "at": "2026-12-03T04:23:57Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-03T04:18:30Z",
+        "round": 1,
+        "at": "2026-12-03T04:24:02Z",
+        "scopeDigest": "sha256:3fb554e41e0f8c0855015caf670ca293cb84ad4ac5c6cf34212fc201d2cde4e4",
+        "scope": [
+          "plugins/audit/README.md",
+          "tests/test__doctor_trail.py",
+          "tests/test_audit_doctor.py",
+          "changelog.d/P199.31-qq3.fixed.md",
+          "tests/test__doctor_trail.py",
+          "tests/test_audit_doctor.py",
+          "plugins/audit/README.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P199.31-qq3.fixed.md, plugins/audit/README.md, tests/test__doctor_trail.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P199.31-qq3 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__doctor_trail.py: Assert through `diagnose()` on a fixture plan with a gap that a 'trail complete' FINDING appears, directly after the journal row, as tests/test_audit_doctor.py ..."
+          ],
+          "redFirst": {
+            "at": "2026-12-03T04:22:57Z",
+            "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+            "head": "3757773595e29e5e5f21e5f0ee222fd7daefc41a",
+            "status": "not-attempted"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:99361966349cb46ed66bc3516af920d41f884c60fe5520ae29ce6d24b722e310\",\"dirtyDigest\":\"sha256:96b894a075cb2ebcd859826fdeb949525ea70f1a8ef355632062b1651e7c1426\",\"dirtyPaths\":{\"changelog.d/P199.31-qq3.fixed.md\":\"ce627440074d2380\",\"plugins/audit/README.md\":\"492bbeb9a4847013\",\"tests/test__doctor_trail.py\":\"9439e97693a23818\"},\"head\":\"37577735\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"changelog.d/P199.31-qq3.fixed.md\",\"plugins/audit/README.md\",\"tests/test__doctor_trail.py\",\"tests/test_audit_doctor.py\"],\"scopeDigest\":\"sha256:3fb554e41e0f8c0855015caf670ca293cb84ad4ac5c6cf34212fc201d2cde4e4\",\"v\":2}",
+          "writerClaim": "Both changes are in and left uncommitted. The README now claims only what `_trail_audit` checks, and the doctor's trail check is now tested through `diagnose()`.\n\n- **README** (`plugins/audit/README.md:1402`): it now lists what `/audit:doctor` and `--fail-on trail-gap` look for: a task's session, a gate run, a CI run, the drive's stop and answer, and a writer's claim. It names `review.return`, `task.hold` and `task.release` as not checked.\n- **One addition you didn't ask for:** the same sentence also names `owner.prompt` as not checked. It is in the same table, `_trail_audit` builds no event for it, and `SECURITY.md` already says so.\n- **Test** (`tests/test__doctor_trail.py`): the old alias-only `tc7` now runs `diagnose()` on a plan with an unlogged session and expects one `trail complete` finding. A new `tc8` checks that it comes directly after the journal's rows.\n- **Changelog:** added `changelog.d/P199.31-qq3.fixed.md`.\n- **`tests/test_audit_doctor.py`:** declared by the task, but I did not change it. The case lives in the trail suite, as \"Tests to add\" asked.\n\n**Shown red:**\n\n| `audit-doctor.py` | Result |\n|---|---|\n| Unchanged | 183/183 pass |\n| `check_trail_complete(...)` call removed | `tc7` and `tc8` fail (181/183) |\n| Call moved after `check_standing_approval` | only `tc8` fails (182/183) |\n\nI restored the file afterwards, and `git status` shows it unmodified.\n\n**Checks:**\n- **Register citations:** 0 found.\n- **Sweep in this checkout:** it exited 1. All four suites passed, but it reported `.claude/state/sessions/P199.31-qq3.writer.…jsonl` as rewritten during the run. By its name that is this writer session's own log, though the runner marks it \"unattributed\".\n- **Same sweep in a throwaway clone with these changes:** exit 0, 4/4 files, 962 cases.\n- **Also run:** `tests/test__output_lints.py` passed (189/189), and `ruff` on the edited test is clean.\n\nThe changes to `docs/audit/…` in `git status` were there before I started.\n\n**Dependants**\n\n`plugins/audit/README.md` (only the trail paragraph changed):\n- `_invariants.py` and `verify-invariants.py`: still correct. Their mentions are about the README's hook-versus-checker columns, which I didn't touch.\n- `_usage_economics.py` and `audit-usage.py`: still correct. They refer to the Token usage material, which is unchanged.\n- `tests/test__deps.py` and `tests/test__refs.py`: still correct, both pass.\n- `tests/test__output_lints.py`: still correct. It checks that the README is not exempt from the prose scan, and it passes.\n- `tools/affected.py` (including the `README.md` mention at line 501): still correct. That comment is about how paths are assembled, not about this text.\n- The list showed 8 of 60 files. I did not check the others one by one.\n\n`tests/test__doctor_trail.py`:\n- `.github/sweep-costs.json`: still correct. The path is unchanged and the suite gained one case; I did not re-record costs.\n- `_doctor_trail.py`, `tools/affected.py` and `tools/prove-gates.py`: still correct. The path is unchanged, and I renamed none of `_age`, `_cases` or `_selftest`.\n\n`tests/test_audit_doctor.py`:\n- `.github/sweep-costs.json`, `_doctor_report.py`, `audit-doctor.py`, `tests/test__doctor_report.py`, `tools/affected.py`, `PLUGIN-BUILD-GUIDE.md` and `tests/test__doctor_setup.py`: still correct, because the file is unchanged.\n\n`changelog.d/P199.31-qq3.fixed.md`: nothing depends on it. `release.py changelog-check` refused no fragment.\n\n```\nclaims:\n1 README.md:1402-1407 matches _trail_audit.plan_events (_task_events, _phase_events, meta.lastFullRun); it builds no event for review.return, task.hold, task.release or owner.prompt\n2 call removed → tc7, tc8 red; call moved → tc8 red; restored; unchanged code 183/183; tc6 already covers the no-finding direction on the function\n3 grep \"with no row|has no row|no .{0,20}row for|trail-gap\" over tracked .md except docs/audit and CHANGELOG:\n  README.md:1402-1403 fixed; README.md:1405 left (true, about SECURITY's table); README.md:717,1205 left (pricing); README.md:1311 left (journal verify)\n  SECURITY.md:199,214 left (already says owner.prompt is not found, and which events are); SECURITY.md:1037 left (git rule)\n  commands/doctor.md:175,177,180 and commands/status.md:209,212 left (name only the checked kinds); changelog.d/P199.11.added.md:3 left (same)\n  COMPATIBILITY.md:446 left (grading); COMPATIBILITY.md:739 left (pricing)\n  PLUGIN-BUILD-GUIDE.md:1515,2266,3592,4557,7032 left (other subjects); 7259,7277,7287 left (describe _trail_audit and its shared use)\n  reference/config.md:131, commands/bug.md:146, docs/ado-connector.md:151, docs/research/*, tests/fixtures/pricing-page-2026-10-10.md:34 left (unrelated)\n4 n/a — no rule to an agent\n5 sweep: measured once in the checkout (red on .claude/ only) and once in a clone (green)\n6 n/a — no guard\n7 n/a — no number written into the repo\n```\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test__doctor_trail.py\", \"line\": 3212}}",
+          "diffPaths": [
+            "changelog.d/P199.31-qq3.fixed.md",
+            "plugins/audit/README.md",
+            "tests/test__doctor_trail.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n1 README.md:1402-1407 matches _trail_audit.plan_events (_task_events, _phase_events, meta.lastFullRun); it builds no event for review.return, task.hold, task.release or owner.prompt\n2 call removed → tc7, tc8 red; call moved → tc8 red; restored; unchanged code 183/183; tc6 already covers the no-finding direction on the function\n3 grep \"with no row|has no row|no .{0,20}row for|trail-gap\" over tracked .md except docs/audit and CHANGELOG:\n  README.md:1402-1403 fixed; README.md:1405 left (true, about SECURITY's table); README.md:717,1205 left (pricing); README.md:1311 left (journal verify)\n  SECURITY.md:199,214 left (already says owner.prompt is not found, and which events are); SECURITY.md:1037 left (git rule)\n  commands/doctor.md:175,177,180 and commands/status.md:209,212 left (name only the checked kinds); changelog.d/P199.11.added.md:3 left (same)\n  COMPATIBILITY.md:446 left (grading); COMPATIBILITY.md:739 left (pricing)\n  PLUGIN-BUILD-GUIDE.md:1515,2266,3592,4557,7032 left (other subjects); 7259,7277,7287 left (describe _trail_audit and its shared use)\n  reference/config.md:131, commands/bug.md:146, docs/ado-connector.md:151, docs/research/*, tests/fixtures/pricing-page-2026-10-10.md:34 left (unrelated)\n4 n/a — no rule to an agent\n5 sweep: measured once in the checkout (red on .claude/ only) and once in a clone (green)\n6 n/a — no guard\n7 n/a — no number written into the repo",
+          "testsAddGaps": [
+            "tests/test__doctor_trail.py: Assert through `diagnose()` on a fixture plan with a gap that a 'trail complete' FINDING appears, directly after the journal row, as tests/test_audit_doctor.py ... - no case id bound (`casesAdded[0]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-03T04:18:30Z",
+        "at": "2026-12-03T04:25:24Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "plugins/audit/README.md:1404-1405",
+              "issue": "The rewritten sentence says `/audit:doctor` \"names each one with no row, as a finding when it is later than `meta.trailSince`\". The doctor does not name each one. `check_trail_complete` (plugins/audit/scripts/status/_doctor_trail.py:1350-1354) names only `found[\"gaps\"]`. Events older than `meta.trailSince`, and every gap in a plan with no `trailSince`, appear only as a count in one WARNING (`_trail_audit.before_line`; case tc2 holds this, and commands/doctor.md says the same). An event with no time of its own is also a finding, which \"when it is later than\" does not cover.",
+              "resolution": "Say that each gap later than `meta.trailSince`, or carrying no time of its own, is a named finding, and that older gaps, or all gaps in a plan with no `trailSince`, are only counted in one warning."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": "tests/test_audit_doctor.py:549",
+              "issue": "Inherited test in a suite this task's gate selects, judged by reading: `check(\"a `cd x && runner` form resolves the runner, not cd\", True)` passes a literal True. The fixture just above it declares `<python> -c pass` with no `cd` form, so the case would still pass if the named behaviour were deleted.",
+              "resolution": "Give the fixture a `cd x && <runner>` build command and assert that the buildCommands row resolves the runner rather than `cd`, shown red against a resolver that takes the first word. If another case already holds this, delete the line."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Clause (1): \"Narrow the sentence to the event kinds `_trail_audit` reads, naming those three as not checked - do not add checks here.\" The diff says \"looks for the rows of these events only ... a task's session, a gate run, a phase's CI run, the drive's stop and answer, and a writer's claim\" and \"Neither one checks for a `review.return`, `task.hold`, `task.release` or `owner.prompt` row\". That list matches `plan_events` (session, gate, ci, drive, claim), and no check was added. Naming `owner.prompt` as well goes one past the three the task listed; it is true and the writer's claim says so. How the same sentence describes the doctor's reporting is finding 1; it does not change which kinds are listed. Clause (2): \"Assert through `diagnose()` on a fixture plan with a gap that a 'trail complete' FINDING appears\". tc7 calls `doctor.diagnose(tmp)` and requires exactly one FINDING naming `s-unlogged`, and tc8 requires the row directly after the journal rows, replacing the alias-only assertion. \"show it red with the call removed and say so in the return\": the writer's claim reports \"`check_trail_complete(...)` call removed | `tc7` and `tc8` fail (181/183)\". The filed outcome says the diff touches the changelog fragment, README.md and test__doctor_trail.py, which is what is in front of me. tests/test_audit_doctor.py is declared but unchanged, and the claim says so. The dependant answers in the claim are consistent with a diff that changes one README paragraph and one test block; the claim says it did not check the README dependants that were not listed.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "Filed redFirst: \"tests.mode regression: only a tdd task owes a red-first proof\", status not-attempted; the basis holds. The writer's claim separately reports tc7 and tc8 red with the call removed and tc8 red with it moved, but gives no command or exit code, so I have not verified that. By reading only: without the call at audit-doctor.py:281, `diagnose()` would emit no 'trail complete' row, so tc7's `len(gaps) == 1` and tc8's `name in names` would be false. The new case reaches no external service that I could find by reading: its plan has no `meta.ado`, so `check_ado` returns before probing `az`.",
+            "inheritedTests": "flagged",
+            "inheritedTestsBasis": "The gate selects tests/test__doctor_trail.py, tests/test_audit_doctor.py, tests/test__refs.py and tests/test__deps.py. I grepped the first two for alias-identity assertions, literal-True checks, `except: pass` and `hasattr` shapes, then read the hits: test_audit_doctor.py:549 is a literal-True case (finding 2). I also read the trail-complete block and the neighbouring doctor-trail cases in test__doctor_trail.py. test__refs.py and test__deps.py were not read, and neither suite was read whole, so this is not a claim that no other such case exists."
+          },
+          "verdict": "findings",
+          "reviewedRecord": {
+            "start": "2026-12-03T04:18:30Z",
+            "round": 1,
+            "tag": "2026-12-03T04:18:30Z round 1 sha256:85e8db477dc5515d905cd8a4523fe4913734e28ad1c1d1cfad8acbe833854989",
+            "returnDigest": "sha256:97e314d54eb10ebfce8aebc3cb7e740e467f19f185e71e4cb3bfd61aab369ad0"
+          }
+        }
       }
     }
   ],
@@ -16568,12 +17051,18 @@
   "startedAt": "2026-12-02T16:29:02Z",
   "drive": {
     "stop": {
-      "at": "2026-12-03T03:48:51Z",
-      "decision": "review-answer",
-      "subject": "P199.19",
-      "basis": "intent diverges",
+      "at": "2026-12-03T04:17:08Z",
+      "decision": "triage",
+      "subject": "P199",
+      "basis": "no phase review is due; 26 finding(s) open",
       "options": [
-        "continue"
+        "sign-off",
+        "fix",
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
       ]
     },
     "answer": {
@@ -16595,10 +17084,10 @@
     }
   },
   "ci": {
-    "runId": "47025454029",
-    "sha": "1c3ef589c387ed72f9dad1b821a51719466765df",
-    "at": "2026-12-03T03:46:09Z",
+    "runId": "47030188888",
+    "sha": "e5dfb85f49d8263b65ce3d9772b9c01718e740aa",
+    "at": "2026-12-03T04:16:54Z",
     "conclusion": "failure",
-    "supersedes": "47022348918"
+    "supersedes": "47025454029"
   }
 }
