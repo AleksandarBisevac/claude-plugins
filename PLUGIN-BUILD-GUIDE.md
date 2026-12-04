@@ -6703,8 +6703,10 @@ head while a task added since is owed its answers is dispatched again (`owed_tas
 recorded fix task closed at a commit the head does not hold (`fixes_after`) is listed as
 unreviewed, with `--answer re-review` beside a `sign-off` whose summary then names it. `--answer fix --fix <id>` adds a task per finding
 through `audit-task.py add --fixes` (`add_fix_tasks`), which the drive runs like any other - under
-`review.perTask: phase` closed `not-asked` with a basis saying its own diff is unreviewed, the
-answer the landing takes from a recorded fix task - and the triage is printed again. `fix` is
+`review.perTask: phase` closed `not-asked` with a basis saying its own diff is unreviewed - or,
+where its own reviewer was filed for the round it holds, a basis naming that review
+(`_close_turn`'s `fix-reviewed`) - the answer the landing takes from a recorded fix task - and
+the triage is printed again. `fix` is
 offered for a finding, and taken for it, only where `fix_takes` says it names no fix task yet: the
 verb refuses a second task for one that does, landed or not, so the offer and the refusal ask the
 same predicate and such a finding is offered `leave` (`rf6`, `rf7`). `--answer leave --fix <id>
@@ -6774,7 +6776,14 @@ attempts are left, but that remedy runs the task, which is why `start` is the on
 phase names (`confirmed_in_advance`) commits without the decision, its did-line saying so. A print whose call closed, blocked or signed off an item
 carrying an `ado` link, on a plan whose board takes the echo, adds `ado echo owed: <ids>`
 (`ado_echo_lines`) - no verb sends the board update, so the instruction is the whole of it. `reviewer_due` is the one place the
-per-task reviewer's dispatch is decided. `did_tasks` reads the driver's own did-line back, and
+per-task reviewer's dispatch is decided: a task whose own red-first did not come back `proved`
+(could-not-prove, not-attempted, failed, or none recorded) gets its reviewer before it closes
+under every `review.perTask` key; past that, `always` dispatches it, `signals` where
+`signals_fired` names a signal, and `phase` not at all. Under `phase` the close still records
+`deferred` and the phase review still answers every task at sign-off, so the per-task review is
+additive there, and `advance` reads a filed review under every key so a review already filed is
+never dispatched again. The hand-out note a dispatch writes carries every timing stage the step
+queued before it, since a step ending in a dispatch makes no other write of the task. `did_tasks` reads the driver's own did-line back, and
 `did_events` adds the words for a fix task added, the sign-off, the landing and the lock release
 (`FIX_ADDED`, `SIGNED`, `LANDED`, `RELEASED`); `tools/stream-cost.py` reads a driver session's
 task cycle, fix-task and close spans from them, since those steps run in subprocesses the

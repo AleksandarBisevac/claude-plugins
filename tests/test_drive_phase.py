@@ -557,11 +557,13 @@ def _file_executor(root, mpath, task_id, over=None):
                  stdin=json.dumps(_executor_body(task_id, over)))
 
 
-def _file_reviewer(root, mpath, task_id, answer="matches"):
+def _file_reviewer(root, mpath, task_id, answer="matches", by_submit=False):
     """Play the per-task reviewer answering `answer`: under a config naming a
     writer key, the printed session (`_play_printed_session`); otherwise its
-    return filed through `submit`. Returns `(code, text)`."""
-    if _names_writer(root):
+    return filed through `submit`; `by_submit` takes that form under a writer
+    key too, for a case that patches the driver it holds, which a played
+    session's own copy would not carry. Returns `(code, text)`."""
+    if _names_writer(root) and not by_submit:
         return _play_printed_session(root, mpath, "reviewer", task_id, answer)
     # The note quotes the task's own `description` so a `matches` answer is
     # supported - `_filed_returns.unsupported_match_basis` refuses one that
@@ -1159,6 +1161,13 @@ PHASE_REVIEW_SESSION = "44444444-5555-4666-8777-888888888881"
 _WRITER_STUB = r'''
 import json, os, subprocess, sys, tempfile, time
 prompt = sys.stdin.buffer.read().decode("utf-8")
+if os.path.isdir(os.environ["WS_LOG"]):
+    earlier = len(os.listdir(os.environ["WS_LOG"]))
+elif os.path.exists(os.environ["WS_LOG"]):
+    with open(os.environ["WS_LOG"], encoding="utf-8") as fh:
+        earlier = len(fh.readlines())
+else:
+    earlier = 0
 line = json.dumps({"argv": sys.argv[1:], "stdin": prompt}) + "\n"
 if os.path.isdir(os.environ["WS_LOG"]):
     fd, _own = tempfile.mkstemp(suffix=".jsonl", dir=os.environ["WS_LOG"])
@@ -1202,6 +1211,9 @@ tools += [{"type": "tool_use", "id": "s%d" % n, "name": "Skill",
 result = {"type": "result", "subtype": "success", "is_error": False,
           "session_id": sid, "total_cost_usd": float(os.environ["WS_COST"]),
           "result": os.environ.get("WS_RESULT") or "done"}
+series = json.loads(os.environ.get("WS_RESULTS") or "[]")
+if series:
+    result["result"] = series[min(earlier, len(series) - 1)]
 if os.environ.get("WS_DURATION"):
     result["duration_ms"] = int(os.environ["WS_DURATION"])
 for event in ({"type": "system", "subtype": "init", "session_id": sid},
@@ -1358,7 +1370,7 @@ def _session_ran(project):
 
 def _stub_environ(bindir, log, cost, session=WRITER_SESSION, mode="ok", edit=None,
                   result=None, commit=False, tools=0, reads=None, duration=None,
-                  skills=None):
+                  skills=None, results=None):
     """This process's environment with the stub standing for `claude`. `mode`
     `none` makes the stub exit 7 with no result event, `sleep` makes it
     write its pid and a child's to `WS_PIDS` and sleep, and `killrunner` makes it
@@ -1369,7 +1381,9 @@ def _stub_environ(bindir, log, cost, session=WRITER_SESSION, mode="ok", edit=Non
     path it lists. `duration` is the `duration_ms` its result event carries;
     None leaves the key out, as every stub before the timing record did.
     `skills` names the skills its stream calls through the Skill tool, after
-    its reads."""
+    its reads. `results`, a list, is the last message of each session in the
+    order they start: the writer's first, a per-task reviewer's after it; the
+    last one answers any session past its length."""
     env = dict(os.environ)
     env["PATH"] = bindir + os.pathsep + env.get("PATH", "")
     # A TEMP DIRECTORY OF THE FIXTURE'S, removed with it: the runner makes the
@@ -1384,7 +1398,8 @@ def _stub_environ(bindir, log, cost, session=WRITER_SESSION, mode="ok", edit=Non
                WS_COMMIT="1" if commit else "", WS_TOOLS=str(tools),
                WS_READS=json.dumps(reads) if reads is not None else "",
                WS_DURATION="" if duration is None else str(int(duration)),
-               WS_SKILLS=json.dumps(list(skills or [])))
+               WS_SKILLS=json.dumps(list(skills or [])),
+               WS_RESULTS=json.dumps(list(results or [])))
     return env
 
 
@@ -2926,6 +2941,11 @@ def _rb_background(M, root, mpath, after=None):
     if after is not None:
         after(root)
     code, text = _rb_next(M, root, mpath)
+    # The task's own review an unproved red-first owes comes after the read-back
+    # and before the close; the read-back's print is the one the cases read.
+    if "P1.1" in _dispatched(text, "reviewer"):
+        _file_reviewer(root, mpath, "P1.1")
+        _rb_next(M, root, mpath)
     return {"code": code, "text": text, "did": _rb_did(M, text), "calls": calls,
             "dispatch": line, "ran": ran,
             "run": rows[-1].get("runId") if rows else None}
@@ -3960,7 +3980,7 @@ def _empty_regate_case(check, M):
         return code, out, err
     M.run_verb = unsure
     try:
-        _code, text = _next_wave(M, root, mpath)
+        _code, text = _next_wave(M, root, mpath, by_submit=True, keep=True)
     finally:
         M.run_verb = real_run
     check("ge6 the re-gate on the phase tree of a member whose gate is cleared is "
@@ -7831,23 +7851,37 @@ def _runner_record_lines(reason):
 
 
 def _key_cases(check):
-    """`review.perTask` read by the driver, in `reviewer_due` alone: `phase`
-    dispatches no per-task reviewer and closes each task `deferred`, `signals`
-    dispatches exactly the reviewers its two conditions select."""
+    """`review.perTask` read by the driver, in `reviewer_due` alone: a task
+    whose own red-first did not come back `proved` gets its reviewer under
+    every key, `phase` closes each task `deferred` all the same, and
+    `signals` dispatches exactly the reviewers its two conditions select."""
     M, why = _load("drive_phase_keys")
     if M is None:
         check("dk1 the driver loads", False, why)
         return
+    # The fixture's tasks are gate-only, so no red-first of theirs is
+    # `proved`: under `phase` each owes its own reviewer before it closes.
     root, mpath = _repo("phase", per_task="phase")
     run = drive(M, root, mpath, phase_review=False)
     tasks = tasks_of(mpath)
+    unproved = [t for t in TASKS
+                if ((_held_return(mpath, t) or {}).get("redFirst") or {})
+                .get("status") != "proved"]
+    reviewed = [s[2] for s in run["steps"] if s[:2] == ("dispatch", "reviewer")]
     check("dk1 under `phase` the drive dispatches the executor of each task and "
-          "no per-task reviewer - the one reviewer is the phase's, at sign-off - "
-          "records each task's gate, and every task it closes records `deferred` "
-          "bound to its commit: %r"
-          % ((run["steps"], [(t, (tasks.get(t, {}).get("intentCheck") or {})
-                                .get("answer")) for t in TASKS]),),
-          run["steps"] == [("dispatch", "executor", t) for t in TASKS]
+          "then, the task's red-first not proved, its reviewer exactly once - "
+          "a filed review is read under `phase` too, so the next `next` goes "
+          "on to the close - and the phase's reviewer at sign-off; it records "
+          "each task's gate, and every task it closes records `deferred` bound "
+          "to its commit: %r"
+          % ((run["steps"], unproved,
+              [(t, (tasks.get(t, {}).get("intentCheck") or {}).get("answer"))
+               for t in TASKS]),),
+          unproved == list(TASKS)
+          and reviewed == list(TASKS) + [PHASE]
+          and run["steps"] == [step for t in TASKS
+                               for step in (("dispatch", "executor", t),
+                                            ("dispatch", "reviewer", t))]
           + [("dispatch", "reviewer", PHASE)]
           and all(_ledger_has_green(root, mpath, t) for t in TASKS)
           and all((tasks.get(t, {}).get("intentCheck") or {}).get("answer")
@@ -7876,6 +7910,23 @@ def _key_cases(check):
           "nothing and dispatches no reviewer; a red-first not proved, or a "
           "gate the return names as failing, does: %r" % (got,),
           got == (False, True, True, []))
+    # Every status but `proved` owes the reviewer, under every key; a proved
+    # one owes none under `phase` and still owes one under `always`.
+    unproved = ("could-not-prove", "not-attempted", "failed", None)
+    by_key = dict(
+        (key, [M.reviewer_due(key, {"redFirst": {"status": status}}
+                              if status else {})
+               for status in unproved])
+        for key in ("phase", "signals", "always"))
+    proved = tuple(M.reviewer_due(key, quiet)
+                   for key in ("phase", "signals", "always"))
+    check("dk2c a red-first that did not come back `proved` - could-not-prove, "
+          "not-attempted, failed or absent - makes the reviewer due under "
+          "every key; THE TWIN: proved, `phase` owes none, `always` still "
+          "does: %r" % ((by_key, proved),),
+          all(all(row) and len(row) == len(unproved)
+              for row in by_key.values())
+          and len(by_key) == 3 and proved == (False, False, True))
 
 
 def _reviewer_held(mpath, task_id):
@@ -8450,9 +8501,12 @@ def _drop_drive_wave(mpath):
 
 
 def _signoff_steps(run):
-    """The instructions printed after the last task's executor dispatch."""
+    """The instructions printed after the last task's own dispatch - its
+    executor's, or the per-task reviewer an unproved red-first owes."""
     steps = run["steps"]
-    last = max(i for i, s in enumerate(steps) if s[:2] == ("dispatch", "executor"))
+    last = max(i for i, s in enumerate(steps)
+               if s[:2] == ("dispatch", "executor")
+               or (s[:2] == ("dispatch", "reviewer") and s[2] != PHASE))
     return steps[last + 1:]
 
 
@@ -8490,7 +8544,19 @@ def _at_phase_review(M, prefix):
 def _next(M, root, mpath, *extra):
     """`(code, text)` of one `next` with `extra` flags, a did-line the print
     fitted to the bound read whole (`_whole_did`); a case about the print's
-    size reads a print `fitted_did` leaves whole (sp2) or `drive`'s `raw`."""
+    size reads a print `fitted_did` leaves whole (sp2) or `drive`'s `raw`.
+    Past the per-task reviews `_past_task_reviews` plays."""
+    with _Env(root):
+        said = []
+        code = M.main(["next", PHASE, mpath, "--project-dir", root] + list(extra),
+                      out=said.append)
+    return _past_task_reviews(M, root, mpath, code,
+                              _whole_did(root, "\n".join(said)), keep=True)
+
+
+def _next_plain(M, root, mpath, *extra):
+    """`_next` with no per-task review played: one `next`, read whole, for a case
+    that steps the drive by hand and files each review itself."""
     with _Env(root):
         said = []
         code = M.main(["next", PHASE, mpath, "--project-dir", root] + list(extra),
@@ -9849,13 +9915,73 @@ def _rows_of(root, mpath, task_id):
             if isinstance(r, dict) and r.get("taskId") == task_id]
 
 
-def _next_wave(M, root, mpath):
+def _next_wave(M, root, mpath, by_submit=False, play=True, keep=False):
     """`(code, text)` of one plain `next`, a did-line the print fitted to the
-    bound read whole from what `--explain` keeps (`_whole_did`)."""
+    bound read whole from what `--explain` keeps (`_whole_did`), past the
+    per-task reviews `_past_task_reviews` plays."""
     said = []
     with _Env(root):
         code = M.main(["next", PHASE, mpath, "--project-dir", root], out=said.append)
-    return code, _whole_did(root, "\n".join(said))
+    return _past_task_reviews(M, root, mpath, code,
+                              _whole_did(root, "\n".join(said)), keep=keep,
+                              by_submit=by_submit) if play else (
+        code, _whole_did(root, "\n".join(said)))
+
+
+def _phase_keyed(root):
+    """True when the fixture's config sets `review.perTask` to `phase`."""
+    try:
+        with open(os.path.join(root, ".claude", "audit.config.json"),
+                  encoding="utf-8") as fh:
+            config = json.load(fh)
+    except (OSError, ValueError):
+        return False
+    return ((config.get("review") or {}) if isinstance(config, dict)
+            else {}).get("perTask") == "phase"
+
+
+def _past_task_reviews(M, root, mpath, code, text, keep=False,
+                       by_submit=False):
+    """`(code, text)` of the print that follows the per-task reviews a
+    `phase`-keyed fixture's print dispatches, each filed as the main loop
+    would - or the print itself when it dispatches none. Under `phase` a task
+    whose red-first did not come back `proved` gets its own reviewer before
+    it closes, and a wave case under that key is about the step after it,
+    not about the review. A case about the review itself calls the driver
+    directly. Bounded: a review dispatched again after it was filed is left
+    in the print the case reads, never played past. With `keep` the text is
+    the print after the review, then the print it was dispatched in and what
+    filing it said: an instruction reads off the later one, and a case that
+    reads what the dispatching step did finds that too."""
+    if not _phase_keyed(root):
+        return code, text
+    played = set()
+    earlier = []
+    for _ in range(3):
+        due = [t for t in _dispatched(text, "reviewer")
+               if t != PHASE and t not in played]
+        if not due:
+            break
+        earlier.append(text)
+        for t in due:
+            earlier.append(_text_of(_file_reviewer(root, mpath, t, by_submit=by_submit)))
+            played.add(t)
+        said = []
+        with _Env(root):
+            code = M.main(["next", PHASE, mpath, "--project-dir", root],
+                          out=said.append)
+        text = _whole_did(root, "\n".join(said))
+    return code, "\n".join([text] + earlier) if keep else text
+
+
+def _file_due_reviews(root, mpath, text):
+    """File the return of each per-task reviewer `text` dispatches - a task's
+    own, not the phase's - as the main loop would, for a case that steps `next`
+    by hand and reads the print after the review. -> the ids filed."""
+    due = [t for t in _dispatched(text, "reviewer") if t != PHASE]
+    for t in due:
+        _file_reviewer(root, mpath, t)
+    return due
 
 
 _CUT_DID = re.compile(r"^\[drive-phase\] \S+: .*\d+ more: --explain \S+$")
@@ -10266,18 +10392,20 @@ def _follower_wave_cases(check):
     _code, first = _next_wave(M, root, mpath)
     _file_wave_executors(root, mpath, _dispatched(first))
     prints, reply = [], []
-    for _ in range(6):
+    for _ in range(9):
         said = []
         with _Env(root):
             M.main(["next", PHASE, mpath, "--project-dir", root] + reply,
                    out=said.append)
         text = "\n".join(said)
         prints.append(text)
+        _file_due_reviews(root, mpath, text)
         reply = []
         kind = instruction(text)
         # A red gate under a writer session is that session's decision,
         # `gate-red-writer`; `rerun` answers it as it answers `gate-red`.
-        if kind[0] == "decide" and kind[1] in ("gate-red", "gate-red-writer") \
+        if kind[0] == "decide" and kind[1] in (
+                "gate-red", "gate-red-writer", "gate-red-base-unknown") \
                 and "P1.2" in text:
             # The hand the lint asked for, in the member's own tree.
             _write_lf(os.path.join(_tree_of(root, "P1.2"), "notes.txt"), "current\n")
@@ -10368,6 +10496,7 @@ def _drive_follower_map(M, prefix, sharded=False):
         with _Env(root):
             M.main(["next", PHASE, mpath, "--project-dir", root], out=said.append)
         prints.append(_whole_did(root, "\n".join(said)))
+        _file_due_reviews(root, mpath, prints[-1])
         if all(t.get("status") == "done" for t in tasks_of(mpath).values()):
             break
     return root, mpath, _GEN_PATH, fresh, prints
@@ -10505,6 +10634,7 @@ def _drive_shot_wave(M, root, mpath, tree, run_recipe):
         with _Env(root):
             M.main(["next", PHASE, mpath, "--project-dir", root], out=said.append)
         prints.append("\n".join(said))
+        _file_due_reviews(root, mpath, prints[-1])
         if "follow P1.2: run `%s`" % (_SHOT_RECIPE,) in prints[-1] and not followed:
             followed = True
             if run_recipe and tree:
@@ -10773,6 +10903,12 @@ def _kept_restart_run(M, check, root, mpath, log, unmark=False):
             text = "\n".join(said)
             prints.append(text)
             kind = instruction(text)
+            if code == 0 and kind[:2] == ("dispatch", "reviewer") \
+                    and kind[2] == "P1.1":
+                # The task's own review comes between its writer's round and
+                # its close; it is neither a brief nor a gate.
+                _file_reviewer(root, mpath, "P1.1")
+                continue
             if code != 0 or kind[0] != "dispatch" or kind[2] != "P1.1":
                 break
             briefs.append(_brief_of(root, text, "P1.1"))
@@ -11003,12 +11139,13 @@ def _width_one_cases(check):
 
 
 def _answer_wave(M, root, mpath, *flags):
-    """One `next` over a wave fixture carrying `flags`: `(code, print)`."""
+    """One `next` over a wave fixture carrying `flags`: `(code, print)`, past
+    the per-task reviews `_past_task_reviews` plays."""
     said = []
     with _Env(root):
         code = M.main(["next", PHASE, mpath, "--project-dir", root] + list(flags),
                       out=said.append)
-    return code, "\n".join(said)
+    return _past_task_reviews(M, root, mpath, code, "\n".join(said))
 
 
 def _wave_redo_cases(check):
@@ -11105,7 +11242,7 @@ def _wave_regate_cases(check):
             return code, out, err
         M.run_verb = saying
         try:
-            _code, text = _next_wave(M, root, mpath)
+            _code, text = _next_wave(M, root, mpath, by_submit=True, keep=True)
         finally:
             M.run_verb = real_run
         seen[label] = (gates, text)
@@ -15365,7 +15502,7 @@ def _traced_filing(M, ci, name, session=True):
     held = os.environ.get("GIT_TRACE")
     os.environ["GIT_TRACE"] = trace
     try:
-        _code, text = (_next_wave(M, root, mpath) if session
+        _code, text = (_next_wave(M, root, mpath, play=False) if session
                        else _file_wave_executor(root, mpath, sent[0]))
     finally:
         if held is None:
@@ -15381,11 +15518,10 @@ def _traced_filing(M, ci, name, session=True):
 def _carry_local_cases(check):
     """A filed wave member's carry is local unless `ci.pushCarry` is true.
 
-    Under a writer session the drive files the member at its green gate, and
-    with nothing left to stop it the same step integrates and closes the
-    member and deletes its carry ref with its tree - so the carry is read off
-    what the step says and the pushes git's trace names, and no ref stands
-    after it."""
+    Under a writer session the drive files the member at its green gate and
+    the task's own reviewer is owed before it closes, so the carry ref still
+    stands when the step ends: it is read off what the step says, the pushes
+    git's trace names and the refs each side holds."""
     def clause(detail):
         return "%s (%s)" % (CARRY_LOCAL_CLAUSE, detail)
 
@@ -15402,31 +15538,43 @@ def _carry_local_cases(check):
             M, ci, "carrylocal")
         check(clause("%s: the filing step wrote the carry in the repository and "
                      "the origin holds none, with %d git push in the trace; the "
-                     "member closed in that step and its carry went with its "
-                     "tree: %r %r %r"
+                     "member waits on its own reviewer with its carry standing "
+                     "in the repository: %r %r %r"
                      % (label, pushes, _carry_refs(root), _carry_refs(bare),
                         text[-400:])),
               sent[:1] == ["P1.1"] and carried in text
-              and tasks_of(mpath)["P1.1"].get("status") == "done"
-              and _carry_refs(root) == [] and _carry_refs(bare) == []
+              and tasks_of(mpath)["P1.1"].get("status") == "in_progress"
+              and _carry_refs(root) == ["P1.1"] and _carry_refs(bare) == []
               and pushes == 0)
         check(clause("%s: the filing says the carry is local and does not travel "
                      "to another machine: %r" % (label, text)),
               "local only" in text and "does not travel to another machine" in text
               and "ci.pushCarry" in text)
+        _code, after = _past_task_reviews(M, root, mpath, 0, text)
+        check(clause("%s: past its own reviewer the member closes and its carry "
+                     "is gone from the repository, the origin holding none: "
+                     "%r %r %r" % (label, _carry_refs(root), _carry_refs(bare),
+                                   after[-300:])),
+              tasks_of(mpath)["P1.1"].get("status") == "done"
+              and _carry_refs(root) == [] and _carry_refs(bare) == [])
     # Opt-in: the same filing pushes, and the trace names the push.
     root, mpath, bare, text, pushes, sent = _traced_filing(
         M, {"pushCarry": True}, "carrypush")
-    # The step that pushed the carry also closes the member, and the close
-    # removes the carry from origin as from the repository: two pushes, and
-    # no ref left on either side.
+    # The member is not closed in that step - its own reviewer is owed first -
+    # so the carry stands on both sides and the trace names the one push.
     check(clause("pushCarry true: the filing says the carry was pushed to "
-                 "origin, and the trace names exactly two git pushes - the "
-                 "carry's and, at the member's close in the same step, its "
-                 "removal, so origin holds none after: %d %r %r"
+                 "origin, and the trace names exactly one git push - the "
+                 "carry's - the member still open, so origin holds the carry "
+                 "after: %d %r %r"
                  % (pushes, _carry_refs(bare), text)),
-          pushes == 2 and "and pushed to origin" in text
-          and tasks_of(mpath)["P1.1"].get("status") == "done"
+          pushes == 1 and "and pushed to origin" in text
+          and tasks_of(mpath)["P1.1"].get("status") == "in_progress"
+          and _carry_refs(bare) == ["P1.1"] and _carry_refs(root) == ["P1.1"])
+    _code, after = _past_task_reviews(M, root, mpath, 0, text)
+    check(clause("pushCarry true: past its own reviewer the member closes and "
+                 "its carry is gone from both sides: %r %r %r"
+                 % (_carry_refs(root), _carry_refs(bare), after[-300:])),
+          tasks_of(mpath)["P1.1"].get("status") == "done"
           and _carry_refs(bare) == [] and _carry_refs(root) == [])
 
 
@@ -15996,15 +16144,24 @@ def _auto_real_cases(check):
     bindir, log, _stubs = _auto_stub("auto-stub")
     root, mpath = _repo("auto-done", task_ids=TASKS[:1], per_task="phase",
                         executor=WRITER_EXECUTOR)
-    code, out, err = _auto_process(root, mpath, "P1.1", bindir, log,
-                                   edit={"src/f1.txt": "changed by the writer\n"})
+    # The unproved red-first owes the task its own reviewer after its writer: a
+    # second session, which answers with the return a reviewer files.
+    described = (tasks_of(mpath).get("P1.1") or {}).get("description") or ""
+    review = json.dumps({"findings": [], "verdict": "clean",
+                         "intent": {"answer": "matches",
+                                    "note": "as asked: %s" % (described,)}})
+    code, out, err = _auto_process(
+        root, mpath, "P1.1", bindir, log,
+        edit={"src/f1.txt": "changed by the writer\n"}, tools=3,
+        results=[_said("the session is done"), "The task read.\n%s" % (review,)])
     _c, explained = _explain_of(M, root, mpath, "P1.1")
     task = tasks_of(mpath).get("P1.1") or {}
     check("au20 a real drive of one task under a writer session reaches done with "
-          "no model: the session ran once, the task closed on a commit, the "
+          "no model: the writer session ran once and the task's own reviewer once, "
+          "the task closed on a commit, the "
           "answer is done and the text is what --explain prints: %r"
           % ((code, out, err[-400:], explained, task.get("status")),),
-          code == AUTO_DONE and len(_stub_runs(log)) == 1
+          code == AUTO_DONE and len(_stub_runs(log)) == 2
           and task.get("status") == "done" and bool(task.get("commit"))
           and out.strip() == explained.strip() and "P1.1" in out)
 
@@ -16343,8 +16500,19 @@ def _auto_wave_real_cases(check):
               len(_stub_runs(one_log)) == 1)
     board_bin, board_log, _board = _auto_stub("auto-board-stub")
     boarded, board_mpath = _auto_boarded_repo("auto-board")
+    # A session per writer and per task's own review, in the order they start:
+    # P1.1's writer and reviewer in the first auto, P1.2's writer the model's
+    # own turn (which brings its own message), P1.2's reviewer in the second.
+    reviews = [
+        "The task read.\n%s" % (json.dumps({
+            "findings": [], "verdict": "clean",
+            "intent": {"answer": "matches", "note": "as asked: %s" % (
+                (tasks_of(board_mpath).get(tid) or {}).get("description") or "",)}}),)
+        for tid in ("P1.1", "P1.2")]
+    series = [_said("the session is done"), reviews[0], "", reviews[1]]
     first = _auto_process(boarded, board_mpath, PHASE, board_bin, board_log,
-                          edit={"src/f1.txt": "changed by the writer\n"})
+                          edit={"src/f1.txt": "changed by the writer\n"},
+                          tools=3, results=series)
     # Under the hook auto's stdout goes nowhere on this answer, so the next `next`
     # is what the model reads; playing its printed session is the model's turn.
     code_n, line_n = _signal_raw(M, boarded, board_mpath)
@@ -16352,7 +16520,8 @@ def _auto_wave_real_cases(check):
     played = _play_session(boarded, _run_argv(whole_n) or [sys.executable], board_bin,
                            board_log, "0.33",
                            edit={"src/f2.txt": "changed by the writer\n"})
-    second = _auto_process(boarded, board_mpath, PHASE, board_bin, board_log)
+    second = _auto_process(boarded, board_mpath, PHASE, board_bin, board_log,
+                           tools=3, results=series)
     owed = [ln for ln in second[1].splitlines() if ln.startswith("ado echo owed:")]
     check("au33 a close that owes its board an echo ends needs-model carrying it, "
           "the first linked task's before the second session starts and the "
@@ -16361,7 +16530,7 @@ def _auto_wave_real_cases(check):
           first[0] == AUTO_NEEDS_MODEL and "ado echo owed: P1.1" in first[1]
           and "ado echo owed: P1.2" not in first[1]
           and second[0] == AUTO_NEEDS_MODEL and owed == ["ado echo owed: P1.2"]
-          and len(_stub_runs(board_log)) == 2)
+          and len(_stub_runs(board_log)) == 4)
     check("au33b the owed echo reaches the next next's signal and --explain, the "
           "one reading a model has after this answer: %r" % ((code_n, line_n, whole_n),),
           code_n == 0 and "ado echo owed: P1.1" in line_n
@@ -16640,6 +16809,17 @@ def _advance_plan_cases(check):
     check("up22 a fix task that owes a re-review closes saying its diff is "
           "unreviewed; the twin owing none closes on its own gate: %r" % (got,),
           got == (("fix-rereview", rereview), ("fix-own-gate", own_gate)))
+    reviewed = ("a fix task for P1-R1, P1-R2: the phase review raised the "
+                "finding, and the fix's own diff was read by the task's "
+                "reviewer, filed for the round it holds before the close")
+    got = (plan("close", _facts(close, reviewed=True)),
+           plan("close", _facts(close, reviewed=True, owes=False)))
+    check("up22b a fix task under `phase` holding its own filed review names "
+          "that review in its basis rather than calling its diff unreviewed; "
+          "the twin owing no re-review still closes on its own gate: %r"
+          % (got,),
+          got == (("fix-reviewed", reviewed), ("fix-own-gate", own_gate))
+          and "unreviewed" not in got[0][1])
     got = (plan("close", _facts(close, owes=False)),
            plan("close", _facts(close, isFix=False, owes=_never("owes"))))
     check("up23 a fixed low whose gate never went red closes on its own gate; "
@@ -19525,21 +19705,32 @@ def _stored_green_units(check):
 
 
 def _key_units(check):
-    """`review.perTask` is read by the driver in `reviewer_due` alone."""
+    """`review.perTask` is read by the driver in `reviewer_due` alone, and
+    under `phase` it answers by the task's own red-first."""
     M, _w = _unit_driver("drive_phase_keys")
-    mutant, _w = _unit_driver("drive_phase_keys_always_due")
-    mutant.reviewer_due = lambda *a, **k: True
+    mutant, _w = _unit_driver("drive_phase_keys_never_due")
+    mutant.reviewer_due = lambda key, executor: key != M._fr.KEY_PHASE
     task_u = _step_task()
+    proved = _filed_executor(redFirst={"status": "proved", "basis": "exit 1"})
     got = []
     for module in (M, mutant):
-        due = module.reviewer_due("phase", _filed_executor())
-        got.append(module._advance_plan("reviewer", {
-            "due": due, "reviewerFiled": False, "dispatched": False,
-            "stepped": False}))
-    check("dk1m RED TWIN: under `phase` no reviewer is due, so the step goes on "
-          "to the close; a driver whose `reviewer_due` answers yes under every "
-          "key dispatches a reviewer there, and dk1 catches it: %r" % (got,),
-          got == [("go-on", None), ("dispatch", None)] and task_u)
+        for executor in (_filed_executor(), proved):
+            due = module.reviewer_due("phase", executor)
+            got.append(module._advance_plan("reviewer", {
+                "due": due, "reviewerFiled": False, "dispatched": False,
+                "stepped": False}))
+    filed = M._advance_plan("reviewer", {
+        "due": M.reviewer_due("phase", _filed_executor()),
+        "reviewerFiled": True, "dispatched": True, "stepped": True})
+    check("dk1m RED TWIN: under `phase` a task whose red-first is not proved "
+          "has its reviewer dispatched, one proved goes on to the close, and "
+          "a filed review goes on rather than dispatching again; a driver "
+          "whose `reviewer_due` answers no under `phase` - the old rule - "
+          "goes on over the unproved task, and dk1 catches it: %r"
+          % ((got, filed),),
+          got == [("dispatch", None), ("go-on", None),
+                  ("go-on", None), ("go-on", None)]
+          and filed == ("go-on", None) and task_u)
 
 
 def _continue_units(check):
@@ -21870,7 +22061,12 @@ def _falsifier_units(check):
             _FP_WEAK, command=[sys.executable, "-c",
                                "open(%r, 'w').write('ran')" % (marker,)])}})
     phase = _step_phase([task_u], key="phase")
-    calls = _step_rig(M, phase, filed={("P1.1", "executor"): _filed_executor()})
+    # A gate-only red-first is not `proved`, so its own review is filed
+    # before the close even under `phase`.
+    calls = _step_rig(M, phase, filed={
+        ("P1.1", "executor"): _filed_executor(),
+        ("P1.1", "reviewer"): {"findings": [], "verdict": "clean",
+                               "intent": {"answer": "matches", "note": "n"}}})
     ctx = _step_ctx()
     said = _caught(M.advance, ctx, _step_plan(phase), phase, task_u)
     fp_print = M.render(ctx, 0, said) if said is not None else "; ".join(ctx["did"])
@@ -23435,7 +23631,12 @@ def _crash_units(check):
 
     def integrate(args):
         return 0, (fresh if "--refresh-records" in args else took), ""
-    calls = _step_rig(M, phase, filed={("P1.2", "executor"): _filed_executor()},
+    # A gate-only red-first is not `proved`, so the member's own review is
+    # filed before its integration even under `phase`.
+    calls = _step_rig(M, phase, filed={
+        ("P1.2", "executor"): _filed_executor(),
+        ("P1.2", "reviewer"): {"findings": [], "verdict": "clean",
+                               "intent": {"answer": "matches", "note": "n"}}},
                       answers={"integrate-task.py": integrate})
     M.advance_member = lambda ctx, task_, tree: None
     rows = []
@@ -25006,6 +25207,9 @@ def _timing_background_cases(check):
     lines.append(_signal_raw(M, root, mpath))
     _c, block = _explain_of(M, root, mpath, "P1.1")
     _play_gate(root, _run_argv(block) or [])
+    lines.append(_signal_raw(M, root, mpath))
+    # The unproved red-first owes the task its own reviewer before it closes.
+    _file_reviewer(root, mpath, "P1.1")
     lines.append(_signal_raw(M, root, mpath))
     rows = _tm_rows(root, mpath)
     gates, waits = _tm_stages(mpath, "gate"), _tm_stages(mpath, "wait")
@@ -26645,6 +26849,13 @@ def _lw_drive(M, label, lose, drop_wave=False, drop_carry=False, plain=False):
     else:
         ran = (_LW_IN_CALL if [r for r in _measured_rows(root, mpath, "P1.1")
                                if r.get("status") == "passed"] else None)
+    # The first member's gate is green and its own review is owed before it
+    # closes, so its reviewer is filed here, as the main loop would, and the
+    # next `next` closes it while the second member's gate is still out.
+    _file_reviewer(root, mpath, "P1.1")
+    if ran is None and [r for r in _measured_rows(root, mpath, "P1.1")
+                        if r.get("status") == "passed"]:
+        ran = _LW_IN_CALL
     lost = _lose_state(root) if lose else None
     wave = _drop_drive_wave(mpath) if drop_wave else _held_wave_of(mpath)
     for task_id in TASKS[:2] if drop_carry else ():
@@ -26855,7 +27066,7 @@ def _lpw_drive(M, label, lose):
     for _ in range(12):
         if lose:
             _lose_state(root)
-        code, text = _next(M, root, mpath, *reply)
+        code, text = _next_plain(M, root, mpath, *reply)
         reply = []
         seen.append((code, _lpw_lines(text, roots)))
         held.append(sorted(_drive_state(root)))
@@ -26871,7 +27082,8 @@ def _lpw_drive(M, label, lose):
         elif kind[2] == PHASE:
             _filed_phase_review(root, mpath, text)
         else:
-            _file_reviewer(root, mpath, kind[2])
+            for task_id in _dispatched(text, "reviewer"):
+                _file_reviewer(root, mpath, task_id)
     return seen, held
 
 
@@ -26896,12 +27108,13 @@ def _lost_phase_wave_cases(check):
                    if ln.split() and ln.split()[0] in ("dispatch", "decide", "done")),
                   None) for _code, lines in kept]
     check("lpw2 THE TWIN: the kept drive is the one the phase asks for - the "
-          "wave's two executors, the phase reviewer, the triage, done - so an "
+          "wave's two executors, their two reviewers, the phase reviewer, the "
+          "triage, done - so an "
           "equal pair is not two drives that stopped alike: %r" % ((steps, kept),),
           [c for c, _l in kept] == [0] * len(kept)
-          and steps == ["dispatch", "dispatch", "decide", "done"]
+          and steps == ["dispatch", "dispatch", "dispatch", "decide", "done"]
           and any("decide triage" in ln and "returned `clean`" in ln
-                  for ln in kept[2][1]))
+                  for ln in kept[3][1]))
     check("lpw3 the drive's state file is never written, in either drive: "
           "every phase-level fact is on the plan, in git or beside the drive's "
           "dispatches: %r" % ((kept_held, lost_held),),
@@ -27134,14 +27347,15 @@ def _lost_wave_cases(check):
                      plain=True)
     trees = [ln for ln in bare["line"].splitlines() if "wave resumed over" in ln]
     check("lsw6 ...and with no carry ref left either, the members' trees alone "
-          "resume it: the next says the wave resumed over the members whose "
+          "resume it - both members, the first still owing the close its filed "
+          "reviewer lets this next make: the next says the wave resumed over the members whose "
           "work waits in the trees git lists for them - never that the work "
           "of a tree it adopted cannot be recovered - and reaches the outcome "
           "the kept wave reaches: the same launch and tree for the second "
           "member's gate, the first closed and measured once. Its print is the "
           "plain one, so every did-line is kept: %r"
           % ((trees, _lw_outcome(bare)[2:], _lw_outcome(kept)[2:]),),
-          any("wave resumed over P1.2: no wave is recorded here, and its "
+          any("wave resumed over P1.1, P1.2: no wave is recorded here, and its "
               "work waits in the tree git lists for it" in ln for ln in trees)
           and "cannot be recovered" not in bare["line"]
           and bare["code"] == 0 and "P1.2" in _lw_outcome(bare)[2]

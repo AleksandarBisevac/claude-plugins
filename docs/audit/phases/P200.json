@@ -1,0 +1,923 @@
+{
+  "id": "P200",
+  "title": "A task's diff is checked against its own text before it closes",
+  "status": "in_progress",
+  "description": "A 16-pair paid measurement of the 4.0.0 candidate (6c899986) found the plugin's quality steps idle on most tasks: under review key phase no task reviewer ran on 11 of 15 tasks, red-first could not derive a test command on 13 of 15 while the writer brief derived one for the same file, and where the reviewer ran it checked provenance more than the diff against the task text. The blinded judges' blocking defects were exactly diff-against-task gaps. Owner approved the extra review cost on 2026-12-04.",
+  "desiredOutcome": "Under every review key a task whose red-first did not prove is reviewed by its own reviewer before it closes; red-first and the writer brief take the task's test command from one function, so the command the brief gives is the one red-first runs; the task reviewer gets a bug-fix task's report as its text when the task has none, and is asked first which names in that text the diff leaves unchanged and which existing contracts sit on the changed path.",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [],
+  "baseRef": "6c899986879823df4793cbb6040c615678d0b37b",
+  "branch": "audit/p200-a-task-s-diff-is-checked-again",
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": [
+      {
+        "id": "P200-R1",
+        "severity": "med",
+        "file": "plugins/audit/scripts/governance/drive-phase.py:9615-9622 (_close_turn), fixes_after (~14245), triage lines ~14886 and ~14969, sign-off summary ~16483",
+        "issue": "The new `fix-reviewed` basis says the fix task's diff was read by its own reviewer, but the close still passes `--intent not-asked` (`close_task`). `fixes_after` selects every phase-key fix task whose `intentCheck.answer` is `not-asked` at a commit the review head does not hold, and does not look at the filed per-task review. The same task is therefore still printed as \"closed after the review's head ..., their diff unreviewed [re-review|sign-off]\", and sign-off can record \"signed off with their diff unreviewed\". The plan then holds two opposite statements about one diff. The `fixes_after` docstring (\"diffs no review saw\", \"A fix task its own per-task reviewer answered was reviewed, so it is not listed\") is now wrong for this case.",
+        "resolution": "Decide which meaning holds and say it in one place. Either `fixes_after` leaves out a fix task holding a filed per-task review of its closing round, or the triage line, the round-cap line, the sign-off summary and the docstring say \"not read by a phase review (per-task review filed)\" for such a task. Add a case that drives a reviewed fix task to triage and asserts the wording."
+      },
+      {
+        "id": "P200-R2",
+        "severity": "med",
+        "file": "plugins/audit/README.md:732",
+        "issue": "The diff changes what the default `review.perTask: phase` does, but the README row for the key still says \"`phase`: no reviewer per task\". A user now gets a reviewer session, and pays for it, on every task whose red-first is not proved, while the documentation says none runs. The writer's message names this sentence as made false and leaves it unedited because the file is outside the task's scope. COMPATIBILITY.md around lines 635-637 (\"Set `\"always\"` ... to restore a reviewer per task\") should be read for the same drift.",
+        "resolution": "Widen the task's scope, or add a follow-up before the phase lands, so the README row says that under every value a task whose red-first is not `proved` gets its own reviewer before it closes, and that `phase` adds none only for a proved one."
+      },
+      {
+        "id": "P200-R3",
+        "severity": "low",
+        "file": "tests/test_drive_phase.py:10392-10412 (_follower_wave_cases)",
+        "issue": "The follower-wave case now also accepts the decision `gate-red-base-unknown` as the red gate it answers with `rerun`, and its loop bound goes from 6 to 9. `gate-red-base-unknown` means the drive could not tell whether the base is red too, which is a different state from `gate-red` or `gate-red-writer`. Nothing in the diff or the writer's message says why this fixture now reaches it, so a change in how the base is measured for a wave member could be passing unnoticed.",
+        "resolution": "Find out why P1.2's red now reads base-unknown after P1.1's reviewer step is inserted. If it is expected, say so in the comment above the condition. If it is not, fix the driver and take the added word back out."
+      }
+    ],
+    "outcome": "[findings: 3 - 0 high, 2 med, 1 low; 0 with a recorded fix commit]"
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P200.1",
+      "title": "A task whose own red-first did not prove gets its reviewer before it closes, under every review key",
+      "status": "in_progress",
+      "description": "Evidence: a 16-pair paid measurement of the 4.0.0 candidate (quality-gates-internal plans/2026-10-22-confirming-measurement/stage2/RESULT.md, set remeasure-6c899986). The task reviewer did not run on 11 of 15 plugin-arm tasks; red-first could not prove on 13 of 15; where the reviewer ran it checked provenance more than the diff against the task text. The blinded judges' blocking defects were diff-against-task gaps. Never cite register ids in code, comments or docs. PROPERTY: a task whose own red-first did not come back `proved` (could-not-prove, not-attempted, failed, absent - every status but proved) gets its own task reviewer before it closes, under every `review.perTask` key. In drive-phase.py `reviewer_due` (about line 2135) the first clause becomes: red-first status != proved -> True whatever the key; then `always` -> True, `signals` -> `signals_fired` as today, `phase` -> False only when red-first proved. In `advance` (about 10012-10019) drop the `if key != _fr.KEY_PHASE` guard around `filed(ctx, task, \"reviewer\")` so a filed review is read under every key and the review just dispatched is not dispatched again on the next call (without this `_reviewer_turn` about 9542 re-dispatches forever). The close is unchanged: under `phase` it still records `deferred` and the phase review still answers every task at sign-off (additive; `_fr.landing_problem`, `_fr.owed_answer` stay). `_close_turn` (about 9583-9606): a fix task under `phase` that has a filed review names that review in its basis instead of saying its diff is unreviewed. Rewrite the module docstring (about 124-128) and `reviewer_due`'s docstring to the new rule. TDD FIRST (red today): `M.reviewer_due(\"phase\", {\"redFirst\": {\"status\": \"could-not-prove\"}})` is False and must be True; twin: with status proved it stays False; a `per_task=\"phase\"` drive over gate-only tasks dispatches a reviewer exactly once per task and every task still closes deferred bound to its commit; a second `next` after a filed review under phase does not dispatch again. Rewrite dk1, dk2b, dk1m (test_drive_phase.py about 7841-7873, 19528-19542) to the new rule. DEPENDANTS to keep green: the per_task=\"phase\" cases in test_drive_phase.py (_wave_repo about 9649, signoff about 16995, rf-* about 24437-24496, ce-* about 13696-13814) - where a case's tasks are unproved the drive now dispatches a reviewer, so a step list asserted in full gains the reviewer step; never change a fixture's key to dodge it. Also test_drive_without_model.py, test_run_agent_session.py, test__refs.py (reads `reviewer_due` by name in the build guide). REGRESSION: the gate is green.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "tests/test_drive_without_model.py",
+        "tests/test_run_agent_session.py",
+        "tests/test__refs.py",
+        "tests/test__deps.py",
+        "changelog.d/P200.1.changed.md",
+        "PLUGIN-BUILD-GUIDE.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: reviewer_due is True for a task whose red-first is not proved under key phase, False when proved; a phase-key drive dispatches the reviewer once per unproved task and does not re-dispatch after one is filed"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_drive_without_model.py tests/test_run_agent_session.py tests/test__refs.py tests/test__deps.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-04T21:32:20Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-04T21:32:16Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/drive-phase.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-04T21:32:26Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-04T21:32:20Z over scope 7747f32096c4"
+        },
+        {
+          "at": "2026-12-04T22:45:01Z",
+          "text": "writer session 6f8457d0-28d4-4ce9-b136-02a1c1dde811 round 0: total_cost_usd=5.245397500000003 (from its own result; stream P200.1.writer.20261204T213258Z.29541.jsonl, runner exit 4); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-04T23:11:17Z",
+          "text": "drive mark: spent for the start of 2026-12-04T21:32:20Z: \"2026\\u002d12\\u002d04T22\\u003a58\\u003a31Z.a148d6\""
+        },
+        {
+          "at": "2026-12-04T23:11:25Z",
+          "text": "drive stop: named the untrusted edits for the start of 2026-12-04T21:32:20Z (03a385234431)"
+        },
+        {
+          "at": "2026-12-04T23:21:53Z",
+          "text": "writer session 6f8457d0-28d4-4ce9-b136-02a1c1dde811 round 1: total_cost_usd=7.902497700000004 (from its own result; stream P200.1.writer.20261204T231126Z.81055.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-04T23:29:56Z",
+          "text": "test files changed after the red proof (resume round 1): tests/test_drive_phase.py; re-proved red over them, task leg ran: could-not-prove - `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_drive_without_model.py tests/test_run_agent_session.py tests/test__refs.py tests/test__deps.py` in a throwaway tree at HEAD: the run timed out after 468 s and its process group was torn down; run without CLAUDE_PROJECT_DIR, OL..."
+        },
+        {
+          "at": "2026-12-04T23:44:13Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-04T21:32:20Z over round {\"at\":\"2026-12-04T23:44:07Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-04T23:46:23Z",
+          "text": "reviewer session bacd992a-f34a-48a6-9538-c593062dd087 round 0: total_cost_usd=0.7352112 (from its own result; stream P200.1.reviewer.20261204T234415Z.99406.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-04T23:46:55Z",
+          "text": "drive mark: confirmed for the start of 2026-12-04T21:32:20Z"
+        }
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P200.1.20261204T213220Z.0.jsonl",
+            "kind": "wait",
+            "ms": 31000,
+            "startedAt": "2026-12-04T21:32:27Z"
+          },
+          {
+            "basis": "durationMs in session record P200.1.20261204T213220Z.0.jsonl",
+            "kind": "writer",
+            "ms": 4315999,
+            "round": 1,
+            "startedAt": "2026-12-04T21:32:58Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-04T22:53:09Z",
+            "ms": 24268,
+            "basis": "selectionMs in run 2026-12-04T22:58:31Z.a148d6's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-04T22:58:31Z.a148d6"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-04T22:53:34Z",
+            "ms": 295738,
+            "basis": "durationMs in run 2026-12-04T22:58:31Z.a148d6's record (run-test-gate --record)",
+            "runId": "2026-12-04T22:58:31Z.a148d6"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 469.02 s, task 468.03 s, fix not run (the proof stopped before it was made: the run timed out after 468 s and its process group was torn down) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 484069,
+            "startedAt": "2026-12-04T22:45:03Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P200.1.20261204T213220Z.1.jsonl",
+            "kind": "wait",
+            "ms": 8000,
+            "startedAt": "2026-12-04T23:11:18Z"
+          },
+          {
+            "basis": "durationMs in session record P200.1.20261204T213220Z.1.jsonl",
+            "kind": "writer",
+            "ms": 619566,
+            "round": 2,
+            "startedAt": "2026-12-04T23:11:26Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-04T23:29:59Z",
+            "ms": 19378,
+            "basis": "selectionMs in run 2026-12-04T23:35:55Z.10ccee's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-04T23:35:55Z.10ccee"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-04T23:30:19Z",
+            "ms": 335717,
+            "basis": "durationMs in run 2026-12-04T23:35:55Z.10ccee's record (run-test-gate --record)",
+            "runId": "2026-12-04T23:35:55Z.10ccee"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 470.01 s, task 468.02 s, fix not run (the proof stopped before it was made: the run timed out after 468 s and its process group was torn down) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 480695,
+            "startedAt": "2026-12-04T23:21:54Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 469.00 s, task 468.01 s, fix not run (the proof stopped before it was made: the run timed out after 468 s and its process group was torn down) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 481218,
+            "startedAt": "2026-12-04T23:36:03Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P200.1.20261204T213220Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-04T23:44:14Z"
+          },
+          {
+            "basis": "durationMs in session record P200.1.20261204T213220Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 119620,
+            "round": 1,
+            "startedAt": "2026-12-04T23:44:15Z"
+          }
+        ],
+        "firstStartedAt": "2026-12-04T21:32:20Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-04T21:32:20Z",
+        "dirtyPaths": 3,
+        "record": "dfa3088792c0579942664237b9e3baca"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261204T213220Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "6f8457d0-28d4-4ce9-b136-02a1c1dde811",
+          "record": ".claude/state/sessions/drive/P200.1.20261204T213220Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 5.245397500000003,
+          "stream": ".claude/state/sessions/P200.1.writer.20261204T213258Z.29541.jsonl",
+          "head": "6c899986879823df4793cbb6040c615678d0b37b",
+          "startedAt": "2026-12-04T21:32:58Z",
+          "ms": 4315999
+        },
+        {
+          "role": "writer",
+          "start": "20261204T213220Z",
+          "seq": 1,
+          "round": 1,
+          "sessionId": "6f8457d0-28d4-4ce9-b136-02a1c1dde811",
+          "record": ".claude/state/sessions/drive/P200.1.20261204T213220Z.1.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 7.902497700000004,
+          "stream": ".claude/state/sessions/P200.1.writer.20261204T231126Z.81055.jsonl",
+          "head": "6c899986879823df4793cbb6040c615678d0b37b",
+          "startedAt": "2026-12-04T23:11:26Z",
+          "ms": 619566
+        },
+        {
+          "role": "reviewer",
+          "start": "20261204T213220Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "bacd992a-f34a-48a6-9538-c593062dd087",
+          "record": ".claude/state/sessions/drive/P200.1.20261204T213220Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.7352112,
+          "stream": ".claude/state/sessions/P200.1.reviewer.20261204T234415Z.99406.jsonl",
+          "head": "6c899986879823df4793cbb6040c615678d0b37b",
+          "startedAt": "2026-12-04T23:44:15Z",
+          "ms": 119620
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-04T23:36:00Z.0c750e",
+        "status": "passed",
+        "durationMs": 648,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:0c9d94dbb5a2f0896d849dd173422bca5c6f31752ae7beb60ed9db76dc89a892",
+        "deferredDropped": 152,
+        "reuseKey": "1:sha256:18fc9d1bb3c209bdd3dfed2e2fe9f910c8f383e577dbda812dcc48517c494211",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-04T23:35:55Z.10ccee",
+          "ts": "2026-12-04T23:35:55Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 161,
+        "at": "2026-12-04T23:36:00Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-04T23:35:55Z.10ccee",
+          "startedAt": "2026-12-04T23:30:19Z",
+          "durationMs": 335717,
+          "selectionMs": 19378,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:18fc9d1bb3c209bdd3dfed2e2fe9f910c8f383e577dbda812dcc48517c494211",
+          "gateDigest": "sha256:0c9d94dbb5a2f0896d849dd173422bca5c6f31752ae7beb60ed9db76dc89a892",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py",
+            "tests/test__id_refs.py"
+          ],
+          "deferredDropped": 152,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-04T23:29:59Z-c2f7eea6",
+          "gateReach": {
+            "gaps": []
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 1 more), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__deps.py",
+              "tests/test__refs.py",
+              "tests/test_drive_phase.py",
+              "tests/test_drive_without_model.py",
+              "tests/test_run_agent_session.py"
+            ],
+            "coverageBasis": "the runner named 13 path(s); the work under test declares 8 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 5/5 and 8 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P200.1.changed.md, plugins/audit/scripts/governance/drive-phase.py; breadth: the run named 8 suite path(s) and this task declares 8 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-04T23:35:55Z",
+          "testedState": {
+            "head": "6c899986",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:f1d790ebd0e4cce3afbbecb8a1f059e6be6fe742c776a8f0038e3d5cf5f4f4f4",
+            "scopeBasis": "8 declared file(s); 8 read, 0 missing",
+            "scopeListDigest": "sha256:d2b6754a2ab5d0fb7ef7041ff0fa042ad8880acd5f8996ff4653f90b1ff02d9b",
+            "dirtyDigest": "sha256:68b53a7c52e8cc7bd30becf9bd83a98a2b298fee3ada834a9a3099e17e107fb6",
+            "dirtyBasis": "git described the tree before the run; 7 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 10121,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_drive_without_model.py tests/test_run_agent_session.py tests/test__refs.py tests/test__deps.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 325536,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 2093,
+                "files": [
+                  {
+                    "path": "tests/test_drive_phase.py",
+                    "cases": 1290,
+                    "seconds": 2329.3
+                  },
+                  {
+                    "path": "tests/test__deps.py",
+                    "cases": 313,
+                    "seconds": 129.6
+                  },
+                  {
+                    "path": "tests/test__refs.py",
+                    "cases": 293,
+                    "seconds": 24.3
+                  },
+                  {
+                    "path": "tests/test_drive_without_model.py",
+                    "cases": 75,
+                    "seconds": 25.1
+                  },
+                  {
+                    "path": "tests/test_run_agent_session.py",
+                    "cases": 122,
+                    "seconds": 17.5
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (5 timed); tests/test_drive_phase.py 2329.3s; tests/test__deps.py 129.6s; tests/test_drive_without_model.py 25.1s",
+              "command": "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_drive_without_model.py tests/test_run_agent_session.py tests/test__refs.py tests/test__deps.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-04T23:35:55Z.10ccee",
+            "launch": "2026-12-04T23:29:59Z-c2f7eea6",
+            "status": "passed",
+            "at": "2026-12-04T23:35:55Z"
+          },
+          {
+            "runId": "2026-12-04T22:58:31Z.a148d6",
+            "launch": "2026-12-04T22:53:09Z-7af1442f",
+            "status": "failed",
+            "at": "2026-12-04T22:58:31Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-04T23:36:00Z.0c750e",
+        "status": "passed",
+        "at": "2026-12-04T23:36:00Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-04T21:32:20Z",
+        "round": 1,
+        "at": "2026-12-04T23:44:07Z",
+        "scopeDigest": "sha256:f1d790ebd0e4cce3afbbecb8a1f059e6be6fe742c776a8f0038e3d5cf5f4f4f4",
+        "scope": [
+          "plugins/audit/scripts/governance/drive-phase.py",
+          "tests/test_drive_phase.py",
+          "tests/test_drive_without_model.py",
+          "tests/test_run_agent_session.py",
+          "tests/test__refs.py",
+          "tests/test__deps.py",
+          "changelog.d/P200.1.changed.md",
+          "PLUGIN-BUILD-GUIDE.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P200.1.changed.md, plugins/audit/scripts/governance/drive-phase.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P200.1 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_drive_phase.py: reviewer_due is True for a task whose red-first is not proved under key phase, False when proved; a phase-key drive dispatches the reviewer once per unproved task and does not re-dispatch after one is filed"
+          ],
+          "redFirst": {
+            "at": "2026-12-04T23:44:03Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_drive_without_model.py tests/test_run_agent_session.py tests/test__refs.py tests/test__deps.py` in a throwaway tree at HEAD: the run timed out after 468 s and its process group was torn down; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:1973079c08a5ff11d6fbcc47052032bbdd37db3af152e65317b6feb55d38a3bb; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "head": "6c899986879823df4793cbb6040c615678d0b37b",
+            "implementationDigest": {
+              "files": [
+                {
+                  "path": "PLUGIN-BUILD-GUIDE.md",
+                  "sha256": "sha256:6a908355007a1b7315002b801d76e5fb02d5400f1fd5d0b466dd0858bf980460"
+                },
+                {
+                  "path": "changelog.d/P200.1.changed.md",
+                  "sha256": "sha256:ebfe724faf27a578a1255e134f8d99a73e47816008852b80908b03840cfa6626"
+                },
+                {
+                  "path": "plugins/audit/scripts/governance/drive-phase.py",
+                  "sha256": "sha256:66e2f6c288b9d3e88259732241d365fd28eb69a4d96f19922c79fd3a58425c68"
+                }
+              ],
+              "sha256": "sha256:c78f0b141125d6a4bb18eba19d5301ef019f6dfb90b3b9ca1afc3fdbfc354f4c"
+            },
+            "source": "red-first-helper",
+            "status": "could-not-prove",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__deps.py",
+                  "sha256": "sha256:64bc1c3548ab58ce2742d48e57407f1478f20d169811852274891fa26fe129b1"
+                },
+                {
+                  "path": "tests/test__refs.py",
+                  "sha256": "sha256:57eaeffd241ddf0cb71cf97fc174d515c79587d2b51d91e72854ee1b6ed5640d"
+                },
+                {
+                  "path": "tests/test_drive_phase.py",
+                  "sha256": "sha256:5f0ea102b33fb40735a213ac931984de4f7106feb7a0599f28db293e032e03d2"
+                },
+                {
+                  "path": "tests/test_drive_without_model.py",
+                  "sha256": "sha256:4a4aee4e948268e8d59cf177df7f13cc121eceb26ddc343b3372ae191b80e0a8"
+                },
+                {
+                  "path": "tests/test_run_agent_session.py",
+                  "sha256": "sha256:f1a5c99ef393c38706c1393c0c78c8a3a987014322769337c9902bcbd0edd6df"
+                }
+              ],
+              "sha256": "sha256:bfdd537c5e275f506e45f79f0e8e1080d295f098a80799ba2b466b16888723c7"
+            }
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:30c26f2dca67de391ecc6739a201a11390eb2cc839596ad3c26b7b2d2f9a848e\",\"dirtyDigest\":\"sha256:ba4680818e75f16c92e96b1d9a45edfe5f0c628ad1a6b644f810cc01056a9cda\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"6a908355007a1b73\",\"changelog.d/P200.1.changed.md\":\"ebfe724faf27a578\",\"plugins/audit/scripts/governance/drive-phase.py\":\"66e2f6c288b9d3e8\",\"tests/test_drive_phase.py\":\"5f0ea102b33fb407\"},\"head\":\"6c899986\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P200.1.changed.md\",\"plugins/audit/scripts/governance/drive-phase.py\",\"tests/test__deps.py\",\"tests/test__refs.py\",\"tests/test_drive_phase.py\",\"tests/test_drive_without_model.py\",\"tests/test_run_agent_session.py\"],\"scopeDigest\":\"sha256:f1d790ebd0e4cce3afbbecb8a1f059e6be6fe742c776a8f0038e3d5cf5f4f4f4\",\"v\":2}",
+          "writerClaim": "The gate is green again: all five suites pass. The failing case, tm6, was a real bug in the driver, not a test that needed updating. The changes are uncommitted.\n\n**What was wrong with tm6.** Under `phase`, a background gate's read-back now ends in the task's own reviewer being dispatched. The wait stage that read-back queued was then lost. The note `dispatch` writes when it hands a role its brief was the step's only write to the task, and it carried no queued stages. No later step queued them again, because the stored green already held. Now both hand-out notes (executor and reviewer) carry `stage_args` and clear the queue once written. This is the same rule `note_sessions` already followed. tm6 was red on its stage just before this fix and is green after it (10/10).\n\n**One thing I put back.** While I was fixing the other dependants, a helper agent rewrote the wave-carry cases to say the member stays `in_progress`. That dropped the half of the claim that checks the member closes and its carry ref is cleaned up. I added cases that play the member's own reviewer and then check that it closes, with the carry gone locally and on origin, under each `ci` setting (cl-block 14/14).\n\n**Gate:** `test__deps` 313, `test__refs` 293, `test_drive_phase` 1290, `test_drive_without_model` 75, `test_run_agent_session` 122 — all ok. The sweep still exits 1 on one line: it says `.claude/state/sessions/P200.1.writer.*.jsonl` was rewritten during the run. That file is this writer session's own stream log, which the session runner writes; no suite wrote it. The drive's own gate run (outside this session) reported only tm6. The pre-gate `--register-citations` finds 0, and `release.py changelog-check` accepts the fragment.\n\n**Still wrong in an undeclared file.** `plugins/audit/README.md:732` still says \"`phase`: no reviewer per task\", which is no longer true. It needs its own task or a scope widening; I did not edit it.\n\n**Dependants:**\n- `drive-without-model.py`, `_worktrees.py`, `test__filed_returns.py`, `test__invariants.py`, `test__worktrees.py`, `test_audit_lookup.py`, `test_audit_status.py`, `test_commit_task_work.py`: still correct. They import the module, and no name they use changed its signature. `reviewer_due` returns a bool as before, and `_close_turn` gains only the `fix-reviewed` arm.\n- `_decide.py` (`_answer_turn`): still correct, it was not touched.\n- README, `execute-task.md`, `COMPATIBILITY.md` prose: the names they quote are unchanged. The README sentence above is the only claim the change made false.\n- `tests/test_drive_phase.py`: changed.\n  - dk1, dk2b/dk2c and dk1m are rewritten to the new rule; up22b is added.\n  - `_next`, `_next_wave` and `_answer_wave` now play per-task reviews when the fixture's key is `phase`, and `_signoff_steps` starts after a task's own reviewer.\n  - Cases that list every step gained the reviewer step (lpw2, au33's stub-run count), and fp1's rig files the review.\n  - No fixture key was changed, and no `proved` red-first was planted to avoid a reviewer.\n- `test_drive_without_model.py`, `test_run_agent_session.py`, `test__refs.py`, `test__deps.py`: still correct, all green without edits. `test__refs` reads `reviewer_due` by name, and the build guide still names it.\n- `changelog.d/P200.1.changed.md`: new.\n- `PLUGIN-BUILD-GUIDE.md`: changed. The `reviewer_due` paragraph states the new rule, including that a hand-out note carries queued stages, and the fix-task close mentions the `fix-reviewed` basis.\n\nclaims:\n- \"red-first status != proved → reviewer due under every key\": `reviewer_due` (drive-phase.py:2139); dk2c checks every key against all four non-proved statuses, and its twin checks that proved under `phase` gives False. It was red before the change (`phase: [False, False, False, False]`).\n- \"dispatched once, not again after filing\": dk1 checks the full step list over a real drive, and dk1m checks that a filed review goes on rather than dispatching. Both were red before the change.\n- \"hand-out note carries queued stages\": tm6 was red before the fix and green after, on the same stage.\n- No number is written into prose. The build guide and changelog give no counts.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 7923}}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P200.1.changed.md",
+            "plugins/audit/scripts/governance/drive-phase.py",
+            "tests/test_drive_phase.py"
+          ],
+          "reproofs": [
+            {
+              "at": "2026-12-04T23:29:54Z",
+              "changed": [
+                "tests/test_drive_phase.py"
+              ],
+              "status": "could-not-prove",
+              "when": "resume round 1"
+            }
+          ],
+          "claims": "claims:\n- \"red-first status != proved → reviewer due under every key\": `reviewer_due` (drive-phase.py:2139); dk2c checks every key against all four non-proved statuses, and its twin checks that proved under `phase` gives False. It was red before the change (`phase: [False, False, False, False]`).\n- \"dispatched once, not again after filing\": dk1 checks the full step list over a real drive, and dk1m checks that a filed review goes on rather than dispatching. Both were red before the change.\n- \"hand-out note carries queued stages\": tm6 was red before the fix and green after, on the same stage.\n- No number is written into prose. The build guide and changelog give no counts.",
+          "testsAddGaps": [
+            "tests/test_drive_phase.py: reviewer_due is True for a task whose red-first is not proved under key phase, False when proved; a phase-key drive dispatches the reviewer once per unproved task and does not re-dispatch after one is filed - no case id bound (`casesAdded[0]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-04T21:32:20Z",
+        "at": "2026-12-04T23:46:24Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "med",
+              "file": "plugins/audit/scripts/governance/drive-phase.py:9615-9622 (_close_turn), fixes_after (~14245), triage lines ~14886 and ~14969, sign-off summary ~16483",
+              "issue": "The new `fix-reviewed` basis says the fix task's diff was read by its own reviewer, but the close still passes `--intent not-asked` (`close_task`). `fixes_after` selects every phase-key fix task whose `intentCheck.answer` is `not-asked` at a commit the review head does not hold, and does not look at the filed per-task review. The same task is therefore still printed as \"closed after the review's head ..., their diff unreviewed [re-review|sign-off]\", and sign-off can record \"signed off with their diff unreviewed\". The plan then holds two opposite statements about one diff. The `fixes_after` docstring (\"diffs no review saw\", \"A fix task its own per-task reviewer answered was reviewed, so it is not listed\") is now wrong for this case.",
+              "resolution": "Decide which meaning holds and say it in one place. Either `fixes_after` leaves out a fix task holding a filed per-task review of its closing round, or the triage line, the round-cap line, the sign-off summary and the docstring say \"not read by a phase review (per-task review filed)\" for such a task. Add a case that drives a reviewed fix task to triage and asserts the wording."
+            },
+            {
+              "id": 2,
+              "severity": "med",
+              "file": "plugins/audit/README.md:732",
+              "issue": "The diff changes what the default `review.perTask: phase` does, but the README row for the key still says \"`phase`: no reviewer per task\". A user now gets a reviewer session, and pays for it, on every task whose red-first is not proved, while the documentation says none runs. The writer's message names this sentence as made false and leaves it unedited because the file is outside the task's scope. COMPATIBILITY.md around lines 635-637 (\"Set `\"always\"` ... to restore a reviewer per task\") should be read for the same drift.",
+              "resolution": "Widen the task's scope, or add a follow-up before the phase lands, so the README row says that under every value a task whose red-first is not `proved` gets its own reviewer before it closes, and that `phase` adds none only for a proved one."
+            },
+            {
+              "id": 3,
+              "severity": "low",
+              "file": "tests/test_drive_phase.py:10392-10412 (_follower_wave_cases)",
+              "issue": "The follower-wave case now also accepts the decision `gate-red-base-unknown` as the red gate it answers with `rerun`, and its loop bound goes from 6 to 9. `gate-red-base-unknown` means the drive could not tell whether the base is red too, which is a different state from `gate-red` or `gate-red-writer`. Nothing in the diff or the writer's message says why this fixture now reaches it, so a change in how the base is measured for a wave member could be passing unnoticed.",
+              "resolution": "Find out why P1.2's red now reads base-unknown after P1.1's reviewer step is inserted. If it is expected, say so in the comment above the condition. If it is not, fix the driver and take the added word back out."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Clause by clause against the diff. (1) \"the first clause becomes: red-first status != proved -> True whatever the key\": `if red.get(\"status\") != \"proved\": return True` comes ahead of the key tests, with `phase` False and `signals` via `signals_fired` after it. (2) \"drop the `if key != _fr.KEY_PHASE` guard around `filed(ctx, task, \\\"reviewer\\\")`\": `reviewer, problem = filed(ctx, task, \"reviewer\")` is now unconditional. (3) \"The close is unchanged: under `phase` it still records `deferred`\": `_close_intent` is untouched. (4) \"a fix task under `phase` that has a filed review names that review in its basis\": the new `fix-reviewed` arm, taken when a re-review is owed and a review is filed. The `fix-own-gate` basis is unchanged and does not call the diff unreviewed. Finding 1 is the contradiction this arm leaves with `fixes_after`. (5) Both docstrings are rewritten to the new rule. (6) dk1 and dk1m are rewritten, dk2c and up22b are added, and dk2b is left as it was; its `signals` assertions still hold under the new rule. No fixture key change appears in the diff. The claim describes the diff: it lists the four changed paths, and the hand-out-note change (`stage_args` and `stages_carried` in `dispatch`) is in the diff and disclosed. The claim does not mention the widened decision set in the follower-wave case (finding 3). Its statements that dk2c, dk1, dk1m and tm6 were red before the change carry no command and exit code, so they are unverified. On dependants, the importers' answers are consistent with the diff, which changes no signature; I did not open each importer. The README answer is accurate and leaves that sentence false (finding 2). The recorded gate run 2026-12-04T23:36:00Z.0c750e passed.",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "Executor's block, source red-first-helper, status could-not-prove: \"`python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_drive_without_model.py tests/test_run_agent_session.py tests/test__refs.py tests/test__deps.py` in a throwaway tree at HEAD: the run timed out after 468 s and its process group was torn down\" (deadline 480s, the default; no fix run). The basis holds as a could-not-prove: no case reached an assertion in that run. The writer's own statements that cases were red before the change name no command or exit code. The declared tests.add entry has no case id bound. From reading, dk2c would fail on the old `reviewer_due`, which returned False for every status under `phase`, but it was not seen red. The declared tests drive fixture repositories and stub sessions; I saw no real external service in the changed hunks.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "Gate command: `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_drive_without_model.py tests/test_run_agent_session.py tests/test__refs.py tests/test__deps.py`. This is a limited reading: I read the changed hunks of tests/test_drive_phase.py and the dk2/dk2b block around lines 7893-7909, and found no case there that would pass with its named behaviour deleted. I did not read the rest of that suite or the other four selected files, and nothing was run. The follower-wave widening is reported as finding 3."
+          },
+          "verdict": "findings",
+          "reviewedRecord": {
+            "start": "2026-12-04T21:32:20Z",
+            "round": 1,
+            "tag": "2026-12-04T21:32:20Z round 1 sha256:f856fa5f16802e8a8f6c8b3c409b1a65ca5fd4ad35b01e6b3ce27ab843e457f3",
+            "returnDigest": "sha256:61cf2f2e43fa8662f9c69aee35a047f243f4ac2f6ee0aa418cd5aa6239c05443"
+          }
+        }
+      }
+    },
+    {
+      "id": "P200.2",
+      "title": "No help or verb text says the phase review key means no per-task review",
+      "status": "pending",
+      "description": "Evidence: a 16-pair paid measurement of the 4.0.0 candidate (quality-gates-internal plans/2026-10-22-confirming-measurement/stage2/RESULT.md, set remeasure-6c899986). The task reviewer did not run on 11 of 15 plugin-arm tasks; red-first could not prove on 13 of 15; where the reviewer ran it checked provenance more than the diff against the task text. The blinded judges' blocking defects were diff-against-task gaps. Never cite register ids in code, comments or docs. PROPERTY: no help or verb text tells a reader the `phase` key means no per-task review. audit-lookup.py about 2191 (the phase brief's 'review.perTask reads `phase`, so no reviewer answered these tasks one by one') becomes a sentence true when a task had its own review: the phase review still owes each listed task its three answers, and a per-task review, where one ran, does not answer for it. audit-task.py comment about 12760 and `_close_intent` docstring about 8277-8284 ('a filed per-task reviewer return is not read under this key' stays true; 'no reviewer runs per task' does not). hooks/_config.py docstring 139-145 and comment about 398. Documentation only: the cases reading these texts stay green - bf13 in test_audit_lookup.py (about 1014), rk1 in test__config.py (about 2618-2628, requires 'review.perTask' in the __doc__). DEPENDANTS: test_audit_task.py (refusal texts under phase), test_hooks.py, test__output_lints.py (prose-number and register-citation scans). REGRESSION: the gate is green.",
+      "files": [
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "plugins/audit/hooks/_config.py",
+        "tests/test_audit_lookup.py",
+        "tests/test_audit_task.py",
+        "tests/test__config.py",
+        "tests/test_hooks.py",
+        "tests/test__output_lints.py",
+        "changelog.d/P200.2.changed.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_lookup.py tests/test_audit_task.py tests/test__config.py tests/test_hooks.py tests/test__output_lints.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P200.1"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P200.3",
+      "title": "No settings help, schema text or document says the phase review key means no per-task review",
+      "status": "pending",
+      "description": "Evidence: a 16-pair paid measurement of the 4.0.0 candidate (quality-gates-internal plans/2026-10-22-confirming-measurement/stage2/RESULT.md, set remeasure-6c899986). The task reviewer did not run on 11 of 15 plugin-arm tasks; red-first could not prove on 13 of 15; where the reviewer ran it checked provenance more than the diff against the task text. The blinded judges' blocking defects were diff-against-task gaps. Never cite register ids in code, comments or docs. PROPERTY: the settings help, the config schema and every reference document state the rule as it now is: under `phase`, a task whose red-first did not prove is reviewed before it closes, and the phase review still answers every task at sign-off. Files: _panel_settings.py 308-314; schema/audit-config.schema.json perTask.description about 531; plugins/audit/README.md config row about 732; reference/execute-task.md 506-512; reference/phase-signoff.md 64-67; reference/verbs-in-full.md 928-941; PLUGIN-BUILD-GUIDE.md about 6706 (the fix-task basis that says its own diff is unreviewed); COMPATIBILITY.md 578-590 ('no longer has a reviewer run per task') - add that the shipped default now spends a reviewer session on a task whose red-first did not prove; nothing accepted stops being accepted. Locate each by its text, not only its line. Documentation only; write no numbers or costs into prose (prose_number_claims, doc_prose_numbers). DEPENDANTS: test__panel_settings.py ps1, test__config_rules.py, test_validate_config.py, test__help.py, test__refs.py, test__deps.py (Markdown prose-number scan), test__config_rules_lints.py (README config table keys). REGRESSION: the gate is green.",
+      "files": [
+        "plugins/audit/scripts/panel/_panel_settings.py",
+        "plugins/audit/schema/audit-config.schema.json",
+        "plugins/audit/README.md",
+        "plugins/audit/reference/execute-task.md",
+        "plugins/audit/reference/phase-signoff.md",
+        "plugins/audit/reference/verbs-in-full.md",
+        "COMPATIBILITY.md",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__panel_settings.py",
+        "tests/test__config_rules.py",
+        "tests/test_validate_config.py",
+        "tests/test__help.py",
+        "tests/test__refs.py",
+        "tests/test__deps.py",
+        "tests/test__config_rules_lints.py",
+        "changelog.d/P200.3.changed.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__panel_settings.py tests/test__config_rules.py tests/test_validate_config.py tests/test__help.py tests/test__refs.py tests/test__deps.py tests/test__config_rules_lints.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P200.1"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P200.4",
+      "title": "The writer brief's test-command derivation has one home below both entry points",
+      "status": "pending",
+      "description": "Evidence: a 16-pair paid measurement of the 4.0.0 candidate (quality-gates-internal plans/2026-10-22-confirming-measurement/stage2/RESULT.md, set remeasure-6c899986). The task reviewer did not run on 11 of 15 plugin-arm tasks; red-first could not prove on 13 of 15; where the reviewer ran it checked provenance more than the diff against the task text. The blinded judges' blocking defects were diff-against-task gaps. Never cite register ids in code, comments or docs. PROPERTY: the writer brief's derivation of 'the command that runs these suites' moves, unchanged, out of the audit-lookup.py entry point into a new module plugins/audit/scripts/governance/_suite_command.py, placed at L5 in tools/lints/_deps.py LAYERS beside _gate_derive (it imports _manifest_phases, _runner_collects, _evidence_io, _filed_returns), so drive-phase.py can read the same function. Moved and DELETED from audit-lookup.py in the same task: _runner_at (about 945), _slots, _simple_command, _rewritten (1000), own_suite_command (1023), GIVEN_SUITES_NOTE (1050), _suite_runner, _PATHS_SLOT, _plan_commands, _suite_kind, _collected_kinds, suite_taking_runners (1133), _takes_kind, _OUTPUT_ONLY_OPTION, _selects_cases, _runs_whole_tree, _step_offer (1204), _runner_label, _unrun_line, suite_coverage (1249); audit-lookup imports them from the new module. Also delete the dead audit-lookup.red_command (about 1424, no caller in scripts) and its rq1 case. New-module obligations (CLAUDE.md 'Adding a .py'): PATH_PREAMBLE byte for byte, safe_stdio only if it has a __main__ (it should not), at least two `# --- name ---` markers if 400+ lines, a tree line and a section in PLUGIN-BUILD-GUIDE.md, a layer row, and tests/test__suite_command.py with the N/M contract - move the direct-helper cases there (own_suite_command cuts at test_audit_lookup.py about 2304, 2510); prompt-level ws*/wp* stay. A move: the proof is that wp1 (writer prompt compared line by line with _WP_BASELINE) and ws12+ stay green on byte-identical prompts. DEPENDANTS: test__deps.py (layer, unique basenames), test__refs.py (guide enumeration), test__output_lints.py (preamble, coverage, house style), test__config.py reader table about 5005-5020 (check no moved function is listed). REGRESSION: the gate is green.",
+      "files": [
+        "plugins/audit/scripts/governance/_suite_command.py",
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "tools/lints/_deps.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__suite_command.py",
+        "tests/test_audit_lookup.py",
+        "tests/test__deps.py",
+        "tests/test__refs.py",
+        "tests/test__output_lints.py",
+        "tests/test__config.py",
+        "changelog.d/P200.4.changed.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test__suite_command.py: the moved helpers answer as they did from audit-lookup (own_suite_command cuts, suite_coverage lines)"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__suite_command.py tests/test_audit_lookup.py tests/test__deps.py tests/test__refs.py tests/test__output_lints.py tests/test__config.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P200.2"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P200.5",
+      "title": "Red-first runs the command the writer brief derives for a task's tests.add file",
+      "status": "pending",
+      "description": "Evidence: a 16-pair paid measurement of the 4.0.0 candidate (quality-gates-internal plans/2026-10-22-confirming-measurement/stage2/RESULT.md, set remeasure-6c899986). The task reviewer did not run on 11 of 15 plugin-arm tasks; red-first could not prove on 13 of 15; where the reviewer ran it checked provenance more than the diff against the task text. The blinded judges' blocking defects were diff-against-task gaps. Never cite register ids in code, comments or docs. PROPERTY: red-first and the writer brief answer 'which command runs this task's tests.add suites' from ONE function, `_suite_command.suite_command(manifest, phase, task)` -> (command, basis): first the resolved gate command that names a tests.add file (today's `_fr.red_command` rule at _filed_returns.py about 2643 with its basename rule `_paths_ending`, moved here and kept first so a recorded run's EXACT/JOINED steps still bind); otherwise the command `suite_coverage` derives from a declared step whose runner the plan spells with that kind of suite (suite_coverage builds its derived lines through this same function); otherwise None with `_unrun_line`'s reason as the basis. drive-phase `writer_test_text` (about 6798) calls it. Delete `_fr.red_command` and `_paths_ending` in this task and move rm1-rm7 (test__filed_returns.py about 1444-1490) to test__suite_command.py. Update drive-phase.py's docstring about 217-224 and reference/execute-task.md about 221 that name `_filed_returns.red_command`. TDD FIRST (the shape the measurement hit, red today): plan buildCommands.selftests = 'python3 tools/sweep-selftests.py', meta.phaseGate.derived.spelling = 'python3 tools/sweep-selftests.py {paths}', a tdd task with tests.add ['tests/test_audit_task.py: ...'] and phase gate ['selftests']: today writer_test_text returns (None, 'no gate entry of ... names its tests.add file ...') while compose_writer_prompt lists 'python3 tools/sweep-selftests.py tests/test_audit_task.py (the tests this task adds, given to a declared command's runner)'; after the fix writer_test_text returns exactly that command, byte-equal to the brief's line without its note. Binding twin: a green recorded run whose step is the bare 'python3 tools/sweep-selftests.py' (coverage naming the file) binds that proof under STEP_BARE in gate_binding (about 7403); with no recorded spelling gate_binding returns its 'ran no step of the proof's command' reason and the drive goes to fix_leg_proof - it must never bind falsely. Refusal twin: a plan where no runner is spelled with a suite still returns (None, basis) with the brief's _unrun_line reason. DEPENDANTS: test_drive_phase.py (writer_test_command cases about 4542, 19982; monkeypatches about 20220-21076 keep the same function names; gate_binding about 21254), test_stamp_verification.py, test_audit_lookup.py (ws*, wp1), test__refs.py. REGRESSION: the gate is green.",
+      "files": [
+        "plugins/audit/scripts/governance/_suite_command.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/manifest/_filed_returns.py",
+        "plugins/audit/reference/execute-task.md",
+        "tests/test__suite_command.py",
+        "tests/test_drive_phase.py",
+        "tests/test__filed_returns.py",
+        "tests/test_audit_lookup.py",
+        "tests/test_stamp_verification.py",
+        "tests/test__refs.py",
+        "changelog.d/P200.5.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__suite_command.py: a tdd task whose gate entry is the bare selftests runner gets the brief's derived command from suite_command, and writer_test_text returns it byte for byte"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__suite_command.py tests/test_drive_phase.py tests/test__filed_returns.py tests/test_audit_lookup.py tests/test_stamp_verification.py tests/test__refs.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P200.1",
+        "P200.4"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P200.6",
+      "title": "A bug-fix task with no description carries its bug's or finding's report as its text, to the writer and to the reviewer",
+      "status": "pending",
+      "description": "Evidence: a 16-pair paid measurement of the 4.0.0 candidate (quality-gates-internal plans/2026-10-22-confirming-measurement/stage2/RESULT.md, set remeasure-6c899986). The task reviewer did not run on 11 of 15 plugin-arm tasks; red-first could not prove on 13 of 15; where the reviewer ran it checked provenance more than the diff against the task text. The blinded judges' blocking defects were diff-against-task gaps. Never cite register ids in code, comments or docs. PROPERTY: a task with an empty `description` that carries a bug link (`bugId` -> manifest.bugs[], fields title, description, repro, expected, actual) or `fixes` (-> phase.review.findings[], issue and resolution) is given, as its text, that report, labelled as taken from that bug or finding. ONE function in _filed_returns.py (e.g. `described(task, phase, manifest)`) returns a copy of the task with that text. audit-lookup `write_brief` (about 2373) applies it before the writer and reviewer composers (covers compose_writer_prompt about 1372, claim_section's '## Task', dependant_lines) and the phase brief loop (about 2120-2146); drive-phase applies it where it reads the same text: submitted_shape about 17302 (unsupported_match_basis) and _cc.task_clauses about 7912 and 9148, so the clause numbering the brief prints and the one the drive checks stay the same. A task with its own description is untouched; a link naming nothing keeps 'records no description' with the dangling link named. TDD FIRST (red today): a tdd task with bugId BUG-1, description '', and a bug with repro/expected/actual: compose_writer_prompt carries 'The task records no description.' and the reviewer brief's '## Task' section is empty (the measured reviewer then answered cannot-tell); after the fix both carry the bug's repro, expected and actual verbatim. Twin: a task with its own description is byte-identical. A reviewer `matches` whose note quotes the bug's text is not refused as unsupported. DEPENDANTS: test_audit_lookup.py (wp1 baseline; bo5 ordering of '## Task' then '## Claim under review'), test__filed_returns.py (claim_section, unsupported_match_basis), test_drive_phase.py (clause-coverage cases), test_audit_task.py (bug add and fix), test__config.py reader table. REGRESSION: the gate is green.",
+      "files": [
+        "plugins/audit/scripts/manifest/_filed_returns.py",
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test__filed_returns.py",
+        "tests/test_audit_lookup.py",
+        "tests/test_drive_phase.py",
+        "tests/test_audit_task.py",
+        "tests/test__config.py",
+        "changelog.d/P200.6.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__filed_returns.py: a task with an empty description and a bugId gets the bug's title, description, repro, expected and actual as its text; a task with its own description is unchanged"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__filed_returns.py tests/test_audit_lookup.py tests/test_drive_phase.py tests/test_audit_task.py tests/test__config.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P200.5"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P200.7",
+      "title": "The task reviewer is asked first which names in the task text the diff leaves unchanged and which existing contracts sit on the changed path",
+      "status": "pending",
+      "description": "Evidence: a 16-pair paid measurement of the 4.0.0 candidate (quality-gates-internal plans/2026-10-22-confirming-measurement/stage2/RESULT.md, set remeasure-6c899986). The task reviewer did not run on 11 of 15 plugin-arm tasks; red-first could not prove on 13 of 15; where the reviewer ran it checked provenance more than the diff against the task text. The blinded judges' blocking defects were diff-against-task gaps. Never cite register ids in code, comments or docs. PROPERTY: the task reviewer's brief (`compose_reviewer_brief`, audit-lookup.py about 1757) opens, ahead of 'The intent question' and every provenance section (tests.add/red-first, recorded gate, stamps), with a section computed per task: (a) the names the task text spells (backticked identifiers and paths, from the text t6 supplies), split into those the diff's added or removed lines mention and those it leaves unchanged; each unchanged one must be answered - `diverges` unless the text says to keep it; (b) the question which existing contracts sit on the changed path (a default, a flag, a hand-over such as `auto`, a test pinning a string in a changed line, a dependant listed below) and whether the diff keeps each. The split is a small pure helper in audit-lookup.py over `_diff_lines`' output. agents/audit-reviewer.md line 31 'Ask it first.' is reworded so it does not contradict the new opening; that document has almost no bytes left under `python3 tools/measure-context.py --gate`, so the reword must not grow it - the gate runs that command. TDD FIRST (red today): a fixture task whose description names `_at_head` and `_one_declared`, with a diff touching only `_one_declared`: the reviewer brief's first section after the header and desired outcome lists `_at_head` as unchanged and `_one_declared` as changed (today no such section, 'The intent question' comes first). Over-fire twin: a description with no backticked names gets a section that says so, never silently empty. Order: that section's index precedes 'The intent question', 'tests.add' and 'The recorded gate run', and '## Task' then '## Claim under review' stay last. DEPENDANTS: test_audit_lookup.py (bo5, the reviewer brief CRLF and cp1252 case about 1602), test__filed_returns.py (CLAUSE_QUOTING_LINES reader about 1001), test__refs.py (return-format and red-first vocabulary drift against audit-reviewer.md), test_run_agent_session.py. REGRESSION: the gate is green and measure-context --gate exits 0.",
+      "files": [
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "plugins/audit/agents/audit-reviewer.md",
+        "tests/test_audit_lookup.py",
+        "tests/test__filed_returns.py",
+        "tests/test__refs.py",
+        "tests/test_run_agent_session.py",
+        "changelog.d/P200.7.changed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_lookup.py: the reviewer brief opens with the task text's names split into changed and unchanged by the diff, before the intent question and every provenance section"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_lookup.py tests/test__filed_returns.py tests/test__refs.py tests/test_run_agent_session.py && python3 tools/measure-context.py --gate"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P200.6"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    }
+  ],
+  "reviewPerTask": "signals",
+  "claim": {
+    "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+    "branch": "audit/p200-a-task-s-diff-is-checked-again",
+    "at": "2026-12-04T21:32:20Z"
+  },
+  "startedAt": "2026-12-04T21:32:20Z",
+  "drive": {
+    "stop": {
+      "at": "2026-12-04T23:46:27Z",
+      "decision": "high-risk",
+      "subject": "P200.1",
+      "basis": "decide high-risk P200.1: risk is high, so a human confirms before its commit",
+      "options": [
+        "confirm",
+        "block"
+      ]
+    },
+    "answer": {
+      "word": "confirm",
+      "reason": "standing high-risk approval (owner, 2026-10-14)",
+      "at": "2026-12-04T23:46:53Z"
+    }
+  }
+}

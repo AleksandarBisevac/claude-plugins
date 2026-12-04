@@ -121,11 +121,15 @@ WHERE THE TEXT COMES FROM. Every line the model is shown is rendered from
 `STEPS`, one entry per step, so the rule a step applies can be printed at that
 step rather than read from a reference document beforehand.
 
-WHERE THE PER-TASK REVIEWER IS DECIDED: `reviewer_due`, alone, from the task's
-`review.perTask` - `always` dispatches it, `phase` never does (the close records
-`deferred` and the phase review answers the task at sign-off, which refuses
-until it has), `signals` only where `signals_fired` names a signal. Under every
-key the recorded gate runs before the reviewer or the close.
+WHERE THE PER-TASK REVIEWER IS DECIDED: `reviewer_due`, alone. A task whose
+own red-first did not come back `proved` - could-not-prove, not-attempted,
+failed or absent - gets its reviewer before it closes under every
+`review.perTask` key, because nothing else read its diff against its text.
+Past that, `always` dispatches it, `signals` only where `signals_fired` names a
+signal, and `phase` does not: there the close records `deferred` and the phase
+review answers the task at sign-off, which refuses until it has - with a
+per-task review or without one. Under every key the recorded gate runs before
+the reviewer or the close.
 
 A SESSION'S RETURN IS FILED BY THE DRIVE, NOT BY AN AGENT. No agent runs a
 filing command: the drive reads a session's last message itself and files it
@@ -2134,9 +2138,15 @@ def signals_fired(executor):
 
 def reviewer_due(key, executor):
     """Whether this task's reviewer is dispatched before its close - the one
-    place it is decided. `always` dispatches every task's; `phase` none, since
-    the phase review answers each task at sign-off; `signals` only where
-    `signals_fired` names a signal."""
+    place it is decided. A red-first that did not come back `proved` owes one
+    under every key: a gate-only or unprovable task has no failing test that
+    read its diff against its text, and the phase review alone reads the whole
+    phase at once. Past that, `always` dispatches every task's; `signals` only
+    where `signals_fired` names a signal; `phase` none, since the phase review
+    answers each task at sign-off."""
+    red = (executor or {}).get("redFirst") or {}
+    if red.get("status") != "proved":
+        return True
     if key == _fr.KEY_PHASE:
         return False
     if key == "signals":
@@ -3142,9 +3152,13 @@ def dispatch(ctx, phase, task, role, tree=None):
         return relay_refusal(ctx, "audit-lookup.py", 0,
                              "%s\n(the driver found no `written:` path in this)"
                              % (out,))
+    # The hand-out note is this step's one write of the task, so it carries
+    # every stage the step queued before it - a background gate's wait read
+    # just before a reviewer is handed out, say - which no later step reads
+    # again once the green it was read from holds.
     if role == "executor":
         refused = note_task(ctx, task, stop_note_text(
-            task, role, "session" if writer else "agent"))
+            task, role, "session" if writer else "agent"), stage_args(ctx, task))
         if refused is not None:
             return _stopped(ctx, "the hand-out of %s's brief could not be "
                             "recorded on the task (%s), and without it a resume "
@@ -3154,13 +3168,15 @@ def dispatch(ctx, phase, task, role, tree=None):
         refused = note_task(ctx, task, REVIEW_NOTE % (
             "session" if session else "agent", task.get("startedAt"),
             json.dumps(round_now(ctx, task)[_fr.VERDICT_CLAIM_FIELD],
-                       sort_keys=True, separators=(",", ":"))))
+                       sort_keys=True, separators=(",", ":"))),
+            stage_args(ctx, task))
         if refused is not None:
             return _stopped(ctx, "the hand-out of %s's reviewer brief could not "
                             "be recorded on the task (%s), and without it the "
                             "next step cannot tell the reviewer was handed "
                             "anything; nothing was dispatched"
                             % (task["id"], refused))
+    stages_carried(ctx, task)
     brief = project_relative(ctx, found.group(1).strip())
     fix, spent, why_fix = (standing_review_fix(ctx, task) if writer
                            else (None, None, None))
@@ -9585,9 +9601,9 @@ def _risk_turn(facts):
 def _close_turn(facts):
     """Which intent basis the close is asked with: the signals key with no
     review of the round the task holds recorded in the shard (`reviewed`), a
-    fix task under the phase key - whose diff owes a re-review or closes on
-    its own gate - or none, where `done` records the answer the shard's
-    review gave."""
+    fix task under the phase key - whose diff owes a re-review, unless its own
+    filed review read it, or closes on its own gate - or none, where `done` records the
+    answer the shard's review gave."""
     key = _fact(facts, "key")
     if key == "signals" and not _fact(facts, "reviewed"):
         return "signals", ("review.perTask signals: no signal fired - red-first "
@@ -9598,6 +9614,11 @@ def _close_turn(facts):
         # its diff is the triage's to put to a re-review (`fixes_after`) where
         # it owes one, and a fixed low whose gate never went red owes none.
         named = ", ".join(str(f) for f in _fact(facts, "fixes") or [])
+        if _fact(facts, "owes") and _fact(facts, "reviewed"):
+            return "fix-reviewed", (
+                "a fix task for %s: the phase review raised the finding, and "
+                "the fix's own diff was read by the task's reviewer, filed for "
+                "the round it holds before the close" % (named,))
         if _fact(facts, "owes"):
             return "fix-rereview", (
                 "a fix task for %s: the phase review raised the finding; the "
@@ -10005,17 +10026,17 @@ def advance(ctx, manifest, phase, task, tree=None):
     # ONE PLACE, FIRST: every verdict the start stored over a writer round the
     # task no longer holds is spent before any step reads one.
     fresh = spend_older_round(ctx, task)
-    # A filed review binds the commit under every key that reads one, so it is
-    # read whenever one may be filed - under `signals` too once a signal asked
-    # for it - and not only while a signal is due. What `filed` hands back is
-    # a review of the round the task holds (`_fr.reviewer_return` sets an
-    # older one aside); `asked` is whether the shard holds any for the start.
-    reviewer, asked = None, False
-    if key != _fr.KEY_PHASE:
-        reviewer, problem = filed(ctx, task, "reviewer")
-        if problem:
-            return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], problem)
-        asked = reviewer is not None or _fr.reviewer_record(fresh) is not None
+    # A filed review binds the commit, so it is read under every key - under
+    # `phase` too, where an unproved red-first dispatches one, and under
+    # `signals` once a signal asked for it - and not only while one is due:
+    # unread, the review just filed would read as never dispatched and be
+    # dispatched again on every `next`. What `filed` hands back is a review of
+    # the round the task holds (`_fr.reviewer_return` sets an older one
+    # aside); `asked` is whether the shard holds any for the start.
+    reviewer, problem = filed(ctx, task, "reviewer")
+    if problem:
+        return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], problem)
+    asked = reviewer is not None or _fr.reviewer_record(fresh) is not None
     # Before the gate mark is read: a gate recorded under the old scope does
     # not make the new one decided, and the close refuses a changed list
     # three steps later with a sentence about digests.
