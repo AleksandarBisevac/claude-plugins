@@ -9493,27 +9493,47 @@ def _stale_reaccept_cases(check):
 
 
 def _rereview_scope_cases(check):
-    """Only a fix task closed `not-asked` under the phase key went unreviewed;
-    one its own per-task reviewer answered did not."""
+    """Only a fix task no review read is listed: closed `not-asked` under the
+    phase key with no review of its own filed for the round it holds. One its
+    per-task reviewer answered is not, whichever answer its close recorded."""
     M, why = _load("drive_phase_fix_scope")
     if M is None:
         check("fa1 the driver loads", False, why)
         return
     M.is_ancestor = lambda ctx, commit, head: False
+
+    def closed(tid, finding, sha, answer, reviewed=None):
+        task = {"id": tid, "fixes": [finding], "commit": sha * 40,
+                "startedAt": _STEP_START,
+                "intentCheck": {"answer": answer, "basis": "a close"}}
+        if reviewed is not None:
+            task["reviewerRecord"] = {"start": _STEP_START, "at": _STEP_START,
+                                      "return": reviewed}
+        return task
+
+    older = {M._fr.VERDICT_CLAIM_FIELD: "a claim the task no longer holds"}
     phase = {"id": PHASE, "reviewPerTask": "phase", "review": {"findings": [
-        {"id": "P1-R1", "fixTask": "P1.4"}, {"id": "P1-R2", "fixTask": "P1.5"},
-        {"id": "P1-R3", "fixTask": "P1.6"}]}, "tasks": [
-        {"id": "P1.4", "fixes": ["P1-R1"], "commit": "a" * 40,
-         "intentCheck": {"answer": "not-asked", "basis": "a fix task"}},
-        {"id": "P1.5", "fixes": ["P1-R2"], "commit": "b" * 40,
-         "reviewPerTask": "always",
-         "intentCheck": {"answer": "matches", "basis": "its reviewer"}},
-        {"id": "P1.6", "fixes": ["P1-R3"], "commit": "c" * 40,
-         "intentCheck": {"answer": "matches", "basis": "answered"}}]}
-    got = M.fixes_after({"config": {}, "gitRoot": "/nowhere"}, phase, "d" * 40)
+        {"id": "P1-R%d" % (n,), "fixTask": "P1.%d" % (n + 3,)}
+        for n in (1, 2, 3, 4)]}, "tasks": [
+        closed("P1.4", "P1-R1", "a", "not-asked"),
+        closed("P1.5", "P1-R2", "b", "matches", reviewed={}),
+        closed("P1.6", "P1-R3", "c", "not-asked", reviewed={}),
+        closed("P1.7", "P1-R4", "e", "not-asked", reviewed=older)]}
+    tmp = tempfile.mkdtemp(prefix="fix-scope-")
+    try:
+        plan = os.path.join(tmp, "audit-plan.json")
+        with open(plan, "w", encoding="utf-8") as fh:
+            json.dump({"meta": {"version": 3}, "phases": [phase]}, fh)
+        got = M.fixes_after({"config": {}, "gitRoot": tmp, "project": tmp,
+                             "manifest": plan, "evidence": tmp}, phase,
+                            "d" * 40)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     check("fa1 fixes_after lists the fix task closed `not-asked` under the phase "
-          "key, and not one its own reviewer answered: %r" % (got,),
-          got == ["P1.4"])
+          "key with no review filed, and the one whose only review is of an "
+          "older writer round; not the one closed on its reviewer's answer, nor "
+          "the one closed `not-asked` over its own filed review: %r" % (got,),
+          got == ["P1.4", "P1.7"])
 
 
 def _open_finding_cases(check):
@@ -17221,6 +17241,45 @@ def _e2e_signoff_cases(check):
     _e2e_boot(check, M)
     _e2e_risk(check, M)
     _e2e_late_return(check, M)
+    _e2e_reviewed_fix(check, M)
+
+
+def _e2e_reviewed_fix(check, M):
+    """A fix task its own reviewer read, driven to the triage that follows it:
+    no line there, and no sign-off record, calls its diff unreviewed."""
+    root, mpath = _repo("reviewedfix", task_ids=TASKS[:1], per_task="phase")
+    # A finding no task's own diff holds re-opens nothing: the drive stops for
+    # a human to add the task that fixes it, which is added here.
+    drive(M, root, mpath, findings=[dict(FINDINGS[0], file="src/f2.txt")])
+    with _Env(root):
+        added = M.add_fix_tasks(_verb_ctx(root, mpath), _phase_of(mpath),
+                                ["P1-R1"])
+    run = drive(M, root, mpath, answer=None)
+    fix = next((t for t in tasks_of(mpath).values()
+                if t.get("fixes") == ["P1-R1"]), {})
+    closed = fix.get("intentCheck") or {}
+    text = run["prints"][-1][1]
+    check("rfx1 a fix task closed `not-asked` over its own filed review is not "
+          "printed as unreviewed by the triage after it, which offers no "
+          "re-review and does offer sign-off: %r"
+          % ((added, run["steps"], closed, text),),
+          added is None and run["steps"][-1] == TRIAGE
+          and closed.get("answer") == "not-asked"
+          and "read by the task's reviewer" in str(closed.get("basis"))
+          and "answer: next P1 --answer sign-off" in text
+          and "unreviewed" not in text and "re-review" not in text
+          and "closed after the review's head" not in text)
+    code, said = _next(M, root, mpath, "--answer", "re-review")
+    check("rfx2 `re-review` there is refused as having no unreviewed fix, not "
+          "as no fix having closed after the head: %r" % ((code, said),),
+          "no fix task closed after the review's head is unreviewed" in said)
+    code, said = _next(M, root, mpath, "--answer", "sign-off", "--reason",
+                       SUMMARY)
+    summary = str(_phase_of(mpath).get("summary"))
+    check("rfx3 sign-off over it records no fix signed off with its diff "
+          "unreviewed: %r" % ((code, said, summary),),
+          code == 0 and _signed(mpath) and SUMMARY in summary
+          and "unreviewed" not in summary)
 
 
 def _finding_lines(text):

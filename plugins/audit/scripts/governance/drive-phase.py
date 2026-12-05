@@ -9637,7 +9637,8 @@ def _close_turn(facts):
     if key == _fr.KEY_PHASE and _fact(facts, "isFix"):
         # A fix task closes `not-asked`, the answer the landing takes from one;
         # its diff is the triage's to put to a re-review (`fixes_after`) where
-        # it owes one, and a fixed low whose gate never went red owes none.
+        # it owes one and no review of its own is filed, and a fixed low whose
+        # gate never went red owes none.
         named = ", ".join(str(f) for f in _fact(facts, "fixes") or [])
         if _fact(facts, "owes") and _fact(facts, "reviewed"):
             return "fix-reviewed", (
@@ -13854,8 +13855,8 @@ def triage_refusal(pending, answer):
         return ("no reviewer answer waits on a human here, so %s settles nothing"
                 % (answer,))
     if answer == "re-review" and not pending.get("fixesAfter"):
-        return "no fix task closed after the review's head, so there is no " \
-               "unreviewed diff to re-review"
+        return "no fix task closed after the review's head is unreviewed, so " \
+               "there is no diff to re-review"
     if answer == "carry" and not carry_ids(pending):
         return "no open low finding is offered here, so carry hands on nothing"
     return None
@@ -14268,12 +14269,24 @@ def is_ancestor(ctx, commit, head):
     return {0: True, 1: False}.get(done.returncode)
 
 
+def own_review_filed(ctx, task):
+    """Whether `task`'s own reviewer is filed for the writer round it holds, as
+    the close reads it (`filed`). A review that does not read, or one of an
+    older round, is not one."""
+    body, problem = filed(ctx, task, "reviewer")
+    return body is not None and not problem
+
+
 def fixes_after(ctx, phase, head):
-    """The recorded fix tasks closed `not-asked` under the phase key at a
-    commit the phase review's `head` does not hold - diffs no review saw - that
-    owe a re-review (`owes_rereview`). A fix task its own per-task reviewer
-    answered was reviewed, so it is not listed. One git could not place is
-    listed: an unknown is not a reviewed diff."""
+    """The fix tasks whose diff NO REVIEW READ - the one meaning of
+    "unreviewed" that the triage, the round cap, the `re-review` answer and the
+    sign-off summary take from this list. Listed: a recorded fix task closed
+    `not-asked` under the phase key, at a commit the phase review's `head` does
+    not hold, that owes a re-review (`owes_rereview`) and has no review of its
+    own filed (`own_review_filed`). The close passes `not-asked` for every fix
+    task under that key, so the answer alone does not say no one read it. One
+    git could not place is not held by the head: an unknown is not a reviewed
+    diff."""
     unseen = [t for t in _tasks(phase)
               if t.get("commit") and _fr.is_fix_task(t, phase)
               and (t.get("intentCheck") or {}).get("answer") == "not-asked"
@@ -14281,7 +14294,8 @@ def fixes_after(ctx, phase, head):
               and is_ancestor(ctx, t["commit"], head) is not True]
     red = gate_went_red(ctx) if any(fixes_only_lows(phase, t)
                                     for t in unseen) else set()
-    return [t["id"] for t in unseen if owes_rereview(phase, t, red)]
+    return [t["id"] for t in unseen if owes_rereview(phase, t, red)
+            and not own_review_filed(ctx, t)]
 
 
 def fixes_only_lows(phase, task):
@@ -14296,7 +14310,7 @@ def fixes_only_lows(phase, task):
 
 
 def owes_rereview(phase, task, red):
-    """Whether fix task `task`'s diff owes the phase review another look: one
+    """Whether fix task `task`'s diff owes a review: one
     of its findings was med or high, or its own gate went red on the way -
     `red` is `gate_went_red`'s set, None where the ledger could not be read,
     which owes one: an unread ledger is not a green one. A fixed low whose gate

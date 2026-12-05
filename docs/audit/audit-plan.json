@@ -2549,7 +2549,8 @@
       "P200.7",
       "P200.8-vww",
       "P200.9-vww",
-      "P200.10-vww"
+      "P200.10-vww",
+      "P200.11-vww"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -12557,7 +12558,8 @@
       "P200.5",
       "P200.6",
       "P200.8-vww",
-      "P200.10-vww"
+      "P200.10-vww",
+      "P200.11-vww"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -15381,7 +15383,8 @@
       "P200.5",
       "P200.6",
       "P200.8-vww",
-      "P200.10-vww"
+      "P200.10-vww",
+      "P200.11-vww"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"

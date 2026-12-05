@@ -6767,7 +6767,8 @@ grading red-first `not-proved` or inherited tests `flagged`, and a phase intent 
 accept --reason` settles them - the reason is kept in the summary - or `--answer decline --reason`
 hands the phase back to the work (`decline_answer`). A review filed at the marked
 head while a task added since is owed its answers is dispatched again (`owed_tasks`), and a
-recorded fix task closed at a commit the head does not hold (`fixes_after`) is listed as
+recorded fix task no review read (`fixes_after`: closed at a commit the head does not hold, owing a
+re-review, with no review of its own filed for the round it holds - `fa1`, `rfx1`) is listed as
 unreviewed, with `--answer re-review` beside a `sign-off` whose summary then names it. `--answer fix --fix <id>` adds a task per finding
 through `audit-task.py add --fixes` (`add_fix_tasks`), which the drive runs like any other - under
 `review.perTask: phase` closed `not-asked`, the answer the landing takes from a recorded fix
