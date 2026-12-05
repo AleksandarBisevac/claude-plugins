@@ -578,7 +578,7 @@ is still true of a nested key.
   **`review.perTask` breaks this promise a second time, and ships in a minor release
   by the maintainer's decision** — a recorded exception to the rule that a changed
   default is a major. It ships as `"phase"`, which means a repository that has never
-  written the key no longer has a reviewer run per task: `audit-task.py done --commit`
+  written the key no longer has a reviewer run on every task: `audit-task.py done --commit`
   records the task's intent as `deferred` and refuses every `--intent` word (a fix task
   `add --fixes` recorded closes only `not-asked` with its basis); the phase review
   answers each task at sign-off, in a `tasks` array it records with `finding <phaseId>
@@ -639,6 +639,14 @@ is still true of a nested key.
   the filed-return rule in *closing against a commit with no review behind it* below, and
   `start`, `done` and `signoff` refuse a `review.perTask` value outside the vocabulary
   wherever neither the task nor its phase records a key.
+
+  **The shipped default now spends a reviewer session on a task whose red-first did not
+  prove.** Under every `review.perTask` value, `"phase"` included, the step driver gives a
+  task whose red-first did not come back `proved` (`could-not-prove`, `not-attempted`,
+  `failed`, or none recorded) its own reviewer before it closes. Under `"phase"` that review
+  is additional: the close still records `deferred`, and the phase review still answers
+  every task at sign-off. Nothing accepted stops being accepted: no config value, no
+  `meta.version` and no verb argument is refused that was taken before.
 
   **`executor.waveWidth`, `executor.worktreeSetup` and `executor.worktreeRoot` keep it.**
   An absent `waveWidth` means 1 — one task at a time in the phase tree, the drive every

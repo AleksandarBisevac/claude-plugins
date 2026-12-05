@@ -62,8 +62,10 @@ Run only when **all** tasks in the phase are `done`. All review/test work runs o
    context). The mode is what tells it there is no single task description or executor claim to bind
    for the phase as a whole: this diff cannot say which task produced which line. Where
    `review.perTask` asked the intent question per task (`always`, or `signals` where a signal
-   fired), it was answered there. Under `phase` - the shipped default - it was not: each task closed
-   `deferred`, and the phase brief (`audit-lookup.py brief <phaseId> --role phase`) hands this
+   fired), it was answered there. Under `phase` - the shipped default - the close recorded no answer:
+   each task closed `deferred`, one whose red-first did not come back `proved` included
+   (`could-not-prove` among them), although that one was reviewed on its own before it closed. The
+   phase brief (`audit-lookup.py brief <phaseId> --role phase`) hands this
    reviewer every such task's description, claim, commit and its own diff - computed once into
    the brief, docs/audit excluded, never re-derived by the reviewer - which it answers in its
    return's `tasks` entries; the sign-off verb refuses while a task owed its answers lacks one.

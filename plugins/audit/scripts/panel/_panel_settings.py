@@ -306,12 +306,13 @@ FIELD_HELP = {
         "default) runs only the test(s) the task added; full runs every command in "
         "the task's gate, same as leaving this unset.",
     "review.perTask":
-        "Where a task's review answers are given. phase (the default) spawns no "
-        "reviewer per task: the phase review answers every task at sign-off, and "
-        "sign-off and the merge refuse while one lacks its answers. always spawns "
-        "a reviewer per task before its close. signals spawns one only where the "
-        "task's red-first proof was not proved or its return disagrees with the "
-        "recorded gate.",
+        "Where a task's review answers are given. Under every value, a task whose "
+        "red-first did not come back proved gets its own reviewer before it closes. "
+        "phase (the default) spawns no other reviewer per task: the phase review "
+        "still answers every task at sign-off, the ones already reviewed included, "
+        "and sign-off and the merge refuse while one lacks its answers. always "
+        "spawns a reviewer for every task before its close. signals spawns one also "
+        "where the task's return disagrees with the recorded gate.",
     "review.maxRounds":
         "How many phase reviews a sign-off runs before the step driver stops and "
         "asks once, showing the findings still open and the rounds' spend: carry "

@@ -925,12 +925,17 @@ What it writes — exactly the fields step 4 prescribes, and nothing besides:
   came back; `--intent-basis` alone, with no `--intent` beside it, is refused too.
   `/audit:phase signoff` and `/audit:status` (on a phase whose sign-off is due) name the
   done tasks that carry **no** answer — `not-asked` is an answer, so it is not among them.
-- **Under `review.perTask: phase` — the shipped default — the rule above is replaced.** No
-  reviewer runs per task, so a close that passes `--commit`, with or without
+- **Under `review.perTask: phase` — the shipped default — the rule above is replaced.** A
+  close that passes `--commit`, with or without
   `--from-return`, records **`intentCheck.answer = "deferred"`** itself and **refuses every
   `--intent` word**, `not-asked` included, writing nothing. `deferred` is a word only this
-  verb writes; `--intent` does not offer it. The phase review answers the task at sign-off
-  (below), and `/audit:phase signoff` and `close-phase.py` refuse while it has not. The one
+  verb writes; `--intent` does not offer it. A task whose red-first did not come back `proved`
+  (or recorded none) is still reviewed before it closes, under this key as under every other:
+  the step driver dispatches that reviewer (`reviewer_due`), the close records `deferred` all
+  the same, and this verb does not refuse a close that no such review preceded. No other task
+  gets a reviewer of its own. The phase review answers every task at sign-off
+  (below), one already reviewed included, and `/audit:phase signoff` and `close-phase.py`
+  refuse while it has not. The one
   exception is a **fix task the plan records as one**: a task `add --fixes` wrote `fixes` on,
   each of whose findings still names it as `fixTask` in its own phase's review, may close
   `--intent not-asked --intent-basis "<why>"`. A `--no-change` close keeps the rule above.
@@ -1834,7 +1839,8 @@ Otherwise the step driver runs it: `drive-phase.py next <phaseId>`, run again af
 instruction it prints. It takes the phase lock, then works one task at a time in id order, a
 ready task whose `tests.add` names a suite red at HEAD first - a recorded gate must not run while
 another executor edits the tree - each through its executor's
-dispatch, its recorded gate, its reviewer where `review.perTask` asks for one, its commit and its
+dispatch, its recorded gate, its reviewer where one is due (a red-first not `proved`, under every key; else as
+`review.perTask` asks), its commit and its
 close, and then signs the phase off. **A wave finishing is not a stopping point.** A run that
 committed one wave and reported "next up is the next wave" left the command undischarged and sat
 idle for a day with nothing wrong - lock held, manifest valid, the rest still ready. The run is

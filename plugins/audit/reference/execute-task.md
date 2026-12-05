@@ -504,11 +504,16 @@ verb writes and refuses, and what the run commands leave behind, is
      `run latest --task <taskId>` when the id was not kept, exactly as
      `reference/orchestrator.md`'s **Answering one question about the trail** describes.
    - **Which task gets a reviewer of its own is `review.perTask`'s answer, read by the driver's
-     `reviewer_due` and nowhere else.** Under `phase` - the shipped default - no per-task
-     reviewer runs at all: the close records `intentCheck.answer = "deferred"` itself, refuses
+     `reviewer_due` and nowhere else.** Under every key, a task whose red-first did not come back
+     `proved` (`could-not-prove`, `not-attempted`, `failed`, or none recorded) is reviewed before
+     it closes. Under `phase` - the shipped default - no other task gets a reviewer of its own.
+     There the close records `intentCheck.answer = "deferred"` itself, reviewed or not, refuses
      every `--intent` word (a recorded fix task's `not-asked` excepted), and the phase review
-     answers each task at sign-off, which refuses until it has. Under `signals` a reviewer runs
-     only where a computed signal fires - a red-first proof that is not `proved`, or a return
+     still answers every task at sign-off, which refuses until it has. A per-task review under
+     `phase` is therefore additive: a `diverges`, `cannot-tell` or `not-proved` in it is put to a
+     human right after the close (the `review-answer` decision). `done` does not itself refuse a
+     `phase` close that no such review preceded; the driver's dispatch is what holds the rule.
+     Under `signals` a reviewer runs only where a computed signal fires - a red-first proof that is not `proved`, or a return
      whose gates disagree with the recorded green - and a task with neither closes `not-asked`
      with the signals as its basis. Under `always`, every task gets the call below.
    - **Where it is due, ask the reviewer the intent question — one call per task, and only when

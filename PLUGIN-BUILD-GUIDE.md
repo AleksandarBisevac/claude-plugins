@@ -6703,10 +6703,12 @@ head while a task added since is owed its answers is dispatched again (`owed_tas
 recorded fix task closed at a commit the head does not hold (`fixes_after`) is listed as
 unreviewed, with `--answer re-review` beside a `sign-off` whose summary then names it. `--answer fix --fix <id>` adds a task per finding
 through `audit-task.py add --fixes` (`add_fix_tasks`), which the drive runs like any other - under
-`review.perTask: phase` closed `not-asked` with a basis saying its own diff is unreviewed - or,
-where its own reviewer was filed for the round it holds, a basis naming that review
-(`_close_turn`'s `fix-reviewed`) - the answer the landing takes from a recorded fix task - and
-the triage is printed again. `fix` is
+`review.perTask: phase` closed `not-asked`, the answer the landing takes from a recorded fix
+task, with the basis `_close_turn` picks - and the triage is printed again. Where the fix owes a
+re-review, the basis says its own diff is unreviewed unless sign-off re-reviews it
+(`fix-rereview`), or, where its own reviewer was filed for the round it holds, names that review
+(`fix-reviewed`); where it owes none, the basis says it closes on its own green gate
+(`fix-own-gate`). `fix` is
 offered for a finding, and taken for it, only where `fix_takes` says it names no fix task yet: the
 verb refuses a second task for one that does, landed or not, so the offer and the refusal ask the
 same predicate and such a finding is offered `leave` (`rf6`, `rf7`). `--answer leave --fix <id>
