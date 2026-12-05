@@ -1,7 +1,7 @@
 {
   "id": "P200",
   "title": "A task's diff is checked against its own text before it closes",
-  "status": "in_progress",
+  "status": "done",
   "description": "A 16-pair paid measurement of the 4.0.0 candidate (6c899986) found the plugin's quality steps idle on most tasks: under review key phase no task reviewer ran on 11 of 15 tasks, red-first could not derive a test command on 13 of 15 while the writer brief derived one for the same file, and where the reviewer ran it checked provenance more than the diff against the task text. The blinded judges' blocking defects were exactly diff-against-task gaps. Owner approved the extra review cost on 2026-12-04.",
   "desiredOutcome": "Under every review key a task whose red-first did not prove is reviewed by its own reviewer before it closes; red-first and the writer brief take the task's test command from one function, so the command the brief gives is the one red-first runs; the task reviewer gets a bug-fix task's report as its text when the task has none, and is asked first which names in that text the diff leaves unchanged and which existing contracts sit on the changed path.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "6c899986879823df4793cbb6040c615678d0b37b",
   "branch": "audit/p200-a-task-s-diff-is-checked-again",
-  "mergedAt": null,
+  "mergedAt": "2026-12-05T06:58:45Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -8466,5 +8466,6 @@
     "runId": "2026-12-05T06:32:19Z.990279",
     "status": "passed",
     "at": "2026-12-05T06:32:19Z"
-  }
+  },
+  "mergedHead": "1ff8a6830984e69dfea7433f7476de5589471493"
 }

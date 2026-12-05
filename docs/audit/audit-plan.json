@@ -1270,7 +1270,7 @@
     {
       "id": "P200",
       "title": "A task's diff is checked against its own text before it closes",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P200.json"
     }
   ],
