@@ -1176,12 +1176,51 @@ UNTRACKED_LEAD = ("Untracked declared files, which the diff above does not "
                   "show - read them whole: ")
 
 
+# The most of one untracked file the names split reads. A longer file is named
+# as unread, never split on its head: the part left out may spell the name.
+UNTRACKED_READ_BYTES = 400000
+
+
+def _untracked_reading(new):
+    """`(texts, unread)` of `_diff_read`'s `(plan path, disk path)` pairs: the
+    text of each file read, and each other one as its path and why. Only a
+    regular file is opened - git's content for a link is where it points, not
+    what is there."""
+    texts, unread = [], []
+    for path, disk in new:
+        if os.path.islink(disk) or not os.path.isfile(disk):
+            unread.append("%s (not a regular file)" % (path,))
+            continue
+        try:
+            with open(disk, "rb") as fh:
+                data = fh.read(UNTRACKED_READ_BYTES + 1)
+            if len(data) > UNTRACKED_READ_BYTES:
+                unread.append("%s (longer than the %d bytes read)"
+                              % (path, UNTRACKED_READ_BYTES))
+            elif b"\0" in data:
+                unread.append("%s (binary)" % (path,))
+            else:
+                texts.append(data.decode("utf-8"))
+        except UnicodeDecodeError:
+            unread.append("%s (not UTF-8)" % (path,))
+        except OSError as exc:
+            unread.append("%s (%s)" % (path, type(exc).__name__))
+    return texts, unread
+
+
 def _diff_lines(ctx, files, tree=None, base=None):
-    """The change to `files`, read from git, or why it is not: the phase
-    tree's against HEAD, or - for a wave member, whose bytes are in its own
-    tree until the driver integrates them - `tree`'s against `base`. `tree`
-    is a checkout of the same repository, so the offset from its top to the
-    project is the phase tree's and one set of pathspecs serves both."""
+    """`_diff_read`'s lines alone."""
+    return _diff_read(ctx, files, tree, base)[0]
+
+
+def _diff_read(ctx, files, tree=None, base=None):
+    """`(lines, new)`. `lines` is the change to `files`, read from git, or why
+    it is not: the phase tree's against HEAD, or - for a wave member, whose
+    bytes are in its own tree until the driver integrates them - `tree`'s
+    against `base`. `tree` is a checkout of the same repository, so the offset
+    from its top to the project is the phase tree's and one set of pathspecs
+    serves both. `new` is `(plan path, disk path)` of each untracked declared
+    file, in the checkout the diff was read in."""
     hc = hooks_config()
     top = _top(ctx)
     paths = _git_specs(ctx, files, top)
@@ -1189,32 +1228,34 @@ def _diff_lines(ctx, files, tree=None, base=None):
     command = "git %sdiff %s -- %s" % ("-C %s " % (tree,) if tree else "",
                                        against, " ".join(paths))
     if not paths:
-        return ["`%s`: no declared file lies inside the checkout, so there is "
-                "no change git could list." % (command,)]
+        return (["`%s`: no declared file lies inside the checkout, so there "
+                 "is no change git could list." % (command,)], [])
     try:
         done = subprocess.run(["git", "-C", where, "diff", against, "--"]
                               + paths, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, timeout=60)
         # `--full-name` prints from the checkout's top, as `diff` reads.
         untracked = subprocess.run(
-            ["git", "-C", where, "ls-files", "--others", "--full-name",
+            ["git", "-C", where, "ls-files", "-z", "--others", "--full-name",
              "--exclude-standard", "--"] + paths,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
     except (OSError, subprocess.SubprocessError) as exc:
-        return ["`%s` could not be run here (%s); run it yourself." % (command, exc)]
+        return (["`%s` could not be run here (%s); run it yourself."
+                 % (command, exc)], [])
     if done.returncode != 0:
-        return ["`%s` exited %d here (%s); run it yourself."
-                % (command, done.returncode,
-                   _excerpt.excerpt(done.stderr.decode("utf-8", "replace")))]
+        return (["`%s` exited %d here (%s); run it yourself."
+                 % (command, done.returncode,
+                    _excerpt.excerpt(done.stderr.decode("utf-8", "replace")))],
+                [])
     lines = ["`%s`:" % (command,), "```diff",
              done.stdout.decode("utf-8", "replace").rstrip("\n") or "(empty)",
              "```"]
-    new = [hc.git_to_plan(p, top, ctx["project"])
-           for p in untracked.stdout.decode("utf-8", "replace").splitlines()
+    new = [(hc.git_to_plan(p, top, ctx["project"]), os.path.join(where, p))
+           for p in untracked.stdout.decode("utf-8", "replace").split("\0")
            if p]
     if new:
-        lines.append(UNTRACKED_LEAD + ", ".join(new))
-    return lines
+        lines.append(UNTRACKED_LEAD + ", ".join(path for path, _disk in new))
+    return lines, new
 
 
 # Process bookkeeping, never code the reviewer judges: every diff this module
@@ -1427,6 +1468,9 @@ TASK_NAMES_TITLE = "Names the task text spells"
 _FENCED = re.compile(r"```.*?```", re.S)
 _CODE_SPAN = re.compile(r"`+([^`]+)`+")
 _GIT_HEADER = re.compile(r"^diff --git (\S+) (\S+)$")
+# Opens the names section's list of untracked files whose text it did not read.
+UNREAD_LEAD = ("Not read as text, so no name counts as spelled inside them - "
+               "check them before answering an unchanged name: ")
 
 
 def _text_names(text):
@@ -1461,8 +1505,8 @@ def _diff_reading(body):
 
 
 def _mentions(name, paths, changed):
-    """Whether `name` is a path the diff changes, or stands whole - not inside
-    a longer word - on an added or removed line."""
+    """Whether `name` is a path the change touches, or stands whole - not
+    inside a longer word - on one of the `changed` lines."""
     if any(p == name or p.endswith("/" + name) for p in paths):
         return True
     pattern = re.compile("%s%s%s" % (
@@ -1471,10 +1515,12 @@ def _mentions(name, paths, changed):
     return any(pattern.search(line) for line in changed)
 
 
-def named_split(text, diff_lines):
+def named_split(text, diff_lines, new_texts=()):
     """`(names, mentioned)`: the names `text` spells, and those of them the
-    diff in `_diff_lines`' output changes. `mentioned` is None when that output
-    holds no diff - not read is not the same answer as left unchanged."""
+    change spells - in the diff in `_diff_lines`' output, or anywhere in
+    `new_texts`, the untracked files' text, where every line is a new one.
+    `mentioned` is None when that output holds no diff - not read is not the
+    same answer as left unchanged."""
     names = _text_names(text)
     if "```diff" not in diff_lines:
         return names, None
@@ -1482,13 +1528,17 @@ def named_split(text, diff_lines):
     for line in diff_lines:
         if line.startswith(UNTRACKED_LEAD):
             paths += line[len(UNTRACKED_LEAD):].split(", ")
+    for body in new_texts:
+        changed += body.split("\n")
     return names, [n for n in names if _mentions(n, paths, changed)]
 
 
-def _task_names_lines(task, diff_lines):
-    """What the task reviewer answers first: the task text's names the diff
-    does not mention, and the contracts on the changed path."""
-    names, mentioned = named_split(task.get("description"), diff_lines)
+def _task_names_lines(task, diff_lines, new):
+    """What the task reviewer answers first: the task text's names the change
+    does not spell, and the contracts on the changed path. `new` is
+    `_diff_read`'s untracked files."""
+    texts, unread = _untracked_reading(new)
+    names, mentioned = named_split(task.get("description"), diff_lines, texts)
     if not names:
         lines = ["The task text spells no backticked identifier or path, so "
                  "there are no names to split."]
@@ -1498,10 +1548,12 @@ def _task_names_lines(task, diff_lines):
         lines += ["- `%s`" % (n,) for n in names]
     else:
         unchanged = [n for n in names if n not in mentioned]
-        lines = ["Split by the diff below, which covers the declared files: a "
-                 "name is changed when an added or removed line mentions it, or "
-                 "it is a changed or untracked file's path. Untracked files' "
-                 "content is not read."]
+        lines = ["Split over the change to the declared files: a name is "
+                 "changed when an added or removed line of the diff below, or "
+                 "any line of an untracked declared file, mentions it, or it "
+                 "is a changed or untracked file's path."]
+        if unread:
+            lines += [UNREAD_LEAD + ", ".join(unread)]
         for label, group in (("changed", mentioned), ("unchanged", unchanged)):
             lines += ["%s:%s" % (label, "" if group else " none")]
             lines += ["- `%s`" % (n,) for n in group]
@@ -1521,7 +1573,7 @@ def _task_names_lines(task, diff_lines):
 def compose_reviewer_brief(manifest, phase, task, ctx, filed):
     """The task-mode reviewer's whole brief, as lines. `filed` is the
     executor's `(rel, text)` for the current start, text present. It opens on
-    the task text's names against the diff (`_task_names_lines`), ahead of
+    the task text's names against the change (`_task_names_lines`), ahead of
     every provenance section. The task's
     own description and the executor's filed return are the LAST section,
     adjacent and in that order (`claim_section`) - everything else a reviewer
@@ -1539,8 +1591,8 @@ def compose_reviewer_brief(manifest, phase, task, ctx, filed):
                       _verbatim(phase.get("desiredOutcome"),
                                 "The phase records no desiredOutcome."))
     tree, base = wave_tree(ctx, phase, task)
-    diff = _diff_lines(ctx, task.get("files"), tree, base)
-    lines += _section(TASK_NAMES_TITLE, _task_names_lines(task, diff))
+    diff, new = _diff_read(ctx, task.get("files"), tree, base)
+    lines += _section(TASK_NAMES_TITLE, _task_names_lines(task, diff, new))
     lines += _section("The intent question", CLAUSE_QUOTING_LINES)
     lines += _section("tests.add", _tests_add_review_lines(task, filed_obj))
     lines += _section("The recorded gate run", [

@@ -3925,8 +3925,12 @@ reviewer's verdict is the check.
 The task reviewer's brief opens, after the desired outcome and ahead of the intent question and
 every provenance section, with `Names the task text spells`: `named_split` takes the backticked
 identifiers and paths of the task's text (a span holding whitespace is not one) and splits them
-over the diff the brief prints - changed when an added or removed line mentions the name whole,
-or when it is a changed or untracked file's path. Each unchanged name is to be answered, and
+over the change to the declared files - changed when an added or removed line of the diff the
+brief prints, or any line of an untracked declared file, mentions the name whole, or when it is a
+changed or untracked file's path. `_untracked_reading` reads those files in the checkout the diff
+was read in, up to `UNTRACKED_READ_BYTES` each; one that is longer, binary, not UTF-8, not a
+regular file or not openable is named in the section as unread and counts as spelling nothing
+(`tn7`, `tn8`, `tn9`). Each unchanged name is to be answered, and
 makes the intent answer `diverges` unless the text says to keep it or the reviewer cites lines
 that reach it without spelling it; the split reads spellings, so a body edited under an
 unmentioned name lands in unchanged. A diff that could not be read is said and nothing is split;

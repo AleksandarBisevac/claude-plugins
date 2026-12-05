@@ -1743,6 +1743,11 @@ def _nested_member_cases(check):
     tree = os.path.join(root, "wave-tree")
     git(repo, "worktree", "add", "-q", "--detach", tree, head)
     put(tree, "member/src/a.py", "a = 4\n")
+    put(tree, "member/src/only-here.py", "w = 1\n")
+    new = M._diff_read(ctx, ["src/only-here.py"], tree, head)[1]
+    check(label(8, "an untracked declared file of a wave member is read in that "
+                   "tree, not in the project: %r" % (new,)),
+          M._untracked_reading(new) == (["w = 1\n"], []))
     wave = M._diff_lines(ctx, ["src/a.py"], tree, head)
     check(label(6, "_diff_lines in a wave member's tree carries the declared "
                    "change: %r" % (wave,)),
@@ -3168,13 +3173,15 @@ def _reviewer_filed_return_cases(check):
 _TN_HEADING = "## Names the task text spells"
 
 
-def _tn_brief(root, name, description):
+def _tn_brief(root, name, description, new_files=()):
     """The task-mode reviewer brief of a project whose one source file defines
     `_at_head` and `_one_declared`, with only `_one_declared`'s lines changed
-    in the working tree, for a task saying `description`."""
+    in the working tree, for a task saying `description`. Each `(name, bytes)` of `new_files` is
+    a further declared file under `src/` that git does not track."""
     manifest = _bf_manifest()
     task = manifest["phases"][0]["tasks"][0]
-    task.update({"description": description, "files": ["src/refund.py"],
+    task.update({"description": description,
+                 "files": ["src/refund.py"] + ["src/" + n for n, _ in new_files],
                  "writerClaim": {"start": _BF_START, "return": {"claims": "c"}}})
     proj = os.path.join(root, name)
     for rel in (".claude", "src", os.path.join("docs", "audit")):
@@ -3196,6 +3203,9 @@ def _tn_brief(root, name, description):
     with open(source, "w", encoding="utf-8") as fh:
         fh.write(before.replace("def _one_declared():",
                                 "def _one_declared(strict=False):"))
+    for new_name, data in new_files:
+        with open(os.path.join(proj, "src", new_name), "wb") as fh:
+            fh.write(data)
     code, said = _cli([mpath, "brief", "P1.1", "--role", "reviewer"], proj)
     path = os.path.join(proj, ".claude", "state", "briefs", "P1.1",
                         "20260101T000000Z.reviewer.md")
@@ -3291,6 +3301,47 @@ def _task_named_cases(check):
         check("tn5 a diff that could not be read gives no split - never every "
               "name as unchanged: %r" % (unread,),
               unread == (["_at_head"], None))
+        asked = "Add `new_helper`; `_at_head` and `absent_name` too."
+        _heads, body = _tn_first_section(_tn_brief(
+            root, "new", asked,
+            [("new.py", b"def new_helper():\n    return 1\n")]))
+        said = (_tn_listed(body, "changed"), _tn_listed(body, "unchanged"))
+        check("tn7 a name spelled only in an untracked declared file is "
+              "changed, a name neither it nor the tracked diff spells stays "
+              "unchanged, and nothing is called unread: %r" % ((said, body),),
+              said == (["`new_helper`"], ["`_at_head`", "`absent_name`"])
+              and not [ln for ln in body
+                       if "not read" in ln or "Not read" in ln])
+        _heads, body = _tn_first_section(_tn_brief(
+            root, "unreadable", "Add `new_helper`.",
+            [("blob.bin", b"new_helper\x00\x01"),
+             ("latin.py", b"new_helper = '\xe9'\n")]))
+        said = (_tn_listed(body, "changed"), _tn_listed(body, "unchanged"))
+        told = [ln for ln in body if ln.startswith(M.UNREAD_LEAD)]
+        check("tn8 a binary untracked file and one that is not UTF-8 are each "
+              "named as unread and neither counts as spelling the name: %r"
+              % ((said, body),),
+              said == ([], ["`new_helper`"]) and len(told) == 1
+              and "src/blob.bin" in told[0] and "src/latin.py" in told[0])
+        disk = os.path.join(root, "reads")
+        os.makedirs(os.path.join(disk, "a-directory"))
+        for leaf, size in (("at-cap", M.UNTRACKED_READ_BYTES),
+                           ("past-cap", M.UNTRACKED_READ_BYTES + 1)):
+            with open(os.path.join(disk, leaf), "wb") as fh:
+                fh.write(b"x" * size)
+        leaves = ["at-cap", "past-cap", "a-directory", "missing"]
+        try:
+            os.symlink(os.path.join(disk, "at-cap"), os.path.join(disk, "link"))
+            leaves.append("link")
+        except (OSError, NotImplementedError, AttributeError):
+            pass    # no symlink to make here, so none for git to list either
+        texts, why = M._untracked_reading(
+            [(leaf, os.path.join(disk, leaf)) for leaf in leaves])
+        check("tn9 the read stops at its cap - a file at it is read, one past "
+              "it is unread, as are a directory, a missing file and a link: %r"
+              % (([len(t) for t in texts], why),),
+              [len(t) for t in texts] == [M.UNTRACKED_READ_BYTES]
+              and [w.split(" ")[0] for w in why] == leaves[1:])
     finally:
         _harness.remove_tree(root)
 
