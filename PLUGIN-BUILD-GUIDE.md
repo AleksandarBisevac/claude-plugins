@@ -3935,10 +3935,13 @@ the changed path and whether the diff keeps each. Nothing grades those answers m
 
 The writer's prompt (`compose_writer_prompt`) leaves a gate step whose recorded mean is past
 `_evidence_io.FOREGROUND_BOUND_MS` to the phase gate, and still tells the writer to run the
-tests it adds: a slow step naming a `tests.add` file is listed again cut down to those suites
-(`_suite_command.own_suite_command` — the step's own runner and flags, every other path it names dropped, a
-compound command left uncut). A gate whose every declared command is left to the phase gate
-says so in the list; `none declared` is said only when the gate declares no command.
+tests it adds. The line for those tests is `_suite_command.own_suites`' answer - the command
+red-first runs, one string from one call: a gate command naming a `tests.add` file is listed
+cut down to those suites (`_suite_command.own_suite_command` — the step's own runner and flags,
+every other path it names dropped) unless the cut is itself a listed command, slow or not. A
+compound command cannot be cut and is not listed again. A gate whose every declared command is
+left to the phase gate says so in the list; `none declared` is said only when the gate declares
+no command.
 
 Every `tests.add` file read as a suite (`_manifest_phases.is_suite_path`) then ends on the list,
 whatever the slow steps are spelled as (`_suite_command.suite_coverage`). A listed command runs a suite when it
@@ -4808,17 +4811,23 @@ already spells. `own_suite_command` cuts a declared command down to the task's o
 suites; `suite_coverage` answers, for the suites no listed command runs, the
 commands that run them and the lines naming each one left with the reason;
 `suite_taking_runners` reads which runners the plan hands which kinds of suite.
-`suite_command` is the one answer to which command runs a task's `tests.add`
-suites for red-first: the resolved gate command naming one of them
-(`naming_command`, which reads a bare basename as the file only when exactly one
-path the gate names ends in it), else the command `suite_coverage` derives for
-them from a declared step - the same line the writer's prompt lists - else none,
-with `suite_coverage`'s reason line as the basis.
+`own_suites` is the one answer to which command runs a task's `tests.add`
+suites, read by red-first (`suite_command`) and by the writer's prompt alike: the
+resolved gate command naming one of them (`naming_command`, which reads a bare
+basename as the file only when exactly one path the gate names ends in it), cut to
+the task's own suites so the red leg runs no other suite of the gate - kept whole
+only when no cut is possible, with a basis saying it runs uncut - else the one
+command `suite_coverage` derives for them from a declared step. Suites the
+derivation hands to more than one runner get no command, with a basis naming
+each: red-first grades one runner's run, and the writer's prompt lists every one.
+With none derived the basis is `suite_coverage`'s reason line. The recorded
+task-gate run keeps the entry whole, so `drive-phase.py`'s `gate_binding` also
+reads a step running it uncut (`named_gate_command`).
 
 It sits below the entry points so that more than one of them can read the same
 answer, since an entry point cannot import another. `audit-lookup.py` composes
-the writer's prompt from it, and `drive-phase.py`'s `writer_test_text` hands
-`suite_command`'s command to red-first; the rules a reader of that prompt sees are stated
+the writer's prompt from `own_suites`, and `drive-phase.py`'s `writer_test_text`
+hands `suite_command`'s command to red-first; the rules a reader of that prompt sees are stated
 with `compose_writer_prompt` in `audit-lookup.py`'s section. It runs no command:
 the answers come from the plan and the strings handed in. Cases:
 `tests/test__suite_command.py` for the functions, the `ws` cases in

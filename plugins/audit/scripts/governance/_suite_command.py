@@ -430,34 +430,79 @@ def naming_command(task, resolved):
     return None
 
 
-def suite_command(manifest, phase, task):
-    """`(command, None)` - the one command that runs the suites `task` adds -
-    or `(None, basis)` saying why there is none. Red-first runs it, after `--`
-    in the executor's brief and in the step driver after a writer session.
+# How `own_suites` reached its command: the gate command naming a `tests.add`
+# file cut to the task's own suites, that command uncut because no cut is
+# possible, or the one command derived from a declared step.
+OWN_CUT, OWN_NAMED, OWN_GIVEN = "cut", "named", "given"
+
+
+def own_suites(manifest, phase, task):
+    """`(command, how, basis)` - the one command that runs the suites `task`
+    adds, `how` it was reached (`OWN_CUT`, `OWN_NAMED`, `OWN_GIVEN`) and a
+    basis when the answer needs one - or `(None, None, basis)` saying why there
+    is none. THE ONE ANSWER both readers take: red-first runs `command`
+    (`suite_command`), and the writer's prompt lists the same string under the
+    note `how` selects, so the two cannot differ.
 
     First the resolved gate command naming a `tests.add` file
-    (`naming_command`), kept first so the spelling a recorded run's step keeps
-    is the one looked up. Otherwise the command `suite_coverage` derives from
-    a declared step whose runner the plan spells with that kind of suite - the
-    command the writer's prompt lists with `GIVEN_SUITES_NOTE`, derived by the
-    same call over the same steps. No listed command is passed: a whole run
-    covers the suite for the writer, but a red over it would be graded
-    against every test HEAD carries. Otherwise None, with `suite_coverage`'s
-    reason line (`_unrun_line`) as the basis."""
+    (`naming_command`), cut to the task's own suites (`own_suite_command`): a
+    gate entry naming every suite of the gate is a red graded over suites the
+    task never touched, and a run of all of them can outlive any bound red-first
+    sets. A command the cut cannot rewrite (a compound one, a redirection) is
+    kept whole, `OWN_NAMED`, with a basis saying it runs uncut. Otherwise the
+    command `suite_coverage` derives from a declared step whose runner the plan
+    spells with that kind of suite, over the same steps the prompt reads. No
+    listed command is passed: a whole run covers the suite for the writer, but
+    a red over it would be graded against every test HEAD carries.
+
+    SEVERAL DERIVED COMMANDS ARE NO ANSWER. Suites of different kinds go to
+    different runners, and red-first grades one run against one runner's
+    printed count: joining them would need a shell, and would read one exit
+    for runs whose counts are separate claims. So the answer is None with a
+    basis naming every derived command; the prompt still lists each of them.
+    Otherwise None, with `suite_coverage`'s reason line (`_unrun_line`)."""
     added = _fr.tests_add_files(task)
     entries, _whose = _fr.task_gate_entries(phase, task)
     resolved = _evio.resolved_commands(manifest, entries)
     named = naming_command(task, resolved)
     if named is not None:
-        return named, None
+        cut = own_suite_command(named, added)
+        if cut is not None:
+            return cut, OWN_CUT, None
+        return named, OWN_NAMED, (
+            "`%s` names the task's suites but cannot be cut to them (a compound "
+            "command, or words that cannot be rewritten as written), so it runs "
+            "uncut, with every suite it names" % (named,))
     meta = manifest.get("meta") if isinstance(manifest.get("meta"), dict) else {}
     build = meta.get("buildCommands") if isinstance(meta.get("buildCommands"), dict) else {}
     steps = [(name, build.get(name, name)) for name, _c in resolved]
     derived, unrun = suite_coverage(manifest, steps, [], added)
+    if len(derived) > 1:
+        return None, None, (
+            "the suites %s adds go to more than one runner (%s), and red-first "
+            "grades one runner's run, so no one command runs them"
+            % (task.get("id"), "; ".join("`%s`" % (c,) for c in derived)))
     if derived:
-        return derived[0], None
+        return derived[0], OWN_GIVEN, None
     if unrun:
-        return None, "; ".join(unrun)
-    return None, ("no tests.add file of %s (%s) is read as a suite, so no "
-                  "command to run it could be derived"
-                  % (task.get("id"), ", ".join(added)))
+        return None, None, "; ".join(unrun)
+    return None, None, ("no tests.add file of %s (%s) is read as a suite, so no "
+                        "command to run it could be derived"
+                        % (task.get("id"), ", ".join(added)))
+
+
+def suite_command(manifest, phase, task):
+    """`(command, basis)` - `own_suites`' command and basis, `command` None
+    when there is none. Red-first runs it, after `--` in the executor's brief
+    and in the step driver after a writer session; `basis` is set beside a
+    command only when the command runs uncut (`OWN_NAMED`)."""
+    command, _how, basis = own_suites(manifest, phase, task)
+    return command, basis
+
+
+def named_gate_command(manifest, phase, task):
+    """The resolved gate command naming a `tests.add` file, uncut
+    (`naming_command`), or None: the spelling a recorded gate run's step keeps,
+    which `suite_command`'s cut no longer is."""
+    entries, _whose = _fr.task_gate_entries(phase, task)
+    return naming_command(task, _evio.resolved_commands(manifest, entries))

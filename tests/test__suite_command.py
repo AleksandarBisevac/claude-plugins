@@ -204,11 +204,75 @@ def _derived_cases(check):
           % (told,), told == refused)
 
 
+def _own_plan(gate, add):
+    """A tdd task whose own gate is `gate` and whose tests.add is `add`."""
+    task = {"id": "P1.1", "title": "t", "files": ["a.py"],
+            "tests": {"mode": "tdd", "add": ["%s: a case" % (a,) for a in add],
+                      "gate": list(gate)}}
+    phase = {"id": "P1", "testGate": [], "tasks": [task]}
+    return {"meta": {"buildCommands": {}}, "phases": [phase]}, phase, task
+
+
+def _own_cases(check):
+    """`suite_command` runs exactly the suites tests.add names, and the
+    writer's prompt lists that string, from the same call."""
+    import _loader
+    lookup = _loader.load_script("audit-lookup.py", modname="audit_lookup")
+    whole = "%s tests/test_a.py tests/test_b.py" % (_BARE_RUNNER,)
+    own = "%s tests/test_a.py" % (_BARE_RUNNER,)
+    plan = _own_plan([whole], ["tests/test_a.py"])
+    got = M.suite_command(*plan)
+    prompt = lookup.compose_writer_prompt(*plan)
+    line = "- %s (%s)" % (own, lookup.OWN_SUITES_NOTE)
+    check("sc18 a gate entry naming the task's tests.add file among other "
+          "suites is cut to the task's own: %r" % (got,), got == (own, None))
+    check("sc19 the writer prompt lists that same string once, the whole "
+          "entry still listed: %r" % (prompt,),
+          prompt.count(line) == 1 and prompt.count("- %s" % (whole,)) == 1)
+    alone = _own_plan([own], ["tests/test_a.py"])
+    kept = M.suite_command(*alone)
+    told = lookup.compose_writer_prompt(*alone)
+    check("sc20 THE TWIN: a gate entry naming only the task's suite is "
+          "returned unchanged, and the prompt names it on one line: %r"
+          % ((kept, [x for x in told if x.startswith("- python3")]),),
+          kept == (own, None)
+          and [x for x in told if x.startswith("- python3")] == ["- %s" % (own,)])
+    compound = "ruff check . && %s" % (whole,)
+    uncut = M.suite_command(*_own_plan([compound], ["tests/test_a.py"]))
+    check("sc21 a naming command the cut cannot rewrite runs uncut, and the "
+          "basis says so: %r" % (uncut,),
+          uncut[0] == compound and uncut[1] is not None and "uncut" in uncut[1])
+    # Two runners: the sweep is spelled with .py suites, a node runner with
+    # .js ones, and the task adds one of each.
+    js = "node tools/run-js.mjs"
+    task = {"id": "P1.1", "title": "t", "files": ["a.py"],
+            "tests": {"mode": "tdd",
+                      "add": ["tests/test_a.py: a", "tests/ui.test.js: b"]}}
+    phase = {"id": "P1", "testGate": [
+        "selftests", "jstests", "%s tests/test_other.py" % (_BARE_RUNNER,),
+        "%s tests/other.test.js" % (js,)], "tasks": [task]}
+    two = ({"meta": {"buildCommands": {"selftests": _BARE_RUNNER, "jstests": js}},
+            "phases": [phase]}, phase, task)
+    refused = M.suite_command(*two)
+    derived = ["%s tests/test_a.py" % (_BARE_RUNNER,), "%s tests/ui.test.js" % (js,)]
+    check("sc22 two derived commands of different runners are no one command: "
+          "None, the basis naming both: %r" % (refused,),
+          refused[0] is None and all("`%s`" % (c,) in refused[1] for c in derived))
+    # Both bare runs slow, so no listed whole run covers the suites.
+    brief = lookup.compose_writer_prompt(
+        *two, slow=[("selftests", 10 ** 9, 3), ("jstests", 10 ** 9, 3)])
+    check("sc23 ...and the writer prompt lists each of them once, under the "
+          "given-suites note: %r" % ([x for x in brief if "test_a" in x or "ui.test" in x],),
+          all(brief.count("- %s (%s)" % (c, M.GIVEN_SUITES_NOTE)) == 1
+              for c in derived))
+
+
 def _cases(check):
     _cut_cases(check)
     _coverage_cases(check)
     _naming_cases(check)
     _derived_cases(check)
+    _own_cases(check)
 
 
 def _selftest():

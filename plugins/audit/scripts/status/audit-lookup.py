@@ -909,7 +909,7 @@ def gate_step_readings(rows, entries):
 
 # What a command cut down to the task's own suites says beside itself, and what
 # the list says when the gate declares commands and none is left to the writer.
-OWN_SUITES_NOTE = "the tests this task adds, cut from a command left to the phase gate"
+OWN_SUITES_NOTE = "the tests this task adds, from the gate command naming them"
 NOTHING_IN_FOREGROUND = ("no command to run here: every declared one is left to "
                          "the phase gate, below")
 
@@ -975,16 +975,24 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     the run count it was taken over, whether or not `phase_gate_only` names it
     too, and one line after it states the bound; an entry with a reading and
     no measured run stays in the commands to run and says it is unmeasured. A
-    slow entry naming a `tests.add` file is listed cut down to the task's own
-    suites (`_suite_command.own_suite_command`), so the writer still runs the tests it adds;
-    a gate whose every declared command is left to the phase gate says so in
+    gate whose every declared command is left to the phase gate says so in
     the list, which reads `none declared` only when the gate declares none.
 
+    The command for the task's own suites is `_suite_command.own_suites`'
+    answer - the one red-first runs, so the line and the proof's command are
+    one string, not two derivations agreeing. A gate command naming a
+    `tests.add` file is listed cut to the task's own suites, under
+    `OWN_SUITES_NOTE`, unless that cut is itself a listed command; a
+    command derived from a declared step is listed under the given-suites note
+    when no listed command already runs the suites; a command that could not
+    be cut is not listed again, being a gate entry already.
+
     Every `tests.add` file read as a suite is then on the list, whatever the
-    gate's steps are spelled as (`_suite_command.suite_coverage`): run by a listed command,
-    run by a command derived from a declared step whose runner the plan
-    spells with that kind of suite path, or named on a line of its own with
-    the reason no command could be given for it. Only the prompt changes: the
+    gate's steps are spelled as (`_suite_command.suite_coverage`): run by a
+    listed command, run by the command above, by a further command derived
+    from a declared step whose runner the plan spells with that kind of suite
+    path - each runner its own line when the suites go to several - or named
+    on a line of its own with the reason no command could be given for it. Only the prompt changes: the
     gate the drive runs after the session is the one `_task_gate` reads from
     the plan. `slow` left empty reads no ledger, and the prompt then holds no
     mean."""
@@ -994,7 +1002,7 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     entries, _whose = _task_gate(manifest, phase, task)
     readings = dict((r[0], (r[1], r[2])) for r in slow)
     own_files = _fr.tests_add_files(task)
-    left, plain, own, slowed = [], [], [], False
+    left, plain, ran, own, slowed = [], [], [], [], False
     resolved = _evio.resolved_commands(manifest, entries)
     meta = manifest.get("meta") if isinstance(manifest.get("meta"), dict) else {}
     build = meta.get("buildCommands") if isinstance(meta.get("buildCommands"), dict) else {}
@@ -1010,9 +1018,6 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
         if _evio.outlives_foreground(mean_ms):
             slowed = True
             left.append("%s (%s)" % (command, _slow_basis(mean_ms, runs)))
-            cut = _suites.own_suite_command(command, own_files)
-            if cut is not None and cut not in own:
-                own.append(cut)
             continue
         if name in to_phase:
             left.append(command)
@@ -1021,7 +1026,16 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
             notes.append(UNMEASURED_NOTE)
         plain.append("%s (%s)" % (command, "; ".join(notes)) if notes
                      else command)
+        ran.append(command)
         listed.append(build.get(name, name))
+    mine, how, _basis = _suites.own_suites(manifest, phase, task)
+    # A derived command beside a listed whole run would run the suites twice.
+    unrun_by_listed = (how == _suites.OWN_GIVEN and _suites.suite_coverage(
+        manifest, steps, listed, own_files) != ([], []))
+    if mine is not None and mine not in ran and (how == _suites.OWN_CUT
+                                                  or unrun_by_listed):
+        own.append((mine, OWN_SUITES_NOTE if how == _suites.OWN_CUT
+                    else _suites.GIVEN_SUITES_NOTE))
     lines = ["Implement the following task in this repository.", "",
              "Task: %s" % (task.get("title"),), ""]
     lines += _verbatim(task.get("description"), _fr.no_description(task))
@@ -1037,9 +1051,10 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     elif pre_problem:
         lines += ["", pre_gate_unusable_line(pre_problem)]
     lines += ["", "Before you finish, check that everything passes:"]
-    derived, unrun = _suites.suite_coverage(manifest, steps, listed + own, own_files)
+    derived, unrun = _suites.suite_coverage(
+        manifest, steps, listed + [c for c, _note in own], own_files)
     run = ["- %s" % (c,) for c in plain] + [
-        "- %s (%s)" % (c, OWN_SUITES_NOTE) for c in own if c not in plain] + [
+        "- %s (%s)" % (c, note) for c, note in own] + [
         "- %s (%s)" % (c, _suites.GIVEN_SUITES_NOTE) for c in derived]
     lines += run or ["- %s" % (NOTHING_IN_FOREGROUND if resolved else "none declared",)]
     lines += ["- %s" % (u,) for u in unrun]

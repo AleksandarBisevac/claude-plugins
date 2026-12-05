@@ -6815,11 +6815,11 @@ def head_move(ctx, manifest, task, since, now, tree=None):
 
 def writer_test_text(manifest, phase, task):
     """`(command, None)` - the command that runs the task's `tests.add` suites,
-    `_suite_command.suite_command`'s answer: the resolved gate command naming
-    one of them, as the gate spells it and a recorded run's step keeps it
-    (`gate_binding` looks the step up by it), else the command the writer's
-    prompt derives for them from a declared step - or `(None, basis)` saying
-    why there is none. A task that owes no red-first proof
+    `_suite_command.suite_command`'s answer, the one the writer's prompt lists:
+    the resolved gate command naming one of them cut to the task's own suites,
+    else the one command derived for them from a declared step - or `(None,
+    basis)` saying why there is none, several derived commands included. A
+    command that could not be cut comes with a basis saying it runs uncut. A task that owes no red-first proof
     (`_filed_returns.owes_red_first`: not `tdd`, or its stored
     `expectRedFirst` false) is `(None, None)`, whatever its `tests.add` names."""
     tests = task.get("tests") if isinstance(task.get("tests"), dict) else {}
@@ -7440,7 +7440,10 @@ def gate_binding(ctx, manifest, phase, task, proof, tree=None):
 
     IT STANDS WHEN IT RAN THE PROOF'S OWN COMMAND: a step of the measured run
     that ran the command the helper proved the red with (`writer_test_text`)
-    in one of the shapes `proof_steps` reads - the command itself, the command
+    - or, when that command is a gate entry cut to the task's own suites, a
+    step running the entry whole (`_suite_command.named_gate_command`), whose
+    count spans every suite the cut kept - in one of the shapes `proof_steps`
+    reads - the command itself, the command
     joined with the affected suites into one call, or the plan's bare recorded
     spelling - passing as `step_standing` reads it, and when the run named
     each test file the proof was made over, whole: among the declared files
@@ -7492,6 +7495,13 @@ def gate_binding(ctx, manifest, phase, task, proof, tree=None):
                or "a HEAD it does not name"))
     meta = (manifest or {}).get("meta")
     steps = proof_steps(measured, command, phase, meta)
+    # The proof ran the gate entry cut to the task's own suites; the recorded
+    # run keeps the entry whole, and that step ran every suite the cut kept.
+    whole = _suites.named_gate_command(manifest, phase, task)
+    if not steps and whole is not None and whole != command:
+        steps = [(s, shape) for s, shape in proof_steps(measured, whole, phase, meta)
+                 if shape == STEP_EXACT]
+        command = whole if steps else command
     if not steps:
         return None, None, ("%s ran no step of the proof's command `%s` - "
                             "neither the command itself, nor joined with the "

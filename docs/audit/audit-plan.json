@@ -2547,7 +2547,8 @@
       "P200.5",
       "P200.6",
       "P200.7",
-      "P200.8-vww"
+      "P200.8-vww",
+      "P200.9-vww"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -7379,7 +7380,8 @@
       "P200.4",
       "P200.6",
       "P200.7",
-      "P200.8-vww"
+      "P200.8-vww",
+      "P200.9-vww"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -14561,7 +14563,8 @@
       "P200.4",
       "P200.5",
       "P200.7",
-      "P200.8-vww"
+      "P200.8-vww",
+      "P200.9-vww"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -14883,7 +14886,8 @@
       "P200.5",
       "P200.6",
       "P200.7",
-      "P200.8-vww"
+      "P200.8-vww",
+      "P200.9-vww"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -16825,6 +16829,9 @@
     ],
     "changelog.d/P200.8-vww.fixed.md": [
       "P200.8-vww"
+    ],
+    "changelog.d/P200.9-vww.fixed.md": [
+      "P200.9-vww"
     ]
   },
   "bugs": [
