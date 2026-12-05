@@ -3399,6 +3399,13 @@ def _task_named_cases(check):
               % (([len(t) for t in texts], why),),
               [len(t) for t in texts] == [M.UNTRACKED_READ_BYTES]
               and [w.split(" ")[0] for w in why] == leaves[1:])
+        crlf = os.path.join(disk, "crlf")
+        with open(crlf, "wb") as fh:
+            fh.write(b"w = 1\r\nv = 2\r\n")
+        read = M._untracked_reading([("crlf", crlf)])
+        check("tn10 an untracked file written with CRLF endings reads with LF "
+              "ones, on every platform: %r" % (read,),
+              read == (["w = 1\nv = 2\n"], []))
     finally:
         _harness.remove_tree(root)
 

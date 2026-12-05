@@ -1219,7 +1219,8 @@ def _untracked_reading(new):
     """`(texts, unread)` of `_diff_read`'s `(plan path, disk path)` pairs: the
     text of each file read, and each other one as its path and why. Only a
     regular file is opened - git's content for a link is where it points, not
-    what is there."""
+    what is there. A text comes back with "\r\n" normalised to "\n": the names
+    split reads lines, so a line's ending is not content."""
     texts, unread = [], []
     for path, disk in new:
         if os.path.islink(disk) or not os.path.isfile(disk):
@@ -1234,7 +1235,7 @@ def _untracked_reading(new):
             elif b"\0" in data:
                 unread.append("%s (binary)" % (path,))
             else:
-                texts.append(data.decode("utf-8"))
+                texts.append(data.decode("utf-8").replace("\r\n", "\n"))
         except UnicodeDecodeError:
             unread.append("%s (not UTF-8)" % (path,))
         except OSError as exc:

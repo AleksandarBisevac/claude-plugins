@@ -21699,8 +21699,8 @@ def _whole_entry_binding_units(check):
 
     alone = bound(None)
     check("wbe1 a whole-entry step that ran other suites does not stand for a "
-          "proof that ran only the cut: ran=900 is no count of the one file "
-          "the proof owes 30 cases of, so the binding is refused for the "
+          "proof that ran only the cut: the step's total `ran` is no count of "
+          "the one file `owes` names, so the binding is refused for the "
           "missing per-file count: %r" % (alone,),
           isinstance(alone, tuple) and alone[0] is None
           and "printed no count of its own for %s" % (rel,) in str(alone[2]))
@@ -21710,12 +21710,13 @@ def _whole_entry_binding_units(check):
           "entry whole: %r" % (per_file,),
           isinstance(per_file, tuple) and per_file[0] == "RW1"
           and "whole" in str(per_file[1]))
-    short = bound([(rel, 29), (other, 871)])
+    fewer = owes["collected"] - 1
+    short = bound([(rel, fewer), (other, 900 - fewer)])
     check("wbe3 the whole step whose proof file printed fewer cases than owed "
           "does not stand, though its total is far above: %r" % (short,),
           isinstance(short, tuple) and short[0] is None
-          and "29 check(s)" not in str(short[2])
-          and "29 case(s) for %s" % (rel,) in str(short[2]))
+          and "%d check(s)" % (fewer,) not in str(short[2])
+          and "%d case(s) for %s" % (fewer, rel) in str(short[2]))
 
 
 def _unchecked_ids_units(check):
