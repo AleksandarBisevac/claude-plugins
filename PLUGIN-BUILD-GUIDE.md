@@ -3942,11 +3942,14 @@ The writer's prompt (`compose_writer_prompt`) leaves a gate step whose recorded 
 tests it adds. The line for those tests is `_suite_command.own_suites`' answer - the command
 red-first runs, one string from one call: a gate command naming a `tests.add` file is listed
 cut down to those suites (`_suite_command.own_suite_command` — the step's own runner and flags,
-every other path it names dropped) unless the cut is itself a listed command or one left to the
+every other path it names dropped, and every word that may be an option's value kept where it
+stands) unless the cut is itself a listed command or one left to the
 phase gate. A compound command cannot be cut and is not listed again. A command made from a step
 `executor.phaseGateOnly` leaves to the phase gate is never a line to run, and no such step is
-handed a suite: red-first's run of it is the drive's, and the prompt says so in one line of its
-own (`DRIVE_RUNS_LINE`), so it never says both "run X" and "do not run X". A gate whose every declared command is
+handed a suite: red-first's run of it is the drive's, and for a task that owes red-first
+(`_filed_returns.owes_red_first`) the prompt says so in one line of its own (`DRIVE_RUNS_LINE`),
+so it never says both "run X" and "do not run X". A task that owes none is told only that the
+step is left to the phase gate, since nothing runs the cut after its session. A gate whose every declared command is
 left to the phase gate says so in the list; `none declared` is said only when the gate declares
 no command.
 
@@ -4815,7 +4818,12 @@ would make a slow gate read fast.
 ### `plugins/audit/scripts/governance/_suite_command.py`
 Which command runs the suites a task adds, derived from the commands the plan
 already spells. `own_suite_command` cuts a declared command down to the task's own
-suites; `suite_coverage` answers, for the suites no listed command runs, the
+suites, removing only words that hand the runner a path: a word not starting with `-`
+directly after an option written without `=` may be that option's value (`-c pytest.ini`,
+`--config vitest.config.ts`, `--ignore tests/old.py`), so it is never cut, moved or replaced -
+only `-q`/`-v` are known to take none. A command whose added suites stand only where such a
+value may is not cut at all and runs uncut with a basis saying why, since over-running is
+safe and a cut that handed an option the wrong word is not; `suite_coverage` answers, for the suites no listed command runs, the
 commands that run them and the lines naming each one left with the reason;
 `suite_taking_runners` reads which runners the plan hands which kinds of suite.
 `own_suites` is the one answer to which command runs a task's `tests.add`

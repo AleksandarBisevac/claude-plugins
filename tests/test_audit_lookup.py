@@ -1875,6 +1875,28 @@ def _phase_gate_only_own_suite_cases(check):
           "- %s" % (entry,) in plain
           and "- %s (%s)" % (cut, M.OWN_SUITES_NOTE) in plain
           and not [ln for ln in plain if ln.startswith("The drive runs")])
+    # A task owing no red-first: nothing runs the cut after its session, so the
+    # prompt says the entry is left to the phase gate and nothing else.
+    man["phases"][0]["tasks"][0]["tests"].update(mode="regression",
+                                                 expectRedFirst=False)
+    reg = M.compose_writer_prompt(man, phase, phase["tasks"][0],
+                                  phase_gate_only=("tests/test_other.py",))
+    after = reg[reg.index("Before you finish, check that everything passes:"):]
+    check("wp19 a regression-mode task whose suite-naming entry phaseGateOnly "
+          "names is told only that the entry is left to the phase gate - no "
+          "drive-runs line, no run line for the cut: %r"
+          % ([ln for ln in after if "test_refund" in ln],),
+          not [ln for ln in reg if ln.startswith("The drive runs")]
+          and [ln for ln in after if "test_refund" in ln]
+          == ["Do not run %s: left to the phase gate." % (entry,)])
+    # THE OTHER DIRECTION of wp19, on the same manifest: the tdd twin owes
+    # red-first and is still told the drive runs the cut.
+    man["phases"][0]["tasks"][0]["tests"].update(mode="tdd", expectRedFirst=True)
+    tdd = M.compose_writer_prompt(man, phase, phase["tasks"][0],
+                                  phase_gate_only=("tests/test_other.py",))
+    check("wp20 THE OTHER DIRECTION: the tdd twin of wp19 is told, once, that "
+          "the drive runs the cut: %r" % ([ln for ln in tdd if "drive" in ln],),
+          tdd.count(M.DRIVE_RUNS_LINE % (cut,)) == 1)
 
 
 def _writer_prompt_cases(check):

@@ -326,8 +326,48 @@ def _all_suites_cases(check):
           and isinstance(block, dict) and why in str(block.get("basis")))
 
 
+def _option_value_cases(check):
+    """A word directly after an option written without `=` may be its value:
+    a cut never drops or moves it, and a command whose task suites stand only
+    there runs uncut, with a basis saying why."""
+    cut = M.own_suite_command
+    a, b = "tests/test_a.py", "tests/test_b.py"
+    pairs = (
+        ("python3 -m pytest -c pytest.ini %s %s" % (a, b), [a],
+         "python3 -m pytest -c pytest.ini %s" % (a,)),
+        ("npx vitest run --config vitest.config.ts tests/a.test.ts tests/b.test.ts",
+         ["tests/a.test.ts"], "npx vitest run --config vitest.config.ts tests/a.test.ts"),
+        ("python3 -m pytest -p no:cacheprovider %s %s" % (a, b), [a],
+         "python3 -m pytest -p no:cacheprovider %s" % (a,)),
+        ("python3 -m pytest --ignore tests/test_old.py %s" % (a,), [a],
+         "python3 -m pytest --ignore tests/test_old.py %s" % (a,)))
+    got = [cut(command, added) for command, added, _want in pairs]
+    check("sc31 a cut keeps every option's separate value in place (-c, "
+          "--config, -p, --ignore): %r" % (got,),
+          got == [want for _c, _a, want in pairs])
+    sweep = cut("%s %s %s" % (_SWEEP, a, b), [a])
+    check("sc32 THE OTHER DIRECTION: the sweep shape, with no option, is still "
+          "cut to the task's suite: %r" % (sweep,), sweep == "%s %s" % (_SWEEP, a))
+    gate = "python3 -m pytest -c pytest.ini %s" % (a,)
+    alone = M.suite_command(*_own_plan([gate], [a]))
+    check("sc33 a gate entry naming only the task's suite after an option's "
+          "value is returned unchanged: %r" % (alone,), alone == (gate, None))
+    ambiguous = "python3 -m pytest -x %s %s" % (a, b)
+    kept = cut(ambiguous, [a])
+    uncut = M.suite_command(*_own_plan([ambiguous], [a]))
+    check("sc34 a task suite standing only where an option's value may is not "
+          "cut - the command runs uncut, with a basis saying why: %r"
+          % ((kept, uncut),),
+          kept is None and uncut[0] == ambiguous and uncut[1] is not None
+          and "option's value" in uncut[1])
+    quiet = cut("python3 -m pytest -q %s %s" % (a, b), [a])
+    check("sc35 an output-only option takes no value, so the path after it is "
+          "still cut: %r" % (quiet,), quiet == "python3 -m pytest -q %s" % (a,))
+
+
 def _cases(check):
     _cut_cases(check)
+    _option_value_cases(check)
     _coverage_cases(check)
     _naming_cases(check)
     _derived_cases(check)

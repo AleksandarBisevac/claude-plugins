@@ -989,8 +989,10 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     `tests.add` file is listed cut to the task's own suites, under
     `OWN_SUITES_NOTE`, unless that cut is itself a listed or held-back
     command; a command made from a step `phase_gate_only` names is no line
-    to run, and no such step is handed a suite - the prompt says once
-    (`DRIVE_RUNS_LINE`) that red-first's run of it is the drive's; a
+    to run, and no such step is handed a suite - for a task that owes
+    red-first (`_filed_returns.owes_red_first`) the prompt says once
+    (`DRIVE_RUNS_LINE`) that red-first's run of it is the drive's, and for
+    any other it says only that the step is left to the phase gate; a
     command derived from a declared step is listed under the given-suites note
     when no listed command already runs the suites; a command that could not
     be cut is not listed again, being a gate entry already.
@@ -1044,12 +1046,15 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     offered = [(name, raw) for name, raw in steps if name not in to_phase]
     derived_all = _suites.suite_coverage(manifest, steps, listed, own_files)[0]
     derived_here = _suites.suite_coverage(manifest, offered, listed, own_files)[0]
-    # Red-first runs `mine` whatever the prompt says; when it comes from a step
-    # left to the phase gate, the run is the drive's and the prompt says so.
-    drives = mine is not None and (
+    # A command from a step left to the phase gate is never the writer's to
+    # run. Only red-first runs it after the session, and only for a task that
+    # owes red-first, so only that task is told the drive runs it; any other
+    # is told the step is left to the phase gate and nothing more.
+    from_phase = mine is not None and (
         any(n in to_phase for n in _suites.naming_steps(steps, task))
         if how in (_suites.OWN_CUT, _suites.OWN_NAMED)
         else mine in derived_all and mine not in derived_here)
+    drives = from_phase and _fr.owes_red_first(task)
     # A naming step whose own cut is already a listed command runs those
     # suites; the rest are given by `suite_coverage` below rather than run twice.
     sources = _suites.naming_steps(steps, task)
@@ -1057,7 +1062,7 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
                      for name, c in resolved if name in sources)
     # A derived command beside a listed whole run would run the suites twice,
     # and a held-back command is never also a command to run.
-    if (not drives and not cut_listed and mine is not None and mine not in ran
+    if (not from_phase and not cut_listed and mine is not None and mine not in ran
             and mine not in held
             and (how == _suites.OWN_CUT or mine in derived_here)):
         own.append((mine, OWN_SUITES_NOTE if how == _suites.OWN_CUT
@@ -1079,7 +1084,7 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     lines += ["", "Before you finish, check that everything passes:"]
     derived, unrun = _suites.suite_coverage(
         manifest, offered, listed + [c for c, _note in own]
-        + ([mine] if drives else []), own_files)
+        + ([mine] if from_phase else []), own_files)
     run = ["- %s" % (c,) for c in plain] + [
         "- %s (%s)" % (c, note) for c, note in own] + [
         "- %s (%s)" % (c, _suites.GIVEN_SUITES_NOTE) for c in derived]

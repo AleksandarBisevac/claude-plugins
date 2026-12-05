@@ -74,13 +74,35 @@ def _runner_at(values):
     return None
 
 
+def _option_values(values, at):
+    """The indexes, from `at` on, of the words that may be an option's value: a
+    word not starting with `-` directly after an option written without `=`
+    (`-c pytest.ini`, `--config vitest.config.ts`, `--ignore tests/old.py`).
+    Which options take a value is the runner's reading, so every such word is
+    read as one; only `_OUTPUT_ONLY_OPTION`s are known to take none, and
+    nothing after `--` is an option's."""
+    found = set()
+    for i in range(at, len(values) - 1):
+        word = values[i]
+        if word == "--":
+            break
+        if (word.startswith("-") and "=" not in word
+                and not _OUTPUT_ONLY_OPTION.match(word)
+                and not values[i + 1].startswith("-")):
+            found.add(i + 1)
+    return found
+
+
 def _slots(values, at):
     """The indexes, from `at` on, of the words that hand the runner a path. An
     option is the runner's own word and stays whole even when it carries a
-    path (`--only=tests/a.py`): which paths a flag selects is the runner's
-    reading, not this one's."""
+    path (`--only=tests/a.py`), and so does a word that may be its value
+    (`_option_values`): which paths a flag selects is the runner's reading,
+    not this one's, and a cut or a rewrite that moved or dropped such a word
+    would hand the option the next word instead."""
+    values_of = _option_values(values, at)
     return [i for i in range(at, len(values))
-            if not values[i].startswith("-")
+            if i not in values_of and not values[i].startswith("-")
             and _phases.shell_word_path(values[i]) is not None]
 
 
@@ -139,7 +161,9 @@ def own_suite_command(command, added):
     runs no script, so its first path is a suite like the rest, and a command
     no interpreter starts keeps its first word. A compound command (`a && b`)
     is not cut: which half a path belongs to is a guess the writer would pay
-    for."""
+    for. A word that may be an option's value (`_option_values`) is never a
+    suite here: it stays where it is, and a command whose added suites stand
+    only there is not cut (`_suite_in_slot`), so that cut is None too."""
     if not added or not any(_fr.names_path(command, f) for f in added):
         return None
     simple = _simple_command(command)
@@ -148,7 +172,19 @@ def own_suite_command(command, added):
     words, values, _runner, at = simple
     drop = [i for i in _slots(values, at)
             if _phases.shell_word_path(values[i]) not in added]
+    if drop and not _suite_in_slot(values, at, added):
+        return None
     return _rewritten(command, words, drop, [])
+
+
+def _suite_in_slot(values, at, added):
+    """Whether a suite of `added` stands where the runner is handed a path
+    (`_slots`), not only where an option's value may (`-x tests/a.py`). A cut
+    keeping only such a word could leave a command running none of the
+    task's suites, so it is not made: the command runs uncut, which
+    over-runs and corrupts nothing."""
+    return any(_phases.shell_word_path(values[i]) in added
+               for i in _slots(values, at))
 
 
 # What a command derived for suites no declared command names says beside itself.
@@ -444,7 +480,7 @@ def _added_paths(added, commands):
 OWN_CUT, OWN_NAMED, OWN_GIVEN = "cut", "named", "given"
 
 
-def _why_uncut(raw):
+def _why_uncut(raw, added):
     """The clause saying why `own_suite_command` could not cut `raw`, a step
     as the plan spells it, before `meta.nodePreamble` is put in front."""
     commands = _phases.gate_entry_commands(raw)
@@ -453,6 +489,11 @@ def _why_uncut(raw):
                 "belongs to is a guess")
     if commands and commands[0] and _runner_at(commands[0]) is None:
         return "the program its interpreter runs cannot be told from its options"
+    simple = _simple_command(raw)
+    if simple is not None and not _suite_in_slot(simple[1], simple[3], added):
+        return ("the task's suites stand only where an option's value may, and "
+                "cutting the paths beside them could leave a command running "
+                "none of them")
     return ("its words cannot be rewritten as written (a redirection, or a "
             "quote the shell reads as several words)")
 
@@ -491,7 +532,7 @@ def _from_naming(manifest, naming, added):
             return resolve(cut), OWN_CUT, None
         return resolve(raw), OWN_NAMED, (
             "`%s` names the task's suites but is not cut to them - %s - so it "
-            "runs uncut, with every suite it names" % (resolve(raw), _why_uncut(raw)))
+            "runs uncut, with every suite it names" % (resolve(raw), _why_uncut(raw, added)))
     cuts = [own_suite_command(raw, added) for _n, raw in naming]
     simples = [_simple_command(c) if c is not None else None for c in cuts]
     frames = [_frame(x) for x in simples if x is not None]
@@ -506,7 +547,7 @@ def _from_naming(manifest, naming, added):
                                   [shlex.quote(f) for f in suites])), OWN_CUT, None
     said = ["`%s` names %s%s" % (raw, ", ".join(
         f for f in added if _fr.names_path(raw, f)),
-        "" if cut is not None else " and cannot be cut (%s)" % (_why_uncut(raw),))
+        "" if cut is not None else " and cannot be cut (%s)" % (_why_uncut(raw, added),))
         for (_n, raw), cut in zip(naming, cuts)]
     said += ["no gate step names %s" % (f,) for f in rest]
     return None, None, (
