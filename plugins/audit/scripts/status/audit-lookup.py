@@ -2188,10 +2188,11 @@ def phase_closing_lines(ctx, parts, shown, owed, slice_of=None):
             "under: run this brief again where git answers." % (head_why,)])
         return lines
     lines += _section("Review answers owed per task", [
-        "review.perTask reads `phase`, so no reviewer answered these tasks one "
-        "by one: you do, by the rules `mode: task` applies to one task. Each "
-        "line below is one task owed a `tasks` entry, bound to the commit named "
-        "in its section above:"] + ["owed: %s" % (tid,) for tid in owed]
+        "review.perTask reads `phase`, so this phase review still owes each "
+        "task listed below its three answers; a per-task review, where one ran, "
+        "does not answer for it. Give them by the rules `mode: task` applies to "
+        "one task. Each line below is one task owed a `tasks` entry, bound to "
+        "the commit named in its section above:"] + ["owed: %s" % (tid,) for tid in owed]
         + ["Ask of each:"] + list(PER_TASK_QUESTIONS))
     lines += _section("Your return", [
         "File the return object agents/audit-reviewer.md declares, with one "

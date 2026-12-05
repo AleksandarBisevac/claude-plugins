@@ -8281,7 +8281,10 @@ def _close_intent(args, tid, filed, no_change, held, fix_task):
     (`_fr.is_fix_task`), which closes `not-asked` with its basis and in no other
     form: the phase review owes it no answer (`_fr.owed_answer`), so a
     `deferred` it recorded would hold sign-off with nothing that could answer
-    it. A filed per-task reviewer return is not read under this key either.
+    it. A filed per-task reviewer return is not read under this key either: a
+    task may have had its own review before this close (the step driver's
+    `reviewer_due` decides that), and that review does not answer what the phase
+    review owes.
     `held` is `(key, where it was read)`.
     """
     if no_change:
@@ -12757,8 +12760,9 @@ def deferred_refusal(manifest, members, carrier, reason, row, verdict="passed",
 
 
 # --- the per-task answers a phase review carries -----------------------------------
-# Under `review.perTask: phase` no reviewer runs per task, so sign-off is where each
-# task's three answers reach its record: read off every phase return filed for the
+# Under `review.perTask: phase` the three answers each task owes are the phase
+# review's, whether or not the task had a per-task review of its own, so sign-off is
+# where they reach its record: read off every phase return filed for the
 # phase, counted only where an entry names the commit its task records NOW, and
 # written onto `intentCheck` with that commit. Then the one property is asked of the
 # plan about to be written (`_fr.landing_refusals`), under either verdict - so a

@@ -137,12 +137,14 @@ Config keys (all optional; defaults in DEFAULTS below):
   executor.worktreeRoot  str   — where task worktrees are created; unset means
         the directory above the git root. No hook reads it.
   review.perTask          str   — where a task's three review answers are
-        given. One of REVIEW_PER_TASK_MODES: "phase" (the default — no
-        reviewer per task; `done` records the intent as `deferred` and the
-        phase review answers each task at sign-off, which refuses while one
-        lacks its answers), "always" (a reviewer per task before its close),
-        or "signals" (a reviewer per task only where its red-first proof did
-        not come back `proved` or its return disagrees with the recorded gate).
+        given. One of REVIEW_PER_TASK_MODES: "phase" (the default — `done`
+        records the intent as `deferred` and the phase review answers each task
+        at sign-off, which refuses while one lacks its answers), "always" (a
+        reviewer per task before its close), or "signals" (a reviewer per task
+        where its return disagrees with the recorded gate). Under every value the
+        step driver gives a task whose red-first proof did not come back
+        `proved` a reviewer of its own before it closes; under "phase" that
+        review does not answer for the phase review.
         Recorded on the phase at its first start and on each task at its own,
         so the live value is read only while a phase records none. No hook
         reads this; `_config_rules.review_per_task_mode` does, and refuses a
@@ -396,7 +398,9 @@ DEFAULTS = {
     # Where a task's three review answers - the intent binding, the red-first
     # grade, the inherited-test question - are given: "phase" (shipped) carries
     # them to the phase review at sign-off, "always" spawns a reviewer per task,
-    # "signals" spawns one only where a computed signal fires. Shipped "phase",
+    # "signals" spawns one where a computed signal fires. "phase" does not mean a
+    # task goes without a review of its own: the step driver's `reviewer_due`
+    # decides which tasks get one. Shipped "phase",
     # which is a BEHAVIOUR CHANGE for a repository that sets nothing - see
     # COMPATIBILITY.md, where it is recorded as one. No hook reads this; it is
     # here for `ui`'s reason, and `_config_rules.review_per_task_mode` reads it.
