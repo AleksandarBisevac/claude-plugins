@@ -3133,6 +3133,7 @@ def _selftest():
         _harness.stage(check, "pg-block", _pre_gate_cases)
         _harness.stage(check, "fr-block", _reviewer_filed_return_cases)
         _harness.stage(check, "tu-block", _tree_unknown_cases)
+        _harness.stage(check, "tn-block", _task_named_cases)
     return _harness.run(body)
 
 
@@ -3160,6 +3161,136 @@ def _reviewer_filed_return_cases(check):
               "current one - the read falls to the file path, which holds "
               "nothing: %r" % ((where2, text2),),
               text2 is None and str(where2).endswith(".reviewer.json"))
+    finally:
+        _harness.remove_tree(root)
+
+
+_TN_HEADING = "## Names the task text spells"
+
+
+def _tn_brief(root, name, description):
+    """The task-mode reviewer brief of a project whose one source file defines
+    `_at_head` and `_one_declared`, with only `_one_declared`'s lines changed
+    in the working tree, for a task saying `description`."""
+    manifest = _bf_manifest()
+    task = manifest["phases"][0]["tasks"][0]
+    task.update({"description": description, "files": ["src/refund.py"],
+                 "writerClaim": {"start": _BF_START, "return": {"claims": "c"}}})
+    proj = os.path.join(root, name)
+    for rel in (".claude", "src", os.path.join("docs", "audit")):
+        os.makedirs(os.path.join(proj, rel))
+    with open(os.path.join(proj, ".claude", "audit.config.json"), "w",
+              encoding="utf-8") as fh:
+        json.dump({"manifestPath": "docs/audit/audit-plan.json"}, fh)
+    mpath = os.path.join(proj, "docs", "audit", "audit-plan.json")
+    with open(mpath, "w", encoding="utf-8") as fh:
+        json.dump(manifest, fh)
+    source = os.path.join(proj, "src", "refund.py")
+    before = ("def _at_head():\n    return 1\n\n\n"
+              "def _one_declared():\n    return 2\n")
+    with open(source, "w", encoding="utf-8") as fh:
+        fh.write(before)
+    _harness.git(None, "init", "-q", proj)
+    _harness.git(None, "-C", proj, "add", "src/refund.py")
+    _harness.git(proj, "commit", "-q", "-m", "base", prefix=_NESTED_GIT)
+    with open(source, "w", encoding="utf-8") as fh:
+        fh.write(before.replace("def _one_declared():",
+                                "def _one_declared(strict=False):"))
+    code, said = _cli([mpath, "brief", "P1.1", "--role", "reviewer"], proj)
+    path = os.path.join(proj, ".claude", "state", "briefs", "P1.1",
+                        "20260101T000000Z.reviewer.md")
+    if code != M.E_OK or not os.path.isfile(path):
+        return "no brief written (%r): %s" % (code, said)
+    with open(path, "r", encoding="utf-8") as fh:
+        return fh.read()
+
+
+def _tn_first_section(text):
+    """The brief's `## ` headings, and the lines of the section that follows
+    the desired outcome."""
+    lines = text.split("\n")
+    heads = [ln for ln in lines if ln.startswith("## ")]
+    if len(heads) < 2:
+        return heads, []
+    body = []
+    for ln in lines[lines.index(heads[1]) + 1:]:
+        if ln.startswith("## "):
+            break
+        body.append(ln)
+    return heads, body
+
+
+def _tn_listed(body, label):
+    """The names listed as bullets under the line starting `label`."""
+    starts = [i for i, ln in enumerate(body) if ln.startswith(label)]
+    names = []
+    for ln in body[starts[0] + 1:] if starts else []:
+        if not ln.startswith("- "):
+            break
+        names.append(ln[2:])
+    return names
+
+
+def _task_named_cases(check):
+    """(tn) The task reviewer's brief asks first which names the task text
+    spells the diff leaves unchanged, and which contracts sit on the changed
+    path - ahead of the intent question and every provenance section."""
+    root = _harness.fixture_root("audit-lookup-tn-")
+    try:
+        text = _tn_brief(root, "named", "Make `_at_head` and `_one_declared()` "
+                         "strict; run `python3 -m pytest` after.")
+        heads, body = _tn_first_section(text)
+        said = (_tn_listed(body, "changed"), _tn_listed(body, "unchanged"))
+        check("tn1 the reviewer brief opens, after the desired outcome, with "
+              "the task text's names split by the diff: `_one_declared` "
+              "changed, `_at_head` unchanged, the command not a name: %r"
+              % ((heads[:2], said, text[:200]),),
+              heads[:2] == ["## Phase desired outcome", _TN_HEADING]
+              and said == (["`_one_declared`"], ["`_at_head`"])
+              and any("`diverges`" in ln for ln in body)
+              and any("contracts" in ln for ln in body))
+        order = [heads.index(h) if h in heads else None for h in (
+            _TN_HEADING, "## The intent question", "## tests.add",
+            "## The recorded gate run")]
+        check("tn2 that section precedes the intent question, tests.add and "
+              "the recorded gate run, and the task text and the claim stay "
+              "last before the return: %r" % ((order, heads),),
+              None not in order and order == sorted(order)
+              and heads[-3:] == ["## Task",
+                                 "## Claim under review (the executor's "
+                                 "filed return)", "## Your return"])
+        _heads, bare = _tn_first_section(
+            _tn_brief(root, "bare", "Make the split strict."))
+        check("tn3 THE TWIN: a task text with no backticked name gets the "
+              "section saying so, with no list and the contracts question "
+              "still asked: %r" % (bare,),
+              any("no backticked" in ln for ln in bare)
+              and not [ln for ln in bare if ln.startswith(("- ", "changed",
+                                                           "unchanged"))]
+              and any("contracts" in ln for ln in bare))
+        diff = ["`git diff HEAD -- a b`:", "```diff",
+                "diff --git a/pkg/mod.py b/pkg/mod.py\n--- a/pkg/mod.py\n"
+                "+++ b/pkg/mod.py\n@@ -1,3 +1,3 @@ def kept_in_hunk_head():\n"
+                " context_only = 1\n-old = removed_name\n+new = added_name_x",
+                "```"]
+        got = M.named_split("`pkg/mod.py` `mod.py:12` `removed_name` "
+                            "`added_name` `context_only` "
+                            "`kept_in_hunk_head` `other/mod.py`", diff)
+        check("tn4 a name is changed when an added or removed line mentions it "
+              "whole, or it is a path the diff changes; a context line, a hunk "
+              "header and a longer word are not mentions: %r" % (got,),
+              got == (["pkg/mod.py", "mod.py", "removed_name", "added_name",
+                       "context_only", "kept_in_hunk_head", "other/mod.py"],
+                      ["pkg/mod.py", "mod.py", "removed_name"]))
+        new = M.named_split("`new.py` `pkg/other.py` `absent.py`", diff + [
+            M.UNTRACKED_LEAD + "pkg/new.py, pkg/other.py"])
+        check("tn6 a declared file git does not track yet is a changed path, "
+              "though the diff does not show it: %r" % (new,),
+              new[1] == ["new.py", "pkg/other.py"])
+        unread = M.named_split("`_at_head`", ["`git diff` exited 128 here"])
+        check("tn5 a diff that could not be read gives no split - never every "
+              "name as unchanged: %r" % (unread,),
+              unread == (["_at_head"], None))
     finally:
         _harness.remove_tree(root)
 

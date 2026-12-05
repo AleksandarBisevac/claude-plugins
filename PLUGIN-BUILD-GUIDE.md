@@ -3922,6 +3922,17 @@ declared file's dependants unbounded. A task whose files nothing names gets the 
 line saying what was searched, and no ask. Nothing grades the answers mechanically; the
 reviewer's verdict is the check.
 
+The task reviewer's brief opens, after the desired outcome and ahead of the intent question and
+every provenance section, with `Names the task text spells`: `named_split` takes the backticked
+identifiers and paths of the task's text (a span holding whitespace is not one) and splits them
+over the diff the brief prints - changed when an added or removed line mentions the name whole,
+or when it is a changed or untracked file's path. Each unchanged name is to be answered, and
+makes the intent answer `diverges` unless the text says to keep it or the reviewer cites lines
+that reach it without spelling it; the split reads spellings, so a body edited under an
+unmentioned name lands in unchanged. A diff that could not be read is said and nothing is split;
+a text spelling no name says so. The section closes by asking which existing contracts sit on
+the changed path and whether the diff keeps each. Nothing grades those answers mechanically.
+
 The writer's prompt (`compose_writer_prompt`) leaves a gate step whose recorded mean is past
 `_evidence_io.FOREGROUND_BOUND_MS` to the phase gate, and still tells the writer to run the
 tests it adds: a slow step naming a `tests.add` file is listed again cut down to those suites

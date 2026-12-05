@@ -98,6 +98,7 @@ import json
 import os
 import pathlib
 import posixpath
+import re
 import shlex
 import subprocess
 import sys
@@ -1155,6 +1156,11 @@ def _git_specs(ctx, files, top):
     return [s for s in specs if s is not None]
 
 
+# Opens `_diff_lines`' list of new files, which `named_split` reads back.
+UNTRACKED_LEAD = ("Untracked declared files, which the diff above does not "
+                  "show - read them whole: ")
+
+
 def _diff_lines(ctx, files, tree=None, base=None):
     """The change to `files`, read from git, or why it is not: the phase
     tree's against HEAD, or - for a wave member, whose bytes are in its own
@@ -1192,8 +1198,7 @@ def _diff_lines(ctx, files, tree=None, base=None):
            for p in untracked.stdout.decode("utf-8", "replace").splitlines()
            if p]
     if new:
-        lines.append("Untracked declared files, which the diff above does not "
-                     "show - read them whole: %s" % (", ".join(new),))
+        lines.append(UNTRACKED_LEAD + ", ".join(new))
     return lines
 
 
@@ -1400,9 +1405,109 @@ def _tests_add_review_lines(task, filed):
     return lines
 
 
+# --- the names the task text spells ------------------------------------------
+TASK_NAMES_TITLE = "Names the task text spells"
+# A fenced block quotes code or output rather than naming anything, and an odd
+# backtick inside one would shift the pairing of every span after it.
+_FENCED = re.compile(r"```.*?```", re.S)
+_CODE_SPAN = re.compile(r"`+([^`]+)`+")
+_GIT_HEADER = re.compile(r"^diff --git (\S+) (\S+)$")
+
+
+def _text_names(text):
+    """The backticked identifiers and paths `text` spells, once each, in order.
+    A span holding whitespace is a command or a phrase, not a name; a call's
+    `()` and a path's `:line` are not part of the name."""
+    names = []
+    for span in _CODE_SPAN.findall(_FENCED.sub(" ", text or "")):
+        if span.split() != [span]:
+            continue
+        name = _vocab._strip_line_suffix(span[:-2] if span.endswith("()")
+                                         else span)
+        if re.search(r"[A-Za-z_]", name) and name not in names:
+            names.append(name)
+    return names
+
+
+def _diff_reading(body):
+    """`(paths, changed)` of one unified diff: the paths its file headers name,
+    and its added and removed lines. Header and context lines are neither."""
+    paths, changed, in_hunk = [], [], False
+    for line in body.split("\n"):
+        header = _GIT_HEADER.match(line)
+        if header:
+            paths += header.groups()
+            in_hunk = False
+        elif line.startswith("@@"):
+            in_hunk = True
+        elif in_hunk and line.startswith(("+", "-")):
+            changed.append(line[1:])
+    return paths, changed
+
+
+def _mentions(name, paths, changed):
+    """Whether `name` is a path the diff changes, or stands whole - not inside
+    a longer word - on an added or removed line."""
+    if any(p == name or p.endswith("/" + name) for p in paths):
+        return True
+    pattern = re.compile("%s%s%s" % (
+        r"(?<!\w)" if re.match(r"\w", name) else "", re.escape(name),
+        r"(?!\w)" if re.search(r"\w$", name) else ""))
+    return any(pattern.search(line) for line in changed)
+
+
+def named_split(text, diff_lines):
+    """`(names, mentioned)`: the names `text` spells, and those of them the
+    diff in `_diff_lines`' output changes. `mentioned` is None when that output
+    holds no diff - not read is not the same answer as left unchanged."""
+    names = _text_names(text)
+    if "```diff" not in diff_lines:
+        return names, None
+    paths, changed = _diff_reading(diff_lines[diff_lines.index("```diff") + 1])
+    for line in diff_lines:
+        if line.startswith(UNTRACKED_LEAD):
+            paths += line[len(UNTRACKED_LEAD):].split(", ")
+    return names, [n for n in names if _mentions(n, paths, changed)]
+
+
+def _task_names_lines(task, diff_lines):
+    """What the task reviewer answers first: the task text's names the diff
+    does not mention, and the contracts on the changed path."""
+    names, mentioned = named_split(task.get("description"), diff_lines)
+    if not names:
+        lines = ["The task text spells no backticked identifier or path, so "
+                 "there are no names to split."]
+    elif mentioned is None:
+        lines = ["The diff could not be read here (see '## The diff'), so the "
+                 "names are not split - run it and split them yourself:"]
+        lines += ["- `%s`" % (n,) for n in names]
+    else:
+        unchanged = [n for n in names if n not in mentioned]
+        lines = ["Split by the diff below, which covers the declared files: a "
+                 "name is changed when an added or removed line mentions it, or "
+                 "it is a changed or untracked file's path. Untracked files' "
+                 "content is not read."]
+        for label, group in (("changed", mentioned), ("unchanged", unchanged)):
+            lines += ["%s:%s" % (label, "" if group else " none")]
+            lines += ["- `%s`" % (n,) for n in group]
+        if unchanged:
+            lines += ["Answer each unchanged name in `intent.note`. It makes "
+                      "`intent.answer` `diverges` unless the task text says to "
+                      "keep it (quote those words), or the change reaches it on "
+                      "lines that do not spell it (cite them)."]
+    return lines + [
+        "Then: which existing contracts sit on the changed path - a default, a "
+        "flag, a hand-over such as `auto`, a test pinning a string in a changed "
+        "line, a dependant listed under '## %s' - and does the diff keep each? "
+        "No script checks these answers; your return is the only check."
+        % (DEPENDANTS_TITLE,)]
+
+
 def compose_reviewer_brief(manifest, phase, task, ctx, filed):
     """The task-mode reviewer's whole brief, as lines. `filed` is the
-    executor's `(rel, text)` for the current start, text present. The task's
+    executor's `(rel, text)` for the current start, text present. It opens on
+    the task text's names against the diff (`_task_names_lines`), ahead of
+    every provenance section. The task's
     own description and the executor's filed return are the LAST section,
     adjacent and in that order (`claim_section`) - everything else a reviewer
     needs (the gate, the diff) comes first, so nothing sits between the task's
@@ -1418,6 +1523,9 @@ def compose_reviewer_brief(manifest, phase, task, ctx, filed):
     lines += _section("Phase desired outcome",
                       _verbatim(phase.get("desiredOutcome"),
                                 "The phase records no desiredOutcome."))
+    tree, base = wave_tree(ctx, phase, task)
+    diff = _diff_lines(ctx, task.get("files"), tree, base)
+    lines += _section(TASK_NAMES_TITLE, _task_names_lines(task, diff))
     lines += _section("The intent question", CLAUSE_QUOTING_LINES)
     lines += _section("tests.add", _tests_add_review_lines(task, filed_obj))
     lines += _section("The recorded gate run", [
@@ -1428,7 +1536,6 @@ def compose_reviewer_brief(manifest, phase, task, ctx, filed):
     lines += _section("Gate commands, %s" % (whose,),
                       gate_lines(manifest, entries))
     lines += refuse_lines(manifest)
-    tree, base = wave_tree(ctx, phase, task)
     if tree is not None:
         lines += _section("Tree", [
             "tree: %s" % (tree,), "base: %s" % (base,),
@@ -1437,7 +1544,7 @@ def compose_reviewer_brief(manifest, phase, task, ctx, filed):
             "base. Read its files there, not in the project."])
     lines += _section(DEPENDANTS_TITLE,
                       dependant_lines(ctx, task, DEPENDANTS_CHECK))
-    lines += _section("The diff", _diff_lines(ctx, task.get("files"), tree, base))
+    lines += _section("The diff", diff)
     lines += [""] + _fr.claim_section(task, filed[1]).split("\n")
     lines += _section("Your return", [
         "File the return object agents/audit-reviewer.md declares - your one "

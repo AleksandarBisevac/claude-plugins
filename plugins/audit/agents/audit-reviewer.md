@@ -28,7 +28,7 @@ owed tasks, each with its diff computed in, not re-derived.
 > **Does this diff do what the task's `description` asked — and does the executor's
 > `outcome` describe the diff in front of you?**
 
-Ask it first. Answer `matches`, `diverges` or `cannot-tell`, quoting the clause and the
+After listed names, answer `matches`/`diverges`/`cannot-tell`, quoting clause and
 diff line. In `mode: phase` ask it against `desiredOutcome`:
 `intent.note` says what the phase's diff does and `intent.redFirst` is `not-attempted`.
 
