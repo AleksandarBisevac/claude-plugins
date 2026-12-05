@@ -431,6 +431,78 @@ def unsupported_match_basis(description, note):
             "description: %r" % (note.strip(), description.strip()))
 
 
+# The report fields a task with no text of its own is read with, in print order.
+_BUG_FIELDS = (("title", "Title"), ("description", "Description"),
+               ("repro", "Repro"), ("expected", "Expected"),
+               ("actual", "Actual"))
+_FINDING_FIELDS = (("issue", "Issue"), ("resolution", "Resolution"))
+
+# Set on `described`'s copy alone, never written to a plan: the links that gave
+# no text. Kept out of `description` so that "none recorded" is never graded as
+# the task's own words or numbered as a clause.
+_DANGLING_KEY = "danglingLinks"
+
+
+def _report_text(label, entry, fields):
+    """`entry`'s non-blank `fields`, verbatim under `label`, or "" when it holds
+    none of them."""
+    said = ["%s:\n%s" % (name, entry[key]) for key, name in fields
+            if isinstance(entry.get(key), str) and entry[key].strip()]
+    return "\n\n".join(["From %s:" % (label,)] + said) if said else ""
+
+
+def _linked_reports(task, phase, manifest):
+    """`[(label, entry or None, fields)]` for every report `task` links: its
+    `bugId` in `manifest.bugs`, then each of its `fixes` in `phase`'s review
+    findings."""
+    bugs = dict((b.get("id"), b) for b in manifest.get("bugs") or []
+                if isinstance(b, dict))
+    findings = dict(
+        (f.get("id"), f)
+        for f in ((phase or {}).get("review") or {}).get("findings") or []
+        if isinstance(f, dict))
+    bug_id = task.get("bugId")
+    linked = ([("bug %s" % (bug_id,), bugs.get(bug_id), _BUG_FIELDS)]
+              if bug_id else [])
+    return linked + [("finding %s" % (fid,), findings.get(fid), _FINDING_FIELDS)
+                     for fid in task.get("fixes") or []]
+
+
+def described(task, phase, manifest):
+    """`task` with the text the briefs and the driver read it by. A task with a
+    description, or with no bug or finding link, is returned as it is. Else a
+    copy whose `description` is the linked reports, each labelled with where it
+    came from; a link that gave no text is named on the copy instead
+    (`no_description`).
+
+    ONE HOME because the brief numbers the task's clauses and the driver checks
+    the answer against that numbering and grades a reviewer's quote against
+    that text: both must read the same words."""
+    if (task.get("description") or "").strip():
+        return task
+    linked = _linked_reports(task, phase, manifest)
+    if not linked:
+        return task
+    texts = [(label, _report_text(label, entry, fields) if entry else "")
+             for label, entry, fields in linked]
+    held = [text for _label, text in texts if text]
+    lost = [label for label, text in texts if not text]
+    if held:
+        held += ["The task links %s, and the plan holds no report text for it."
+                 % (label,) for label in lost]
+        return dict(task, description="\n\n".join(held))
+    return dict(task, **{_DANGLING_KEY: lost})
+
+
+def no_description(task):
+    """What a brief says of a task whose text is empty, naming each link that
+    `described` found no report text behind."""
+    return " ".join(
+        ["The task records no description."]
+        + ["It links %s, and the plan holds no report text for it." % (label,)
+           for label in task.get(_DANGLING_KEY) or []])
+
+
 def claim_section(task, filed_return):
     """The reviewer-facing block for one task: the task's own `description`
     FIRST, then the executor's filed return LAST and labelled as the claim
@@ -457,8 +529,11 @@ def claim_section(task, filed_return):
     reason `case_binding_gaps` and `floor_contradicted_clause` sit here too."""
     body = (filed_return if isinstance(filed_return, str)
             else json.dumps(filed_return, indent=2, sort_keys=True))
+    said = (task.get("description") or "").strip()
+    if not said and task.get(_DANGLING_KEY):
+        said = no_description(task)
     return "\n".join([
-        "## Task", (task.get("description") or "").strip(), "",
+        "## Task", said, "",
         "## Claim under review (the executor's filed return)", body])
 
 

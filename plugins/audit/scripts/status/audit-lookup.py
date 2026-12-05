@@ -1023,7 +1023,7 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
         listed.append(build.get(name, name))
     lines = ["Implement the following task in this repository.", "",
              "Task: %s" % (task.get("title"),), ""]
-    lines += _verbatim(task.get("description"), "The task records no description.")
+    lines += _verbatim(task.get("description"), _fr.no_description(task))
     lines += ["", "Files the task declares:"]
     lines += ["- %s" % (f,) for f in files] or ["- none declared"]
     if dependants is not None:
@@ -1790,7 +1790,8 @@ def phase_brief_parts(manifest, phase, ctx):
                                       task.get("files"))
             + [_owed_line(task, phase, live, answered)] + computed
             + [""] + _fr.claim_section(
-                task, text if text is not None else
+                _fr.described(task, phase, manifest),
+                text if text is not None else
                 "none filed for its current start").split("\n"))))
     wide = _section("Phase diff scope", _phase_scope_lines(ctx, phase, head))
     wide += _section("Existing test files the phase modifies",
@@ -2024,6 +2025,10 @@ def write_brief(manifest, manifest_path, project_arg, node_id, role):
         return E_NOMATCH, ("no %s %r in this manifest"
                            % ("phase" if role == "phase" else "task", node_id))
     phase, task = target
+    if task is not None:
+        # Before either composer: the clauses, the dependants search and the
+        # reviewer's task section all read the same text.
+        task = _fr.described(task, phase, manifest)
     ctx = _brief_context(manifest_path, project_arg)
     record, extra = None, []
     if role == "phase":

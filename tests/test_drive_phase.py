@@ -4783,6 +4783,7 @@ def _writer_lock_cases(check):
           == _said("the fix round"))
     _writer_refused_cases(check, M, bindir, log)
     _writer_clause_cases(check, M, bindir, log)
+    _linked_report_drive_cases(check, M, bindir, log)
     _writer_review_cases(check, M, bindir, log)
 
 
@@ -4864,6 +4865,67 @@ def _writer_review_cases(check, M, bindir, log):
 # writer's last message owes an answer to, numbered by the lookup's own list.
 _WC_DESCRIPTION = ("make v two, and prove it. Acceptance: (1) v is two; "
                    "(2) the suite proves it")
+
+
+def _linked_report_drive_cases(check, M, bindir, log):
+    """A task with no description of its own: the driver numbers the clauses
+    and grades the reviewer's quote against the linked bug's report, the text
+    the briefs print."""
+    root, mpath = _tdd_writer_repo("lr-drive", (_wf_gate(),))
+    with open(mpath, encoding="utf-8") as fh:
+        plan = json.load(fh)
+    task = plan["phases"][0]["tasks"][0]
+    task["description"], task["bugId"] = "", "BUG-1"
+    plan["bugs"] = [{"id": "BUG-1", "title": "v is wrong", "status": "open",
+                     "taskId": "P1.1", "description": _WC_DESCRIPTION}]
+    with open(mpath, "w", encoding="utf-8") as fh:
+        json.dump(plan, fh)
+    edit = {_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST}
+    _signal_next(M, root, mpath)
+    _code, line = _writer_round(M, root, mpath, bindir, log, "0.61", edit=edit,
+                                result=_said("done", (1, 3)))
+    check("lrd1 the clauses of the linked bug's Acceptance list are numbered "
+          "and checked: clause 2 unanswered files nothing: %r" % (line,),
+          "clauses-uncovered-writer" in line and "clause 2" in line
+          and _filed_body(mpath, "P1.1") is None)
+    _signal_next(M, root, mpath, "--answer", "resume")
+    _writer_round(M, root, mpath, bindir, log, "0.62", edit={},
+                  result=_said("all of it", (1, 2, 3)))
+    code, said = _verb(root, DRIVER, [
+        "submit", "P1.1", "--role", "reviewer", mpath, "--project-dir", root],
+        stdin=json.dumps({"findings": [], "verdict": "clean", "intent": {
+            "answer": "matches", "note": "rounding handled"}}))
+    check("lrd2 `submit` refuses a `matches` quoting none of the linked bug's "
+          "report: %r" % ((code, said),),
+          _filed_body(mpath, "P1.1") is not None and code != 0
+          and "quotes no clause" in said)
+    task = tasks_of(mpath)["P1.1"]
+    quoted = _verb(root, DRIVER, [
+        "submit", "P1.1", "--role", "reviewer", mpath, "--project-dir", root],
+        stdin=json.dumps({"findings": [], "verdict": "clean", "intent": {
+            "answer": "matches", "note": "as asked: make v two, and prove it"}}))
+    check("lrd3 one quoting the report is not refused, and the plan's task "
+          "keeps its empty description: %r" % (quoted,),
+          "quotes no clause" not in quoted[1] and quoted[0] == 0
+          and task.get("description") == "")
+
+    fresh, why = _load("lrd_mod")
+    check("lrd0 a driver of this case's own loads: %r" % (why,),
+          fresh is not None)
+    if fresh is None:
+        return
+    # Only what `aside_gap` reads off the tree is stood in for; the plan it
+    # reads the bug from is the fixture's own file.
+    fresh.writer_claim = lambda _ctx, _task: (_said("partial", (1,)), None)
+    fresh.diff_paths = lambda _ctx, _phase: [_WF_SRC]
+    fresh.carried_paths = lambda _ctx, _phase, _task: ([], [], None)
+    gap = fresh.aside_gap({"manifest": mpath, "project": root},
+                          plan["phases"][0],
+                          {"id": "P1.1", "description": "", "bugId": "BUG-1"},
+                          [])
+    check("lrd4 the set-aside re-read numbers the same clauses off the linked "
+          "report, so the unanswered one is a gap: %r" % (gap,),
+          gap is not None and "set aside for a clause" in gap)
 
 
 def _clause_prompt(M, root, mpath):

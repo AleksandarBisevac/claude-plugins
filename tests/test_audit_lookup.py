@@ -2075,6 +2075,83 @@ def _writer_prompt_cases(check):
     shutil.rmtree(root, ignore_errors=True)
 
 
+def _linked_report_brief_cases(check):
+    """`brief --role` gives a task with no description of its own the report its
+    bug link names, to the writer and to both reviewer briefs."""
+    root = _harness.fixture_root("audit-lookup-lr-")
+    report = {"title": "Refund drops a cent",
+              "description": "A three-way split loses money.",
+              "repro": "split(100, 3) returns [33, 33, 33]",
+              "expected": "the parts add up to the amount passed in",
+              "actual": "the parts add up to ninety-nine"}
+
+    def briefs(name, description, link):
+        man = _wp_manifest(description=description)
+        man["bugs"] = [dict(report, id="BUG-1", status="open", taskId="P1.1")]
+        task = man["phases"][0]["tasks"][0]
+        task["bugId"] = link
+        task[M._fr.WRITER_CLAIM_FIELD] = M._fr.claim_record(
+            None, task, {"outcome": {"technical": "split evenly"}},
+            _BF_START)[0]
+        proj = os.path.join(root, name)
+        os.makedirs(os.path.join(proj, ".claude"))
+        with open(os.path.join(proj, ".claude", "audit.config.json"), "w",
+                  encoding="utf-8") as fh:
+            json.dump({"manifestPath": "docs/audit/audit-plan.json"}, fh)
+        mpath = os.path.join(proj, "docs", "audit", "audit-plan.json")
+        os.makedirs(os.path.dirname(mpath))
+        with open(mpath, "w", encoding="utf-8") as fh:
+            json.dump(man, fh)
+        got = {}
+        for role in ("writer", "reviewer"):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), \
+                    contextlib.redirect_stderr(out):
+                M.main([mpath, "brief", "P1.1", "--role", role,
+                        "--project", proj])
+            try:
+                with open(os.path.join(
+                        proj, ".claude", "state", "briefs", "P1.1",
+                        "20260101T000000Z.%s.md" % (role,)),
+                        encoding="utf-8") as fh:
+                    got[role] = fh.read()
+            except OSError:
+                got[role] = "NOT WRITTEN: " + out.getvalue()
+        task["commit"] = "0" * 40
+        parts = M.phase_brief_parts(man, man["phases"][0],
+                                    M._brief_context(mpath, proj))
+        got["phase"] = "\n".join(parts["units"][0][1])
+        return got
+
+    def task_section(text):
+        return text.partition("## Task\n")[2].partition(
+            "## Claim under review")[0]
+
+    got = briefs("linked", "", "BUG-1")
+    parts = {"writer": got["writer"].partition("Files the task declares:")[0],
+             "reviewer": task_section(got["reviewer"]),
+             "phase": task_section(got["phase"])}
+    for role in ("writer", "reviewer", "phase"):
+        check("lr-%s the %s brief of a task with no description carries the "
+              "linked bug's report verbatim, labelled with the bug: %r"
+              % (role, role, parts[role][:400]),
+              "bug BUG-1" in parts[role]
+              and "records no description" not in parts[role]
+              and all(v in parts[role] for v in report.values()))
+    own = briefs("own", "Own words for the task.", "BUG-1")
+    check("lr-own a task with its own description is given that and nothing "
+          "of the linked bug",
+          all("Own words for the task." in own[r]
+              and report["repro"] not in own[r] and "bug BUG-1" not in own[r]
+              for r in ("writer", "reviewer", "phase")))
+    lost = briefs("lost", "", "BUG-9")
+    check("lr-lost a link naming no bug says no description is recorded and "
+          "names the link, in all three briefs",
+          all("records no description" in lost[r] and "BUG-9" in lost[r]
+              for r in ("writer", "reviewer", "phase")))
+    shutil.rmtree(root, ignore_errors=True)
+
+
 def _writer_agreement_cases(check):
     """(wa) The writer's brief and the recorded task gate name the same
     entries as left to the phase gate: both ask `_config_rules`'
@@ -3044,6 +3121,7 @@ def _selftest():
         _harness.stage(check, "nl-block", _nested_scope_cases)
         _harness.stage(check, "nm-block", _nested_member_cases)
         _harness.stage(check, "wp-block", _writer_prompt_cases)
+        _harness.stage(check, "lr-block", _linked_report_brief_cases)
         _harness.stage(check, "wa-block", _writer_agreement_cases)
         _harness.stage(check, "ws-block", _writer_slow_cases)
         _harness.stage(check, "ow-block", _owed_red_first_brief_cases)

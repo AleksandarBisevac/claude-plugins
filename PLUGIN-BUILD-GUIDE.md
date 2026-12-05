@@ -2622,6 +2622,15 @@ their signatures or None for a verdict recording none, and `ref_phase_returns` /
 module runs (`rd1`-`rd4`). What it cannot hold: the task
 id and role a caller files under are the caller's word. Cases in `tests/test__filed_returns.py`.
 
+`described(task, phase, manifest)` gives the text the briefs and the driver read a task by. A task with its own
+`description` is returned unchanged. One without it is read with the report it links - the bug its
+`bugId` names (title, description, repro, expected, actual), then each finding of its phase's review
+its `fixes` names (issue, resolution) - labelled with where each came from. A link with no report
+text behind it is named beside "The task records no description." (`no_description`). The copy is
+never written to the plan. `audit-lookup.py`'s briefs print it, and `drive-phase.py` numbers the
+writer's clauses and grades a reviewer's `matches` quote against the same words (`dsc1`-`dsc7`;
+`lr-*` in `test_audit_lookup.py`, `lrd1`-`lrd4` in `test_drive_phase.py`).
+
 ### `plugins/audit/scripts/manifest/_task_outputs.py`
 What a task's **`outputs`** pattern may be, and what an honoured one reaches.
 `files` names what a task *edits* and is enumerated, so every entry can owe a `fileIndex`

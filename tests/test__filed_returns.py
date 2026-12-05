@@ -1142,6 +1142,73 @@ def _session_claims_cases(check):
           and "filed without" in got[3])
 
 
+_BUG = {"id": "BUG-1", "title": "Refund drops a cent",
+        "description": "A three-way split loses money.",
+        "repro": "split(100, 3) returns [33, 33, 33]",
+        "expected": "the parts add up to the amount passed in",
+        "actual": "the parts add up to ninety-nine"}
+
+
+def _described_cases(check):
+    """`described`: a task with no text of its own is read with the report its
+    `bugId` or `fixes` names."""
+    # Read with a default so a module without it fails these cases by name.
+    described = getattr(M, "described", lambda task, _phase, _man: task)
+    manifest = {"bugs": [_BUG]}
+    phase = {"id": "P1", "review": {"findings": [
+        {"id": "R-1", "issue": "the sum is never asserted",
+         "resolution": "assert the parts add back to the amount"}]}}
+    bare = {"id": "P1.1", "description": "", "bugId": "BUG-1"}
+    got = described(bare, phase, manifest).get("description") or ""
+    check("dsc1 an empty description and a bugId give the bug's title, "
+          "description, repro, expected and actual verbatim, labelled with "
+          "the bug: %r" % (got,),
+          "bug BUG-1" in got and bare["description"] == ""
+          and all(got.count(_BUG[k]) == 1 for k in (
+              "title", "description", "repro", "expected", "actual")))
+    own = {"id": "P1.2", "description": "Own words here.", "bugId": "BUG-1",
+           "fixes": ["R-1"]}
+    check("dsc2 a task with its own description is returned unchanged, "
+          "whatever it links: %r" % (described(own, phase, manifest),),
+          described(own, phase, manifest) == own)
+    fix = described({"id": "P1.3", "fixes": ["R-1"]}, phase,
+                    manifest).get("description") or ""
+    check("dsc3 `fixes` gives the finding's issue and resolution, labelled "
+          "with the finding: %r" % (fix,),
+          "finding R-1" in fix and "the sum is never asserted" in fix
+          and "assert the parts add back to the amount" in fix)
+    lost = described({"id": "P1.4", "bugId": "BUG-9", "fixes": ["R-9"]},
+                     phase, manifest)
+    said = M.claim_section(lost, "{}")
+    check("dsc4 a link naming nothing leaves the description empty and the "
+          "reviewer's task section says none is recorded, naming each dangling "
+          "link: %r" % (said,),
+          not lost.get("description") and "records no description" in said
+          and "BUG-9" in said and "R-9" in said)
+    half = described({"id": "P1.5", "fixes": ["R-1", "R-9"]}, phase,
+                     manifest).get("description") or ""
+    check("dsc5 one finding found and one not: the found one's text is given "
+          "and the other is named as missing: %r" % (half,),
+          "the sum is never asserted" in half and "R-9" in half)
+    unlinked = {"id": "P1.6", "description": ""}
+    check("dsc6 no description and no link is left as it was, so the task "
+          "section stays empty: %r" % (M.claim_section(unlinked, "{}"),),
+          described(unlinked, phase, manifest) == unlinked
+          and M.claim_section(unlinked, "{}").startswith("## Task\n\n"))
+    problems = M.return_problems("reviewer", {
+        "findings": [], "verdict": "clean",
+        "intent": {"answer": "matches",
+                   "note": "now the parts add up to the amount passed in"}},
+        described(bare, phase, manifest))
+    restated = M.return_problems("reviewer", {
+        "findings": [], "verdict": "clean",
+        "intent": {"answer": "matches", "note": "rounding handled"}},
+        described(bare, phase, manifest))
+    check("dsc7 a `matches` quoting the bug's text files, and one quoting none "
+          "of it is refused: %r" % ((problems, restated),),
+          problems == [] and bool(got) and len(restated) == 1)
+
+
 def _selftest():
     def body(check):
         _harness.stage(check, "sc-block", _session_claims_cases)
@@ -1152,6 +1219,7 @@ def _selftest():
         _harness.stage(check, "fr-block", _cases)
         _harness.stage(check, "ss-block", _same_second_cases)
         _harness.stage(check, "um-block", _um_cases)
+        _harness.stage(check, "dsc-block", _described_cases)
         _harness.stage(check, "ma-block", _mechanical_cases)
         _harness.stage(check, "fl-block", _fix_leg_cases)
         _harness.stage(check, "pk-block", _held_cases)

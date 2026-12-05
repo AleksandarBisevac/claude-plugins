@@ -7922,7 +7922,7 @@ def file_writer_return(ctx, manifest, phase, task, tree=None):
         return _stopped(ctx, "%s, so the clauses of %s cannot be read against the "
                         "commit it carried, and nothing was filed"
                         % (why_carried, task["id"]))
-    clauses = _cc.task_clauses(task)
+    clauses = _cc.task_clauses(_fr.described(task, phase, manifest))
     covered = _cc.check(clauses, claim, sorted(set(paths) | set(carried)),
                         root=member_project(ctx, tree) or ctx["project"])
     if not covered["covered"]:
@@ -9158,7 +9158,8 @@ def aside_gap(ctx, phase, task, plan_paths):
         return ("what the tree changed, or the commits %s carried, could not be "
                 "read (%s), so whether a clause cites them is not established"
                 % (task["id"], why or "git could not list the diff"))
-    result = _cc.check(_cc.task_clauses(task), claim,
+    read = _fr.described(task, phase, _mio.load_manifest(ctx["manifest"]))
+    result = _cc.check(_cc.task_clauses(read), claim,
                        sorted((set(now) - set(plan_paths)) | set(carried)),
                        root=ctx["project"])
     if result["covered"]:
@@ -17704,7 +17705,8 @@ def submit(ctx, manifest, args, cmd, text):
     if unowed:
         body["redFirst"] = dict(unowed_red_first(task), at=_utc_stamp())
     fills = (["stamp"] + (["redFirst"] if cmd else [])) if executor else []
-    problems = (submitted_shape(args.role, body, fills, task)
+    problems = (submitted_shape(args.role, body, fills,
+                                _fr.described(task, phase, manifest))
                if task is not None else [])
     if problems:
         return _stopped(ctx, "the %s return for %s does not have the shape its "
