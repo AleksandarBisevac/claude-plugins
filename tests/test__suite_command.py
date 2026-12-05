@@ -94,9 +94,121 @@ def _coverage_cases(check):
           % (fixture,), fixture == ([], []))
 
 
+def _naming_cases(check):
+    """`naming_command`, `suite_command`'s first answer: the gate command
+    naming a `tests.add` file as a path of its own - never one holding the name
+    inside a longer one, and never on an entry naming no file, whose empty name
+    is inside every command."""
+    reader = M.naming_command
+    task = {"id": "P1.1", "tests": {"mode": "tdd", "add": [
+        "tests/test_a.py: a case", ": the case alone"]}}
+    old = ("old", "python3 tests/test_a.py_old")
+    own = ("own", "python3 -m pytest tests/test_a.py::test_x -q")
+    whole = ("all", "python3 -m pytest")
+    check("rm1 the command naming tests/test_a.py as a path of its own is the "
+          "one picked, past one that names tests/test_a.py_old: %r"
+          % (reader(task, [whole, old, own]),),
+          reader(task, [whole, old, own]) == own[1])
+    check("rm2 a command naming only a longer path that begins with the file's "
+          "name is not the file's command - the substring reading's quirk: %r"
+          % (reader(task, [old]),), reader(task, [old]) is None)
+    bare = {"id": "P1.2", "tests": {"mode": "tdd", "add": [": the case alone"]}}
+    check("rm3 an entry naming no file picks no command, a whole-project gate "
+          "included: %r" % (reader(bare, [whole]),), reader(bare, [whole]) is None)
+    spelled = [reader(task, [("a", "python3 ./tests/test_a.py")]),
+               reader(task, [("b", 'python3 "tests/test_a.py" --selftest')]),
+               reader(task, [("c", "node --test=tests/test_a.py")])]
+    check("rm4 THE ALLOW TWIN: the file spelled with ./, quoted, or after an `=` "
+          "is still the file: %r" % (spelled,), all(spelled))
+    listed = [reader(task, [("d", "python3 -m pytest tests/test_a.py,tests/b.py")]),
+              reader(task, [("e", "python3 tests/test_a.py;echo done")]),
+              reader(task, [("f", "python3 $ROOT/tests/test_a.py")]),
+              reader(task, [("g", "python3 ${ROOT}/tests/test_a.py")])]
+    check("rm5 a comma or semicolon ends the path, and a `$VAR/` prefix leads "
+          "it: %r" % (listed,), all(listed))
+    glued = [reader(task, [("h", "python3 tests/test_a.py;x/tests/test_a.pyc")]),
+             reader(task, [("i", "python3 xtests/test_a.py")]),
+             reader(task, [("j", "python3 $ROOT/xtests/test_a.py")])]
+    check("rm6 THE DENY TWIN: a longer name glued on either side is still not "
+          "the file - only the first command words it: %r" % (glued,),
+          glued[0] == "python3 tests/test_a.py;x/tests/test_a.pyc"
+          and glued[1] is None and glued[2] is None)
+    base = {"id": "P1.3", "tests": {"mode": "tdd", "add": ["test_a.py: a case"]}}
+    one = reader(base, [whole, ("own", "python3 tests/test_a.py")])
+    two = reader(base, [("x", "python3 tests/test_a.py lib/test_a.py")])
+    check("rm7 a bare basename in tests.add is the file when exactly one path a "
+          "gate command names ends in /<basename>, and no file when two do: %r"
+          % ((one, two),), one == "python3 tests/test_a.py" and two is None)
+
+
+
+# The shape the measurement hit: the gate entry is the plan's bare selftests
+# runner, which names no file, and the plan records the runner's spelling.
+_BARE_RUNNER = "python3 tools/sweep-selftests.py"
+_ADDED = "tests/test_audit_task.py"
+
+
+def _tdd_plan(spelling=_BARE_RUNNER + " {paths}", phase_spelled=()):
+    task = {"id": "P1.1", "title": "t", "files": ["a.py"],
+            "tests": {"mode": "tdd", "add": ["%s: a case" % (_ADDED,)]}}
+    meta = {"buildCommands": {"selftests": _BARE_RUNNER}}
+    if spelling is not None:
+        meta["phaseGate"] = {"derived": {"spelling": spelling}}
+    phase = {"id": "P1", "testGate": ["selftests"] + list(phase_spelled),
+             "tasks": [task]}
+    return {"meta": meta, "phases": [phase]}, phase, task
+
+
+def _derived_cases(check):
+    """`suite_command`: past the gate command naming the file, the command the
+    writer's prompt derives for the task's suites, and the drive's
+    `writer_test_text` answering with it byte for byte."""
+    import _loader
+    lookup = _loader.load_script("audit-lookup.py", modname="audit_lookup")
+    drive = _loader.load_script("drive-phase.py", modname="drive_phase")
+    manifest, phase, task = _tdd_plan()
+    want = "%s %s" % (_BARE_RUNNER, _ADDED)
+    got = M.suite_command(manifest, phase, task)
+    prompt = lookup.compose_writer_prompt(
+        manifest, phase, task, slow=[("selftests", 10 ** 9, 3)])
+    line = "- %s (%s)" % (want, M.GIVEN_SUITES_NOTE)
+    check("sc12 a tdd task whose gate entry is the bare selftests runner gets "
+          "the command the brief derives for its tests.add file: %r" % (got,),
+          got == (want, None))
+    check("sc13 the brief lists that command once, under the given-suites "
+          "note: %r" % ([x for x in prompt if _ADDED in x],),
+          prompt.count(line) == 1)
+    text = drive.writer_test_text(manifest, phase, task)
+    check("sc14 writer_test_text returns the brief's line without its note, "
+          "byte for byte: %r" % (text,),
+          text[0] is not None and "- %s (%s)" % (text[0], M.GIVEN_SUITES_NOTE)
+          == line and text[1] is None)
+    named = _tdd_plan(phase_spelled=("%s %s -q" % (_BARE_RUNNER, _ADDED),))
+    first = M.suite_command(*named)
+    check("sc15 a gate command naming the file is still the answer before any "
+          "derived one: %r" % (first,),
+          first == ("%s %s -q" % (_BARE_RUNNER, _ADDED), None))
+    unspelled = _tdd_plan(spelling=None)
+    refused = M.suite_command(*unspelled)
+    brief = lookup.compose_writer_prompt(
+        unspelled[0], unspelled[1], unspelled[2], slow=[("selftests", 10 ** 9, 3)])
+    reason = [x[2:] for x in brief
+              if x.startswith("- %s: no command" % (_ADDED,))]
+    check("sc16 THE REFUSAL TWIN: a plan spelling no runner with a suite gets "
+          "no command, and the basis is the brief's own reason line: %r"
+          % ((refused, reason),),
+          refused[0] is None and reason == [refused[1]]
+          and "no command to run it is given" in refused[1])
+    told = drive.writer_test_text(*unspelled)
+    check("sc17 writer_test_text answers the refusal with that same basis: %r"
+          % (told,), told == refused)
+
+
 def _cases(check):
     _cut_cases(check)
     _coverage_cases(check)
+    _naming_cases(check)
+    _derived_cases(check)
 
 
 def _selftest():

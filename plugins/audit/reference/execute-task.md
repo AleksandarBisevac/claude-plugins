@@ -217,10 +217,12 @@ verb writes and refuses, and what the run commands leave behind, is
         other mode is `not-attempted` with the mode as its basis, and a `tdd` task whose
         `expectRedFirst` is false is `not-attempted` with that field as its basis.
         `stamp-verification.py red` runs with
-        the arguments the drive builds (`red_args`) over the gate command naming a
-        `tests.add` file as a path (`_filed_returns.red_command`, the reader the brief's
-        `--` command comes from) in a throwaway at HEAD with only the task's test files
-        copied over it, so it proves red on the uncommitted change - plus
+        the arguments the drive builds (`red_args`) over the command that runs the
+        task's `tests.add` suites (`_suite_command.suite_command`, the one reader of
+        the command `red_args` puts after `--`): the gate command naming one of them as a path, else
+        the command the writer's prompt derives for them from a declared step whose
+        runner the plan spells with that kind of suite - in a throwaway at HEAD with
+        only the task's test files copied over it, so it proves red on the uncommitted change - plus
         `--fix-by-gate`, which the first proof never passes: the helper makes the baseline and
         the task's run and leaves the fix run to the task gate, its block saying
         `fixLeg: task-gate`. No derivable command

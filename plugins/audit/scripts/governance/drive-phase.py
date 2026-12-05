@@ -218,15 +218,16 @@ a human has taken it out, or `block`. Any other move is `head-moved`, and a HEAD
 git cannot name on either side is `head-unknown`; both take `file`, which reads
 HEAD again. Nothing is filed before any of them is answered.
 Otherwise the work is proved - `stamp-verification.py red` with `red_args`, the
-arguments `submit` builds, over `_filed_returns.red_command`, the gate command
-naming a `tests.add` file, in a throwaway at HEAD with the task's test files
-copied over it - and the proof is HELD until the recorded gate is green: a resume
-round may change the work, and the filing - the task's writer's claim record,
+arguments `submit` builds, over `_suite_command.suite_command`, the command
+that runs the task's `tests.add` suites, in a throwaway at HEAD with the
+task's test files copied over it - and the proof is HELD until the recorded
+gate is green: a resume round may change the work, and the filing - the task's writer's claim record,
 which each filing replaces - carries the proof made over the bytes it is filed
 with. Only a task that
 `_filed_returns.owes_red_first` names owes the red; any other is `not-attempted`
 with its mode, or for a `tdd` task its false `expectRedFirst`, as the basis, and a tdd
-task whose gate names no `tests.add` file is `could-not-prove` with that basis.
+task for whose `tests.add` suites no command can be named or derived is
+`could-not-prove` with that basis.
 THE INVARIANT: the held proof records what it was made over - the HEAD its
 throwaway ran at, the `testDigest` of the task's declared test files (locked) and
 the `implementationDigest` of its declared implementation files, the ones the fix
@@ -404,6 +405,7 @@ import _excerpt  # noqa: E402  (a failing verb's output is quoted both ends, nev
 import _invariants  # noqa: E402  (is_record_path: which changed paths are records)
 import _journal_io  # noqa: E402  (read_all: a high-risk answer given before the run; file_hash: the one file digest)
 import _commit_trail  # noqa: E402  (task_verdicts: the verdict commits git holds for a task an interrupted run left edits in)
+import _suite_command as _suites  # noqa: E402  (which command runs a task's added suites)
 import _filed_returns as _fr  # noqa: E402  (where a filed return lives, and its read;
 #                                            the per-task review key a task holds;
 #                                            the drive's working directory, needs_human)
@@ -6812,12 +6814,13 @@ def head_move(ctx, manifest, task, since, now, tree=None):
 
 
 def writer_test_text(manifest, phase, task):
-    """`(command, None)` - the resolved gate command naming one of the task's
-    `tests.add` files, as the gate spells it: `_filed_returns.red_command`, the
-    one reader the executor's brief prints after `--`, and the spelling a
-    recorded run's step keeps (`gate_binding` looks the step up by it) - or
-    `(None, basis)` saying why there is none. A task that owes no red-first
-    proof (`_filed_returns.owes_red_first`: not `tdd`, or its stored
+    """`(command, None)` - the command that runs the task's `tests.add` suites,
+    `_suite_command.suite_command`'s answer: the resolved gate command naming
+    one of them, as the gate spells it and a recorded run's step keeps it
+    (`gate_binding` looks the step up by it), else the command the writer's
+    prompt derives for them from a declared step - or `(None, basis)` saying
+    why there is none. A task that owes no red-first proof
+    (`_filed_returns.owes_red_first`: not `tdd`, or its stored
     `expectRedFirst` false) is `(None, None)`, whatever its `tests.add` names."""
     tests = task.get("tests") if isinstance(task.get("tests"), dict) else {}
     added = _fr.tests_add_files(task)
@@ -6826,13 +6829,7 @@ def writer_test_text(manifest, phase, task):
     if not added:
         return None, ("%s is %s and its tests.add names no file, so no test "
                       "command could be derived" % (task["id"], tests.get("mode")))
-    entries, _whose = _fr.task_gate_entries(phase, task)
-    cmd = _fr.red_command(task, _evio.resolved_commands(manifest, entries))
-    if cmd is None:
-        return None, ("no gate entry of %s names its tests.add file (%s) as a "
-                      "path, so no test command could be derived and no red was "
-                      "run" % (task["id"], ", ".join(added)))
-    return cmd, None
+    return _suites.suite_command(manifest, phase, task)
 
 
 def writer_test_command(manifest, phase, task):
@@ -6845,7 +6842,7 @@ def writer_test_command(manifest, phase, task):
     try:
         return shlex.split(cmd), None
     except ValueError as exc:
-        return None, ("the gate command naming %s does not split into words "
+        return None, ("the command that runs %s does not split into words "
                       "(%s), so no test command could be derived"
                       % (", ".join(added), exc))
 

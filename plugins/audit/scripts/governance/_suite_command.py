@@ -389,3 +389,75 @@ def suite_coverage(manifest, steps, listed, suites):
             derived.append(_evio.resolved_commands(manifest, [command])[0][1])
             given += mine
     return derived, [_unrun_line(f, offers, known) for f in unrun if f not in given]
+
+
+# --- the one command that runs a task's added suites ------------------------------
+def _paths_ending(command, basename):
+    """The paths `command`'s words name that end in `/<basename>`, a word's
+    `--flag=` head and `::case` tail left off."""
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return set()
+    found = set()
+    for word in words:
+        for part in re.split(r"[,;]", word.split("=", 1)[-1]):
+            part = part.split("::", 1)[0]
+            if part.endswith("/" + basename):
+                found.add(part)
+    return found
+
+
+def naming_command(task, resolved):
+    """The resolved gate command that names one of the task's `tests.add` files
+    (`_filed_returns.names_path`), or None. `resolved` is
+    `_evidence_io.resolved_commands`' `[(entry, command)]` over the task's
+    gate. Only a command naming the file is taken: a whole-project gate is a
+    red the helper would grade against every test HEAD carries, and an entry
+    naming no file names nothing. An entry spelled as a bare basename is the
+    file only when exactly one path the gate's commands name ends in
+    `/<basename>` - two such paths are two files it might mean."""
+    added = _fr.tests_add_files(task)
+    commands = [c for _e, c in resolved or [] if isinstance(c, str)]
+    for cmd in commands:
+        if any(_fr.names_path(cmd, f) for f in added):
+            return cmd
+    for name in [f for f in added if "/" not in f]:
+        ending = [(cmd, _paths_ending(cmd, name)) for cmd in commands]
+        paths = set().union(*[p for _c, p in ending]) if ending else set()
+        if len(paths) == 1:
+            return next(cmd for cmd, p in ending if p)
+    return None
+
+
+def suite_command(manifest, phase, task):
+    """`(command, None)` - the one command that runs the suites `task` adds -
+    or `(None, basis)` saying why there is none. Red-first runs it, after `--`
+    in the executor's brief and in the step driver after a writer session.
+
+    First the resolved gate command naming a `tests.add` file
+    (`naming_command`), kept first so the spelling a recorded run's step keeps
+    is the one looked up. Otherwise the command `suite_coverage` derives from
+    a declared step whose runner the plan spells with that kind of suite - the
+    command the writer's prompt lists with `GIVEN_SUITES_NOTE`, derived by the
+    same call over the same steps. No listed command is passed: a whole run
+    covers the suite for the writer, but a red over it would be graded
+    against every test HEAD carries. Otherwise None, with `suite_coverage`'s
+    reason line (`_unrun_line`) as the basis."""
+    added = _fr.tests_add_files(task)
+    entries, _whose = _fr.task_gate_entries(phase, task)
+    resolved = _evio.resolved_commands(manifest, entries)
+    named = naming_command(task, resolved)
+    if named is not None:
+        return named, None
+    meta = manifest.get("meta") if isinstance(manifest.get("meta"), dict) else {}
+    build = meta.get("buildCommands") if isinstance(meta.get("buildCommands"), dict) else {}
+    steps = [(name, build.get(name, name)) for name, _c in resolved]
+    derived, unrun = suite_coverage(manifest, steps, [], added)
+    if derived:
+        return derived[0], None
+    if unrun:
+        return None, "; ".join(unrun)
+    return None, ("no tests.add file of %s (%s) is read as a suite, so no "
+                  "command to run it could be derived"
+                  % (task.get("id"), ", ".join(added)))

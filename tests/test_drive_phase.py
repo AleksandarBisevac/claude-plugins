@@ -4214,12 +4214,12 @@ def _writer_files_cases(check):
                   edit={_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST},
                   result=_said("done"))
     red_n = (_filed_body(mpath_n, "P1.1") or {}).get("redFirst") or {}
-    check("wf4 a tdd task whose gate names no tests.add file has no derivable test "
-          "command, so its return is filed with red-first could-not-prove naming "
+    check("wf4 a tdd task whose gate names no tests.add file, and whose plan "
+          "spells no runner with a suite, has no derivable test command, so its return is filed with red-first could-not-prove naming "
           "that basis and the file, never proved: %r" % (red_n,),
           red_n.get("status") == "could-not-prove"
           and _WF_TEST in str(red_n.get("basis") or "")
-          and "no test command" in str(red_n.get("basis") or ""))
+          and "no command to run it is given" in str(red_n.get("basis") or ""))
     _writer_commit_cases(check, M, bindir, log)
 
 
@@ -4562,7 +4562,8 @@ def _writer_commit_cases(check, M, bindir, log):
     cmd, basis = M.writer_test_command(manifest, phase, task)
     check("wf9 the writer's test command is the one reader's: a gate naming "
           "only a longer path beginning with the file's name derives none: %r"
-          % ((cmd, basis),), cmd is None and "no test command" in str(basis))
+          % ((cmd, basis),),
+          cmd is None and "no command to run it is given" in str(basis))
     _writer_commit_declared_cases(check, M, bindir, log)
 
 
@@ -21261,6 +21262,51 @@ def _fix_by_gate_joined_units(check, M, filed_over, named, step, held_block,
               out is None and count == 1 and len(asked) == 1
               and _fr.FIX_LEG_RUN_FIELD not in red
               and any("R64" in d and "fix leg" in d
+                      and "ran no step of the proof's command" in d
+                      for d in did))
+        # The proof's command as the drive derives it, not patched in: the
+        # task's gate entry is the plan's bare sweep, which names no file, so
+        # the command is the one the writer's prompt derives for its suite.
+        # Only the gate the derivation reads is swapped; the filing's own
+        # reads keep the fixture task's.
+        # The fixture patched the driver's own copy before this unit ran, so
+        # the real reader comes from a second load of the module.
+        real, _why = _unit_driver("drive_phase_fix_by_gate_derived")
+        task_u = phase["tasks"][0]
+        M.writer_test_text = lambda manifest, phase_, task_: real.writer_test_text(
+            manifest, phase_, dict(task_, tests=dict(task_["tests"],
+                                                     gate=["selftests"])))
+        derived_plan = _step_plan(phase, meta={
+            "buildCommands": {"selftests": _FBJ_BARE},
+            "phaseGate": {"derived": {"spelling": _FBJ_SPELLING}}})
+        derived = M.writer_test_text(derived_plan, phase, task_u)
+        out, asked, red, did, count = filed_over(
+            bare("R65", [(rel, 2), (other, 38)]), held_block, owes=owes,
+            plan=derived_plan)
+        basis = str(red.get("basis") or "")
+        check("fbd1 a tdd task whose gate is the bare sweep gets the derived "
+              "command, and a green run of the bare sweep naming the file binds "
+              "that proof under the bare shape: %r"
+              % ((derived, out, asked, red.get(_fr.FIX_LEG_RUN_FIELD),
+                  basis[-200:]),),
+              derived == (proof_cmd, None) and out is None and count == 1
+              and asked == [] and red.get(_fr.FIX_LEG_RUN_FIELD) == "R65"
+              and "bare" in basis)
+        # THE TWIN: the runner is spelled with a suite, so the command is still
+        # derived, but no spelling is recorded - the bare sweep is no shape of
+        # it, and the helper makes the fix leg rather than binding falsely.
+        unspelled = _step_plan(phase, meta={"buildCommands": {
+            "selftests": _FBJ_BARE, "other": "%s %s" % (_FBJ_BARE, other)}})
+        derived = M.writer_test_text(unspelled, phase, task_u)
+        out, asked, red, did, count = filed_over(
+            bare("R66", [(rel, 2), (other, 38)]), held_block, owes=owes,
+            plan=unspelled)
+        check("fbd2 THE TWIN: with no recorded spelling the same derived command "
+              "binds nothing - the run ran no step of it - and the helper makes "
+              "the fix leg: %r" % ((derived, out, asked, red, did[-1:]),),
+              derived == (proof_cmd, None) and out is None and count == 1
+              and len(asked) == 1 and _fr.FIX_LEG_RUN_FIELD not in red
+              and any("R66" in d and "fix leg" in d
                       and "ran no step of the proof's command" in d
                       for d in did))
     finally:
