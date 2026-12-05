@@ -417,23 +417,113 @@ def naming_command(task, resolved):
     naming no file names nothing. An entry spelled as a bare basename is the
     file only when exactly one path the gate's commands name ends in
     `/<basename>` - two such paths are two files it might mean."""
-    added = _fr.tests_add_files(task)
     commands = [c for _e, c in resolved or [] if isinstance(c, str)]
-    for cmd in commands:
-        if any(_fr.names_path(cmd, f) for f in added):
-            return cmd
-    for name in [f for f in added if "/" not in f]:
-        ending = [(cmd, _paths_ending(cmd, name)) for cmd in commands]
-        paths = set().union(*[p for _c, p in ending]) if ending else set()
-        if len(paths) == 1:
-            return next(cmd for cmd, p in ending if p)
-    return None
+    added = _added_paths(_fr.tests_add_files(task), commands)
+    return next((cmd for cmd in commands
+                 if any(_fr.names_path(cmd, f) for f in added)), None)
+
+
+def _added_paths(added, commands):
+    """`added` with each bare basename read as the one path `commands` name
+    ending in `/<basename>` (`_paths_ending`), and kept bare when none or
+    several do - two such paths are two files it might mean."""
+    out = []
+    for name in added:
+        if "/" not in name:
+            paths = set().union(*[_paths_ending(c, name) for c in commands]) \
+                if commands else set()
+            name = next(iter(paths)) if len(paths) == 1 else name
+        if name not in out:
+            out.append(name)
+    return out
 
 
 # How `own_suites` reached its command: the gate command naming a `tests.add`
 # file cut to the task's own suites, that command uncut because no cut is
 # possible, or the one command derived from a declared step.
 OWN_CUT, OWN_NAMED, OWN_GIVEN = "cut", "named", "given"
+
+
+def _why_uncut(raw):
+    """The clause saying why `own_suite_command` could not cut `raw`, a step
+    as the plan spells it, before `meta.nodePreamble` is put in front."""
+    commands = _phases.gate_entry_commands(raw)
+    if len(commands) > 1:
+        return ("it is a compound command, and which of its commands a path "
+                "belongs to is a guess")
+    if commands and commands[0] and _runner_at(commands[0]) is None:
+        return "the program its interpreter runs cannot be told from its options"
+    return ("its words cannot be rewritten as written (a redirection, or a "
+            "quote the shell reads as several words)")
+
+
+def _frame(simple):
+    """What a cut runs its suites with: its runner and every word that hands
+    the runner no path - two cuts of one frame differ only in their suites."""
+    _words, values, runner, at = simple
+    slots = set(_slots(values, at))
+    return runner, [v for i, v in enumerate(values) if i not in slots]
+
+
+def _from_naming(manifest, naming, added):
+    """`own_suites`' answer when steps of the gate name `added` suites:
+    `naming` is `[(name, raw)]`, each step naming one, before the preamble.
+
+    One step naming every added suite is cut to them (`own_suite_command`) or,
+    when it cannot be, kept whole with a basis saying why. Otherwise ONE
+    COMMAND OVER ALL OF THEM or none: the cuts are joined when they share a
+    frame (`_frame`, the same runner and options), with each suite no step
+    names given to that runner when the plan spells it with that kind of
+    suite (`suite_taking_runners`); anything else is None with a basis naming
+    every suite the red leg would leave unrun, since red-first grades one
+    run, and cutting the first step alone would leave the rest silently
+    unproved."""
+    def resolve(command):
+        return _evio.resolved_commands(manifest, [command])[0][1]
+
+    wanted = [f for f in added if _phases.is_suite_path(f)]
+    named = [f for f in added if any(_fr.names_path(r, f) for _n, r in naming)]
+    rest = [f for f in wanted if f not in named]
+    if len(naming) == 1 and not rest:
+        raw = naming[0][1]
+        cut = own_suite_command(raw, added)
+        if cut is not None:
+            return resolve(cut), OWN_CUT, None
+        return resolve(raw), OWN_NAMED, (
+            "`%s` names the task's suites but is not cut to them - %s - so it "
+            "runs uncut, with every suite it names" % (resolve(raw), _why_uncut(raw)))
+    cuts = [own_suite_command(raw, added) for _n, raw in naming]
+    simples = [_simple_command(c) if c is not None else None for c in cuts]
+    frames = [_frame(x) for x in simples if x is not None]
+    runner = frames[0][0] if frames else None
+    kinds = suite_taking_runners(manifest).get(runner, set()) if runner else set()
+    joinable = (None not in simples and all(f == frames[0] for f in frames)
+                and all(_takes_kind(kinds, f) for f in rest))
+    if joinable:
+        words, values, _r, at = simples[0]
+        suites = [f for f in added if f in named or f in rest]
+        return resolve(_rewritten(cuts[0], words, _slots(values, at),
+                                  [shlex.quote(f) for f in suites])), OWN_CUT, None
+    said = ["`%s` names %s%s" % (raw, ", ".join(
+        f for f in added if _fr.names_path(raw, f)),
+        "" if cut is not None else " and cannot be cut (%s)" % (_why_uncut(raw),))
+        for (_n, raw), cut in zip(naming, cuts)]
+    said += ["no gate step names %s" % (f,) for f in rest]
+    return None, None, (
+        "no one command runs every suite the task adds (%s), and red-first "
+        "grades one run, so %s would go unrun: %s"
+        % (", ".join(wanted or added), ", ".join(wanted or added), "; ".join(said)))
+
+
+def naming_steps(steps, task):
+    """The names, among `steps` (`[(name, raw)]`, each step before
+    `meta.nodePreamble`), of the steps naming a `tests.add` file of `task` - a
+    bare basename read as `_added_paths` reads it. The steps `own_suites` cuts
+    its command from, which the writer's prompt asks after: a command cut from
+    a step left to the phase gate is the drive's to run, not the writer's."""
+    added = _added_paths(_fr.tests_add_files(task), [raw for _n, raw in steps])
+    return [name for name, raw in steps
+            if any(_fr.names_path(raw, f) for f in added)]
 
 
 def own_suites(manifest, phase, task):
@@ -444,16 +534,19 @@ def own_suites(manifest, phase, task):
     (`suite_command`), and the writer's prompt lists the same string under the
     note `how` selects, so the two cannot differ.
 
-    First the resolved gate command naming a `tests.add` file
-    (`naming_command`), cut to the task's own suites (`own_suite_command`): a
-    gate entry naming every suite of the gate is a red graded over suites the
-    task never touched, and a run of all of them can outlive any bound red-first
-    sets. A command the cut cannot rewrite (a compound one, a redirection) is
-    kept whole, `OWN_NAMED`, with a basis saying it runs uncut. Otherwise the
-    command `suite_coverage` derives from a declared step whose runner the plan
-    spells with that kind of suite, over the same steps the prompt reads. No
-    listed command is passed: a whole run covers the suite for the writer, but
-    a red over it would be graded against every test HEAD carries.
+    First the gate steps naming a `tests.add` file - a bare basename read as
+    the one path the steps name for it (`_added_paths`) - each step read
+    before `meta.nodePreamble`, which goes back in front of the answer, so a
+    preamble never makes a step compound. They are cut to the task's own
+    suites and, when several steps name them or a suite is named by none,
+    joined into one command or refused (`_from_naming`): a gate entry naming
+    every suite of the gate is a red graded over suites the task never
+    touched, and a run of all of them can outlive any bound red-first sets.
+    Otherwise the command `suite_coverage` derives from a declared step whose
+    runner the plan spells with that kind of suite, over the same steps the
+    prompt reads. No listed command is passed: a whole run covers the suite
+    for the writer, but a red over it would be graded against every test HEAD
+    carries.
 
     SEVERAL DERIVED COMMANDS ARE NO ANSWER. Suites of different kinds go to
     different runners, and red-first grades one run against one runner's
@@ -461,21 +554,15 @@ def own_suites(manifest, phase, task):
     for runs whose counts are separate claims. So the answer is None with a
     basis naming every derived command; the prompt still lists each of them.
     Otherwise None, with `suite_coverage`'s reason line (`_unrun_line`)."""
-    added = _fr.tests_add_files(task)
     entries, _whose = _fr.task_gate_entries(phase, task)
     resolved = _evio.resolved_commands(manifest, entries)
-    named = naming_command(task, resolved)
-    if named is not None:
-        cut = own_suite_command(named, added)
-        if cut is not None:
-            return cut, OWN_CUT, None
-        return named, OWN_NAMED, (
-            "`%s` names the task's suites but cannot be cut to them (a compound "
-            "command, or words that cannot be rewritten as written), so it runs "
-            "uncut, with every suite it names" % (named,))
     meta = manifest.get("meta") if isinstance(manifest.get("meta"), dict) else {}
     build = meta.get("buildCommands") if isinstance(meta.get("buildCommands"), dict) else {}
     steps = [(name, build.get(name, name)) for name, _c in resolved]
+    added = _added_paths(_fr.tests_add_files(task), [raw for _n, raw in steps])
+    naming = [(name, raw) for name, raw in steps if name in naming_steps(steps, task)]
+    if naming:
+        return _from_naming(manifest, naming, added)
     derived, unrun = suite_coverage(manifest, steps, [], added)
     if len(derived) > 1:
         return None, None, (

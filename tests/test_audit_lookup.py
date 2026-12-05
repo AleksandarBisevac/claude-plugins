@@ -1843,9 +1843,44 @@ def _wp_text(manifest, left=_WP_LEFT):
         manifest, phase, phase["tasks"][0], phase_gate_only=left)) + "\n"
 
 
+def _phase_gate_only_own_suite_cases(check):
+    """A gate entry `executor.phaseGateOnly` names, naming the task's added
+    suite: the writer is told to run no command made from it - neither the
+    entry nor its cut - and the prompt says red-first's run of the cut is the
+    drive's, once, never both "run X" and "do not run X"."""
+    entry = "python3 tools/sweep-selftests.py tests/test_refund.py tests/test_other.py"
+    cut = "python3 tools/sweep-selftests.py tests/test_refund.py"
+    man = _wp_manifest(gate=("selftests", "both"))
+    man["meta"]["buildCommands"]["both"] = entry
+    phase = man["phases"][0]
+    lines = M.compose_writer_prompt(man, phase, phase["tasks"][0],
+                                    phase_gate_only=("tests/test_other.py",))
+    gate_at = lines.index("Before you finish, check that everything passes:")
+    items = []
+    for ln in lines[gate_at + 1:]:
+        if not ln.startswith("- "):
+            break
+        items.append(ln)
+    told = [ln for ln in lines if cut in ln and entry not in ln]
+    check("wp17 a phaseGateOnly entry naming an added suite gets no run line "
+          "in the writer prompt, its cut included, and the one line naming the "
+          "cut says the drive runs it: %r" % ((items, told),),
+          not any(cut in ln or "tests/test_refund.py" in ln for ln in items)
+          and lines.count("Do not run %s: left to the phase gate." % (entry,)) == 1
+          and told == [M.DRIVE_RUNS_LINE % (cut,)])
+    plain = M.compose_writer_prompt(man, phase, phase["tasks"][0])
+    check("wp18 THE OTHER DIRECTION: with no phaseGateOnly the same entry is a "
+          "command to run, its cut listed beside it, and no drive line: %r"
+          % ([ln for ln in plain if "test_refund" in ln],),
+          "- %s" % (entry,) in plain
+          and "- %s (%s)" % (cut, M.OWN_SUITES_NOTE) in plain
+          and not [ln for ln in plain if ln.startswith("The drive runs")])
+
+
 def _writer_prompt_cases(check):
     """The writer's prompt is plain's own prompt composed from the task, with
     one closing line asking for an answer per acceptance clause."""
+    _phase_gate_only_own_suite_cases(check)
     man = _wp_manifest()
     text = _wp_text(man)
     lines = text.split("\n")[:-1]

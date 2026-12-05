@@ -19163,6 +19163,7 @@ def _steps_unit_cases(check):
     _submit_mutant_units(check)
     _review_skill_submit_units(check)
     _unchecked_ids_units(check)
+    _whole_entry_binding_units(check)
     _proof_stage_units(check)
     _fix_by_gate_units(check)
     _brief_scope_units(check)
@@ -21600,6 +21601,62 @@ def _fix_by_gate_drift_units(check, M, task_u, src):
           "reads the implementation change as drift: %r" % (seen["whole"],),
           isinstance(seen["whole"], tuple)
           and seen["whole"][0] == ["implementation changed: %s" % (src,)])
+
+
+def _whole_entry_binding_units(check):
+    """A proof made over the gate entry cut to the task's own suites, against
+    a recorded run that kept the entry whole: the whole step's total spans
+    suites the cut dropped, so it stands only on the proof file's own printed
+    count - never through the one-file shortcut that reads the total as that
+    file's."""
+    M, why = _unit_driver("drive_phase_whole_entry")
+    check("wbe0 the driver loads: %r" % (why,), M is not None)
+    if M is None:
+        return
+    rel, other = "tests/test_mine.py", "tests/test_other.py"
+    whole = "python3 tools/sweep-selftests.py %s %s" % (rel, other)
+    cut = "python3 tools/sweep-selftests.py %s" % (rel,)
+    owes = {"collected": 30, "files": 1}
+
+    def bound(files):
+        step = {"name": whole, "command": whole, "exit": 0, "ran": 900,
+                "outcome": None}
+        if files is not None:
+            step = dict(step, ran=None, sweepCases={"total": 900, "files": [
+                {"path": p, "cases": n} for p, n in files]})
+        row = {"runId": "RW1", "status": M._evio.RUN_PASSED,
+               "testedState": {"head": "abc1234"}, "steps": [step],
+               "observations": {"coverage": [rel, other]}}
+        M.writer_test_text = lambda manifest, phase, task: (cut, None)
+        M.held_run = lambda ctx, task, status: {"runId": "RW1"}
+        M.held_green_moved = lambda ctx, manifest, task, tree=None: None
+        M.held_and_measured = lambda ctx, run_id: (row, row, None)
+        M._suites = argparse.Namespace(
+            named_gate_command=lambda manifest, phase, task: whole)
+        proof = {"head": "abc1234", M.FIX_LEG_OWES: owes, "block": {
+            "testDigest": {"files": [{"path": rel, "sha256": "x"}]}}}
+        return _caught(M.gate_binding, {"did": []}, {"meta": {}},
+                       {"id": "P1"}, {"id": "P1.1"}, proof)
+
+    alone = bound(None)
+    check("wbe1 a whole-entry step that ran other suites does not stand for a "
+          "proof that ran only the cut: ran=900 is no count of the one file "
+          "the proof owes 30 cases of, so the binding is refused for the "
+          "missing per-file count: %r" % (alone,),
+          isinstance(alone, tuple) and alone[0] is None
+          and "printed no count of its own for %s" % (rel,) in str(alone[2]))
+    per_file = bound([(rel, 30), (other, 870)])
+    check("wbe2 THE OTHER DIRECTION: the same whole step printing the proof "
+          "file's own count, no lower than owed, stands and says it ran the "
+          "entry whole: %r" % (per_file,),
+          isinstance(per_file, tuple) and per_file[0] == "RW1"
+          and "whole" in str(per_file[1]))
+    short = bound([(rel, 29), (other, 871)])
+    check("wbe3 the whole step whose proof file printed fewer cases than owed "
+          "does not stand, though its total is far above: %r" % (short,),
+          isinstance(short, tuple) and short[0] is None
+          and "29 check(s)" not in str(short[2])
+          and "29 case(s) for %s" % (rel,) in str(short[2]))
 
 
 def _unchecked_ids_units(check):

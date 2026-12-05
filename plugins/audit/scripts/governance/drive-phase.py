@@ -6814,7 +6814,7 @@ def head_move(ctx, manifest, task, since, now, tree=None):
 
 
 def writer_test_text(manifest, phase, task):
-    """`(command, None)` - the command that runs the task's `tests.add` suites,
+    """`(command, basis)` - the command that runs the task's `tests.add` suites,
     `_suite_command.suite_command`'s answer, the one the writer's prompt lists:
     the resolved gate command naming one of them cut to the task's own suites,
     else the one command derived for them from a declared step - or `(None,
@@ -6833,14 +6833,16 @@ def writer_test_text(manifest, phase, task):
 
 
 def writer_test_command(manifest, phase, task):
-    """`(argv, None)` - `writer_test_text`'s command split into words - or
-    `(None, basis)` as it answers, `(None, None)` for a task owing no proof."""
+    """`(argv, basis)` - `writer_test_text`'s command split into words, with
+    the basis it carries when the command runs uncut (`basis` None otherwise)
+    - or `(None, basis)` as it answers, `(None, None)` for a task owing no
+    proof."""
     cmd, basis = writer_test_text(manifest, phase, task)
     if cmd is None:
         return None, basis
     added = _fr.tests_add_files(task)
     try:
-        return shlex.split(cmd), None
+        return shlex.split(cmd), basis
     except ValueError as exc:
         return None, ("the command that runs %s does not split into words "
                       "(%s), so no test command could be derived"
@@ -7044,6 +7046,10 @@ def writer_prove(ctx, manifest, phase, task, tree=None, by_gate=True):
             "the helper refused" if why[0] == "refused" else
             "the helper gave no block", why[1], " ".join(str(why[2]).split()))
     block = dict(block, source=_fr.HELPER_SOURCE) if payload else dict(block)
+    if basis is not None:
+        # The command ran uncut, over suites the task did not add: the block,
+        # and so the return it is filed in, says so beside the helper's basis.
+        block["basis"] = "; ".join(str(x) for x in (block.get("basis"), basis) if x)
     ran_at = ((payload or {}).get("throwaway") or {}).get("head") \
         if isinstance(payload, dict) else None
     block["head"] = ran_at or tree_head(ctx, tree)
@@ -7123,6 +7129,10 @@ def _is_count(value):
 # or bare step's total spans files the proof never ran, so it stands only on
 # the proof files' own printed counts (`step_standing`).
 STEP_EXACT, STEP_JOINED, STEP_BARE = "exact", "joined", "bare"
+# A step that ran the gate entry whole when the proof ran it cut to the task's
+# own suites (`gate_binding`): its total spans suites the proof never ran, so
+# it is read file by file like a joined step, never as one file's count.
+STEP_WHOLE = "whole"
 
 
 def proof_steps(row, command, phase=None, meta=None):
@@ -7190,7 +7200,7 @@ def _keyed_counts(counts, pick=min):
 
 
 def _file_counts_standing(said, step, paths, owes):
-    """Why the joined or bare `step` (`said`) cannot show each of the proof's
+    """Why the joined, bare or whole `step` (`said`) cannot show each of the proof's
     files (`paths`) passing whole, or None. NO ONE-FILE SHORTCUT: the step's
     total spans suites the proof never ran, so each file is read off its own
     printed count. A file the task leg graded red needs a count no lower than
@@ -7254,8 +7264,9 @@ def step_standing(run_id, step, command, owes, shape=STEP_EXACT, paths=None):
     or a file whose count the sweep did not print (its quiet form, or a file
     past the row's cut), leaves the question open.
 
-    A JOINED OR BARE STEP is read file by file over `paths`, the proof's own
-    (`spelled_proof_paths`), with no one-file shortcut (`_file_counts_standing`):
+    A JOINED, BARE OR WHOLE STEP is read file by file over `paths`, the
+    proof's own (`spelled_proof_paths`, or the proof's test files for a step
+    that ran the uncut gate entry), with no one-file shortcut (`_file_counts_standing`):
     its total spans suites the proof did not run, so it is never read as one
     file's count. Paths are compared under one key
     (`_evidence_io.sweep_path_key`) and only as equal - a suffix would alias two
@@ -7444,7 +7455,8 @@ def gate_binding(ctx, manifest, phase, task, proof, tree=None):
     step running the entry whole (`_suite_command.named_gate_command`), whose
     count spans every suite the cut kept - in one of the shapes `proof_steps`
     reads - the command itself, the command
-    joined with the affected suites into one call, or the plan's bare recorded
+    joined with the affected suites (a step running the entry whole is read
+    file by file, `STEP_WHOLE`, since its total spans suites the cut dropped) into one call, or the plan's bare recorded
     spelling - passing as `step_standing` reads it, and when the run named
     each test file the proof was made over, whole: among the declared files
     its coverage recorded (`observations.coverage`), matched as
@@ -7499,8 +7511,8 @@ def gate_binding(ctx, manifest, phase, task, proof, tree=None):
     # run keeps the entry whole, and that step ran every suite the cut kept.
     whole = _suites.named_gate_command(manifest, phase, task)
     if not steps and whole is not None and whole != command:
-        steps = [(s, shape) for s, shape in proof_steps(measured, whole, phase, meta)
-                 if shape == STEP_EXACT]
+        steps = [(s, STEP_WHOLE) for s, shape in
+                 proof_steps(measured, whole, phase, meta) if shape == STEP_EXACT]
         command = whole if steps else command
     if not steps:
         return None, None, ("%s ran no step of the proof's command `%s` - "
@@ -7511,7 +7523,9 @@ def gate_binding(ctx, manifest, phase, task, proof, tree=None):
                             "show the proof's tests passing" % (said, command))
     owes = proof.get(FIX_LEG_OWES)
     spelled = None
-    if any(shape != STEP_EXACT for _s, shape in steps):
+    if any(shape == STEP_WHOLE for _s, shape in steps):
+        spelled = paths
+    elif any(shape != STEP_EXACT for _s, shape in steps):
         spelled, why = spelled_proof_paths(command, phase, meta, paths)
         if spelled is None:
             return None, None, ("%s ran the proof's command joined or bare, "
@@ -7548,6 +7562,9 @@ def _shape_said(step, shape, paths):
     if shape == STEP_BARE:
         return ("under the plan's bare recorded spelling `%s`, printing %s"
                 % (step.get("command"), file_counts_said(step, paths)))
+    if shape == STEP_WHOLE:
+        return ("whole, as the gate entry the proof ran cut to the task's own "
+                "suites, printing %s" % (file_counts_said(step, paths),))
     return "as a step of its own"
 
 

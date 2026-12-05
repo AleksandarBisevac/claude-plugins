@@ -267,12 +267,72 @@ def _own_cases(check):
               for c in derived))
 
 
+def _all_suites_cases(check):
+    """Every suite tests.add names is run by the one command red-first runs,
+    or the answer is None with a basis naming the suites left unrun - never a
+    cut of the first naming entry alone. A cut that is possible is made: a
+    bare-basename tests.add entry and a command behind `meta.nodePreamble`."""
+    import _loader
+    a, b = "tests/test_a.py", "tests/test_b.py"
+    both = M.suite_command(*_own_plan([
+        "%s %s tests/test_x.py" % (_BARE_RUNNER, a),
+        "%s %s tests/test_y.py" % (_BARE_RUNNER, b)], [a, b]))
+    check("sc24 added suites named by two entries of one runner are run by one "
+          "command over both, and by no suite the task did not add: %r" % (both,),
+          both == ("%s %s %s" % (_BARE_RUNNER, a, b), None))
+    split = M.suite_command(*_own_plan([
+        "%s %s" % (_BARE_RUNNER, a), "python3 -m pytest %s" % (b,)], [a, b]))
+    check("sc25 added suites named by entries of two runners are no one "
+          "command, and the basis names every suite left unrun: %r" % (split,),
+          split[0] is None and split[1] is not None
+          and a in split[1] and b in split[1])
+    unnamed = M.suite_command(*_own_plan(
+        ["%s %s tests/test_x.py" % (_BARE_RUNNER, a)], [a, b]))
+    check("sc26 an added suite no entry names is run beside the cut, by the "
+          "same runner the plan spells with that kind of suite: %r" % (unnamed,),
+          unnamed == ("%s %s %s" % (_BARE_RUNNER, a, b), None))
+    bare = M.suite_command(*_own_plan(
+        ["%s %s tests/test_x.py" % (_BARE_RUNNER, a)], ["test_a.py"]))
+    check("sc27 a bare-basename tests.add entry is cut to the one path the "
+          "gate names for it: %r" % (bare,),
+          bare == ("%s %s" % (_BARE_RUNNER, a), None))
+    lead = "export PATH=/opt/node/bin:$PATH"
+    plan = _own_plan(["%s %s tests/test_x.py" % (_BARE_RUNNER, a)], [a])
+    plan[0]["meta"]["nodePreamble"] = lead
+    pre = M.suite_command(*plan)
+    check("sc28 a command behind meta.nodePreamble is cut, the preamble kept "
+          "in front: %r" % (pre,),
+          pre == ("%s && %s %s" % (lead, _BARE_RUNNER, a), None))
+    redirected = "%s %s tests/test_x.py > out.txt" % (_BARE_RUNNER, a)
+    plan = _own_plan([redirected], [a])
+    plan[0]["meta"]["nodePreamble"] = lead
+    told = M.suite_command(*plan)
+    check("sc29 an uncut command's basis says why truthfully: a redirection "
+          "behind the preamble is not called a compound command: %r" % (told,),
+          told[0] == "%s && %s" % (lead, redirected) and told[1] is not None
+          and "uncut" in told[1] and "compound" not in told[1])
+    drive = _loader.load_script("drive-phase.py", modname="drive_phase_uncut")
+    compound = "ruff check . && %s %s tests/test_x.py" % (_BARE_RUNNER, a)
+    plan = _own_plan([compound], [a])
+    argv, why = drive.writer_test_command(*plan)
+    drive.red_args = lambda *args, **kw: []
+    drive.red_reading = lambda ctx, task, args: (
+        {"status": "proved", "basis": "new case red at HEAD"}, {}, None)
+    drive.tree_head = lambda ctx, tree=None: "abc1234"
+    block = drive.writer_prove({"gitRoot": ".", "manifest": "m"}, *plan)[0]
+    check("sc30 the runs-uncut basis reaches the brief's command and the "
+          "proof block the return is filed with: %r" % ((argv, why, block),),
+          argv is not None and why is not None and "uncut" in why
+          and isinstance(block, dict) and why in str(block.get("basis")))
+
+
 def _cases(check):
     _cut_cases(check)
     _coverage_cases(check)
     _naming_cases(check)
     _derived_cases(check)
     _own_cases(check)
+    _all_suites_cases(check)
 
 
 def _selftest():
