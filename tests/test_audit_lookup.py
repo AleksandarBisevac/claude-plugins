@@ -2301,16 +2301,6 @@ def _writer_own_suite_cases(check):
           and "phase gate" in items9[0]
           and items9[1].startswith("- tests/test_refund.py: ")
           and "none declared" not in "\n".join(lines9))
-    cut = M.own_suite_command
-    module_run = "python3 -m pytest tests/test_other.py tests/test_refund.py -q"
-    shapes = (cut(module_run, ["tests/test_refund.py"]),
-              cut("python3 a.py tests/test_refund.py && vermin x.py",
-                  ["tests/test_refund.py"]),
-              cut(whole, ["tests/test_absent.py"]))
-    check("ws11 the cut reads the command's shape: a module run has no script, "
-          "so its first path is a suite and is dropped; a compound command and "
-          "one naming none of the task's suites are not cut: %r" % (shapes,),
-          shapes == ("python3 -m pytest tests/test_refund.py -q", None, None))
     # THE OVER-FIRE TWIN of ws9: a task with no gate entry at all still reads
     # 'none declared', since nothing is declared.
     bare = _wp_manifest(gate=())
@@ -2507,29 +2497,21 @@ def _writer_suite_reading_cases(check):
           ok24 and len(named24) == 1
           and named24[0].startswith("- %s %s" % (sweep, refund)))
     # Shell words the derivation must not quote into literals.
-    cut = M.own_suite_command
-    rooted = cut("python3 $ROOT/tools/sweep-selftests.py %s tests/test_other.py"
-                 % (refund,), [refund])
     tilde = "python3 ~/tools/sweep-selftests.py tests/test_other.py"
     items25, ok25 = _ws_run(_ws_suites_manifest((tilde,)),
                             ((tilde, 400000, 3),))
     named25 = _ws_naming(items25, refund)
-    check("ws25 a step spelled with $ROOT or ~ keeps that word unquoted, in the "
-          "cut and in the derived command alike: cut=%r items=%r"
-          % (rooted, items25),
-          rooted == "python3 $ROOT/tools/sweep-selftests.py %s" % (refund,)
-          and ok25 and len(named25) == 1
+    check("ws25 a derived command for a step spelled with ~ keeps that word "
+          "unquoted: items=%r" % (items25,),
+          ok25 and len(named25) == 1
           and named25[0].startswith(
               "- python3 ~/tools/sweep-selftests.py %s" % (refund,)))
     only = "%s --only=tests/test_other.py" % (sweep,)
-    kept = cut("%s %s" % (only, refund), [refund])
     items26, ok26 = _ws_run(_ws_suites_manifest((only,), known=(phase_step,)),
                             ((only, 400000, 3),))
-    check("ws26 a --only=<suite> word is a flag: the cut keeps it whole, and no "
-          "derived command replaces it with the suite: cut=%r items=%r"
-          % (kept, items26),
-          kept == "%s %s" % (only, refund) and ok26
-          and len(_ws_naming(items26, refund)) == 1
+    check("ws26 a --only=<suite> word is a flag: no derived command replaces "
+          "it with the suite: items=%r" % (items26,),
+          ok26 and len(_ws_naming(items26, refund)) == 1
           and not [i for i in items26
                    if i.startswith("- %s %s" % (sweep, refund))])
     # A fixture under tests/ reads as a suite by its directory, so it is the
@@ -3064,7 +3046,6 @@ def _selftest():
         _harness.stage(check, "wp-block", _writer_prompt_cases)
         _harness.stage(check, "wa-block", _writer_agreement_cases)
         _harness.stage(check, "ws-block", _writer_slow_cases)
-        _harness.stage(check, "rq-block", _red_command_reader_cases)
         _harness.stage(check, "ow-block", _owed_red_first_brief_cases)
         _harness.stage(check, "co-block", _conventions_order_cases)
         _harness.stage(check, "hd-block", _unborn_head_entry_cases)
@@ -3281,28 +3262,6 @@ def _conventions_order_cases(check):
     # The brief's Skills section names every level the resolver read when
     # none answered - the plan default included - and an opted-out task is
     # told it opted out rather than that the plan declares nothing.
-
-
-def _red_command_reader_cases(check):
-    """The brief's test command after `--` is `_filed_returns.red_command`'s
-    answer over the task's resolved gate: one reader, so the brief and the
-    drive cannot pick two commands for one task."""
-    def plan(gate):
-        task = {"id": "P1.1", "tests": {"mode": "tdd", "gate": [gate],
-                                        "add": ["tests/test_a.py: a case"]}}
-        phase = {"id": "P1", "tasks": [task]}
-        return {"meta": {"buildCommands": {}}, "phases": [phase]}, phase, task
-    got = []
-    for gate in ("python3 tests/test_a.py_old", "python3 tests/test_a.py"):
-        manifest, phase, task = plan(gate)
-        resolved = M._evio.resolved_commands(manifest, [gate])
-        got.append((M.red_command(manifest, phase, task),
-                    M._fr.red_command(task, resolved)
-                    if hasattr(M._fr, "red_command") else "absent"))
-    check("rq1 the brief's red command is _filed_returns.red_command's answer "
-          "over the same gate, so a gate naming tests/test_a.py_old gives none "
-          "and one naming tests/test_a.py gives it: %r" % (got,),
-          got == [(None, None), ("python3 tests/test_a.py", "python3 tests/test_a.py")])
 
 
 _RK_HEADING = "## Review skill"

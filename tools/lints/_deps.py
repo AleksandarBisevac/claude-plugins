@@ -552,6 +552,11 @@ LAYERS = (
      # aliases, and `derive-phase-gate`, which reaches its arm helpers
      # directly to REPORT the breakdown `derive()` itself does not expose.
      "_gate_derive",
+     # `_suite_command` derives which command runs the suites a task adds. It
+     # reaches `_manifest_io`, `_manifest_phases`, `_runner_collects`,
+     # `_evidence_io` and `_filed_returns`, all below this layer, and
+     # `audit-lookup.py` composes the writer's prompt from it.
+     "_suite_command",
      "_usage_viz", "_doctor_ado", "_doctor_hygiene",
      # `_ado_fetch` reads the linked side of a board in ONE query per chunk, with a
      # bound on each. It lands here for one edge: it reuses `_ado_drift`'s

@@ -180,6 +180,7 @@ claude-plugins/                           # this repo (personal, public)
           _journal_io.py                  # the audit trail: row shape, hash chain, read/append/verify
           _evidence_io.py                 # the test-evidence record: where it lives, what a row may say, and the chain over it
           _gate_derive.py                 # the gate helpers' one home (is_shared_key/path_scoped_sibling/repointed) and a pure derive() for a phase's sign-off gate
+          _suite_command.py               # which command runs the suites a task adds, derived from the commands the plan spells
           _affected_tests.py              # which suites a task's change can break, by arm (related listing, Python imports, tree walks, e2e listing, e2e widening) - a pure selection, plus the one gathering of the facts it reads; run-test-gate adds them to a task's run - less, for a task whose gate runs its own tests.add suite, what the phase's sign-off gate runs, which it names as left to the phase gate - and reads from the same facts which declared files that run reaches
           audit-journal.py                # the CLI over both records: append/verify/show/archive, plus merge and sessions
           _invariants.py                  # the orchestrator's rules, re-derived from git + shard + journal + ledger
@@ -3915,12 +3916,12 @@ reviewer's verdict is the check.
 The writer's prompt (`compose_writer_prompt`) leaves a gate step whose recorded mean is past
 `_evidence_io.FOREGROUND_BOUND_MS` to the phase gate, and still tells the writer to run the
 tests it adds: a slow step naming a `tests.add` file is listed again cut down to those suites
-(`own_suite_command` — the step's own runner and flags, every other path it names dropped, a
+(`_suite_command.own_suite_command` — the step's own runner and flags, every other path it names dropped, a
 compound command left uncut). A gate whose every declared command is left to the phase gate
 says so in the list; `none declared` is said only when the gate declares no command.
 
 Every `tests.add` file read as a suite (`_manifest_phases.is_suite_path`) then ends on the list,
-whatever the slow steps are spelled as (`suite_coverage`). A listed command runs a suite when it
+whatever the slow steps are spelled as (`_suite_command.suite_coverage`). A listed command runs a suite when it
 names it, or when it is a whole run: one simple command of a runner the plan hands that kind of
 suite, carrying no path and no option but `-q`/`-v` — `-m pytest -k smoke` names no path and
 runs only some cases, so it covers nothing. A suite nothing listed runs is handed to the first
@@ -3930,16 +3931,17 @@ place of that step's own path arguments (the sweep runner given no path, a whole
 listed again given `tests/test_x.py`). Which runners take which suites is read from the shape
 `_manifest_phases` already reads, an interpreter running a script that is not itself a suite, or
 a module through `-m`, with every path behind it a suite, and from the plan's own spelling
-(`suite_taking_runners`): the runner must appear somewhere the plan spells a command — a
+(`_suite_command.suite_taking_runners`): the runner must appear somewhere the plan spells a command — a
 `meta.buildCommands` value, `meta.fullGate`, a phase's `testGate` or any task's gate — handed
 at least one suite path of that kind. A script with no path has the same shape as a whole-tree
 run, so the shape alone is no basis. The cut and the command handed suites are one derivation
-(`_rewritten`): the step's own text with only its path arguments replaced, so `$ROOT/` and `~/`
+(`_suite_command._rewritten`): the step's own text with only its path arguments replaced, so `$ROOT/` and `~/`
 stay words the shell expands, and an option carrying a path (`--only=tests/a.py`) stays whole. A
 suite nothing can be handed to, behind a compound step, an unknown runner, a runner handed only
 another kind, an option that may select cases, or no gate at all, gets a line of its own naming
 it and the reason. The `ws` cases in `tests/test_audit_lookup.py` hold the derivation and the
-reasons, and `ws18` holds the invariant over a set of gate shapes.
+reasons, and `ws18` holds the invariant over a set of gate shapes; the derivation itself is
+`_suite_command.py`'s, below.
 
 The executor's brief also carries `Where your files are documented` (`documented_lines`): one
 row per Markdown heading of a tracked document that names a declared file — by its path in
@@ -4779,6 +4781,21 @@ fewest runs any of them was measured over - and None while any step is unmeasure
 only the rows whose status is a verdict (`MEASURED_STATUSES`): a run that could not start, was
 cancelled or was stopped at its bound timed its steps for as long as they were let run, which
 would make a slow gate read fast.
+
+### `plugins/audit/scripts/governance/_suite_command.py`
+Which command runs the suites a task adds, derived from the commands the plan
+already spells. `own_suite_command` cuts a declared command down to the task's own
+suites; `suite_coverage` answers, for the suites no listed command runs, the
+commands that run them and the lines naming each one left with the reason;
+`suite_taking_runners` reads which runners the plan hands which kinds of suite.
+
+It sits below the entry points so that more than one of them can read the same
+answer, since an entry point cannot import another. `audit-lookup.py` composes
+the writer's prompt from it; the rules a reader of that prompt sees are stated
+with `compose_writer_prompt` in `audit-lookup.py`'s section. It runs no command:
+the answers come from the plan and the strings handed in. Cases:
+`tests/test__suite_command.py` for the functions, the `ws` cases in
+`tests/test_audit_lookup.py` for the prompt.
 
 ### `plugins/audit/scripts/governance/_gate_derive.py`
 The gate helpers' one home, and a pure `derive()`.
