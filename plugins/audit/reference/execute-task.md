@@ -512,8 +512,14 @@ verb writes and refuses, and what the run commands leave behind, is
      There the close records `intentCheck.answer = "deferred"` itself, reviewed or not, refuses
      every `--intent` word (a recorded fix task's `not-asked` excepted), and the phase review
      still answers every task at sign-off, which refuses until it has. A per-task review under
-     `phase` is therefore additive: a `diverges`, `cannot-tell` or `not-proved` in it is put to a
-     human right after the close (the `review-answer` decision). `done` does not itself refuse a
+     `phase` is therefore additive. Under every key, a per-task review holding a finding above
+     `low`, or a `diverges`, `cannot-tell` or `not-proved`, goes back to the task's writer session
+     before anything is committed - once per start, its low findings filed to the phase's review
+     at that moment - and the review of the fix round closes the task, its findings filed for
+     sign-off's triage. Only a second review still holding one of those intents is put to a human
+     right after the close (the `review-answer` decision), and so is a `cannot-tell` whose
+     `intent.missing` names the task's description, which no writer round supplies and which is
+     therefore never sent back. `done` does not itself refuse a
      `phase` close that no such review preceded; the driver's dispatch is what holds the rule.
      Under `signals` a reviewer runs only where a computed signal fires - a red-first proof that is not `proved`, or a return
      whose gates disagree with the recorded green - and a task with neither closes `not-asked`

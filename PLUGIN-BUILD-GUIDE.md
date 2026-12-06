@@ -6822,10 +6822,16 @@ at the same HEAD is reused rather than run again (`green_phase_gate`) only while
 verb would still bind it (`held_gate_binds`, which asks `_verdict_binding.phase_binding` and
 reuses only the run that is the newest verdict), and a refusal after the gate drops it
 (`drop_held_gate`), so a gate retargeted, a declared file edited or a run recorded by hand at
-the same HEAD measures again rather than looping; the `gr` cases hold it. A per-task reviewer's
-`diverges` or `cannot-tell` under `always` or `signals` is `decide review-answer`, whose
+the same HEAD measures again rather than looping; the `gr` cases hold it. A per-task review
+holding a finding above `low`, or intent `diverges`, `cannot-tell` or red-first `not-proved`,
+goes back to the task's writer before the commit, once per start (`sendback_dispatch`, noted as
+`REVIEW_SENT_BACK`, printed as the `sendback-writer` dispatch): the same route as the phase
+review's hand-back (`findings_dispatch`, which resumes the writer's session while it is warm), its
+low findings filed to the phase at the send-back. The review of the fix round closes the task and
+files what it holds; only a second `diverges` or `cannot-tell` - or a `cannot-tell` naming the
+task's description, never sent back - is then `decide review-answer`, whose
 `continue` takes `--reason`, and whose printed rule says to ask the human and pass their words
-verbatim (`ct1r`). With no phase review marked in the state, sign-off reads a phase return already
+verbatim (`ct1r`); the `tr` cases hold the round and its bound. With no phase review marked in the state, sign-off reads a phase return already
 filed at the current head (`filed_at_head`) rather than paying for a review whose return
 `file-return` would refuse at that head (`rr1`, `rr2`), and marks its findings recorded only where
 the plan's review already holds each of them (`findings_held`), since `finding` appends rather than

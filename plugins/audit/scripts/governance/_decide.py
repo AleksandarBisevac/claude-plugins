@@ -195,7 +195,8 @@ PHASE_DECISIONS = ("triage", "round-cap", "no-phase-review-return",
 VERBS = ("dispatch", "wait", "ask", "judge", "review", "done", "stop")
 SIGNAL_VERBS = {
     "dispatch-wave": "dispatch", "dispatch-writer": "dispatch",
-    "resume-writer": "dispatch", "decide-gate-red-writer": "judge",
+    "resume-writer": "dispatch", "sendback-writer": "dispatch",
+    "decide-gate-red-writer": "judge",
     "decide-gate-red-base": "ask", "decide-gate-red-base-unknown": "ask",
     "decide-gate-cancelled": "ask", "decide-phase-gate-cancelled": "ask",
     "wait-writer": "wait", "decide-writer-committed": "ask",

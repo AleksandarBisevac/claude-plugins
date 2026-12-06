@@ -5557,6 +5557,182 @@ def _reviewer_session_cases(check):
     _reviewer_stream_branch_cases(check, M, bindir, log)
 
 
+# --- a task review's findings go back to the writer before the commit ---------
+_TR_MED = {"severity": "med", "file": "src/mine.py:1",
+           "issue": "tr-med: v is assigned with no guard",
+           "resolution": "guard the assignment of v"}
+_TR_LOW = {"severity": "low", "file": "src/mine.py:1",
+           "issue": "tr-low: the name v says little",
+           "resolution": "rename v"}
+
+
+def _tr_review(answer, findings, missing=None):
+    """`message(mpath)` - a reviewer session's last message: `findings`,
+    intent `answer` with a note quoting the task's own description, and
+    `missing` when given."""
+    def message(mpath):
+        described = (tasks_of(mpath).get("P1.1") or {}).get("description") or ""
+        intent = {"answer": answer, "note": "as asked: %s" % (described,)}
+        if missing is not None:
+            intent["missing"] = missing
+        return json.dumps({"findings": findings, "verdict": "clean"
+                           if not findings else "findings", "intent": intent})
+    return message
+
+
+def _tr_reviewed(M, bindir, log, result, seed):
+    """A tdd task whose writer round was filed, its reviewer session played
+    ending with `result(mpath)`, and the next step taken: `(root, mpath, head, code,
+    line)`, `head` the commit HEAD named before the review was filed."""
+    root, mpath, _line = _reviewer_dispatch(M, bindir, log)
+    head = _head(root)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    _play_session(root, _run_argv(block) or [], bindir, log, "0.2%d" % (seed,),
+                  session=RV_SESSIONS[seed % len(RV_SESSIONS)],
+                  result=result(mpath),
+                  tools=3)
+    code, line = _signal_next(M, root, mpath)
+    return root, mpath, head, code, line
+
+
+def _tr_handouts(root):
+    """`(writer, reviewer)` - how many dispatches of P1.1 the drive handed out,
+    counted off the hand-out files it keeps beside each record."""
+    names = [n for _d, _s, files in os.walk(root) for n in files
+             if n.startswith("P1.1.") and n.endswith(".dispatch.json")]
+    reviewer = [n for n in names if ".reviewer." in n]
+    return len(names) - len(reviewer), len(reviewer)
+
+
+def _tr_prompt(M, root, mpath):
+    """The prompt file the printed writer dispatch feeds its session."""
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    fed = _flag(_run_argv(block) or [], "--prompt-file")
+    return (_read(fed).decode("utf-8", "replace")
+            if fed and os.path.isfile(fed) else "")
+
+
+def _tr_fix_round(M, root, mpath, bindir, log, result, seed):
+    """Play the sent-back writer round, then the reviewer it makes due ending
+    with `result`; `(code, line)` of the step after the second review."""
+    _code, line = _writer_round(M, root, mpath, bindir, log, "0.41",
+                                edit={_WF_SRC: "v = 2  # guarded\n"},
+                                result=_WF_CLAIM)
+    if "run-agent-session.py --role reviewer" not in line:
+        return None, "no reviewer dispatch after the fix round: %s" % (line,)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    _play_session(root, _run_argv(block) or [], bindir, log, "0.4%d" % (seed,),
+                  session=RV_SESSIONS[(seed + 1) % len(RV_SESSIONS)],
+                  result=result(mpath), tools=3)
+    return _signal_next(M, root, mpath)
+
+
+def _task_review_sendback_cases(check):
+    """A task reviewer's finding above `low`, or an intent of `diverges` or
+    `cannot-tell`, goes back to the task's writer session before anything is
+    committed - once per start: the review of the fix round closes the task,
+    its findings filed, and only a second `diverges` asks review-answer."""
+    M, why = _load("drive_phase_task_review_sendback")
+    if M is None:
+        check("tr1 the driver loads", False, why)
+        return
+    stubs = os.path.realpath(_harness.fixture_root("drive-tr-stub-"))
+    bindir = _writer_stub(stubs)
+    log = os.path.join(stubs, "runs.jsonl")
+
+    def held(mpath):
+        task = tasks_of(mpath).get("P1.1") or {}
+        return (task.get("status"), task.get("commit"),
+                _fr.start_mark(task, M.REVIEW_ASKED))
+
+    def filed_issues(mpath):
+        return [f.get("issue") for f in
+                ((_phase_of(mpath) or {}).get("review") or {}).get("findings") or []
+                if isinstance(f, dict)]
+
+    # A med finding under `matches`.
+    result = _tr_review("matches", [_TR_MED])
+    root, mpath, head, code, line = _tr_reviewed(M, bindir, log, result, 0)
+    prompt = _tr_prompt(M, root, mpath)
+    check("tr1 a filed task review holding one med finding under intent matches "
+          "sends the task back to its writer: the step is a writer dispatch whose "
+          "prompt carries the finding's issue and resolution under the task "
+          "reviewer's head, HEAD has not moved, the task is in progress with no "
+          "commit, and no review-answer is parked: %r"
+          % ((code, line, prompt[-600:], held(mpath)),),
+          code == 0 and "run-agent-session.py --role writer" in line
+          and _TR_MED["issue"] in prompt and _TR_MED["resolution"] in prompt
+          and M.TASK_REVIEW_FIX_HEAD in prompt
+          and M.REVIEW_FIX_HEAD not in prompt
+          and _head(root) == head
+          and held(mpath)[:2] == ("in_progress", None) and not held(mpath)[2]
+          and "review-answer" not in line)
+    code, line = _tr_fix_round(M, root, mpath, bindir, log,
+                               _tr_review("matches", [_TR_MED]), 0)
+    writers, reviewers = _tr_handouts(root)
+    check("tr4 THE BOUND: the fix round's review still holding the med finding "
+          "closes the task - committed and done, the finding in the phase's "
+          "review.findings - with exactly two writer and two reviewer "
+          "dispatches for the start and no third writer dispatch: %r"
+          % ((code, line, held(mpath), filed_issues(mpath), writers, reviewers),),
+          held(mpath)[0] == "done" and held(mpath)[1]
+          and _head(root) != head
+          and filed_issues(mpath).count(_TR_MED["issue"]) == 1
+          and (writers, reviewers) == (2, 2)
+          and "run-agent-session.py --role writer" not in line
+          and not held(mpath)[2])
+    _harness.remove_tree(root)
+
+    # Intent diverges with no finding at all.
+    result = _tr_review("diverges", [])
+    root, mpath, head, code, line = _tr_reviewed(M, bindir, log, result, 1)
+    prompt = _tr_prompt(M, root, mpath)
+    check("tr2 intent diverges with no finding is the same send-back: a writer "
+          "dispatch whose prompt names the intent and its note, nothing "
+          "committed, no review-answer parked: %r"
+          % ((code, line, prompt[-400:], held(mpath)),),
+          code == 0 and "run-agent-session.py --role writer" in line
+          and "diverges" in prompt and "as asked:" in prompt
+          and _head(root) == head
+          and held(mpath)[:2] == ("in_progress", None) and not held(mpath)[2])
+    code, line = _tr_fix_round(M, root, mpath, bindir, log,
+                               _tr_review("diverges", []), 1)
+    check("tr5 a second review still answering diverges closes the task and "
+          "then parks the review-answer decision, unchanged: %r"
+          % ((code, line, held(mpath)),),
+          held(mpath)[0] == "done" and held(mpath)[1] and held(mpath)[2] is True
+          and "review-answer: intent diverges" in line
+          and _tr_handouts(root)[0] == 2)
+    _harness.remove_tree(root)
+
+    # THE ALLOW TWIN: only a low finding under `matches`.
+    result = _tr_review("matches", [_TR_LOW])
+    root, mpath, head, code, line = _tr_reviewed(M, bindir, log, result, 2)
+    check("tr3 THE TWIN: a review holding only a low finding under matches is "
+          "not sent back - the task commits and closes, and the low finding is "
+          "in the phase's review.findings: %r"
+          % ((code, line, held(mpath), filed_issues(mpath)),),
+          held(mpath)[0] == "done" and held(mpath)[1] and _head(root) != head
+          and filed_issues(mpath).count(_TR_LOW["issue"]) == 1
+          and _tr_handouts(root)[0] == 1
+          and "run-agent-session.py --role writer" not in line)
+    _harness.remove_tree(root)
+
+    # cannot-tell for an input the writer cannot supply.
+    result = _tr_review("cannot-tell", [],
+                        missing=["the task's description"])
+    root, mpath, head, code, line = _tr_reviewed(M, bindir, log, result, 0)
+    check("tr6 cannot-tell whose intent.missing names the task's description - "
+          "an input no writer round supplies - is not sent back: the task "
+          "closes and the review-answer decision is parked as before: %r"
+          % ((code, line, held(mpath)),),
+          held(mpath)[0] == "done" and held(mpath)[2] is True
+          and "review-answer: intent cannot-tell" in line
+          and _tr_handouts(root)[0] == 1)
+    _harness.remove_tree(root)
+    _harness.remove_tree(stubs)
+
+
 def _rv_gate_runs(M):
     """Wrap `M.run_verb` so each `run-test-gate.py` call is counted. -> (calls,
     restore)."""
@@ -14903,6 +15079,9 @@ def _signal_corpus(M, mpath):
         ctx, "P125.55-0h5", _session_setting("claude-sonnet-4-5-20250929"), brief,
         session_argv,
         resume=WRITER_SESSION, round_n=2), {}))
+    out.append(("sendback-writer", M.writer_said(
+        ctx, "P125.55-0h5", _session_setting("claude-sonnet-4-5-20250929"), brief,
+        session_argv, resume=WRITER_SESSION, step=M.SENDBACK_STEP), {}))
     out.append(("wait-writer", M.wait_said(
         ctx, "P125.55-0h5", ".claude/state/sessions/drive/P125.55-0h5."
         "20261014T182420Z.12.jsonl", session_argv), {}))
@@ -17128,11 +17307,23 @@ def _close_plan_cases(check):
     check("ucl7 no commit named and none made this attempt is the no-change "
           "decision; the twin whose attempt made one closes on it: %r" % (got,),
           got == (("no-change", None), ("close", "def5678")))
-    got = (plan("answer", {"items": "intent diverges"}),
-           plan("answer", {"items": ""}))
+    got = (plan("answer", {"items": "intent diverges", "sentBack": True,
+                           "unsuppliable": _never("unsuppliable")}),
+           plan("answer", {"items": "intent cannot-tell", "sentBack": None,
+                           "unsuppliable": True}),
+           plan("answer", {"items": "", "sentBack": _never("sentBack")}))
     check("ucl8 a reviewer answer only a human settles is the review-answer "
-          "decision carrying it; the twin with none goes on: %r" % (got,),
-          got == (("review-answer", "intent diverges"), ("go-on", None)))
+          "decision carrying it once the start's send-back was made, or for a "
+          "cannot-tell no writer round answers; the twin with none goes on: %r"
+          % (got,),
+          got == (("review-answer", "intent diverges"),
+                  ("review-answer", "intent cannot-tell"), ("go-on", None)))
+    got = plan("answer", {"items": "intent diverges", "sentBack": None,
+                          "unsuppliable": False})
+    check("ucl8b the other direction: an answer that reached the close with no "
+          "send-back made and none excluded is `unsent`, never the decision a "
+          "first-round review used to park after the close: %r" % (got,),
+          got == ("unsent", "intent diverges"))
     got = (plan("no-such-point", {}), plan("answer", {"items": ""}))
     check("ucl9 a point the planner does not know raises; a known point "
           "answers: %r" % (got,),
@@ -20118,15 +20309,18 @@ def _step_branch_units(check):
           said is None and did == [] and text == "")
 
     task_u = _step_task()
+    task_u["notes"] = [{"at": "z", "text": _fr.mark_note_text(
+        None, task_u, "reviewSentBack", {"findings": 0, "intent": "intent diverges"})}]
     phase = _step_phase([task_u], key="phase")
     M2, _w = _unit_driver("drive_phase_review_answer")
     calls = _step_rig(M2, phase, filed={("P1.1", "reviewer"): {
         "findings": [], "intent": {"answer": "diverges",
                                    "note": "it edits f2, not f1"}}})
     said = _caught(M2.close_task, _step_ctx(), phase, task_u)
-    check("ucl10 a reviewer answer only a human settles stops the close, after "
-          "the commit and the done verb, at the review-answer decision carrying "
-          "it, the ask noted on the task's start: %r"
+    check("ucl10 a reviewer answer only a human settles, on a start whose one "
+          "send-back was made, stops the close, after the commit and the done "
+          "verb, at the review-answer decision carrying it, the ask noted on the "
+          "task's start: %r"
           % ((said, _scripts(calls), _computed(M2)),),
           _text_of(said).splitlines() == [
               "decide review-answer P1.1: intent diverges - a human action item",
@@ -28118,6 +28312,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("gl-block", "_red_line_cases"),
           ("gw-block", "_wave_rule_cases"),
           ("rv-block", "_reviewer_session_cases"),
+          ("tr-block", "_task_review_sendback_cases"),
           ("prs-block", "_phase_reviewer_session_cases"),
           ("pv-block", "_phase_validation_cases"),
           ("pv4-block", "_phase_cold_cases"),

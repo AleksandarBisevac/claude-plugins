@@ -208,6 +208,18 @@ with a note naming both sessions and dispatches no third; a stream nobody can
 count in is a stop of its own, never read as a count of none. Nothing enforces
 that a session opened the RIGHT files, only that it opened some.
 
+A TASK REVIEW THE WRITER CAN ACT ON GOES BACK BEFORE THE COMMIT, ONCE PER START.
+A filed review holding a finding above `CARRY_SEVERITY`, intent `diverges` or
+`cannot-tell`, or red-first `not-proved` is not closed on: `advance` sends it to
+the task's writer session (`sendback_dispatch`) through the route the phase
+review's hand-back takes (`findings_dispatch`), its low findings filed to the
+phase first, and notes the start (`REVIEW_SENT_BACK`). The fix round is filed,
+gated and proved as any writer round, the reviewer is due again for it, and that
+review closes the task whatever it holds: its findings are filed for sign-off's
+triage, and only an intent a human settles is asked after the close
+(`review-answer`). A `cannot-tell` naming the task's description is never sent
+back - no writer round supplies it - and is asked after the close.
+
 THE WRITER RUNS NO `submit`, SO THE DRIVE RUNS ITS VERBS (`writer_settle`), once
 per dispatch whose record holds a session's result; a round that produced none
 proves nothing and files nothing, and meets `no-writer-result`, naming the record
@@ -595,6 +607,11 @@ STEPS = {
     "resume-writer": {
         "line": "dispatch run-agent-session.py --role writer --task %(task)s "
                 "--model %(model)s (%(why)s) --resume %(session)s "
+                "prompt=%(prompt)s",
+        "rule": (WRITER_RULE,)},
+    "sendback-writer": {
+        "line": "dispatch run-agent-session.py --role writer --task %(task)s "
+                "--model %(model)s (%(why)s) with the task review's findings "
                 "prompt=%(prompt)s",
         "rule": (WRITER_RULE,)},
     "wait-writer": {
@@ -1002,6 +1019,21 @@ VALIDATE_RULE = (
 REVIEW_FIX_HEAD = ("The phase review raised these findings on the code your task "
                    "wrote, and a second reviewer pass re-read the cited lines and "
                    "confirmed each:")
+# A TASK REVIEW THE WRITER CAN STILL ACT ON GOES BACK BEFORE THE COMMIT, once
+# per start: a finding of any severity but `CARRY_SEVERITY`, intent `diverges`
+# or `cannot-tell`, or red-first `not-proved` (`sendback_owed`) resumes the
+# task's writer session with them, through the one route findings take to a
+# writer (`findings_dispatch`). The send-back is noted on the start under
+# `REVIEW_SENT_BACK`, so the review of the fix round closes the task whatever
+# it holds; it is not a decision, spends no attempt and no resume round.
+REVIEW_SENT_BACK = "reviewSentBack"
+TASK_REVIEW_FIX_HEAD = ("The task reviewer read your round before anything was "
+                        "committed and raised what follows; fix each in this "
+                        "round:")
+# The step a send-back is printed as, and the kind its dispatch is recorded
+# with (`open_dispatch`).
+SENDBACK_STEP = "sendback-writer"
+SENDBACK_KIND = "task review"
 # A hunk header of a task's own diff: its old side, then its new side.
 _HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", re.M)
 # A cited line in a finding's `file`: `path:291-294,308` (the shape the
@@ -2225,7 +2257,7 @@ def dispatch_prompt(ctx, role, node_id, part=None):
 
 
 def writer_said(ctx, task_id, setting, prompt, argv, resume=None, round_n=0,
-                role="writer"):
+                role="writer", step=None):
     """The dispatch of a writer session for `task_id`: the line naming the
     runner, the role, the task, the full model id `setting` names and the basis
     it was read on (`task_writer`, `reviewer_session_setting`) - the key, and
@@ -2234,16 +2266,20 @@ def writer_said(ctx, task_id, setting, prompt, argv, resume=None, round_n=0,
     carries neither the command nor the handle. `resume` is the recorded session a red gate goes back to, in
     round `round_n` - round 0 is a phase review's confirmed findings going
     back to it, which spends no round. `role` `reviewer` is the per-task
-    reviewer's session, which is never resumed."""
-    step = ("dispatch-reviewer-session" if role == "reviewer"
-            else "resume-writer" if resume else "dispatch-writer")
+    reviewer's session, which is never resumed. `step` `SENDBACK_STEP` is a
+    task review's findings going back to it, resumed or fresh, which spends no
+    round either."""
+    sendback = step == SENDBACK_STEP
+    step = step or ("dispatch-reviewer-session" if role == "reviewer"
+                    else "resume-writer" if resume else "dispatch-writer")
     model = setting["model"]
     lines = step_text(step, task=task_id, model=model, why=setting["basis"],
                       prompt=prompt, session=resume or "")
     basis = "%s --role %s model=%s%s" % (
         WRITER_RUNNER, role, model, "" if not resume
         else " --resume %s round %d/%d" % (resume[:8], round_n, MAX_RESUME_ROUNDS)
-        if round_n else " --resume %s for the phase review's findings" % (resume[:8],))
+        if round_n else " --resume %s for the %s's findings" % (
+            resume[:8], "task review" if sendback else "phase review"))
     command = session_command(ctx, argv)
     return instruction("dispatch", lines, signal_of(
         step, task_id, basis, command, runs=[command],
@@ -8467,6 +8503,27 @@ def grade_stamp(ctx, stamp, tree=None):
     return "stamp %s (git could not answer; not unchanged)" % (verdict,)
 
 
+def unsuppliable_intent(reviewer):
+    """Whether the reviewer's `cannot-tell` names, in `intent.missing`, the
+    task's description - an input the task's text holds or lacks, which no
+    writer round can supply, so sending the task back would buy nothing."""
+    intent = (reviewer or {}).get("intent") or {}
+    missing = intent.get("missing") if isinstance(intent.get("missing"), list) else []
+    return intent.get("answer") == "cannot-tell" and any(
+        "description" in str(m).lower() for m in missing)
+
+
+def sendback_owed(reviewer):
+    """`(findings, intent)` of a task reviewer's return the writer can still
+    act on: every finding whose severity is not `CARRY_SEVERITY` (an unknown
+    one is not low), and the intent clause (`review_items`) unless it is a
+    `cannot-tell` no writer round can answer (`unsuppliable_intent`)."""
+    findings = [f for f in (reviewer or {}).get("findings") or []
+                if isinstance(f, dict) and f.get("severity") != CARRY_SEVERITY]
+    intent = "" if unsuppliable_intent(reviewer) else review_items(reviewer)
+    return findings, intent
+
+
 def review_items(reviewer):
     """What in the reviewer's return only a human can settle, as one clause."""
     intent = (reviewer or {}).get("intent") or {}
@@ -9657,14 +9714,32 @@ def _close_turn(facts):
     return "plain", None
 
 
+def _sendback_turn(facts):
+    """A filed task review the writer can still act on (`owed`, its findings
+    and intent clause) goes back to the writer once per start: `send-back`,
+    unless this start already sent it back (`sent`) - then the review of the
+    fix round closes the task. A review whose only clause is a `cannot-tell`
+    no writer can answer (`unsuppliable`) is `unsuppliable`: the close asks
+    it."""
+    if not _fact(facts, "reviewerFiled") or _fact(facts, "sent"):
+        return "go-on", None
+    findings, intent = _fact(facts, "owed")
+    if findings or intent:
+        return "send-back", (findings, intent)
+    if _fact(facts, "unsuppliable"):
+        return "unsuppliable", None
+    return "go-on", None
+
+
 ADVANCE_POINTS = {"writer": _writer_turn, "scope": _scope_turn,
                   "reviewer": _reviewer_turn, "gate": _gate_turn,
+                  "sendback": _sendback_turn,
                   "risk": _risk_turn, "close": _close_turn}
 
 
 def _advance_plan(point, facts):
     """`(arm, detail)` at one point of `advance`, in the order it asks them:
-    `writer`, `scope`, `reviewer`, `gate`, `risk`, `close`."""
+    `writer`, `scope`, `reviewer`, `gate`, `sendback`, `risk`, `close`."""
     return _at_point(ADVANCE_POINTS, "_advance_plan", point, facts)
 
 
@@ -9774,9 +9849,16 @@ def _commit_turn(facts):
 
 def _answer_turn(facts):
     """A reviewer answer only a human settles (`items`, one clause) is the
-    review-answer decision after the close."""
+    review-answer decision after the close - only once the start's one
+    send-back was made (`sentBack`), or for a `cannot-tell` no writer round can
+    answer (`unsuppliable`). An answer neither covers reached the close past
+    the send-back `advance` owes it: `unsent`, which the close stops on."""
     items = _fact(facts, "items")
-    return ("review-answer", items) if items else ("go-on", None)
+    if not items:
+        return "go-on", None
+    if _fact(facts, "sentBack") or _fact(facts, "unsuppliable"):
+        return "review-answer", items
+    return "unsent", items
 
 
 CLOSE_POINTS = {"findings": _findings_turn, "lock": _lock_turn,
@@ -9841,7 +9923,10 @@ def close_carrying(ctx, task, args, send=None):
 
 def close_task(ctx, phase, task, intent_basis=None):
     """Findings, commit and close for a task whose returns are filed; None when
-    the drive goes on, else the instruction or stop to print."""
+    the drive goes on, else the instruction or stop to print. The review it
+    closes on is the one past the start's send-back (`advance`), so what it
+    still holds is filed to the phase, and only an intent a human settles is
+    asked after the close."""
     reviewer, problem = filed(ctx, task, "reviewer")
     if problem:
         return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], problem)
@@ -9920,7 +10005,15 @@ def close_task(ctx, phase, task, intent_basis=None):
     stop = ci_after_close(ctx, phase, task)
     if stop is not None:
         return stop
-    asked, items = _close_plan("answer", {"items": review_items(reviewer)})
+    asked, items = _close_plan("answer", {
+        "items": review_items(reviewer),
+        "sentBack": lambda: task_mark(ctx, task, REVIEW_SENT_BACK),
+        "unsuppliable": unsuppliable_intent(reviewer)})
+    if asked == "unsent":
+        return _stopped(ctx, "%s closed with the reviewer's %s, which go back to "
+                        "its writer before the commit and were never sent; the "
+                        "close stands, so settle them at sign-off" % (
+                            task["id"], items))
     if asked == "review-answer":
         manifest, _phase = load_phase(ctx)
         closed = _mio.tasks_by_id(manifest).get(task["id"]) or task
@@ -10113,6 +10206,17 @@ def advance(ctx, manifest, phase, task, tree=None):
             return stop
     if review_turn == "dispatch":
         return dispatch(ctx, phase, task, "reviewer", tree)
+    turn, owed = _advance_plan("sendback", {
+        "reviewerFiled": reviewer is not None,
+        "sent": lambda: task_mark(ctx, task, REVIEW_SENT_BACK),
+        "owed": lambda: sendback_owed(reviewer),
+        "unsuppliable": lambda: unsuppliable_intent(reviewer)})
+    if turn == "send-back":
+        return sendback_dispatch(ctx, phase, task, reviewer, owed, tree)
+    if turn == "unsuppliable":
+        ctx["did"].append("%s's review is not sent back: its cannot-tell names "
+                          "the task's description, which no writer round "
+                          "supplies" % (task["id"],))
     # `standing` writes the journal row of the approval's use, so it is read
     # only when no answer was given in advance.
     turn, said = _advance_plan("risk", {
@@ -15928,6 +16032,115 @@ def warm_session(ctx, task, fix, tree=None):
     return (fix["session"] if idle < CACHE_LIFE_SECONDS else None), said
 
 
+def findings_dispatch(ctx, task, writer, brief, lines, head, last, tree=None,
+                      fresh=None, mark=None, what="", step=None, kind=None):
+    """THE ONE ROUTE FINDINGS TAKE TO A TASK'S WRITER - the phase review's
+    hand-back (`review_fix_dispatch`) and the task reviewer's send-back
+    (`sendback_dispatch`) both. `lines` are the findings as the prompt lists
+    them under `head`. The writer session `last` names is resumed while it is
+    warm (`warm_session`, by tree key, so a wave member's goes to its own
+    tree), prompted with the findings alone; otherwise - a cold session, or
+    `fresh` naming why none is tried - a fresh session is given the task's
+    brief, then the findings. `mark` `(kind, value)` is noted before the
+    hand-out, its value carrying the session resumed and the did-line, so a
+    dispatch is never made that a later step cannot tell was made."""
+    if fresh:
+        session, why = None, fresh
+    else:
+        session, why = warm_session(ctx, task, last, tree)
+    prompt = session_record(ctx, task, writer_state(ctx, task)["seq"])[
+        :-len(".jsonl")] + ".prompt.md"
+    try:
+        with open(brief, "r", encoding="utf-8") as fh:
+            text = fh.read()
+    except OSError as exc:
+        return _stopped(ctx, paths_last("the writer brief could not be read",
+                                        [("why", exc), ("brief", brief)]))
+    os.makedirs(os.path.dirname(prompt), exist_ok=True)
+    with open(prompt, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(resume_prompt(lines, head) if session else
+                 "%s\n\n%s\n\n%s\n" % (text.rstrip("\n"), head, "\n".join(lines)))
+    said = "%s go to %s (%s)" % (what, "a resume of session %s" % (
+        session,) if session else "a fresh writer session", why)
+    if mark is not None:
+        stop = note_mark(ctx, task, mark[0], dict(mark[1], resumed=session,
+                                                  said=said))
+        if stop is not None:
+            return stop
+    _record, argv = open_dispatch(ctx, task, 0, lambda record: writer_argv(
+        ctx, task, writer, prompt, record, tree, resume=session), tree, kind=kind)
+    ctx["did"].append(_clip(said, 120))
+    return writer_said(ctx, task["id"], writer, project_relative(ctx, prompt),
+                       argv, resume=session, step=step)
+
+
+def writer_finding_lines(findings):
+    """Each finding as a findings prompt lists it - its id when it has one,
+    severity, file and issue, then the resolution asked - the one shape both
+    routes to a writer use (`findings_dispatch`)."""
+    lines = []
+    for found in findings:
+        lines += ["- %s%s %s: %s" % ("%s " % (found["id"],) if found.get("id")
+                                     else "", found.get("severity"),
+                                     found.get("file"), found.get("issue")),
+                  "  resolution asked: %s" % (found.get("resolution") or "none",)]
+    return lines
+
+
+def sendback_lines(findings, intent, reviewer):
+    """The send-back prompt's lines: each finding (`writer_finding_lines`), then
+    the intent answer with its note."""
+    lines = writer_finding_lines(findings)
+    if intent:
+        note = ((reviewer or {}).get("intent") or {}).get("note")
+        lines.append("- %s: %s" % (intent, note or "the reviewer gave no note"))
+    return lines
+
+
+def sendback_dispatch(ctx, phase, task, reviewer, owed, tree=None):
+    """A task review the writer can still act on, back to the task's writer
+    session before the commit (`_sendback_turn`): the low findings filed to
+    the phase first - they are never sent, and the fix round's review sets
+    this return aside - then the start noted (`REVIEW_SENT_BACK`) and the
+    findings dispatched through `findings_dispatch`."""
+    findings, intent = owed
+    writer, problem = task_writer(ctx, task)
+    if problem or not writer:
+        return _stopped(ctx, problem or NO_SESSION_STOP % (task["id"],))
+    stop = unsettled_stop(ctx, task, tree)
+    if stop is not None:
+        return stop
+    lows = [f for f in (reviewer or {}).get("findings") or []
+            if isinstance(f, dict) and f.get("severity") == CARRY_SEVERITY]
+    if lows and not findings_held(load_phase(ctx)[1], lows):
+        _out, stop = _verb_or_stop(ctx, "audit-task.py", [
+            "finding", phase["id"], ctx["manifest"], "--project-dir",
+            ctx["project"], "--findings-file", "-"], stdin=json.dumps(lows))
+        if stop is not None:
+            return stop
+        ctx["did"].append("%d low finding(s) of %s filed" % (len(lows), task["id"]))
+    out, stop = _verb_or_stop(ctx, "audit-lookup.py", [
+        ctx["manifest"], "brief", task["id"], "--role", "writer", "--project",
+        ctx["project"]])
+    if stop is not None:
+        return stop
+    found = re.search(r"written: (.+)$", out.strip())
+    if not found:
+        return relay_refusal(ctx, "audit-lookup.py", 0,
+                             "%s\n(the driver found no `written:` path in this)"
+                             % (out,))
+    sent = ["%s %s" % (f.get("severity"), f.get("file")) for f in findings]
+    what = "%s's task review (%s)" % (task["id"], "; ".join(
+        sent + ([intent] if intent else [])))
+    return findings_dispatch(
+        ctx, task, writer, os.path.abspath(os.path.join(
+            ctx["project"], found.group(1).strip())),
+        sendback_lines(findings, intent, reviewer), TASK_REVIEW_FIX_HEAD,
+        last_writer_session(ctx, task) or {}, tree,
+        mark=(REVIEW_SENT_BACK, {"findings": len(findings), "intent": intent}),
+        what=what, step=SENDBACK_STEP, kind=SENDBACK_KIND)
+
+
 def review_fix_dispatch(ctx, phase, task, writer, brief, fix, tree=None):
     """A re-opened task's writer dispatch, carrying the confirmed findings:
     the first one `--resume`s its last session while that is warm
@@ -15940,46 +16153,15 @@ def review_fix_dispatch(ctx, phase, task, writer, brief, fix, tree=None):
     _manifest, phase = load_phase(ctx)
     held = dict((f.get("id"), f) for f in (phase.get("review") or {}).get("findings")
                 or [] if isinstance(f, dict))
-    lines = []
-    for fid in fix.get("findings") or []:
-        found = held.get(fid) or {}
-        lines += ["- %s %s %s: %s" % (fid, found.get("severity"), found.get("file"),
-                                      found.get("issue")),
-                  "  resolution asked: %s" % (found.get("resolution") or "none",)]
+    lines = writer_finding_lines([dict(held.get(fid) or {}, id=fid)
+                                  for fid in fix.get("findings") or []])
     lines += fix_prove_lines(task)
-    if carried:
-        session, why = None, ("a dispatch of start %s already carried them, so "
-                              "this one starts afresh with the task's brief"
-                              % (carried[-1],))
-    else:
-        session, why = warm_session(ctx, task, fix, tree)
-    prompt = session_record(ctx, task, writer_state(ctx, task)["seq"])[
-        :-len(".jsonl")] + ".prompt.md"
-    try:
-        with open(brief, "r", encoding="utf-8") as fh:
-            text = fh.read()
-    except OSError as exc:
-        return _stopped(ctx, paths_last("the writer brief could not be read",
-                                        [("why", exc), ("brief", brief)]))
-    os.makedirs(os.path.dirname(prompt), exist_ok=True)
-    with open(prompt, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(resume_prompt(lines, REVIEW_FIX_HEAD) if session else
-                 "%s\n\n%s\n\n%s\n" % (text.rstrip("\n"), REVIEW_FIX_HEAD,
-                                       "\n".join(lines)))
-    said = "%s go to %s (%s)" % (
-        finding_list(fix.get("findings") or []), "a resume of session %s" % (
-            session,) if session else "a fresh writer session", why)
-    # Noted before the hand-out, so a dispatch is never made that a later one
-    # cannot tell carried the findings.
-    stop = note_mark(ctx, task, REVIEW_FIX_SENT, {
-        "of": fix.get("from"), "resumed": session, "said": said})
-    if stop is not None:
-        return stop
-    _record, argv = open_dispatch(ctx, task, 0, lambda record: writer_argv(
-        ctx, task, writer, prompt, record, tree, resume=session), tree)
-    ctx["did"].append(_clip(said, 120))
-    return writer_said(ctx, task["id"], writer,
-                       project_relative(ctx, prompt), argv, resume=session)
+    fresh = ("a dispatch of start %s already carried them, so this one starts "
+             "afresh with the task's brief" % (carried[-1],)) if carried else None
+    return findings_dispatch(
+        ctx, task, writer, brief, lines, REVIEW_FIX_HEAD, fix, tree, fresh=fresh,
+        mark=(REVIEW_FIX_SENT, {"of": fix.get("from")}),
+        what=finding_list(fix.get("findings") or []))
 
 
 def resolve_fixed(ctx, fixed):
