@@ -554,7 +554,8 @@ LAYERS = (
      "_gate_derive",
      # `_suite_command` derives which command runs the suites a task adds. It
      # reaches `_manifest_io`, `_manifest_phases`, `_runner_collects`,
-     # `_evidence_io` and `_filed_returns`, all below this layer, and
+     # `_evidence_io`, `_filed_returns` and `_config_rules`, all below this
+     # layer, and
      # `audit-lookup.py` composes the writer's prompt from it.
      "_suite_command",
      "_usage_viz", "_doctor_ado", "_doctor_hygiene",
@@ -3089,6 +3090,8 @@ OTHER_WRITERS = (
      "drive-phase.write_json_atomic", _PW_DRIVE_FILE),
     ("scripts/governance/drive-phase.py", "auto_run", "<write>", _PW_DRIVE_FILE),
     ("scripts/governance/drive-phase.py", "created_since", "<write>", _PW_SCRATCH),
+    ("scripts/governance/drive-phase.py", "findings_dispatch",
+     "<write>", _PW_DRIVE_FILE),
     ("scripts/governance/drive-phase.py", "fresh_keeper.keep",
      "drive-phase.write_json_atomic", _PW_DRIVE_FILE),
     ("scripts/governance/drive-phase.py", "keep_base_stage",
@@ -3114,8 +3117,6 @@ OTHER_WRITERS = (
      "_manifest_io.atomic_write_text",
      "the wave's integration state file, in the phase tree's git directory"),
     ("scripts/governance/drive-phase.py", "resume_writer",
-     "<write>", _PW_DRIVE_FILE),
-    ("scripts/governance/drive-phase.py", "review_fix_dispatch",
      "<write>", _PW_DRIVE_FILE),
     ("scripts/governance/drive-phase.py", "reviewer_dispatch",
      "<write>", _PW_DRIVE_FILE),

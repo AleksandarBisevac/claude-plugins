@@ -2794,13 +2794,15 @@ def _writer_suite_invariant_cases(check):
          ()),
         ("no gate", (), (), ()),
     )
-    gaps = []
+    gaps, strays = [], []
     for name, gate, slow, known in fixtures:
-        ok, lines = _ws_compose(_ws_suites_manifest(gate, suites, known), slow)
+        manifest = _ws_suites_manifest(gate, suites, known)
+        ok, lines = _ws_compose(manifest, slow)
         if not ok:
             gaps.append((name, "raised", lines))
             continue
         items = _ws_items(lines)
+        strays += [(name,) + s for s in _ws_unrendered(manifest, slow, lines)]
         for suite in suites:
             if len(_ws_naming(items, suite)) != 1:
                 gaps.append((name, suite, _ws_naming(items, suite)))
@@ -2809,6 +2811,56 @@ def _writer_suite_invariant_cases(check):
           "named by exactly "
           "one bullet under 'Before you finish': gaps=%r" % (gaps,),
           gaps == [])
+    # A slow step naming exactly the task's suite: its own cut is the held
+    # step, so a run line for it would be a command also left to the phase gate.
+    exact = "%s tests/test_refund.py" % (sweep,)
+    for mode in ("tdd", "regression"):
+        manifest = _ws_suites_manifest((exact,))
+        manifest["phases"][0]["tasks"][0]["tests"].update(
+            mode=mode, expectRedFirst=mode == "tdd")
+        ok, lines = _ws_compose(manifest, ((exact, 400000, 3),))
+        strays += ([("slow exact " + mode,) + s for s in
+                    _ws_unrendered(manifest, ((exact, 400000, 3),), lines)]
+                   if ok else [("slow exact " + mode, "raised", lines)])
+    check("ws40 every suite line of the writer prompt, over the same fixtures, "
+          "is the rendering of suite_plan's entry for that suite, and no "
+          "command is both a line to run and in the 'Do not run' sentence: %r"
+          % (strays,), strays == [])
+
+
+def _ws_unrendered(manifest, slow, lines, left=_WP_LEFT):
+    """`[(what, line)]` for each way `lines`, the writer prompt for `manifest`,
+    is not a rendering of `_suite_command.suite_plan`'s answer: a bullet that
+    is neither a listed step nor an entry's rendering, a suite named on a
+    bullet that is not its own entry's, and a run line whose command the "Do
+    not run" sentence also names."""
+    phase = manifest["phases"][0]
+    plan = M._suites.suite_plan(manifest, phase, phase["tasks"][0], left, slow)
+    steps = [s["command"] for s in plan["steps"] if s["held"] is None]
+    held = [s["command"] for s in plan["steps"] if s["held"]]
+
+    def shows(line, command):
+        return line == "- %s" % (command,) or line.startswith("- %s (" % (command,))
+
+    def rendering(e):
+        if e["who"] == "writer":
+            return ("- %s" % (e["command"],) if e["command"] in steps
+                    else "- %s (%s)" % (e["command"], e["reason"]))
+        return "- %s" % (e["reason"],) if e["who"] == "none" else None
+
+    items = _ws_items(lines)
+    out = [("a line twice", line) for i, line in enumerate(items) if line in items[:i]]
+    for line in items:
+        is_step = any(shows(line, c) for c in steps)
+        mine = [e for e in plan["entries"] if e["suite"] in line.replace(":", " ").split()]
+        if not is_step and line not in [rendering(e) for e in plan["entries"]] \
+                and line not in ("- " + M.NOTHING_IN_FOREGROUND, "- none declared"):
+            out.append(("a line no entry renders", line))
+        if not is_step and [e for e in mine if rendering(e) != line]:
+            out.append(("a suite on another entry's line", line))
+        if any(shows(line, c) for c in held):
+            out.append(("run and do-not-run", line))
+    return out
 
 
 _DI_FILES = {

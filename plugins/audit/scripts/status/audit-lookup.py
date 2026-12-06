@@ -865,6 +865,14 @@ def writer_closing_line(task):
             % (", and ".join(parts),))
 
 
+def _unique(items):
+    out = []
+    for item in items:
+        if item not in out:
+            out.append(item)
+    return out
+
+
 def _or_list(items):
     return items[0] if len(items) == 1 else (
         "%s or %s" % (", ".join(items[:-1]), items[-1]))
@@ -909,7 +917,7 @@ def gate_step_readings(rows, entries):
 
 # What a command cut down to the task's own suites says beside itself, and what
 # the list says when the gate declares commands and none is left to the writer.
-OWN_SUITES_NOTE = "the tests this task adds, from the gate command naming them"
+OWN_SUITES_NOTE = _suites.OWN_SUITES_NOTE
 # What the prompt says of the command red-first runs when it comes from a gate
 # command left to the phase gate: the drive's run, never one asked of the writer.
 DRIVE_RUNS_LINE = ("The drive runs %s itself after your session, for the "
@@ -983,90 +991,43 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     gate whose every declared command is left to the phase gate says so in
     the list, which reads `none declared` only when the gate declares none.
 
-    The command for the task's own suites is `_suite_command.own_suites`'
-    answer - the one red-first runs, so the line and the proof's command are
-    one string, not two derivations agreeing. A gate command naming a
-    `tests.add` file is listed cut to the task's own suites, under
-    `OWN_SUITES_NOTE`, unless that cut is itself a listed or held-back
-    command; a command made from a step `phase_gate_only` names is no line
-    to run, and no such step is handed a suite - for a task that owes
-    red-first (`_filed_returns.owes_red_first`) the prompt says once
-    (`DRIVE_RUNS_LINE`) that red-first's run of it is the drive's, and for
-    any other it says only that the step is left to the phase gate; a
-    command derived from a declared step is listed under the given-suites note
-    when no listed command already runs the suites; a command that could not
-    be cut is not listed again, being a gate entry already.
-
-    Every `tests.add` file read as a suite is then on the list, whatever the
-    gate's steps are spelled as (`_suite_command.suite_coverage`): run by a
-    listed command, run by the command above, by a further command derived
-    from a declared step whose runner the plan spells with that kind of suite
-    path - each runner its own line when the suites go to several - or named
-    on a line of its own with the reason no command could be given for it. Only the prompt changes: the
+    Which command runs each suite the task adds, and who runs it, is
+    `_suite_command.suite_plan`'s answer, asked once; this renders it and
+    decides nothing about a suite. A `writer` entry whose command is not a
+    listed step is one line under its note (`OWN_SUITES_NOTE` for a cut, the
+    given-suites note for a derived command), once however many suites share
+    it; a `drive` entry is `DRIVE_RUNS_LINE`, once per command; a `phase-gate`
+    entry adds nothing, its step being in the "Do not run" sentence already;
+    a `none` entry is its reason, a line of its own. The command red-first
+    runs is the same answer's `red`, so the line and the proof's command are
+    one string, not two derivations agreeing. Only the prompt changes: the
     gate the drive runs after the session is the one `_task_gate` reads from
     the plan. `slow` left empty reads no ledger, and the prompt then holds no
     mean."""
     tests = task.get("tests") or {}
     files = [f for f in (task.get("files") or []) if isinstance(f, str)]
     added = [a for a in (tests.get("add") or []) if isinstance(a, str) and a.strip()]
-    entries, _whose = _task_gate(manifest, phase, task)
-    readings = dict((r[0], (r[1], r[2])) for r in slow)
-    own_files = _fr.tests_add_files(task)
-    left, held, plain, ran, own, slowed = [], [], [], [], [], False
-    resolved = _evio.resolved_commands(manifest, entries)
-    meta = manifest.get("meta") if isinstance(manifest.get("meta"), dict) else {}
-    build = meta.get("buildCommands") if isinstance(meta.get("buildCommands"), dict) else {}
-    steps = [(name, build.get(name, name)) for name, _c in resolved]
-    split = _config_rules.phase_gate_only_split(
-        resolved, _evio.phase_gate_steps(manifest, phase), phase_gate_only)
-    to_phase = set(name for name, _command, _matched in split["left"])
-    unheld = set(name for name, _command, _matched in split["unheld"])
-    listed = []
-    for name, command in resolved:
-        mean_ms, runs = readings.get(name, (None, None))
-        notes = [UNHELD_NOTE] if name in unheld else []
-        if _evio.outlives_foreground(mean_ms):
-            slowed = True
-            left.append("%s (%s)" % (command, _slow_basis(mean_ms, runs)))
-            held.append(command)
-            continue
-        if name in to_phase:
-            left.append(command)
-            held.append(command)
-            continue
-        if name in readings and mean_ms is None:
-            notes.append(UNMEASURED_NOTE)
-        plain.append("%s (%s)" % (command, "; ".join(notes)) if notes
-                     else command)
-        ran.append(command)
-        listed.append(build.get(name, name))
-    mine, how, _basis = _suites.own_suites(manifest, phase, task)
-    # A step left to the phase gate is offered no suite: rewriting it would be
-    # a run line for a command the plan says the writer may not run.
-    offered = [(name, raw) for name, raw in steps if name not in to_phase]
-    derived_all = _suites.suite_coverage(manifest, steps, listed, own_files)[0]
-    derived_here = _suites.suite_coverage(manifest, offered, listed, own_files)[0]
-    # A command from a step left to the phase gate is never the writer's to
-    # run. Only red-first runs it after the session, and only for a task that
-    # owes red-first, so only that task is told the drive runs it; any other
-    # is told the step is left to the phase gate and nothing more.
-    from_phase = mine is not None and (
-        any(n in to_phase for n in _suites.naming_steps(steps, task))
-        if how in (_suites.OWN_CUT, _suites.OWN_NAMED)
-        else mine in derived_all and mine not in derived_here)
-    drives = from_phase and _fr.owes_red_first(task)
-    # A naming step whose own cut is already a listed command runs those
-    # suites; the rest are given by `suite_coverage` below rather than run twice.
-    sources = _suites.naming_steps(steps, task)
-    cut_listed = any(_suites.own_suite_command(c, own_files) in ran
-                     for name, c in resolved if name in sources)
-    # A derived command beside a listed whole run would run the suites twice,
-    # and a held-back command is never also a command to run.
-    if (not from_phase and not cut_listed and mine is not None and mine not in ran
-            and mine not in held
-            and (how == _suites.OWN_CUT or mine in derived_here)):
-        own.append((mine, OWN_SUITES_NOTE if how == _suites.OWN_CUT
-                    else _suites.GIVEN_SUITES_NOTE))
+    plan = _suites.suite_plan(manifest, phase, task, phase_gate_only, slow)
+    steps, entries = plan["steps"], plan["entries"]
+    left = [("%s (%s)" % (s["command"], _slow_basis(s["mean_ms"], s["runs"]))
+             if s["held"] == "slow" else s["command"]) for s in steps if s["held"]]
+    slowed = any(s["held"] == "slow" for s in steps)
+    plain = []
+    for step in [s for s in steps if s["held"] is None]:
+        notes = ([UNHELD_NOTE] if step["unheld"] else []) + (
+            [UNMEASURED_NOTE] if step["read"] and step["mean_ms"] is None else [])
+        plain.append("%s (%s)" % (step["command"], "; ".join(notes)) if notes
+                     else step["command"])
+    ran = [s["command"] for s in steps if s["held"] is None]
+    # One rendering per entry: a writer command no listed step already is,
+    # under its note; the drive's run; the reason no command could be given.
+    # A phase-gate entry's step is in the "Do not run" sentence already.
+    writer_lines = _unique("- %s (%s)" % (e["command"], e["reason"]) for e in entries
+                           if e["who"] == _suites.WHO_WRITER and e["command"] not in ran)
+    drive_lines = _unique(DRIVE_RUNS_LINE % (e["command"],) for e in entries
+                          if e["who"] == _suites.WHO_DRIVE)
+    unrun_lines = _unique("- %s" % (e["reason"],) for e in entries
+                          if e["who"] == _suites.WHO_NONE)
     lines = ["Implement the following task in this repository.", "",
              "Task: %s" % (task.get("title"),), ""]
     lines += _verbatim(task.get("description"), _fr.no_description(task))
@@ -1082,19 +1043,14 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     elif pre_problem:
         lines += ["", pre_gate_unusable_line(pre_problem)]
     lines += ["", "Before you finish, check that everything passes:"]
-    derived, unrun = _suites.suite_coverage(
-        manifest, offered, listed + [c for c, _note in own]
-        + ([mine] if from_phase else []), own_files)
-    run = ["- %s" % (c,) for c in plain] + [
-        "- %s (%s)" % (c, note) for c, note in own] + [
-        "- %s (%s)" % (c, _suites.GIVEN_SUITES_NOTE) for c in derived]
-    lines += run or ["- %s" % (NOTHING_IN_FOREGROUND if resolved else "none declared",)]
-    lines += ["- %s" % (u,) for u in unrun]
+    run = ["- %s" % (c,) for c in plain] + writer_lines
+    lines += run or ["- %s" % (NOTHING_IN_FOREGROUND if steps else "none declared",)]
+    lines += unrun_lines
     if left:
         lines += ["", "Do not run %s: left to the phase gate." % (_or_list(left),)]
         lines += [foreground_bound_line()] if slowed else []
-    if drives:
-        lines += ["", DRIVE_RUNS_LINE % (mine,)]
+    for line in drive_lines:
+        lines += ["", line]
     lines += ["", WRITER_COMMIT_LINE, "", writer_closing_line(task)]
     return lines
 

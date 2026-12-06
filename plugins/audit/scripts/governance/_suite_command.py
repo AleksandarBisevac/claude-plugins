@@ -44,6 +44,7 @@ import _manifest_phases as _phases  # noqa: E402  (the one reading of a command'
 import _evidence_io as _evio  # noqa: E402  (resolved_commands: `meta.nodePreamble`)
 import _filed_returns as _fr  # noqa: E402  (names_path: whether a command names a file)
 import _runner_collects as _collects  # noqa: E402  (which language a runner reads)
+import _config_rules  # noqa: E402  (phase_gate_only_split: which steps the writer may run)
 
 
 # --- one command, read word by word ----------------------------------------------
@@ -404,6 +405,16 @@ def suite_coverage(manifest, steps, listed, suites):
     plan hands that runner, in place of its own path arguments
     (`_rewritten`); a compound step is never given one, since which of its
     commands a path belongs to is a guess the writer would pay for."""
+    given, rest, offers, known = _coverage(manifest, steps, listed, suites)
+    return ([command for command, _suites, _name in given],
+            [_unrun_line(f, offers, known) for f in rest])
+
+
+def _coverage(manifest, steps, listed, suites):
+    """`suite_coverage`'s reading before it is worded: `(given, rest, offers,
+    known)` - `given` `[(command, suites, step name)]`, one per step handed
+    suites, `rest` the suites no listed command runs and no step was handed,
+    `offers` `_step_offer`'s answer per step and `known` the plan's runners."""
     wanted = [f for i, f in enumerate(suites)
               if f not in suites[:i] and _phases.is_suite_path(f)]
     known = suite_taking_runners(manifest) if wanted else {}
@@ -411,20 +422,20 @@ def suite_coverage(manifest, steps, listed, suites):
              if not any(_fr.names_path(c, f) or _runs_whole_tree(c, known, f)
                         for c in listed)]
     if not unrun:
-        return [], []
+        return [], [], [], known
     offers = [_step_offer(raw, known) for _name, raw in steps]
-    derived, given = [], []
-    for (simple, _why), (_name, raw) in zip(offers, steps):
+    given, taken = [], []
+    for (simple, _why), (name, raw) in zip(offers, steps):
         if simple is None:
             continue
         words, values, runner, at = simple
-        mine = [f for f in unrun if f not in given and _takes_kind(known[runner], f)]
+        mine = [f for f in unrun if f not in taken and _takes_kind(known[runner], f)]
         if mine:
             command = _rewritten(raw, words, _slots(values, at),
                                  [shlex.quote(f) for f in mine])
-            derived.append(_evio.resolved_commands(manifest, [command])[0][1])
-            given += mine
-    return derived, [_unrun_line(f, offers, known) for f in unrun if f not in given]
+            given.append((_evio.resolved_commands(manifest, [command])[0][1], mine, name))
+            taken += mine
+    return given, [f for f in unrun if f not in taken], offers, known
 
 
 # --- the one command that runs a task's added suites ------------------------------
@@ -538,8 +549,12 @@ def _from_naming(manifest, naming, added):
     frames = [_frame(x) for x in simples if x is not None]
     runner = frames[0][0] if frames else None
     kinds = suite_taking_runners(manifest).get(runner, set()) if runner else set()
+    # A frame carrying an option that may select cases (`-k smoke`) would
+    # select among the suites joined to it too, so a suite no step names is
+    # never handed to one.
     joinable = (None not in simples and all(f == frames[0] for f in frames)
-                and all(_takes_kind(kinds, f) for f in rest))
+                and all(_takes_kind(kinds, f) for f in rest)
+                and not (rest and _selects_cases(simples[0][1], simples[0][3])))
     if joinable:
         words, values, _r, at = simples[0]
         suites = [f for f in added if f in named or f in rest]
@@ -560,8 +575,7 @@ def naming_steps(steps, task):
     """The names, among `steps` (`[(name, raw)]`, each step before
     `meta.nodePreamble`), of the steps naming a `tests.add` file of `task` - a
     bare basename read as `_added_paths` reads it. The steps `own_suites` cuts
-    its command from, which the writer's prompt asks after: a command cut from
-    a step left to the phase gate is the drive's to run, not the writer's."""
+    its command from, and `suite_plan`'s `binding`."""
     added = _added_paths(_fr.tests_add_files(task), [raw for _n, raw in steps])
     return [name for name, raw in steps
             if any(_fr.names_path(raw, f) for f in added)]
@@ -571,9 +585,8 @@ def own_suites(manifest, phase, task):
     """`(command, how, basis)` - the one command that runs the suites `task`
     adds, `how` it was reached (`OWN_CUT`, `OWN_NAMED`, `OWN_GIVEN`) and a
     basis when the answer needs one - or `(None, None, basis)` saying why there
-    is none. THE ONE ANSWER both readers take: red-first runs `command`
-    (`suite_command`), and the writer's prompt lists the same string under the
-    note `how` selects, so the two cannot differ.
+    is none: the command red-first runs (`suite_command`), and `suite_plan`'s
+    `red`, from which the writer's prompt takes the same string.
 
     First the gate steps naming a `tests.add` file - a bare basename read as
     the one path the steps name for it (`_added_paths`) - each step read
@@ -595,28 +608,31 @@ def own_suites(manifest, phase, task):
     for runs whose counts are separate claims. So the answer is None with a
     basis naming every derived command; the prompt still lists each of them.
     Otherwise None, with `suite_coverage`'s reason line (`_unrun_line`)."""
-    entries, _whose = _fr.task_gate_entries(phase, task)
-    resolved = _evio.resolved_commands(manifest, entries)
-    meta = manifest.get("meta") if isinstance(manifest.get("meta"), dict) else {}
-    build = meta.get("buildCommands") if isinstance(meta.get("buildCommands"), dict) else {}
-    steps = [(name, build.get(name, name)) for name, _c in resolved]
+    steps = [(s["name"], s["raw"]) for s in gate_steps(manifest, phase, task)]
+    return _red(manifest, steps, task)[:3]
+
+
+def _red(manifest, steps, task):
+    """`own_suites`' answer over `steps` (`[(name, raw)]`), with the names of
+    the steps its command was made from as a fourth item."""
     added = _added_paths(_fr.tests_add_files(task), [raw for _n, raw in steps])
     naming = [(name, raw) for name, raw in steps if name in naming_steps(steps, task)]
     if naming:
-        return _from_naming(manifest, naming, added)
-    derived, unrun = suite_coverage(manifest, steps, [], added)
-    if len(derived) > 1:
+        command, how, basis = _from_naming(manifest, naming, added)
+        return command, how, basis, [name for name, _raw in naming]
+    given, rest, offers, known = _coverage(manifest, steps, [], added)
+    if len(given) > 1:
         return None, None, (
             "the suites %s adds go to more than one runner (%s), and red-first "
             "grades one runner's run, so no one command runs them"
-            % (task.get("id"), "; ".join("`%s`" % (c,) for c in derived)))
-    if derived:
-        return derived[0], OWN_GIVEN, None
-    if unrun:
-        return None, None, "; ".join(unrun)
+            % (task.get("id"), "; ".join("`%s`" % (c,) for c, _s, _n in given))), []
+    if given:
+        return given[0][0], OWN_GIVEN, None, [given[0][2]]
+    if rest:
+        return None, None, "; ".join(_unrun_line(f, offers, known) for f in rest), []
     return None, None, ("no tests.add file of %s (%s) is read as a suite, so no "
                         "command to run it could be derived"
-                        % (task.get("id"), ", ".join(added)))
+                        % (task.get("id"), ", ".join(added))), []
 
 
 def suite_command(manifest, phase, task):
@@ -634,3 +650,160 @@ def named_gate_command(manifest, phase, task):
     which `suite_command`'s cut no longer is."""
     entries, _whose = _fr.task_gate_entries(phase, task)
     return naming_command(task, _evio.resolved_commands(manifest, entries))
+
+
+# --- who runs each suite a task adds: the one plan --------------------------------
+# Who runs an entry of `suite_plan`: the writer (a command it is told to run),
+# the drive (red-first's run after the session), the phase gate (its only
+# command is held there), or nobody (no command could be given).
+WHO_WRITER, WHO_DRIVE, WHO_PHASE, WHO_NONE = "writer", "drive", "phase-gate", "none"
+OWN_SUITES_NOTE = "the tests this task adds, from the gate command naming them"
+LISTED_NOTE = "run by the listed gate command `%s`"
+
+
+def gate_steps(manifest, phase, task, phase_gate_only=(), slow=()):
+    """The task's gate steps in order, each `{"name", "raw", "command", "held",
+    "unheld", "mean_ms", "runs", "read"}`: `raw` the step before
+    `meta.nodePreamble`, `command` after it; `held` "slow" when its recorded
+    mean outlives the foreground bound, else "phase" when
+    `executor.phaseGateOnly` leaves it to the phase gate, else None; `unheld`
+    when phaseGateOnly names it but the phase gate does not hold it; `read`
+    whether `slow` (`[(name, mean_ms, runs)]`) carries a reading for it."""
+    entries, _whose = _fr.task_gate_entries(phase, task)
+    resolved = _evio.resolved_commands(manifest, entries)
+    meta = manifest.get("meta") if isinstance(manifest.get("meta"), dict) else {}
+    build = meta.get("buildCommands") if isinstance(meta.get("buildCommands"), dict) else {}
+    split = _config_rules.phase_gate_only_split(
+        resolved, _evio.phase_gate_steps(manifest, phase), phase_gate_only)
+    to_phase = set(name for name, _command, _matched in split["left"])
+    unheld = set(name for name, _command, _matched in split["unheld"])
+    readings = dict((r[0], (r[1], r[2])) for r in slow)
+    out = []
+    for name, command in resolved:
+        mean_ms, runs = readings.get(name, (None, None))
+        held = ("slow" if _evio.outlives_foreground(mean_ms)
+                else "phase" if name in to_phase else None)
+        out.append({"name": name, "raw": build.get(name, name), "command": command,
+                    "held": held, "unheld": name in unheld, "mean_ms": mean_ms,
+                    "runs": runs, "read": name in readings})
+    return out
+
+
+def _held_reason(step):
+    if step["held"] == "slow":
+        return ("its only command is left to the phase gate: `%s` outlives the "
+                "foreground bound (a recorded mean of %d ms over %d runs)"
+                % (step["command"], step["mean_ms"], step["runs"]))
+    return ("its only command is left to the phase gate by "
+            "executor.phaseGateOnly (`%s`)" % (step["command"],))
+
+
+def _entry(suite, command, who, reason):
+    return {"suite": suite, "command": command, "who": who, "reason": reason}
+
+
+def _red_entries(task, steps, wanted, red, sources, covering):
+    """`(entries, rest)` when red-first has one command: `entries` a dict, by
+    suite, for every suite that command names, and `rest` the suites left for
+    `_suite_entries`. Who runs red-first's command decides who runs each suite
+    it names, so the prompt and red-first never name two commands that
+    disagree about one suite."""
+    mine, how, _basis = red
+    named = [f for f in wanted if _fr.names_path(mine, f)]
+    rest = [f for f in wanted if f not in named]
+    holder = next((s for s in steps if s["held"] and (
+        s["command"] == mine or (s["held"] == "phase" and s["name"] in sources))), None)
+    if holder is not None:
+        who = WHO_DRIVE if _fr.owes_red_first(task) else WHO_PHASE
+        return dict((f, _entry(f, mine, who, _held_reason(holder))) for f in named), rest
+    run = [s for s in steps if s["held"] is None]
+    if mine in [s["command"] for s in run]:
+        return dict((f, _entry(f, mine, WHO_WRITER, LISTED_NOTE % (mine,)))
+                    for f in named), rest
+    # A step whose own cut is itself, listed, already runs its suites, and a
+    # derived command beside a listed whole run would run them twice: the
+    # listed command runs each suite it covers, with red-first's own command on
+    # the entry's reason, and the rest are given on their own. The cut is read
+    # on the raw step, before the preamble makes it compound.
+    listed = [s["raw"] for s in run]
+    cut_listed = any(own_suite_command(s["raw"], wanted) in listed
+                     for s in run if s["name"] in sources)
+    cover = dict((f, covering(f)) for f in named)
+    if (cut_listed or how == OWN_GIVEN) and any(cover.values()):
+        return dict((f, _entry(f, c, WHO_WRITER, "%s; red-first runs `%s`"
+                               % (LISTED_NOTE % (c,), mine)))
+                    for f, c in cover.items() if c), rest + [
+                        f for f in named if not cover[f]]
+    note = OWN_SUITES_NOTE if how == OWN_CUT else GIVEN_SUITES_NOTE
+    return dict((f, _entry(f, mine, WHO_WRITER, note)) for f in named), rest
+
+
+def _suite_entries(manifest, steps, wanted, covering):
+    """The entries, by suite, for `wanted` suites red-first's command does not
+    settle: each on its own -
+    a listed command running it, a command derived from a step the writer may
+    run, one derived from a step left to the phase gate, or the reason none can
+    be given, read against every DECLARED step."""
+    entries = dict((f, _entry(f, covering(f), WHO_WRITER, LISTED_NOTE % (covering(f),)))
+                   for f in wanted if covering(f))
+    rest = [f for f in wanted if f not in entries]
+    listed = [s["raw"] for s in steps if s["held"] is None]
+    by_command = dict((s["command"], s) for s in steps if s["held"])
+    by_name = dict((s["name"], s) for s in steps)
+    offered = [(s["name"], s["raw"]) for s in steps if s["held"] != "phase"]
+    given, rest, _offers, _known = _coverage(manifest, offered, listed, rest)
+    for command, suites, _name in given:
+        holder = by_command.get(command)
+        for f in suites:
+            entries[f] = (_entry(f, command, WHO_PHASE, _held_reason(holder)) if holder
+                          else _entry(f, command, WHO_WRITER, GIVEN_SUITES_NOTE))
+    declared = [(s["name"], s["raw"]) for s in steps]
+    given, rest, offers, known = _coverage(manifest, declared, listed, rest)
+    for command, suites, name in given:
+        for f in suites:
+            entries[f] = _entry(f, command, WHO_PHASE, _held_reason(by_name[name]))
+    for f in rest:
+        entries[f] = _entry(f, None, WHO_NONE, _unrun_line(f, offers, known))
+    return entries
+
+
+def suite_plan(manifest, phase, task, phase_gate_only=(), slow=()):
+    """THE ONE ANSWER to which command runs each suite `task` adds and who runs
+    it: `{"steps", "entries", "red", "binding"}`.
+
+    `steps` is `gate_steps`' reading of the gate. `entries` holds one
+    `{"suite", "command", "who", "reason"}` per `tests.add` file read as a
+    suite (a bare basename read as `_added_paths` reads it, once): `who` is
+    `WHO_WRITER` (the writer runs `command`; `reason` its note), `WHO_DRIVE`
+    (red-first runs it after the session - only for a task
+    `_filed_returns.owes_red_first` names), `WHO_PHASE` (its only command is
+    held for the phase gate, by `executor.phaseGateOnly` or by the foreground
+    bound) or `WHO_NONE` (`command` None, `reason` `_unrun_line`'s sentence
+    against the declared steps). `red` is `own_suites`' `(command, how,
+    basis)`, read from the plan alone, so `phase_gate_only` and `slow` cannot
+    move it. `binding` is the resolved command of every step naming an added
+    suite, whose recorded run may stand for red-first's fix leg.
+
+    The writer's prompt renders its suite lines from `entries` and nothing
+    else, so it cannot tell the writer a command red-first does not run, or
+    run a command it also says is left to the phase gate."""
+    steps = gate_steps(manifest, phase, task, phase_gate_only, slow)
+    pairs = [(s["name"], s["raw"]) for s in steps]
+    mine, how, basis, sources = _red(manifest, pairs, task)
+    added = _added_paths(_fr.tests_add_files(task), [raw for _n, raw in pairs])
+    wanted = [f for f in added if _phases.is_suite_path(f)]
+    naming = naming_steps(pairs, task)
+    binding = [s["command"] for s in steps if s["name"] in naming]
+    known = suite_taking_runners(manifest) if wanted else {}
+    run = [s for s in steps if s["held"] is None]
+
+    def covering(f):
+        return next((s["command"] for s in run if _fr.names_path(s["raw"], f)
+                     or _runs_whole_tree(s["raw"], known, f)), None)
+
+    by_suite, rest = ({}, wanted) if mine is None else _red_entries(
+        task, steps, wanted, (mine, how, basis), sources, covering)
+    if rest:
+        by_suite.update(_suite_entries(manifest, steps, rest, covering))
+    return {"steps": steps, "entries": [by_suite[f] for f in wanted], "red": (mine, how, basis),
+            "binding": binding}

@@ -3278,7 +3278,8 @@
       "P156.7",
       "P197.3",
       "P200.7",
-      "P201.2"
+      "P201.2",
+      "P201.6-zs2"
     ],
     "plugins/audit/commands/audit.md": [
       "P1.6",
@@ -4259,7 +4260,8 @@
       "P197.39-m4f",
       "P200.3",
       "P200.5",
-      "P201.1"
+      "P201.1",
+      "P201.6-zs2"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -7403,7 +7405,8 @@
       "P200.12-vww",
       "P200.13-vww",
       "P201.2",
-      "P201.3"
+      "P201.3",
+      "P201.6-zs2"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -12582,7 +12585,8 @@
       "P200.11-vww",
       "P201.1",
       "P201.2",
-      "P201.4"
+      "P201.4",
+      "P201.6-zs2"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -13683,7 +13687,8 @@
       "P195.17-fj9",
       "P199.10",
       "P199.34-qq3",
-      "P200.4"
+      "P200.4",
+      "P201.3"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -14603,7 +14608,8 @@
       "P201.2",
       "P201.3",
       "P201.4",
-      "P201.5"
+      "P201.5",
+      "P201.6-zs2"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -14931,7 +14937,8 @@
       "P200.12-vww",
       "P200.13-vww",
       "P201.2",
-      "P201.3"
+      "P201.3",
+      "P201.6-zs2"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -15423,7 +15430,8 @@
       "P200.13-vww",
       "P201.1",
       "P201.2",
-      "P201.4"
+      "P201.4",
+      "P201.6-zs2"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -16903,6 +16911,9 @@
     ],
     "changelog.d/P200.13-vww.fixed.md": [
       "P200.13-vww"
+    ],
+    "changelog.d/P201.6-zs2.fixed.md": [
+      "P201.6-zs2"
     ]
   },
   "bugs": [

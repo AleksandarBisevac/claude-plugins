@@ -3939,22 +3939,24 @@ the changed path and whether the diff keeps each. Nothing grades those answers m
 
 The writer's prompt (`compose_writer_prompt`) leaves a gate step whose recorded mean is past
 `_evidence_io.FOREGROUND_BOUND_MS` to the phase gate, and still tells the writer to run the
-tests it adds. The line for those tests is `_suite_command.own_suites`' answer - the command
-red-first runs, one string from one call: a gate command naming a `tests.add` file is listed
-cut down to those suites (`_suite_command.own_suite_command` — the step's own runner and flags,
-every other path it names dropped, and every word that may be an option's value kept where it
-stands) unless the cut is itself a listed command or one left to the
-phase gate. A compound command cannot be cut and is not listed again. A command made from a step
-`executor.phaseGateOnly` leaves to the phase gate is never a line to run, and no such step is
-handed a suite: red-first's run of it is the drive's, and for a task that owes red-first
-(`_filed_returns.owes_red_first`) the prompt says so in one line of its own (`DRIVE_RUNS_LINE`),
-so it never says both "run X" and "do not run X". A task that owes none is told only that the
-step is left to the phase gate, since nothing runs the cut after its session. A gate whose every declared command is
+tests it adds. Which command runs each of those tests, and who runs it, is one answer asked once:
+`_suite_command.suite_plan`, whose entries say per suite `writer`, `drive`, `phase-gate` or
+`none`. The prompt renders its run lines, its "Do not run" sentence and `DRIVE_RUNS_LINE` from
+that answer and decides nothing about a suite itself, so a suite cannot be both a line to run and
+a command held back. A gate command naming a `tests.add` file is listed cut down to those suites
+(`_suite_command.own_suite_command` — the step's own runner and flags, every other path it names
+dropped, and every word that may be an option's value kept where it stands) unless the cut is
+itself a listed command or one left to the phase gate. A command made from a step
+`executor.phaseGateOnly` leaves to the phase gate, or equal to a step whose mean outlives the
+foreground bound, is never a line to run: for a task that owes red-first
+(`_filed_returns.owes_red_first`) the prompt says once (`DRIVE_RUNS_LINE`) that red-first's run of
+it is the drive's, and a task that owes none is told only that the step is left to the phase
+gate, since nothing runs the command after its session. A gate whose every declared command is
 left to the phase gate says so in the list; `none declared` is said only when the gate declares
 no command.
 
 Every `tests.add` file read as a suite (`_manifest_phases.is_suite_path`) then ends on the list,
-whatever the slow steps are spelled as (`_suite_command.suite_coverage`). A listed command runs a suite when it
+whatever the slow steps are spelled as (`_suite_command.suite_coverage`, read by `suite_plan`). A listed command runs a suite when it
 names it, or when it is a whole run: one simple command of a runner the plan hands that kind of
 suite, carrying no path and no option but `-q`/`-v` — `-m pytest -k smoke` names no path and
 runs only some cases, so it covers nothing. A suite nothing listed runs is handed to the first
@@ -3972,8 +3974,10 @@ run, so the shape alone is no basis. The cut and the command handed suites are o
 stay words the shell expands, and an option carrying a path (`--only=tests/a.py`) stays whole. A
 suite nothing can be handed to, behind a compound step, an unknown runner, a runner handed only
 another kind, an option that may select cases, or no gate at all, gets a line of its own naming
-it and the reason. The `ws` cases in `tests/test_audit_lookup.py` hold the derivation and the
-reasons, and `ws18` holds the invariant over a set of gate shapes; the derivation itself is
+it and the reason, read against every declared step - a step left to the phase gate included, so
+a task declaring one is never told it declares none. The `ws` cases in `tests/test_audit_lookup.py` hold the derivation and the
+reasons, `ws18` holds the invariant over a set of gate shapes, and `ws40` that every suite
+line is the rendering of `suite_plan`'s entry for that suite; the derivation itself is
 `_suite_command.py`'s, below.
 
 The executor's brief also carries `Where your files are documented` (`documented_lines`): one
@@ -4833,7 +4837,8 @@ file only when exactly one path the gate names ends in it), each read before
 `meta.nodePreamble` and cut to the task's own suites so the red leg runs no other
 suite of the gate. Several naming steps, or an added suite no step names, give one
 command over all of them when the cuts share a runner and options and the plan
-hands that runner the unnamed suites' kind - else no command, with a basis naming
+hands that runner the unnamed suites' kind and the options select no cases (a
+`-k smoke` would select among the joined suites too) - else no command, with a basis naming
 every suite the red leg would leave unrun. One step that cannot be cut is kept
 whole, with a basis saying why it runs uncut, which the proof block and the filed
 return carry. Otherwise the one
@@ -4846,13 +4851,25 @@ reads a step running it uncut (`named_gate_command`) - file by file, like a join
 step, since its total spans suites the cut dropped and is no count of the proof's
 own files.
 
+`suite_plan` is the one answer to who runs each added suite, for the writer's
+prompt: `gate_steps` reads which steps `executor.phaseGateOnly` or the
+foreground bound hold back, and each suite gets one entry - `writer` (a command
+the writer runs), `drive` (red-first's command, held back, for a task owing
+red-first), `phase-gate` (its only command is held back) or `none` (the reason no
+command can be given, read against the declared steps). Its `red` is
+`own_suites`' answer, from the plan alone, so the held steps never move it, and
+`binding` is every step naming an added suite. Where red-first's command is not
+itself a line - a listed whole run or a listed step per suite already runs them -
+the entry carries the listed command and records red-first's in its reason.
+
 It sits below the entry points so that more than one of them can read the same
 answer, since an entry point cannot import another. `audit-lookup.py` composes
-the writer's prompt from `own_suites`, and `drive-phase.py`'s `writer_test_text`
+the writer's prompt from `suite_plan`, and `drive-phase.py`'s `writer_test_text`
 hands `suite_command`'s command to red-first; the rules a reader of that prompt sees are stated
 with `compose_writer_prompt` in `audit-lookup.py`'s section. It runs no command:
 the answers come from the plan and the strings handed in. Cases:
-`tests/test__suite_command.py` for the functions, the `ws` cases in
+`tests/test__suite_command.py` for the functions and the `sp` cases holding the
+prompt to `suite_plan`'s entries, the `ws` cases in
 `tests/test_audit_lookup.py` for the prompt.
 
 ### `plugins/audit/scripts/governance/_gate_derive.py`

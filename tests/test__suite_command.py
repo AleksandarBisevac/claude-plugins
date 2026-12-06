@@ -365,6 +365,186 @@ def _option_value_cases(check):
           "still cut: %r" % (quiet,), quiet == "python3 -m pytest -q %s" % (a,))
 
 
+# --- suite_plan: who runs each added suite --------------------------------------
+_SLOW = 400000                                     # a mean past the foreground bound
+
+
+def _sp_plan(gate, add, mode="tdd", meta=None):
+    """A task gating on `gate` whose tests.add is `add`; the phase gate holds
+    the same steps, so `executor.phaseGateOnly` may leave one to it. `mode`
+    "regression" owes no red-first."""
+    task = {"id": "P1.1", "title": "t", "files": ["a.py"],
+            "tests": {"mode": mode, "expectRedFirst": mode == "tdd",
+                      "add": ["%s: a case" % (a,) for a in add], "gate": list(gate)}}
+    phase = {"id": "P1", "testGate": list(gate), "tasks": [task]}
+    m = {"buildCommands": {}}
+    m.update(meta or {})
+    return {"meta": m, "phases": [phase]}, phase, task
+
+
+def _sp_fixtures():
+    """`(name, plan, phase_gate_only, slow)` - one per shape the writer's
+    prompt once got wrong, and the twins that must stay as they are."""
+    sweep = _BARE_RUNNER
+    a, b = "tests/test_a.py", "tests/test_b.py"
+    exact = "%s %s" % (sweep, a)
+    both = "%s %s tests/test_other.py" % (sweep, a)
+    pick = "python3 -m pytest -k smoke %s" % (a,)
+    return (
+        ("given beside a listed whole run",
+         _sp_plan([sweep], [a], meta={"phaseGate": {"derived": {
+             "spelling": sweep + " {paths}"}}}), (), ()),
+        ("slow step naming exactly the suite, tdd",
+         _sp_plan([exact], [a]), (), ((exact, _SLOW, 3),)),
+        ("slow step naming exactly the suite, regression",
+         _sp_plan([exact], [a], mode="regression"), (), ((exact, _SLOW, 3),)),
+        ("phaseGateOnly step, regression",
+         _sp_plan([both], [a], mode="regression"), ("tests/test_other.py",), ()),
+        ("phaseGateOnly step, tdd",
+         _sp_plan([both], [a]), ("tests/test_other.py",), ()),
+        ("every step left, none derivable",
+         _sp_plan(["python3 -m pytest -k smoke"], [a]), ("-k smoke",), ()),
+        ("case-selecting entry and an unnamed suite",
+         _sp_plan([pick], [a, b]), (), ()),
+        ("bare basename", _sp_plan([exact], ["test_a.py"]), (), ()),
+        ("preamble, one listed entry per suite",
+         _sp_plan(["%s %s" % (sweep, a), "%s %s" % (sweep, b)], [a, b],
+                  meta={"nodePreamble": "export X=1"}), (), ()),
+        ("cut listed beside its whole entry", _sp_plan([both], [a]), (), ()),
+    )
+
+
+def _sp_items(lines):
+    at = lines.index("Before you finish, check that everything passes:")
+    out = []
+    for ln in lines[at + 1:]:
+        if not ln.startswith("- "):
+            break
+        out.append(ln)
+    return out
+
+
+def _sp_shown(line, command):
+    return line == "- %s" % (command,) or line.startswith("- %s (" % (command,))
+
+
+def _sp_render_gaps(lookup, name, plan, left, slow):
+    """Every way the prompt for `plan` departs from `suite_plan`'s entries: a
+    writer entry with no line carrying its command, a drive entry without its
+    drive line, a red command differing from the drive entry's, a run line
+    carrying a command the "Do not run" sentence names, or a red that moves
+    with phaseGateOnly or the slow readings."""
+    got = M.suite_plan(plan[0], plan[1], plan[2], left, slow)
+    lines = lookup.compose_writer_prompt(*plan, phase_gate_only=left, slow=slow)
+    items = _sp_items(lines)
+    held = [s["command"] for s in got["steps"] if s["held"]]
+    gaps = []
+    for e in got["entries"]:
+        if e["who"] == M.WHO_WRITER and not any(_sp_shown(i, e["command"]) for i in items):
+            gaps.append((name, "writer line", e))
+        if e["who"] == M.WHO_DRIVE and (
+                lines.count(lookup.DRIVE_RUNS_LINE % (e["command"],)) != 1
+                or got["red"][0] != e["command"]):
+            gaps.append((name, "drive", e, got["red"]))
+        if e["who"] in (M.WHO_PHASE, M.WHO_NONE) and any(
+                e["suite"] in i.split() for i in items if not i.startswith(
+                    "- %s: " % (e["suite"],))):
+            gaps.append((name, "run line for a %s entry" % (e["who"],), e))
+    gaps += [(name, "run and do-not-run", i) for i in items
+             if any(_sp_shown(i, c) for c in held)]
+    if not [e for e in got["entries"] if e["who"] == M.WHO_DRIVE] and any(
+            ln.startswith("The drive runs") for ln in lines):
+        gaps.append((name, "drive line with no drive entry"))
+    for other_left, other_slow in (((), ()), (("tests/",), ()),
+                                   ((), tuple((s["name"], _SLOW, 2) for s in got["steps"]))):
+        moved = M.suite_plan(plan[0], plan[1], plan[2], other_left, other_slow)["red"]
+        if moved != got["red"]:
+            gaps.append((name, "red moved", got["red"], moved))
+    return gaps
+
+
+def _suite_plan_cases(check):
+    """`suite_plan`: one entry per added suite, saying who runs which command,
+    and the writer's prompt a rendering of those entries and nothing else."""
+    import _loader
+    lookup = _loader.load_script("audit-lookup.py", modname="audit_lookup")
+    fx = dict((name, (plan, left, slow)) for name, plan, left, slow in _sp_fixtures())
+
+    def run(name):
+        plan, left, slow = fx[name]
+        ok, got = _harness.attempt(M.suite_plan, plan[0], plan[1], plan[2], left, slow)
+        lines = lookup.compose_writer_prompt(*plan, phase_gate_only=left, slow=slow)
+        return (got if ok else {"entries": [], "red": (None,), "error": got}), lines
+
+    got, lines = run("given beside a listed whole run")
+    e = got["entries"][:1]
+    check("sp1 a derived command beside a listed whole run: the writer's entry "
+          "is the listed run, its reason records red-first's own command, and "
+          "the prompt carries no second run of the suite: %r" % ((e, got["red"]),),
+          len(e) == 1 and e[0]["who"] == M.WHO_WRITER
+          and e[0]["command"] == _BARE_RUNNER
+          and got["red"][0] == "%s tests/test_a.py" % (_BARE_RUNNER,)
+          and ("`%s`" % (got["red"][0],)) in e[0]["reason"]
+          and _sp_items(lines) == ["- %s" % (_BARE_RUNNER,)])
+    exact = "%s tests/test_a.py" % (_BARE_RUNNER,)
+    for name, who, case in (("slow step naming exactly the suite, tdd", M.WHO_DRIVE, "sp2"),
+                            ("slow step naming exactly the suite, regression",
+                             M.WHO_PHASE, "sp3")):
+        got, lines = run(name)
+        e = got["entries"]
+        check("%s a slow step naming exactly the added suite (%s) is no run "
+              "line; the entry is %s with the slow basis: entries=%r items=%r"
+              % (case, name.rsplit(", ", 1)[1], who, e, _sp_items(lines)),
+              [x["who"] for x in e] == [who] and "outlives the foreground" in e[0]["reason"]
+              and not [i for i in _sp_items(lines) if exact in i]
+              and lines.count(lookup.DRIVE_RUNS_LINE % (exact,))
+              == (1 if who == M.WHO_DRIVE else 0))
+    got, lines = run("phaseGateOnly step, regression")
+    check("sp4 (the regression twin, green before suite_plan's prompt) a task "
+          "owing no red-first whose suite-naming step phaseGateOnly holds: a "
+          "phase-gate entry and no drive line: %r" % (got["entries"],),
+          [x["who"] for x in got["entries"]] == [M.WHO_PHASE]
+          and not [ln for ln in lines if ln.startswith("The drive runs")])
+    got, lines = run("every step left, none derivable")
+    said = [i for i in _sp_items(lines) if "tests/test_a.py" in i]
+    check("sp5 every step left to the phase gate and none derivable: the "
+          "suite's reason never says the task declares no gate command, while "
+          "the prompt names its command under 'Do not run': %r" % (said,),
+          [x["who"] for x in got["entries"]] == [M.WHO_NONE]
+          and len(said) == 1 and "declares no gate command" not in said[0]
+          and "Do not run python3 -m pytest -k smoke: left to the phase gate." in lines)
+    got, lines = run("case-selecting entry and an unnamed suite")
+    red = got["red"]
+    check("sp6 a case-selecting entry and a suite no step names: the join is "
+          "refused, red's basis names the unrun suite, and the prompt says that "
+          "suite has no command: red=%r items=%r" % (red, _sp_items(lines)),
+          red[0] is None and "tests/test_b.py" in (red[2] or "")
+          and [x["who"] for x in got["entries"]] == [M.WHO_WRITER, M.WHO_NONE]
+          and [i for i in _sp_items(lines) if i.startswith("- tests/test_b.py: ")]
+          and not [i for i in _sp_items(lines) if "-k smoke" in i and "test_b" in i])
+    got, lines = run("bare basename")
+    carry = [i for i in _sp_items(lines) if "test_a.py" in i]
+    check("sp7 a bare-basename tests.add entry with one gate path ending in "
+          "it: one prompt line carries the suite, the same string as red's "
+          "command: red=%r lines=%r" % (got["red"][:1], carry),
+          carry == ["- %s" % (exact,)] and got["red"][0] == exact
+          and [x["suite"] for x in got["entries"]] == ["tests/test_a.py"])
+    got, lines = run("preamble, one listed entry per suite")
+    twice = [s for s in ("tests/test_a.py", "tests/test_b.py")
+             if len([i for i in _sp_items(lines) if s in i.split()]) != 1]
+    check("sp8 with meta.nodePreamble set and one listed entry per added suite, "
+          "no suite is run twice: twice=%r items=%r" % (twice, _sp_items(lines)),
+          twice == [] and len(_sp_items(lines)) == 2)
+    gaps = []
+    for name, plan, left, slow in _sp_fixtures():
+        ok, found = _harness.attempt(_sp_render_gaps, lookup, name, plan, left, slow)
+        gaps += found if ok else [(name, "raised", found)]
+    check("sp9 THE PROPERTY over every fixture: each writer entry's command is a "
+          "prompt line, each drive entry is its drive line and red's command, "
+          "no run line is also held back, and red is the same whatever "
+          "phaseGateOnly and the slow readings say: gaps=%r" % (gaps,), gaps == [])
+
+
 def _cases(check):
     _cut_cases(check)
     _option_value_cases(check)
@@ -373,6 +553,7 @@ def _cases(check):
     _derived_cases(check)
     _own_cases(check)
     _all_suites_cases(check)
+    _suite_plan_cases(check)
 
 
 def _selftest():
