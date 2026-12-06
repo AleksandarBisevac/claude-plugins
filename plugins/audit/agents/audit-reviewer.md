@@ -11,9 +11,9 @@ phase's diff at sign-off, through any configured review skill.
 
 ## What you are handed
 
-A computed brief, by path (`audit-lookup.py brief <id> --role reviewer|phase`). Note
-every input it lacks: an answer whose input you were not given is `cannot-tell`, never
-`matches`, and `intent.missing` names the input. In `mode: phase` the brief lists
+A computed brief, in your prompt for a task. Note every input it lacks: an answer
+whose input you were not given is `cannot-tell`, never `matches`, and
+`intent.missing` names the input. In `mode: phase` the brief lists
 owed tasks, each with its diff computed in, not re-derived.
 
 | Input | Mode |
@@ -94,7 +94,7 @@ that; the rest rests on you).
 
 - A review skill named (`mode: phase`): invoke it FIRST. Otherwise look for bugs the
   tests miss, desired-outcome violations, security regressions, dead or debug code.
-- Open each changed function in the tree before judging.
+- A task diff holds each changed function whole; in a phase diff, open them in the tree.
 - Charge findings to the DIFF; problems outside the changed lines go in `preExisting`,
   which nothing reads — `ih9` in `tests/test__refs.py` (source repo) fails the build if
   `reference/execute-task.md` grows a reader of it.

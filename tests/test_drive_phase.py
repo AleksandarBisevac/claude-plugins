@@ -5507,6 +5507,21 @@ def _reviewer_session_cases(check):
           and "audit-reviewer" not in line + block
           and _flag(first, "--role") == "reviewer" and _flag(first, "--task") == "P1.1"
           and (_flag(first, "--model") or "").startswith("claude-"))
+    fed = _flag(first, "--prompt-file")
+    prompt = _read(fed).decode("utf-8", "replace") if fed and os.path.isfile(fed) else ""
+    brief_head = "# Brief for P1.1 (reviewer, mode: task)"
+    check("rv1c the reviewer session's prompt file is the written brief whole, "
+          "then REVIEWER_SESSION_RULE, and names no brief command to run - the "
+          "session is handed its input, and told neither to fetch it nor to "
+          "file its return: %r" % (prompt[:200] + " ... " + prompt[-300:],),
+          prompt.startswith(brief_head)
+          and prompt.rstrip("\n").endswith(M.REVIEWER_SESSION_RULE)
+          and "brief --manifest" not in prompt
+          and "open at least one file" in M.REVIEWER_SESSION_RULE
+          and "recorded cannot-tell" in M.REVIEWER_SESSION_RULE
+          and M.DISPATCH_PROMPT[:30] not in prompt
+          and "## Your return" not in prompt
+          and "## Claim under review" in prompt)
     _play_session(root, first, bindir, log, "0.21", session=RV_SESSIONS[0],
                   result=_review_json(mpath), tools=0)
     code, line = _signal_next(M, root, mpath)
@@ -19301,6 +19316,14 @@ def _verb_rig(answers=None):
             said = (answers or {}).get(key)
             if said is not None:
                 return said(args) if callable(said) else said
+        if script == "audit-lookup.py" and ctx.get("project"):
+            # The stock answer names a brief, and a reviewer's prompt is that
+            # brief read back: the file it names exists.
+            held = os.path.join(ctx["project"], ".claude", "state", "briefs",
+                                "P1.1", "b.md")
+            os.makedirs(os.path.dirname(held), exist_ok=True)
+            with open(held, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write("# Brief for P1.1 (reviewer, mode: task)\n")
         return stock.get(script, (0, "", ""))
     return run_verb, calls
 
@@ -24756,15 +24779,15 @@ def _vk_reviewer_dispatch_case(check, M, root, task_u, phase, named):
     _step_rig(M, phase, meta={
         "areas": {"api": {"root": "src", "reviewSkill": "area-review"}}})
     M.tree_head = lambda ctx, tree=None: None
-    real_prompt = M.dispatch_prompt
-    M.dispatch_prompt = lambda ctx, role, node_id, part=None: "the brief"
     ctx = _step_ctx(stateDir=os.path.join(root, "task"),
                     project=os.path.join(root, "project"))
-    try:
-        said = _caught(M.reviewer_dispatch, ctx, phase, task_u,
-                       {"model": WRITER_MODEL, "budget": "2.5"}, "the brief")
-    finally:
-        M.dispatch_prompt = real_prompt
+    # The prompt is the brief the dispatch wrote, read back from the project.
+    os.makedirs(ctx["project"], exist_ok=True)
+    with open(os.path.join(ctx["project"], "the-brief.md"), "w",
+              encoding="utf-8") as fh:
+        fh.write("# Brief for %s (reviewer, mode: task)\n" % (task_u["id"],))
+    said = _caught(M.reviewer_dispatch, ctx, phase, task_u,
+                   {"model": WRITER_MODEL, "budget": "2.5"}, "the-brief.md")
     held = M.writer_state(ctx, task_u, M.REVIEWER_KEY)
     rargv = (held.get("dispatches") or [{}])[-1].get("argv")
     check("vk3 the per-task reviewer session, dispatched by reviewer_dispatch "

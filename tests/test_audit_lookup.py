@@ -3196,6 +3196,7 @@ def _selftest():
         _harness.stage(check, "fr-block", _reviewer_filed_return_cases)
         _harness.stage(check, "tu-block", _tree_unknown_cases)
         _harness.stage(check, "tn-block", _task_named_cases)
+        _harness.stage(check, "fc-block", _function_context_cases)
     return _harness.run(body)
 
 
@@ -3230,11 +3231,17 @@ def _reviewer_filed_return_cases(check):
 _TN_HEADING = "## Names the task text spells"
 
 
-def _tn_brief(root, name, description, new_files=()):
-    """The task-mode reviewer brief of a project whose one source file defines
-    `_at_head` and `_one_declared`, with only `_one_declared`'s lines changed
-    in the working tree, for a task saying `description`. Each `(name, bytes)` of `new_files` is
-    a further declared file under `src/` that git does not track."""
+_TN_BEFORE = ("def _at_head():\n    return 1\n\n\n"
+              "def _one_declared():\n    return 2\n")
+
+
+def _tn_brief(root, name, description, new_files=(), before=_TN_BEFORE,
+              edit=("def _one_declared():", "def _one_declared(strict=False):")):
+    """The task-mode reviewer brief of a project whose one source file holds
+    `before` (by default `_at_head` and `_one_declared`), with `edit` - an
+    `(old, new)` replacement - made in the working tree, for a task saying
+    `description`. Each `(name, bytes)` of `new_files` is a further declared
+    file under `src/` that git does not track."""
     manifest = _bf_manifest()
     task = manifest["phases"][0]["tasks"][0]
     task.update({"description": description,
@@ -3250,16 +3257,13 @@ def _tn_brief(root, name, description, new_files=()):
     with open(mpath, "w", encoding="utf-8") as fh:
         json.dump(manifest, fh)
     source = os.path.join(proj, "src", "refund.py")
-    before = ("def _at_head():\n    return 1\n\n\n"
-              "def _one_declared():\n    return 2\n")
     with open(source, "w", encoding="utf-8") as fh:
         fh.write(before)
     _harness.git(None, "init", "-q", proj)
     _harness.git(None, "-C", proj, "add", "src/refund.py")
     _harness.git(proj, "commit", "-q", "-m", "base", prefix=_NESTED_GIT)
     with open(source, "w", encoding="utf-8") as fh:
-        fh.write(before.replace("def _one_declared():",
-                                "def _one_declared(strict=False):"))
+        fh.write(before.replace(*edit))
     for new_name, data in new_files:
         with open(os.path.join(proj, "src", new_name), "wb") as fh:
             fh.write(data)
@@ -3321,11 +3325,11 @@ def _task_named_cases(check):
             "## The recorded gate run")]
         check("tn2 that section precedes the intent question, tests.add and "
               "the recorded gate run, and the task text and the claim stay "
-              "last before the return: %r" % ((order, heads),),
+              "last, adjacent: %r" % ((order, heads),),
               None not in order and order == sorted(order)
-              and heads[-3:] == ["## Task",
+              and heads[-2:] == ["## Task",
                                  "## Claim under review (the executor's "
-                                 "filed return)", "## Your return"])
+                                 "filed return)"])
         _heads, bare = _tn_first_section(
             _tn_brief(root, "bare", "Make the split strict."))
         check("tn3 THE TWIN: a task text with no backticked name gets the "
@@ -3406,6 +3410,56 @@ def _task_named_cases(check):
         check("tn10 an untracked file written with CRLF endings reads with LF "
               "ones, on every platform: %r" % (read,),
               read == (["w = 1\nv = 2\n"], []))
+    finally:
+        _harness.remove_tree(root)
+
+
+def _function_context_cases(check):
+    """(fc) A session's task brief shows each changed function whole, falls
+    back to the plain hunk past the byte bound and says so, reads the names
+    split off the plain diff, and carries no submit block."""
+    root = _harness.fixture_root("audit-lookup-fc-")
+    try:
+        body = "".join("    step_%d = %d\n" % (i, i) for i in range(40))
+        before = ("def _at_head():\n    return 1\n\n\n"
+                  "def _long_one():\n%s    return 2\n\n\n"
+                  "def _after():\n    return 3\n" % (body,))
+        edit = ("    step_20 = 20\n", "    step_20 = 21\n")
+        text = _tn_brief(root, "whole", "Change `step_20`; keep `_at_head` and "
+                         "`_after`.", before=before, edit=edit)
+        check("fc1 a one-line change inside a function shows the function's "
+              "def line and its last line, and the command says function "
+              "context: %r" % (text[text.find("## The diff"):][:300],),
+              "git diff --function-context HEAD" in text
+              and "\n def _long_one():\n" in text
+              and "\n     return 2\n" in text
+              and "-    step_20 = 20" in text)
+        check("fc2 the brief has no submit block - the drive files the "
+              "reviewer's last message - and ends on the claim: %r"
+              % ([ln for ln in text.split("\n") if ln.startswith("## ")],),
+              "## Your return" not in text and "submit" not in text
+              and text.rstrip("\n").split("\n")[-1] != ""
+              and "## Claim under review" in text)
+        _heads, names = _tn_first_section(text)
+        check("fc3 the names split reads the plain diff: `_at_head` and "
+              "`_after` stand in the function-context hunk's context lines "
+              "and stay unchanged: %r" % (names,),
+              _tn_listed(names, "unchanged") == ["`_at_head`", "`_after`"]
+              and _tn_listed(names, "changed") == ["`step_20`"])
+        big = "".join("    v%d = %d\n" % (i, i) for i in range(12000))
+        before2 = ("def _at_head():\n    return 1\n\n\n"
+                   "def _huge():\n%s    return 2\n" % (big,))
+        text2 = _tn_brief(root, "huge", "Change `v6000`.", before=before2,
+                          edit=("    v6000 = 6000\n", "    v6000 = 6001\n"))
+        diff2 = text2[text2.find("## The diff"):]
+        check("fc4 THE TWIN: a function-context diff past the byte bound falls "
+              "back to the plain hunk and the section says so and why: %r"
+              % (diff2[:400],),
+              "--function-context" not in diff2.split("\n")[1]
+              and "not each changed function whole" in diff2
+              and str(M.FUNCTION_CONTEXT_BYTES) in diff2
+              and "\n def _huge():\n" not in diff2
+              and len(diff2) < M.FUNCTION_CONTEXT_BYTES)
     finally:
         _harness.remove_tree(root)
 

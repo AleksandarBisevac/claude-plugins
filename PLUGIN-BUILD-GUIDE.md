@@ -6089,8 +6089,15 @@ keeps the explanation as `--signal` does, so `--explain` answers for either prin
 its members' own dispatch lines while they fit the bound, and always for one member; past it, one line names each member by id and role
 (`WAVE_HEAD`), and the members' lines are notes `--explain` prints. `sp1`-`sp5` in
 `tests/test_drive_phase.py` hold these, and `lp7` holds the bound over a session drive's sign-off.
-The reviewer's session files
-nothing: its prompt ends with `REVIEWER_SESSION_RULE`, which tells it to file
+The reviewer's session is handed its input: its prompt is the
+task-mode brief `dispatch` wrote (`reviewer_dispatch` reads that file back), whole, then
+`REVIEWER_SESSION_RULE` - the way a writer's prompt is its brief - so it runs no command to
+get one. That brief's diff is git's with each changed function whole
+(`git diff --function-context`, `audit-lookup.py`'s `_diff_read`), and past `FUNCTION_CONTEXT_BYTES`
+the hunks fall back to the plain diff with a sentence saying so; the names split
+reads the plain diff either way, and the brief carries no submit block. The rule still owes
+one read - a file the diff does not show - because a stream with no tool call is read as a review
+of nothing, and the brief in the prompt does not change that. The session files
 nothing, and the drive files the JSON object its last message ends with itself
 (`reviewer_session_step`), once the saved stream shows the session opened something. A writer runs
 on `executor.writerModel` when it is set, else on its task's own `model` resolved through

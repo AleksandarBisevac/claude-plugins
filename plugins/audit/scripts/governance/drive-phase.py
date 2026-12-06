@@ -525,11 +525,17 @@ REVIEWER_KEY = "reviewerSession"
 SESSIONS_KEY = "sessions"
 # How many times a reviewer that opened nothing is dispatched once more.
 MAX_REVIEWER_REDISPATCH = 1
+# A session handed its whole brief could answer from the prompt alone, and a
+# review whose stream holds no tool call is read as one of nothing
+# (`session_outcome`): so the rule says what one read is owed, and what a
+# review with none is recorded as.
 REVIEWER_SESSION_RULE = (
-    "This session files nothing: do not run the brief's submit block. Open "
-    "each changed function in the tree before you judge, then end your last "
-    "message with the return object as one JSON object and nothing after it - "
-    "the drive files it.")
+    "This session files nothing. Before you judge, open at least one file the "
+    "diff does not show: a changed function in the tree when its hunk lacks "
+    "it, a dependant or caller of the changed path, or a test the gate "
+    "selects. A review that opens no file is recorded cannot-tell and run "
+    "again. End your last message with the return object as one JSON object "
+    "and nothing after it - the drive files it.")
 # The one line the runner prints for a session that produced a result; anything
 # else it prints (could-not-run, io-error, a usage refusal) carries no session.
 _SESSION_LINE = re.compile(r"^session=(\S+) subtype=(\S+) is_error=(\S+) "
@@ -3398,17 +3404,28 @@ def reviewer_session_setting(phase, session):
 
 def reviewer_dispatch(ctx, phase, task, session, brief, tree=None):
     """The dispatch of `task`'s per-task reviewer as a session: its prompt is
-    the Agent dispatch's own words, then `REVIEWER_SESSION_RULE`, written to
-    the task's scratch; the command names the reviewer role."""
+    the brief the dispatch wrote (`brief`, project-relative) whole, then
+    `REVIEWER_SESSION_RULE`, written to the task's scratch the way a writer's
+    prompt is its brief - so the session is handed its input and runs no
+    command to get one; the command names the reviewer role."""
     setting, problem = reviewer_session_setting(phase, session)
     if problem:
         return _stopped(ctx, problem)
+    try:
+        with open(os.path.join(ctx["project"], brief), "r",
+                  encoding="utf-8", newline="") as fh:
+            brief_text = fh.read()
+    except OSError as exc:
+        return _stopped(ctx, paths_last(
+            "%s's reviewer brief could not be read, so the reviewer session "
+            "has no input; nothing was dispatched" % (task["id"],),
+            [("brief", brief), ("read", exc)]))
     seq = writer_state(ctx, task, REVIEWER_KEY)["seq"]
     prompt = os.path.join(sessions_dir(ctx), "scratch", task["id"],
                           "reviewer-%s.%d.prompt" % (start_key(task), seq))
     os.makedirs(os.path.dirname(prompt), exist_ok=True)
     with open(prompt, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write("%s\n\n%s\n" % (dispatch_prompt(ctx, "reviewer", task["id"]),
+        fh.write("%s\n\n%s\n" % (brief_text.rstrip("\n"),
                                    REVIEWER_SESSION_RULE))
     _record, argv = open_dispatch(
         ctx, task, 0, lambda record: writer_argv(

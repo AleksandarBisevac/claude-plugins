@@ -1248,27 +1248,51 @@ def _diff_lines(ctx, files, tree=None, base=None):
     return _diff_read(ctx, files, tree, base)[0]
 
 
-def _diff_read(ctx, files, tree=None, base=None):
+# The most bytes of a diff read with each changed function whole that a
+# session's brief carries. Past it the hunks fall back to git's three lines of
+# context, and the section says so: a function-context diff of a large change
+# is the whole of every file it touches, which a first message cannot hold.
+FUNCTION_CONTEXT_BYTES = 120000
+
+
+def _diff_read(ctx, files, tree=None, base=None, function_context=False):
     """`(lines, new)`. `lines` is the change to `files`, read from git, or why
     it is not: the phase tree's against HEAD, or - for a wave member, whose
     bytes are in its own tree until the driver integrates them - `tree`'s
     against `base`. `tree` is a checkout of the same repository, so the offset
     from its top to the project is the phase tree's and one set of pathspecs
     serves both. `new` is `(plan path, disk path)` of each untracked declared
-    file, in the checkout the diff was read in."""
+    file, in the checkout the diff was read in.
+
+    `function_context` reads the hunks with each changed function whole
+    (`git diff --function-context`), up to `FUNCTION_CONTEXT_BYTES`; a longer
+    one is read again as the plain diff, with a sentence after it saying why.
+    Whatever reads the diff for what it CHANGED reads the plain one: whole
+    functions put unchanged lines in the hunks."""
     hc = hooks_config()
     top = _top(ctx)
     paths = _git_specs(ctx, files, top)
     where, against = (tree, base) if tree else (top, "HEAD")
-    command = "git %sdiff %s -- %s" % ("-C %s " % (tree,) if tree else "",
-                                       against, " ".join(paths))
+    flag = "--function-context " if function_context else ""
+    command = "git %sdiff %s%s -- %s" % ("-C %s " % (tree,) if tree else "",
+                                         flag, against, " ".join(paths))
     if not paths:
         return (["`%s`: no declared file lies inside the checkout, so there "
                  "is no change git could list." % (command,)], [])
     try:
-        done = subprocess.run(["git", "-C", where, "diff", against, "--"]
-                              + paths, stdout=subprocess.PIPE,
+        flags = ["--function-context"] if function_context else []
+        done = subprocess.run(["git", "-C", where, "diff"] + flags
+                              + [against, "--"] + paths,
+                              stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, timeout=60)
+        fallback = (function_context and done.returncode == 0
+                    and len(done.stdout) > FUNCTION_CONTEXT_BYTES)
+        if fallback:
+            held_bytes = len(done.stdout)
+            command = command.replace(" --function-context", "")
+            done = subprocess.run(["git", "-C", where, "diff", against, "--"]
+                                  + paths, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE, timeout=60)
         # `--full-name` prints from the checkout's top, as `diff` reads.
         untracked = subprocess.run(
             ["git", "-C", where, "ls-files", "-z", "--others", "--full-name",
@@ -1285,6 +1309,13 @@ def _diff_read(ctx, files, tree=None, base=None):
     lines = ["`%s`:" % (command,), "```diff",
              done.stdout.decode("utf-8", "replace").rstrip("\n") or "(empty)",
              "```"]
+    if fallback:
+        lines.append(
+            "The hunks carry git's three lines of context, not each changed "
+            "function whole: the diff with function context is %d bytes, past "
+            "the %d-byte bound a session's brief holds. Open a changed "
+            "function in the tree when you need it whole."
+            % (held_bytes, FUNCTION_CONTEXT_BYTES))
     new = [(hc.git_to_plan(p, top, ctx["project"]), os.path.join(where, p))
            for p in untracked.stdout.decode("utf-8", "replace").split("\0")
            if p]
@@ -1626,8 +1657,13 @@ def compose_reviewer_brief(manifest, phase, task, ctx, filed):
                       _verbatim(phase.get("desiredOutcome"),
                                 "The phase records no desiredOutcome."))
     tree, base = wave_tree(ctx, phase, task)
-    diff, new = _diff_read(ctx, task.get("files"), tree, base)
-    lines += _section(TASK_NAMES_TITLE, _task_names_lines(task, diff, new))
+    # The names split reads what a hunk ADDS or REMOVES, so it reads the plain
+    # diff; the section the session judges from is the one with each changed
+    # function whole.
+    plain, new = _diff_read(ctx, task.get("files"), tree, base)
+    diff, _new = _diff_read(ctx, task.get("files"), tree, base,
+                            function_context=True)
+    lines += _section(TASK_NAMES_TITLE, _task_names_lines(task, plain, new))
     lines += _section("The intent question", CLAUSE_QUOTING_LINES)
     lines += _section("tests.add", _tests_add_review_lines(task, filed_obj))
     lines += _section("The recorded gate run", [
@@ -1648,10 +1684,6 @@ def compose_reviewer_brief(manifest, phase, task, ctx, filed):
                       dependant_lines(ctx, task, DEPENDANTS_CHECK))
     lines += _section("The diff", diff)
     lines += [""] + _fr.claim_section(task, filed[1]).split("\n")
-    lines += _section("Your return", [
-        "File the return object agents/audit-reviewer.md declares - your one "
-        "write. %s. %s" % (RETURN_ON_STDIN, PRINTED_FILES_NOTHING),
-        submit_command(ctx, tid, "reviewer", "", tree is not None)])
     return lines
 
 
