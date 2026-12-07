@@ -8103,7 +8103,8 @@ gets `--agents <file>`, built from `agents/audit-reviewer.md` through `_help.fro
 `--agent audit-reviewer`. **The session's purpose picks the flags that narrow its starting context**,
 from one table (`PURPOSE_FLAGS`, whose keys are the purposes `--purpose` accepts), added right after
 `--plugin-dir`: a task review gets `--strict-mcp-config` and `--disable-slash-commands`, a phase
-review and a validation get `--strict-mcp-config` alone, a writer gets neither. The phase review is
+review and a validation get `--strict-mcp-config` alone, and a writer's MCP flags come from the
+setting rather than the table (below). The phase review is
 not handed `--disable-slash-commands` because the project's review skill reaches the session only
 through its Skill tool, and the appended disclosure carries a skill's name, description and
 checklist, never its body; the agent file's `tools:` line still names Skill, so a task review's
@@ -8114,6 +8115,21 @@ alternatives it rejected, are in the module's docstring. `--resume <id>` appends
 (`session_argv`), and an id that is not a UUID is refused (`SESSION_ID`), so a value beginning
 with `--` cannot reach the argv as a flag. The budget must be a finite positive number, since
 `float()` also reads `inf` and `nan`.
+
+**`--mcp none|inherit` and `--mcp-config PATH`, repeatable, are the writer's MCP servers.** The
+drive passes the reading of `executor.sessionMcp` (`_config_rules.session_mcp_setting`, the one
+reading the writer's command and the preflight both ask) on every writer command, so the runner's
+default is never what decides. `none` (also the default of the flag) is `--strict-mcp-config`, and
+each `--mcp-config` adds one absolute path after it, so exactly those servers start; `inherit` adds
+neither flag, which is a writer as it ran before the key existed. A file that is not there refuses
+to start (exit `2`, before `claude` is looked for), naming it, as a skill that cannot be found does;
+`inherit` beside a file is refused, and so is either flag on a reviewer's purpose, since a reviewer
+gets no server whatever the key says (`mcp_flags`). The project's own `.mcp.json` is never handed
+over for the writer: Claude Code asks the user before starting a project's servers, and passing the
+file would start them from a file a writer can edit, unasked. A project that wants them names the
+file in `executor.sessionMcp`, which is that approval written down. A plain session started by
+hand keeps the operator's servers, so a token comparison of a writer against one differs by this
+on purpose.
 
 **`--skill NAME`, repeatable, starts the session with those skills disclosed, not loaded.** Each name is
 found by `_skill_places.resolve_skill`, the answer `/audit:doctor`'s plan-skills row asks too, in

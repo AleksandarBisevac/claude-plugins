@@ -995,6 +995,7 @@ def _cleanup_cases(check, root, bindir, e_io):
 # --- the argv follows the session's purpose ----------------------------------
 STRICT_MCP = "--strict-mcp-config"
 NO_SLASH = "--disable-slash-commands"
+MCP_CONFIG = "--mcp-config"
 
 
 def _built(M, purpose, **extra):
@@ -1028,8 +1029,42 @@ def _purpose_cases(check, M, root, bindir):
               "through the Skill tool: %r" % ("ab"[n], purpose, argv),
               ok and argv.count(STRICT_MCP) == 1 and argv.count(NO_SLASH) == 0)
     ok, argv = _built(M, "writer")
-    check("ras84 a writer argv carries neither flag: %r" % (argv,),
-          ok and argv.count(STRICT_MCP) == 0 and argv.count(NO_SLASH) == 0)
+    # THE WRITER'S DEFAULT IS NO MCP SERVER: with no setting given the argv narrows
+    # to none, and names no file. Mutating the default back to "inherit" (or
+    # dropping the flag for the absent case) turns this red.
+    check("ras84 a writer argv with no mcp setting carries --strict-mcp-config once "
+          "and no --mcp-config, and not --disable-slash-commands (its skills load "
+          "through the Skill tool): %r" % (argv,),
+          ok and argv.count(STRICT_MCP) == 1 and argv.count(NO_SLASH) == 0
+          and argv.count(MCP_CONFIG) == 0)
+    ok, two = _built(M, "writer", mcp_files=["/p/a.json", "/p/b.json"])
+    pairs = [(two[i], two[i + 1]) for i in range(len(two) - 1)
+             if two[i] == MCP_CONFIG] if ok else []
+    check("ras84b a writer with two named files carries --strict-mcp-config once "
+          "and one --mcp-config per file, as written, in that order, before "
+          "--resume: %r" % (two,),
+          ok and two.count(STRICT_MCP) == 1
+          and pairs == [(MCP_CONFIG, "/p/a.json"), (MCP_CONFIG, "/p/b.json")]
+          and two.index(MCP_CONFIG) < two.index("--resume"))
+    # The allow twin: goes red when `inherit` still narrows the session, or still
+    # hands the files over.
+    ok, inh = _built(M, "writer", mcp="inherit")
+    check("ras84c a writer under inherit carries neither --strict-mcp-config nor "
+          "--mcp-config: %r" % (inh,),
+          ok and inh.count(STRICT_MCP) == 0 and inh.count(MCP_CONFIG) == 0)
+    ok, said = _built(M, "writer", mcp="inherit", mcp_files=["/p/a.json"])
+    check("ras84d inherit with a file named is a contradiction, refused: %r"
+          % (said,), not ok and "inherit" in said)
+    ok, said = _built(M, "writer", mcp="everything")
+    check("ras84e an mcp mode that is neither none nor inherit is refused by name: "
+          "%r" % (said,), not ok and "everything" in said)
+    for purpose in ("task-review", "phase-review", "validation"):
+        ok, said = _built(M, purpose, mcp="inherit")
+        ok_f, said_f = _built(M, purpose, mcp_files=["/p/a.json"])
+        check("ras84f a %s is a reviewer: a session handed an mcp setting it cannot "
+              "honour is refused, never given the servers: %r %r"
+              % (purpose, said, said_f),
+              not ok and not ok_f and purpose in said and purpose in said_f)
     ok, said = _built(M, "triage")
     check("ras85 a purpose the table does not hold is refused by name, never "
           "defaulted: %r" % (said,),
@@ -1057,10 +1092,10 @@ def _purpose_cases(check, M, root, bindir):
          argv_of("reviewer", "pu3", ["--purpose", "phase-review"]), 1, 0),
         ("ras88d --purpose validation: --strict-mcp-config alone",
          argv_of("reviewer", "pu4", ["--purpose", "validation"]), 1, 0),
-        ("ras88e a writer with no --purpose carries neither",
-         argv_of("writer", "pu5"), 0, 0),
-        ("ras88f an explicit --purpose writer carries neither",
-         argv_of("writer", "pu6", ["--purpose", "writer"]), 0, 0))
+        ("ras88e a writer with no --purpose carries --strict-mcp-config alone",
+         argv_of("writer", "pu5"), 1, 0),
+        ("ras88f an explicit --purpose writer carries --strict-mcp-config alone",
+         argv_of("writer", "pu6", ["--purpose", "writer"]), 1, 0))
     for label, argv, strict, slash in cases:
         check("%s: %r" % (label, argv),
               argv and argv.count(STRICT_MCP) == strict and argv.count(NO_SLASH) == slash)
@@ -1069,6 +1104,51 @@ def _purpose_cases(check, M, root, bindir):
           "flags before it: %r" % (resumed,),
           resumed[-2:] == ["--resume", RESUME_ID] and resumed.count(STRICT_MCP) == 1
           and resumed.count(NO_SLASH) == 1)
+    _mcp_runner_cases(check, M, root, bindir, argv_of)
+
+
+def _mcp_runner_cases(check, M, root, bindir, argv_of):
+    """The runner's own flags `--mcp` and `--mcp-config`, end to end: the argv the
+    stub was started with, and the refusals that happen before it is."""
+    cfg_a = os.path.join(root, "mcp-a.json")
+    cfg_b = os.path.join(root, "mcp-b.json")
+    for path in (cfg_a, cfg_b):
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write('{"mcpServers": {}}\n')
+    named = argv_of("writer", "mc1", ["--mcp", "none", "--mcp-config", cfg_a,
+                                      "--mcp-config", cfg_b])
+    pairs = [named[i + 1] for i, a in enumerate(named[:-1]) if a == MCP_CONFIG]
+    check("ras90a a writer started with two named files runs with --strict-mcp-config "
+          "once and the two files as absolute paths, in order: %r" % (named,),
+          named and named.count(STRICT_MCP) == 1 and pairs == [cfg_a, cfg_b]
+          and all(os.path.isabs(p) for p in pairs))
+    inh = argv_of("writer", "mc2", ["--mcp", "inherit"])
+    check("ras90b a writer started with --mcp inherit carries neither flag: %r"
+          % (inh,),
+          inh and inh.count(STRICT_MCP) == 0 and inh.count(MCP_CONFIG) == 0)
+    # Each refusal below is made before claude starts: the stub recorded nothing.
+    missing = os.path.join(root, "no-such-mcp-q81z.json")
+    code, _out, err, rec, _dirs = _run(root, bindir, "writer", tag="mc3",
+                                       extra=["--mcp-config", missing])
+    check("ras90c a named file that does not exist refuses to start - E_USAGE, the "
+          "stub never started, the message names the file: %r" % (err[-200:],),
+          code == M.E_USAGE and rec is None and missing in err)
+    code, _out, err, rec, _dirs = _run(root, bindir, "writer", tag="mc4",
+                                       extra=["--mcp", "inherit", "--mcp-config", cfg_a])
+    check("ras90d --mcp inherit beside a named file is refused before claude: %r"
+          % (err[-200:],), code == M.E_USAGE and rec is None and "inherit" in err)
+    code, _out, err, rec, _dirs = _run(root, bindir, "reviewer", tag="mc5",
+                                       extra=["--mcp", "inherit"])
+    check("ras90e a reviewer asked for inherit is refused, never given the servers: "
+          "%r" % (err[-200:],), code == M.E_USAGE and rec is None and "task-review" in err)
+    code, _out, err, rec, _dirs = _run(root, bindir, "reviewer", tag="mc6",
+                                       extra=["--mcp-config", cfg_a])
+    check("ras90f a reviewer asked for a file is refused too: %r" % (err[-200:],),
+          code == M.E_USAGE and rec is None and "task-review" in err)
+    code, _out, err, rec, _dirs = _run(root, bindir, "writer", tag="mc7",
+                                       extra=["--mcp", "everything"])
+    check("ras90g --mcp takes none or inherit and nothing else: %r" % (err[-200:],),
+          code == M.E_USAGE and rec is None)
 
 
 def _write_skill(base, name, body):

@@ -509,6 +509,13 @@
           "default": true,
           "description": "Whether a typed /audit:run <id>, /audit:next or /audit:phase <id> may run drive-phase.py auto from the UserPromptSubmit hook, blocking the prompt on done and on stop so no model request is made. It takes effect on every config, writerModel set or not; false sends every such prompt to the model."
         },
+        "sessionMcp": {
+          "oneOf": [
+            {"type": "array", "items": {"type": "string", "minLength": 1}},
+            {"type": "string", "enum": ["inherit"]}
+          ],
+          "description": "Which MCP servers a writer session starts with. Absent (or an empty list): none - the session is run with --strict-mcp-config, so it starts without the servers the operator's own plugins and account carry, which it has no use for and would otherwise pay for on every request; its skills and the Skill tool are unaffected. A list of project-relative paths to MCP config JSON files: those servers only, each file passed as --mcp-config, in the order written. The word 'inherit': every server the operator's setup has, as a writer started before this key existed. A path that leaves the project, or a file that is not there, stops the task before it starts, naming it. The project's own .mcp.json is never passed implicitly: Claude Code asks the user to approve a project's servers before starting them, and handing the file to a session would start them without that, from a file a writer can edit - a project that wants them names the file here, which is the operator's approval written down. A reviewer (a task review, a phase review, a validation) gets no MCP server whatever this key says."
+        },
         "phaseGateOnly": {
           "type": "array",
           "items": {"type": "string", "minLength": 1},

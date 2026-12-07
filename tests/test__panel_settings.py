@@ -82,6 +82,15 @@ def _cases(check):
     # `ci.cadence` is itself an object, edited leaf by leaf (the settings paths
     # are dotted at any depth), so its own keys are expected instead of it.
     _expected.discard("ci.cadence")
+    # `executor.sessionMcp` takes a list of paths or the word `inherit`, and no
+    # control the form has holds both: the list editor draws a word as nothing and
+    # a text box writes a list back as one string. Showing it means a new control
+    # kind in the panel's script and a re-capture of the panel's screenshots (the
+    # panel page's digest moves), so it is left to the file until then, and said
+    # here rather than silently subtracted. The exemption is pinned below: it must
+    # name a key the validator knows, and must stay unbound.
+    _settings_nested_exempt = {"executor.sessionMcp"}
+    _expected -= _settings_nested_exempt
     _expected |= {"ci.cadence.%s" % (k,) for k in _vc.KNOWN_CI_CADENCE}
     check("the Settings exemption names a real config key - an exemption for a key "
           "the validator has never heard of excuses nothing and hides the next one",
@@ -95,6 +104,13 @@ def _cases(check):
     check("every container the form groups is a real top-level key",
           set(_containers) <= _vc.KNOWN_ROOT)
     _bound = set(M._settings_paths())
+    check("the nested Settings exemption names a real key the form does not bind - "
+          "an exemption for a key the validator does not know excuses nothing, and "
+          "one for a key that is bound hides that the control now exists",
+          all(k.split(".")[0] in _containers
+              and k.split(".", 1)[1] in _containers[k.split(".")[0]]
+              for k in _settings_nested_exempt)
+          and not (_settings_nested_exempt & _bound))
     # The diagnostic the inline suite printed between two cases is this detail -
     # `_harness` renders it on failure only, which is where it was wanted anyway.
     check("Settings binds a control to EVERY key the validator accepts - the "

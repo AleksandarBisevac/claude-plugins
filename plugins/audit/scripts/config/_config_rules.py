@@ -90,7 +90,7 @@ PORTABILITY_MODES = ("strict", "warn", "off")
 # the same shape PLAN_GATE_MODES above mirrors PLAN_GATE_TIERS.
 KNOWN_EXECUTOR = {"runsGate", "maxHours", "waveWidth", "worktreeSetup",
                   "worktreeRoot", "writerModel", "writerBudgetUsd",
-                  "phaseGateOnly", "driveWithoutModel"}
+                  "phaseGateOnly", "driveWithoutModel", "sessionMcp"}
 # A full model id is `claude-<family...>` with a version digit in it; an alias
 # (`opus`, `sonnet`) names whatever is newest on the day, so two writers under
 # one config could run two models. `run-agent-session.py` refuses the same
@@ -359,6 +359,70 @@ def writer_model(setting, task_model):
     if setting.get("model"):
         return setting["model"], "executor.writerModel", None
     return resolve_model(task_model, "task.model")
+
+
+# The one word `executor.sessionMcp` takes besides a list of files: a writer
+# session starts with every MCP server the operator's own setup and account carry.
+SESSION_MCP_INHERIT = "inherit"
+SESSION_MCP_KEY = "executor.sessionMcp"
+
+
+def _session_mcp_shape_problem(value):
+    """The reason `value` is no `executor.sessionMcp`, or None. Shape only, so
+    the validator (which has no project) and the reading share one answer: the
+    word `inherit`, or a list of non-empty project-relative path strings."""
+    if value == SESSION_MCP_INHERIT and isinstance(value, str):
+        return None
+    if not (isinstance(value, list)
+            and all(isinstance(p, str) and p.strip() for p in value)):
+        return ("%s is %r, not the word %r or a list of project-relative paths "
+                "to MCP config JSON files" % (SESSION_MCP_KEY, value,
+                                              SESSION_MCP_INHERIT))
+    absolute = [p for p in value if os.path.isabs(p) or p.startswith(("/", "\\"))]
+    if absolute:
+        return ("%s names %r, which is outside the project: it takes "
+                "project-relative paths" % (SESSION_MCP_KEY, absolute[0]))
+    return None
+
+
+def session_mcp_setting(config, project):
+    """`(setting, problem)` - `executor.sessionMcp` as `config` sets it, for the
+    writer's session: `{"mode": "none"|"inherit", "files": [absolute path]}`.
+
+    Absent, or an empty list, is `none` with no file: a writer has no use for the
+    operator's mail, calendar or deployment connectors and pays for them on every
+    request. A list names the servers a writer starts with, each file read from
+    under `project` - never the project's own `.mcp.json` implicitly, since Claude
+    Code asks the user to approve a project's servers before starting them and
+    handing the file over would start them unasked. `inherit` is every server the
+    operator has. `(None, problem)` for any other value, a path that leaves the
+    project (by `..`, an absolute path or a symlink) or a file that is not there,
+    naming the key and the path; never read as absent. A file named twice is
+    passed once, in the order it was first written. A reviewer gets no server
+    whatever this says - the runner gives it none."""
+    block = (config or {}).get("executor")
+    if not isinstance(block, dict) or "sessionMcp" not in block:
+        return {"mode": "none", "files": []}, None
+    value = block["sessionMcp"]
+    problem = _session_mcp_shape_problem(value)
+    if problem:
+        return None, problem
+    if value == SESSION_MCP_INHERIT:
+        return {"mode": "inherit", "files": []}, None
+    base = os.path.realpath(project)
+    files = []
+    for name in value:
+        path = os.path.realpath(os.path.join(base, name))
+        if os.path.commonpath([base, path]) != base:
+            return None, ("%s names %r, which is outside the project %s"
+                          % (SESSION_MCP_KEY, name, base))
+        if not os.path.isfile(path):
+            return None, ("%s names %r, which is not a file at %s - an MCP "
+                          "config the session is to start with has to exist"
+                          % (SESSION_MCP_KEY, name, path))
+        if path not in files:
+            files.append(path)
+    return {"mode": "none", "files": files}, None
 
 
 PHASE_GATE_ONLY_KEY = "executor.phaseGateOnly"
@@ -826,6 +890,10 @@ def _check_executor(executor, findings, warnings):
             and not isinstance(executor["driveWithoutModel"], bool)):
         findings.append("executor.driveWithoutModel must be true or false (a "
                         "bool, not a string)")
+    if "sessionMcp" in executor:
+        problem = _session_mcp_shape_problem(executor["sessionMcp"])
+        if problem:
+            findings.append(problem)
     if "phaseGateOnly" in executor:
         _names, problem = phase_gate_only_setting({"executor": executor})
         if problem:

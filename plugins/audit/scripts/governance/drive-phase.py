@@ -3269,7 +3269,29 @@ def task_writer(ctx, task):
     model, basis, problem = _config_rules.writer_model(setting, held.get("model"))
     if problem:
         return None, "%s's writer has no model to run on: %s" % (task["id"], problem)
+    problem = session_mcp(ctx)[1]
+    if problem:
+        return None, "%s's writer cannot start: %s" % (task["id"], problem)
     return dict(setting, model=model, basis=basis), None
+
+
+def session_mcp(ctx):
+    """`(setting, problem)` - `_config_rules.session_mcp_setting` over the
+    project's config: the one reading of `executor.sessionMcp`, which the writer's
+    command and the preflight both ask, so a key that does not read stops the task
+    before it starts and is never read as the default at dispatch."""
+    return _config_rules.session_mcp_setting(ctx.get("config"), ctx["project"])
+
+
+def mcp_args(ctx):
+    """The writer command's `--mcp` flags: the mode, and one `--mcp-config` per
+    file. Raises ValueError with the preflight's own reason when the key does not
+    read, rather than building a command on a default."""
+    setting, problem = session_mcp(ctx)
+    if problem:
+        raise ValueError(problem)
+    return ["--mcp", setting["mode"]] + [
+        flag for path in setting["files"] for flag in ("--mcp-config", path)]
 
 
 def preflight_problem(ctx, task):
@@ -3374,7 +3396,9 @@ def writer_argv(ctx, task, writer, prompt, record, tree=None, resume=None,
     absolute even when the session runs in a member's tree, since the runner
     would otherwise take the checkout of whatever directory it was started in.
     `--purpose` says what the row's session was for: `purpose` when given, else
-    read off `role` and `phase_review`."""
+    read off `role` and `phase_review`. A writer's command also carries
+    `executor.sessionMcp` as the runner's `--mcp` and `--mcp-config` (`mcp_args`);
+    a reviewer's carries neither."""
     purpose = purpose or ("writer" if role == "writer" else
                           "phase-review" if phase_review else "task-review")
     skills = [flag for name in session_skills(ctx, task, phase_review)
@@ -3388,6 +3412,10 @@ def writer_argv(ctx, task, writer, prompt, record, tree=None, resume=None,
             "--prompt-file", prompt, "--record", record,
             "--project", os.path.abspath(ctx["project"]),
             "--purpose", purpose] + skills
+    if role == "writer":
+        # Only the writer takes a setting; the runner gives a reviewer no server
+        # and refuses a request for one (`run-agent-session.py`'s `mcp_flags`).
+        argv += mcp_args(ctx)
     return argv + (["--resume", resume] if resume else [])
 
 

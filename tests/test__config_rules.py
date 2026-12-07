@@ -697,6 +697,87 @@ def _cases(check):
     # The two exit-code cases used to sit here. They are about
     # `validate-config.py`'s `main()`, not about a rule, and they went to
     # `test_validate_config.py` when the rules moved out from under it.
+    _session_mcp_cases(check)
+
+
+def _session_mcp_cases(check):
+    """`executor.sessionMcp`: absent is no server, a list of project-relative
+    files is those servers, the word `inherit` is every server the operator has.
+    Each refusal is its own case, and the two that read the project (a path
+    outside it, a file that is not there) are asserted against a real directory
+    so the answer is the filesystem's, not the string's."""
+    import tempfile
+    import shutil
+    root = os.path.realpath(tempfile.mkdtemp())
+    try:
+        project = os.path.join(root, "proj")
+        os.makedirs(os.path.join(project, "mcp"))
+        for name in ("a.json", "b.json"):
+            with open(os.path.join(project, "mcp", name), "w") as fh:
+                fh.write("{}")
+        with open(os.path.join(root, "outside.json"), "w") as fh:
+            fh.write("{}")
+        one = os.path.join(project, "mcp", "a.json")
+        two = os.path.join(project, "mcp", "b.json")
+
+        def read(value, present=True):
+            cfg = {"executor": {"sessionMcp": value}} if present else {}
+            return M.session_mcp_setting(cfg, project)
+
+        setting, problem = read(None, present=False)
+        check("smc1 absent reads as no server and no file: %r" % ((setting, problem),),
+              problem is None and setting == {"mode": "none", "files": []})
+        setting, problem = M.session_mcp_setting(None, project)
+        check("smc1b no config at all is absent too: %r" % ((setting, problem),),
+              problem is None and setting == {"mode": "none", "files": []})
+        setting, problem = read([])
+        check("smc2 an empty list names no server, so it is no server: %r"
+              % ((setting, problem),),
+              problem is None and setting == {"mode": "none", "files": []})
+        setting, problem = read(["mcp/b.json", "mcp/a.json"])
+        check("smc3 a list reads as absolute paths, in the order written: %r"
+              % ((setting, problem),),
+              problem is None and setting == {"mode": "none", "files": [two, one]})
+        setting, problem = read("inherit")
+        check("smc4 the word inherit reads as inherit with no file: %r"
+              % ((setting, problem),),
+              problem is None and setting == {"mode": "inherit", "files": []})
+        # Anything else is refused by the key's name, never read as absent.
+        for bad in ("none", "INHERIT", "mcp/a.json", 3, True, None, {"a": 1},
+                    [""], ["  "], [3], [["mcp/a.json"]], ["inherit"]):
+            setting, problem = read(bad)
+            check("smc5 sessionMcp %r is refused by name, not read as absent: %r"
+                  % (bad, (setting, problem)),
+                  setting is None and problem and "executor.sessionMcp" in problem)
+        setting, problem = read(["mcp/missing.json"])
+        check("smc6 a file that does not exist is refused, naming it: %r"
+              % ((setting, problem),),
+              setting is None and problem and "mcp/missing.json" in problem)
+        setting, problem = read(["mcp"])
+        check("smc6b a directory is no MCP config file: %r" % ((setting, problem),),
+              setting is None and problem and "executor.sessionMcp" in problem)
+        for outside in ("../outside.json", os.path.join(root, "outside.json"),
+                        "mcp/../../outside.json"):
+            setting, problem = read([outside])
+            check("smc7 %r lies outside the project and is refused, though the "
+                  "file exists: %r" % (outside, (setting, problem)),
+                  setting is None and problem and "outside" in problem)
+        # An existing file named twice is one server config named twice.
+        setting, problem = read(["mcp/a.json", "mcp/a.json"])
+        check("smc8 a file named twice is passed once: %r" % ((setting, problem),),
+              problem is None and setting["files"] == [one])
+        # The validator is shape only (it has no project): the same refusals that
+        # need no filesystem, and `inherit` and a list are both clean.
+        for good in ("inherit", [], ["mcp/a.json"]):
+            f, w = M.validate_config({"executor": {"sessionMcp": good}})
+            check("smc9 validate_config takes sessionMcp %r as a known key, "
+                  "clean: %r" % (good, (f, w)), not f and not w)
+        for bad in ("none", 3, [""], [3], "mcp/a.json", ["/abs/a.json"]):
+            f, w = M.validate_config({"executor": {"sessionMcp": bad}})
+            check("smc10 validate_config refuses sessionMcp %r as a finding: %r"
+                  % (bad, (f, w)), any("executor.sessionMcp" in x for x in f))
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
 
 
 def _selftest():

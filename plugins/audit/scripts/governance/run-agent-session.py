@@ -58,10 +58,21 @@ WHAT THE ARGV CARRIES, AND WHY EACH ONE:
     (`session_purpose` reads the purpose off the role when `--purpose` is absent,
     by the rule the journal row files a session under); a purpose the table does
     not hold is refused by name:
-      - `--strict-mcp-config`, for every purpose but the writer's: the session
-        starts without the operator's MCP servers (probed on claude 2.1.332,
-        2026-12-07, one-turn haiku sessions outside any repository: the init
-        event listed no MCP server with it);
+      - `--strict-mcp-config`, for every purpose: the session starts without
+        the operator's MCP servers (probed on claude 2.1.332, 2026-12-07, one-turn
+        haiku sessions outside any repository: the init event listed no MCP server
+        with it, and the Skill tool and every skill stayed). A reviewer's is in
+        the table; the writer's is the argv's own (`mcp_flags`), because the
+        writer is the one purpose whose servers a project may name: `--mcp none`
+        (the default) is the flag alone, `--mcp-config PATH` (repeatable) adds
+        one absolute path per file and starts exactly those servers, and `--mcp
+        inherit` is neither flag - the operator's own servers, as before the
+        setting existed. A named file that is not there refuses to start, naming
+        it, as a skill that cannot be found does. The project's own `.mcp.json`
+        is never passed on the writer's behalf: Claude Code asks the user before
+        starting a project's servers, and handing the file over would start them
+        without that. A reviewer asked for anything but none is refused by its
+        purpose's name, so no setting reaches it;
       - `--disable-slash-commands`, for a task review alone: the skill and command
         listings and the Skill tool are gone (same probe: a project skill still
         loaded through the Skill tool under `--strict-mcp-config` alone and did not
@@ -277,6 +288,8 @@ KEEP_SESSION_VARS = ("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_API_KEY_HELPER_TTL_
 KEEP_SESSION_PREFIXES = ("CLAUDE_CODE_USE_",)
 
 ROLES = ("writer", "reviewer")
+# What `--mcp` takes: no operator server (the default), or every one of them.
+MCP_MODES = ("none", "inherit")
 PHASE_REVIEW = "phase-review"
 # What each purpose adds to the argv, in the order it is added: ONE table, and the
 # purposes the command line accepts are its keys. A review skill reaches a session
@@ -284,7 +297,7 @@ PHASE_REVIEW = "phase-review"
 # description and checklist, never its body), so the phase-level purposes are not
 # handed `--disable-slash-commands`, which removes that tool.
 PURPOSE_FLAGS = {
-    "writer": (),
+    "writer": (),  # its MCP flags come from `mcp_flags`, by the setting
     "task-review": ("--strict-mcp-config", "--disable-slash-commands"),
     PHASE_REVIEW: ("--strict-mcp-config",),
     "validation": ("--strict-mcp-config",),
@@ -337,13 +350,39 @@ def session_purpose(args):
     return PHASE_REVIEW if phase_level(None, args.task) else "task-review"
 
 
+def mcp_flags(purpose, mcp, mcp_files):
+    """The MCP flags a session starts with, as a list. Only the writer's purpose
+    takes a setting: `none` is `--strict-mcp-config`, followed by one
+    `--mcp-config <path>` per named file, and `inherit` is no flag at all. Any
+    other purpose is narrowed by its `PURPOSE_FLAGS` row, and a setting handed to
+    it - `inherit`, or a file - raises ValueError naming the purpose, since a
+    reviewer that would start the operator's servers is the thing this keeps from
+    happening. `inherit` beside a file is a contradiction and raises."""
+    if mcp not in MCP_MODES:
+        raise ValueError("unknown mcp mode %r - one of %s" % (mcp, ", ".join(MCP_MODES)))
+    if purpose != "writer":
+        if mcp != "none" or mcp_files:
+            raise ValueError("a %s session starts with no MCP server whatever is "
+                             "asked: only the writer takes --mcp inherit or "
+                             "--mcp-config" % (purpose,))
+        return []
+    if mcp == "inherit":
+        if mcp_files:
+            raise ValueError("--mcp inherit starts every server the operator has, so "
+                             "it cannot also name files: %s" % (", ".join(mcp_files),))
+        return []
+    return ["--strict-mcp-config"] + [
+        flag for path in mcp_files for flag in ("--mcp-config", path)]
+
+
 def session_argv(model, effort, budget, plugin_dir, purpose, agents_file=None,
-                 resume=None, skills_file=None):
+                 resume=None, skills_file=None, mcp="none", mcp_files=()):
     """The arguments after the `claude` executable, for one role.
 
     `purpose` picks the flags `PURPOSE_FLAGS` holds for it, right after
     `--plugin-dir`; a purpose the table does not hold raises ValueError naming it,
-    and is never defaulted. `agents_file` is the reviewer's: with it come `--agents <file>` and `--agent
+    and is never defaulted. `mcp` and `mcp_files` are the writer's MCP setting
+    (`mcp_flags`) and follow those flags. `agents_file` is the reviewer's: with it come `--agents <file>` and `--agent
     audit-reviewer`, and without it neither. `skills_file` adds
     `--append-system-prompt-file <file>` and nothing else; without it the flag is
     absent. `resume` appends the recorded id and touches nothing before it, so a
@@ -357,6 +396,7 @@ def session_argv(model, effort, budget, plugin_dir, purpose, agents_file=None,
         raise ValueError("unknown session purpose %r - one of %s"
                          % (purpose, ", ".join(PURPOSES)))
     argv += PURPOSE_FLAGS[purpose]
+    argv += mcp_flags(purpose, mcp, list(mcp_files))
     if skills_file is not None:
         # `claude --help` does not list this flag; the CLI accepts it - probed on
         # claude 2.1.307, 2026-10-23, the probe written out in the module docstring.
@@ -961,6 +1001,17 @@ def build_parser():
                              "tree's .claude/skills, the user's, then this plugin's "
                              "(plugin:skill only from that plugin), and a name found "
                              "nowhere refuses to start")
+    parser.add_argument("--mcp", choices=MCP_MODES, default=None,
+                        help="the writer's MCP servers: none (the default) starts "
+                             "with no operator server, inherit with every one; a "
+                             "reviewer is given none whatever is passed, and a "
+                             "request for more is refused")
+    parser.add_argument("--mcp-config", dest="mcp_config", action="append",
+                        default=None, metavar="PATH",
+                        help="an MCP config JSON file the writer starts with, "
+                             "repeatable and passed in the order given; only "
+                             "those servers start, and a file that is not there "
+                             "refuses to start")
     parser.add_argument("--project", default=None,
                         help="the project whose journal gets the session's row; "
                              "default: the checkout of the cwd")
@@ -975,6 +1026,33 @@ def build_parser():
 def _usage(message):
     sys.stderr.write("ERROR: %s\n" % message)
     return E_USAGE
+
+
+def mcp_files(args):
+    """The files `--mcp-config` named, each absolute and a repeat once, in the
+    order they were given."""
+    seen = []
+    for path in args.mcp_config or []:
+        path = os.path.abspath(path)
+        if path not in seen:
+            seen.append(path)
+    return seen
+
+
+def mcp_problem(args):
+    """Why `--mcp` and `--mcp-config` cannot be honoured, or None: a file that is
+    not there, `inherit` beside a file, or either handed to a reviewer. Asked
+    before anything starts, so the refusal is the whole outcome."""
+    files = mcp_files(args)
+    try:
+        mcp_flags(session_purpose(args), args.mcp or "none", files)
+    except ValueError as exc:
+        return str(exc)
+    for path in files:
+        if not os.path.isfile(path):
+            return ("--mcp-config %s is not a file: the session would start "
+                    "without the servers it was meant to have" % (path,))
+    return None
 
 
 def _budget_ok(text):
@@ -1138,6 +1216,9 @@ def _run(args, stdin, out, refuse, ran):
         return refuse("the prompt could not be read: %s" % exc)
     if not prompt.strip():
         return refuse("the prompt is empty - it is read from stdin or --prompt-file")
+    problem = mcp_problem(args)
+    if problem:
+        return refuse(problem)
     searched = find_skills(args.skills or [], args.tree,
                            _claude_home.claude_home(), _output.PLUGIN_ROOT,
                            _skill_places.plugin_name(_output.PLUGIN_ROOT))
@@ -1192,7 +1273,8 @@ def _in_session(args, prompt, claude, stream, stderr_path, prepared, out, ran):
         return E_COULD_NOT_RUN
     session = session_argv(args.model, args.effort, args.budget, _output.PLUGIN_ROOT,
                            session_purpose(args), agents_file=prepared["agents_file"],
-                           resume=args.resume, skills_file=prepared["skills_file"])
+                           resume=args.resume, skills_file=prepared["skills_file"],
+                           mcp=args.mcp or "none", mcp_files=mcp_files(args))
     try:
         code, interrupted = run_session(claude, session, prompt, args.tree,
                                         _session_env(prepared["tmpdir"], args.role,

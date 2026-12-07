@@ -3177,7 +3177,8 @@
       "P199.31-qq3",
       "P199.32-qq3",
       "P199.34-qq3",
-      "P200.3"
+      "P200.3",
+      "P201.10-zs2"
     ],
     "plugins/audit/SECURITY.md": [
       "P72.1"
@@ -14072,7 +14073,8 @@
       "P199.28-qq3",
       "P200.2",
       "P200.4",
-      "P200.6"
+      "P200.6",
+      "P201.10-zs2"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -14568,7 +14570,8 @@
       "P196.1",
       "P196.2",
       "P196.3-mms",
-      "P200.3"
+      "P200.3",
+      "P201.10-zs2"
     ],
     "tests/test__panel_state.py": [
       "P131.1",
@@ -15111,7 +15114,8 @@
       "P199.33-qq3",
       "P199.34-qq3",
       "P200.2",
-      "P200.6"
+      "P200.6",
+      "P201.16-zs2"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -15199,7 +15203,8 @@
       "P199.6",
       "P199.16",
       "P199.24-qq3",
-      "P199.25-qq3"
+      "P199.25-qq3",
+      "P201.16-zs2"
     ],
     "tests/test_derive_phase_gate.py": [
       "P131.1",
@@ -18661,6 +18666,22 @@
       "files": [],
       "taskId": "P201.12-zs2",
       "fixedIn": "4d27bbbb120d",
+      "notes": null
+    },
+    {
+      "id": "BUG-94-zs2",
+      "title": "CI red on ci/p201 at 58cf24e (run 47750402613)",
+      "status": "in_progress",
+      "severity": "high",
+      "reportedAt": "2026-12-07T07:19:43Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 47750402613 of phase P201 on ci/p201 at 58cf24e702cfe18c7ae8cc36b06abf15b92a3a3a ended failure. Failed jobs: selftests (windows, plain 4), selftests (linux, floor 1), selftests (linux, stress 2), selftests (linux, plain 2), selftests (linux, floor 2), selftests (linux, plain 1), selftests (linux, stress 1), selftests (windows, cp1252 1), selftests (windows, plain 3). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/47750402613 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": "P201.16-zs2",
+      "fixedIn": null,
       "notes": null
     }
   ],

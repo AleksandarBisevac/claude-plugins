@@ -16751,14 +16751,17 @@ def _auto_interrupted(M, bindir, log, prefix, signum):
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     held = ()
     try:
+        # The stub opens the file for writing and writes the two pids after: a
+        # reader that stops at the file's existence can find it empty and send the
+        # signal with nothing to look for. Wait for both pids, or the deadline.
         deadline = time.time() + 60
-        while time.time() < deadline and not os.path.exists(pids):
+        while time.time() < deadline and len(held) != 2:
             time.sleep(0.05)
-        try:
-            with open(pids, encoding="utf-8") as fh:
-                held = tuple(int(n) for n in fh.read().split())
-        except (OSError, ValueError):
-            held = ()
+            try:
+                with open(pids, encoding="utf-8") as fh:
+                    held = tuple(int(n) for n in fh.read().split())
+            except (OSError, ValueError):
+                held = ()
         proc.send_signal(signum)
         out, err = proc.communicate(timeout=60)
     except BaseException:
@@ -24966,11 +24969,79 @@ def _skill_units(check):
     check("sk3 a task that resolves no skill gets no --skill at all - the flag is "
           "not added with an empty name: %r" % ((bare,),),
           _flag(bare, "--role") == "writer" and "--skill" not in bare)
+    _session_mcp_units(check, M, task_u, writer)
     _review_skill_session_units(check, M)
     _skill_invoked_units(check, M)
     _phase_review_slice_units(check, M)
     _phase_review_lost_state_units(check, M)
     _phase_review_refused_units(check, M)
+
+
+def _mcp_flags_of(argv):
+    """`(mode, files)` the runner command `argv` was given: the `--mcp` value and
+    every `--mcp-config` value, in order."""
+    argv = list(argv or [])
+    return (_flag(argv, "--mcp"),
+            [argv[i + 1] for i, a in enumerate(argv[:-1]) if a == "--mcp-config"])
+
+
+def _session_mcp_units(check, M, task_u, writer):
+    """The drive hands the runner the reading of `executor.sessionMcp`: a writer's
+    command names `--mcp none` with no file when the key is absent, one
+    `--mcp-config <absolute path>` per file in the order written, and `--mcp
+    inherit` for the word. A reviewer's command carries none of these - the runner
+    gives it no server whatever the key says."""
+    where = os.path.realpath(_harness.fixture_root("drive-session-mcp-"))
+    os.makedirs(os.path.join(where, "mcp"), exist_ok=True)
+    for name in ("a.json", "b.json"):
+        with open(os.path.join(where, "mcp", name), "w", encoding="utf-8") as fh:
+            fh.write("{}\n")
+
+    def ctx_with(**executor):
+        base = _step_ctx(project=where, gitRoot=where,
+                         stateDir=os.path.join(where, "state"))
+        base["config"] = {"executor": dict(base["config"]["executor"], **executor)}
+        return base
+
+    absent = _caught(M.writer_argv, ctx_with(), task_u, writer, "/p", "/r")
+    check("smd1 a writer's command with no executor.sessionMcp says --mcp none and "
+          "names no file - the reading is passed even when it is the default: %r"
+          % ((_mcp_flags_of(absent),),), _mcp_flags_of(absent) == ("none", []))
+    named = _caught(M.writer_argv, ctx_with(sessionMcp=["mcp/b.json", "mcp/a.json"]),
+                    task_u, writer, "/p", "/r")
+    check("smd2 a list is passed as --mcp none and one absolute --mcp-config per file, "
+          "in the order written: %r" % ((_mcp_flags_of(named),),),
+          _mcp_flags_of(named) == ("none", [os.path.join(where, "mcp", "b.json"),
+                                            os.path.join(where, "mcp", "a.json")]))
+    inherit = _caught(M.writer_argv, ctx_with(sessionMcp="inherit"), task_u, writer,
+                      "/p", "/r")
+    check("smd3 inherit is passed as --mcp inherit and no file: %r"
+          % ((_mcp_flags_of(inherit),),), _mcp_flags_of(inherit) == ("inherit", []))
+    # The allow twin: goes red when a reviewer's command is handed the writer's
+    # setting, which would make the runner refuse it.
+    review = _caught(M.writer_argv, ctx_with(sessionMcp="inherit"), task_u, writer,
+                     "/p", "/r", role="reviewer")
+    check("smd4 a reviewer's command carries no --mcp and no --mcp-config whatever "
+          "the key says: %r" % ((review,),),
+          _mcp_flags_of(review) == (None, []))
+    resumed = _caught(M.writer_argv, ctx_with(sessionMcp="inherit"), task_u, writer,
+                      "/p", "/r", resume="0f8e2a4c-1b3d-4e5f-9a7b-6c5d4e3f2a1b")
+    check("smd5 a resumed writer is handed the same reading, since a resumed session "
+          "starts its servers afresh: %r" % ((_mcp_flags_of(resumed),),),
+          _mcp_flags_of(resumed) == ("inherit", []))
+    unread = _caught(M.writer_argv, ctx_with(sessionMcp=["mcp/gone.json"]), task_u,
+                     writer, "/p", "/r")
+    check("smd6 a writer's command is never built over a key that does not read - "
+          "it raises naming the key, and does not fall back to a default: %r"
+          % ((unread,),),
+          isinstance(unread, tuple) and unread[0] == "raised"
+          and "executor.sessionMcp" in unread[1])
+    problem = _caught(M.preflight_problem, ctx_with(sessionMcp=["mcp/gone.json"]),
+                      task_u)
+    check("smd7 the preflight stops a task before it starts over a sessionMcp file "
+          "that is not there, naming the key and the file: %r" % ((problem,),),
+          isinstance(problem, str) and "executor.sessionMcp" in problem
+          and "mcp/gone.json" in problem)
 
 
 def _prs_unread_record(record, stream, session):
