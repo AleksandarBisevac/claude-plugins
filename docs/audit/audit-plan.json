@@ -2584,7 +2584,8 @@
       "P201.14-zs2",
       "P201.17-zs2",
       "P202.1",
-      "P202.2"
+      "P202.2",
+      "P202.4-4cu"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -4292,7 +4293,8 @@
       "P201.14-zs2",
       "P201.17-zs2",
       "P202.1",
-      "P202.2"
+      "P202.2",
+      "P202.4-4cu"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -4512,7 +4514,8 @@
       "P197.36-m4f",
       "P200.3",
       "P201.17-zs2",
-      "P202.1"
+      "P202.1",
+      "P202.4-4cu"
     ],
     "plugins/audit/schema/audit-config.schema.json": [
       "P41.1",
@@ -5279,7 +5282,8 @@
       "P199.32-qq3",
       "P201.8-zs2",
       "P201.13-zs2",
-      "P202.1"
+      "P202.1",
+      "P202.4-4cu"
     ],
     "plugins/audit/scripts/governance/_invariants.py": [
       "P22.5",
@@ -5849,7 +5853,8 @@
       "P201.8-zs2",
       "P201.13-zs2",
       "P201.17-zs2",
-      "P202.1"
+      "P202.1",
+      "P202.4-4cu"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
@@ -5976,7 +5981,8 @@
       "P174.5-njh",
       "P201.5",
       "P201.11-zs2",
-      "P201.15-zs2"
+      "P201.15-zs2",
+      "P202.4-4cu"
     ],
     "plugins/audit/scripts/governance/verify-invariants.py": [
       "P55.4",
@@ -12643,7 +12649,8 @@
       "P201.17-zs2",
       "P201.18-zs2",
       "P202.1",
-      "P202.2"
+      "P202.2",
+      "P202.4-4cu"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -13748,7 +13755,8 @@
       "P201.3",
       "P201.9-zs2",
       "P201.12-zs2",
-      "P202.1"
+      "P202.1",
+      "P202.4-4cu"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -15520,7 +15528,8 @@
       "P201.17-zs2",
       "P201.18-zs2",
       "P202.1",
-      "P202.2"
+      "P202.2",
+      "P202.4-4cu"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -15844,7 +15853,9 @@
       "P201.8-zs2",
       "P201.13-zs2",
       "P201.17-zs2",
-      "P202.1"
+      "P202.1",
+      "P202.3-4cu",
+      "P202.4-4cu"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -15928,7 +15939,8 @@
       "P200.5",
       "P201.5",
       "P201.11-zs2",
-      "P201.15-zs2"
+      "P201.15-zs2",
+      "P202.4-4cu"
     ],
     "tests/test_usage_ledger.py": [
       "P131.1",
@@ -17065,6 +17077,12 @@
     ],
     "changelog.d/P202.2.fixed.md": [
       "P202.2"
+    ],
+    "changelog.d/P202.3-4cu.fixed.md": [
+      "P202.3-4cu"
+    ],
+    "changelog.d/P202.4-4cu.fixed.md": [
+      "P202.4-4cu"
     ]
   },
   "bugs": [
@@ -18812,6 +18830,22 @@
       "taskId": null,
       "fixedIn": null,
       "notes": "CI run 47836009949 is green on ci/p201 at 8d2b2f28: the repeat-source suites were fixed by P201.16-zs2 (01f15746) and the files-half invariant by P201.18-zs2 (8d2b2f28)"
+    },
+    {
+      "id": "BUG-100-4cu",
+      "title": "CI red on ci/p202 at d45b69a (run 47891485801)",
+      "status": "in_progress",
+      "severity": "high",
+      "reportedAt": "2026-12-07T19:32:12Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 47891485801 of phase P202 on ci/p202 at d45b69a82373311daa47ff530088fefc0b0853e3 ended failure. Failed jobs: selftests (linux, stress 1). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/47891485801 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": "P202.3-4cu",
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {

@@ -16436,13 +16436,17 @@ RECORDER_OWN_RED = {RECORDER_OWN_SUITE: ["FAIL ow1 the task's own case"]}
 RECORDER_OWN_AGAIN = {RECORDER_OWN_SUITE: ["FAIL ow2 the task's other case"]}
 
 
-def _recorder_repo(prefix, declared=("src/f1.txt",), plan_edit=False):
+def _recorder_repo(prefix, declared=("src/f1.txt",), plan_edit=False,
+                   parent=None):
     """A one-task plan, sharded, whose gate is `RECORDER_GATE_SCRIPT`, with the
     task's work in the tree: `(root, mpath)`. Nothing recorded yet. P1.1
     declares `declared`; `plan_edit` makes the task's work also write, by hand,
     the marker the plan check fails on into its own task's title in the
-    shard - a plan edit of the task's own, uncommitted beside its source."""
-    root = _harness.fixture_root(prefix)
+    shard - a plan edit of the task's own, uncommitted beside its source.
+    `parent` builds the root inside that existing directory instead of the
+    scratch root, so a caller can put it under a path of its own choosing."""
+    root = (_harness.fixture_root(prefix) if parent is None
+            else tempfile.mkdtemp(prefix=prefix, dir=parent))
     for sub in (("docs", "audit", "phases"), (".claude",), ("src",),
                 ("gate-out",)):
         os.makedirs(os.path.join(root, *sub))
@@ -16625,6 +16629,27 @@ def _asides(root):
     return found
 
 
+def _put_back_conflict(root, mpath):
+    """`(problem, notes, restored, side_text, left)` for a recorder file some
+    other writer rewrote while the start content was laid, in the fixture
+    `root`: whether the live bytes came back, what the other write's side path
+    holds, and which aside directories remain. The side path is the whole
+    remainder of the note - the note ends with it - so a path holding a space
+    is read whole."""
+    shard = os.path.join(root, "docs", "audit", "phases", "P1.json")
+    _recorder_task_run(root, mpath, {})
+    live = _read_text(shard)
+    manifest = M._mio.load_manifest(mpath)
+    held, _said, _problem = M.grade_at_start(root, mpath, manifest, "P1",
+                                             "P1.1", root)
+    _write(shard, "another writer's plan\n")
+    _back, problem, notes = M.put_back(*held)
+    restored = _read_text(shard) == live
+    side = re.search(r"that write is kept at (.+)$", " ".join(notes), re.S)
+    side_text = _read_text(side.group(1)) if side else None
+    return problem, notes, restored, side_text, _asides(root)
+
+
 def _start_content_stop_cases(check):
     """A measurement stopped between laying the start content and putting the
     tree back leaves the live bytes aside; the next measurement of the same
@@ -16657,17 +16682,8 @@ def _start_content_stop_cases(check):
     root, mpath = _recorder_repo("rtg-recorder-written-")
     shard = os.path.join(root, "docs", "audit", "phases", "P1.json")
     try:
-        _recorder_task_run(root, mpath, {})
-        live = _read_text(shard)
+        conflict = _put_back_conflict(root, mpath)
         manifest = M._mio.load_manifest(mpath)
-        held, _said, _problem = M.grade_at_start(root, mpath, manifest, "P1",
-                                                 "P1.1", root)
-        _write(shard, "another writer's plan\n")
-        _back, problem, notes = M.put_back(*held)
-        restored = _read_text(shard)
-        side = re.search(r"that write is kept at (\S+)$", " ".join(notes))
-        side_text = _read_text(side.group(1)) if side else None
-        left = _asides(root)
         # THE SECOND MEASUREMENT AFTER THAT CONFLICT runs: nothing an
         # operator has to clear first.
         held2, _s2, _p2 = M.grade_at_start(root, mpath, manifest, "P1",
@@ -16680,13 +16696,33 @@ def _start_content_stop_cases(check):
         final = _read_text(shard)
     finally:
         _harness.remove_tree(root)
+    scratch = _harness.fixture_root("rtg-spaced-")
+    try:
+        spaced_parent = os.path.join(scratch, "with space")
+        os.mkdir(spaced_parent)
+        sp_root, sp_mpath = _recorder_repo("rtg-recorder-spaced-",
+                                           parent=spaced_parent)
+        spaced = _put_back_conflict(sp_root, sp_mpath)
+    finally:
+        _harness.remove_tree(scratch)
+    problem, notes, restored_live, side_text, left = conflict
     check("rcw12 A RECORDER FILE WRITTEN BY SOMETHING ELSE WHILE THE START "
           "CONTENT WAS LAID: the put-back restores the live bytes, keeps the "
           "other write at a side path it names, and leaves nothing aside: %r"
-          % ((problem, notes, restored == live, side_text, left),),
+          % ((problem, notes, restored_live, side_text, left),),
           problem is None and len(notes) == 1 and "P1.json" in notes[0]
-          and restored == live and side_text == "another writer's plan\n"
+          and restored_live and side_text == "another writer's plan\n"
           and left == [])
+    s_problem, s_notes, s_restored, s_side, s_left = spaced
+    check("rcw12s ...UNDER A SCRATCH DIRECTORY WHOSE PATH HOLDS A SPACE: the "
+          "note ends with the side path, so the whole remainder of it is the "
+          "path and the kept write is found there - a read that stops at the "
+          "first whitespace captures only the tail and finds no file: %r"
+          % ((s_problem, s_notes, s_restored, s_side, s_left),),
+          s_problem is None and len(s_notes) == 1 and " " in os.path.dirname(
+              s_notes[0].split("that write is kept at ", 1)[-1])
+          and s_restored and s_side == "another writer's plan\n"
+          and s_left == [])
     check("rcw13 ...AND THE NEXT MEASUREMENT OF THAT START RUNS: a measurement "
           "stopped over such a conflict is settled by the next one, which "
           "names it on its basis line rather than refusing, and the recorded "
