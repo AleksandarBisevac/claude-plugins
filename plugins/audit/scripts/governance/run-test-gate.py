@@ -102,7 +102,7 @@ Exit codes:
 """
 import argparse
 import ast
-import hashlib
+import filecmp
 import json
 import os
 import re
@@ -138,7 +138,6 @@ import _output  # noqa: E402  (the anchor: install_path, py_files, safe_stdio)
 _output.install_path()
 
 import _claude_home  # noqa: E402  (a usage error names this copy and a newer installed one)
-import _scoped_commit  # noqa: E402  (start_snapshot/start_paths: the start a measurement grades the recorder's paths at)
 import _worktrees  # noqa: E402  (list_worktrees/read_provenance: the task's wave tree, by its marker)
 import _tree_stamp  # noqa: E402  (the ONE tree identity: porcelain + the three fields)
 import _proc_group  # noqa: E402  (a child tree stopped whole; a stop signal as an exception)
@@ -864,7 +863,7 @@ def base_red(steps, head, task_id, rows):
 # suites it ran, and two of them at one commit answer a red naming the suites
 # of both. A reading that took more than one run names them all under
 # `BASE_RUNS_READ_KEY`, newest last - `run` is the newest - so `uncarried`
-# asks every one whether it was measured for this red.
+# asks every one whether it carried the recorder's writes.
 BASE_RUNS_READ_KEY = "runs"
 
 
@@ -1081,63 +1080,44 @@ def step_time_lines(found):
             for s in found.get("steps") or []]
 
 
-# --- the recorder's paths, graded at the task's start ------------------------
-# A GATE VERDICT DOES NOT CHANGE UNDER THE PLUGIN'S OWN WRITES. The plan, its
-# shards, the journal and the filed returns (`_evidence_io.recorded_paths`)
-# hold the recorder's and the drive's own records - the start, a recorded
-# run's pointer, a base run kept for a red - uncommitted while the task runs,
-# inside the tree the task gate reads. A project check that reads the plan
-# reads them too, so a run, its record and a run again could disagree on the
-# recorder's pointer alone, and a base laid with the same writes was blamed
-# for that red.
+# --- a base that did not carry the recorder's own writes ----------------------
+# THE RECORDER WRITES INSIDE THE TREE A TASK GATE MEASURES. The plan, its shards,
+# the journal and the filed returns (`_evidence_io.recorded_paths`) hold the
+# drive's own records - the start, the time record, a base run kept for a red -
+# uncommitted while the task runs, so a project check that reads the plan reads
+# them as well, and can go red on them alone. The reading above compares the
+# red's tree with the base's, so the two must differ by the task's work alone:
+# a base that lacks the recorder's writes the red's tree held reads a red those
+# writes cause as one the task introduced.
 #
-# SO EVERY MEASUREMENT OF A TASK GRADES THOSE PATHS AT THE TASK'S START: the
-# writer's handed recording, the drive's own measurement and the base measured
-# for a red each lay the start content over the tree they measure
-# (`grade_at_start`) and put the tree back once the commands are done, before
-# anything is recorded - so the recorder still writes into the live paths and
-# the commit still carries every write (`_scoped_commit`); only what a
-# measurement reads stops holding them. A repeat runs nothing: its identity
-# leaves the same paths out (`identity_of`). A recorder path the task declares
-# is its work and is never laid: the task's tree reads it as it stands, a base
-# reads its commit's content.
-#
-# WHAT THE START CONTENT IS, and where it is weaker than its name. The start
-# snapshot (`_scoped_commit.start_snapshot`) keeps a digest of each path dirty
-# at the start, not its bytes, so the content is kept by the start's first
-# measurement, beside the start's record in git's own directory
-# (`start_content_dir`): a recorder file the snapshot lists as clean is its
-# commit's content, whatever was written into it since; one dirty then is
-# kept as that first measurement found it - those bytes when its digest still
-# matches the snapshot's, and otherwise (the start's own marker lands in the
-# phase shard) the bytes the start left, named in the basis line. Every later
-# measurement of the same start reads that one copy, so they agree. A task
-# with no start marker keys the copy on its `startedAt`; one with neither is
-# measured over the live paths, and the run says so; a base reads only content
-# its red's measurement kept, and with none its own commit's, said likewise.
-#
-# THE OTHER MECHANISM WAS WEIGHED AND NOT TAKEN: holding the bookkeeping
-# outside the tracked tree until the commit. Every reader of the plan - the
-# drive's own next decision among them - reads the live plan for what was
-# recorded, so that would move every reader; this moves only what a
-# measurement reads, and the gate still runs in the project's own tree with
-# its ignored dependencies.
-#
-# A RUN STOPPED HARD between laying and putting back leaves the live bytes in
-# the store (`aside`); the next measurement of the start puts them back before
-# it lays anything, and says so. A FILE ANOTHER WRITER CHANGED WHILE THE START
-# CONTENT WAS LAID - a hook, a reviewer, another session - never stops a
-# measurement: a journal file appended to keeps the live rows with the
-# appended ones after them, any other file gets its live bytes back with the
-# other write kept under the store's `conflicts` directory, and the basis
-# line names either (`_settled`).
-#
-# A BASE CHARGES A SUITE TO THE TASK ONLY WHEN IT WAS MEASURED FOR THAT RED
+# SO A BASE RUN CARRIES THEM, AND ONLY ONE THAT DID MAY CHARGE THE TASK. A base
+# run lays the recorder's writes over its tree as they stand when it starts
+# (`lay_recorder_writes`) - after the red it is measured for, so every write
+# that red's tree held is in it - and leaves them out of its dirty digest, so
+# the base still reads as its commit's clean tree. A base charges a suite to
+# the task only when it carried them: it was measured for that red
 # (`_evidence_io.BASE_OF_KEY`), or the red's tree held no recorder write at all
-# (`RECORDER_HELD_KEY` False). A base kept for another red - another start's
-# content, or none - is not comparable (`uncarried`): the verdict is
+# (`RECORDER_HELD_KEY` False), when the base commit is the red's tree less the
+# work. Any other base keeps what it says is red at base - that red stood with
+# no more of the recorder's writes and without the work - and what it would
+# charge to the task is not comparable (`uncarried`): the verdict is
 # `not-knowable`, a kept base answers no such red (`kept_base_answer`), and the
-# drive measures the base for it.
+# drive measures the base for it. The cost is that measurement, once per red
+# the kept base would have charged to the task.
+#
+# A RECORDER PATH THE TASK ITSELF DECLARES IS THE TASK'S WORK, NOT THE
+# RECORDER'S. A task may declare a plan shard or a filed return in its `files`,
+# and an edit it makes there is what the base is to be read without; laid over
+# the base, a red that edit causes would read as red at base too. So the
+# overlay lays only the recorder paths the red's task does not declare, and a
+# declared one keeps its base commit's content - with any recorder write in
+# it, which a red then reads as the task's.
+#
+# THE OTHER SIDE WAS WEIGHED AND NOT TAKEN: measuring the task gate in a tree
+# whose recorder paths hold their committed content. That changes what every
+# gate step reads - a step validating the live plan would validate the last
+# commit's - and a gate runs in the project's own tree, with its ignored
+# dependencies, which no copy of it has.
 RECORDER_HELD_KEY = _ev.RECORDER_HELD_KEY
 # The suites `uncarried` moved: `kept_base_answer` reads them on the reading in
 # memory, and the drive's `base_need` on the one the row keeps
@@ -1174,13 +1154,13 @@ def uncarried(found, red, rows):
     """`found` - `base_red`'s reading of the red `red` against `rows` - as a
     NEW dict with every suite it charges to the task moved to `unknown`, and
     named under `UNCARRIED_KEY`, when a base run it was read against - the one
-    it names, or each of `BASE_RUNS_READ_KEY` when it took several - was
-    measured for another red, so it read the recorder's paths at that red's
-    start rather than `red`'s; `found` itself when it charges nothing to the
-    task, names no base run, or every such base answers it: it was measured
-    for `red`, or `red`'s tree held no recorder write. Several runs are asked
-    together, not suite by suite: a suite one such run charges is moved beside
-    one another charges, and the base measured for this red answers both."""
+    it names, or each of `BASE_RUNS_READ_KEY` when it took several - did not
+    carry the recorder's writes `red`'s tree held; `found` itself when it
+    charges nothing to the task, names no base run, or every such base carried
+    them: it was measured for `red`, or `red`'s tree held no recorder write.
+    Several runs are asked together, not suite by suite: a suite one carried
+    run charges is moved beside one an uncarried run charges, and the base
+    measured for this red then answers both."""
     if not isinstance(found, dict) or not found.get("introduced") \
             or not found.get("run"):
         return found
@@ -1195,9 +1175,9 @@ def uncarried(found, red, rows):
         return found
     run, measured_for = others[0]
     why = ("the base run %s was measured for %s, not for this run, so it did "
-           "not read the recorder's paths as this run's tree %s them - a red "
-           "those paths alone cause is not told from one the task introduced "
-           "until a base is measured for this run"
+           "not carry the recorder's writes this run's tree %s - a red those "
+           "writes alone cause is not told from one the task introduced until "
+           "a base is measured for this run"
            % (run, ("run %s" % (measured_for,)) if measured_for
               else "no run it names",
               "held" if held else "may have held (nothing recorded what it held)"))
@@ -1209,414 +1189,79 @@ def uncarried(found, red, rows):
     return out
 
 
-START_CONTENT_SUFFIX = ".recorder"
-_START_STATE = "state.json"
-_START_FILES = "files"
-_ASIDE_STATE = "aside.json"
-# How a kept recorder file is read back: its bytes in the store, absent, or
-# the start commit's content.
-KEPT, ABSENT, AT_COMMIT = "kept", "absent", "commit"
-
-
-def _git_bytes(top, args):
-    """`(code, stdout bytes)` of git run in `top`; code None when it could not
-    be run at all."""
+def lay_recorder_writes(source, tree, rels, declared=()):
+    """Make every recorder path `rels` (project-relative, `recorded_paths`) in
+    `tree` what it is in `source`: a file copied over when its bytes differ, a
+    directory mirrored file by file, a path `source` lacks removed - except a
+    path an entry of `declared`, the red's own work's `files`, covers
+    (`_task_outputs.covers`): that is the work's, so it keeps what `tree`
+    holds, neither copied over nor removed. `(laid, problem)` - how many files
+    were written or removed, and why the paths could not be laid (None when
+    they were), the first error stopping it: a base half-laid is no base the
+    red can be read against."""
+    laid = 0
     try:
-        done = subprocess.run(["git", "-C", top] + list(args),
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              timeout=60)
-    except Exception:                                          # noqa: BLE001
-        return None, b""
-    return done.returncode, done.stdout
-
-
-def _git_line(top, args):
-    """git's stdout in `top`, stripped, or None when it did not answer 0."""
-    code, out = _git_bytes(top, args)
-    return out.decode("utf-8", "replace").strip() if code == 0 else None
-
-
-def _tree_frame(tree):
-    """`(top, prefix)` - the git root holding `tree` and `tree`'s path from it
-    (empty, or ending in "/"); `(None, None)` when git will not say."""
-    top = _git_line(tree, ["rev-parse", "--show-toplevel"])
-    prefix = _git_line(tree, ["rev-parse", "--show-prefix"])
-    if top is None or prefix is None:
-        return None, None
-    return top, prefix
-
-
-def _read_bytes(path):
-    """`path`'s bytes, or None when no file is there."""
-    if not os.path.isfile(path):
-        return None
-    with open(path, "rb") as fh:
-        return fh.read()
-
-
-def _put_bytes(path, data):
-    """Make `path` hold `data`, or hold nothing when `data` is None."""
-    if data is None:
-        if os.path.isfile(path) or os.path.islink(path):
-            os.remove(path)
-        return
-    parent = os.path.dirname(path)
-    if not os.path.isdir(parent):
-        os.makedirs(parent)
-    with open(path, "wb") as fh:
-        fh.write(data)
-
-
-def _at(top, rel):
-    """`rel` (posix, relative) under the directory `top`."""
-    return os.path.join(top, *rel.split("/"))
-
-
-def find_task(manifest, task_id):
-    """The task `task_id` of the assembled `manifest`, or None."""
-    for phase in manifest.get("phases") or []:
-        for task in (phase.get("tasks") or []) if isinstance(phase, dict) else []:
-            if isinstance(task, dict) and task.get("id") == task_id:
-                return task
-    return None
-
-
-def start_content_key(task):
-    """`(key, marker)` - the name the start content of `task`'s current start
-    is kept under: the start record's own (`_scoped_commit.start_snapshot`),
-    kept across a re-start of the same work, else one derived from the task
-    id and its `startedAt`; `(None, None)` when the task carries neither."""
-    marker, _why = _scoped_commit.start_snapshot(task or {})
-    if marker is not None:
-        return marker["record"], marker
-    started = (task or {}).get("startedAt")
-    if not started:
-        return None, None
-    seed = "%s\0%s" % (task.get("id"), started)
-    return hashlib.sha1(seed.encode("utf-8")).hexdigest(), None
-
-
-def start_content_dir(project, key):
-    """`(directory, why)` - where the start content keyed `key` is kept: beside
-    the start records, in git's own directory for `project`'s working tree,
-    which git never commits."""
-    out = _git_line(project, ["rev-parse", "--git-path",
-                              _scoped_commit.START_RECORDS_DIR])
-    if not out:
-        return None, "git would not name its own directory for %s" % (project,)
-    return os.path.join(project, out, key + START_CONTENT_SUFFIX), None
-
-
-def _recorder_changes(tree, rels, head=None):
-    """`(files, why)` - the project-relative recorder files git lists as
-    changed in `tree` (untracked ones one by one), and with `head` those that
-    differ between `head` and the tree's HEAD as well; None and why when git
-    would not say. Both directions go through the hooks' one path pair
-    (`plan_to_git`, `git_to_plan`), `tree` being the project in that tree."""
-    hc = _loader.load_hooks_config(modname="audit__config")
-    top, _prefix = _tree_frame(tree)
-    if top is None:
-        return None, "git would not describe %s" % (tree,)
-    spec = [g for g in (hc.plan_to_git(rel, top, tree) for rel in rels) if g]
-    if not spec:
-        return [], None
-    paths, why = _scoped_commit.status_paths(top, spec)
-    if paths is None:
-        return None, why
-    found = list(paths)
-    if head is not None:
-        code, out = _git_bytes(top, ["diff", "--name-only", "-z",
-                                     "--no-renames", head, "HEAD", "--"] + spec)
-        if code != 0:
-            return None, ("git could not compare the start's commit %s with "
-                          "the HEAD of %s" % (head[:12], tree))
-        found += [p for p in out.decode("utf-8", "replace").split("\0") if p]
-    rels_found = (hc.git_to_plan(p, top, tree) for p in found)
-    return sorted(set(r for r in rels_found
-                      if r and r != ".." and not r.startswith("../"))), None
-
-
-def capture_start_content(project, tree, store, rels, marker):
-    """`(state, why)` - the start content of the recorder paths `rels`, read
-    off `tree` by the start's first measurement and written into `store`: the
-    commit `tree` is at, and for each recorder file git lists as changed
-    there, how it is read back - at that commit (`AT_COMMIT`) when the start
-    snapshot `marker` names lists it as clean, else its bytes now (`KEPT`) or
-    its absence (`ABSENT`). `changedSinceStart` names the kept files whose
-    bytes no longer match the snapshot's digest; `snapshot` whether one was
-    read."""
-    head = _git_line(tree, ["rev-parse", "HEAD"])
-    changed, why = _recorder_changes(tree, rels)
-    if head is None or changed is None:
-        return None, why or "git would not name the commit %s is at" % (tree,)
-    top, prefix = _tree_frame(tree)
-    start = None
-    if marker is not None:
-        project_top, _prefix = _tree_frame(project)
-        start, _missing = _scoped_commit.start_paths(project_top or project,
-                                                      marker)
-    kinds, moved = {}, []
-    for rel in changed:
-        name = prefix + rel
-        if start is not None and name not in start:
-            kinds[rel] = AT_COMMIT
-            continue
-        data = _read_bytes(_at(tree, rel))
-        if start is not None and _scoped_commit.path_marks(
-                top, [name])[name] != start.get(name):
-            moved.append(rel)
-        kinds[rel] = ABSENT if data is None else KEPT
-        if data is not None:
-            _put_bytes(_at(os.path.join(store, _START_FILES), rel), data)
-    state = {"head": head, "paths": kinds, "changedSinceStart": moved,
-             "snapshot": start is not None}
-    _put_bytes(os.path.join(store, _START_STATE),
-               json.dumps(state, indent=1, sort_keys=True).encode("utf-8"))
-    return state, None
-
-
-def read_start_content(store):
-    """The state `capture_start_content` kept in `store`, or None when none
-    was kept there or it cannot be read."""
-    data = _read_bytes(os.path.join(store, _START_STATE))
-    try:
-        state = json.loads(data.decode("utf-8")) if data is not None else None
-    except ValueError:
-        return None
-    ok = (isinstance(state, dict) and isinstance(state.get("head"), str)
-          and isinstance(state.get("paths"), dict))
-    return state if ok else None
-
-
-def start_content_plan(tree, store, state, rels, declared):
-    """`({rel: bytes or None}, why)` - what each recorder file of `tree` holds
-    at the start: every file `state` names and every other recorder file git
-    lists as changed in `tree`, or as different between the start's commit
-    and the tree's HEAD, read back as `state` says - a file it does not name
-    at the start's commit - but none an entry of `declared` covers: that is
-    the task's work, read as `tree` holds it."""
-    head = state["head"]
-    top, prefix = _tree_frame(tree)
-    if top is None or _git_bytes(top, ["cat-file", "-e",
-                                       head + "^{commit}"])[0] != 0:
-        return None, ("the start's commit %s is not in the repository of %s"
-                      % (head[:12], tree))
-    changed, why = _recorder_changes(tree, rels, head)
-    if changed is None:
-        return None, why
-    plan = {}
-    for rel in sorted(set(state["paths"]) | set(changed)):
-        if _declared_rel(rel, declared):
-            continue
-        kind = state["paths"].get(rel, AT_COMMIT)
-        if kind == KEPT:
-            data = _read_bytes(_at(os.path.join(store, _START_FILES), rel))
-            if data is None:
-                return None, ("the start content kept for %s is missing from "
-                              "%s" % (rel, store))
-        elif kind == ABSENT:
-            data = None
-        else:
-            code, data = _git_bytes(top, ["cat-file", "blob",
-                                          "%s:%s%s" % (head, prefix, rel)])
-            data = data if code == 0 else None
-        plan[rel] = data
-    return plan, None
-
-
-def aside_dir(store, tree):
-    """Where a measurement of `tree` keeps the live bytes it replaced."""
-    seed = os.path.realpath(tree).encode("utf-8")
-    return os.path.join(store, "aside-%s" % (hashlib.sha1(seed).hexdigest()[:16],))
-
-
-def _digest(data):
-    """A digest of `data`, None for no file - what `put_back` compares a laid
-    file with before it puts the live one back."""
-    return None if data is None else hashlib.sha1(data).hexdigest()
-
-
-def lay_start_content(tree, plan, aside, appendable=()):
-    """`(laid, problem)` - every file of `plan` made what it says in `tree`,
-    each live file it replaces first kept in `aside` and named in its index
-    with the digest and size of what was laid, and whether it sits under one
-    of `appendable` (the append-only journal); the index is written before
-    the file is touched. `problem` the first error, None when every file was
-    laid."""
-    moved = {}
-    try:
-        for rel in sorted(plan):
-            path = _at(tree, rel)
-            live = _read_bytes(path)
-            if live == plan[rel]:
+        for rel in rels:
+            if _declared_rel(rel, declared):
                 continue
-            if live is not None:
-                _put_bytes(_at(os.path.join(aside, _START_FILES), rel), live)
-            moved[rel] = {"had": live is not None, "laid": _digest(plan[rel]),
-                          "laidSize": len(plan[rel] or b""),
-                          "append": _declared_rel(rel, appendable)}
-            _put_bytes(os.path.join(aside, _ASIDE_STATE),
-                       json.dumps(moved, sort_keys=True).encode("utf-8"))
-            _put_bytes(path, plan[rel])
+            src = os.path.join(source, *rel.split("/"))
+            dst = os.path.join(tree, *rel.split("/"))
+            if os.path.isfile(src):
+                laid += _lay_file(src, dst)
+            elif os.path.isdir(src) or os.path.isdir(dst):
+                laid += _mirror_dir(src, dst, rel, declared)
+            elif os.path.lexists(dst):
+                os.remove(dst)
+                laid += 1
     except OSError as exc:
-        return len(moved), "%s: %s" % (type(exc).__name__, exc)
-    return len(moved), None
-
-
-def _settled(rel, how, now, live, side):
-    """`(bytes, note)` - what the recorder file `rel` holds once put back,
-    `now` being what it holds after the run and `live` what it held before
-    the start content was laid (`how` its aside entry). Unchanged since the
-    lay, the live bytes and no note. Written meanwhile under the append-only
-    journal, by appending to what was laid: the live bytes with that
-    appended tail, so neither write is lost. Written meanwhile otherwise: the
-    live bytes, the other write kept at `side` and named in the note - the
-    measurement goes on either way."""
-    if _digest(now) == how["laid"]:
-        return live, None
-    size = how.get("laidSize") or 0
-    head = now[:size] if now is not None and how["laid"] is not None else None
-    if how.get("append") and now is not None and len(now) >= size \
-            and _digest(head) == how["laid"]:
-        return (live or b"") + now[size:], ("%s: rows appended while the "
-                                            "start content was laid kept "
-                                            "after the live rows" % (rel,))
-    _put_bytes(side, now)
-    return live, ("%s was written while the start content was laid: its live "
-                  "bytes are restored and that write is kept at %s"
-                  % (rel, side if now is not None else "nothing (it was "
-                     "removed)"))
-
-
-def put_back(tree, aside):
-    """`(restored, problem, notes)` - every live file `aside` kept put back in
-    `tree`, one it names as absent removed, then `aside` removed; `(0, None,
-    [])` when it holds nothing. A file something else wrote while the start
-    content was laid is settled by `_settled` - its other write kept, under
-    the store's `conflicts` directory or after the live journal rows - and
-    named in `notes`, so a later measurement is never refused over it.
-    `problem` an error that stopped it - `aside` is then left, so nothing it
-    holds is lost, and the next measurement tries again."""
-    data = _read_bytes(os.path.join(aside, _ASIDE_STATE))
-    if data is None:
-        if os.path.isdir(aside):
-            shutil.rmtree(aside, ignore_errors=True)
-        return 0, None, []
-    sides = os.path.join(os.path.dirname(aside), "conflicts",
-                         time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()))
-    notes = []
-    try:
-        moved = json.loads(data.decode("utf-8"))
-        for rel, how in sorted(moved.items()):
-            live = _read_bytes(_at(os.path.join(aside, _START_FILES), rel)) \
-                if how["had"] else None
-            if how["had"] and live is None:
-                return 0, ("the live copy of %s is missing from %s"
-                           % (rel, aside)), notes
-            put, note = _settled(rel, how, _read_bytes(_at(tree, rel)), live,
-                                 _at(sides, rel))
-            _put_bytes(_at(tree, rel), put)
-            if note:
-                notes.append(note)
-    except (OSError, ValueError, AttributeError, KeyError, TypeError) as exc:
-        return 0, "%s: %s" % (type(exc).__name__, exc), notes
-    shutil.rmtree(aside, ignore_errors=True)
-    return len(moved), None, notes
-
-
-def grade_at_start(project, manifest_path, manifest, phase_id, task_id, tree,
-                   capture=True):
-    """`(held, said, problem)` - the recorder paths of `tree` made the task
-    `task_id`'s start content before a measurement of it: `held` the
-    `(tree, aside)` to `put_back` once the commands are done, None when
-    nothing was laid; `said` the basis line; `problem` why the measurement
-    must not run. `capture` is the task's own measurement, which keeps the
-    start content when none is kept yet; a base (`capture` False) reads only
-    content its red's measurement kept."""
-    key, marker = start_content_key(find_task(manifest, task_id))
-    if key is None and not capture:
-        return None, ("recorder paths at the base commit's content: %s "
-                      "carries no start marker and no startedAt, so no start "
-                      "content was kept for its red" % (task_id,)), None
-    if key is None:
-        return None, ("recorder paths read live: %s carries no start marker "
-                      "and no startedAt, so no start content is kept for it"
-                      % (task_id,)), None
-    store, why = start_content_dir(project, key)
-    if store is None:
-        return None, None, why
-    aside = aside_dir(store, tree)
-    back, problem, settled = put_back(tree, aside)
-    if problem is not None:
-        return None, None, ("a measurement stopped earlier left live recorder "
-                            "files in %s that could not be put back (%s)"
-                            % (aside, problem))
-    rels = _ev.recorded_paths(project, manifest_path)[0]
-    state = read_start_content(store)
-    if state is None and not capture:
-        return None, ("recorder paths at the base commit's content: no start "
-                      "content is kept for %s's start - its red was measured "
-                      "before one was kept" % (task_id,)), None
-    if state is None:
-        state, why = capture_start_content(project, tree, store, rels, marker)
-        if state is None:
-            return None, None, why
-    declared, unread = owned_files(manifest, phase_id, task_id)
-    if unread is not None:
-        return None, None, ("the files %s declares could not be read (%s)"
-                            % (task_id, unread))
-    plan, why = start_content_plan(tree, store, state, rels, declared)
-    if plan is None:
-        return None, None, why
-    laid, problem = lay_start_content(tree, plan, aside,
-                                      appendable=_journal_rels(project))
-    if problem is not None:
-        put_back(tree, aside)
-        return None, None, ("the start content could not be laid over %s (%s)"
-                            % (tree, problem))
-    moved = state.get("changedSinceStart") or []
-    said = ("recorder paths graded at %s's start content (%d file(s) laid, "
-            "basis: %s%s%s%s)"
-            % (task_id, laid,
-               "the start snapshot" if state.get("snapshot")
-               else "no start snapshot, the start's first measurement",
-               "; kept as the start left them, written since the snapshot: %s"
-               % (", ".join(moved),) if moved else "",
-               "; %d live file(s) a stopped measurement left put back"
-               % (back,) if back else "",
-               "".join("; %s" % (note,) for note in settled)))
-    return (tree, aside), said, None
-
-
-def _journal_rels(project):
-    """The project-relative journal directory - the one recorder path that is
-    append-only - as a one-entry list, empty when it lies outside `project`."""
-    places = dict(_ev.record_places(project))
-    try:
-        rel = _output.posix_rel(os.path.realpath(places[_ev.JOURNAL_PLACE]),
-                                os.path.realpath(project))
-    except Exception:                                          # noqa: BLE001
-        return []
-    return [] if rel in (".", "..") or rel.startswith("../") else [rel + "/"]
-
-
-def put_back_held(held, say):
-    """Put back what `grade_at_start` laid, saying what another writer's
-    write meanwhile was settled to, and when the put-back failed."""
-    if held is None:
-        return
-    _restored, problem, notes = put_back(*held)
-    for note in notes:
-        say("[run-test-gate] %s" % (note,))
-    if problem is not None:
-        say("[run-test-gate] the live recorder files laid aside in %s could not "
-            "be put back (%s); the next measurement of this start puts them "
-            "back first" % (held[1], problem))
+        return laid, "%s: %s" % (type(exc).__name__, exc)
+    return laid, None
 
 
 def _declared_rel(rel, declared):
     """Whether an entry of `declared` covers the project-relative `rel`."""
     return any(_touts.covers(entry, rel) for entry in declared or ())
+
+
+def _lay_file(src, dst):
+    """Copy `src` over `dst` when their bytes differ: 1 when it wrote, else 0."""
+    if os.path.isfile(dst) and filecmp.cmp(src, dst, shallow=False):
+        return 0
+    parent = os.path.dirname(dst)
+    if not os.path.isdir(parent):
+        os.makedirs(parent)
+    if os.path.isdir(dst):
+        shutil.rmtree(dst)
+    shutil.copyfile(src, dst)
+    return 1
+
+
+def _mirror_dir(src, dst, rel, declared=()):
+    """`dst` made a copy of the directory `src` - absent, an empty one - file
+    by file, but for a file `declared` covers (`rel` is the directory's
+    project-relative path): how many files were written or removed."""
+    laid = 0
+    for here, _dirs, names in os.walk(src):
+        sub = os.path.relpath(here, src)
+        for name in names:
+            if not _declared_rel(_rel_join(rel, sub, name), declared):
+                laid += _lay_file(os.path.join(here, name),
+                                  os.path.normpath(os.path.join(dst, sub, name)))
+    for here, _dirs, names in os.walk(dst, topdown=False):
+        sub = os.path.relpath(here, dst)
+        for name in names:
+            if _declared_rel(_rel_join(rel, sub, name), declared) \
+                    or os.path.isfile(os.path.join(src, sub, name)):
+                continue
+            os.remove(os.path.join(here, name))
+            laid += 1
+    return laid
+
+
+def _rel_join(rel, sub, name):
+    """The project-relative path of `name` in `sub` of the directory `rel`."""
+    return "/".join(p for p in [rel] + sub.replace(os.sep, "/").split("/")
+                    + [name] if p and p != ".")
 
 
 # --- what state was actually tested -------------------------------------------
@@ -6401,9 +6046,8 @@ def run_gate(project, commands, runner=None, owns=None, timeout=None,
     own (`recorded`) before the first command - read off the same snapshot -
     and None when no `recorded` was given or git could not describe the tree.
     `dirty_excluded` leaves those paths out of the dirty digest too: a base run
-    alone passes it (`_run_base_of`), whose tree reads the recorder's paths at
-    the red's start content (`grade_at_start`) on purpose and is the base
-    commit apart from them.
+    alone passes it (`_run_base_of`), whose tree carries the recorder's writes
+    on purpose and is the base commit apart from them.
 
     `pre_gate` is `pre_gate_stage`'s `(name, command, problem)`, or None: its
     command is run first, as a step like any other, and when that step does
@@ -7555,9 +7199,9 @@ def _write_own_log(manifest_path, project_dir, step_text):
 # is also kept on the red task's record in the plan (`_evidence_io.keep_base`),
 # and a red whose every red step a kept or recorded run of its commit already
 # measured is answered from that run with nothing run (`kept_base_answer`) -
-# `--kept-only` asks for that answer alone, and needs no tree. A run reads the
-# recorder's paths in `--tree` at the red's start content (`grade_at_start`),
-# the content the red's own measurement read, and a kept run measured for
+# `--kept-only` asks for that answer alone, and needs no tree. A run lays the
+# recorder's writes of `--recorder-from` - the tree the red ran in, the project
+# when it is not given - over `--tree` first, and a kept run measured for
 # another red answers no red it would charge to the task (`uncarried`).
 def base_of_refusal(args, tree):
     """Why `--base-of` refuses these arguments, or None."""
@@ -7569,6 +7213,9 @@ def base_of_refusal(args, tree):
                         ("--also", args.also), ("--reconcile", args.reconcile)):
         if given:
             return "--base-of is refused with %s" % (flag,)
+    from_dir = getattr(args, "recorder_from", None)
+    if from_dir is not None and not os.path.isdir(from_dir):
+        return "--recorder-from %s is not a directory" % (from_dir,)
     if tree is None and not getattr(args, "kept_only", False):
         return ("--base-of needs --tree, a checkout of the base commit: the "
                 "project's own tree holds the task's work, so a run there is "
@@ -7852,20 +7499,30 @@ def _run_base_of(project, args, manifest, tree, out=print):
                 "; %s: %s" % (n["name"], n["reason"]) for n in left)))
         return E_ASK
     say = _say_on_stderr if args.as_json else out
-    # THE BASE READS THE RECORDER'S PATHS AT THE RED'S START (`grade_at_start`),
-    # the same content the red's own measurement read, so the two differ by the
-    # task's work alone - left out of the dirty digest, so the base still reads
-    # as its commit's clean tree. A recorder path the red's task declares keeps
-    # its commit's content: an edit the task made there is its work.
+    # THE BASE CARRIES THE RECORDER'S WRITES (`uncarried`): the red's tree held
+    # them, so a base without them would differ from it by more than the
+    # task's work. Left out of the dirty digest as they are of the scope one,
+    # so the base still reads as its commit's clean tree, its basis counting
+    # them.
     recorded = _ev.recorded_paths(project, args.manifest)[0]
-    held, said, problem = grade_at_start(
-        project, args.manifest, manifest, row.get("phaseId") or args.phase,
-        row.get("taskId"), tree, capture=False)
-    if problem is not None:
-        out("[run-test-gate] --base-of %s: nothing ran - %s"
-            % (args.base_of, problem))
+    source = args.recorder_from or project
+    # ...BUT NONE THE RED'S OWN WORK DECLARES: an edit the task made there is
+    # what the base is read without, so that path keeps its commit's content.
+    declared, unread = owned_files(manifest, row.get("phaseId") or args.phase,
+                                   row.get("taskId"))
+    if unread is not None:
+        out("[run-test-gate] --base-of: the files run %s's work declares could "
+            "not be read (%s), so which recorder paths are its own work is not "
+            "known and none could be laid over %s; nothing ran"
+            % (args.base_of, unread, tree))
         return E_ASK
-    say("  %s" % (said,))
+    laid, problem = lay_recorder_writes(source, tree, recorded, declared)
+    if problem is not None:
+        out("[run-test-gate] --base-of: the recorder's writes in %s could not "
+            "be laid over %s (%s, after %d file(s)), so the base would not be "
+            "the red's tree less the task's work; nothing ran"
+            % (source, tree, problem, laid))
+        return E_ASK
     previous = _arm_interrupt()
     try:
         res = run_gate(tree, commands, timeout=args.timeout,
@@ -7874,7 +7531,6 @@ def _run_base_of(project, args, manifest, tree, out=print):
                        preamble=declared_preamble(manifest), say=say)
     finally:
         _disarm_interrupt(previous)
-        put_back_held(held, out)
     if isinstance(res.get("testedState"), dict):
         res["testedState"]["tree"] = {"key": _ev.tree_key(tree)}
     res[_ev.BASE_OF_KEY] = args.base_of
@@ -7929,7 +7585,8 @@ def kept_base_answer(run_id, row, rows):
     clean tree whichever red of that commit asks, so a run of the same steps
     there measures nothing new. A red step set the kept runs do not cover is
     measured, all of it, as a first red is - and so is a red a kept run would
-    charge to the task having been measured for another red (`uncarried`), the moved suites then standing in `unmeasured`."""
+    charge to the task without having carried the recorder's writes its tree
+    held (`uncarried`), the moved suites then standing in `unmeasured`."""
     head = (row.get("testedState") or {}).get("head")
     missing = _ev.base_unmeasured(row.get("steps"), head, row.get("taskId"),
                                   rows)
@@ -7938,8 +7595,8 @@ def kept_base_answer(run_id, row, rows):
     reading = base_reading(row, row.get("taskId"), lambda: rows)
     moved = (reading or {}).get(UNCARRIED_KEY)
     if moved:
-        return None, ["%s (the kept base %s was measured for another red, so "
-                      "it did not read the recorder's paths as this red did)" % (suite, reading.get("run"))
+        return None, ["%s (the kept base %s did not carry the recorder's writes "
+                      "this red's tree held)" % (suite, reading.get("run"))
                       for suite in moved]
     base = (reading or {}).get("run")
     return {"baseOf": run_id, "recorded": False, "runId": base, "kept": base,
@@ -8573,6 +8230,11 @@ def build_parser():
     p.add_argument("--tree", dest="tree", default=None, metavar="DIR")
     # THE BASE OF A RECORDED TASK RUN, measured in `--tree` (`_run_base_of`).
     p.add_argument("--base-of", dest="base_of", default=None, metavar="RUN_ID")
+    p.add_argument("--recorder-from", dest="recorder_from", default=None,
+                   metavar="DIR",
+                   help="with --base-of: the tree the red ran in, whose "
+                        "recorder writes the base carries (default: the "
+                        "project)")
     p.add_argument("--kept-only", dest="kept_only", action="store_true",
                    help="with --base-of: answer only from a base run already "
                         "kept for that commit and step set, and run nothing "
@@ -8650,6 +8312,11 @@ def main(argv, out=print):
     if args.kept_only and args.base_of is None:
         out("[run-test-gate] --kept-only answers a --base-of question and "
             "is refused without one")
+        return E_ASK
+    if args.recorder_from is not None and args.base_of is None:
+        out("[run-test-gate] --recorder-from names the tree a red ran in, "
+            "for a --base-of run to carry its recorder writes, and is refused "
+            "without one")
         return E_ASK
     if args.base_of is not None:
         return _run_base_of(project, args, manifest, tree, out=out)
@@ -9035,19 +8702,6 @@ def main(argv, out=print):
         # signal actually lands in - a gate step is where the wall clock goes - and
         # arming it wider would mean holding a handler over the recording below, where
         # a second Ctrl-C should be free to stop a session that is already stopping.
-        #
-        # A TASK'S MEASUREMENT READS THE RECORDER'S PATHS AT THE TASK'S START
-        # (`grade_at_start`), put back before anything below records a row.
-        held = None
-        if args.task is not None:
-            held, said, problem = grade_at_start(
-                project, args.manifest, manifest, args.phase, args.task,
-                tree or project)
-            if problem is not None:
-                out("[run-test-gate] %s's gate not run: its recorder paths "
-                    "could not be graded at its start (%s)" % (args.task, problem))
-                return E_ASK
-            (_say_on_stderr if args.as_json else out)("  %s" % (said,))
         previous = _arm_interrupt()
         try:
             # THE REACH IS READ HERE, ON A MEASURED RUN ALONE: a repeat runs
@@ -9087,7 +8741,6 @@ def main(argv, out=print):
                                manifest, args.phase, args.task))
         finally:
             _disarm_interrupt(previous)
-            put_back_held(held, out)
         if part is not None:
             res = part_reused_result(res, part[0], part[1], commands)
         # ON THE MEASURED RUN AND NOT ON THE REPEAT'S SOURCE. `run_gate` takes no

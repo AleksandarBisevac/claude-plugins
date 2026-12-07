@@ -2585,7 +2585,8 @@
       "P201.17-zs2",
       "P202.1",
       "P202.2",
-      "P202.4-4cu"
+      "P202.4-4cu",
+      "P202.5-4cu"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -4294,7 +4295,8 @@
       "P201.17-zs2",
       "P202.1",
       "P202.2",
-      "P202.4-4cu"
+      "P202.4-4cu",
+      "P202.5-4cu"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -4515,7 +4517,8 @@
       "P200.3",
       "P201.17-zs2",
       "P202.1",
-      "P202.4-4cu"
+      "P202.4-4cu",
+      "P202.5-4cu"
     ],
     "plugins/audit/schema/audit-config.schema.json": [
       "P41.1",
@@ -5283,7 +5286,8 @@
       "P201.8-zs2",
       "P201.13-zs2",
       "P202.1",
-      "P202.4-4cu"
+      "P202.4-4cu",
+      "P202.5-4cu"
     ],
     "plugins/audit/scripts/governance/_invariants.py": [
       "P22.5",
@@ -5854,7 +5858,8 @@
       "P201.13-zs2",
       "P201.17-zs2",
       "P202.1",
-      "P202.4-4cu"
+      "P202.4-4cu",
+      "P202.5-4cu"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
@@ -12650,7 +12655,8 @@
       "P201.18-zs2",
       "P202.1",
       "P202.2",
-      "P202.4-4cu"
+      "P202.4-4cu",
+      "P202.5-4cu"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -13756,7 +13762,8 @@
       "P201.9-zs2",
       "P201.12-zs2",
       "P202.1",
-      "P202.4-4cu"
+      "P202.4-4cu",
+      "P202.5-4cu"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -14198,7 +14205,8 @@
       "P201.3",
       "P201.12-zs2",
       "P201.9-zs2",
-      "P202.4-4cu"
+      "P202.4-4cu",
+      "P202.5-4cu"
     ],
     "tests/test__doctor_ado.py": [
       "P131.1"
@@ -14337,7 +14345,8 @@
       "P201.8-zs2",
       "P201.13-zs2",
       "P202.1",
-      "P202.4-4cu"
+      "P202.4-4cu",
+      "P202.5-4cu"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -15532,7 +15541,8 @@
       "P201.18-zs2",
       "P202.1",
       "P202.2",
-      "P202.4-4cu"
+      "P202.4-4cu",
+      "P202.5-4cu"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -15858,7 +15868,8 @@
       "P201.17-zs2",
       "P202.1",
       "P202.3-4cu",
-      "P202.4-4cu"
+      "P202.4-4cu",
+      "P202.5-4cu"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -17076,16 +17087,21 @@
       "P201.18-zs2"
     ],
     "changelog.d/P202.1.fixed.md": [
-      "P202.1"
+      "P202.1",
+      "P202.5-4cu"
     ],
     "changelog.d/P202.2.fixed.md": [
       "P202.2"
     ],
     "changelog.d/P202.3-4cu.fixed.md": [
-      "P202.3-4cu"
+      "P202.3-4cu",
+      "P202.5-4cu"
     ],
     "changelog.d/P202.4-4cu.fixed.md": [
       "P202.4-4cu"
+    ],
+    "changelog.d/P202.5-4cu.fixed.md": [
+      "P202.5-4cu"
     ]
   },
   "bugs": [

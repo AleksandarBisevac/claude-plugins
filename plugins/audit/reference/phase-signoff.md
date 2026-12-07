@@ -214,9 +214,7 @@ Run only when **all** tasks in the phase are `done`. All review/test work runs o
    (the output says `GATE NOT RECORDED` and `evidence: NOT recorded - <why>`, and no file holds
    the run): run again once the plan file can be written, because a sign-off needs the record.
    This command measures: the recorder repeats an earlier verdict only for a run its caller
-   names with `--reuse-only RUNID:DIGEST`, and it names none. A phase run reads the plan as it
-   stands, every task's records in it; it is a task's measurement that reads the recorder's
-   own paths at the task's start (`execute-task.md`). A run that does name one, at an
+   names with `--reuse-only RUNID:DIGEST`, and it names none. A run that does name one, at an
    unchanged tree, repeats the `NO OVERLAP WITH THIS WORK` and `TREE CHANGED OUTSIDE THIS WORK`
    banners of the run it reuses — or says `banners not recorded` when that run predates them.
    All commands must pass **after** any
