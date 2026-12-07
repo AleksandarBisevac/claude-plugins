@@ -2568,7 +2568,8 @@
       "P201.8-zs2",
       "P201.9-zs2",
       "P201.10-zs2",
-      "P201.6-zs2"
+      "P201.6-zs2",
+      "P201.11-zs2"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -5945,7 +5946,8 @@
       "P173.14-s6m",
       "P173.15-s6m",
       "P174.5-njh",
-      "P201.5"
+      "P201.5",
+      "P201.11-zs2"
     ],
     "plugins/audit/scripts/governance/verify-invariants.py": [
       "P55.4",
@@ -14635,7 +14637,8 @@
       "P201.7-zs2",
       "P201.8-zs2",
       "P201.9-zs2",
-      "P201.10-zs2"
+      "P201.10-zs2",
+      "P201.11-zs2"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -15864,7 +15867,8 @@
       "P199.2",
       "P199.12",
       "P200.5",
-      "P201.5"
+      "P201.5",
+      "P201.11-zs2"
     ],
     "tests/test_usage_ledger.py": [
       "P131.1",
@@ -16964,6 +16968,9 @@
     ],
     "changelog.d/P201.10-zs2.changed.md": [
       "P201.10-zs2"
+    ],
+    "changelog.d/P201.11-zs2.fixed.md": [
+      "P201.11-zs2"
     ]
   },
   "bugs": [

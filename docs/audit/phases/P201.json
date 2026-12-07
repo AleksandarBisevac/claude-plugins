@@ -3001,7 +3001,7 @@
     {
       "id": "P201.6-zs2",
       "title": "A task reviewer brief keeps its return section for every reader but a session, the session rule says the changed functions are in the diff before it asks for one read, and the phase reviewer session is told not to run its brief's submit block",
-      "status": "in_progress",
+      "status": "done",
       "description": "Fix the three review findings the previous task's second review left on the reviewer-session change (phase review record: the session rule finding, the brief's return section finding, the phase reviewer rule finding).\n\n1. The return section. `compose_reviewer_brief` (plugins/audit/scripts/status/audit-lookup.py) now drops the `## Your return` submit block from every task-mode reviewer brief, and reads the diff with function context every time. The task asked for that only for a brief written for a reviewer SESSION; `reference/execute-task.md` (the per-task review step) still has an orchestrator spawn the `audit:audit-reviewer` Agent with `mode: task` and hand it the brief's path, and that reviewer needs the submit block to file its return (`agents/audit-reviewer.md` tells it to run it). Done state: the brief takes one explicit input saying whether it is written for a session; the session brief has no submit block (as now), the brief for any other reader keeps it exactly as before the previous task. Function context may stay for both (it only adds lines), but say in the docstring which reader gets what. Cases (must fail first): a task-mode reviewer brief written for the Agent path holds the `## Your return` block and its submit command; one written for a session holds neither.\n2. The session rule. `REVIEWER_SESSION_RULE` (plugins/audit/scripts/governance/drive-phase.py) now says \"open at least one file the diff does not show ... a review that opens no file is recorded cannot-tell and run again\", and never says the changed functions are already in the diff. Keep the one-read requirement (the drive's `session_outcome` records a review that opened nothing as cannot-tell, and that guard against an unread review stays), but word the rule so it first states that each changed function is shown whole in the diff below, then that the one file to open is a caller, a dependant or a contract on the changed path the task text or the diff names, and that it may open any other file it decides it needs. No second copy of the rule.\n3. The phase reviewer. `phase_review_session_dispatch` shares `REVIEWER_SESSION_RULE`; the phase brief still ends on a submit block (with `--shown`), and the reword dropped the sentence telling a session not to run it. Done state: the phase reviewer session is told, in the rule or in the one place its prompt is composed, that it files nothing and must not run the brief's submit block - one sentence, stated once, reachable by both roles if both need it. Case: the phase reviewer session's prompt file says not to run the submit block.\n\nDependants you answer for: every reader of `compose_reviewer_brief` and `write_brief` (grep both names under plugins/ and tests/), `tests/test_audit_lookup.py` cases pinning the task-mode brief, `tests/test_drive_phase.py` cases pinning `REVIEWER_SESSION_RULE` and the reviewer prompt file (`rv1c` and neighbours), `tools/measure-context.py --gate` (the reviewer agent's context ceiling), and `agents/audit-reviewer.md`. Delete nothing that the Agent path still reads. Changelog fragment: changelog.d/P201.6.fixed.md. Write no number into prose. Never cite register ids in code, comments or docs.",
       "files": [
         "plugins/audit/scripts/status/audit-lookup.py",
@@ -3037,14 +3037,17 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "68055dbde9da",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P201.6-zs2.fixed.md, plugins/audit/agents/audit-reviewer.md, plugins/audit/reference/execute-task.md, plugins/audit/scripts/governance/drive-phase.py, plugins/audit/scripts/status/audit-lookup.py, tests/test_audit_lookup.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P201.6-zs2 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-07T01:06:41Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-07T01:38:59Z",
+      "verifiedBy": [
+        "tests/test_audit_lookup.py: a task-mode reviewer brief written for the Agent path keeps the return section and its submit command; one written for a session has neither",
+        "tests/test_drive_phase.py: the task reviewer session's prompt states the changed functions are in the diff before the one-read rule, and the phase reviewer session's prompt says not to run the brief's submit block"
+      ],
       "notes": [
         {
           "at": "2026-12-06T22:46:38Z",
@@ -3152,17 +3155,17 @@
             "ms": 45571,
             "round": 1,
             "startedAt": "2026-12-07T01:37:52Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 68055dbde9da",
+            "kind": "commit",
+            "ms": 3374,
+            "startedAt": "2026-12-07T01:38:53Z"
           }
         ],
         "firstStartedAt": "2026-12-07T01:06:41Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-07T01:06:41Z",
-        "dirtyPaths": 3,
-        "record": "7b4d3828da260f3e107facc523efdd83"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -3519,12 +3522,75 @@
             "returnDigest": "sha256:895cd48141c1e28776fc6287cea3f28ec210f83642ccb2bfa8a03ebb9a6e627e"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "68055dbde9da",
+        "at": "2026-12-07T01:38:59Z",
+        "return": "P201.6-zs2 `reviewerRecord` (start 2026-12-07T01:06:41Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-07T01:37:32Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_lookup.py` in a throwaway tree at HEAD: the run timed out after 462 s and its process group was torn down; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: the sweep names no suite or several, not one suite alone; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:5938ac3ab61af136390fa0671b7771b5be99a6acff2f05b4319ea728bf9e5dfb; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "fbe34cb352b40bdc29140aa6fbcd94998d5f73a0",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "sha256": "sha256:c93cca11544e497911fab95f56a28ab86e457e44dce29f80edbb5742cd195fb4"
+            },
+            {
+              "path": "changelog.d/P201.6-zs2.fixed.md",
+              "sha256": "sha256:805824e37fe5c68b7ba2ef66b7acf326f3ef5070c1277a5c07ee1f2936ec4596"
+            },
+            {
+              "path": "plugins/audit/agents/audit-reviewer.md",
+              "sha256": "sha256:15a2d96afacc6c616b837d10696531a446f2c65133c6622fbfff77dda92caffd"
+            },
+            {
+              "path": "plugins/audit/reference/execute-task.md",
+              "sha256": "sha256:aba96767544fc98b8390aba06507f7255c934671b765e8ff3a8ab01243fab255"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:9ee19170a048c5a0426b2921a063435eefa4e83fa3f9b980593a480f12af3b38"
+            },
+            {
+              "path": "plugins/audit/scripts/status/audit-lookup.py",
+              "sha256": "sha256:6ea3e37c80d336932274757454bc5a56def143eab6541e73bb9888a5ad84d532"
+            },
+            {
+              "path": "tools/prove-gates.py",
+              "sha256": "sha256:65b69d7f85366a6d2a54a8a7835aaf5633041d3f6203c5d637c96c839b58af27"
+            }
+          ],
+          "sha256": "sha256:2c9f28566f6d39112c22b108e86759bfcea35e220bdd4cb4e8752cffccb23090"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__refs.py",
+              "sha256": "sha256:57eaeffd241ddf0cb71cf97fc174d515c79587d2b51d91e72854ee1b6ed5640d"
+            },
+            {
+              "path": "tests/test_audit_lookup.py",
+              "sha256": "sha256:1cfbf90f049ac33495d7f25185f382d69a8217878f38baf62f110aac231719fd"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:f61c78658473790db3f5040296a9b33e29241e59ba41e80f79bdce217a35b53a"
+            }
+          ],
+          "sha256": "sha256:3a22221898d7cac45ba782a2f7760c3e2ebb132daf412c450b34858d3d9a28ae"
+        }
       }
     },
     {
       "id": "P201.7-zs2",
       "title": "A task reviewer session starts without the operator's MCP servers and without the skill and command listing it never uses, and a phase-scope reviewer keeps the Skill tool its review skill needs",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Evidence:\n- In the last measured set, every task reviewer session's init event listed 30 MCP servers and a hundred-odd skills and slash commands, while its tools were Read, Bash and Skill.\n- None of those sessions made a Skill call.\n- The first request of each wrote the operator's harness context to cache before the reviewer read anything.\n- A probe on claude 2.1.332 (2026-12-07, haiku, one-turn sessions outside any repository, the plugin exported at HEAD as --plugin-dir, the agents file built as `agent_definition` builds it):\n  - `--strict-mcp-config` removed the MCP servers;\n  - adding `--disable-slash-commands` removed every skill and command listing and the Skill tool;\n  - together they removed most of the first request's context;\n  - a project skill still loaded through the Skill tool with `--strict-mcp-config` alone, and did not load once `--disable-slash-commands` was added;\n  - a token that only the `--append-system-prompt-file` skills disclosure held was still quoted under both flags;\n  - the plugin's SessionStart hooks fired under both flags.\n- `--setting-sources project,local` and `--exclude-dynamic-system-prompt-sections` were probed and rejected:\n  - `--setting-sources project,local` drops the user's settings (env, permissions, provider switches) and removed nothing more once the two flags were set;\n  - an `--agent` session's prefix is already shared across working directories without `--exclude-dynamic-system-prompt-sections`, and with it a second tree wrote new tokens.\n- `--bare` is rejected: its help says OAuth and the keychain are never read, and it skips installed plugins' hooks.\n- The probe's table and scripts: p201b/design.md section 2 and p201b/probe/ in the orchestrator's scratchpad.\n- Never cite register ids in code, comments or docs.\n\nWhat is wrong today:\n- `session_argv` in run-agent-session.py adds, for the reviewer, only `--agents <file> --agent audit-reviewer`, whatever the session is for.\n- The runner is already told what the session is for (`--purpose`: writer, task-review, phase-review, validation, from drive-phase.py `writer_argv`), and nothing reads it for the argv.\n\nPROPERTY: the argv follows the session's purpose, in `session_argv`, from one table keyed by purpose:\n- task-review: `--strict-mcp-config` and `--disable-slash-commands`;\n- phase-review and validation: `--strict-mcp-config` only, because the phase review's skill (`review.skill` / `phase.reviewSkill`, `drive-phase.runner_review_skill`) reaches the session only through the Skill tool, and the appended disclosure carries its name, description and checklist, never its body;\n- writer: unchanged here (the writer's MCP part is a separate task).\n\n`session_argv` takes the purpose. An absent `--purpose` is read off the role the same way the session's journal row reads it (check `session_event` / `log_session`, and use that one reading, not a second). A purpose the table does not hold is refused by name, never defaulted. Each flag's line in the module docstring's \"WHAT THE ARGV CARRIES\" list carries the probe in the form the existing entries use: CLI version, date, what was observed. It never carries a token count.\n\nTDD FIRST (red at HEAD), in tests/test_run_agent_session.py:\n- task-review argv: each flag exactly once, after `--plugin-dir` and before `--resume`;\n- phase-review and validation argv: `--strict-mcp-config` present, `--disable-slash-commands` absent (the allow twin: it goes red when the table hands every reviewer both flags);\n- writer argv: neither flag;\n- an unknown purpose is refused naming it.\n\nMutate: hand task-review only `--strict-mcp-config`, and the first case goes red; hand phase-review `--disable-slash-commands`, and the twin goes red.\n\nACCEPTANCE (the orchestrator's, after the commit, not a suite's: the sweep shadows `claude` with a refusing stub, so no suite may start the real CLI):\n- one real task-review dispatch on a fixture task, whose init event lists no MCP server and no slash command;\n- one PreToolUse or PostToolUse hook of the plugin is seen firing in that stream (a Bash call), so it is shown that the flags do not switch the plugin's guards off.\n\nDEPENDANTS the executor answers for:\n- drive-phase.py `writer_argv` and every case in tests/test_drive_phase.py that reads a dispatch's runner argv (search `--purpose`, `--agent`): the runner's own argv does not change, so confirm and say so;\n- tests/test_run_agent_session.py's argv-shape, skills-file and agents-file cases;\n- agents/audit-reviewer.md: its `tools:` line still names Skill. Say in the outcome that a task reviewer now has no Skill tool. Its frontmatter is unchanged, because the phase reviewer uses the same definition;\n- PLUGIN-BUILD-GUIDE.md's run-agent-session.py section;\n- the measurement harness outside this repo (probe-reviewer-context.sh builds the recorded argv by hand), which the outcome names.\n\nDELETE in this task: nothing is replaced. The flags are added by purpose.\n\nChangelog fragment: changelog.d/<this task's id>.changed.md. Write no number into prose.",
       "files": [
         "plugins/audit/scripts/governance/run-agent-session.py",
@@ -3551,14 +3617,14 @@
       "dependsOn": [
         "P201.6-zs2"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-07T01:40:04Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -3576,8 +3642,353 @@
           "at": "2026-12-07T00:48:13Z",
           "text": "it quotes the guide's scope-position spelling sentence in the lint section, which this task does not edit",
           "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-07T01:39:32Z",
+          "text": "it quotes the guide's 'deciding a step on facts' marker; this task edits only the session-argv section of the guide",
+          "waives": "tests/test_drive_phase.py"
+        },
+        {
+          "at": "2026-12-07T01:40:08Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-07T01:40:04Z over scope ba0f928c1fa6"
+        },
+        {
+          "at": "2026-12-07T01:55:57Z",
+          "text": "writer session c3a7e324-d5c4-445d-8ea7-ee8ba42e7862 round 0: total_cost_usd=1.0833947 (from its own result; stream P201.7-zs2.writer.20261207T014010Z.98085.jsonl, runner exit 0)"
+        },
+        {
+          "at": "2026-12-07T01:58:19Z",
+          "text": "drive mark: spent for the start of 2026-12-07T01:40:04Z: \"2026\\u002d12\\u002d07T01\\u003a57\\u003a42Z.06cb6b\""
+        },
+        {
+          "at": "2026-12-07T01:58:23Z",
+          "text": "drive stop: named the untrusted edits for the start of 2026-12-07T01:40:04Z (03a385234431)"
+        },
+        {
+          "at": "2026-12-07T01:58:37Z",
+          "text": "writer session c3a7e324-d5c4-445d-8ea7-ee8ba42e7862 round 1: total_cost_usd=1.112026 (from its own result; stream P201.7-zs2.writer.20261207T015824Z.37061.jsonl, runner exit 0)"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P201.7-zs2.20261207T014004Z.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-07T01:40:09Z"
+          },
+          {
+            "basis": "durationMs in session record P201.7-zs2.20261207T014004Z.0.jsonl",
+            "kind": "writer",
+            "ms": 923018,
+            "round": 1,
+            "startedAt": "2026-12-07T01:40:10Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-07T01:56:49Z",
+            "ms": 17360,
+            "basis": "selectionMs in run 2026-12-07T01:57:36Z.e0a30a's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-07T01:57:36Z.e0a30a"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-07T01:57:07Z",
+            "ms": 28449,
+            "basis": "durationMs in run 2026-12-07T01:57:36Z.e0a30a's record (run-test-gate --record)",
+            "runId": "2026-12-07T01:57:36Z.e0a30a"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 33.90 s, task 36.30 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 49317,
+            "startedAt": "2026-12-07T01:55:58Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P201.7-zs2.20261207T014004Z.1.jsonl",
+            "kind": "wait",
+            "ms": 4000,
+            "startedAt": "2026-12-07T01:58:20Z"
+          },
+          {
+            "basis": "durationMs in session record P201.7-zs2.20261207T014004Z.1.jsonl",
+            "kind": "writer",
+            "ms": 6373,
+            "round": 2,
+            "startedAt": "2026-12-07T01:58:24Z"
+          }
+        ],
+        "firstStartedAt": "2026-12-07T01:40:04Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-07T01:40:04Z",
+        "dirtyPaths": 3,
+        "record": "40c14ff83572364380a8627850129309"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261207T014004Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "c3a7e324-d5c4-445d-8ea7-ee8ba42e7862",
+          "record": ".claude/state/sessions/drive/P201.7-zs2.20261207T014004Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 1.0833947,
+          "stream": ".claude/state/sessions/P201.7-zs2.writer.20261207T014010Z.98085.jsonl",
+          "head": "68055dbde9dad78cd7d30ed9d848c4d0bbf09331",
+          "startedAt": "2026-12-07T01:40:10Z",
+          "ms": 923018
+        },
+        {
+          "role": "writer",
+          "start": "20261207T014004Z",
+          "seq": 1,
+          "round": 1,
+          "sessionId": "c3a7e324-d5c4-445d-8ea7-ee8ba42e7862",
+          "record": ".claude/state/sessions/drive/P201.7-zs2.20261207T014004Z.1.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 1.112026,
+          "stream": ".claude/state/sessions/P201.7-zs2.writer.20261207T015824Z.37061.jsonl",
+          "head": "68055dbde9dad78cd7d30ed9d848c4d0bbf09331",
+          "startedAt": "2026-12-07T01:58:24Z",
+          "ms": 6373
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-07T01:58:42Z.95a8f3",
+        "status": "passed",
+        "durationMs": 649,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:5410e0f42a47d3ce924885bacdee4bd4c7d0ba49c981611ea7c736fb37f419ba",
+        "deferredDropped": 156,
+        "reuseKey": "1:sha256:88b9b0e788b94fee11fde12edaed35559f4dfaaf6ae58081aeafd3ba64393f63",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-07T01:57:36Z.e0a30a",
+          "ts": "2026-12-07T01:57:36Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 135,
+        "at": "2026-12-07T01:58:42Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-07T01:57:36Z.e0a30a",
+          "startedAt": "2026-12-07T01:57:07Z",
+          "durationMs": 28449,
+          "selectionMs": 17360,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:88b9b0e788b94fee11fde12edaed35559f4dfaaf6ae58081aeafd3ba64393f63",
+          "gateDigest": "sha256:5410e0f42a47d3ce924885bacdee4bd4c7d0ba49c981611ea7c736fb37f419ba",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__deps.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py"
+          ],
+          "deferredDropped": 156,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-07T01:56:49Z-ffe49724",
+          "gateReach": {
+            "gaps": []
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_run_agent_session.py tests/test__refs.py), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__refs.py",
+              "tests/test_run_agent_session.py"
+            ],
+            "coverageBasis": "the runner named 8 path(s); the work under test declares 5 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 2/2 and 3 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P201.7-zs2.changed.md, plugins/audit/scripts/governance/run-agent-session.py; breadth: the run named 3 suite path(s) and this task declares 5 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-07T01:57:36Z",
+          "testedState": {
+            "head": "68055dbd",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:f3acdb34eb4289327e7ff8ffab0773c3846245c1b78134c8635b57c37001ef92",
+            "scopeBasis": "5 declared file(s); 5 read, 0 missing",
+            "scopeListDigest": "sha256:6c69bb3ea3dbf65eb5589d5d5c80dc5ad26c16c77db02bc00e7a4799c98d2fae",
+            "dirtyDigest": "sha256:42be4279bfda27d3779b7918c1c424f22a393cf8758cf6f80ef742d4beb3a453",
+            "dirtyBasis": "git described the tree before the run; 7 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 8904,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test_run_agent_session.py tests/test__refs.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 19492,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 429,
+                "files": [
+                  {
+                    "path": "tests/test_run_agent_session.py",
+                    "cases": 136,
+                    "seconds": 12.4
+                  },
+                  {
+                    "path": "tests/test__refs.py",
+                    "cases": 293,
+                    "seconds": 19.2
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (2 timed); tests/test__refs.py 19.2s; tests/test_run_agent_session.py 12.4s",
+              "command": "python3 tools/sweep-selftests.py tests/test_run_agent_session.py tests/test__refs.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-07T01:57:36Z.e0a30a",
+            "launch": "2026-12-07T01:56:49Z-ffe49724",
+            "status": "passed",
+            "at": "2026-12-07T01:57:36Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-07T01:58:42Z.95a8f3",
+        "status": "passed",
+        "at": "2026-12-07T01:58:42Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-07T01:40:04Z",
+        "round": 1,
+        "at": "2026-12-07T01:58:54Z",
+        "scopeDigest": "sha256:f3acdb34eb4289327e7ff8ffab0773c3846245c1b78134c8635b57c37001ef92",
+        "scope": [
+          "plugins/audit/scripts/governance/run-agent-session.py",
+          "PLUGIN-BUILD-GUIDE.md",
+          "tests/test_run_agent_session.py",
+          "tests/test__refs.py",
+          "changelog.d/P201.7-zs2.changed.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P201.7-zs2.changed.md, plugins/audit/scripts/governance/run-agent-session.py, tests/test_run_agent_session.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P201.7-zs2 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_run_agent_session.py: the argv for purpose task-review carries --strict-mcp-config and --disable-slash-commands once each; phase-review and validation carry --strict-mcp-config and not --disable-slash-commands; writer carries neither; a resumed argv still ends with --resume <id>"
+          ],
+          "redFirst": {
+            "at": "2026-12-07T01:56:45Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_run_agent_session.py` in a throwaway tree at HEAD exited 1 with 12 of 136 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - ras82 (house FAIL), ras83a (house FAIL), ras83b (house FAIL), ras84 (house FAIL), ras85 (house FAIL), ras86 (house FAIL), ras87 (house FAIL) and 5 more: SELFTEST FAILED: 124/136 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test_run_agent_session.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:f7531260c624ca8dc625e3f241d28d14600b05f5b59b221cb04e0aef5cd540b5; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-07T01:57:36Z.e0a30a, held for this start as run 2026-12-07T01:58:42Z.95a8f3, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test_run_agent_session.py tests/test__refs.py` whole as step `python3 tools/sweep-selftests.py tests/test_run_agent_session.py tests/test__refs.py`, a gate entry the proof ran cut to the task's own suites, printing tests/test__refs.py: 293 case(s), tests/test_run_agent_session.py: 136 case(s), exit 0 over 429 check(s) - no fewer than the task leg's 136 collected - and named tests/test__refs.py, tests/test_run_agent_session.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "68055dbde9dad78cd7d30ed9d848c4d0bbf09331",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__refs.py",
+                  "sha256": "sha256:57eaeffd241ddf0cb71cf97fc174d515c79587d2b51d91e72854ee1b6ed5640d"
+                },
+                {
+                  "path": "tests/test_run_agent_session.py",
+                  "sha256": "sha256:ab36235028b853ffb113c73188a925de3fa5e3031774e7ba9a126a070aa92f19"
+                }
+              ],
+              "sha256": "sha256:2ef55ee2afa9117db366e0ccaadbeddd981dd5d583bf28f713ab4d9b90914220"
+            },
+            "fixLegRunId": "2026-12-07T01:57:36Z.e0a30a"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:cc4a43e78bc23d9a06d9aae3838351425a2186eabc67c4f37043a0213b1fe51d\",\"dirtyDigest\":\"sha256:7a3606102817f1645ff1dc207d7bfe794ec9037834a93a8413f40c55cc6ff1c7\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"8624c297750e4eea\",\"changelog.d/P201.7-zs2.changed.md\":\"b31c7aefb64564a0\",\"plugins/audit/scripts/governance/run-agent-session.py\":\"6b5f6b9cd8d269a4\",\"tests/test_run_agent_session.py\":\"ab36235028b853ff\"},\"head\":\"68055dbd\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P201.7-zs2.changed.md\",\"plugins/audit/scripts/governance/run-agent-session.py\",\"tests/test__refs.py\",\"tests/test_run_agent_session.py\"],\"scopeDigest\":\"sha256:f3acdb34eb4289327e7ff8ffab0773c3846245c1b78134c8635b57c37001ef92\",\"v\":2}",
+          "writerClaim": "The drive's check failed on the form of my last message, not on the work. The brief lists one test entry, so clause 1 is the whole entry. I had split it into five keys and wrapped the object in a code fence.\n\nThe work is unchanged and uncommitted. All the new cases `ras82`–`ras89` pass in `tests/test_run_agent_session.py`, along with the rest of that suite (136 cases). `ras82` and `ras88a` cover the task-review flags once each. `ras83a` and `ras83b` cover phase-review and validation. `ras84` and `ras88e`/`ras88f` cover the writer. `ras89` covers a resumed argv ending in `--resume <id>`.\n\nDependants, as in my earlier answer:\n- **`drive-phase.py` `writer_argv` and its `--purpose` / `--agent` cases:** still correct. The runner's own argv is unchanged.\n- **Argv-shape, skills-file and agents-file cases:** still correct. They pass.\n- **`agents/audit-reviewer.md`:** still correct and unedited. A task reviewer now has no Skill tool.\n- **`PLUGIN-BUILD-GUIDE.md`:** changed. It has a new paragraph on the purpose table.\n- **Measurement harness outside this repo:** changed, and not touched. `probe-reviewer-context.sh` builds the argv by hand and must add the same flags.\n- **`tests/test__refs.py`:** still correct, unedited.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_run_agent_session.py\", \"line\": 1018}}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P201.7-zs2.changed.md",
+            "plugins/audit/scripts/governance/run-agent-session.py",
+            "tests/test_run_agent_session.py"
+          ],
+          "reproofs": [],
+          "testsAddGaps": [
+            "tests/test_run_agent_session.py: the argv for purpose task-review carries --strict-mcp-config and --disable-slash-commands once each; phase-review and validation carry --strict-mcp-config and not --disable-slash-commands; writer carries neither; a resumed argv still ends with --resume <id> - no case id bound (`casesAdded[0]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      }
     },
     {
       "id": "P201.8-zs2",
@@ -3774,6 +4185,69 @@
           "waives": "tools/prove-gates.py"
         }
       ]
+    },
+    {
+      "id": "P201.11-zs2",
+      "title": "Red-first over a sweep naming several staged suites runs only the blocks holding the task's new cases in each, so a task with cases in two suites gets a red proof inside the deadline",
+      "status": "pending",
+      "description": "Red-first narrows a sweep to the task's blocks only when the new cases sit in ONE staged suite; a task whose new cases are in two or more suites runs the whole command, and over the drive's own suite that times out (deadline 480 s) and comes back could-not-prove, which dispatches a reviewer. Evidence: the task just closed before this one declared new cases in `tests/test_drive_phase.py` and `tests/test_audit_lookup.py`; its red leg ran `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_lookup.py` whole, timed out after 462 s, basis \"ran the whole command: the sweep names no suite or several, not one suite alone\". Most tasks in this repo declare cases in two suites, so the one-suite rule leaves the common case unproved.\n\nDone state: in `plugins/audit/scripts/governance/stamp-verification.py`, when a sweep command names several suites and the task's new cases can each be placed in blocks (the same placement the one-suite path uses), each leg runs, per suite holding new cases, `<interpreter> <suite> --selftest --stage ...` for that suite's blocks, and a suite holding no new case is not run in the proof at all. The leg is red when any narrowed suite is red at HEAD on a new case, and the fix leg is green only when every narrowed suite is green. If any suite's new cases cannot be placed (a helper shared by several blocks, a suite that is not staged), the whole command runs as today and the basis says which suite forced it. The basis names, per suite, the blocks run. One code path serves one suite and several: delete the one-suite-only branch rather than adding a second one beside it.\n\nCases (must fail first): a sweep naming two staged suites with new cases in one block each runs only those two blocks in each leg and proves red; a sweep naming two suites where one suite's new case sits in a shared helper runs whole and the basis names that suite; a sweep naming three suites where only one holds new cases runs only that suite's blocks. Keep the existing one-suite cases green.\n\nDependants you answer for: the drive's red-first caller and the fix-leg binding in `plugins/audit/scripts/governance/drive-phase.py` (it reads the basis and the command; read `writer_prove`, `gate_binding` and the `suite_plan` red/binding entries in `_suite_command.py`), `tests/test_stamp_verification.py`, `tests/test_drive_phase.py` cases that read the red-first basis text, and `PLUGIN-BUILD-GUIDE.md`'s red-first section. Changelog fragment named after this task's id, kind fixed. Write no number into prose. Never cite register ids in code, comments or docs.",
+      "files": [
+        "plugins/audit/scripts/governance/stamp-verification.py",
+        "tests/test_stamp_verification.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__refs.py",
+        "changelog.d/P201.11-zs2.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_stamp_verification.py: a sweep naming two staged suites with new cases in one block each runs only those blocks per suite and proves red; a shared-helper case in one suite runs whole and the basis names that suite; a suite holding no new case is not run"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_stamp_verification.py tests/test__refs.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P201.6-zs2"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-07T01:39:59Z",
+          "text": "it quotes the guide's related-listing text in the affected-tests section, which this task does not edit",
+          "waives": "tests/test__affected_tests.py"
+        },
+        {
+          "at": "2026-12-07T01:39:59Z",
+          "text": "it quotes the guide's trail-age sentence in the doctor section, which this task does not edit",
+          "waives": "tests/test__doctor_trail.py"
+        },
+        {
+          "at": "2026-12-07T01:39:59Z",
+          "text": "it quotes the guide's scope-position spelling sentence in the lint section, which this task does not edit",
+          "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-07T01:39:59Z",
+          "text": "it quotes the guide's 'deciding a step on facts' marker; this task edits only the red-first section of the guide",
+          "waives": "tests/test_drive_phase.py"
+        }
+      ]
     }
   ],
   "reviewPerTask": "signals",
@@ -3785,19 +4259,19 @@
   "startedAt": "2026-12-06T20:13:12Z",
   "drive": {
     "stop": {
-      "at": "2026-12-07T00:33:54Z",
-      "decision": "high-risk",
-      "subject": "P201.4",
-      "basis": "decide high-risk P201.4: risk is high, so a human confirms before its commit",
+      "at": "2026-12-07T01:57:52Z",
+      "decision": "clauses-uncovered-writer",
+      "subject": "P201.7-zs2",
+      "basis": "clause 1: no-json",
       "options": [
-        "confirm",
+        "resume",
         "block"
       ]
     },
     "answer": {
-      "word": "confirm",
-      "reason": "standing high-risk approval (owner, 2026-10-14)",
-      "at": "2026-12-07T00:34:15Z"
+      "word": "resume",
+      "reason": "",
+      "at": "2026-12-07T01:58:16Z"
     },
     "signOff": {
       "continued": [
@@ -3806,10 +4280,10 @@
     }
   },
   "ci": {
-    "runId": "47724782258",
-    "sha": "fd8f805967f9167299a526383631677309f340d0",
-    "at": "2026-12-07T01:06:09Z",
+    "runId": "47726782367",
+    "sha": "fbe34cb352b40bdc29140aa6fbcd94998d5f73a0",
+    "at": "2026-12-07T01:39:01Z",
     "conclusion": "failure",
-    "supersedes": "47714941178"
+    "supersedes": "47724782258"
   }
 }

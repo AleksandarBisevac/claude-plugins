@@ -20,6 +20,9 @@ WHAT IS PINNED, and why each one is here rather than trusted:
 - **The writer carries neither agent flag**, and the reviewer carries both; the
   writer's case is the one that goes red if the reviewer's flags leak into every
   role, the reviewer's the one that goes red if they are never added.
+- **The argv follows the session's purpose**: each of the two context-narrowing flags
+  is counted, and the phase-level and validation cases are the allow twin that goes red
+  when the table hands every reviewer both.
 - **The prompt is a sentinel that cannot occur by accident**, checked equal on
   stdin and absent from EVERY argv element, so a prompt passed both ways is red.
 - **The cost and the id come from the stream, and the fixture separates the
@@ -888,6 +891,7 @@ def _cases(check):
         _row_cases(check, M, root, bindir)
         _cleanup_cases(check, root, bindir, e_io)
         _skill_cases(check, M, root, bindir, e_io)
+        _purpose_cases(check, M, root, bindir)
 
         # Every parent temp directory this suite handed the script, after every exit
         # path it drove - success, a failing exit, no result, a budget stop, a usage
@@ -986,6 +990,85 @@ def _cleanup_cases(check, root, bindir, e_io):
               "timeout does) exits non-zero and leaves no session temp directory "
               "behind: %r" % (case, word, bad),
               not bad)
+
+
+# --- the argv follows the session's purpose ----------------------------------
+STRICT_MCP = "--strict-mcp-config"
+NO_SLASH = "--disable-slash-commands"
+
+
+def _built(M, purpose, **extra):
+    """`(ok, argv-or-message)` of `session_argv` for one purpose, with a resume id
+    and an agents file so every optional pair is present around the new flags."""
+    return _harness.attempt(
+        lambda: M.session_argv(MODEL, "high", "2.5", "/plugin", purpose=purpose,
+                               agents_file="/agents.json", resume=RESUME_ID, **extra))
+
+
+def _purpose_cases(check, M, root, bindir):
+    """What each purpose's argv carries of the two flags that narrow a session's
+    starting context. Each flag is COUNTED, not found, and the phase-level and
+    validation cases are the allow twin: they go red when the table hands every
+    reviewer both flags, which a task-review-only case cannot see."""
+    ok, task = _built(M, "task-review")
+    task = task if ok else []
+    at = lambda flag: [i for i, a in enumerate(task) if a == flag]  # noqa: E731
+    plug, res = (task.index("--plugin-dir") if "--plugin-dir" in task else -1,
+                 task.index("--resume") if "--resume" in task else -1)
+    check("ras82 a task-review argv carries --strict-mcp-config and "
+          "--disable-slash-commands once each, after --plugin-dir and before "
+          "--resume: %r" % (task,),
+          ok and len(at(STRICT_MCP)) == 1 and len(at(NO_SLASH)) == 1
+          and plug < at(STRICT_MCP)[0] < res and plug < at(NO_SLASH)[0] < res)
+    for n, purpose in enumerate(("phase-review", "validation")):
+        ok, argv = _built(M, purpose)
+        # The allow twin: goes red when the table hands every reviewer both flags.
+        check("ras83%s a %s argv carries --strict-mcp-config once and NOT "
+              "--disable-slash-commands - its review skill reaches the session only "
+              "through the Skill tool: %r" % ("ab"[n], purpose, argv),
+              ok and argv.count(STRICT_MCP) == 1 and argv.count(NO_SLASH) == 0)
+    ok, argv = _built(M, "writer")
+    check("ras84 a writer argv carries neither flag: %r" % (argv,),
+          ok and argv.count(STRICT_MCP) == 0 and argv.count(NO_SLASH) == 0)
+    ok, said = _built(M, "triage")
+    check("ras85 a purpose the table does not hold is refused by name, never "
+          "defaulted: %r" % (said,),
+          not ok and "triage" in said)
+    check("ras86 the table is keyed by exactly the purposes the command line "
+          "accepts: %r %r" % (sorted(getattr(M, "PURPOSE_FLAGS", {})), M.PURPOSES),
+          sorted(getattr(M, "PURPOSE_FLAGS", {})) == sorted(M.PURPOSES))
+    ok, bare = _harness.attempt(lambda: M.session_argv(
+        MODEL, "high", "2.5", "/plugin", purpose="writer", resume=None))
+    check("ras87 without a resume or an agents file the argv has neither pair: %r"
+          % (bare,),
+          ok and "--resume" not in bare and "--agents" not in bare)
+
+    # The runner end to end: the stub records the argv it was started with.
+    def argv_of(role, tag, extra=()):
+        rec = _run(root, bindir, role, tag=tag, extra=extra)[3] or {}
+        return rec.get("argv") or []
+    cases = (
+        ("ras88a a reviewer with no --purpose on a task id is a task-review: both "
+         "flags", argv_of("reviewer", "pu1"), 1, 1),
+        ("ras88b ...and on a phase id (no dot) is a phase review, read the way the "
+         "journal row reads it: --strict-mcp-config alone",
+         argv_of("reviewer", "pu2", ["--task", "P9"]), 1, 0),
+        ("ras88c an explicit --purpose phase-review wins over the dot in the id",
+         argv_of("reviewer", "pu3", ["--purpose", "phase-review"]), 1, 0),
+        ("ras88d --purpose validation: --strict-mcp-config alone",
+         argv_of("reviewer", "pu4", ["--purpose", "validation"]), 1, 0),
+        ("ras88e a writer with no --purpose carries neither",
+         argv_of("writer", "pu5"), 0, 0),
+        ("ras88f an explicit --purpose writer carries neither",
+         argv_of("writer", "pu6", ["--purpose", "writer"]), 0, 0))
+    for label, argv, strict, slash in cases:
+        check("%s: %r" % (label, argv),
+              argv and argv.count(STRICT_MCP) == strict and argv.count(NO_SLASH) == slash)
+    resumed = argv_of("reviewer", "pu7", ["--resume", RESUME_ID])
+    check("ras89 a resumed task-review argv still ends with --resume <id>, the two "
+          "flags before it: %r" % (resumed,),
+          resumed[-2:] == ["--resume", RESUME_ID] and resumed.count(STRICT_MCP) == 1
+          and resumed.count(NO_SLASH) == 1)
 
 
 def _write_skill(base, name, body):

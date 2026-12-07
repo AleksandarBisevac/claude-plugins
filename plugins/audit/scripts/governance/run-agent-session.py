@@ -54,6 +54,29 @@ WHAT THE ARGV CARRIES, AND WHY EACH ONE:
     skill the session was shown from one it loaded. A resumed run's stream holds
     that round's events alone, so its `skillsInvoked` names that round's calls
     alone; the reader joins the rounds of one session;
+  * `PURPOSE_FLAGS` hands each purpose its own flags, right after `--plugin-dir`
+    (`session_purpose` reads the purpose off the role when `--purpose` is absent,
+    by the rule the journal row files a session under); a purpose the table does
+    not hold is refused by name:
+      - `--strict-mcp-config`, for every purpose but the writer's: the session
+        starts without the operator's MCP servers (probed on claude 2.1.332,
+        2026-12-07, one-turn haiku sessions outside any repository: the init
+        event listed no MCP server with it);
+      - `--disable-slash-commands`, for a task review alone: the skill and command
+        listings and the Skill tool are gone (same probe: a project skill still
+        loaded through the Skill tool under `--strict-mcp-config` alone and did not
+        load once this was added), while the `--append-system-prompt-file`
+        disclosure was still quoted and the plugin's SessionStart hooks still
+        fired under both flags. A phase review and a validation are not handed it,
+        because the phase review's skill reaches the session only through that
+        tool;
+      - rejected on the same probe: `--setting-sources project,local` (it drops
+        the user's settings - env, permissions, provider switches - and removed
+        nothing more once the two flags were set),
+        `--exclude-dynamic-system-prompt-sections` (an `--agent` session's prefix
+        is already shared across working directories, and with it a second tree
+        wrote new tokens) and `--bare` (its help says OAuth and the keychain are never read, and it skips installed
+        plugins' hooks);
   * `--resume <session id>` continues a recorded session and changes nothing else;
     an id that is not a UUID is refused (`SESSION_ID`), so no flag rides in as one.
   * the budget must be a finite positive number - `float()` also reads `inf` and
@@ -255,7 +278,18 @@ KEEP_SESSION_PREFIXES = ("CLAUDE_CODE_USE_",)
 
 ROLES = ("writer", "reviewer")
 PHASE_REVIEW = "phase-review"
-PURPOSES = ("writer", "task-review", PHASE_REVIEW, "validation")
+# What each purpose adds to the argv, in the order it is added: ONE table, and the
+# purposes the command line accepts are its keys. A review skill reaches a session
+# only through its Skill tool (the appended disclosure carries a skill's name,
+# description and checklist, never its body), so the phase-level purposes are not
+# handed `--disable-slash-commands`, which removes that tool.
+PURPOSE_FLAGS = {
+    "writer": (),
+    "task-review": ("--strict-mcp-config", "--disable-slash-commands"),
+    PHASE_REVIEW: ("--strict-mcp-config",),
+    "validation": ("--strict-mcp-config",),
+}
+PURPOSES = tuple(PURPOSE_FLAGS)
 # THE SESSION IS MARKED WITH ITS ROLE, because its hooks cannot otherwise tell it
 # from the orchestrator: a top-level `claude -p` session's payloads carry no
 # `agent_id`, so `_config.is_subagent` answers no for every call it makes. The hooks
@@ -285,11 +319,31 @@ def is_full_model_id(model):
     return bool(FULL_MODEL_ID.match(model or ""))
 
 
-def session_argv(model, effort, budget, plugin_dir, agents_file=None, resume=None,
-                 skills_file=None):
+def phase_level(purpose, task):
+    """Whether a session is for a phase and not a task: `--purpose phase-review`,
+    or a `--task` with no dot, which is how the plan's allocator tells a phase id
+    from a task id. The one reading, shared by the journal row and the argv."""
+    return purpose == PHASE_REVIEW or "." not in task
+
+
+def session_purpose(args):
+    """What the session is for: `--purpose` when it was given, else read off the
+    role - a writer is a writer, a reviewer is a phase review or a task review by
+    `phase_level`, the reading the journal row files it under."""
+    if args.purpose is not None:
+        return args.purpose
+    if args.role == "writer":
+        return "writer"
+    return PHASE_REVIEW if phase_level(None, args.task) else "task-review"
+
+
+def session_argv(model, effort, budget, plugin_dir, purpose, agents_file=None,
+                 resume=None, skills_file=None):
     """The arguments after the `claude` executable, for one role.
 
-    `agents_file` is the reviewer's: with it come `--agents <file>` and `--agent
+    `purpose` picks the flags `PURPOSE_FLAGS` holds for it, right after
+    `--plugin-dir`; a purpose the table does not hold raises ValueError naming it,
+    and is never defaulted. `agents_file` is the reviewer's: with it come `--agents <file>` and `--agent
     audit-reviewer`, and without it neither. `skills_file` adds
     `--append-system-prompt-file <file>` and nothing else; without it the flag is
     absent. `resume` appends the recorded id and touches nothing before it, so a
@@ -299,6 +353,10 @@ def session_argv(model, effort, budget, plugin_dir, agents_file=None, resume=Non
             "--permission-mode", "auto",
             "--output-format", "stream-json", "--verbose",
             "--max-budget-usd", budget, "--plugin-dir", plugin_dir]
+    if purpose not in PURPOSE_FLAGS:
+        raise ValueError("unknown session purpose %r - one of %s"
+                         % (purpose, ", ".join(PURPOSES)))
+    argv += PURPOSE_FLAGS[purpose]
     if skills_file is not None:
         # `claude --help` does not list this flag; the CLI accepts it - probed on
         # claude 2.1.307, 2026-10-23, the probe written out in the module docstring.
@@ -985,8 +1043,7 @@ def session_event(args, code, ran):
 
     A phase id is told from a task id by `--purpose phase-review`, or by the dot the
     plan's allocator puts in a task id and not in a phase id."""
-    phase_level = args.purpose == PHASE_REVIEW or "." not in args.task
-    ids = {"phaseId" if phase_level else "taskId": args.task}
+    ids = {"phaseId" if phase_level(args.purpose, args.task) else "taskId": args.task}
     result = ran.get("result")
     heard = result or {}
     figures = (ran.get("timing") or {}).get("figures") or {}
@@ -1134,8 +1191,8 @@ def _in_session(args, prompt, claude, stream, stderr_path, prepared, out, ran):
         out(could_not_run_line(prepared["problem"], stream, stderr_path, None, 0))
         return E_COULD_NOT_RUN
     session = session_argv(args.model, args.effort, args.budget, _output.PLUGIN_ROOT,
-                           agents_file=prepared["agents_file"], resume=args.resume,
-                           skills_file=prepared["skills_file"])
+                           session_purpose(args), agents_file=prepared["agents_file"],
+                           resume=args.resume, skills_file=prepared["skills_file"])
     try:
         code, interrupted = run_session(claude, session, prompt, args.tree,
                                         _session_env(prepared["tmpdir"], args.role,

@@ -8061,7 +8061,17 @@ the budget being a per-session ceiling the CLI enforces. `--output-format stream
 `--verbose`, which the CLI requires in print mode. `--plugin-dir` names the plugin this file sits
 in, so its hooks act on the session. The writer gets no agent flag and no agent body; the reviewer
 gets `--agents <file>`, built from `agents/audit-reviewer.md` through `_help.front_matter`, and
-`--agent audit-reviewer`. `--resume <id>` appends the recorded session id and nothing else
+`--agent audit-reviewer`. **The session's purpose picks the flags that narrow its starting context**,
+from one table (`PURPOSE_FLAGS`, whose keys are the purposes `--purpose` accepts), added right after
+`--plugin-dir`: a task review gets `--strict-mcp-config` and `--disable-slash-commands`, a phase
+review and a validation get `--strict-mcp-config` alone, a writer gets neither. The phase review is
+not handed `--disable-slash-commands` because the project's review skill reaches the session only
+through its Skill tool, and the appended disclosure carries a skill's name, description and
+checklist, never its body; the agent file's `tools:` line still names Skill, so a task review's
+session simply has none. `session_purpose` reads the purpose off the role when `--purpose` is
+absent, by the rule the journal row files a session under (`phase_level`), and a purpose the table
+does not hold is refused by name rather than defaulted. The probe behind each flag, and the three
+alternatives it rejected, are in the module's docstring. `--resume <id>` appends the recorded session id and nothing else
 (`session_argv`), and an id that is not a UUID is refused (`SESSION_ID`), so a value beginning
 with `--` cannot reach the argv as a flag. The budget must be a finite positive number, since
 `float()` also reads `inf` and `nan`.
