@@ -16954,14 +16954,14 @@
     "changelog.d/P201.6-zs2.fixed.md": [
       "P201.6-zs2"
     ],
+    "tests/test__run_witness.py": [
+      "P201.9-zs2"
+    ],
     "changelog.d/P201.7-zs2.changed.md": [
       "P201.7-zs2"
     ],
     "changelog.d/P201.8-zs2.security.md": [
       "P201.8-zs2"
-    ],
-    "tests/test__run_witness.py": [
-      "P201.9-zs2"
     ],
     "changelog.d/P201.9-zs2.changed.md": [
       "P201.9-zs2"
@@ -18526,6 +18526,86 @@
       "taskId": null,
       "fixedIn": "5cb3a2fc",
       "notes": "the red cases (test_audit_lookup nl8 on Windows; test__output_lints pn0 from the phase's test prose) were fixed by P200.13 at 5cb3a2f; CI run 47487526665 on that commit is green"
+    },
+    {
+      "id": "BUG-87-zs2",
+      "title": "CI red on ci/p201 at 072e800 (run 47702258470)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-06T22:44:49Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 47702258470 of phase P201 on ci/p201 at 072e80049c95aa9d04a0531e0139e81639fb41ab ended failure. Failed jobs: selftests (linux, floor 1), selftests (linux, stress 1), selftests (linux, plain 1), selftests (windows, plain 3). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/47702258470 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-88-zs2",
+      "title": "CI red on ci/p201 at 40559d7 (run 47711961489)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-06T23:13:48Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 47711961489 of phase P201 on ci/p201 at 40559d712c0604bd1b8eff9b592544c96d78a464 ended failure. Failed jobs: selftests (linux, plain 1), selftests (linux, stress 1), selftests (windows, plain 3), selftests (linux, floor 1). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/47711961489 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-89-zs2",
+      "title": "CI red on ci/p201 at fd8f805 (run 47724782258)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-07T01:06:14Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 47724782258 of phase P201 on ci/p201 at fd8f805967f9167299a526383631677309f340d0 ended failure. Failed jobs: selftests (windows, plain 3), selftests (linux, plain 1), selftests (linux, floor 1), selftests (linux, stress 1), selftests (windows, cp1252 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/47724782258 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-90-zs2",
+      "title": "CI red on ci/p201 at fbe34cb (run 47726782367)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-07T01:39:05Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 47726782367 of phase P201 on ci/p201 at fbe34cb352b40bdc29140aa6fbcd94998d5f73a0 ended failure. Failed jobs: selftests (linux, plain 1), selftests (linux, stress 1), selftests (linux, floor 1), selftests (windows, plain 3), selftests (windows, cp1252 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/47726782367 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-91-zs2",
+      "title": "CI red on ci/p201 at 68055db (run 47730403627)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-07T01:59:10Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 47730403627 of phase P201 on ci/p201 at 68055dbde9dad78cd7d30ed9d848c4d0bbf09331 ended failure. Failed jobs: selftests (linux, plain 1), selftests (linux, stress 1), selftests (linux, floor 1), selftests (windows, cp1252 2), selftests (windows, plain 3). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/47730403627 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {
