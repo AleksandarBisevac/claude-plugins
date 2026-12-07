@@ -6934,6 +6934,222 @@ def _inline_closure_cases(check):
           and "unresolved" not in basis_n and "mine_undefined" in basis_n)
 
 
+# --- a staged suite: the legs run only the blocks holding the task's new cases ---
+def _blocks_suite(blocks, helpers=()):
+    """A staged house suite. `blocks` is `[(label, function, [(case, cond)],
+    [helpers it calls])]`, `helpers` `[(function, [(case, cond)])]` - a function
+    no STAGES row names. `--stage LABEL` runs the named blocks and a label the
+    suite lacks is the one failing case the harness spells."""
+    body = ["import os, sys", _PATH_LINE, "import mine", "results = []", "",
+            "def check(label, cond, detail=''):", "    ok = bool(cond)",
+            "    results.append(ok)",
+            "    print('%s %s' % ('PASS' if ok else 'FAIL', label))", ""]
+    for fn, cases in helpers:
+        body += ["def %s(check):" % (fn,)] + [
+            "    check(%r, %s)" % (c, cond) for c, cond in cases] + ["    pass", ""]
+    for _label, fn, cases, called in blocks:
+        body += ["def %s(check):" % (fn,)]
+        body += ["    check(%r, %s)" % (c, cond) for c, cond in cases]
+        body += ["    %s(check)" % (h,) for h in called]
+        body += ["    pass", ""]
+    body.append("STAGES = (%s)" % "".join("(%r, %r), " % (label, fn)
+                                           for label, fn, _c, _h in blocks))
+    body += ["argv = sys.argv[1:]",
+             "only = [argv[i + 1] for i, a in enumerate(argv[:-1]) "
+             "if a == '--stage']",
+             "unknown = [o for o in only if o not in [l for l, _f in STAGES]]",
+             "if unknown:", "    results.append(False)",
+             "    print('FAIL %s: %%r' %% (unknown,))" % (_harness.UNKNOWN_STAGE,),
+             "for label, fn in STAGES:",
+             "    if not only or label in only:", "        globals()[fn](check)",
+             "n = sum(results)",
+             "print(%r %% ('ALL PASS' if n == len(results) else 'SELFTEST FAILED',"
+             " n, len(results)))" % (_TALLY,),
+             "sys.exit(0 if n == len(results) else 1)"]
+    return "\n".join(body) + "\n"
+
+
+def _head_blocks():
+    """The three blocks HEAD holds, one passing case each."""
+    return [("aa", "_a_cases", [("a1", "mine.v >= 1")], []),
+            ("bb", "_b_cases", [("b1", "mine.v >= 1")], []),
+            ("cc", "_c_cases", [("c1", "mine.v >= 1")], [])]
+
+
+def _tally_of(block):
+    """`(collected, failed)` of the house tally in one run's output tail."""
+    tally = _runner_output.read_tally("\n".join(block or []))
+    return (None, None) if tally is None else (tally["collected"], tally["failed"])
+
+
+def _narrow_cases(check):
+    """The red-first command over a staged suite: only the blocks holding the
+    task's new cases run, in the baseline and the task leg alike, and the basis
+    says whether it ran blocks or the whole command."""
+    py = sys.executable
+    sweep = [py, "tools/sweep-selftests.py", "tests/test_mine.py"]
+    direct = [py, "tests/test_mine.py", "--selftest"]
+    head = _blocks_suite(_head_blocks())
+    wt_b = _head_blocks()
+    wt_b[1] = ("bb", "_b_cases", [("b1", "mine.v >= 1"), ("b2", "mine.v == 2")], [])
+    root, man = _red_repo("stamp-narrow-", _blocks_suite(wt_b), head_test=head)
+    code, got = _red(root, man, sweep, "--fix-by-gate")
+    block = got.get("redFirst") or {}
+    argv = (got.get("run") or {}).get("argv")
+    owes = got.get(M.FIX_LEG_OWES) or {}
+    check("nb1 a sweep over a staged suite whose one new case sits in block `bb` "
+          "runs only that block in the task leg: the leg's collected count is "
+          "that block's alone and the red is proved: exit=%r argv=%r tail=%r %r"
+          % (code, argv, _tally_of((got.get("run") or {}).get("outputTail")),
+             block or got.get("note") or got),
+          code == M.E_PROVED and block.get("status") == "proved"
+          and argv == [py, "tests/test_mine.py", "--selftest", "--stage", "bb"]
+          and _tally_of(got["run"]["outputTail"]) == (2, 1))
+    check("nb2 ...the basis names the block, the suite and the new case, and "
+          "follows with the deadline clause: %r" % (block.get("basis"),),
+          "ran blocks bb of tests/test_mine.py, the blocks holding the task's "
+          "new cases b2" in block.get("basis", "")
+          and "; deadline: " in block.get("basis", "")
+          and block["basis"].index("ran blocks") < block["basis"].index("; deadline: "))
+    check("nb3 ...and what it owes the task gate is the narrowed leg's count, "
+          "on the one suite as one file graded red: %r" % (owes,),
+          owes.get("collected") == 2 and owes.get("files") == 1
+          and owes.get("redFiles") == {"tests/test_mine.py": 2})
+    wins = (got.get("baseline") or {})
+    check("nb4 the same `--stage` command is what the baseline ran: HEAD's own "
+          "run of it is block `bb` alone, green: %r"
+          % ((got.get("run") or {}).get("head"),),
+          _tally_of(((got.get("run") or {}).get("head") or {}).get("outputTail"))
+          == (1, 0) and wins.get("newStages") == [])
+
+    # The suite run directly, and the fix run it owes: narrowed as well.
+    code_d, got_d = _red(root, man, direct)
+    block_d = got_d.get("redFirst") or {}
+    run_d = got_d.get("run") or {}
+    check("nb5 the suite run with `--selftest` alone is narrowed the same way, "
+          "and the fix run the proof makes passes the same blocks whole: "
+          "exit=%r argv=%r fix=%r"
+          % (code_d, run_d.get("argv"), (run_d.get("fix") or {}).get("outputTail")),
+          code_d == M.E_PROVED and block_d.get("status") == "proved"
+          and run_d.get("argv") == direct + ["--stage", "bb"]
+          and _tally_of((run_d.get("fix") or {}).get("outputTail")) == (2, 0))
+
+    # A case added in a helper two blocks call cannot be placed in one block.
+    shared = _head_blocks()
+    shared[0] = ("aa", "_a_cases", [("a1", "mine.v >= 1")], ["_shared"])
+    shared[1] = ("bb", "_b_cases", [("b1", "mine.v >= 1")], ["_shared"])
+    root_h, man_h = _red_repo(
+        "stamp-narrow-helper-",
+        _blocks_suite(shared, [("_shared", [("h1", "mine.v == 2")])]),
+        head_test=_blocks_suite(shared, [("_shared", [])]))
+    code_h, got_h = _red(root_h, man_h, direct)
+    block_h = got_h.get("redFirst") or {}
+    check("nb6 a new case in a helper two blocks call runs the whole command, and "
+          "the basis says it could not be placed in one block: exit=%r argv=%r %r"
+          % (code_h, (got_h.get("run") or {}).get("argv"),
+             block_h.get("basis") or got_h.get("note")),
+          code_h == M.E_PROVED and (got_h.get("run") or {}).get("argv") == direct
+          and "ran the whole command: case h1 sits in _shared, which no STAGES row "
+              "names, so it could not be placed in one block"
+          in block_h.get("basis", "")
+          and "ran blocks" not in block_h.get("basis", ""))
+
+    # A block the task adds: HEAD has no such label, which is not red there.
+    wt_d = _head_blocks() + [("dd", "_d_cases", [("d1", "mine.v == 2")], [])]
+    root_n, man_n = _red_repo("stamp-narrow-new-", _blocks_suite(wt_d),
+                              head_test=head)
+    code_n, got_n = _red(root_n, man_n, sweep)
+    block_n = got_n.get("redFirst") or {}
+    check("nb7 a task adding block `dd` runs that block alone, and HEAD's "
+          "unknown-stage failure reads as not red there: exit=%r argv=%r %r"
+          % (code_n, (got_n.get("run") or {}).get("argv"),
+             block_n.get("basis") or got_n.get("note")),
+          code_n == M.E_PROVED and block_n.get("status") == "proved"
+          and (got_n.get("run") or {}).get("argv")
+          == [py, "tests/test_mine.py", "--selftest", "--stage", "dd"]
+          and "new at HEAD" in block_n.get("basis", "")
+          and (got_n.get("baseline") or {}).get("newStages") == ["dd"])
+
+    # Not a staged suite: the command is unchanged, the deadline clause the
+    # existing one, and nothing is said about blocks.
+    root_p, man_p = _red_repo("stamp-narrow-plain-",
+                              _red_test("import mine", "mine.v == 2"))
+    plain = [py, "tests/test_mine.py"]
+    code_p, got_p = _red(root_p, man_p, plain)
+    block_p = got_p.get("redFirst") or {}
+    check("nb8 a command that is not a sweep or a staged suite runs as given, with "
+          "no word about blocks and the default deadline's reason: exit=%r %r"
+          % (code_p, block_p.get("basis") or got_p.get("note")),
+          code_p == M.E_PROVED and (got_p.get("run") or {}).get("argv") == plain
+          and "ran blocks" not in block_p.get("basis", "")
+          and "ran the whole command" not in block_p.get("basis", "")
+          and "; deadline: %ds, the default - the command is not a sweep naming "
+              "suites" % (M.DEFAULT_TIMEOUT,) in block_p.get("basis", ""))
+
+
+def _narrow_unit_cases(check):
+    """`narrow_command`'s decisions, read off texts alone."""
+    py = "python3"
+    direct = [py, "tests/a.py", "--selftest"]
+    head = _blocks_suite(_head_blocks())
+    grown = _head_blocks()
+    grown[2] = ("cc", "_c_cases", [("c1", "mine.v >= 1"), ("c2", "True")], [])
+    wt = _blocks_suite(grown)
+    got = M.narrow_command(direct, {"tests/a.py": head}, {"tests/a.py": wt})
+    check("nm1 one new case in `cc` narrows to `cc`: %r" % (got,),
+          got["narrowed"] and got["cmd"] == direct + ["--stage", "cc"]
+          and got["blocks"] == ["cc"])
+    both = {"tests/a.py": wt, "tests/b.py": wt}
+    got = M.narrow_command(direct, {"tests/a.py": head, "tests/b.py": head}, both)
+    check("nm2 new cases in two test files run the whole command, and the basis "
+          "says there are more than one: %r" % (got,),
+          not got["narrowed"] and got["cmd"] == direct
+          and "more than one test file" in got["clause"])
+    got = M.narrow_command(direct, {"tests/a.py": head}, {"tests/a.py": head})
+    check("nm3 no new case runs the whole command and says none was read: %r" % (got,),
+          not got["narrowed"] and "add no check(...) case" in got["clause"])
+    got = M.narrow_command(direct, None, {"tests/a.py": wt})
+    check("nm4 HEAD's text unread runs the whole command: %r" % (got,),
+          not got["narrowed"] and "could not be read" in got["clause"])
+    flagged = [py, "tools/sweep-selftests.py", "--jobs", "1", "tests/a.py"]
+    got = M.narrow_command(flagged, {"tests/a.py": head}, {"tests/a.py": wt})
+    two = [py, "tools/sweep-selftests.py", "tests/a.py", "tests/b.py"]
+    got2 = M.narrow_command(two, {"tests/a.py": head}, {"tests/a.py": wt})
+    check("nm5 a sweep carrying an option, or naming two suites, runs whole: %r %r"
+          % (got["clause"], got2["clause"]),
+          not got["narrowed"] and "options" in got["clause"]
+          and not got2["narrowed"] and "not one suite alone" in got2["clause"])
+    got = M.narrow_command([py, "tests/a.py", "--selftest", "--stage", "aa"],
+                           {"tests/a.py": head}, {"tests/a.py": wt})
+    check("nm6 a command that already names a stage is not narrowed again and "
+          "says nothing: %r" % (got,),
+          not got["narrowed"] and got["clause"] == "")
+    twice = _head_blocks()
+    twice[0] = ("aa", "_a_cases", [("a1", "mine.v >= 1")], [])
+    twice.append(("dd", "_c_cases", [], []))
+    got = M.narrow_command(direct, {"tests/a.py": head},
+                           {"tests/a.py": _blocks_suite(twice[:2] + [
+                               ("cc", "_c_cases", [("c1", "mine.v >= 1"),
+                                                   ("c2", "True")], [])]
+                               ).replace("STAGES = (", "STAGES = (('dd', '_c_cases'), ")})
+    check("nm7 a function two STAGES rows name puts every one of its blocks in the "
+          "run, in table order: %r" % (got,),
+          got["narrowed"] and got["blocks"] == ["dd", "cc"])
+    dyn = "def _x_cases(check):\n    check('a %s' % 1, True)\n    check(name, True)\n"
+    seen = M.check_calls(dyn)
+    check("nm8 a `%%`-formatted label reads by its leftmost literal and a label "
+          "built at run time is counted under no literal: %r" % (seen,),
+          seen == {("_x_cases", "a %s"): 1, ("_x_cases", None): 1}
+          and M.new_check_calls(dyn, dyn) == []
+          and M.new_check_calls(None, dyn) == [("_x_cases", None), ("_x_cases", "a %s")]
+          and M.new_check_calls("def (", dyn) is None)
+    check("nm9 a STAGES table with a row that is not two string literals is no "
+          "table: %r" % (M.stage_rows("STAGES = (('a', f),)\n"),),
+          M.stage_rows("STAGES = (('a', f),)\n") is None
+          and M.stage_rows("STAGES = (('a', 'f'), ('b', 'g'))\n")
+          == [("a", "f"), ("b", "g")])
+
+
 # --- a stage the task's own test files add: new at HEAD, not red there ---
 def _staged_test(stages):
     """A staged house suite. `stages` is `[(label, [(case, cond)])]`; `--stage
@@ -7991,6 +8207,8 @@ STAGES = (
     ("swd-block", "_sweep_deadline_cases"),
     ("su-sweep-table", "_su_sweep_table_cases"),
     ("swn-block", "_sweep_new_suite_cases"),
+    ("sr-narrow", "_narrow_cases"),
+    ("sr-narrow-units", "_narrow_unit_cases"),
 )
 
 

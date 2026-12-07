@@ -3600,6 +3600,7 @@ def red_verdict(run, ctx):
         env_clause += ("; kept, naming the shared root: %s - the run may have read "
                        "shared-tree files through it" % (", ".join(ctx["naming"]),))
     env_clause += deps_clause(ctx.get("deps"))
+    env_clause += (ctx.get("narrowing") or {}).get("clause", "")
     env_clause += deadline_clause(ctx.get("sized"))
     env_clause += budget_clause(ctx.get("budget"))
     env_clause = (withdrawn_clause(run.get("withdrawn"))
@@ -4218,6 +4219,180 @@ def sweep_suites(cmd):
     return suites or None
 
 
+# --- a staged suite: only the blocks holding the task's new cases ---
+# A staged suite is a module-level `STAGES` table of `(label, function name)`
+# rows run through `_harness.staged_main`, which takes `--selftest --stage LABEL
+# ...`. The proof is about the cases the task adds, so its cost should scale
+# with them and not with the suite: a sweep over a suite with many blocks cannot
+# run twice inside the host's Bash limit whatever the cost table says.
+# So when the command is one suite - a sweep naming it, or the suite run with
+# `--selftest` - and every new case of the task's test files sits in a
+# function a `STAGES` row names, the legs run `--stage` for those rows alone.
+# Read statically, never by running the suite: a case is a string literal that
+# is the first argument of a `check(...)` call, and it is new when its top-level
+# function holds more such calls in the working-tree copy than in HEAD's.
+# Anything this cannot place leaves the whole command to run, and says why.
+STAGES_NAME = "STAGES"
+CHECK_NAME = "check"
+BUILT_AT_RUN = "(a label built when the case runs)"
+
+
+def stage_rows(text):
+    """`[(label, function name)]` of the module-level `STAGES` table `text`
+    defines, or None when it does not parse, defines none, or holds a row that
+    is not two string literals - a table this cannot read is no table."""
+    tree = _parse(text)
+    if tree is None:
+        return None
+    for node in tree.body:
+        if not (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)
+                and node.targets[0].id == STAGES_NAME
+                and isinstance(node.value, (ast.Tuple, ast.List))):
+            continue
+        rows = []
+        for row in node.value.elts:
+            if not (isinstance(row, (ast.Tuple, ast.List)) and len(row.elts) == 2
+                    and all(isinstance(e, ast.Constant) and isinstance(e.value, str)
+                            for e in row.elts)):
+                return None
+            rows.append((row.elts[0].value, row.elts[1].value))
+        return rows or None
+    return None
+
+
+def _label_literal(node):
+    """The string literal a `check(...)` label starts with - a `%` format or a
+    `+` concatenation reads its leftmost operand - or None for a label built
+    any other way."""
+    while isinstance(node, ast.BinOp):
+        node = node.left
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    return None
+
+
+def check_calls(text):
+    """`{(top-level function or None, literal or None): count}` of the
+    `check(...)` calls of a module's text, or None when it does not parse. The
+    function is the top-level `def` the call sits in (None at module level or
+    in a class), the literal its label's (`_label_literal`)."""
+    tree = _parse(text)
+    if tree is None:
+        return None
+    found = {}
+    for top in tree.body:
+        scope = top.name if isinstance(top, (ast.FunctionDef,
+                                             ast.AsyncFunctionDef)) else None
+        for node in ast.walk(top):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) \
+                    and node.func.id == CHECK_NAME:
+                key = (scope, _label_literal(node.args[0]) if node.args else None)
+                found[key] = found.get(key, 0) + 1
+    return found
+
+
+def new_check_calls(head_text, wt_text):
+    """The `(function, literal)` keys whose `check(...)` calls are more in the
+    working-tree copy than in HEAD's, sorted, or None when either does not
+    parse. A file with no HEAD copy (`head_text` None) has every call new."""
+    now = check_calls(wt_text)
+    before = {} if head_text is None else check_calls(head_text)
+    if now is None or before is None:
+        return None
+    return sorted((k for k in now if now[k] > before.get(k, 0)),
+                  key=lambda k: (k[0] or "", k[1] or ""))
+
+
+def _case_id(literal):
+    """The id a `check(...)` label names: its first word."""
+    words = (literal or "").split()
+    return words[0] if words else BUILT_AT_RUN
+
+
+def _suite_shape(cmd):
+    """`(interpreter words, suite, None)` for a command that is one suite - the
+    sweep naming exactly that suite and nothing else, or the suite run with
+    `--selftest` alone - else `(None, None, why)`, or `(None, None, None)` when
+    the command is neither shape and narrowing was never in question."""
+    args = [str(a) for a in cmd or ()]
+    swept = _sweep_args(cmd)
+    if swept is not None:
+        interp = args[:len(args) - len(swept) - 1]
+        others = [a for a in swept if not a.replace("\\", "/").endswith(".py")]
+        suites = sweep_suites(cmd)
+        if others or not suites or len(suites) != 1:
+            return None, None, ("the sweep names %s, not one suite alone"
+                                % ("options (%s)" % ", ".join(others) if others
+                                   else "no suite or several"))
+        if not interp:
+            return None, None, "the sweep is not run through an interpreter"
+        return interp, suites[0], None
+    if len(args) >= 3 and args[-1] == "--selftest" and args[-2].endswith(".py") \
+            and not any(a == "--stage" for a in args):
+        return args[:-2], posixpath.normpath(args[-2].replace("\\", "/")), None
+    return None, None, None
+
+
+def narrow_command(cmd, head_texts, wt_texts):
+    """`{"cmd", "narrowed", "clause"}` - the command the legs run, whether it is
+    narrowed to blocks, and the basis clause saying which. `head_texts` is
+    HEAD's text of each declared test file (None when unread), `wt_texts` the
+    working tree's. `clause` is empty for a command that is neither a sweep of
+    one suite nor a suite run alone: there was nothing to narrow."""
+    interp, suite, why = _suite_shape(cmd)
+    if interp is None and why is None:
+        return {"cmd": cmd, "narrowed": False, "clause": ""}
+
+    def whole(reason):
+        return {"cmd": cmd, "narrowed": False,
+                "clause": "; ran the whole command: %s" % (reason,)}
+    if interp is None:
+        return whole(why)
+    if head_texts is None:
+        return whole("HEAD's test files could not be read, so which cases are "
+                     "new is not known")
+    text = (wt_texts or {}).get(suite)
+    if text is None:
+        return whole("%s is not one of the task's declared test files" % (suite,))
+    rows = stage_rows(text)
+    if rows is None:
+        return whole("%s holds no STAGES table this can read" % (suite,))
+    if suite not in head_texts:
+        return whole("%s is new at HEAD, so every case in it is the task's"
+                     % (suite,))
+    added = {}
+    for rel in sorted(wt_texts):
+        new = new_check_calls(head_texts.get(rel), wt_texts[rel])
+        if new is None:
+            return whole("%s does not parse, here or at HEAD, so its new cases "
+                         "cannot be read" % (rel,))
+        if new:
+            added[rel] = new
+    if not added:
+        return whole("the task's test files add no check(...) case to read")
+    if list(added) != [suite]:
+        return whole("the new cases are in %s - more than one test file, or not "
+                     "the suite the command runs" % (", ".join(sorted(added)),))
+    labels, ids = set(), []
+    for fn, literal in added[suite]:
+        named = [label for label, row_fn in rows if row_fn == fn]
+        if not named:
+            return whole("case %s sits in %s, which no STAGES row names, so it "
+                         "could not be placed in one block"
+                         % (_case_id(literal), fn or "the module's top level"))
+        labels.update(named)
+        ids.append(_case_id(literal))
+    blocks = [label for label, _fn in rows if label in labels]
+    narrowed = list(interp) + [suite, "--selftest"]
+    for label in blocks:
+        narrowed += ["--stage", label]
+    return {"cmd": narrowed, "narrowed": True, "suite": suite, "blocks": blocks,
+            "clause": "; ran blocks %s of %s, the blocks holding the task's new "
+                      "cases %s" % (", ".join(blocks), suite,
+                                    ", ".join(sorted(set(ids))))}
+
+
 # --- a sweep-shaped command: a suite file the task adds, and each file's count ---
 # HEAD's run lays an EMPTY file where the task adds a suite, and the sweep grades
 # a file that exits 0 without printing the contract red, with this reason - its
@@ -4711,6 +4886,12 @@ def run_red(args, cmd, out):
         sys.stderr.write("ERROR: %s\n" % (problem,))
         return E_USAGE
     root = scope["root"]
+    # The legs run the blocks holding the task's new cases when the command is
+    # one staged suite, so what is sized and what runs are the same command.
+    head_texts, unread = _cat_blobs(root, scope["tests"], deadline)
+    narrowing = narrow_command(cmd, None if unread else head_texts,
+                               _test_texts(root, scope["tests"]))
+    cmd = narrowing["cmd"]
     costs, blocks, cost_problem = (load_sweep_table(root) if sweep_suites(cmd)
                                    else ({}, {}, None))
     jobs = sweep_jobs(cmd)
@@ -4871,7 +5052,6 @@ def run_red(args, cmd, out):
                 (state["head_files"], state["head_defs"], state["head_modules"],
                  state["head_js"]) = head_tree(
                     root, set(scope["tests"]), deadline)
-                head_texts, unread = _cat_blobs(root, scope["tests"], deadline)
                 state["stages"] = new_stages(
                     cmd, None if unread else head_texts,
                     _test_texts(root, scope["tests"]))
@@ -4986,7 +5166,8 @@ def run_red(args, cmd, out):
             "head_modules": state["head_modules"],
             "head_js": state["head_js"], "path": path, "stages": state["stages"],
             "deadline": deadline, "deps": deps, "sources": sources,
-            "inline": inline, "budget": budget, "sized": sized})
+            "inline": inline, "budget": budget, "sized": sized,
+            "narrowing": narrowing})
         if block is not None and any(name in made for name in CODE_KEYED_LEGS):
             block = dict(block, basis=str(block.get("basis") or "")
                          + code_key_clause(test_code))
@@ -5051,7 +5232,7 @@ def run_red(args, cmd, out):
                        "seconds": (made.get("task") or {}).get("seconds"),
                        "head": _run_record(run["head"]),
                        "fix": _run_record(run["fix"])}}
-    owes = fix_leg_owes(run, cmd) if block is not None \
+    owes = fix_leg_owes(run, cmd, narrowing) if block is not None \
         and block.get(_filed_returns.FIX_LEG_FIELD) else None
     if owes is not None:
         payload[FIX_LEG_OWES] = owes
@@ -5096,7 +5277,7 @@ CORE_LEGS = ("baseline", "task", "fix")
 FIX_LEG_OWES = _filed_returns.FIX_LEG_OWES
 
 
-def fix_leg_owes(run, cmd):
+def fix_leg_owes(run, cmd, narrowing=None):
     """`{"collected", "redFiles", "files"}` - the task leg's collected count,
     each file a sweep graded red with its own count (`sweep_red_counts`, empty
     for any other run) and the files the sweep swept (None for a run that is
@@ -5109,6 +5290,13 @@ def fix_leg_owes(run, cmd):
     tally = _runner_output.read_run_tally(run["text"], cmd)
     if tally is None or tally.get("collected") is None:
         return None
+    if (narrowing or {}).get("narrowed"):
+        # A run narrowed to blocks prints no sweep summary: the one suite it
+        # ran is the one file, red when the run failed a case, and its count is
+        # the collected one, which the gate's whole run of the suite must not
+        # fall under.
+        red = {narrowing["suite"]: tally["collected"]} if tally.get("failed") else {}
+        return {"collected": tally["collected"], "redFiles": red, "files": 1}
     return {"collected": tally["collected"],
             "redFiles": sweep_red_counts(run["text"]),
             "files": tally.get("files")}

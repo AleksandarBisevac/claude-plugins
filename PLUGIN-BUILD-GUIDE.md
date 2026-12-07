@@ -7712,6 +7712,23 @@ session outlived the helper. `_run_in` therefore starts every run from a thread 
 (`_spawn_held`), into a holder it reads under a lock when stopped: the stop either cancels the
 start or waits for it and tears the process down. `il5` stages that window and `cl5` watches the
 whole helper for a survivor.
+**A staged suite is run only over the blocks holding the task's new cases** (`narrow_command`, before
+anything is sized). A suite whose `STAGES` table is a module-level run of `(label, function name)` rows
+takes `--selftest --stage LABEL ...`; when the command is that suite alone - a sweep naming only it,
+or the suite run with `--selftest` - the baseline, the task's run and the fix run run
+`<interpreter> <suite> --selftest --stage L1 --stage L2 ...` for the blocks whose function holds a case
+the task adds, read statically: a case is a string literal that is the first argument of a `check(...)`
+call, new when its top-level function holds more of them in the working-tree copy than in HEAD's
+(`check_calls`, `new_check_calls`). The cost of the proof then follows the task's cases and not the
+suite, which sizing the deadline cannot do - the deadline is capped at `MAX_TIMEOUT`, and the cost table
+is per host. The command is run whole, and the basis says `ran the whole command` with the reason, when
+a new case sits in a function no row names (a helper several blocks call), when the new cases are in
+more than one test file or not in the suite, when none is found, when HEAD's text is unread, or when the
+suite has no table this reads; a command that is neither shape says nothing of blocks. Otherwise the
+basis says `ran blocks ...`, ahead of the deadline clause. A block the task adds is unknown at HEAD, which
+`new_stage_baseline` already reads as not red. What a `--fix-by-gate` proof owes the task gate is the
+narrowed run's collected count with the one suite as the file graded red (`fix_leg_owes`), so the gate's
+whole run of the suite shows at least that count. `nb1`-`nb8` hold the runs, `nm1`-`nm9` the decisions.
 ONE deadline, `--timeout`, starts before anything runs and covers every git call that builds or
 reads the throwaway and every run - HEAD's own, the task's, the task's again with what it pulled
 in held back (made only when its run was green with that code in), the task's again with its
