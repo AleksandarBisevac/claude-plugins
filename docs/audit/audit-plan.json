@@ -2575,7 +2575,8 @@
       "P201.11-zs2",
       "P201.12-zs2",
       "P201.13-zs2",
-      "P201.14-zs2"
+      "P201.14-zs2",
+      "P201.17-zs2"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -4280,7 +4281,8 @@
       "P201.8-zs2",
       "P201.9-zs2",
       "P201.13-zs2",
-      "P201.14-zs2"
+      "P201.14-zs2",
+      "P201.17-zs2"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -4498,7 +4500,8 @@
       "P195.3",
       "P197.4",
       "P197.36-m4f",
-      "P200.3"
+      "P200.3",
+      "P201.17-zs2"
     ],
     "plugins/audit/schema/audit-config.schema.json": [
       "P41.1",
@@ -5832,7 +5835,8 @@
       "P195.5-fj9",
       "P195.19-fj9",
       "P201.8-zs2",
-      "P201.13-zs2"
+      "P201.13-zs2",
+      "P201.17-zs2"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
@@ -7435,7 +7439,8 @@
       "P201.2",
       "P201.3",
       "P201.6-zs2",
-      "P201.9-zs2"
+      "P201.9-zs2",
+      "P201.17-zs2"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -12621,7 +12626,8 @@
       "P201.9-zs2",
       "P201.10-zs2",
       "P201.13-zs2",
-      "P201.14-zs2"
+      "P201.14-zs2",
+      "P201.17-zs2"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14990,7 +14996,8 @@
       "P201.2",
       "P201.3",
       "P201.6-zs2",
-      "P201.9-zs2"
+      "P201.9-zs2",
+      "P201.17-zs2"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -15491,7 +15498,8 @@
       "P201.10-zs2",
       "P201.12-zs2",
       "P201.13-zs2",
-      "P201.14-zs2"
+      "P201.14-zs2",
+      "P201.17-zs2"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -15813,7 +15821,8 @@
       "P197.35-m4f",
       "P199.6",
       "P201.8-zs2",
-      "P201.13-zs2"
+      "P201.13-zs2",
+      "P201.17-zs2"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -16987,7 +16996,8 @@
       "P201.6-zs2"
     ],
     "tests/test__run_witness.py": [
-      "P201.9-zs2"
+      "P201.9-zs2",
+      "P201.17-zs2"
     ],
     "changelog.d/P201.7-zs2.changed.md": [
       "P201.7-zs2"
@@ -17011,13 +17021,17 @@
       "P201.13-zs2"
     ],
     "plugins/audit/scripts/governance/_run_witness.py": [
-      "P201.9-zs2"
+      "P201.9-zs2",
+      "P201.17-zs2"
     ],
     "changelog.d/P201.14-zs2.fixed.md": [
       "P201.14-zs2"
     ],
     "changelog.d/P201.15-zs2.fixed.md": [
       "P201.15-zs2"
+    ],
+    "changelog.d/P201.17-zs2.fixed.md": [
+      "P201.17-zs2"
     ]
   },
   "bugs": [
@@ -18673,7 +18687,7 @@
     {
       "id": "BUG-94-zs2",
       "title": "CI red on ci/p201 at 58cf24e (run 47750402613)",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-07T07:19:43Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -18683,7 +18697,7 @@
       "actual": null,
       "files": [],
       "taskId": "P201.16-zs2",
-      "fixedIn": null,
+      "fixedIn": "01f15746e891",
       "notes": null
     }
   ],

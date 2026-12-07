@@ -213,8 +213,9 @@ Run only when **all** tasks in the phase are `done`. All review/test work runs o
    failed, `2` usage, and **`3` `--record` did not write the phase's record into its shard**
    (the output says `GATE NOT RECORDED` and `evidence: NOT recorded - <why>`, and no file holds
    the run): run again once the plan file can be written, because a sign-off needs the record.
-   A verdict the script reuses at an
-   unchanged tree repeats the `NO OVERLAP WITH THIS WORK` and `TREE CHANGED OUTSIDE THIS WORK`
+   This command measures: the recorder repeats an earlier verdict only for a run its caller
+   names with `--reuse-only RUNID:DIGEST`, and it names none. A run that does name one, at an
+   unchanged tree, repeats the `NO OVERLAP WITH THIS WORK` and `TREE CHANGED OUTSIDE THIS WORK`
    banners of the run it reuses — or says `banners not recorded` when that run predates them.
    All commands must pass **after** any
    review-driven changes. Tests are the final signer. Surface manual items as human action items.

@@ -181,7 +181,7 @@ claude-plugins/                           # this repo (personal, public)
           _evidence_io.py                 # the test-evidence record: where it lives, what a row may say, and the chain over it
           _gate_derive.py                 # the gate helpers' one home (is_shared_key/path_scoped_sibling/repointed) and a pure derive() for a phase's sign-off gate
           _suite_command.py               # which command runs the suites a task adds, derived from the commands the plan spells
-          _run_witness.py                 # whether a writer's stream shows the recorder command the drive printed, run byte for byte in the foreground, with a result recording the run the plan holds
+          _run_witness.py                 # whether a writer's stream shows the recorder command the drive printed, run byte for byte in the foreground, with a result recording the run the plan holds; the one spelling of a step that command leaves to the phase gate
           _affected_tests.py              # which suites a task's change can break, by arm (related listing, Python imports, tree walks, e2e listing, e2e widening) - a pure selection, plus the one gathering of the facts it reads; run-test-gate adds them to a task's run - less, for a task whose gate runs its own tests.add suite, what the phase's sign-off gate runs, which it names as left to the phase gate - and reads from the same facts which declared files that run reaches
           audit-journal.py                # the CLI over both records: append/verify/show/archive, plus merge and sessions
           _invariants.py                  # the orchestrator's rules, re-derived from git + shard + journal + ledger
@@ -3954,7 +3954,11 @@ foreground bound, is never a line to run: for a task that owes red-first
 it is the drive's, and a task that owes none is told only that the step is left to the phase
 gate, since nothing runs the command after its session. A gate whose every declared command is
 left to the phase gate says so in the list; `none declared` is said only when the gate declares
-no command.
+no command. A writer the drive dispatches is handed the recorder command in the list's place
+(`GATE_COMMAND_NOTE`), carrying `--leave-out` for each step the "Do not run" sentence names as
+slow (`_run_witness.handed_command`, `LEAVE_OUT_NOTE`), so the command runs exactly what the
+prompt lets the writer run; a slow step the phase gate does not hold withholds the command
+instead (`GATE_COMMAND_WITHHELD`), since leaving it out would leave it to no gate.
 
 Every `tests.add` file read as a suite (`_manifest_phases.is_suite_path`) then ends on the list,
 whatever the slow steps are spelled as (`_suite_command.suite_coverage`, read by `suite_plan`). A listed command runs a suite when it
@@ -4906,6 +4910,16 @@ the plan's record, so a record rewritten after the run no longer matches. The
 drive reads it before accepting a writer's run as the task's gate
 (`drive-phase.writer_gate`); the basis names the failed condition, or the stream
 and lines that witnessed.
+
+It also holds the one spelling of a step the writer's prompt leaves to the phase
+gate because its recorded mean outlives the Bash tool's foreground bound:
+`leave_out_args` and `handed_command` append `--leave-out <step>` to the recorder
+command - `audit-lookup.compose_writer_prompt` for the command it prints,
+`drive-phase.writer_gate_command` for the command the witness compares - and
+`foreground_left` reads back, off a run's `leftToPhaseGate`, the steps it left
+out under `FOREGROUND_BASIS`. The drive then owes the run none of those steps
+(`drive-phase.declared_step_refusal`), and refuses a record listing a step both
+as left out and as run; the phase gate measures them.
 
 ### `plugins/audit/scripts/governance/_gate_derive.py`
 The gate helpers' one home, and a pure `derive()`.

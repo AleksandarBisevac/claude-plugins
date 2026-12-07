@@ -144,6 +144,7 @@ import _impact  # noqa: E402  (who among the tracked files reads a task's files)
 import _scoped_commit  # noqa: E402  (head_sha: the one reader of HEAD)
 import _worktrees  # noqa: E402  (task_trees: which tree a task works in, by its marker)
 import _suite_command as _suites  # noqa: E402  (which command runs a task's suites)
+import _run_witness  # noqa: E402  (handed_command: the gate command less the steps this prompt leaves to the phase gate)
 
 E_OK = 0
 E_NOMATCH = 1
@@ -873,9 +874,9 @@ def _unique(items):
     return out
 
 
-def _or_list(items):
+def _or_list(items, word="or"):
     return items[0] if len(items) == 1 else (
-        "%s or %s" % (", ".join(items[:-1]), items[-1]))
+        "%s %s %s" % (", ".join(items[:-1]), word, items[-1]))
 
 
 # A gate step whose recorded mean outlives the Bash tool's foreground bound
@@ -928,6 +929,21 @@ DRIVE_RUNS_LINE = ("The drive runs %s itself after your session, for the "
 GATE_COMMAND_NOTE = ("This command is the task's gate: it runs the gate's "
                      "commands and records the run, and the drive reads its "
                      "output, so run it exactly as written, in the foreground.")
+# What the prompt says under that command when it leaves a slow step out
+# (`_run_witness.handed_command`): the step the "Do not run" sentence names is
+# not run by it either, and its record says so.
+LEAVE_OUT_NOTE = ("Its %s arguments leave %s to the phase gate, as the line "
+                  "below says: the run does not run %s, and its record lists "
+                  "%s as left out, never as passed.")
+# What the prompt says in the command's place when a slow step is one the
+# phase gate does not hold: leaving it out would leave it to no gate, and
+# running it is the call the Bash tool's foreground bound stops.
+GATE_COMMAND_WITHHELD = ("No gate command is handed to you: %s outlives the "
+                         "Bash tool's foreground bound and the phase gate "
+                         "does not hold it, so no run you could make here "
+                         "would be the task's gate. The drive measures the "
+                         "gate itself after your session; run the commands "
+                         "below.")
 NOTHING_IN_FOREGROUND = ("no command to run here: every declared one is left to "
                          "the phase gate, below")
 
@@ -1014,7 +1030,12 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     dispatches (`drive-phase.writer_gate_command`): given, it is the one
     command listed where the gate's own commands were, with
     `GATE_COMMAND_NOTE` under it, since the drive reads that run's output as
-    the task's gate. A `writer` entry's own command and the phase-gate
+    the task's gate. A step this prompt leaves out as slow is left out by
+    that command too (`_run_witness.handed_command`, `LEAVE_OUT_NOTE` saying
+    so), so the command runs exactly what the prompt lets the writer run;
+    a slow step the phase gate does not hold withholds the command instead
+    (`GATE_COMMAND_WITHHELD`), since leaving it out would leave it to no
+    gate. A `writer` entry's own command and the phase-gate
     sentence are rendered as without it. None - the plain composition the
     measurement's plain arm reads - lists the gate's commands."""
     tests = task.get("tests") or {}
@@ -1056,8 +1077,25 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     elif pre_problem:
         lines += ["", pre_gate_unusable_line(pre_problem)]
     lines += ["", "Before you finish, check that everything passes:"]
+    # The handed command leaves out exactly the slow steps this prompt tells
+    # the writer not to run - the one reading (`steps`), never a second -
+    # and a slow step the phase gate does not hold withholds the command.
+    slow_names = [s["name"] for s in steps if s["held"] == "slow"]
+    phase_held = set((name, command) for name, command
+                     in _evio.phase_gate_steps(manifest, phase))
+    unheld_slow = [s["command"] for s in steps if s["held"] == "slow"
+                   and (s["name"], s["command"]) not in phase_held]
+    if gate_command is not None and unheld_slow:
+        lines += [GATE_COMMAND_WITHHELD % (_or_list(unheld_slow),)]
+        gate_command = None
     if gate_command is not None:
-        run = ["- %s" % (gate_command,), "  %s" % (GATE_COMMAND_NOTE,)] + writer_lines
+        run = ["- %s" % (_run_witness.handed_command(gate_command, slow_names),),
+               "  %s" % (GATE_COMMAND_NOTE,)]
+        if slow_names:
+            named = _or_list(sorted(set(slow_names)), "and")
+            run += ["  %s" % (LEAVE_OUT_NOTE % (_run_witness.LEAVE_OUT_FLAG,
+                                                named, named, named),)]
+        run += writer_lines
     else:
         run = ["- %s" % (c,) for c in plain] + writer_lines
     lines += run or ["- %s" % (NOTHING_IN_FOREGROUND if steps else "none declared",)]

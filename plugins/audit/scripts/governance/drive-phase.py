@@ -8505,7 +8505,7 @@ def member_project(ctx, tree):
 
 
 def record_gate(ctx, phase, task, tree=None, no_reuse=False, verbose=False,
-                named=None):
+                named=None, left_out=()):
     """`(code, stdout, stderr)` of the task's recorded gate run - measured in
     the project's directory inside `tree` (`member_project`) when the task runs
     in a tree of its own, and recorded in the project's ledger either way.
@@ -8515,7 +8515,8 @@ def record_gate(ctx, phase, task, tree=None, no_reuse=False, verbose=False,
     the start's `MEASURED_MARK`s, every one read off a run this drive started
     - its own subprocess's output, or a background run's receipt - and every
     run it records is noted as one. `named` replaces the start's marks as
-    the runs it may repeat.
+    the runs it may repeat; `left_out` the steps that run left to the phase
+    gate, passed on so the repeat asks for the steps it ran.
 
     THE RUN'S OWN RECEIPT NAMES WHAT IT RECORDED (`RECEIPT_FLAG`), read as a
     background run's is: the default form prints one clipped summary line,
@@ -8526,7 +8527,8 @@ def record_gate(ctx, phase, task, tree=None, no_reuse=False, verbose=False,
         named = [] if no_reuse else measured_names(ctx, task)
     receipt = receipt_path(ctx, launch_token())
     got = run_verb(ctx, "run-test-gate.py",
-                   gate_args(ctx, phase, task, tree, no_reuse, named=named)
+                   gate_args(ctx, phase, task, tree, no_reuse, named=named,
+                             left_out=left_out)
                    + [RECEIPT_FLAG, receipt]
                    + (READ_BACK_FORM if verbose else []))
     keep_measured(ctx, task, got[1])
@@ -8625,31 +8627,41 @@ def keep_pairs(ctx, task, pairs):
 
 
 def gate_args(ctx, phase, task, tree=None, no_reuse=False, absolute=False,
-              named=()):
+              named=(), left_out=()):
     """The arguments of the task's recorded gate run - one spelling for the
     run the drive makes from the project and the command it hands the
     orchestrator, whose shell may stand anywhere: `absolute` makes each path
     absolute. `named` is the runs a repeat may come from (`--reuse-only`); the
-    command handed out names none, so a hand run measures."""
+    command handed out names none, so a hand run measures. `left_out` is the
+    steps a writer's run left to the phase gate (`_run_witness.leave_out_args`),
+    so a repeat of that run asks for the same steps it ran."""
     where = member_project(ctx, tree)
     fix = os.path.abspath if absolute else (lambda path: path)
     return ([fix(ctx["manifest"]), phase["id"], "--task", task["id"], "--record",
              "--project-dir", fix(ctx["project"])]
             + (["--tree", fix(where)] if where else [])
             + (["--no-reuse"] if no_reuse else [])
-            + [arg for name in named for arg in ("--reuse-only", name)])
+            + [arg for name in named for arg in ("--reuse-only", name)]
+            + _run_witness.leave_out_args(left_out))
 
 
-def writer_gate_command(ctx, phase, task, tree=None):
+def writer_gate_command(ctx, phase, task, tree=None, left_out=()):
     """The recorder command a writer session the drive dispatches runs as the
     task's gate, one string: this drive's own interpreter and the recorder's
     absolute path ahead of `gate_args` made absolute, with `--no-reuse` - so
     every run a writer makes is a measurement, never a repeat of another.
-    The brief prints this string, and it is compared, byte for byte, with
-    the command a writer's stream shows it ran."""
+
+    The drive hands the brief this string with no `left_out`; the brief
+    appends the steps its prompt leaves to the phase gate as slow
+    (`_run_witness.handed_command`), and prints that. The witness compares
+    the command a writer's stream shows it ran, byte for byte, with this
+    string carrying the steps the run's record lists as left out on that
+    basis (`_run_witness.foreground_left`) - the one spelling both sides
+    use, so a run leaving out any other set ran another command."""
     argv = [sys.executable, os.path.abspath(_loader.script_path("run-test-gate.py"))]
-    return " ".join(shlex.quote(word) for word in argv + gate_args(
+    base = " ".join(shlex.quote(word) for word in argv + gate_args(
         ctx, phase, task, tree, no_reuse=True, absolute=True))
+    return _run_witness.handed_command(base, left_out)
 
 
 # --- the writer's own recorded run as the start's gate ---------------------------
@@ -8711,11 +8723,25 @@ def run_measured_refusal(run):
 
 def declared_step_refusal(ctx, manifest, phase, task, run):
     """Why `run` did not run each step the task's gate declares with the
-    command `_evidence_io.resolved_commands` gives it, or None."""
+    command `_evidence_io.resolved_commands` gives it, or None.
+
+    A step the run lists as left out for the Bash tool's foreground bound
+    (`_run_witness.foreground_left`) is not owed here: the recorder left it
+    out only because the phase gate holds it and its recorded mean outlives
+    that bound, so it is measured at the phase gate, and the run's record
+    lists it as left out - never among its steps, so nothing reads this run
+    as green for it. A record listing a step both ways is refused: it claims
+    a run of the step it says it left out."""
     left, _problem = _config_rules.phase_gate_only_setting(ctx.get("config"))
     names, _joins = task_gate_steps(manifest, phase, task["id"], left)
+    slow = set(_run_witness.foreground_left(run))
+    names = [name for name in names if name not in slow]
     steps = dict((st.get("name"), st) for st in run.get("steps") or []
                  if isinstance(st, dict))
+    both = sorted(slow & set(steps))
+    if both:
+        return ("its record lists %s both as left to the phase gate and as "
+                "run" % (", ".join(both),))
     for name, command in _evio.resolved_commands(manifest, names):
         if name not in steps:
             return "it holds no step %s" % (name,)
@@ -8749,7 +8775,9 @@ def writer_run(ctx, manifest, phase, task, tree=None):
         return None, None, "run %s: %s" % (run_id, why)
     digest = _evio.record_digest(run)
     ok, basis = _run_witness.witness(writer_streams(ctx, fresh),
-                                     writer_gate_command(ctx, phase, task, tree),
+                                     writer_gate_command(
+                                         ctx, phase, task, tree,
+                                         _run_witness.foreground_left(run)),
                                      run_id, digest)
     if not ok:
         return None, None, "run %s is not witnessed (%s)" % (run_id, basis)
@@ -8777,15 +8805,19 @@ def writer_gate(ctx, manifest, phase, task, tree=None):
                           "witnessed run %s could not be noted (%s)"
                           % (task["id"], run_id, refused))
         return None
-    got = record_gate(ctx, phase, task, tree, named=["%s:%s" % (run_id, digest)])
+    left_out = _run_witness.foreground_left(run)
+    got = record_gate(ctx, phase, task, tree, named=["%s:%s" % (run_id, digest)],
+                      left_out=left_out)
     now = start_run(plan_task(ctx, task)) or {}
     if (now.get("reusedFrom") or {}).get("runId") != run_id:
         ctx["did"].append("%s: the writer's witnessed run %s did not repeat on "
                           "the tree as it stands, so the gate was measured"
                           % (task["id"], run_id))
         return got
-    ctx["did"].append("%s: the gate is the writer's witnessed run %s (%s)"
-                      % (task["id"], run_id, basis))
+    ctx["did"].append("%s: the gate is the writer's witnessed run %s (%s)%s"
+                      % (task["id"], run_id, basis,
+                         "; %s left to the phase gate, which measures it"
+                         % (", ".join(left_out),) if left_out else ""))
     timing_said(ctx, task, "repeats", "writer-gate: %s" % (run_id,),
                 "timing: the gate stage of %s is run %s's, measured inside the "
                 "writer's session - its wall is the writer's, not a gate the "

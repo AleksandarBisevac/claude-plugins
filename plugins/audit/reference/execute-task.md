@@ -395,8 +395,16 @@ verb writes and refuses, and what the run commands leave behind, is
      a row written into the plan by anything but a run you saw is never taken as green.
 
      A writer SESSION the drive dispatches is handed one gate command instead of the gate's
-     own list: this recorder call, absolute, with `--no-reuse`. Its run stands as the task's
-     gate only when it is a green measurement of every declared step and the session's own
+     own list: this recorder call, absolute, with `--no-reuse`. A gate step the same prompt
+     tells the writer not to run, because its recorded mean outlives the Bash tool's
+     foreground bound, is named on that command with `--leave-out <step>`
+     (`_run_witness.handed_command`): the run does not run it, and its record lists it under
+     `leftToPhaseGate` with that bound as the basis, never among the steps that passed. The
+     recorder refuses the flag for a step whose recorded mean is under the bound or that the
+     phase gate does not hold, and a prompt whose slow step the phase gate does not hold is
+     handed no gate command at all, saying so. Its run stands as the task's
+     gate only when it is a green measurement of every declared step it did not leave out
+     that way - the phase gate measures those - and the session's own
      stream shows that exact command, run in the foreground, with a result recording that run
      and its `record` digest (`_run_witness.witness`). The drive then repeats it with
      `--reuse-only`, and the recorder recomputes the identity on the tree as it stands, so an

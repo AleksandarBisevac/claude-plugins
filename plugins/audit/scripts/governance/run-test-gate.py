@@ -172,6 +172,7 @@ import _invariants  # noqa: E402  (record_rels/is_record_path: the one definitio
 #                                  which paths are the plan's records, shared with
 #                                  integrate-task, audit-task and commit-task-work)
 import _manifest_rules as _rules  # noqa: E402  (bound_validator: the plan revalidated with a held full run in place)
+import _run_witness as _rw  # noqa: E402  (LEAVE_OUT_FLAG, FOREGROUND_BASIS: one spelling of a step the writer's prompt leaves to the phase gate)
 import _config_rules  # noqa: E402  (phase_gate_only_split: the one reading of
 #                                    executor.phaseGateOnly, the writer's too)
 
@@ -4724,6 +4725,68 @@ def phase_gate_only_plan(commands, phase_commands, names):
             "unheld": split["unheld"]}
 
 
+# `--leave-out` names a step the writer's prompt left to the phase gate because
+# its recorded mean outlives the Bash tool's foreground bound - the prompt read
+# the set (`audit-lookup.compose_writer_prompt`), and the command it hands
+# carries it. The recorder decides nothing about which steps are slow; it
+# refuses a name that would make the run skip what the prompt could not have
+# left out: one naming no step of this task's run, one the phase gate does not
+# hold (left out here, it would run nowhere), and one whose recorded mean,
+# read off the same ledger with the same reading the prompt used
+# (`_ev.step_mean_ms`, `_ev.outlives_foreground`), does not outlive the bound.
+def foreground_left_plan(commands, phase_commands, names, rows):
+    """`{run, left, refused}` for a task-scope run of `commands` told to leave
+    out `names`: the steps still to run, in order; one record
+    (`_ev.left_to_phase_gate_record`, basis `_rw.FOREGROUND_BASIS`, `matched`
+    the mean it was left out on) per step left out; and one sentence per name
+    refused, which stops the run."""
+    by_name = dict((name, command) for name, command in commands)
+    held = set((name, command) for name, command in phase_commands)
+    left, refused = [], []
+    for name in sorted(set(names)):
+        reading = _ev.step_mean_ms(rows, name)
+        mean = reading[0] if reading else None
+        if name not in by_name:
+            refused.append("%s %s names no step of this task's run"
+                           % (_rw.LEAVE_OUT_FLAG, name))
+        elif (name, by_name[name]) not in held:
+            refused.append("%s %s names a step the phase gate does not hold - "
+                           "left out here, it would run nowhere"
+                           % (_rw.LEAVE_OUT_FLAG, name))
+        elif not _ev.outlives_foreground(mean):
+            refused.append("%s %s names a step whose recorded mean (%s) does "
+                           "not outlive %s" % (
+                               _rw.LEAVE_OUT_FLAG, name,
+                               "none" if mean is None else "%d ms over %d run(s)"
+                               % (int(mean), reading[1]),
+                               _rw.FOREGROUND_BASIS))
+        else:
+            left.append(_ev.left_to_phase_gate_record(
+                name, "mean %d ms over %d run(s)" % (int(mean), reading[1]),
+                _rw.FOREGROUND_BASIS))
+    gone = set(rec["name"] for rec in left)
+    return {"run": [c for c in commands if c[0] not in gone], "left": left,
+            "refused": refused}
+
+
+def foreground_left_lines(plan, phase_id):
+    """The line each step `foreground_left_plan` left out earns."""
+    return ["[run-test-gate] %s is left to the phase gate: its recorded %s "
+            "outlives %s and phase %s's gate runs it, so this task's run does "
+            "not - this run is no verdict on it" % (
+                rec["name"], rec["matched"], rec["basis"], phase_id)
+            for rec in plan["left"]]
+
+
+def _narrow_reach(reach_args, commands):
+    """`reach_args` with its step lists cut to the steps in `commands`."""
+    if reach_args is None:
+        return None
+    ran = set(name for name, _command in commands)
+    return reach_args[:4] + ([s for s in reach_args[4] if s[0] in ran],
+                             [s for s in reach_args[5] if s[0] in ran]) + reach_args[6:]
+
+
 def phase_gate_only_lines(plan, phase_id):
     """The line each left-out and each unheld step earns, in that order."""
     lines = ["[run-test-gate] %s is left to the phase gate: %s names %s and "
@@ -4745,9 +4808,14 @@ def all_left_result(source, left, phase_id):
     never `empty-gate`, which says the gate declares nothing when it declares
     entries another gate runs."""
     names = ", ".join(rec["name"] for rec in left)
+    bases = []
+    for rec in left:
+        if rec.get("basis") and rec["basis"] not in bases:
+            bases.append(rec["basis"])
     why = ("every step of this gate (%s) is left to the phase gate by %s, and "
            "phase %s's gate runs it at sign-off - nothing ran here"
-           % (names, _config_rules.PHASE_GATE_ONLY_KEY, phase_id))
+           % (names, " and ".join(bases) or _config_rules.PHASE_GATE_ONLY_KEY,
+              phase_id))
     return {
         "status": "no-checks", "gateSource": source,
         "failed": [], "steps": [], "durationMs": 0,
@@ -8057,7 +8125,10 @@ def _all_left(project, args, manifest, source, subject, declared, left,
     out("NO CHECK RAN: %s. That is not a verdict, and it cannot sign this task "
         "off - give the task a gate entry of its own that runs here, or take "
         "the command out of %s." % (res["countsBasis"],
-                                    _config_rules.PHASE_GATE_ONLY_KEY))
+                                    _config_rules.PHASE_GATE_ONLY_KEY
+                                    if not args.leave_out else
+                                    "%s and %s" % (_config_rules.PHASE_GATE_ONLY_KEY,
+                                                   _rw.LEAVE_OUT_FLAG)))
     if code == E_UNRECORDED:
         out(unrecorded_line(res))
     return code
@@ -8114,6 +8185,16 @@ def build_parser():
     # since the plan is a file a session can rewrite.
     p.add_argument("--reuse-only", dest="reuse_only", action="append",
                    default=[], metavar="RUNID:DIGEST")
+    # A STEP THE WRITER'S PROMPT LEFT TO THE PHASE GATE, named on the command
+    # the prompt hands (`foreground_left_plan`): not run, and listed on the
+    # record as left out with its reason, never as a step that passed.
+    p.add_argument(_rw.LEAVE_OUT_FLAG, dest="leave_out", action="append",
+                   default=[], metavar="STEP",
+                   help="with --task: leave STEP to the phase gate, as the "
+                        "writer's prompt did because its recorded mean "
+                        "outlives the Bash tool's foreground bound; refused "
+                        "for a step the phase gate does not hold or whose "
+                        "mean does not outlive that bound")
     # A CALLER THAT CANNOT READ THIS RUN'S OUTPUT - the drive, for a run it
     # launched to the background - names a file for the run's own word on what
     # it recorded: `RUNID:DIGEST`, written after the record (`write_receipt`).
@@ -8182,6 +8263,11 @@ def main(argv, out=print):
         return E_ASK
     if not args.full and args.phase is None:
         out("[run-test-gate] a phase is required unless --full is given")
+        return E_ASK
+    if args.leave_out and (args.task is None or args.own):
+        out("[run-test-gate] %s requires --task without --own - a step is "
+            "left to the phase gate only by a task's recorded run"
+            % (_rw.LEAVE_OUT_FLAG,))
         return E_ASK
     if args.own:
         # THREE REFUSALS, EACH NAMED, BEFORE ANYTHING ELSE IS ASKED. `--task`
@@ -8412,6 +8498,27 @@ def main(argv, out=print):
     # left to run. A task-scope recorded or plain run only: the phase gate
     # ignores the setting, and `--own` runs the task's own suites alone.
     left_plan = None
+    fg_left = []
+    if args.leave_out:
+        _cfg_project, config = _ev.project_config_for(args.manifest,
+                                                      args.project_dir)
+        try:
+            rows = _ev.read_rows(project, config, manifest_path=os.path.abspath(
+                args.manifest))["rows"]
+        except Exception:                                      # noqa: BLE001
+            # A ledger that cannot be read measured nothing: every name is
+            # then refused below as carrying no mean, never left out unread.
+            rows = []
+        fg = foreground_left_plan(commands, _ev.phase_gate_steps(
+            manifest, _phase_by_id(manifest, args.phase)), args.leave_out, rows)
+        if fg["refused"]:
+            for line in fg["refused"]:
+                out("[run-test-gate] REFUSED: %s - nothing was run" % (line,))
+            return E_ASK
+        for line in foreground_left_lines(fg, args.phase):
+            (_say_on_stderr if args.as_json else out)(line)
+        commands, fg_left = fg["run"], fg["left"]
+        reach_args = _narrow_reach(reach_args, commands)
     if args.task is not None and not args.own:
         _cfg_project, config = _ev.project_config_for(args.manifest,
                                                       args.project_dir)
@@ -8429,11 +8536,10 @@ def main(argv, out=print):
             for line in phase_gate_only_lines(left_plan, args.phase):
                 say(line)
             commands = left_plan["run"]
-            if reach_args is not None:
-                ran = set(name for name, _command in commands)
-                reach_args = reach_args[:4] + (
-                    [s for s in reach_args[4] if s[0] in ran],
-                    [s for s in reach_args[5] if s[0] in ran]) + reach_args[6:]
+            reach_args = _narrow_reach(reach_args, commands)
+    if fg_left:
+        left_plan = dict(left_plan or {"run": commands, "unheld": []},
+                         left=fg_left + list((left_plan or {}).get("left") or []))
     if left_plan is not None and left_plan["left"] and not commands:
         return _all_left(project, args, manifest, source, subject,
                          declared_commands, left_plan["left"], out=out)

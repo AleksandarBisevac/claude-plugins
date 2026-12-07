@@ -20,6 +20,7 @@ import tempfile
 import _harness                                    # sets sys.path for scripts/ + hooks/
 from _output import safe_stdio                     # noqa: E402
 import _run_witness as M                           # noqa: E402
+import _evidence_io                                # noqa: E402  (LEFT_TO_PHASE_GATE_KEY: the key M spells too)
 
 COMMAND = "'/usr/bin/python3' '/p/run-test-gate.py' '/p/plan.json' P1 --task P1.1 --record --no-reuse"
 RUN = "2026-12-07T10:00:00Z.abc123"
@@ -71,7 +72,34 @@ def _stream(where, name, events):
     return path
 
 
+def _leave_out_cases(check):
+    """(rw-lo) The one spelling of a step the writer's prompt leaves out: the
+    prompt appends it to the handed command, the drive rebuilds the command it
+    compares from the run's record, and both pass through here."""
+    check("rw19 the record key read here is the one the recorder writes: %r"
+          % (M.LEFT_KEY,), M.LEFT_KEY == _evidence_io.LEFT_TO_PHASE_GATE_KEY)
+    check("rw20 the leave-out arguments are sorted and once each, so two "
+          "callers naming one set spell one command: %r"
+          % (M.leave_out_args(["b", "a", "b"]),),
+          M.leave_out_args(["b", "a", "b"]) == ["--leave-out", "a", "--leave-out", "b"]
+          and M.leave_out_args([]) == [])
+    check("rw21 the handed command is the base with each word quoted, and the "
+          "base itself when nothing is left out: %r"
+          % (M.handed_command("run x", ["a b"]),),
+          M.handed_command("run x", ["a b"]) == "run x --leave-out 'a b'"
+          and M.handed_command("run x", []) == "run x")
+    run = {M.LEFT_KEY: [
+        {"name": "slow", "basis": M.FOREGROUND_BASIS},
+        {"name": "browser", "basis": "executor.phaseGateOnly"},
+        "not a record"]}
+    check("rw22 only the steps left out for the foreground bound are read back, "
+          "never one the config's setting left: %r" % (M.foreground_left(run),),
+          M.foreground_left(run) == ["slow"] and M.foreground_left({}) == []
+          and M.foreground_left(None) == [])
+
+
 def _cases(check):
+    _leave_out_cases(check)
     where = tempfile.mkdtemp(prefix="run-witness-")
     try:
         _witness_cases(check, where)

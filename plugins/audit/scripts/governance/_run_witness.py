@@ -25,6 +25,7 @@ Stdlib only, Python 3.8 compatible.
 import json
 import os
 import re
+import shlex
 import sys
 
 # The path bootstrap: byte-identical in every `.py` under `scripts/`, counted by
@@ -57,6 +58,44 @@ GREEN_LINE = "GATE GREEN"
 _GREEN = re.compile(r"^(?:\[run-test-gate\] )?GATE GREEN\b", re.M)
 _RECORDED = re.compile(r"evidence: recorded ([^\s;]+)[\s;]*record "
                        r"(sha256-[0-9a-f]+)")
+
+
+# --- what the handed command leaves out ------------------------------------------
+# A gate step whose recorded mean outlives the Bash tool's foreground bound is
+# left to the phase gate by the writer's prompt, so the command the prompt hands
+# must not run it: the recorder takes `LEAVE_OUT_FLAG` once per such step, and
+# its record lists the step under `_evidence_io.LEFT_TO_PHASE_GATE_KEY` with
+# `FOREGROUND_BASIS` as the basis - never among the steps that ran. The prompt,
+# the recorder and the drive's witness all spell the flag through
+# `leave_out_args`, so the command the drive compares byte for byte is the one
+# the prompt printed.
+LEAVE_OUT_FLAG = "--leave-out"
+FOREGROUND_BASIS = "the Bash tool's foreground bound"
+# `_evidence_io.LEFT_TO_PHASE_GATE_KEY`, spelled here because this module
+# reaches `_output` alone; its suite holds the two spellings equal.
+LEFT_KEY = "leftToPhaseGate"
+
+
+def leave_out_args(names):
+    """The recorder arguments leaving out each of `names`, sorted and once
+    each, so two callers naming one set spell one command."""
+    return [arg for name in sorted(set(names)) for arg in (LEAVE_OUT_FLAG, name)]
+
+
+def handed_command(base, names):
+    """`base` - the recorder command, already one shell string - with
+    `leave_out_args(names)` appended, each word quoted; `base` itself when
+    `names` is empty."""
+    return " ".join([base] + [shlex.quote(w) for w in leave_out_args(names)])
+
+
+def foreground_left(run):
+    """The steps the recorded `run` lists as left out for `FOREGROUND_BASIS`,
+    in the order it lists them."""
+    listed = run.get(LEFT_KEY) if isinstance(run, dict) else None
+    return [str(e.get("name")) for e in (listed if isinstance(listed, list) else [])
+            if isinstance(e, dict) and e.get("basis") == FOREGROUND_BASIS
+            and e.get("name")]
 
 
 def read_events(path):

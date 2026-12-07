@@ -15,6 +15,7 @@ Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 import contextlib
 import io
 import json
+import shlex
 import os
 import shutil
 import subprocess
@@ -1950,11 +1951,75 @@ def _recorder_command_cases(check):
           and [ln for ln in driven if ln.startswith("Do not run")] == do_not)
 
 
+def _handed_leave_out(lines):
+    """`(handed, left)` - every line handing the recorder command, and the
+    steps each one's argv names after `--leave-out`."""
+    handed = [ln for ln in lines if ln.startswith("- ") and "run-test-gate.py" in ln]
+    left = []
+    for ln in handed:
+        argv = shlex.split(ln[2:])
+        left.append([argv[i + 1] for i, w in enumerate(argv[:-1])
+                     if w == "--leave-out"])
+    return handed, left
+
+
+def _recorder_leave_out_cases(check):
+    """(lo) The command a driven writer is handed runs exactly what its prompt
+    lets it run: a step the prompt leaves to the phase gate as slow is named
+    on the handed command as left out, a step under the bound is not, and a
+    slow step the phase gate does not hold withholds the command, said."""
+    recorder = ("'/usr/bin/python3' '/p/run-test-gate.py' '/p/plan.json' P1 "
+                "--task P1.1 --record --project-dir /p --no-reuse")
+    man = _wp_manifest(gate=("selftests", "lint"))
+    phase = man["phases"][0]
+    # Distinct means either side of the bound, so a composition reading the
+    # wrong one leaves the wrong step out.
+    slow = (("selftests", _evio.FOREGROUND_BOUND_MS + 60000.0, 3),
+            ("lint", _evio.FOREGROUND_BOUND_MS / 4.0, 3))
+    driven = M.compose_writer_prompt(man, phase, phase["tasks"][0],
+                                     slow=slow, gate_command=recorder)
+    handed, left = _handed_leave_out(driven)
+    do_not = [ln for ln in driven if ln.startswith("Do not run")]
+    check("lo1 the prompt that says not to run the slow step hands a command "
+          "that leaves exactly that step out, once, and runs the fast one: %r"
+          % ((handed, left, do_not),),
+          len(handed) == 1 and left == [["selftests"]]
+          and handed[0] == "- %s --leave-out selftests" % (recorder,)
+          and len(do_not) == 1
+          and man["meta"]["buildCommands"]["selftests"] in do_not[0])
+    check("lo2 ...and says under it that the run leaves the step out and its "
+          "record lists it as left out, not passed: %r" % ((driven,),),
+          sum(1 for ln in driven if ln.strip() == M.LEAVE_OUT_NOTE % (
+              "--leave-out", "selftests", "selftests", "selftests")) == 1)
+    fast = M.compose_writer_prompt(man, phase, phase["tasks"][0],
+                                   slow=(("selftests", 1000.0, 3),
+                                         ("lint", 1000.0, 3)),
+                                   gate_command=recorder)
+    handed, left = _handed_leave_out(fast)
+    check("lo3 THE OTHER DIRECTION: a gate with no slow step is handed the "
+          "recorder command as given, leaving nothing out: %r" % ((handed,),),
+          handed == ["- %s" % (recorder,)] and left == [[]]
+          and not any(ln.startswith("Do not run") for ln in fast))
+    lone = _wp_manifest(gate=("selftests", "lint"))
+    lone["phases"][0]["testGate"] = ["lint"]
+    lphase = lone["phases"][0]
+    held = M.compose_writer_prompt(lone, lphase, lphase["tasks"][0],
+                                   slow=slow, gate_command=recorder)
+    handed, _left = _handed_leave_out(held)
+    check("lo4 a slow step the phase gate does not hold withholds the "
+          "command - leaving it out would leave it to no gate - and the prompt "
+          "says so in its place: %r" % ((held,),),
+          handed == [] and not any("run-test-gate.py" in ln for ln in held)
+          and sum(1 for ln in held if ln.startswith(
+              M.GATE_COMMAND_WITHHELD.split("%s")[0])) == 1)
+
+
 def _writer_prompt_cases(check):
     """The writer's prompt is plain's own prompt composed from the task, with
     one closing line asking for an answer per acceptance clause."""
     _phase_gate_only_own_suite_cases(check)
     _recorder_command_cases(check)
+    _recorder_leave_out_cases(check)
     man = _wp_manifest()
     text = _wp_text(man)
     lines = text.split("\n")[:-1]
