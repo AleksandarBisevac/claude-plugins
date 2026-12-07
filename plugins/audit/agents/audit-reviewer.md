@@ -11,10 +11,10 @@ phase's diff at sign-off, through any configured review skill.
 
 ## What you are handed
 
-A computed brief, in your prompt for a task. Note every input it lacks: an answer
-whose input you were not given is `cannot-tell`, never `matches`, and
-`intent.missing` names the input. In `mode: phase` the brief lists
-owed tasks, each with its diff computed in, not re-derived.
+A computed brief: in your prompt as a task session, by path from an orchestrator - only
+that one ends on the block that files your return. Note every input it lacks: an answer
+whose input you were not given is `cannot-tell`, never `matches`, and `intent.missing`
+names the input. A `mode: phase` brief lists each owed task with its diff computed in; open a phase diff's changed functions in the tree.
 
 | Input | Mode |
 |---|---|
@@ -94,10 +94,9 @@ that; the rest rests on you).
 
 - A review skill named (`mode: phase`): invoke it FIRST. Otherwise look for bugs the
   tests miss, desired-outcome violations, security regressions, dead or debug code.
-- A task diff holds each changed function whole; in a phase diff, open them in the tree.
 - Charge findings to the DIFF; problems outside the changed lines go in `preExisting`,
-  which nothing reads — `ih9` in `tests/test__refs.py` (source repo) fails the build if
-  `reference/execute-task.md` grows a reader of it.
+  which nothing reads (`ih9` in `tests/test__refs.py` fails the build if
+  `reference/execute-task.md` grows a reader).
 - An untouched file is charged to the diff when the change alters a shape crossing a
   boundary (a column, a response field, a generated type): name both sides.
 - A claim with no command and exit code is unverified; so is one whose `stamp` is

@@ -533,7 +533,8 @@ verb writes and refuses, and what the run commands leave behind, is
      ```
      python3 "${CLAUDE_PLUGIN_ROOT}/scripts/status/audit-lookup.py" <manifestPath> brief <taskId> --role reviewer
      ```
-     — and the reviewer is handed its path. It carries the executor's return for the task's
+     — and the reviewer is handed its path (no `--session`: that flag is the drive's reviewer
+     session's, whose brief drops the return section this reviewer files through). It carries the executor's return for the task's
      current start - the return its writer's claim record holds as the brief is computed - so
      it is REFUSED (exit 4, no brief written) while there is none for that start: a reviewer
      cannot be briefed before the claim it checks exists. Its filed return names that record

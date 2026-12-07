@@ -1592,9 +1592,15 @@ def _task_names_lines(task, diff_lines, new):
         % (DEPENDANTS_TITLE,)]
 
 
-def compose_reviewer_brief(manifest, phase, task, ctx, filed):
+def compose_reviewer_brief(manifest, phase, task, ctx, filed, for_session):
     """The task-mode reviewer's whole brief, as lines. `filed` is the
-    executor's `(rel, text)` for the current start, text present. It opens on
+    executor's `(rel, text)` for the current start, text present. `for_session`
+    says who reads it, and the two readers differ in one section: a reviewer
+    SESSION files nothing - the drive files its last message - so its brief
+    ends without `## Your return`; the reviewer Agent an orchestrator spawns
+    with the brief's path files its own return, so its brief keeps that
+    section and its submit command. Both read the diff with each changed
+    function whole (`function_context`), which only adds lines. It opens on
     the task text's names against the change (`_task_names_lines`), ahead of
     every provenance section. The task's
     own description and the executor's filed return are the LAST section,
@@ -1640,6 +1646,11 @@ def compose_reviewer_brief(manifest, phase, task, ctx, filed):
                       dependant_lines(ctx, task, DEPENDANTS_CHECK))
     lines += _section("The diff", diff)
     lines += [""] + _fr.claim_section(task, filed[1]).split("\n")
+    if not for_session:
+        lines += _section("Your return", [
+            "File the return object agents/audit-reviewer.md declares - your one "
+            "write. %s. %s" % (RETURN_ON_STDIN, PRINTED_FILES_NOTHING),
+            submit_command(ctx, tid, "reviewer", "", tree is not None)])
     return lines
 
 
@@ -2215,8 +2226,15 @@ def brief_file(ctx, node_id, role, started_at=None, part=None):
     return os.path.join(ctx["state"], BRIEFS_DIRNAME, node_id, name)
 
 
-def write_brief(manifest, manifest_path, project_arg, node_id, role):
-    """`(code, message)` - compute one brief and write it, or why not."""
+def write_brief(manifest, manifest_path, project_arg, node_id, role,
+                for_session=False):
+    """`(code, message)` - compute one brief and write it, or why not.
+    `for_session` is true only for the brief a reviewer SESSION is handed
+    (`compose_reviewer_brief` says what that changes); any other reader gets the
+    brief that ends on its return section."""
+    if for_session and role != "reviewer":
+        return E_USAGE, ("--session is the reviewer session's brief: give "
+                         "--role reviewer. No brief written.")
     target = brief_target(manifest, node_id, role)
     if target is None:
         return E_NOMATCH, ("no %s %r in this manifest"
@@ -2260,7 +2278,8 @@ def write_brief(manifest, manifest_path, project_arg, node_id, role):
                 "recorded, and none is recorded for %s's current start (%s). "
                 "The writer's session records it. No brief written."
                 % (node_id, filed[0]))
-        lines = compose_reviewer_brief(manifest, phase, task, ctx, filed)
+        lines = compose_reviewer_brief(manifest, phase, task, ctx, filed,
+                                       for_session)
     else:
         left, problem = _config_rules.phase_gate_only_setting(ctx["config"])
         if problem:
@@ -2573,6 +2592,11 @@ def build_parser():
              "stateDir and print its path: writer or reviewer for a task, "
              "phase for a phase")
     brief_p.add_argument(
+        "--session", dest="for_session", action="store_true",
+        help="with --role reviewer: write the brief for a reviewer SESSION, "
+             "which files nothing and so gets no return section; without it "
+             "the reviewer's brief ends on the block that files its return")
+    brief_p.add_argument(
         "--read", dest="read", action="store_true",
         help="with --role: print the brief already written for the current "
              "start, byte for byte, and write nothing")
@@ -2650,7 +2674,7 @@ def main(argv):
         return code
     elif args.question == "brief" and args.role:
         code, said = write_brief(manifest, args.manifest, args.project, args.id,
-                                 args.role)
+                                 args.role, args.for_session)
         # MEASURED, NEVER GATED: this brief is a per-run artifact, not the
         # agent's static prompt `tools/measure-context.py --gate`'s
         # `AGENT_CEILINGS` bounds - printed so a brief that grew (a phase

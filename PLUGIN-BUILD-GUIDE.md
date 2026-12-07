@@ -6115,9 +6115,15 @@ task-mode brief `dispatch` wrote (`reviewer_dispatch` reads that file back), who
 get one. That brief's diff is git's with each changed function whole
 (`git diff --function-context`, `audit-lookup.py`'s `_diff_read`), and past `FUNCTION_CONTEXT_BYTES`
 the hunks fall back to the plain diff with a sentence saying so; the names split
-reads the plain diff either way, and the brief carries no submit block. The rule still owes
-one read - a file the diff does not show - because a stream with no tool call is read as a review
-of nothing, and the brief in the prompt does not change that. The session files
+reads the plain diff either way. The drive writes that brief with `audit-lookup.py brief --role
+reviewer --session`, and only that spelling drops the `## Your return` section: the brief an
+orchestrator hands a reviewer Agent by path (`reference/execute-task.md`, no `--session`) keeps it
+with its submit command, because that reader files its own return. The rule states the changed
+functions are shown whole, and still owes one read - a caller, a dependant or a contract on the
+changed path that the task text or the diff names - because a stream with no tool call is read as
+a review of nothing, and the brief in the prompt does not change that. The same rule is the phase
+reviewer session's, so it also says the session runs no submit block: the phase brief ends on one
+and the drive files the return. The session files
 nothing, and the drive files the JSON object its last message ends with itself
 (`reviewer_session_step`), once the saved stream shows the session opened something. A writer runs
 on `executor.writerModel` when it is set, else on its task's own `model` resolved through

@@ -5519,6 +5519,11 @@ def _reviewer_session_cases(check):
           and "brief --manifest" not in prompt
           and "open at least one file" in M.REVIEWER_SESSION_RULE
           and "recorded cannot-tell" in M.REVIEWER_SESSION_RULE
+          and 0 <= prompt.find("shows each changed function whole")
+          < prompt.find("open at least one file")
+          and "or a test the gate" not in prompt
+          and "a caller, a dependant or a contract on the changed path"
+          in prompt
           and M.DISPATCH_PROMPT[:30] not in prompt
           and "## Your return" not in prompt
           and "## Claim under review" in prompt)
@@ -5959,6 +5964,12 @@ def _phase_reviewer_session_cases(check):
           "nothing and ends on its return object: %r" % (prompt[-400:],),
           "--role phase %s" % (PHASE,) in prompt
           and M.REVIEWER_SESSION_RULE in prompt)
+    check("prs1c the phase reviewer session's prompt file tells it not to run "
+          "the submit block its phase brief ends on - the drive files its "
+          "return - once: %r" % (prompt[-500:],),
+          prompt.count("do not run a submit block") == 1
+          and prompt.index("do not run a submit block")
+          > prompt.index("--role phase %s" % (PHASE,)))
 
     # A STREAM WITH NO TOOL CALL: the session read nothing, so its return is
     # no review - nothing filed, and the phase reviewer runs once more.

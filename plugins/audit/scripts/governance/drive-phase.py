@@ -527,15 +527,19 @@ SESSIONS_KEY = "sessions"
 MAX_REVIEWER_REDISPATCH = 1
 # A session handed its whole brief could answer from the prompt alone, and a
 # review whose stream holds no tool call is read as one of nothing
-# (`session_outcome`): so the rule says what one read is owed, and what a
-# review with none is recorded as.
+# (`session_outcome`): so the rule says what is already shown, what one read is
+# owed, and what a review with none is recorded as. It is the one place a
+# reviewer session is told it files nothing and runs no submit block - the
+# phase brief it is handed still ends on one, and the drive files the return.
 REVIEWER_SESSION_RULE = (
-    "This session files nothing. Before you judge, open at least one file the "
-    "diff does not show: a changed function in the tree when its hunk lacks "
-    "it, a dependant or caller of the changed path, or a test the gate "
-    "selects. A review that opens no file is recorded cannot-tell and run "
-    "again. End your last message with the return object as one JSON object "
-    "and nothing after it - the drive files it.")
+    "This session files nothing: do not run a submit block the brief ends on. "
+    "In a task's brief the diff shows each changed function whole. Before you "
+    "judge, open at least one file it does not show: a caller, a dependant or "
+    "a contract on the changed path that the task text or the diff names. You "
+    "may open any other file you decide you need. A review that opens no file "
+    "is recorded cannot-tell and run again. End your last message with the "
+    "return object as one JSON object and nothing after it - the drive files "
+    "it.")
 # The one line the runner prints for a session that produced a result; anything
 # else it prints (could-not-run, io-error, a usage refusal) carries no session.
 _SESSION_LINE = re.compile(r"^session=(\S+) subtype=(\S+) is_error=(\S+) "
@@ -3186,9 +3190,12 @@ def dispatch(ctx, phase, task, role, tree=None):
     if problem or not session:
         return _stopped(ctx, problem or NO_SESSION_STOP % (task["id"],))
     writer = session if role == "executor" else None
+    # A reviewer here is always a session, which files nothing: its brief is
+    # written without the return section an Agent reviewer's keeps.
     out, stop = _verb_or_stop(ctx, "audit-lookup.py", [
         ctx["manifest"], "brief", task["id"], "--role",
-        "writer" if writer else role, "--project", ctx["project"]])
+        "writer" if writer else role, "--project", ctx["project"]]
+        + ([] if writer else ["--session"]))
     if stop is not None:
         return stop
     found = re.search(r"written: (.+)$", out.strip())

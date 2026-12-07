@@ -3288,12 +3288,15 @@ _TN_BEFORE = ("def _at_head():\n    return 1\n\n\n"
 
 
 def _tn_brief(root, name, description, new_files=(), before=_TN_BEFORE,
-              edit=("def _one_declared():", "def _one_declared(strict=False):")):
+              edit=("def _one_declared():", "def _one_declared(strict=False):"),
+              session=True):
     """The task-mode reviewer brief of a project whose one source file holds
     `before` (by default `_at_head` and `_one_declared`), with `edit` - an
     `(old, new)` replacement - made in the working tree, for a task saying
     `description`. Each `(name, bytes)` of `new_files` is a further declared
-    file under `src/` that git does not track."""
+    file under `src/` that git does not track. `session` says the brief is the
+    one a reviewer session is handed (`--session`); False is the one an Agent
+    reviewer is handed the path of."""
     manifest = _bf_manifest()
     task = manifest["phases"][0]["tasks"][0]
     task.update({"description": description,
@@ -3319,13 +3322,19 @@ def _tn_brief(root, name, description, new_files=(), before=_TN_BEFORE,
     for new_name, data in new_files:
         with open(os.path.join(proj, "src", new_name), "wb") as fh:
             fh.write(data)
-    code, said = _cli([mpath, "brief", "P1.1", "--role", "reviewer"], proj)
+    code, said = _cli([mpath, "brief", "P1.1", "--role", "reviewer"]
+                      + (["--session"] if session else []), proj)
     path = os.path.join(proj, ".claude", "state", "briefs", "P1.1",
                         "20260101T000000Z.reviewer.md")
     if code != M.E_OK or not os.path.isfile(path):
         return "no brief written (%r): %s" % (code, said)
     with open(path, "r", encoding="utf-8") as fh:
         return fh.read()
+
+
+def mpath_of(root, name):
+    """The plan path of a project `_tn_brief` built under `root`."""
+    return os.path.join(root, name, "docs", "audit", "audit-plan.json")
 
 
 def _tn_first_section(text):
@@ -3492,6 +3501,29 @@ def _function_context_cases(check):
               "## Your return" not in text and "submit" not in text
               and text.rstrip("\n").split("\n")[-1] != ""
               and "## Claim under review" in text)
+        agent = _tn_brief(root, "agent", "Change `step_20`; keep `_at_head` "
+                          "and `_after`.", before=before, edit=edit,
+                          session=False)
+        agent_heads = [ln for ln in agent.split("\n") if ln.startswith("## ")]
+        check("fc5 a task-mode reviewer brief written for the Agent path "
+              "(no --session) keeps its return section, last and after the "
+              "claim, with the submit command that files the return - and the "
+              "session brief of the same task has neither: %r"
+              % (agent_heads,),
+              agent_heads[-1:] == ["## Your return"]
+              and agent_heads[-2].startswith("## Claim under review")
+              and "submit P1.1 --role reviewer" in agent
+              and "## Your return" not in text
+              and "submit P1.1 --role reviewer" not in text)
+        code_w, said_w = _cli([mpath_of(root, "agent"), "brief", "P1.1",
+                               "--role", "writer", "--session"],
+                              os.path.join(root, "agent"))
+        check("fc6 `--session` belongs to the reviewer role alone: a writer "
+              "brief asked for it is refused and writes nothing: %r"
+              % ((code_w, said_w),),
+              code_w == M.E_USAGE and not os.path.exists(os.path.join(
+                  root, "agent", ".claude", "state", "briefs", "P1.1",
+                  "20260101T000000Z.writer.md")))
         _heads, names = _tn_first_section(text)
         check("fc3 the names split reads the plain diff: `_at_head` and "
               "`_after` stand in the function-context hunk's context lines "
