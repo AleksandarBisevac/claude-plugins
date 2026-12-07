@@ -177,9 +177,16 @@
         "file": "tests/test_drive_phase.py:6049-6106",
         "issue": "The task asked for mutation proof of each case: let `confirm` through over a high, and drop the dirty-tree check. The filed return has `redFirst` `could-not-prove` (the whole-file sweep timed out). Nothing handed shows either mutation run, and `casesAdded` is unbound for every `tests.add` entry.",
         "resolution": "Run rh1 and rh4 under a block-scoped sweep with each mutation applied. Bind `casesAdded` to rh1..rh5."
+      },
+      {
+        "id": "P201-R23",
+        "severity": "low",
+        "file": "tests/test_audit_task.py:9128-9137, 9157-9162",
+        "issue": "ve5 and ve8 call gs_gate(..., reuse=True), which now names earlier runs through --reuse-only. Neither case asserts that a repeat row was written (VERDICT_SOURCE == REUSED, as ve1 does at about line 9032). ve5 asserts only exit 0 and ve8 asserts only the gate's exit and the sign-off's exit. If the naming were dropped, or the receipt were missing, the second run would measure again and both cases would still pass. Before this diff the reuse was the gate's default, so the premise held without being asserted. Now it depends on the receipt plumbing the diff added.",
+        "resolution": "In ve5, count REUSED rows through ve_rows(v5_proj), the same read ve1 uses, and require one. In ve8, assert that the group run recorded no REUSED row sourced from the solo run, so that what it names stays refused."
       }
     ],
-    "outcome": "[findings: 22 - 0 high, 3 med, 19 low; 0 with a recorded fix commit]"
+    "outcome": "[findings: 23 - 0 high, 3 med, 20 low; 0 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -7870,7 +7877,7 @@
     {
       "id": "P201.14-zs2",
       "title": "A second review still holding a high finding is sent to a fix before any high-risk confirm, and a blocked task's uncommitted work holds the tree",
-      "status": "in_progress",
+      "status": "done",
       "description": "Evidence (observed on a task in this phase, 2026-12-07): a high-risk task's writer was sent back once after its first review. Its second review returned verdict `findings` with one high finding and four med ones, intent `diverges`, and a declared drive case red by the writer's own account. The drive's next question was only `high-risk: confirm|block`. It offered no route that sends the findings to a fix: no resume, no fix task, no re-review. Answering `block` made the same `next` call start the next ready task at once, while the blocked task's modified files were still in the working tree. The new start's snapshot recorded them as dirty paths, so the next task's work and the blocked task's work shared one tree.\n\nTwo rules, each a property of the drive and not of one decision:\n\n1. A review that still holds a high finding or a regression after the send-back round is not answered by a confirm. Before any high-risk confirm or commit, the drive asks a decision whose answers send the findings to work:\n   - `fix`: file the open findings as a fix task in the phase, the existing path for phase findings, and leave this task unclosed;\n   - `resume`: one more writer round, spending a session round, under the same per-task cap the send-back round counts against; read the cap where it is defined, never restate it;\n   - `block` with a reason.\n   `confirm` is offered only when the review holds no high finding and no regression. Med and low findings keep today's routes. Find where the send-back round's second review is decided (`close_task` and the high-risk decision `decide-high-risk`) and put the check before the high-risk ask, not after it.\n\n2. A blocked task's work owns the tree. While a task is `blocked` with uncommitted changes in files it declares, `next` starts no other task. It stops and names the blocked task and its dirty files, with three remedies:\n   - revert them;\n   - carry them, i.e. save a patch and cancel;\n   - unblock.\n   Read the dirty set from git against the blocked task's declared files. The start snapshot already records dirty paths; reuse that reading rather than writing a second one. A task whose declared files are clean does not hold the tree.\n\nTests (tests/test_drive_phase.py):\n- a second review returning a high finding asks the new decision, and its options exclude `confirm`;\n- the same review with only med findings still asks `high-risk` as today;\n- `fix` files the findings as a task and leaves the reviewed task unclosed;\n- after `block` with a declared file still modified, the next `next` starts nothing and names the file;\n- with the file reverted, the next `next` starts the next ready task.\n\nProve each red-first by mutation:\n- let `confirm` through over a high;\n- drop the dirty-tree check.\n\nDEPENDANTS the executor answers for:\n- the drive's DECISIONS table and `answers_open`;\n- `ANSWER_SPENDS`, where the new pair must have its entry;\n- the printed decision lines that STEPS holds to the table;\n- `_decide.withheld`;\n- tests/test_drive_without_model.py, where an `auto` drive reads the same lines;\n- reference/execute-task.md and the phase-run reference, wherever they say what the orchestrator answers to a high-risk ask.\n\nWrite no number into prose and cite no register id. Changelog fragment: changelog.d/<this task's id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -7903,14 +7910,16 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "ac6296f66103",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P201.14-zs2.fixed.md, plugins/audit/reference/execute-task.md, plugins/audit/scripts/governance/_decide.py, plugins/audit/scripts/governance/drive-phase.py, tests/test__decide.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P201.14-zs2 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-07T09:41:31Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-07T11:25:22Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: a second review returning a high finding asks a fix decision whose options exclude confirm; a blocked task with a declared file still modified makes the next next start nothing and name the file"
+      ],
       "notes": [
         {
           "at": "2026-12-07T07:20:26Z",
@@ -8114,17 +8123,17 @@
             "ms": 75750,
             "round": 1,
             "startedAt": "2026-12-07T11:23:03Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit ac6296f66103",
+            "kind": "commit",
+            "ms": 2960,
+            "startedAt": "2026-12-07T11:25:17Z"
           }
         ],
         "firstStartedAt": "2026-12-07T09:41:31Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-07T09:41:31Z",
-        "dirtyPaths": 3,
-        "record": "5c07676551d6d9ce07fd23a392fc849c"
-      },
       "lastRun": {
         "runId": "2026-12-07T11:14:40Z.6f3169",
         "status": "passed",
@@ -8490,6 +8499,65 @@
             "tag": "2026-12-07T09:41:31Z round 1 sha256:b188345cc6076493aa6b41b0e26ce1ec251521aed4cb477508e12be0957b2259",
             "returnDigest": "sha256:92615b1482867233df20e0fbaaf7965c936eeb346fba79fe7b4e2aa9aa484978"
           }
+        }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "ac6296f66103",
+        "at": "2026-12-07T11:25:22Z",
+        "return": "P201.14-zs2 `reviewerRecord` (start 2026-12-07T09:41:31Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-07T11:22:45Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD: the run timed out after 466 s and its process group was torn down; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__decide.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:6fb51f457fdd70d05b7f4664059b35754abb0429c365b46d1d4f6c491739f12a; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "d0ae1c146d0fd73fce59318f1d3b881439138849",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "sha256": "sha256:81c0f3e45badd1cfabd8706bed1d2cc518e7a89419410ec0716bf5d9365d31a3"
+            },
+            {
+              "path": "changelog.d/P201.14-zs2.fixed.md",
+              "sha256": "sha256:72bcb7987f027c56dbc95643817bfd5b2b1a512340ed5a803018b46d4f358c43"
+            },
+            {
+              "path": "plugins/audit/reference/execute-task.md",
+              "sha256": "sha256:1e28de613eecc9021270b0750832f6332566d994863235798884bd5ac17a7e9c"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/_decide.py",
+              "sha256": "sha256:d39e31ac66cc035c0a5e2c1ebd2402de0cdd2d79e13e48502aa688ee7dd62ed7"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:9f0ba2af52c537cacb1dd9388b36825d736b35dcb16c9fd10d308fa4db01bfc8"
+            }
+          ],
+          "sha256": "sha256:6a41ae34014425dee07dfe55a02ce05ef9bc0cf20daec67b836cd932e460607e"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__decide.py",
+              "sha256": "sha256:1239906adf0f424c03a2b01ee5b8bb05d90a9b527c84219308a51766991eda0e"
+            },
+            {
+              "path": "tests/test__refs.py",
+              "sha256": "sha256:57eaeffd241ddf0cb71cf97fc174d515c79587d2b51d91e72854ee1b6ed5640d"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:b08251dce82bfbf114034fc35392e578cd606b7b1e5d4020f8b46013ca761880"
+            },
+            {
+              "path": "tests/test_drive_without_model.py",
+              "sha256": "sha256:4a4aee4e948268e8d59cf177df7f13cc121eceb26ddc343b3372ae191b80e0a8"
+            }
+          ],
+          "sha256": "sha256:1d0f0941561fc0de450e71f5cb83f0c47b1b6eecfcf559b3ba215fef29b416d6"
         }
       }
     },
@@ -8987,6 +9055,19 @@
             "ms": 30433,
             "round": 1,
             "startedAt": "2026-12-07T10:43:45Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P201.16-zs2.20261207T094144Z.reviewer.1.jsonl",
+            "kind": "wait",
+            "ms": 5000,
+            "startedAt": "2026-12-07T11:26:07Z"
+          },
+          {
+            "basis": "durationMs in session record P201.16-zs2.20261207T094144Z.reviewer.1.jsonl",
+            "kind": "reviewer",
+            "ms": 32036,
+            "round": 2,
+            "startedAt": "2026-12-07T11:26:12Z"
           }
         ],
         "firstStartedAt": "2026-12-07T09:41:44Z"
@@ -9022,6 +9103,18 @@
         {
           "at": "2026-12-07T10:52:30Z",
           "text": "reviewer session 1cd0e52e-d9cb-420d-b690-9a68a35dd6ae round 0: total_cost_usd=0.36087449999999993 (from its own result; stream P201.16-zs2.reviewer.20261207T104345Z.90419.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-07T11:26:06Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-07T09:41:44Z over round {\"at\":\"2026-12-07T10:43:34Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-07T11:26:51Z",
+          "text": "reviewer session 49d2e7c5-376b-4a9c-9edf-bd42d72d8ecc round 0: total_cost_usd=0.33587910000000004 (from its own result; stream P201.16-zs2.reviewer.20261207T112612Z.3862.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-07T11:26:58Z",
+          "text": "drive mark: integrated for the start of 2026-12-07T09:41:44Z: {\"followers\":[],\"over\":\"2026\\u002d12\\u002d07T10\\u003a43\\u003a26Z.69718e\",\"regate\":false}"
         }
       ],
       "lastRun": {
@@ -9257,6 +9350,20 @@
           "head": "d0ae1c146d0fd73fce59318f1d3b881439138849",
           "startedAt": "2026-12-07T10:43:45Z",
           "ms": 30433
+        },
+        {
+          "role": "reviewer",
+          "start": "20261207T094144Z",
+          "seq": 1,
+          "round": 0,
+          "sessionId": "49d2e7c5-376b-4a9c-9edf-bd42d72d8ecc",
+          "record": ".claude/state/sessions/drive/P201.16-zs2.20261207T094144Z.reviewer.1.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.33587910000000004,
+          "stream": ".claude/state/sessions/P201.16-zs2.reviewer.20261207T112612Z.3862.jsonl",
+          "head": "d0ae1c146d0fd73fce59318f1d3b881439138849",
+          "startedAt": "2026-12-07T11:26:12Z",
+          "ms": 32036
         }
       ],
       "writerClaim": {
@@ -9293,6 +9400,39 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
         }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-07T09:41:44Z",
+        "at": "2026-12-07T11:26:53Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "tests/test_audit_task.py:9128-9137, 9157-9162",
+              "issue": "ve5 and ve8 call gs_gate(..., reuse=True), which now names earlier runs through --reuse-only. Neither case asserts that a repeat row was written (VERDICT_SOURCE == REUSED, as ve1 does at about line 9032). ve5 asserts only exit 0 and ve8 asserts only the gate's exit and the sign-off's exit. If the naming were dropped, or the receipt were missing, the second run would measure again and both cases would still pass. Before this diff the reuse was the gate's default, so the premise held without being asserted. Now it depends on the receipt plumbing the diff added.",
+              "resolution": "In ve5, count REUSED rows through ve_rows(v5_proj), the same read ve1 uses, and require one. In ve8, assert that the group run recorded no REUSED row sourced from the solo run, so that what it names stays refused."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Task clause: 'where a case means to produce a repeat, take the first run's id and record digest from the recorder's own output... Pass --reuse-only RUNID:DIGEST on the second run.' The commit-task-work suite does this in _gate: reuse is now the earlier _gate text, and _gate passes it through test_run_test_gate._recorded_names and _reuse_only. That reuses the existing parser instead of writing a second one. The four call sites (ctw49, ctw64, ctw64b, ctw64h, and ctw64c at the same pattern) now take `_, first = _gate(fx)` and then `_gate(fx, reuse=first)`. In test_audit_task, gs_gate passes `--receipt <path>` and `--reuse-only` for each earlier run. The receipt is the real run-test-gate feature, which writes RUNID:DIGEST. It is a second route to the same name, not a second parser. Assertion strength is unchanged and no case is deleted. The ve1 and ve8 titles are reworded to match the new rule. The prose carries no number and no register id. The filed outcome is the drive's boilerplate: it lists the two touched files and says red-first was not attempted. That matches the diff, but it says nothing about the demanded 'drop --reuse-only from one case and confirm it goes red' proof. No such proof was handed to me, so that clause is unevidenced. ve1, ve2 and ve2h each assert on a repeat row or on its removal and would go red without the naming. The recorded gate run passed.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "The filed redFirst reads 'tests.mode regression: only a tdd task owes a red-first proof', status not-attempted, so the task owes none. The task text's own request for a drop-and-confirm-red demonstration has no recorded command or output in what I was given.",
+            "inheritedTests": "flagged",
+            "inheritedTestsBasis": "The gate is `python3 tools/sweep-selftests.py tests/test_commit_task_work.py tests/test_audit_task.py`, so both files are selected whole. I read the changed regions and their callers. ve5 (tests/test_audit_task.py about 9128) and ve8 (about 9157) would still pass if the reuse behaviour they name were deleted, because they assert only exit codes and no repeat row. The other repeat cases (ctw49, ctw64 to ctw64c, ve1, ve2, ve2h) assert on a REUSED row, a refusal message or a carried record, so each would fail."
+          },
+          "verdict": "findings",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-07T09:41:44Z",
+            "round": 1,
+            "tag": "2026-12-07T09:41:44Z round 1 sha256:96e98429688caec0eb211032c9b926d9fd1f97074b9b3b0498bc803614863fab",
+            "returnDigest": "sha256:835dd5f817b66baa6d231537648811caa5cfcb4a1c1f057fa734b9de3767f8ff"
+          }
+        }
       }
     }
   ],
@@ -9305,19 +9445,19 @@
   "startedAt": "2026-12-06T20:13:12Z",
   "drive": {
     "stop": {
-      "at": "2026-12-07T11:24:34Z",
-      "decision": "high-risk",
-      "subject": "P201.14-zs2",
-      "basis": "decide high-risk P201.14-zs2: risk is high, so a human confirms before its commit",
+      "at": "2026-12-07T11:25:47Z",
+      "decision": "no-reviewer-return",
+      "subject": "P201.16-zs2",
+      "basis": "decide no-reviewer-return P201.16-zs2: the reviewer was dispatched and filed no return for this start",
       "options": [
-        "confirm",
-        "block"
+        "redispatch",
+        "not-asked"
       ]
     },
     "answer": {
-      "word": "confirm",
-      "reason": "standing high-risk approval (owner, 2026-10-14)",
-      "at": "2026-12-07T11:25:03Z"
+      "word": "redispatch",
+      "reason": "",
+      "at": "2026-12-07T11:26:02Z"
     },
     "signOff": {
       "continued": [
@@ -9546,14 +9686,17 @@
         "docs/audit/phases/P200.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P201.14-zs2"
       ]
     }
   },
   "ci": {
-    "runId": "47770931156",
-    "sha": "46a7390cfe068314a5c8256f71106ee5577fc152",
-    "at": "2026-12-07T09:35:25Z",
+    "runId": "47791543649",
+    "sha": "3596cf1903aedd666b384de258ec10064a1d71ba",
+    "at": "2026-12-07T11:25:25Z",
     "conclusion": "failure",
-    "supersedes": "47750402613"
+    "supersedes": "47770931156"
   }
 }

@@ -362,8 +362,13 @@ def _set_task(fx, files=None, gate=None, phase_gate=None, basis=None,
     TI._write_json(fx["shard"], shard)
 
 
-def _gate(fx, manifest=None, task=TASK, set_apart=True, reuse=False):
+def _gate(fx, manifest=None, task=TASK, set_apart=True, reuse=None):
     """Run the gate through `run-test-gate.py --record` and return `(code, text)`.
+
+    `reuse` is the text an earlier `_gate` call returned, for a case that means
+    a REPEAT: the run repeats only a run its caller names, so the argument names
+    each run that text printed as `evidence: recorded` with its `record` digest,
+    the way the drive does. `None` measures again (`--no-reuse`).
 
     `set_apart` commits the ledger and journal files the recording wrote, in a
     fixture commit of their own, so a case asserting a task commit's WHOLE file
@@ -375,8 +380,12 @@ def _gate(fx, manifest=None, task=TASK, set_apart=True, reuse=False):
             "--project-dir", fx["root"]]
     if task is not None:
         argv.extend(["--task", task])
-    if not reuse:
+    if reuse is None:
         argv.append("--no-reuse")
+    else:
+        import test_run_test_gate
+        argv.extend(test_run_test_gate._reuse_only(
+            test_run_test_gate._recorded_names(reuse)))
     lines = []
     held = sys.stderr
     sys.stderr = io.StringIO()
@@ -1831,8 +1840,8 @@ def _verdict_cases(check, repos):
     # A REPEATED VERDICT.
     fx = repos.make()
     _dirty_work(fx)
-    _gate(fx)
-    _gate(fx, reuse=True)
+    _, first = _gate(fx)
+    _gate(fx, reuse=first)
     repeated = _newest_row(fx)
     code, text = _run(fx)
     check("ctw49 a verdict the recorder REPEATED rather than re-measured is "
@@ -2499,9 +2508,9 @@ def _branch_cases(check, repos):
     # whole (`REPEATED_RUN_KEY`). Gone means gone from both.
     fx = repos.make()
     _dirty_work(fx)
-    _gate(fx)
+    _, first = _gate(fx)
     measured = _newest_row(fx)
-    _gate(fx, reuse=True)
+    _gate(fx, reuse=first)
     _rewrite_row(fx, measured.get("runId"), lambda row: None)
     _drop_repeated_run(fx)
     code, text = _run(fx)
@@ -2515,9 +2524,9 @@ def _branch_cases(check, repos):
     # the file, the subject and the field.
     fx = repos.make()
     _dirty_work(fx)
-    _gate(fx)
+    _, first = _gate(fx)
     measured = _newest_row(fx)
-    _gate(fx, reuse=True)
+    _gate(fx, reuse=first)
     _rewrite_row(fx, measured.get("runId"), lambda row: None)
     _drop_repeated_run(fx, by_hand=True)
     before = _head(fx)
@@ -2535,9 +2544,9 @@ def _branch_cases(check, repos):
     # measured run - the same values the ledger row held.
     fx = repos.make()
     _dirty_work(fx)
-    _gate(fx)
+    _, first = _gate(fx)
     measured = _newest_row(fx)
-    _gate(fx, reuse=True)
+    _gate(fx, reuse=first)
     carried = _repeated_run_row(fx)
     _rewrite_row(fx, measured.get("runId"), lambda row: None)
     before = _head(fx)
@@ -2557,9 +2566,9 @@ def _branch_cases(check, repos):
     # read refuses.
     fx = repos.make()
     _dirty_work(fx)
-    _gate(fx)
+    _, first = _gate(fx)
     measured = _newest_row(fx)
-    _gate(fx, reuse=True)
+    _gate(fx, reuse=first)
     _rewrite_row(fx, measured.get("runId"), lambda row: None)
     _write(os.path.join(fx["root"], OWNED), "a = 3  # edited after the run\n")
     code, text = _run(fx)

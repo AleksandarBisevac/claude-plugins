@@ -8548,18 +8548,34 @@ def _group_cases(check):
                 _panel_write._atomic_write_json(mpath, written)
             return proj, mpath, shas
 
+        gs_named = {}
+
         def gs_gate(proj, mpath, carrier, also=None, reuse=False):
             """The group's one gate run, recorded - the real script, so the
             evidence the record checks is a row a real run wrote. `reuse` lets
-            the gate repeat an earlier verdict, which is its default."""
-            argv = [mpath, carrier, "--record", "--project-dir", proj]
+            the gate repeat a verdict, which it does only for a run its caller
+            names: each run this project's earlier calls recorded is named by
+            the `RUNID:DIGEST` its own `--receipt` file holds, the word the
+            recorder gives a caller that launched it. The receipt sits beside
+            the project, not in it, so the tree the run measures is unchanged.
+            (The summary line a quiet run prints puts a `;` after the run id, so
+            parsing it would name a run that does not exist.)"""
+            receipt = "%s.receipt-%d" % (proj, len(gs_named.get(proj) or []))
+            argv = [mpath, carrier, "--record", "--project-dir", proj,
+                    "--receipt", receipt]
             if not reuse:
                 argv.append("--no-reuse")
+            else:
+                for named in gs_named.get(proj) or []:
+                    argv += ["--reuse-only", named]
             if also:
                 argv += ["--also", also]
             code_, _out, _err = _harness.run_script(
                 os.path.join(_output.SCRIPTS_DIR, "governance", "run-test-gate.py"),
                 argv, proj)
+            if os.path.exists(receipt):
+                with open(receipt) as fh:
+                    gs_named.setdefault(proj, []).append(fh.read().strip())
             return code_
 
         gs_proj, gs_mp, gs_shas = gs_fixture("gs-plan")
@@ -9017,8 +9033,8 @@ def _group_cases(check):
                       if r.get(_ve_evidence.VERDICT_SOURCE) == _ve_evidence.REUSED]
         code, txt = run(["signoff", "P1", "--verdict", "passed", "--summary", "s",
                          "--project-dir", v1_proj])
-        check("ve1 a phase gate recorded once with --no-reuse and again WITH reuse - "
-              "the gate's default - signs off `passed`: the repeat is graded "
+        check("ve1 a phase gate recorded once with --no-reuse and again repeating the "
+              "run it names - signs off `passed`: the repeat is graded "
               "against the run that measured it: gate %r, reused rows %d, exit %r, %s"
               % (_v1_rc, len(_v1_reused), code, txt),
               _v1_rc == 0 and len(_v1_reused) == 1 and code == 0)
@@ -9141,9 +9157,9 @@ def _group_cases(check):
         _v7_again = gs_gate(v7_proj, v7_mp, "P1", "P2", reuse=True)
         code, txt = run(["signoff", "P1,P2", "--branch", "combined", "--verdict",
                          "passed", "--summary", "s", "--project-dir", v7_proj])
-        check("ve8 ...and the command that refusal prints, run as printed - WITH the "
-              "gate's default reuse - reaches sign-off: a group run never repeats a "
-              "solo one: gate %r, exit %r, %s" % (_v7_again, code, txt),
+        check("ve8 ...and the command that refusal prints, run even while NAMING "
+              "the solo run as one it may repeat, reaches sign-off: a group run "
+              "never repeats a solo one: gate %r, exit %r, %s" % (_v7_again, code, txt),
               _v7_again == 0 and code == 0)
         n1_proj, n1_mp, _n1 = gs_fixture("ve-nogate-old", gates=(["test"], []))
         run(["signoff", "P1,P2", "--branch", "combined", "--bind",
