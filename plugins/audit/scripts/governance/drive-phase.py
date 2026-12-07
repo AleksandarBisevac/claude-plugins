@@ -16833,11 +16833,19 @@ def blocked_tree_stop(ctx, starting):
         return _stopped(ctx, "%s was not started: %s is blocked, and git would "
                         "not say whether its declared files hold uncommitted "
                         "work (%s)" % (starting["id"], blocked[0]["id"], why))
-    dirty = set(aside_plan_paths(ctx, paths))
+    manifest, _phase = load_phase(ctx)
+    hc = _loader.load_hooks_config(modname="audit__config")
+    top = hc.checkout_top(ctx["gitRoot"]) or ctx["gitRoot"]
     for held in blocked:
-        mine = sorted(p for p in dirty if any(
-            p == f or p.startswith(f.rstrip("/") + "/")
-            for f in held.get("files") or [] if isinstance(f, str)))
+        # Declared and dirty are both read from the checkout's top, as git
+        # prints them: `declared_git_rels` spells the task's entries (a
+        # directory, a line range) there, `_task_outputs.covers` is the one
+        # match, and only the stop's wording is spelled the plan's way.
+        declared = hc.declared_git_rels(manifest, ctx["project"], top,
+                                        also=[held["id"]], only=held["id"],
+                                        changed=paths)
+        mine = aside_plan_paths(ctx, [p for p in paths if any(
+            _task_outputs.covers(d, p) for d in declared)])
         if mine:
             return _stopped(ctx, "%s was not started: blocked %s holds the tree "
                             "with uncommitted changes in files it declares (%s). "

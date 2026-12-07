@@ -12627,7 +12627,8 @@
       "P201.10-zs2",
       "P201.13-zs2",
       "P201.14-zs2",
-      "P201.17-zs2"
+      "P201.17-zs2",
+      "P201.18-zs2"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -15499,7 +15500,8 @@
       "P201.12-zs2",
       "P201.13-zs2",
       "P201.14-zs2",
-      "P201.17-zs2"
+      "P201.17-zs2",
+      "P201.18-zs2"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -17032,6 +17034,9 @@
     ],
     "changelog.d/P201.17-zs2.fixed.md": [
       "P201.17-zs2"
+    ],
+    "changelog.d/P201.18-zs2.fixed.md": [
+      "P201.18-zs2"
     ]
   },
   "bugs": [

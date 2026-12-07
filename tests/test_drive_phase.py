@@ -6261,6 +6261,24 @@ def _review_high_cases(check):
           held(mpath)[0] == "blocked" and held(mpath, "P1.2")[0] == "pending"
           and code_b != 0 and code_n != 0 and "blocked P1.1" in line_n
           and _WF_SRC in said_n and _WF_SRC in said_b)
+    # The blocked task declares a directory, and then a file with a line range:
+    # the dirty file under it is named either way - read through the declared
+    # set, not matched against the raw entry.
+    for tag, entries in (("rh6", ["src/", _WF_TEST]),
+                         ("rh7", ["%s:1-1" % _WF_SRC, _WF_TEST])):
+        with open(mpath, encoding="utf-8") as fh:
+            plan = json.load(fh)
+        plan["phases"][0]["tasks"][0]["files"] = entries
+        with open(mpath, "w", encoding="utf-8") as fh:
+            json.dump(plan, fh, indent=2)
+        code_d, line_d = _signal_next(M, root, mpath)
+        _c, said_d = _explain_raw(M, root, mpath, PHASE)
+        check("%s a blocked task declaring %r holds the tree for the dirty %s "
+              "under it: the next `next` starts nothing and names the file: %r"
+              % (tag, entries[0], _WF_SRC, (code_d, line_d, said_d[:300],
+                                            held(mpath, "P1.2")),),
+              code_d != 0 and "blocked P1.1" in line_d + said_d and _WF_SRC in said_d
+              and held(mpath, "P1.2")[0] == "pending")
     _harness.git(root, "checkout", "HEAD", "--", _WF_SRC, _WF_TEST)
     code_r, line_r = _signal_next(M, root, mpath)
     check("rh5 THE TWIN: with the file reverted, the next `next` starts the next "
