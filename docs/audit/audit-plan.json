@@ -1282,7 +1282,7 @@
     {
       "id": "P202",
       "title": "A gate verdict does not change under the plugin's own writes, and the writer's recorded run counts on a subject that prints no check count",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P202.json"
     }
   ],

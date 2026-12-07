@@ -1,7 +1,7 @@
 {
   "id": "P202",
   "title": "A gate verdict does not change under the plugin's own writes, and the writer's recorded run counts on a subject that prints no check count",
-  "status": "in_progress",
+  "status": "done",
   "description": "A fast probe of 3ca5a048 (P124.12) found the writer's handed recorder run green, then the drive's re-measurement red on a subject check that reads the plan: the recorder had written a testEvidence pointer into the tracked phase shard between the two. The base overlay reproduced it at the base, so the drive stopped as base-only. The same class turned a gate red before through the drive's base pointer. The drive also refused the writer's run because the subject's sweep prints no check count, so the gate was paid twice.",
   "desiredOutcome": "Every measurement of a task - the writer's recording, the drive's, the base's, a repeat - grades the plugin's own recorded paths at their start-snapshot content, so a run, a record and a run again agree; and a writer's witnessed run stands for the gate on a subject whose runner prints no count, with the emptiness it guarded against proved another way.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "3ca5a0481097b924d72b2d866c216a9e60fcbbd4",
   "branch": "audit/p202-a-gate-verdict-does-not-change",
-  "mergedAt": null,
+  "mergedAt": "2026-12-07T23:35:39Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -3861,5 +3861,6 @@
     "runId": "2026-12-07T23:16:18Z.6d9707",
     "status": "passed",
     "at": "2026-12-07T23:16:18Z"
-  }
+  },
+  "mergedHead": "b2703376cd2b679e8d74b0142db97ea82eb2f491"
 }
