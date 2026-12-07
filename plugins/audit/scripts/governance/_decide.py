@@ -135,6 +135,15 @@ DECISIONS = {
     # the task declares now: `retry` dispatches again under the new scope (an
     # attempt spent), `close` goes on with the reason recorded.
     "scope-changed": (("retry", "close", "block"), ("close", "block")),
+    # A task review of the round after its send-back that still holds a high
+    # finding or a regression no fix task carries yet: no confirm and no
+    # commit is offered over it, so it is asked before the high-risk point.
+    # `fix` files the review's findings on the phase with a fix task for each
+    # one it holds, the triage's own path, and closes nothing; `resume` sends
+    # them to the recorded writer session as a round, under the cap every
+    # resume counts against, and is withheld once that cap is spent
+    # (`withheld`); `block` stops the task with the reason.
+    "review-high": (("fix", "resume", "block"), ("block",)),
     "high-risk": (("confirm", "block"), ("block",)),
     "no-change": (("no-change", "retry"), ("no-change",)),
     # A wave member's integration onto the phase tree: refused by name (a
@@ -217,6 +226,7 @@ SIGNAL_VERBS = {
     "decide-no-reviewer-return": "judge", "decide-no-change": "judge",
     "decide-no-phase-review-return": "judge", "decide-runtime-boot": "judge",
     "decide-high-risk": "ask", "decide-review-answer": "ask",
+    "decide-review-high": "judge",
     "decide-stalled": "ask", "decide-round-cap": "ask",
     "decide-invariant-breach": "ask", "decide-not-fast-forward": "ask",
     "decide-gate-coverage": "ask",
@@ -246,25 +256,32 @@ EXIT_CODES = {"done": 0, "stop": 1, "usage": 2, "dispatch": 3, "wait": 4,
 CANCELLED_BOUND = 2
 
 # --- deciding ------------------------------------------------------------------
-# Why an answer of a `commit-refused` is withheld, each in the words an
-# answer to it is refused with.
+# Why an answer is withheld, each in the words an answer to it is refused
+# with: a `commit-refused`'s `override`, and a `review-high`'s `resume`.
 WITHHELD_WHY = {
     "override": "the verb's answer to its refusal names no gate verdict, and "
                 "its --override-verdict goes over a refused verdict and over "
-                "no other check"}
+                "no other check",
+    "resume": "no writer session is recorded for this start with a round "
+              "left under the cap every resume counts against"}
 
 
 def withheld(pending):
     """The answers `pending`'s own record says cannot be honoured, as a tuple,
     in `WITHHELD_WHY`'s order: of a `commit-refused`, `override` when its
-    refusal did not carry the gate verdict (`verdict` false or absent). A
-    record that does not say is read as not carried, so the answer fails
-    closed; any other decision withholds nothing. Pure: the one reading both
-    the printed offer and the refusal of an answer ask."""
-    if (pending or {}).get("decision") != "commit-refused":
-        return ()
-    return tuple(a for a, held in (("override", pending.get("verdict")),)
-                 if not held)
+    refusal did not carry the gate verdict (`verdict` false or absent); of a
+    `review-high`, `resume` when the record does not say a writer session is
+    there with a round left (`resumable` false or absent). A record that does
+    not say is read as the answer not open, so it fails closed; any other
+    decision withholds nothing. Pure: the one reading both the printed offer
+    and the refusal of an answer ask."""
+    decision = (pending or {}).get("decision")
+    if decision == "commit-refused":
+        return tuple(a for a, held in (("override", pending.get("verdict")),)
+                     if not held)
+    if decision == "review-high":
+        return () if pending.get("resumable") else ("resume",)
+    return ()
 
 
 def verb_of(step):

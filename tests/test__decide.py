@@ -228,7 +228,25 @@ def _cases(check):
           "from no other decision, nor from a refusal that carried the "
           "verdict: %r" % (got,),
           got == [(), ("override",), ("override",), (), ()]
-          and set(M.WITHHELD_WHY) == {"override"})
+          and set(M.WITHHELD_WHY) == {"override", "resume"})
+
+    # A review past its send-back holding a high finding: its `resume` is a
+    # writer round, open only while the record says one is left. The allow
+    # case (`resumable` true) is the one a guard withholding it always fails;
+    # confirm is never among its options, whatever the record says.
+    left = {"decision": "review-high", "resumable": True}
+    spent = {"decision": "review-high", "resumable": False}
+    silent = {"decision": "review-high"}
+    got = [M.withheld(p) for p in (left, spent, silent)]
+    options, needs = M.DECISIONS["review-high"]
+    check("dc19 review-high offers fix, resume and block and never confirm, "
+          "block needing a reason; resume is withheld when no round is left "
+          "and when the record does not say, and kept when one is: %r"
+          % ((got, options, needs, M.verb_of("decide-review-high")),),
+          got == [(), ("resume",), ("resume",)]
+          and tuple(options) == ("fix", "resume", "block")
+          and "confirm" not in options and tuple(needs) == ("block",)
+          and M.verb_of("decide-review-high") == "judge")
 
     _answer_cases(check)
 

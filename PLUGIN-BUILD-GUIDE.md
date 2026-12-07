@@ -6764,8 +6764,8 @@ signal's explanation, a redo's held patch, a base run's progress record. Which b
 the executor was handed for which start is the task's stop note (`STOP_NOTE`, `handed_out`), so an
 agent that filed nothing becomes a decision, never a silent second dispatch. A decision is printed again on every `next` until `--answer` gives one of
 its options; an option it does not offer, or one that records a reason given none, is exit 2.
-`_decide.DECISIONS` lists them: a red recorded gate, an agent that filed no return, a high-risk commit, a
-commit with nothing in it, a reviewer answer only a human settles, a phase with no ready task,
+`_decide.DECISIONS` lists them: a red recorded gate, an agent that filed no return, a review past its
+send-back still holding a high finding (`review-high`), a high-risk commit, a commit with nothing in it, a reviewer answer only a human settles, a phase with no ready task,
 and the decisions sign-off adds, below.
 
 **A reviewer that filed nothing is a stop with no command in it.** The reviewer runs as a
@@ -6893,7 +6893,18 @@ goes back to the task's writer before the commit, once per start (`sendback_disp
 `REVIEW_SENT_BACK`, printed as the `sendback-writer` dispatch): the same route as the phase
 review's hand-back (`findings_dispatch`, which resumes the writer's session while it is warm), its
 low findings filed to the phase at the send-back. The review of the fix round closes the task and
-files what it holds; only a second `diverges` or `cannot-tell` - or a `cannot-tell` naming the
+files what it holds - unless it still holds a `high` finding or one whose `kind` is `regression`
+(`review_blocks`). That review is answered by no confirm and no commit: the advance point `held`
+(`_held_turn`), asked before the `risk` point, prints `decide review-high`, whose `fix` files the
+review's findings on the phase with a fix task for each one it holds (`review_high_fix`, through
+`add_fix_tasks`, the triage's path) and closes nothing - the start is noted `REVIEW_ROUTED`, so the
+next `next` reads those findings as carried and goes on to the risk point; whose `resume` is a
+writer round of `RESUME_KINDS`, priced by its own `ANSWER_SPENDS` pair and withheld by
+`_decide.withheld` once `MAX_RESUME_ROUNDS` is spent; and whose `block` stops the task. And a
+blocked task's uncommitted work holds the tree: `start_task` asks `blocked_tree_stop` first, which
+reads the start snapshot's own dirty-path reading (`_scoped_commit.status_paths`) against each
+blocked task's declared files and stops, naming the task and the files, while any is dirty; the
+`rh` cases hold both. Only a second `diverges` or `cannot-tell` - or a `cannot-tell` naming the
 task's description, never sent back - is then `decide review-answer`, whose
 `continue` takes `--reason`, and whose printed rule says to ask the human and pass their words
 verbatim (`ct1r`); the `tr` cases hold the round and its bound. With no phase review marked in the state, sign-off reads a phase return already

@@ -2330,15 +2330,17 @@ def _wf_regate():
 
 
 def _tdd_writer_repo(prefix, gate, description=None, per_task="always",
-                     review=None, skills=None, head_test=None):
+                     review=None, skills=None, head_test=None,
+                     task_ids=TASKS[:1]):
     """A one-task plan whose task is tdd over `src/mine.py` and its suite,
     under a writer session: HEAD holds `v = 1` and a suite whose one case
     passes there (`head_test`, else the house-shaped `_WF_HEAD_TEST`). `gate`
     is the task's and the phase's gate; `description` replaces the task's,
     which numbers no acceptance clause of its own. `per_task` is
     `review.perTask`, and `review` more keys of the config's `review` block,
-    committed with the fixture."""
-    root, mpath = _repo(prefix, task_ids=TASKS[:1], gate=gate,
+    committed with the fixture. `task_ids` adds the fixture's plain tasks
+    after the first, each over a file of its own."""
+    root, mpath = _repo(prefix, task_ids=task_ids, gate=gate,
                         executor=WRITER_EXECUTOR, per_task=per_task)
     if review:
         cfg = os.path.join(root, ".claude", "audit.config.json")
@@ -2363,7 +2365,10 @@ def _tdd_writer_repo(prefix, gate, description=None, per_task="always",
                      "gate": list(gate), "expectRedFirst": True}
     if skills is not None:
         task["skills"] = list(skills)
-    plan["fileIndex"] = {_WF_SRC: ["P1.1"], _WF_TEST: ["P1.1"]}
+    plan["fileIndex"] = dict(
+        [(_WF_SRC, ["P1.1"]), (_WF_TEST, ["P1.1"])]
+        + [("src/f%d.txt" % (n,), [tid]) for n, tid in
+           enumerate(task_ids, 1) if n > 1])
     with open(mpath, "w", encoding="utf-8") as fh:
         json.dump(plan, fh, indent=2)
     for argv in (["add", "-A"], ["commit", "-qm", "the task's suite"]):
@@ -5981,6 +5986,121 @@ def _task_review_sendback_cases(check):
           held(mpath)[0] == "done" and held(mpath)[2] is True
           and "review-answer: intent cannot-tell" in line
           and _tr_handouts(root)[0] == 1)
+    _harness.remove_tree(root)
+    _harness.remove_tree(stubs)
+
+
+# --- a review past its send-back still holding a high finding -----------------
+_RH_HIGH = {"severity": "high", "file": "src/mine.py:1",
+            "issue": "rh-high: v is assigned where the task asked for a guard",
+            "resolution": "guard the assignment of v"}
+
+
+def _rh_second_review(M, bindir, log, second, task_ids=TASKS[:1]):
+    """A high-risk tdd task whose first review raised `_RH_HIGH` and was sent
+    back, its fix round written and reviewed again ending with `second(mpath)`:
+    `(root, mpath, head, code, line)` of the step after that second review,
+    `head` the commit HEAD named before anything of the task was committed."""
+    root, mpath = _tdd_writer_repo("rh", (_wf_gate(),), task_ids=task_ids)
+    with open(mpath, encoding="utf-8") as fh:
+        plan = json.load(fh)
+    plan["phases"][0]["tasks"][0]["risk"] = "high"
+    with open(mpath, "w", encoding="utf-8") as fh:
+        json.dump(plan, fh, indent=2)
+    for argv in (["add", "-A"], ["commit", "-qm", "a high-risk task"]):
+        _harness.git(root, *argv)
+    head = _head(root)
+    _signal_next(M, root, mpath)
+    _writer_round(M, root, mpath, bindir, log, "0.51",
+                  edit={_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST},
+                  result=_WF_CLAIM)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    _play_session(root, _run_argv(block) or [], bindir, log, "0.52",
+                  session=RV_SESSIONS[0],
+                  result=_tr_review("matches", [_RH_HIGH])(mpath), tools=3)
+    _signal_next(M, root, mpath)
+    code, line = _tr_fix_round(M, root, mpath, bindir, log, second, 1)
+    return root, mpath, head, code, line
+
+
+def _review_high_cases(check):
+    """A task review of the round after its send-back that still holds a high
+    finding is asked before any high-risk confirm or commit, with answers that
+    send the findings to work and no confirm among them; a med-only review
+    still asks high-risk. And a blocked task's uncommitted work in files it
+    declares holds the tree: the next `next` starts nothing and names them,
+    until they are reverted."""
+    M, why = _load("drive_phase_review_high")
+    if M is None:
+        check("rh1 the driver loads", False, why)
+        return
+    stubs = os.path.realpath(_harness.fixture_root("drive-rh-stub-"))
+    bindir = _writer_stub(stubs)
+    log = os.path.join(stubs, "runs.jsonl")
+
+    def held(mpath, tid="P1.1"):
+        task = tasks_of(mpath).get(tid) or {}
+        return task.get("status"), task.get("commit")
+
+    # The high finding still held by the second review.
+    root, mpath, head, code, line = _rh_second_review(
+        M, bindir, log, _tr_review("diverges", [_RH_HIGH, _TR_MED]))
+    offered = _bx_offered(line) or []
+    check("rh1 a second review still holding a high finding asks review-high, "
+          "whose answers send the findings to work and exclude confirm: fix "
+          "and block offered, no high-risk asked, nothing committed: %r"
+          % ((code, line, offered, held(mpath)),),
+          "review-high" in line and "confirm" not in offered and "fix" in offered
+          and "block" in offered and "high-risk" not in line
+          and held(mpath) == ("in_progress", None) and _head(root) == head)
+    before = set(tasks_of(mpath))
+    code_f, line_f = _signal_next(M, root, mpath, "--answer", "fix")
+    added = [tasks_of(mpath)[t] for t in sorted(set(tasks_of(mpath)) - before)]
+    issues = [str(t.get("description") or "") for t in added]
+    check("rh3 answered fix, the review's high finding becomes one fix task of "
+          "the phase whose description carries its issue, the reviewed task "
+          "stays unclosed with no commit, and the next question is the "
+          "high-risk ask the carried finding no longer holds back: %r"
+          % ((code_f, line_f, [t.get("id") for t in added], held(mpath)),),
+          len(added) == 1 and _RH_HIGH["issue"] in issues[0]
+          and added[0].get("fixes")
+          and held(mpath) == ("in_progress", None) and _head(root) == head
+          and "high-risk" in line_f and "confirm" in (_bx_offered(line_f) or []))
+    _harness.remove_tree(root)
+
+    # THE TWIN: the second review holds only a med finding.
+    root, mpath, head, code, line = _rh_second_review(
+        M, bindir, log, _tr_review("matches", [_TR_MED]))
+    check("rh2 THE TWIN: a second review holding only a med finding asks "
+          "high-risk as before, confirm offered, and no review-high: %r"
+          % ((code, line, held(mpath)),),
+          "high-risk" in line and "review-high" not in line
+          and "confirm" in (_bx_offered(line) or [])
+          and held(mpath) == ("in_progress", None))
+    _harness.remove_tree(root)
+
+    # A blocked task's uncommitted work holds the tree.
+    root, mpath, head, code, line = _rh_second_review(
+        M, bindir, log, _tr_review("diverges", [_RH_HIGH]), task_ids=TASKS[:2])
+    code_b, line_b = _signal_next(M, root, mpath, "--answer", "block",
+                                  "--reason", "the high finding stands")
+    _c, said_b = _explain_raw(M, root, mpath, PHASE)
+    code_n, line_n = _signal_next(M, root, mpath)
+    _c, said_n = _explain_raw(M, root, mpath, PHASE)
+    check("rh4 after block with a declared file still modified, the same call "
+          "and the next `next` start nothing - the ready task stays pending - "
+          "and name the blocked task and the file: %r"
+          % ((code_b, line_b, code_n, said_n, held(mpath),
+              held(mpath, "P1.2")),),
+          held(mpath)[0] == "blocked" and held(mpath, "P1.2")[0] == "pending"
+          and code_b != 0 and code_n != 0 and "blocked P1.1" in line_n
+          and _WF_SRC in said_n and _WF_SRC in said_b)
+    _harness.git(root, "checkout", "HEAD", "--", _WF_SRC, _WF_TEST)
+    code_r, line_r = _signal_next(M, root, mpath)
+    check("rh5 THE TWIN: with the file reverted, the next `next` starts the next "
+          "ready task: %r" % ((code_r, line_r, held(mpath, "P1.2")),),
+          code_r == 0 and held(mpath, "P1.2")[0] == "in_progress"
+          and _WF_SRC not in line_r)
     _harness.remove_tree(root)
     _harness.remove_tree(stubs)
 
@@ -28929,6 +29049,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("gw-block", "_wave_rule_cases"),
           ("rv-block", "_reviewer_session_cases"),
           ("tr-block", "_task_review_sendback_cases"),
+          ("rh-block", "_review_high_cases"),
           ("prs-block", "_phase_reviewer_session_cases"),
           ("pv-block", "_phase_validation_cases"),
           ("pv4-block", "_phase_cold_cases"),

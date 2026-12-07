@@ -536,7 +536,14 @@ verb writes and refuses, and what the run commands leave behind, is
      `low`, or a `diverges`, `cannot-tell` or `not-proved`, goes back to the task's writer session
      before anything is committed - once per start, its low findings filed to the phase's review
      at that moment - and the review of the fix round closes the task, its findings filed for
-     sign-off's triage. Only a second review still holding one of those intents is put to a human
+     sign-off's triage, **unless it still holds a `high` finding or one whose `kind` is
+     `regression`**. That review is answered by no confirm and no commit: the drive asks
+     `review-high` before the high-risk ask and the close, offering `fix` (the review's findings
+     filed on the phase with a fix task for each one it holds, the task left unclosed, and the
+     next `next` going on to the high-risk ask and the close), `resume` (one more writer round,
+     a session round of the cap `MAX_RESUME_ROUNDS` in `drive-phase.py` holds, offered only
+     while one is left) and `block` with a reason. A med or low finding keeps the route above.
+     Only a second review still holding one of those intents is put to a human
      right after the close (the `review-answer` decision), and so is a `cannot-tell` whose
      `intent.missing` names the task's description, which no writer round supplies and which is
      therefore never sent back. `done` does not itself refuse a
@@ -714,6 +721,19 @@ verb writes and refuses, and what the run commands leave behind, is
    - **success** (all gates green):
      a. **Risk gate first:** if `task.risk == "high"`, **stop and ask the human to confirm**
         (AskUserQuestion) before committing — always, no exceptions.
+
+        **A `review-high` comes before it and is not a confirm.** When the review of the round
+        after the send-back still holds a `high` finding or a regression, the drive does not ask
+        `high-risk` at all: it asks `review-high`, whose answers are `fix`, `resume` and `block`,
+        and the orchestrator answers it itself — `resume` while it is offered, else `fix`;
+        `block` with a reason when neither should run. Never answer it by confirming: no confirm
+        is offered over it, and the high-risk ask comes only once its findings are carried.
+
+        **A blocked task's uncommitted work holds the tree.** While a task of the phase is
+        `blocked` with changes in files it declares, `next` starts no other task: it stops and
+        names the task and the files. Revert them, carry them (save a patch, then cancel the
+        task), or unblock it — then `next` again. A blocked task whose declared files are clean
+        holds nothing.
 
         **The answer may have been given before the run rather than during it, and then it is
         already an answer.** `/audit:phase <phaseId> --confirm-high-risk "<their words>"` runs

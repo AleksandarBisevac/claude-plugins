@@ -820,6 +820,16 @@ STEPS = {
         "line": "decide no-reviewer-return %(task)s: the reviewer was dispatched "
                 "and filed no return for this start",
         "rule": ()},
+    "decide-review-high": {
+        "line": "decide review-high %(task)s: its review past the send-back "
+                "round still holds %(why)s, so no confirm and no commit is "
+                "offered over it",
+        "rule": ("fix files the review's findings on the phase with a fix task "
+                 "for each one it holds, and closes nothing; resume (a session "
+                 "round spent) sends them to the writer session once more, "
+                 "offered only while a round is left; block stops the task "
+                 "with the reason, and its uncommitted work then holds the "
+                 "tree.",)},
     "decide-high-risk": {
         "line": "decide high-risk %(task)s: risk is high, so a human confirms "
                 "before its commit",
@@ -910,7 +920,8 @@ STEP_RULES = frozenset(rule for entry in STEPS.values() for rule in entry["rule"
 # the kind of round it spends; every kind spends the one `MAX_RESUME_ROUNDS`.
 RESUME_KINDS = {"gate-red-writer": "red gate",
                 "red-refused-writer": "red-first proof",
-                "clauses-uncovered-writer": "clause coverage"}
+                "clauses-uncovered-writer": "clause coverage",
+                "review-high": "task review"}
 # The decisions whose `resume` is the writer's: the ones above, and a red whose
 # base is unknown, which spends a red gate's round when the owner answers it.
 RESUME_ROUTES = dict(RESUME_KINDS, **{"gate-red-base-unknown": "red gate"})
@@ -1044,7 +1055,7 @@ TASK_REVIEW_FIX_HEAD = ("The task reviewer read your round before anything was "
 # The step a send-back is printed as, and the kind its dispatch is recorded
 # with (`open_dispatch`).
 SENDBACK_STEP = "sendback-writer"
-SENDBACK_KIND = "task review"
+SENDBACK_KIND = RESUME_KINDS["review-high"]
 # A hunk header of a task's own diff: its old side, then its new side.
 _HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", re.M)
 # A cited line in a finding's `file`: `path:291-294,308` (the shape the
@@ -3166,8 +3177,9 @@ def settle_stale_gate(ctx, task):
 def start_task(ctx, task):
     """Start (or re-start) `task` through the verb; None, or the stop - the
     writer preflight's first (`writer_preflight`), so a task whose writer could
-    not run is never started and spends no attempt."""
-    stop = writer_preflight(ctx, task)
+    not run is never started and spends no attempt - and never while a
+    blocked task's uncommitted work holds the tree (`blocked_tree_stop`)."""
+    stop = blocked_tree_stop(ctx, task) or writer_preflight(ctx, task)
     if stop is not None:
         return stop
     settle_stale_gate(ctx, task)
@@ -4867,8 +4879,11 @@ def decided_elsewhere(held, runs, elsewhere):
 # a refused proof or an unanswered clause sends the writer's session a round,
 # which MAX_RESUME_ROUNDS counts rather than the attempts; every other spends
 # none. Keyed by the answer, and by `(decision, answer)` where one word has a
-# cost of its own there (`answer_spends`); none does now, since every `resume`
-# sends a writer session a round. The rule lines of STEPS say the same in words, and the
+# cost of its own there (`answer_spends`). A `review-high`'s `resume` holds a
+# pair entry of its own although it costs what every `resume` costs: it is the
+# one resume sent over a review rather than a gate or a proof, and the entry
+# keeps its price from following the bare word should that ever change. The
+# rule lines of STEPS say the same in words, and the
 # drive's suite holds each such word to this table through a reading built
 # from these words; the lines are not built from it, since each sits in a
 # sentence about its own decision.
@@ -4883,7 +4898,7 @@ ANSWER_SPENDS = {
     "re-review": None,
     "recheck": None, "redispatch": None, "redo": None, "rerun": None,
     "resume": SPENDS_ROUND, "retry": SPENDS_ATTEMPT, "sign-off": None,
-    "widen": None}
+    "widen": None, ("review-high", "resume"): SPENDS_ROUND}
 # The key the start's base mark carries while a red decided over it is
 # unknown and its base can still be measured - stopped before a reading, or
 # measured for another red (`base_still_open`). A base settled as
@@ -10154,6 +10169,17 @@ def _gate_turn(facts):
     return "gate", None
 
 
+def _held_turn(facts):
+    """A filed task review of the round after its send-back (`sent`) that
+    still holds findings no confirm answers (`holding`, `review_holding`) is
+    the review-high decision; every other review goes on to the risk point.
+    A review not yet sent back is the send-back's, which goes first."""
+    if not _fact(facts, "reviewerFiled") or not _fact(facts, "sent"):
+        return "go-on", None
+    holding = _fact(facts, "holding")
+    return ("decision", holding) if holding else ("go-on", None)
+
+
 def _risk_turn(facts):
     """A high-risk commit not yet confirmed this start: answered in advance,
     let through by the standing approval (whose use is its did-line), or the
@@ -10222,13 +10248,14 @@ def _sendback_turn(facts):
 
 ADVANCE_POINTS = {"writer": _writer_turn, "scope": _scope_turn,
                   "reviewer": _reviewer_turn, "gate": _gate_turn,
-                  "sendback": _sendback_turn,
+                  "sendback": _sendback_turn, "held": _held_turn,
                   "risk": _risk_turn, "close": _close_turn}
 
 
 def _advance_plan(point, facts):
     """`(arm, detail)` at one point of `advance`, in the order it asks them:
-    `writer`, `scope`, `reviewer`, `gate`, `sendback`, `risk`, `close`."""
+    `writer`, `scope`, `reviewer`, `gate`, `sendback`, `held`, `risk`,
+    `close`."""
     return _at_point(ADVANCE_POINTS, "_advance_plan", point, facts)
 
 
@@ -10706,6 +10733,15 @@ def advance(ctx, manifest, phase, task, tree=None):
         ctx["did"].append("%s's review is not sent back: its cannot-tell names "
                           "the task's description, which no writer round "
                           "supplies" % (task["id"],))
+    # A REVIEW PAST ITS SEND-BACK THAT STILL HOLDS A HIGH FINDING OR A
+    # REGRESSION IS NOT ANSWERED BY A CONFIRM: asked here, before the risk
+    # point and the close, so neither a confirm nor a commit goes over it.
+    turn, holding = _advance_plan("held", {
+        "reviewerFiled": reviewer is not None,
+        "sent": lambda: task_mark(ctx, task, REVIEW_SENT_BACK),
+        "holding": lambda: review_holding(ctx, task, reviewer)})
+    if turn == "decision":
+        return review_high_decision(ctx, task, reviewer, holding)
     # `standing` writes the journal row of the approval's use, so it is read
     # only when no answer was given in advance.
     turn, said = _advance_plan("risk", {
@@ -14359,6 +14395,9 @@ def answer_refusal(ctx, pending, answer, reason, fixes=()):
     # `leave` at the triage names its findings with --fix, as `fix` does; at
     # the not-fast-forward decision it leaves the branch unmerged and takes none.
     triage_leave = pending["decision"] == "triage" and answer == "leave"
+    if answer == "fix" and pending["decision"] == "review-high":
+        return ("--answer fix on review-high carries every finding it holds; "
+                "--fix belongs to a triage") if fixes else None
     if answer == "fix":
         return fix_refusal(pending, fixes)
     elif fixes and not triage_leave:
@@ -14559,6 +14598,8 @@ def apply_answer(ctx, manifest, phase, pending, answer, reason,
             " over the refused verdict (%s)" % (_clip(reason, 80),)
             if answer == "override" else ""))
         return None
+    if pending["decision"] == "review-high" and answer == "fix":
+        return review_high_fix(ctx, phase, task)
     if answer == "block":
         _out, stop = _verb_with_text(
             ctx, "audit-task.py", _task_args(ctx, "block", task["id"]),
@@ -16643,6 +16684,137 @@ def sendback_dispatch(ctx, phase, task, reviewer, owed, tree=None):
         last_writer_session(ctx, task) or {}, tree,
         mark=(REVIEW_SENT_BACK, {"findings": len(findings), "intent": intent}),
         what=what, step=SENDBACK_STEP, kind=SENDBACK_KIND)
+
+
+# --- a review past its send-back that still holds a high finding ------------
+# WHAT NO CONFIRM AND NO COMMIT GOES OVER: a finding of the review of the round
+# after the send-back raised `HOLD_SEVERITY`, or one whose `kind` names it a
+# regression. The reviewer is asked for a severity alone, so a regression is
+# read only where a finding says so in that field. Each is asked about before
+# the risk point (`_held_turn`), and a `fix` answer notes on the start which
+# findings it gave a fix task (`REVIEW_ROUTED`, each by `held_key`), so the
+# next `next` reads them as carried and goes on to the risk point and the close.
+HOLD_SEVERITY = "high"
+REGRESSION_KIND = "regression"
+REVIEW_ROUTED = "reviewRouted"
+
+
+def review_blocks(reviewer):
+    """The findings of a task review no confirm may go over: raised
+    `HOLD_SEVERITY`, or a `kind` of `REGRESSION_KIND`, in either letter case."""
+    return [f for f in (reviewer or {}).get("findings") or []
+            if isinstance(f, dict)
+            and (str(f.get("severity") or "").lower() == HOLD_SEVERITY
+                 or str(f.get("kind") or "").lower() == REGRESSION_KIND)]
+
+
+def held_key(finding):
+    """A finding named by what it says (`_finding_key`), as a short digest: the
+    plan allocates the ids, and a note holding the words could carry a path
+    the save's scrub refuses."""
+    return hashlib.sha256(json.dumps(list(_finding_key(finding))).encode(
+        "utf-8")).hexdigest()[:16]
+
+
+def review_holding(ctx, task, reviewer):
+    """The findings `review_blocks` names that no `fix` answer of this start
+    gave a fix task yet (`REVIEW_ROUTED`)."""
+    routed = task_mark(ctx, task, REVIEW_ROUTED)
+    keys = set((routed or {}).get("keys") or []) if isinstance(routed, dict) \
+        else set()
+    return [f for f in review_blocks(reviewer) if held_key(f) not in keys]
+
+
+def review_high_decision(ctx, task, reviewer, holding):
+    """The review-high decision over the findings `holding`: `resume` is open
+    only while the start records a writer session with a round left under
+    `MAX_RESUME_ROUNDS` (`resumable`, read by `_decide.withheld`), and carries
+    the review's send-back lines as the prompt that round is sent with."""
+    session = recorded_session(task)
+    findings, intent = sendback_owed(reviewer)
+    why = "; ".join("%s %s" % (f.get("severity"), f.get("file"))
+                    for f in holding)
+    return decision(ctx, "review-high", task, _clip(why, 160), extra={
+        "held": [held_key(f) for f in holding], "session": session,
+        "resumable": session is not None
+        and writer_state(ctx, task)["resumes"] < MAX_RESUME_ROUNDS,
+        "failing": sendback_lines(findings, intent, reviewer),
+        "prompt": TASK_REVIEW_FIX_HEAD})
+
+
+def review_high_fix(ctx, phase, task):
+    """`--answer fix` on a review-high: every finding of the filed review
+    recorded on the phase review - the path the close takes, so the close
+    finds them held and records none twice - then a fix task for each one
+    the decision holds (`add_fix_tasks`, the triage's path), and the start
+    noted with what was carried. The task is not closed: the next `next`
+    reads those findings as carried and goes on to the risk point. None, or
+    the stop."""
+    reviewer, problem = filed(ctx, task, "reviewer")
+    if problem or reviewer is None:
+        return _stopped(ctx, "%s's review-high was answered fix, and no filed "
+                        "review of it could be read (%s); nothing was filed"
+                        % (task["id"], problem or "none is filed"))
+    holding = review_holding(ctx, task, reviewer)
+    findings = [f for f in reviewer.get("findings") or [] if isinstance(f, dict)]
+    if not findings_held(load_phase(ctx)[1], findings):
+        _out, stop = _verb_or_stop(ctx, "audit-task.py", [
+            "finding", phase["id"], ctx["manifest"], "--project-dir",
+            ctx["project"], "--findings-file", "-"], stdin=json.dumps(findings))
+        if stop is not None:
+            return stop
+        ctx["did"].append("%d finding(s) of %s filed" % (len(findings), task["id"]))
+    _manifest, fresh = load_phase(ctx)
+    wanted = [_finding_key(f) for f in holding]
+    ids = []
+    for found in open_findings(fresh):
+        key = _finding_key(found)
+        if key in wanted and fix_takes(found):
+            wanted.remove(key)
+            ids.append(found["id"])
+    if not ids:
+        return _stopped(ctx, "%s's review-high was answered fix, and the phase "
+                        "review holds none of its findings open with no fix "
+                        "task, so no fix task was added" % (task["id"],))
+    stop = add_fix_tasks(ctx, fresh, ids)
+    if stop is not None:
+        return stop
+    return note_mark(ctx, task, REVIEW_ROUTED, {
+        "keys": sorted(held_key(f) for f in holding), "findings": ids})
+
+
+def blocked_tree_stop(ctx, starting):
+    """The stop a start of `starting` meets while a blocked task of the phase
+    has uncommitted changes in files it declares, else None: that work holds
+    the tree, and a start would snapshot it as its own dirty paths. The dirty
+    set is the start snapshot's own reading (`_scoped_commit.status_paths`),
+    in the plan's spelling (`aside_plan_paths`); a blocked task whose declared
+    files are clean holds nothing, and the task being started is never its
+    own holder."""
+    _manifest, phase = load_phase(ctx)
+    blocked = [t for t in _tasks(phase) if t.get("status") == "blocked"
+               and t.get("id") != starting.get("id") and t.get("files")]
+    if not blocked:
+        return None
+    paths, why = _scoped_commit.status_paths(ctx["gitRoot"])
+    if paths is None:
+        return _stopped(ctx, "%s was not started: %s is blocked, and git would "
+                        "not say whether its declared files hold uncommitted "
+                        "work (%s)" % (starting["id"], blocked[0]["id"], why))
+    dirty = set(aside_plan_paths(ctx, paths))
+    for held in blocked:
+        mine = sorted(p for p in dirty if any(
+            p == f or p.startswith(f.rstrip("/") + "/")
+            for f in held.get("files") or [] if isinstance(f, str)))
+        if mine:
+            return _stopped(ctx, "%s was not started: blocked %s holds the tree "
+                            "with uncommitted changes in files it declares (%s). "
+                            "Revert them, or carry them (save a patch, then "
+                            "/audit:task cancel %s), or unblock %s; next starts "
+                            "nothing until one is done" % (
+                                starting["id"], held["id"], ", ".join(mine),
+                                held["id"], held["id"]))
+    return None
 
 
 def review_fix_dispatch(ctx, phase, task, writer, brief, fix, tree=None):
