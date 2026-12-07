@@ -5535,6 +5535,29 @@ def _register_citations(root, rows, only):
     return out
 
 
+def _command_scope(args, repo_root, flag):
+    """`(root, named, error)` - the argument shape both path-scoped lint
+    commands share: `[--root DIR] [PATH ...]`. `named` is the repo-relative,
+    `/`-separated spelling of each PATH (a relative one read against the working
+    directory), empty when none was given; `error` is the usage line to print
+    under exit 2, or None when the arguments are usable. One home for it, so
+    the two commands cannot come to disagree about what a path argument is."""
+    args = list(args)
+    root = repo_root if repo_root is not None else _output.REPO_ROOT
+    usage = "usage: _deps.py %s [--root DIR] [PATH ...]" % (flag,)
+    if "--root" in args:
+        at = args.index("--root")
+        if at + 1 >= len(args):
+            return root, [], usage
+        root = args[at + 1]
+        del args[at:at + 2]
+    if any(a.startswith("-") for a in args):
+        return root, [], usage
+    named = [_output.posix_rel(os.path.realpath(a), os.path.realpath(root))
+             for a in args]
+    return root, named, None
+
+
 def register_citation_command(args, repo_root=None):
     """`(exit_code, lines)` - `--register-citations [--root DIR] [PATH ...]`,
     the scan above as a command a plan's pre-gate can name.
@@ -5544,21 +5567,12 @@ def register_citation_command(args, repo_root=None):
     them: a name the scan does not read (exempt, untracked, outside the root)
     is said aloud, and a command asked about files and reading none must not
     answer the way a clean read answers. With no path the whole tree is read."""
-    args = list(args)
-    root = repo_root if repo_root is not None else _output.REPO_ROOT
-    if "--root" in args:
-        at = args.index("--root")
-        if at + 1 >= len(args):
-            return 2, ["usage: _deps.py --register-citations [--root DIR] [PATH ...]"]
-        root = args[at + 1]
-        del args[at:at + 2]
-    if any(a.startswith("-") for a in args):
-        return 2, ["usage: _deps.py --register-citations [--root DIR] [PATH ...]"]
-    if not args:
+    root, named, bad = _command_scope(args, repo_root, "--register-citations")
+    if bad is not None:
+        return 2, [bad]
+    if not named:
         hits = register_citation_violations(root)
         return (1 if hits else 0), _citation_lines(hits)
-    named = [_output.posix_rel(os.path.realpath(a), os.path.realpath(root))
-             for a in args]
     scans = _citation_scans(root, CITATION_SCAN_EXEMPT)
     problems = [scan["problem"] for scan in scans if scan["problem"] is not None]
     if problems:
@@ -5578,6 +5592,67 @@ def _citation_lines(hits):
     that is the command's own count of what it printed."""
     rows = ["%s:%d: %s" % (rel, lineno, token) for rel, lineno, token in hits]
     return rows + ["%d register citation(s) found" % (len(hits),)]
+
+
+# --- prose numbers: the two number scans as one path-scoped command ---------
+# `prose_number_claims()` reads the tree's `.py` and `doc_prose_numbers()` its
+# `.md`; each answers for the whole tree, so a plan's pre-gate could not name
+# them and a writer heard of a count in a file it never opened only from CI.
+# This is the same pair behind the command shape `--register-citations` has,
+# and it holds no second reader: the sets are `prose_scan_set` answers, the
+# `.py` read is `prose_claims_in`, the `.md` read is `doc_prose_numbers`.
+
+
+def _prose_number_scans(root):
+    """`(py, md)` - the two `prose_scan_set` answers the number scans read, under
+    the number scan's own exemptions. The command naming a path asks the very
+    sets the whole-tree scans read."""
+    return (_output_lints.prose_scan_set((".py",), root),
+            _output_lints.prose_scan_set((".md",), root))
+
+
+def prose_number_command(args, repo_root=None):
+    """`(exit_code, lines)` - `--prose-numbers [--root DIR] [PATH ...]`, the
+    present-tense-count scans over `.py` and `.md` as a command a plan's
+    pre-gate can name.
+
+    With PATHs only the findings in them are reported; with none, the whole
+    tree. The exit contract is `register_citation_command`'s: 1 on a finding,
+    0 when the files read are clean, 2 on unusable arguments or when paths were
+    named and none was read - a name the scan does not read (exempt, untracked,
+    outside the root, a kind it does not know) is said aloud, and a command
+    asked about files that read none must not answer the way a clean read does.
+    Findings in a file nobody named are not this run's business."""
+    root, named, bad = _command_scope(args, repo_root, "--prose-numbers")
+    if bad is not None:
+        return 2, [bad]
+    if not named:
+        hits = (_output_lints.prose_number_claims(root)
+                + doc_prose_numbers(repo_root=root))
+        return (1 if hits else 0), _prose_number_lines(hits)
+    py_scan, md_scan = _prose_number_scans(root)
+    problems = [scan["problem"] for scan in (py_scan, md_scan)
+                if scan["problem"] is not None]
+    if problems:
+        return 2, ["not scanned: %s" % (p,) for p in problems]
+    py_read = set(py_scan["paths"])
+    md_read = set(md_scan["paths"])
+    unread = [rel for rel in named if rel not in py_read and rel not in md_read]
+    lines = ["not scanned (exempt, untracked, outside the root or not a kind "
+             "this scan reads): %s" % (rel,) for rel in unread]
+    if len(unread) == len(named):
+        return 2, lines + ["nothing was read, so nothing is cleared"]
+    hits = sorted(
+        _output_lints.prose_claims_in(root, [r for r in named if r in py_read])
+        + doc_prose_numbers([r for r in named if r in md_read], repo_root=root))
+    return (1 if hits else 0), lines + _prose_number_lines(hits)
+
+
+def _prose_number_lines(hits):
+    """The report lines for `hits`, one per finding, closing on a tally line
+    that is the command's own count of what it printed."""
+    rows = ["%s:%d: %s" % (rel, lineno, text) for rel, lineno, text in hits]
+    return rows + ["%d prose number claim(s) found" % (len(hits),)]
 
 
 # --- step pointers: a numbered step a pointer names is one its document holds ---
@@ -7663,6 +7738,12 @@ if __name__ == "__main__":
             [a for a in sys.argv[1:] if a != "--register-citations"])
         _output.write_lf_lines(_lines)
         raise SystemExit(_code)
+    if "--prose-numbers" in sys.argv[1:]:
+        _code, _lines = prose_number_command(
+            [a for a in sys.argv[1:] if a != "--prose-numbers"])
+        _output.write_lf_lines(_lines)
+        raise SystemExit(_code)
     sys.stderr.write("usage: _deps.py --render | --render-index | --contracts | "
-                     "--register-citations [--root DIR] [PATH ...]\n")
+                     "--register-citations [--root DIR] [PATH ...] | "
+                     "--prose-numbers [--root DIR] [PATH ...]\n")
     raise SystemExit(2)

@@ -1709,7 +1709,8 @@
       "P172.9",
       "P176.2-ihj",
       "P199.2",
-      "P199.12"
+      "P199.12",
+      "P201.12-zs2"
     ],
     "COMPATIBILITY.md": [
       "P18.8",
@@ -1819,7 +1820,8 @@
       "P199.32-qq3",
       "P199.34-qq3",
       "P200.3",
-      "P201.8-zs2"
+      "P201.8-zs2",
+      "P201.13-zs2"
     ],
     "CONTRIBUTING.md": [
       "P2.2",
@@ -1927,7 +1929,8 @@
       "P195.6-fj9",
       "P195.9-fj9",
       "P195.18-fj9",
-      "P199.12"
+      "P199.12",
+      "P201.12-zs2"
     ],
     "PLUGIN-BUILD-GUIDE.md": [
       "P2.4",
@@ -2569,7 +2572,9 @@
       "P201.9-zs2",
       "P201.10-zs2",
       "P201.6-zs2",
-      "P201.11-zs2"
+      "P201.11-zs2",
+      "P201.12-zs2",
+      "P201.13-zs2"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -4271,7 +4276,8 @@
       "P201.1",
       "P201.6-zs2",
       "P201.8-zs2",
-      "P201.9-zs2"
+      "P201.9-zs2",
+      "P201.13-zs2"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -5254,7 +5260,8 @@
       "P199.6",
       "P199.7",
       "P199.32-qq3",
-      "P201.8-zs2"
+      "P201.8-zs2",
+      "P201.13-zs2"
     ],
     "plugins/audit/scripts/governance/_invariants.py": [
       "P22.5",
@@ -5821,7 +5828,8 @@
       "P191.2-l8h",
       "P195.5-fj9",
       "P195.19-fj9",
-      "P201.8-zs2"
+      "P201.8-zs2",
+      "P201.13-zs2"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
@@ -12607,7 +12615,8 @@
       "P201.6-zs2",
       "P201.8-zs2",
       "P201.9-zs2",
-      "P201.10-zs2"
+      "P201.10-zs2",
+      "P201.13-zs2"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -13710,7 +13719,8 @@
       "P199.34-qq3",
       "P200.4",
       "P201.3",
-      "P201.9-zs2"
+      "P201.9-zs2",
+      "P201.12-zs2"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -14148,7 +14158,8 @@
       "P200.8-vww",
       "P200.10-vww",
       "P200.12-vww",
-      "P201.3"
+      "P201.3",
+      "P201.12-zs2"
     ],
     "tests/test__doctor_ado.py": [
       "P131.1"
@@ -14284,7 +14295,8 @@
       "P199.7",
       "P199.23-qq3",
       "P199.32-qq3",
-      "P201.8-zs2"
+      "P201.8-zs2",
+      "P201.13-zs2"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -14638,7 +14650,8 @@
       "P201.8-zs2",
       "P201.9-zs2",
       "P201.10-zs2",
-      "P201.11-zs2"
+      "P201.11-zs2",
+      "P201.13-zs2"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -15464,7 +15477,9 @@
       "P201.6-zs2",
       "P201.8-zs2",
       "P201.9-zs2",
-      "P201.10-zs2"
+      "P201.10-zs2",
+      "P201.12-zs2",
+      "P201.13-zs2"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -15785,7 +15800,8 @@
       "P197.2",
       "P197.35-m4f",
       "P199.6",
-      "P201.8-zs2"
+      "P201.8-zs2",
+      "P201.13-zs2"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -16971,6 +16987,12 @@
     ],
     "changelog.d/P201.11-zs2.fixed.md": [
       "P201.11-zs2"
+    ],
+    "changelog.d/P201.12-zs2.fixed.md": [
+      "P201.12-zs2"
+    ],
+    "changelog.d/P201.13-zs2.security.md": [
+      "P201.13-zs2"
     ]
   },
   "bugs": [
@@ -18604,6 +18626,22 @@
       "actual": null,
       "files": [],
       "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-92-zs2",
+      "title": "CI red on ci/p201 at b2d5ea8 (run 47732522564)",
+      "status": "in_progress",
+      "severity": "high",
+      "reportedAt": "2026-12-07T03:20:17Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 47732522564 of phase P201 on ci/p201 at b2d5ea85e53c2f67b6e1a824a2e431b93f1c2816 ended failure. Failed jobs: selftests (linux, floor 1), selftests (linux, plain 1), selftests (windows, plain 3), selftests (linux, stress 1), selftests (windows, cp1252 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/47732522564 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": "P201.12-zs2",
       "fixedIn": null,
       "notes": null
     }

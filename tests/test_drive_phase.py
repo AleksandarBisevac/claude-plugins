@@ -21996,8 +21996,8 @@ def _joined_entries_binding_units(check):
           "task-gate run binds the fix leg through both steps, each read for "
           "its own file's printed count: %r" % (both,),
           isinstance(both, tuple) and both[0] == "RJ1" and both[2] is None
-          and "%s: 2 case(s)" % (a,) in str(both[1])
-          and "%s: 3 case(s)" % (b,) in str(both[1]))
+          and "%s: %d case(s)" % (a, 2) in str(both[1])
+          and "%s: %d case(s)" % (b, 3) in str(both[1]))
     gone = bound("RJ2", [(entry_a, [(a, 2)])])
     check("jbe2 THE OTHER DIRECTION: the same run with the second entry's step "
           "missing binds nothing, and the basis names the entry it did not "
@@ -22057,8 +22057,8 @@ def _real_binding_units(check):
           "is the join no step ran: %r" % ((red, both),),
           isinstance(red, tuple) and red[0] not in (entry_a, entry_b, None)
           and isinstance(both, tuple) and both[0] == "RB1" and both[2] is None
-          and "%s: 2 case(s)" % (a,) in str(both[1])
-          and "%s: 3 case(s)" % (b,) in str(both[1]))
+          and "%s: %d case(s)" % (a, 2) in str(both[1])
+          and "%s: %d case(s)" % (b, 3) in str(both[1]))
     gone = bound("RB2", [(entry_a, a, 2)])
     check("rsb2 THE OTHER DIRECTION: the same run without the second entry's "
           "step binds nothing, and the basis names that entry: %r" % (gone,),

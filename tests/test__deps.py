@@ -2570,6 +2570,7 @@ def _citation_cases(check):
           and _output_lints.prose_scan_exemption("CHANGELOG.md", _cs_rows) is not None)
     _ix_citation_cases(check)
     _citation_cli_cases(check)
+    _prose_number_cli_cases(check)
 
 
 def _citation_cli_cases(check):
@@ -2633,6 +2634,88 @@ def _citation_cli_cases(check):
               % (mixed.returncode, mixed.stdout),
               mixed.returncode == 0 and "nowhere.py" in mixed.stdout
               and "not scanned" in mixed.stdout)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _prose_number_cli_cases(check):
+    """`_deps.py --prose-numbers`: the two number scans as a path-scoped
+    command. Run as a PROCESS, because the exit code is what a gate reads. The
+    fixtures build their count with `%d`, so this file states none."""
+    script = os.path.join(_output.LINTS_DIR, "_deps.py")
+    tmp = tempfile.mkdtemp(prefix="audit-deps-pncli-")
+    try:
+        def put(name, text):
+            with open(os.path.join(tmp, name), "w", encoding="utf-8") as fh:
+                fh.write(text)
+
+        put(".gitignore", "__pycache__/\n")
+        put("dirty.py", "# this suite has %d cases\nX = 1\n" % (7,))
+        put("other.py", "# the module has %d cases today\nX = 1\n" % (12,))
+        put("clean.py", "# states its constraint and counts nothing\nX = 1\n")
+        put("dirty.md", "# Notes\n\nThis suite has %d cases.\n" % (9,))
+        put("notes.txt", "kind the scan does not read\n")
+
+        def run(*args):
+            return subprocess.run(
+                [sys.executable, script, "--prose-numbers", "--root", tmp]
+                + list(args), capture_output=True, text=True, timeout=120)
+
+        def at(name):
+            return os.path.join(tmp, name)
+
+        dirty = run(at("dirty.py"))
+        check("pc1 a named .py with a prose count exits 1 and names the file, "
+              "the line and the claim: exit %r, stdout %r"
+              % (dirty.returncode, dirty.stdout),
+              dirty.returncode == 1 and "dirty.py:1: 7 cases" in dirty.stdout)
+        clean = run(at("clean.py"))
+        check("pc2 NEGATIVE CONTROL: the same command over a clean file exits 0 "
+              "and names nothing - red when the command fails unconditionally: "
+              "exit %r, stdout %r" % (clean.returncode, clean.stdout),
+              clean.returncode == 0 and "cases" not in clean.stdout
+              and "dirty.py" not in clean.stdout)
+        # `other.py` and `dirty.md` hold a count each and are named by no case
+        # below, so a filter that reports every finding is caught by `pc3`.
+        narrow = run(at("clean.py"), at("dirty.py"))
+        check("pc3 a finding in a file nobody named does not fail a run naming "
+              "another: the clean file beside the one with a count reports that "
+              "one, once, and neither other.py nor dirty.md: exit %r, stdout %r"
+              % (narrow.returncode, narrow.stdout),
+              narrow.returncode == 1 and narrow.stdout.count("7 cases") == 1
+              and "other.py" not in narrow.stdout
+              and "dirty.md" not in narrow.stdout)
+        elsewhere = run(at("clean.py"))
+        check("pc4 ...and a run naming only the clean file exits 0 although "
+              "other files in the tree carry a count: exit %r, stdout %r"
+              % (elsewhere.returncode, elsewhere.stdout),
+              elsewhere.returncode == 0 and "other.py" not in elsewhere.stdout)
+        stray = run(at("notes.txt"), at("nowhere.py"))
+        check("pc5 paths the scan does not read (a kind it ignores, a file that "
+              "is not there) exit 2 and each is said aloud, so a filter that "
+              "narrowed to nothing does not read as a clean pass: exit %r, "
+              "stdout %r" % (stray.returncode, stray.stdout),
+              stray.returncode == 2 and "not scanned" in stray.stdout
+              and "notes.txt" in stray.stdout and "nowhere.py" in stray.stdout)
+        doc = run(at("dirty.md"))
+        check("pc6 a named .md with a prose count exits 1 and names it: exit "
+              "%r, stdout %r" % (doc.returncode, doc.stdout),
+              doc.returncode == 1 and "dirty.md:3: 9 cases" in doc.stdout)
+        mixed = run(at("clean.py"), at("nowhere.py"))
+        check("pc7 one read path beside one that is not exits 0 and still names "
+              "the one it did not read: exit %r, stdout %r"
+              % (mixed.returncode, mixed.stdout),
+              mixed.returncode == 0 and "nowhere.py" in mixed.stdout
+              and "not scanned" in mixed.stdout)
+        whole = run()
+        check("pc8 with no path it reads the whole tree, .py and .md both: exit "
+              "%r, stdout %r" % (whole.returncode, whole.stdout),
+              whole.returncode == 1 and "dirty.py:1" in whole.stdout
+              and "other.py:1" in whole.stdout and "dirty.md:3" in whole.stdout)
+        flag = run("--bogus")
+        check("pc9 an unknown flag exits 2 with the usage line: exit %r, stdout "
+              "%r" % (flag.returncode, flag.stdout),
+              flag.returncode == 2 and "usage:" in flag.stdout)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
