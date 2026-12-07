@@ -4911,6 +4911,16 @@ drive reads it before accepting a writer's run as the task's gate
 (`drive-phase.writer_gate`); the basis names the failed condition, or the stream
 and lines that witnessed.
 
+The witness is asked only of a run the drive has already read as a green
+measurement (`drive-phase.run_measured`), and that reading owes a proof the run
+ran something. A positive `ranTotal` is one proof. A run whose runners printed no
+count is not therefore empty: it stands when every gate step exited 0 naming the
+suites it ran (`drive-phase.step_named_suites` - a derived step's listed suites, the
+files a sweep printed a row for, the suite paths its kept command names) and the
+task's own suites are among them (`drive-phase.named_suites_proof`). A step that
+names nothing and prints no count is refused, and the drive's line names the proof
+it took or the reason it measured the gate itself.
+
 It also holds the one spelling of a step the writer's prompt leaves to the phase
 gate because its recorded mean outlives the Bash tool's foreground bound:
 `leave_out_args` and `handed_command` append `--leave-out <step>` to the recorder

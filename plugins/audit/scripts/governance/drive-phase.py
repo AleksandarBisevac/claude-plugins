@@ -8665,8 +8665,10 @@ def writer_gate_command(ctx, phase, task, tree=None, left_out=()):
 # --- the writer's own recorded run as the start's gate ---------------------------
 # A writer the drive dispatches runs the task's gate through the recorder
 # (`writer_gate_command`), on the tree it leaves. That run is taken as the
-# start's gate only when it is a green measurement of the declared steps and
-# the writer's own stream witnesses the call that made it (`_run_witness`):
+# start's gate only when it is a green measurement of the declared steps,
+# proved non-empty by a printed count or, where no runner printed one, by its
+# steps naming the task's own suites (`run_measured`), and the writer's own
+# stream witnesses the call that made it (`_run_witness`):
 # the drive then names it to the recorder (`--reuse-only RUNID:DIGEST`), which
 # recomputes the identity on the tree as it stands, so an edit after the run
 # measures. Every other case measures as before, with the reason on the
@@ -8695,28 +8697,132 @@ def writer_streams(ctx, task):
             if path]
 
 
-def run_measured_refusal(run):
-    """Why the recorded `run` is not a green measurement, or None: its status,
-    a repeated verdict or step, no counted check, a tree the run changed or
-    did not bracket, or a step carrying an `outcome`."""
+def run_measured(run, task):
+    """`(why, proof)` - why the recorded `run` is not a green measurement of
+    `task`'s gate, with `proof` None, or `(None, proof)` naming what proved it
+    non-empty. Refused: its status, a repeated verdict or step, a count of no
+    check, a tree the run changed or did not bracket, or a step carrying an
+    `outcome`.
+
+    A PRINTED COUNT IS ONE PROOF THAT THE RUN RAN SOMETHING, NOT THE ONLY ONE.
+    A `ranTotal` that is a positive count is the proof it always was; one that
+    is a count of nothing, or not a count at all, is refused as it always was.
+    A `ranTotal` of None says only that no runner printed a count it could be
+    read from, which is no evidence of an empty run - so the run is then held
+    to `named_suites_proof`: every gate step exited 0 naming what it ran, and
+    the task's own suites are among what they named."""
     if run.get("status") != GATE_PASSED:
         return "it is %s, not %s" % (run.get("status") or "of no status",
-                                     GATE_PASSED)
+                                     GATE_PASSED), None
     if run.get(_evio.VERDICT_SOURCE):
-        return "it repeated a verdict (%s)" % (run[_evio.VERDICT_SOURCE],)
+        return "it repeated a verdict (%s)" % (run[_evio.VERDICT_SOURCE],), None
     obs = run.get("observations") if isinstance(run.get("observations"), dict) else {}
-    if not _is_count(obs.get("ranTotal")) or obs["ranTotal"] <= 0:
-        return "it counted no check (ranTotal %r)" % (obs.get("ranTotal"),)
+    total = obs.get("ranTotal")
+    if total is None:
+        refused, proof = named_suites_proof(run, task)
+        if refused is not None:
+            return "it printed no check count, and %s" % (refused,), None
+    elif not _is_count(total) or total <= 0:
+        return "it counted no check (ranTotal %r)" % (total,), None
+    else:
+        proof = "its runners counted %d check(s)" % (total,)
     if obs.get("treeMutated") != []:
         return "it does not record an unchanged tree (treeMutated %r)" % (
-            obs.get("treeMutated"),)
+            obs.get("treeMutated"),), None
     for step in [st for st in run.get("steps") or [] if isinstance(st, dict)]:
         if step.get(_evio.STEP_REUSED_KEY):
-            return "its step %s was repeated, not run" % (step.get("name"),)
+            return "its step %s was repeated, not run" % (step.get("name"),), None
         if step.get("outcome"):
             return "its step %s carries the outcome %s" % (step.get("name"),
-                                                         step["outcome"])
-    return None
+                                                         step["outcome"]), None
+    return None, proof
+
+
+def step_named_suites(step):
+    """The suite paths a recorded `step` names as run, each once, in the order
+    found: the suites a derived or joined step's name lists
+    (`_evidence_io.derived_step_suites`), the files a sweep printed a row for
+    (`_evidence_io.sweep_file_cases`), and the words of the command the
+    record keeps that read as a suite (`_phases.gate_entry_commands`,
+    `_phases.is_suite_path`), an option's word left out. A command the record
+    keeps only as a digest names nothing here, since its words are not kept."""
+    found = list(_evio.derived_step_suites(step.get("name")))
+    found += sorted(_evio.sweep_file_cases(step))
+    command = step.get("command")
+    if isinstance(command, str):
+        found += [word for words in _phases.gate_entry_commands(command)
+                  for word in words[1:]
+                  if not word.startswith("-") and _phases.is_suite_path(word)]
+    out = []
+    for path in found:
+        if path not in out:
+            out.append(path)
+    return out
+
+
+def _suite_among(suite, named):
+    """Whether `suite` is one of the `named` paths, each read under
+    `_evidence_io.sweep_path_key` - a bare basename (a `tests.add` entry may be
+    one) matching a named path ending in `/<basename>`."""
+    key = _evio.sweep_path_key(suite)
+    keys = [_evio.sweep_path_key(path) for path in named]
+    if "/" in key:
+        return key in keys
+    return any(each == key or each.endswith("/" + key) for each in keys)
+
+
+def named_suites_proof(run, task):
+    """`(why, proof)` - the proof that `run`, whose runners printed no check
+    count, still ran something: `(None, proof)` when every step of its gate
+    exited 0 naming the suites it ran (`step_named_suites`) and `task`'s own
+    suites are among them, else `(why, None)`.
+
+    THE GATE'S STEPS ARE THE ONES `_evidence_io.declared_steps` READS AS THE
+    GATE: a leading pre-gate step and the red-first steps after it ran ahead of
+    the gate and are none of its steps, so they owe this proof nothing. Every
+    other step owes it - a step that prints no count and names nothing stays
+    refused, because nothing on the record says it ran anything.
+
+    THE TASK'S OWN SUITES are the files its `tests.add` declares and the
+    suites the run's derived steps list - the selection its declared files
+    make is gathered inside the run, so the record is where it is written,
+    and those suites are named by the steps that list them. What that half
+    adds is only that the task holds at least one suite; a task holding none
+    has nothing to find among the named, so the run is refused."""
+    steps = [st for st in run.get("steps") or [] if isinstance(st, dict)]
+    while steps and str(steps[0].get("name")) == _evio.PRE_GATE_STEP:
+        steps = steps[1:]
+    while steps and str(steps[0].get("name")).startswith(
+            _evio.RED_FIRST_STEP_PREFIX):
+        steps = steps[1:]
+    if not steps:
+        return "it holds no gate step to name what it ran", None
+    named = []
+    for step in steps:
+        if step.get("exit") != 0:
+            return "its step %s exited %r, not 0" % (step.get("name"),
+                                                     step.get("exit")), None
+        suites = step_named_suites(step)
+        if not suites:
+            return ("its step %s names no suite it ran, so nothing says it ran "
+                    "anything" % (step.get("name"),)), None
+        named += [path for path in suites if path not in named]
+    own = []
+    for path in _fr.tests_add_files(task) + [
+            path for step in steps
+            for path in _evio.derived_step_suites(step.get("name"))]:
+        if path not in own:
+            own.append(path)
+    if not own:
+        return ("the task declares no suite of its own to find among the ones "
+                "its steps name (%s)" % (", ".join(named),)), None
+    missing = [path for path in own if not _suite_among(path, named)]
+    if missing:
+        return ("no step names the task's own suite(s) %s among the ones they "
+                "ran (%s)" % (", ".join(missing), ", ".join(named))), None
+    return None, ("no runner printed a check count, and every gate step exited 0 "
+                  "naming the suites it ran, the task's own %s among them"
+                  % (", ".join(own),))
 
 
 def declared_step_refusal(ctx, manifest, phase, task, run):
@@ -8750,7 +8856,8 @@ def declared_step_refusal(ctx, manifest, phase, task, run):
 
 def writer_run(ctx, manifest, phase, task, tree=None):
     """`(run, digest, basis)` - the start's newest recorded run, the digest of
-    its record and the witness's basis, when it may stand as the start's gate
+    its record and a basis naming the witness and the proof the run ran
+    something (`run_measured`), when it may stand as the start's gate
     - or `(None, None, why)`, `why` None when there is nothing to say: no run
     of this start, or the newest is one the drive measured itself."""
     fresh = plan_task(ctx, task)
@@ -8767,8 +8874,10 @@ def writer_run(ctx, manifest, phase, task, tree=None):
         why = "a rerun is owed"
     elif run_id in _fr.start_marks(fresh, SPENT_MARK):
         why = "an answer was given over it"
-    why = why or run_measured_refusal(run) or declared_step_refusal(
-        ctx, manifest, phase, fresh, run)
+    proof = None
+    if why is None:
+        why, proof = run_measured(run, fresh)
+    why = why or declared_step_refusal(ctx, manifest, phase, fresh, run)
     if why is not None:
         return None, None, "run %s: %s" % (run_id, why)
     digest = _evio.record_digest(run)
@@ -8779,7 +8888,8 @@ def writer_run(ctx, manifest, phase, task, tree=None):
                                      run_id, digest)
     if not ok:
         return None, None, "run %s is not witnessed (%s)" % (run_id, basis)
-    return run, digest, basis
+    # " - ", never "; ": `did_events` reads a did-line one "; " clause at a time.
+    return run, digest, "%s - %s" % (basis, proof)
 
 
 def writer_gate(ctx, manifest, phase, task, tree=None):

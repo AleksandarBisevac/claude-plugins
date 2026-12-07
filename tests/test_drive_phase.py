@@ -5455,12 +5455,164 @@ def _leave_out_repeat_cases(check, M, manifest, ctx, sweep, left):
         shutil.rmtree(where, ignore_errors=True)
 
 
+def _ucp_stream(where, command, run_id, digest):
+    """A writer stream that ran `command` in the foreground, answered by the
+    recorder's green verdict for `run_id` and `digest` - what the witness takes."""
+    stream = os.path.join(where, "writer-%s.jsonl" % (run_id[-6:],))
+    events = [
+        {"type": "system", "subtype": "init", "session_id": "s"},
+        {"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": "toolu_1", "name": "Bash",
+             "input": {"command": command}}]}},
+        {"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "toolu_1", "is_error": False,
+             "content": "GATE GREEN: every step passed\n"
+                        "  evidence: recorded %s\n  record %s\n"
+                        % (run_id, digest)}]}},
+        {"type": "result", "subtype": "success", "result": "done"}]
+    with open(stream, "w", encoding="utf-8") as fh:
+        fh.write("".join(json.dumps(e) + "\n" for e in events))
+    return stream
+
+
+def _ucp_writer_gate(M, ctx, manifest, phase, task, run, where):
+    """`(got, calls, did)` of `writer_gate` over the writer's witnessed `run`:
+    every seam but the proof, the declared-step check and the witness stubbed,
+    the recorder a function keeping each argv - a repeat it was asked for
+    reads as repeated, anything else as the drive's own measurement."""
+    run_id = run["runId"]
+    stream = _ucp_stream(where, M.writer_gate_command(ctx, phase, task),
+                         run_id, _evio.record_digest(run))
+    held = {"run": run}
+    calls = []
+
+    def run_verb(ctx_, script, args, stdin=None, record=False):
+        calls.append((script, list(args)))
+        held["run"] = (dict(run, reusedFrom={"runId": run_id})
+                       if "--reuse-only" in args
+                       else dict(run, runId=run_id + "-measured"))
+        return 0, "GATE GREEN", ""
+    stubs = {"plan_task": lambda ctx_, task_: task_,
+             "start_run": lambda task_: held["run"],
+             "drive_measured": lambda *a: False,
+             "read_launch": lambda *a, **k: None,
+             "rerun_owed": lambda *a: False,
+             "writer_streams": lambda ctx_, task_: [stream],
+             "note_task": lambda *a, **k: None,
+             "run_verb": run_verb,
+             "keep_measured": lambda *a: None,
+             "keep_pairs": lambda *a: None,
+             "receipt_path": lambda *a: os.path.join(where, "receipt"),
+             "timing_said": lambda *a: None,
+             "sample_check": lambda *a, **k: (None, "no suite sampled")}
+    for name, fn in stubs.items():
+        setattr(M, name, fn)
+    here = dict(ctx, did=[])
+    got = M.writer_gate(here, manifest, phase, task)
+    return got, calls, here["did"]
+
+
+def _unknown_count_cases(check):
+    """(ucp) A writer's witnessed run whose runners printed no check count
+    (`ranTotal` null) stands for the task gate when every gate step exited 0
+    naming the suites it ran and the task's own suites are among them - the
+    drive repeats it and measures nothing a second time. The same run is
+    refused for a task whose suites none of its steps name, a step naming
+    nothing is refused, and a positive count is accepted as before; the
+    basis says which proof was taken.
+
+    RED-FIRST, BOTH DIRECTIONS: `run_measured` accepting any null-count run
+    turns ucp2, ucp3 and ucp6 red; requiring the count again turns ucp1 and
+    ucp5 red - each mutation reddens other cases beside those, by wording. The two tasks differ only in the suite `tests.add` names, so
+    the run handed to both is byte for byte the same."""
+    M, why = _load("drive_phase_unknown_count")
+    if M is None:
+        check("ucp1 the driver loads", False, why)
+        return
+    manifest = {"meta": {"version": 2, "buildCommands": {
+        "sweep": "python3 sweep.py tests/test_mine.py"}},
+        "phases": [{"id": "P1", "testGate": ["sweep"], "tasks": [
+            {"id": "P1.1", "status": "in_progress",
+             "tests": {"gate": ["sweep"],
+                       "add": ["tests/test_mine.py: the new case"]}}]}]}
+    phase = manifest["phases"][0]
+    mine = phase["tasks"][0]
+    theirs = dict(mine, tests={"gate": ["sweep"],
+                               "add": ["tests/test_theirs.py: the new case"]})
+    ctx = {"manifest": "/p/docs/audit/audit-plan.json", "project": "/p",
+           "config": {}}
+    sweep = {"name": "sweep", "command": "python3 sweep.py tests/test_mine.py",
+             "exit": 0, "ran": None, "suiteReader": "none"}
+    derived = {"name": "affected/python: tests/test_near.py", "exit": 0,
+               "ran": None, "suiteReader": "none"}
+    run = {"runId": "2026-12-07T10:00:00Z.ucp001", "status": M.GATE_PASSED,
+           "observations": {"ranTotal": None, "treeMutated": []},
+           "steps": [dict(sweep), dict(derived)]}
+    why, proof = M.run_measured(run, mine)
+    check("ucp1 a null-count run whose sweep step's command names the task's "
+          "own suite, every step exiting 0 and naming what it ran, is a green "
+          "measurement, and the proof names the suites it found: %r"
+          % ((why, proof),),
+          why is None and proof is not None
+          and "no runner printed a check count" in proof
+          and "tests/test_mine.py" in proof and "tests/test_near.py" in proof)
+    why, proof = M.run_measured(run, theirs)
+    check("ucp2 THE OTHER DIRECTION: the same run for a task whose own suite "
+          "no step names is refused, naming the suite it did not find: %r"
+          % ((why, proof),),
+          proof is None and why is not None
+          and "printed no check count" in why
+          and "tests/test_theirs.py" in why)
+    silent = dict(run, steps=[dict(sweep), {"name": "lint", "command":
+                                            "ruff check src", "exit": 0,
+                                            "ran": None}])
+    why, proof = M.run_measured(silent, mine)
+    check("ucp3 a step that prints no count and names no suite it ran is "
+          "refused, as before - by name: %r" % ((why, proof),),
+          proof is None and why is not None and "step lint names no suite" in why)
+    counted = dict(run, observations={"ranTotal": 3, "treeMutated": []},
+                   steps=[{"name": "lint", "exit": 0, "ran": 3}])
+    why, proof = M.run_measured(counted, theirs)
+    zero = dict(counted, observations={"ranTotal": 0, "treeMutated": []})
+    why_zero, proof_zero = M.run_measured(zero, theirs)
+    check("ucp4 a positive count is accepted as before, its proof the count, "
+          "and a count of no check is refused: %r"
+          % ((why, proof, why_zero, proof_zero),),
+          why is None and proof == "its runners counted 3 check(s)"
+          and proof_zero is None and "counted no check" in str(why_zero))
+    where = tempfile.mkdtemp(prefix="drive-unknown-count-")
+    try:
+        got, calls, did = _ucp_writer_gate(M, ctx, manifest, phase,
+                                           dict(mine), run, where)
+        argv = [a for s_, a in calls if s_ == "run-test-gate.py"]
+        check("ucp5 writer_gate takes the null-count run as the gate: its one "
+              "recorder call repeats the writer's run (`--reuse-only`), none "
+              "measures again (`--no-reuse`), and the did-line names the "
+              "proof: %r" % ((argv, did),),
+              got is not None and len(argv) == 1
+              and argv[0].count("--reuse-only") == 1
+              and "--no-reuse" not in argv[0]
+              and sum(1 for c in did if "witnessed run %s" % (run["runId"],) in c
+                      and "no runner printed a check count" in c) == 1)
+        got, calls, did = _ucp_writer_gate(M, ctx, manifest, phase,
+                                           dict(theirs), run, where)
+        check("ucp6 THE OTHER DIRECTION: for the task none of whose suites the "
+              "run names, writer_gate repeats nothing and says why the drive "
+              "measures the gate: %r" % ((got, calls, did),),
+              got is None and calls == []
+              and sum(1 for c in did if "measured by the drive" in c
+                      and "tests/test_theirs.py" in c) == 1)
+    finally:
+        shutil.rmtree(where, ignore_errors=True)
+
+
 def _writer_gate_cases(check):
     """A writer's own recorded run, witnessed by its stream on the tree being
     filed, is the start's gate: the drive repeats it rather than measuring.
     The tree edited after it, a red, or a run the stream does not show each
     measure as before, and a fix leg never binds to the writer's run."""
     _leave_out_drive_cases(check)
+    _unknown_count_cases(check)
     M, why = _load("drive_phase_writer_gate")
     if M is None:
         check("wgw1 the driver loads", False, why)
