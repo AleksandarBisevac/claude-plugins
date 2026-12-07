@@ -6203,6 +6203,8 @@ def base_gate(ctx, phase, task, tree=None):
     run_id, status = ((held[JOINED_KEY], held.get(JOINED_STATUS_KEY))
                       if held.get(JOINED_KEY) else
                       (held.get("of"), red_status(ctx, held, task["id"])))
+    # The ask again names only the start's own `MEASURED_MARK`s: a run another
+    # start joined was not measured by this drive, so it is measured here.
     return None, read_back(ctx, run_id, status,
                            lambda verbose: record_gate(ctx, phase, task, tree,
                                                        verbose=verbose),
@@ -6495,6 +6497,20 @@ def stored_red(ctx, manifest, task):
 # again with `--no-reuse` while that run is still the newest - and `spent`, a
 # verdict an answer was given over, which is not read again.
 RERUN_MARK = "rerun"
+# THE RUNS THIS DRIVE MEASURED ON A START, each `RUNID:DIGEST` as the gate
+# printed it (`evidence: recorded` then `record`), read off the drive's own
+# subprocess. They are the only runs a later gate run of the start may repeat
+# (`--reuse-only`): a row the drive did not see recorded is measured.
+MEASURED_MARK = "measured"
+# A BACKGROUND RUN'S OWN WORD on what it recorded: the launched command carries
+# `--receipt PATH` (`receipt_path`, named by its launch token), and the gate
+# writes `RUNID:DIGEST` there after its record - the drive does not see that
+# subprocess's output, and the plan's row of it is a file a session can
+# rewrite after the run.
+RECEIPT_FLAG = "--receipt"
+RECEIPTS_DIR = "gate-receipts"
+_RECORDED = re.compile(r"evidence: recorded ([^\s;]+)[\s;]*record "
+                       r"(sha256-[0-9a-f]+)")
 SPENT_MARK = "spent"
 
 
@@ -8436,23 +8452,98 @@ def record_gate(ctx, phase, task, tree=None, no_reuse=False, verbose=False):
     in a tree of its own, and recorded in the project's ledger either way.
     `no_reuse` measures even where an earlier verdict on the same tree could be
     repeated: what a `rerun` asks for. `verbose` asks for the long form
-    (`READ_BACK_FORM`), which a read-back reads."""
-    return run_verb(ctx, "run-test-gate.py",
-                    gate_args(ctx, phase, task, tree, no_reuse)
-                    + (READ_BACK_FORM if verbose else []))
+    (`READ_BACK_FORM`), which a read-back reads. The runs it may repeat are
+    the start's `MEASURED_MARK`s, every one read off a run this drive started
+    - its own subprocess's output, or a background run's receipt - and every
+    run it records is noted as one."""
+    named = [] if no_reuse else measured_names(ctx, task)
+    got = run_verb(ctx, "run-test-gate.py",
+                   gate_args(ctx, phase, task, tree, no_reuse, named=named)
+                   + (READ_BACK_FORM if verbose else []))
+    keep_measured(ctx, task, got[1])
+    return got
 
 
-def gate_args(ctx, phase, task, tree=None, no_reuse=False, absolute=False):
+def receipt_path(ctx, token):
+    """Where the background run launched under `token` writes what it recorded
+    (`RECEIPT_FLAG`) - in the drive's state directory, named by the token with
+    every character a file name may not hold replaced."""
+    return os.path.join(state_root(ctx), RECEIPTS_DIR,
+                        re.sub(r"[^A-Za-z0-9._-]", "_", str(token)))
+
+
+def launched_name(ctx, launched, run_id):
+    """`[RUNID:DIGEST]` the background run of the launch mark `launched` wrote
+    to its receipt (`receipt_path`) when it recorded `run_id` - the run's own
+    output, never the plan's row of it, which a session can rewrite after the
+    run - and the receipt removed once read. `[]` when there is no receipt, it
+    does not read, or it names another run: the ask after it then measures,
+    which costs time and never repeats a row this drive did not see recorded.
+    The plan's row is compared against the digest by the gate itself
+    (`_evidence_io.reuse_refusal`)."""
+    token = (launched or {}).get("launch")
+    if not token or not run_id:
+        return []
+    path = receipt_path(ctx, token)
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            named, _bad = _evio.parse_reuse_only(fh.read().split())
+    except (OSError, ValueError):
+        return []
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    return ["%s:%s" % (run_id, named[run_id])] if run_id in named else []
+
+
+def recorded_pairs(text):
+    """`RUNID:DIGEST` for every run a gate's output says it recorded."""
+    return ["%s:%s" % pair for pair in _RECORDED.findall(text or "")]
+
+
+def measured_names(ctx, task):
+    """The `MEASURED_MARK` values noted on `task`'s current start."""
+    return [value for value in _fr.start_marks(plan_task(ctx, task),
+                                               MEASURED_MARK)
+            if isinstance(value, str)]
+
+
+def keep_measured(ctx, task, text):
+    """Note each run `text` (this drive's own gate subprocess's output) says
+    it recorded as a `MEASURED_MARK` on `task`'s start (`keep_pairs`)."""
+    keep_pairs(ctx, task, recorded_pairs(text))
+
+
+def keep_pairs(ctx, task, pairs):
+    """Note each `RUNID:DIGEST` in `pairs` - read off a run this drive started -
+    as a `MEASURED_MARK` on `task`'s start, once. A note that could not be
+    written is not a stop: the run it would have named is then measured
+    again, which costs time and never repeats a row nobody named."""
+    held = set(measured_names(ctx, task))
+    for pair in pairs:
+        if pair in held:
+            continue
+        held.add(pair)
+        note_task(ctx, plan_task(ctx, task),
+                  _fr.mark_note_text(ctx["project"], plan_task(ctx, task),
+                                     MEASURED_MARK, pair))
+
+
+def gate_args(ctx, phase, task, tree=None, no_reuse=False, absolute=False,
+              named=()):
     """The arguments of the task's recorded gate run - one spelling for the
     run the drive makes from the project and the command it hands the
     orchestrator, whose shell may stand anywhere: `absolute` makes each path
-    absolute."""
+    absolute. `named` is the runs a repeat may come from (`--reuse-only`); the
+    command handed out names none, so a hand run measures."""
     where = member_project(ctx, tree)
     fix = os.path.abspath if absolute else (lambda path: path)
     return ([fix(ctx["manifest"]), phase["id"], "--task", task["id"], "--record",
              "--project-dir", fix(ctx["project"])]
             + (["--tree", fix(where)] if where else [])
-            + (["--no-reuse"] if no_reuse else []))
+            + (["--no-reuse"] if no_reuse else [])
+            + [arg for name in named for arg in ("--reuse-only", name)])
 
 
 def task_gate(ctx, phase, task, tree=None):
@@ -10695,19 +10786,28 @@ def launch_token():
     return "%s-%s" % (_utc_stamp(), os.urandom(4).hex())
 
 
-def with_launch(argv, token):
+def with_launch(argv, token, receipt=None):
     """`argv` with its `--launch` value, if any, replaced by `token` - a NEW
-    list, so a relaunch printed again from a mark carries its own token."""
+    list, so a relaunch printed again from a mark carries its own token - and,
+    given `receipt`, its `RECEIPT_FLAG` value replaced by that path."""
+    out = _without_flag(argv, LAUNCH_FLAG) + [LAUNCH_FLAG, token]
+    if receipt is None:
+        return out
+    return _without_flag(out, RECEIPT_FLAG) + [RECEIPT_FLAG, receipt]
+
+
+def _without_flag(argv, flag):
+    """`argv` with every `flag VALUE` pair left out, as a NEW list."""
     out, skip = [], False
     for word in argv or []:
         if skip:
             skip = False
             continue
-        if word == LAUNCH_FLAG:
+        if word == flag:
             skip = True
             continue
         out.append(word)
-    return out + [LAUNCH_FLAG, token]
+    return out
 
 
 def new_gate_row(ctx, launched, key):
@@ -11045,7 +11145,7 @@ def launch_gate(ctx, phase, task, tree, argv=None, why=None,
             ctx, phase, task, tree, no_reuse=rerun_owed(ctx, task),
             absolute=True)
     token = launch_token()
-    argv = with_launch(argv, token)
+    argv = with_launch(argv, token, receipt_path(ctx, token))
     write_launch(ctx, task, {
         "at": _utc_stamp(), "argv": list(argv), "launch": token,
         CANCELLED_BEFORE: int(cancelled), REPLACED_BEFORE: int(replaced)})
@@ -11118,6 +11218,9 @@ def background_gate(ctx, phase, task, tree):
                                       cancelled=count)), None
     spend_launch(ctx, task)
     queue_row(ctx, task, ledger_row(ctx, run_id), since=launched.get("at"))
+    # The run's own receipt names it, and a start mark keeps that name for a
+    # re-ask over the same tree after this one.
+    keep_pairs(ctx, task, launched_name(ctx, launched, run_id))
     return None, read_back(ctx, run_id, status,
                            lambda verbose: record_gate(ctx, phase, task, tree,
                                                        verbose=verbose),
@@ -16387,19 +16490,22 @@ def phase_gate_args(ctx, phase, absolute=False):
             fix(ctx["project"]), "--timeout", str(SIGNOFF_STEP_SECONDS)]
 
 
-def run_phase_gate(ctx, phase, verbose=False):
+def run_phase_gate(ctx, phase, verbose=False, also=()):
     """`(code, stdout, stderr)` of the phase's recorded gate run, over the gate
-    as the plan holds it now; `verbose` as `record_gate`'s."""
+    as the plan holds it now; `verbose` and `also` as `record_gate`'s - the
+    runs named are the sign-off's phase mark and a background run's receipt,
+    both read off runs this drive started."""
     return run_verb(ctx, "run-test-gate.py", phase_gate_args(ctx, phase)
+                    + [arg for name in also for arg in ("--reuse-only", name)]
                     + (READ_BACK_FORM if verbose else []))
 
 
-def phase_gate(ctx, phase, verbose=False):
+def phase_gate(ctx, phase, verbose=False, also=()):
     """`run_phase_gate`, derived first (`derive_phase_gate`)."""
     failed = derive_phase_gate(ctx, phase)
     if failed is not None:
         return failed
-    return run_phase_gate(ctx, phase, verbose)
+    return run_phase_gate(ctx, phase, verbose, also=also)
 
 
 def launch_phase_gate(ctx, phase, head, argv=None, why=None,
@@ -16412,7 +16518,7 @@ def launch_phase_gate(ctx, phase, head, argv=None, why=None,
         argv = ["python3", _loader.script_path("run-test-gate.py")] + \
             phase_gate_args(ctx, phase, absolute=True)
     token = launch_token()
-    argv = with_launch(argv, token)
+    argv = with_launch(argv, token, receipt_path(ctx, token))
     write_launch(ctx, None, {"head": head, "at": _utc_stamp(),
                              "argv": list(argv), "launch": token,
                              CANCELLED_BEFORE: int(cancelled),
@@ -16420,14 +16526,17 @@ def launch_phase_gate(ctx, phase, head, argv=None, why=None,
     return gate_said(ctx, phase["id"], argv, phase_gate=True, why=why)
 
 
-def chosen_phase_gate(ctx, phase, head):
+def chosen_phase_gate(ctx, phase, head, named=()):
     """`(print, None)` while the phase's gate is a background step being
     launched or waited on, else `(None, (code, stdout, stderr))` - its verdict,
     measured inline when the derived gate's recorded mean is under the
     foreground bound, or read back from the row its background run recorded,
     as `chosen_task_gate` reads a task's. A launch at another head is
     forgotten: its run measured a tree the phase no longer is - and so is a
-    launch marked with no launch token, whose run cannot be named."""
+    launch marked with no launch token, whose run cannot be named. `named` is
+    the sign-off's phase mark (`held_names`): the runs this drive saw the
+    phase gate record at `head`, the only ones a run here may repeat, beside
+    a background run's own receipt."""
     launched = read_launch(ctx)
     if not isinstance(launched, dict) or launched.get("head") != head \
             or not launched.get("launch"):
@@ -16439,7 +16548,7 @@ def chosen_phase_gate(ctx, phase, head):
         due, why = gate_in_background(ctx, runnable_entries(
             manifest, _mio.gate_entries(current)[0]))
         if not due:
-            return None, run_phase_gate(ctx, phase)
+            return None, run_phase_gate(ctx, phase, also=named)
         return launch_phase_gate(ctx, phase, head, why=why), None
     found, why = new_gate_row(ctx, launched, ("phase", phase["id"]))
     if found is not None and found[1] == UNREAD:
@@ -16463,8 +16572,10 @@ def chosen_phase_gate(ctx, phase, head):
                                             launched.get("argv"),
                                             cancelled=count)), None
     spend_launch(ctx)
+    also = list(named) + launched_name(ctx, launched, run_id)
     return None, read_back(ctx, run_id, status,
-                           lambda verbose: phase_gate(ctx, phase, verbose),
+                           lambda verbose: phase_gate(ctx, phase, verbose,
+                                                      also=also),
                            "phase gate")
 
 
@@ -16827,6 +16938,21 @@ def held_gate_binds(ctx, phase, held, head):
             and (bound.get("row") or {}).get("runId") == held["runId"])
 
 
+# THE SIGN-OFF'S PHASE MARK: the `RUNID:DIGEST` of each phase gate run this
+# drive saw recorded at the held head, kept on the held green so a later pass
+# over an unchanged phase tip names them (`--reuse-only`) instead of measuring.
+HELD_NAMES = "named"
+
+
+def held_names(held, head):
+    """The `HELD_NAMES` of the held green `held` when it was held at `head`,
+    else `[]` - a run at another tip measured another tree."""
+    if not isinstance(held, dict) or not head or held.get("head") != head:
+        return []
+    return [name for name in held.get(HELD_NAMES) or []
+            if isinstance(name, str)]
+
+
 def drop_held_gate(ctx):
     """Forget the held green run, so the next sign-off measures again: a step
     after the gate refused, and the run it was asked over is not reused."""
@@ -16844,8 +16970,9 @@ def green_phase_gate(ctx, phase, head):
     if held_gate_binds(ctx, phase, held, head):
         ctx["did"].append("phase gate green (reused %s)" % (held["runId"],))
         return list(held.get("banners") or []), None
+    named = held_names(held, head)
     drop_held_gate(ctx)
-    said, measured = chosen_phase_gate(ctx, phase, head)
+    said, measured = chosen_phase_gate(ctx, phase, head, named=named)
     if said is not None:
         return None, said
     code, out, err = measured
@@ -16857,7 +16984,8 @@ def green_phase_gate(ctx, phase, head):
     run_id = _RUN_ID.search(out + err)
     if run_id and head:
         hold_signoff(ctx, "the green phase gate", **{GATE_HELD: {
-            "head": head, "runId": run_id.group(1), "banners": banners}})
+            "head": head, "runId": run_id.group(1), "banners": banners,
+            HELD_NAMES: sorted(set(named) | set(recorded_pairs(out + err)))}})
     ctx["did"].append("phase gate green")
     return banners, None
 

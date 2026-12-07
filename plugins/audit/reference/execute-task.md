@@ -390,6 +390,10 @@ verb writes and refuses, and what the run commands leave behind, is
          <manifestPath> <phaseId> --task <taskId> --record
      ```
 
+     A run by hand MEASURES: it repeats no earlier verdict unless it names that run with
+     `--reuse-only RUNID:DIGEST`, the id and the `record` digest the earlier run printed, so
+     a row written into the plan by anything but a run you saw is never taken as green.
+
      It needs no `--project-dir`: with none it records into the project the manifest is in —
      its git toplevel, or its nearest `.claude/` outside its `docs/audit` directory
      (`_output.project_of_manifest`) — from whatever directory it is run, with or without a
@@ -407,11 +411,16 @@ verb writes and refuses, and what the run commands leave behind, is
      gate adds nothing. The phase's sign-off gate is unchanged, so the wide gate still runs once
      per phase.
 
-     A run over a tree whose identity an earlier MEASURED row already carries repeats that row
-     (`GATE VERDICT REUSED`), and the newest such verdict is the one repeated: a green you
-     recorded by hand supersedes an older red from the drive. The banner names the row it repeats
-     (`repeats:`) and, when a newer row exists for the identity, says why that one was not taken
-     (`newer row:`). To measure instead, pass `--no-reuse`; the drive's `rerun` answer does.
+     A run repeats an earlier MEASURED row (`GATE VERDICT REUSED`) only when that row carries
+     this tree's identity, is the newest verdict for it, AND is a run the caller named with
+     `--reuse-only RUNID:DIGEST`. The identity is the key a repeat is looked up by, never the
+     reason to trust it: the row is plain JSON in the plan, so a row nobody named is measured
+     over, and the run prints `measured, not repeated: run <id> ...` saying whether it was
+     unnamed or its record was rewritten after it was recorded. The drive names only runs it saw
+     recorded itself, so a green you recorded by hand is measured again rather than taken. The
+     banner names the row it repeats (`repeats:`) and, when a newer row exists for the identity,
+     says why that one was not taken (`newer row:`). To measure even a named run, pass
+     `--no-reuse`; the drive's `rerun` answer does.
 
      The writer's own run is what it develops against; **this** run is the one that becomes
      evidence. It has to be yours and not its, for the reason the script exists at all: the

@@ -6957,6 +6957,8 @@ def _record_run(project, args, res, source, commands, manifest, out=print):
                                stages=stages, session_id=identity["sessionId"])
     if pointer["written"]:
         out("  evidence: recorded %s" % (identity["runId"],))
+        out("  record %s" % (pointer.get("digest"),))
+        write_receipt(args, identity["runId"], pointer.get("digest"), out)
         out("  pointer:  %s now names it" % (ids.get("taskId") or args.phase,))
     else:
         # THE RECORD IS THE ONLY COPY, so a record that could not be written is
@@ -7871,6 +7873,54 @@ _STATEMENT_OPENINGS = ("PHASE GATE RAN NO SUITE", "SAME SUITE COUNTED ONCE",
 _ALONE = "machine: this run had the machine to itself"
 
 
+# WHY A MATCHING ROW WAS MEASURED RATHER THAN REPEATED, one line per run, naming
+# the row so a row planted in the plan is visible.
+_REFUSED_WHY = {
+    "unnamed": "no --reuse-only names it",
+    "digest": "the record digest differs from the one named - the record was "
+              "rewritten after it was recorded",
+}
+
+
+def write_receipt(args, run_id, digest, out=print):
+    """Write `RUNID:DIGEST` to `--receipt`'s path when one was given. A receipt
+    that could not be written is said and goes past: the caller then names
+    nothing and its next run measures, which costs time and repeats nothing."""
+    path = getattr(args, "receipt", None)
+    if not path or not digest:
+        return
+    try:
+        parent = os.path.dirname(os.path.abspath(path))
+        os.makedirs(parent, exist_ok=True)
+        _mio.atomic_write_text(path, "%s:%s\n" % (run_id, digest))
+    except Exception as exc:                                   # noqa: BLE001
+        out("  receipt:  NOT written - %s" % (exc,))
+
+
+def unnamed_reuse_line(candidate, refused, named=None):
+    """The line a run that measured prints when a recorded row matched its
+    identity but `_evidence_io.reuse_refusal` refused it (`refused`); a digest
+    refusal names both digests, the one named (`named`) and the one the row
+    reads as now."""
+    why = _REFUSED_WHY.get(refused, refused)
+    if refused == "digest":
+        why += " (named %s, reads %s)" % (
+            (named or {}).get(str(candidate.get("runId") or "")),
+            candidate.get(_ev.RECORD_DIGEST_KEY))
+    return ("[run-test-gate] measured, not repeated: run %s matches this "
+            "identity, but %s" % (candidate.get("runId"), why))
+
+
+def _say_refused(args, out, candidate, refused, named):
+    """Print `unnamed_reuse_line` where this run prints its notes - stderr
+    under `--json`, whose stdout is the one JSON object - when a row matched
+    and was refused; nothing when no row matched."""
+    if refused is None or refused == "none":
+        return
+    (_say_on_stderr if args.as_json else out)(
+        unnamed_reuse_line(candidate, refused, named))
+
+
 def success_line(lines):
     """A green run's one line: its verdict, the run it recorded and the
     pointer that names it, or the raw log an `--own` run wrote.
@@ -7890,8 +7940,9 @@ def success_line(lines):
            for ln in said):
         return None
     records = [" ".join(ln.split()) for ln in said
-               if ln.startswith(("evidence: recorded ", "pointer: ",
-                                 "raw log: "))]
+               if ln.startswith(("evidence: recorded ", "record ",
+                                 "pointer: ", "raw log: ",
+                                 "[run-test-gate] measured, not repeated"))]
     return _output.success_line("[run-test-gate] %s" % (verdicts[0],),
                                 "; ".join([""] + records) if records else "")
 
@@ -8051,12 +8102,22 @@ def build_parser():
                         "record in the plan could not be stored exits 3 "
                         "(0 passed, 1 failed, 2 usage, 3 not recorded on "
                         "either verdict)")
-    # THE OPERATOR'S WAY BACK TO A MEASUREMENT, and the reason a repeat is
-    # allowed to be the default at all: a cache with no override is a cache that
-    # gets deleted by hand. It suppresses the LOOKUP and not the identity - the
+    # THE OPERATOR'S WAY BACK TO A MEASUREMENT even over a run named by
+    # `--reuse-only`: a cache with no override is a cache that gets deleted by
+    # hand. It suppresses the LOOKUP and not the identity - the
     # record this run writes still carries one, or a forced run would leave
     # nothing for the next one to match.
     p.add_argument("--no-reuse", dest="no_reuse", action="store_true")
+    # THE ONLY WAY A TASK OR PHASE RUN REPEATS A VERDICT: the caller names the
+    # run it saw recorded, by run id and by the `record <digest>` the recorder
+    # printed (`_evidence_io.reuse_refusal`). A row nobody named is measured,
+    # since the plan is a file a session can rewrite.
+    p.add_argument("--reuse-only", dest="reuse_only", action="append",
+                   default=[], metavar="RUNID:DIGEST")
+    # A CALLER THAT CANNOT READ THIS RUN'S OUTPUT - the drive, for a run it
+    # launched to the background - names a file for the run's own word on what
+    # it recorded: `RUNID:DIGEST`, written after the record (`write_receipt`).
+    p.add_argument("--receipt", dest="receipt", default=None, metavar="PATH")
     # A CALLER THAT STARTED THIS RUN IN THE BACKGROUND names it with a token of
     # its own, kept on the run's record (`_evidence_io.RECORD_KEY`), so it finds
     # the record of exactly this run rather than of whichever run came last.
@@ -8415,6 +8476,11 @@ def main(argv, out=print):
     # `reuse_identity` and the lookup it feeds are both a cost this run has
     # no question to spend them on.
     started = time.monotonic()
+    named, bad_names = _ev.parse_reuse_only(args.reuse_only)
+    if bad_names:
+        out("[run-test-gate] --reuse-only takes RUNID:DIGEST, the run id and "
+            "the `record` digest a recorded run printed; not that shape, so "
+            "named nothing: %s" % (", ".join(bad_names),))
     # `(source row, repeated names, commands to measure)` when only some of the
     # gate is to run (`repeat_plan`), else None.
     part = None
@@ -8462,19 +8528,25 @@ def main(argv, out=print):
             repeatable, graded_commands = repeat_plan(commands,
                                                       identity["grading"])
             if repeatable and not args.no_reuse:
-                found = _ev.reusable_run(
+                candidate = _ev.reuse_candidate(
                     _ev.read_rows(project,
                                   manifest_path=args.manifest)["rows"], source,
                     subject_ids(args.phase, args.task, source),
                     identity["key"], REUSABLE_STATUS, steps=repeatable)
-                if found is not None:
-                    part = (found, repeatable, graded_commands)
+                refused = _ev.reuse_refusal(candidate, named)
+                if refused is None:
+                    part = (candidate, repeatable, graded_commands)
+                _say_refused(args, out, candidate, refused, named)
         elif not args.no_reuse:
             ledger = _ev.read_rows(project,
                                    manifest_path=args.manifest)["rows"]
-            prior = _ev.reusable_run(ledger, source,
-                                     subject_ids(args.phase, args.task, source),
-                                     identity["key"], REUSABLE_STATUS)
+            candidate = _ev.reuse_candidate(
+                ledger, source, subject_ids(args.phase, args.task, source),
+                identity["key"], REUSABLE_STATUS)
+            refused = _ev.reuse_refusal(candidate, named)
+            if refused is None:
+                prior = candidate
+            _say_refused(args, out, candidate, refused, named)
             newer = _ev.newer_for_identity(ledger, identity["key"], prior)
     # LAST ROUND'S REDS, AS A STAGE OF THEIR OWN (`red_first_stage`): a
     # task-scope run that measures, when the task's previous run was red. A

@@ -18632,7 +18632,7 @@
     {
       "id": "BUG-92-zs2",
       "title": "CI red on ci/p201 at b2d5ea8 (run 47732522564)",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-07T03:20:17Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -18642,7 +18642,7 @@
       "actual": null,
       "files": [],
       "taskId": "P201.12-zs2",
-      "fixedIn": null,
+      "fixedIn": "4d27bbbb120d",
       "notes": null
     }
   ],

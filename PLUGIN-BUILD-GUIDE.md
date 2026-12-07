@@ -4656,9 +4656,24 @@ what remains for the reads that must still answer for the rest of the plan. The 
 refuses such a plan for itself.
 `validate-manifest.py` warns on each record `reader_rule_problems()` lists.
 
-**The subject's newest run decides whether anything is repeated.** `reusable_run()` repeats the
+**The subject's newest run decides whether anything is repeated.** `reuse_candidate()` takes the
 newest measurement of an identity only while no newer run held by the same subject
 (`holder_key()`) stands under another identity or on the other gate.
+
+**A repeat is made only from a run its caller named.** The identity is the key a candidate is
+found by, not a reason to trust it: the record is plain JSON a session running as the same user
+can rewrite, and no key can be kept from such a session. So `reusable_run()` repeats the candidate
+only when `--reuse-only RUNID:DIGEST` names its `runId` and `record_digest()` of the record as read
+equals the named digest; `reuse_refusal()` says which refusal it is otherwise (not named, digest
+differs, nothing matched), and a run that measured over a refused row prints that row's id. The
+recorder prints the digest of the record as the save stores it (`stored_record_digest()`: the
+save's own scrub, then `record_digest()`), so a step command holding a machine path digests the
+same on both sides. A newer unnamed row is never passed over for an older named one: the newest
+still decides. `drive-phase.py` names only runs it started — read off its own subprocess's output,
+or for a background run off the `--receipt` file that run writes (`launched_name()`) — kept as a
+`measured` start mark, and at sign-off as the held green's `named` list (`held_names()`); a
+start's first gate run names nothing and measures. `--full` and `--base-of` runs do not repeat
+through this path at all.
 
 **The plan-movement row is the second of C4's two events.** `task.testEvidence` /
 `phase.testEvidence` is written **only after the pointer lands**, naming both ends of the move; a

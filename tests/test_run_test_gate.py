@@ -84,6 +84,31 @@ HAS_KILLPG = hasattr(os, "killpg")
 SENDS_REAL_SIGNALS = not hasattr(signal, "CTRL_C_EVENT")
 
 
+
+_RECORDED = re.compile(r"evidence: recorded (\S+)[\s;]*record (sha256-[0-9a-f]+)")
+
+
+def _recorded_names(text):
+    """`RUNID:DIGEST` for every run `text` (a run's printed lines) says it
+    recorded, read off its `evidence: recorded` and `record` lines - what a
+    caller that saw the run measure names to `--reuse-only`."""
+    return ["%s:%s" % pair for pair in _RECORDED.findall(text or "")]
+
+
+def _held_names(root, mp):
+    """`--reuse-only` arguments naming every run the plan `mp` holds a record
+    of, with the digest each record has now - for a case about what a repeat
+    carries, whose caller names the runs it saw recorded."""
+    rows = _ev_io.read_rows(root, manifest_path=mp)["rows"]
+    return _reuse_only(["%s:%s" % (r["runId"], r[_ev_io.RECORD_DIGEST_KEY])
+                        for r in rows if r.get(_ev_io.RECORD_DIGEST_KEY)])
+
+
+def _reuse_only(names):
+    """The `--reuse-only` arguments naming each of `names`."""
+    return [arg for name in names for arg in ("--reuse-only", name)]
+
+
 def console_events():
     """The values `os.kill` delivers as console-control events here; () on posix.
 
@@ -7781,10 +7806,13 @@ def _unrecorded_cases(check):
         _harness.git(root, *arg, prefix=_PLAIN_GIT)
     evdir = os.path.join(root, "docs", "audit", "evidence")
 
+    _seen = []
+
     def _run(phase, *extra):
         lines = []
-        code = M.main([mp, phase, "--project-dir", root] + list(extra),
-                      out=lines.append)
+        code = M.main([mp, phase, "--project-dir", root] + list(extra)
+                      + _reuse_only(_seen), out=lines.append)
+        _seen.extend(_recorded_names("\n".join(lines)))
         return code, "\n".join(lines)
 
     # --- a --record run that stored nothing --------------------------------
@@ -8446,10 +8474,13 @@ def _reuse_cases(check):
         _harness.git(root, *arg, prefix=_PLAIN_GIT)
     evdir = os.path.join(root, "docs", "audit", "evidence")
 
+    _seen = []
+
     def _run(*extra):
         lines = []
         code = M.main([mp, "P1", "--project-dir", root, "--record"]
-                      + list(extra), out=lines.append)
+                      + list(extra) + _reuse_only(_seen), out=lines.append)
+        _seen.extend(_recorded_names("\n".join(lines)))
         return code, "\n".join(lines)
 
     # --- what the identity is made of, asked directly -----------------------
@@ -8757,8 +8788,8 @@ def _reuse_cases(check):
           and "no command ran" in (second["observations"]["treeBasis"] or ""))
 
     json_lines = []
-    code_json = M.main([mp, "P1", "--project-dir", root, "--json"],
-                       out=json_lines.append)
+    code_json = M.main([mp, "P1", "--project-dir", root, "--json"]
+                       + _reuse_only(_seen), out=json_lines.append)
     payload = json.loads("\n".join(json_lines))
     check("ru10 ...and the MACHINE half says it as well, which is the third "
           "surface and the one a CI job reads. A consumer switching on `status` "
@@ -8901,7 +8932,7 @@ def _reuse_cases(check):
         return row
 
     refused = [w for w in sorted(M.NOT_REUSABLE_STATUS)
-               if _ev_io.reusable_run([_row(w)], "phase", ids, identity["key"],
+               if _ev_io.reuse_candidate([_row(w)], "phase", ids, identity["key"],
                                       M.REUSABLE_STATUS) is not None]
     check("ru19 ...and not one of the refused words is repeated, each asserted "
           "on its own row. Three of them are facts about the MACHINE or the "
@@ -8913,7 +8944,7 @@ def _reuse_cases(check):
     check("ru20 THE PAIRED POSITIVE, and it is the one that makes the case above "
           "a measurement rather than a function that always answers None: the "
           "same row with a repeatable word IS found",
-          _ev_io.reusable_run([_row("passed")], "phase", ids, identity["key"],
+          _ev_io.reuse_candidate([_row("passed")], "phase", ids, identity["key"],
                               M.REUSABLE_STATUS) is not None,
           repr(identity["key"]))
 
@@ -8928,14 +8959,14 @@ def _reuse_cases(check):
           "has to NAME the run it came from, which makes somebody else's phase, "
           "and the same ids under a different pointer scope, two wrong runs to "
           "name: %r"
-          % ([_ev_io.reusable_run([r], "phase", ids, identity["key"],
+          % ([_ev_io.reuse_candidate([r], "phase", ids, identity["key"],
                                   M.REUSABLE_STATUS)
               for r in (other_phase, other_scope)],),
-          _ev_io.reusable_run([other_phase], "phase", ids, identity["key"],
+          _ev_io.reuse_candidate([other_phase], "phase", ids, identity["key"],
                               M.REUSABLE_STATUS) is None
-          and _ev_io.reusable_run([other_scope], "phase", ids, identity["key"],
+          and _ev_io.reuse_candidate([other_scope], "phase", ids, identity["key"],
                                   M.REUSABLE_STATUS) is None
-          and _ev_io.reusable_run([task_row], "task",
+          and _ev_io.reuse_candidate([task_row], "task",
                                   M.subject_ids("P1", "P1.1", "task"),
                                   identity["key"], M.REUSABLE_STATUS)
           is not None)
@@ -8944,7 +8975,7 @@ def _reuse_cases(check):
           "the same refusal `field_state` makes one module over: `None == None` "
           "is True in Python and false in English, and a tree git would not "
           "describe must never repeat a verdict taken on a tree it could",
-          _ev_io.reusable_run([_row("passed", {_ev_io.REUSE_KEY: None})],
+          _ev_io.reuse_candidate([_row("passed", {_ev_io.REUSE_KEY: None})],
                               "phase", ids, None, M.REUSABLE_STATUS) is None)
 
     # THE NEWEST MEASURED ROW FOR THE IDENTITY DECIDES, never an older red that
@@ -8953,7 +8984,7 @@ def _reuse_cases(check):
                                "ts": "2026-01-01T00:00:00Z"})
     _new_green = _row("passed", {"runId": "R-new-green",
                                  "ts": "2026-01-02T00:00:00Z"})
-    _take = lambda rows: _ev_io.reusable_run(  # noqa: E731
+    _take = lambda rows: _ev_io.reuse_candidate(  # noqa: E731
         rows, "phase", ids, identity["key"], M.REUSABLE_STATUS)
     check("ru40 an older red and a newer recorded green: the green is what a "
           "repeat names, whichever order the ledger lists them in: %r"
@@ -9103,7 +9134,9 @@ def _reuse_cases(check):
         status="passed"))
     with open(shard_path, "w") as fh:
         json.dump(shard_body, fh)
-    allow_code, allow_text = _run()
+    allow_code, allow_text = _run(
+        "--reuse-only", "planted-passed:%s" % (_ev_io.record_digest(
+            shard_body[_ev_io.RECORD_KEY]),))
     check("ru24b ...and the same planting saying `passed` IS repeated, so the "
           "measurement above is the status filter and not a planting that "
           "moved the identity: exit=%r %r"
@@ -9251,10 +9284,13 @@ def _part_reuse_cases(check):
             said = fh.read().split()
         return said.count("tree"), said.count("plan")
 
+    _seen = []
+
     def _run(*extra):
         lines = []
         code = M.main([mp, "P1", "--project-dir", root, "--record"]
-                      + list(extra), out=lines.append)
+                      + list(extra) + _reuse_only(_seen), out=lines.append)
+        _seen.extend(_recorded_names("\n".join(lines)))
         return code, "\n".join(lines), _printed_run(evdir, "\n".join(lines))
 
     def _step(row, name):
@@ -9465,8 +9501,8 @@ _PGO_BUILD = {"sweep": "python3 sweep.py", "browser": "python3 browser.py"}
 def _pgo_run(root, mp, evdir, *extra):
     """`(code, text, newest row)` of one recorded run of the gate."""
     lines = []
-    code = M.main([mp, "P1", "--project-dir", root, "--record"] + list(extra),
-                  out=lines.append)
+    code = M.main([mp, "P1", "--project-dir", root, "--record"] + list(extra)
+                  + _held_names(root, mp), out=lines.append)
     return code, "\n".join(lines), _printed_run(evdir, "\n".join(lines))
 
 
@@ -10459,7 +10495,8 @@ def _hand_run_project_cases(check):
         # The same plan named absolutely from somewhere else entirely: the
         # project still comes from the manifest, never from the shell's cwd.
         os.chdir(here)
-        codes.append(M.main([os.path.join(root, rel), "P1", "--record"],
+        codes.append(M.main([os.path.join(root, rel), "P1", "--record"]
+                            + _held_names(root, os.path.join(root, rel)),
                             out=said.append))
         rows = _ev_io.read_rows(root, manifest_path=_ev_io.plan_file_of(root))["rows"]
         strays = [p for p in (os.path.join(audit, ".claude"),
@@ -11735,8 +11772,8 @@ def _affected_cases(check):
     M.selection_key = slow_key
     try:
         began = time.monotonic()
-        M.main([mpath, "P1", "--task", "P1.2", "--project-dir", root, "--record"],
-               out=[].append)
+        M.main([mpath, "P1", "--task", "P1.2", "--project-dir", root, "--record"]
+               + _held_names(root, mpath), out=[].append)
         wall_ms = int((time.monotonic() - began) * 1000)
     finally:
         M.reuse_identity = held_identity
@@ -13496,7 +13533,7 @@ def _rf_round(root, mpath, log, task_fails, write=True):
     before = len(_ps_calls(log))
     said = []
     code = M.main([mpath, "P1", "--task", "P1.1", "--project-dir", root,
-                   "--record"], out=said.append)
+                   "--record"] + _held_names(root, mpath), out=said.append)
     rows = [r for r in _ev_io.read_rows(root, manifest_path=mpath)["rows"]
             if r.get("taskId") == "P1.1"
             and r.get("scope") != _ev_io.BASE_SCOPE]
@@ -15378,7 +15415,8 @@ def _gate_reach_cases(check):
     def run(task_id, extra=()):
         lines = []
         code = M.main([mpath, "P1", "--task", task_id, "--project-dir", root,
-                       "--record"] + list(extra), out=lines.append)
+                       "--record"] + list(extra) + _held_names(root, mpath),
+                      out=lines.append)
         return code, lines, _task_run(evidence, task_id)
 
     def gap_paths(reach):
@@ -15622,7 +15660,7 @@ def _gate_reach_cases(check):
             code_c, lines_c, row_c = run("P1.1")
             jlines_c = []
             M.main([mpath, "P1", "--task", "P1.1", "--project-dir", root,
-                    "--json"], out=jlines_c.append)
+                    "--json"] + _held_names(root, mpath), out=jlines_c.append)
         finally:
             M.gate_reach = real_reach
         try:
@@ -17414,6 +17452,88 @@ def _no_row_cases(check):
             _harness.remove_tree(path)
 
 
+def _named_reuse_cases(check):
+    """(nqr) A recorded verdict is repeated only from a run its caller NAMES by
+    run id and record digest: a row written into the plan by hand - copied off
+    a real recorded run, its run id changed, its identity still matching the
+    tree - is measured when nothing names it, repeated when it is named with
+    the digest of the record as it stands, and measured again once the record
+    is edited after the digest was taken. Task scope and phase scope alike."""
+    root, mp, shard = _lr_repo()
+
+    def ask(scope_args, *extra):
+        lines = []
+        code = M.main([mp, "P1", "--project-dir", root, "--record"]
+                      + list(scope_args) + list(extra), out=lines.append)
+        return code, "\n".join(lines)
+
+    def plant(scope_args, run_id, edit=None):
+        """Plant a copy of the scope's own record under `run_id`, dated after
+        it; return the digest of the copy as planted, then apply `edit`."""
+        _raw, body = _lr_read(shard)
+        holder = (_lr_subject(body, "P1.1") if scope_args
+                  else body)
+        key = "lastRun" if scope_args else _ev_io.RECORD_KEY
+        copy = json.loads(json.dumps(holder[key]))
+        copy["runId"] = run_id
+        copy["at"] = "2099-01-02T00:00:00Z"
+        holder[key] = copy
+        digest = _ev_io.record_digest(copy)
+        if edit is not None:
+            edit(copy)
+        with open(shard, "w") as fh:
+            json.dump(body, fh)
+        return digest
+
+    def rewrite(record):
+        steps = [s for s in record.get("steps") or [] if "exit" in s]
+        if steps:
+            steps[0]["exit"] = 1 - (steps[0]["exit"] or 0)
+        else:
+            record["status"] = "failed"
+
+    for tag, scope_args in (("task", ("--task", "P1.1")), ("phase", ())):
+        first, _t = ask(scope_args, "--no-reuse")
+        plant(scope_args, "planted-%s" % (tag,))
+        code_a, text_a = ask(scope_args)
+        check("nqr1-%s an UNNAMED planted row with a matching identity and "
+              "status passed is MEASURED, not repeated, and the run says so "
+              "once, naming the row: %r" % (tag, (first, code_a,
+                                                  text_a[-400:])),
+              first == M.E_OK and code_a == M.E_OK
+              and "GATE VERDICT REUSED" not in text_a
+              and "part repeated" not in text_a
+              and text_a.count("measured, not repeated: run planted-%s "
+                               "matches this identity, but no --reuse-only "
+                               "names it" % (tag,)) == 1)
+        digest = plant(scope_args, "planted-%s" % (tag,))
+        code_b, text_b = ask(scope_args, "--reuse-only",
+                             "planted-%s:%s" % (tag, digest))
+        check("nqr2-%s THE ALLOW TWIN: the same row named with its run id and "
+              "its digest IS repeated, and the repeat names it: %r"
+              % (tag, (code_b, text_b[:300])),
+              code_b == M.E_OK and "GATE VERDICT REUSED" in text_b
+              and "planted-%s" % (tag,) in text_b
+              and "measured, not repeated" not in text_b)
+        digest = plant(scope_args, "planted-%s" % (tag,), edit=rewrite)
+        code_c, text_c = ask(scope_args, "--reuse-only",
+                             "planted-%s:%s" % (tag, digest))
+        check("nqr3-%s the row EDITED after its digest was taken is measured, "
+              "and the line names the digest mismatch: %r"
+              % (tag, (code_c, text_c[-400:])),
+              "GATE VERDICT REUSED" not in text_c
+              and text_c.count("measured, not repeated: run planted-%s "
+                               "matches this identity, but the record digest "
+                               "differs" % (tag,)) == 1)
+    printed = re.findall(r"record (sha256-[0-9a-f]+)", ask(
+        ("--task", "P1.1"), "--no-reuse")[1])
+    _raw, body = _lr_read(shard)
+    check("nqr4 the recorder prints the digest of the record it wrote, the "
+          "one a reader computes off the shard: %r" % (printed,),
+          printed == [_ev_io.record_digest(
+              _lr_subject(body, "P1.1").get("lastRun"))])
+
+
 def _record_repeat_gate_cases(check):
     """(rpt) A WHOLE repeat at gate level - reuse on, a second run - carries the
     steps of the run it repeated on its record, with a ledger to read and with
@@ -17426,7 +17546,8 @@ def _record_repeat_gate_cases(check):
     def ask(*extra):
         lines = []
         code = M.main([mp, "P1", "--project-dir", root, "--record",
-                       "--task", "P1.1"] + list(extra), out=lines.append)
+                       "--task", "P1.1"] + list(extra) + _held_names(root, mp),
+                      out=lines.append)
         _raw, body = _lr_read(shard)
         # As a reader resolves it: a whole repeat stores its copied steps
         # once, in the run it carries (`resolved_shared`).
@@ -17664,8 +17785,8 @@ def _record_part_reuse_cases(check):
             record."""
             _harness.remove_tree(evdir)
             lines = []
-            code = M.main([mp, "P1", "--project-dir", root, "--record"],
-                          out=lines.append)
+            code = M.main([mp, "P1", "--project-dir", root, "--record"]
+                          + _held_names(root, mp), out=lines.append)
             return code, "\n".join(lines), _printed_run(evdir, "\n".join(lines))
 
         def source(row, name):
@@ -17889,7 +18010,8 @@ def _ledger_gone_cases(check):
               and (alone["couple --basis-run"] or [None])[0] == runs.get("phase"))
         rl = []
         code = M.main([mp_gone, "P1", "--project-dir", gone, "--record",
-                       "--task", "P1.1"], out=rl.append)
+                       "--task", "P1.1"] + _held_names(gone, mp_gone),
+                      out=rl.append)
         shard = os.path.join(gone, "docs", "audit", "phases", "P1.json")
         _raw, body = _lr_read(shard)
         record = _lr_subject(body, "P1.1").get("lastRun") or {}
@@ -18025,24 +18147,26 @@ def _plan_handed_cases(check):
         # lookup was HANDED is the claim: the rows it searched, captured at
         # `reusable_run`, with a run of the first plan as the control that
         # the capture sees a record at all.
-        real_reusable = M._ev.reusable_run
+        real_reusable = M._ev.reuse_candidate
         searched = []
 
         def capturing(rows, *a, **k):
             searched.append([r.get("runId") for r in rows or []
                              if isinstance(r, dict)])
             return real_reusable(rows, *a, **k)
-        M._ev.reusable_run = capturing
+        M._ev.reuse_candidate = capturing
         try:
             reuse_lines = []
             code_b = M.main([mp_b, "P1", "--project-dir", root, "--record",
-                             "--task", "P1.1"], out=reuse_lines.append)
+                             "--task", "P1.1"] + _held_names(root, mp_a),
+                            out=reuse_lines.append)
             searched_b, searched[:] = list(searched), []
             code_a2 = M.main([mp_a, "P1", "--project-dir", root, "--record",
-                              "--task", "P1.1"], out=[].append)
+                              "--task", "P1.1"] + _held_names(root, mp_a),
+                             out=[].append)
             searched_a = list(searched)
         finally:
-            M._ev.reusable_run = real_reusable
+            M._ev.reuse_candidate = real_reusable
         record_b = (_lr_subject(_mio_load(mp_b)["phases"][0], "P1.1")
                     .get("lastRun") or {})
         check("tp5 NOT REUSED: the second plan's P1.1, run with reuse on, "
@@ -18903,6 +19027,7 @@ STAGES = (("swc-block", "_sweep_cases_cases"),
           ("nrw-block", "_no_row_cases"),
           ("frr-block", "_full_record_cases"),
           ("rpt-block", "_record_repeat_gate_cases"),
+          ("nqr-block", "_named_reuse_cases"),
           ("rwd-block", "_record_wording_cases"),
           ("rpr-block", "_record_part_reuse_cases"),
           ("gte-block", "_gate_task_env_cases"),

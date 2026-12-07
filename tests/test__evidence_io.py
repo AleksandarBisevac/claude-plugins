@@ -551,11 +551,11 @@ def _cases(check):
         check("mq4 A VERDICT A MUTE EXCUSED IS NOT REPEATED: whether the mute "
               "still holds depends on the day it is graded, which no content "
               "identity can see - so `reusable_run` measures again: %r"
-              % (M.reusable_run(_mr_rows, "task", {"taskId": "P1.2"},
+              % (M.reuse_candidate(_mr_rows, "task", {"taskId": "P1.2"},
                                 "k-mute", ("passed", "failed")),),
-              M.reusable_run(_mr_rows, "task", {"taskId": "P1.2"}, "k-mute",
+              M.reuse_candidate(_mr_rows, "task", {"taskId": "P1.2"}, "k-mute",
                              ("passed", "failed")) is None
-              and M.reusable_run([dict(_mr_rows[0], muted=None)], "task",
+              and M.reuse_candidate([dict(_mr_rows[0], muted=None)], "task",
                                  {"taskId": "P1.2"}, "k-mute",
                                  ("passed", "failed")) is not None)
 
@@ -809,7 +809,7 @@ def _cases(check):
                           **{"runId": "MO-A", "ts": _mo_early_text}),
                      dict(_mr_rows[0], muted=None,
                           **{"runId": "MO-B", "ts": _mo_late_text})]
-        _mo_reused = M.reusable_run(_mo_reuse, "task", {"taskId": "P1.2"},
+        _mo_reused = M.reuse_candidate(_mo_reuse, "task", {"taskId": "P1.2"},
                                     "k-mute", ("passed", "failed"))
         check("mo2 `reusable_run` repeats the run whose ts names the later "
               "MOMENT: %r" % ((_mo_reused or {}).get("runId"),),
@@ -2807,7 +2807,7 @@ def _part_repeat_cases(check):
           and (written[1] or {}).get(M.VERDICT_SOURCE) == "part-reused")
 
     def source(rows_in, steps_in):
-        got = _harness.attempt(lambda: M.reusable_run(
+        got = _harness.attempt(lambda: M.reuse_candidate(
             rows_in, "phase", ids, key, frozenset(("passed", "failed")),
             steps=steps_in))
         return got if not got[0] else (True, (got[1] or {}).get("runId"))
@@ -3143,7 +3143,7 @@ def _worktree_ledger_cases(check):
           == ["run-a", "run-b", "run-m"] and M.verify(main)["ok"],
           repr((read["files"], M.verify(main).get("findings"))))
     check("ew5 the reuse lookup finds a run recorded in a worktree-keyed file, "
-          "by its task", (M.reusable_run(read["rows"], "task", {"taskId": "P48.1",
+          "by its task", (M.reuse_candidate(read["rows"], "task", {"taskId": "P48.1",
                           "phaseId": "P48"}, "key-P48.1", ("passed",))
                           or {}).get("runId") == "run-a")
     shared_cfg = dict(_journal_io.load_config(wt_a),
@@ -4019,7 +4019,7 @@ def _full_status_cases(check):
         phase_scope_row = {"runId": "run-phase", "ts": "2026-01-04T00:00:00Z",
                            "scope": "phase", "status": "passed",
                            "phaseId": "P1", "reuseKey": "k1"}
-        reused = M.reusable_run([head1, head2, phase_scope_row], M.FULL_SCOPE,
+        reused = M.reuse_candidate([head1, head2, phase_scope_row], M.FULL_SCOPE,
                                 {"head": "h1"}, "k1", ["passed"])
         check("fs16 WIDEN-ONLY: reusable_run over scope:full matches the row "
               "measured at the SAME head and never the other head or a "
@@ -7284,13 +7284,13 @@ def ri_answers(rows):
                        for k, v in M.latest_by_subject(rows).items()),
         "byRun": dict((rid, seen(M.row_by_run(rows, rid)))
                       for rid in ("R1", "R2", "R3", "R5", "R6", "R7", "R9")),
-        "reuseWhole": run_of(M.reusable_run(
+        "reuseWhole": run_of(M.reuse_candidate(
             rows, "task", {"taskId": "P1.1", "phaseId": "P1"}, "sha256:k1",
             ("passed",))),
-        "reusePart": run_of(M.reusable_run(
+        "reusePart": run_of(M.reuse_candidate(
             rows, "task", {"taskId": "P1.3", "phaseId": "P1"}, "sha256:k3",
             ("passed",), steps=["lint"])),
-        "reuseOtherKey": run_of(M.reusable_run(
+        "reuseOtherKey": run_of(M.reuse_candidate(
             rows, "task", {"taskId": "P1.1", "phaseId": "P1"}, "sha256:moved",
             ("passed",))),
         "partSources": M.repeated_step_sources(M.row_by_run(rows, "R6")),
@@ -7429,7 +7429,7 @@ def _one_reader_cases(check):
                        if r.get("taskId") == "P1.1"],),
               repeat.get(M.VERDICT_SOURCE) == M.REUSED
               and M.row_by_run(lone, "R1") is None
-              and M.reusable_run(lone, "task", {"taskId": "P1.1",
+              and M.reuse_candidate(lone, "task", {"taskId": "P1.1",
                                                 "phaseId": "P1"},
                                  "sha256:k1", ("passed",)) is None)
     finally:
@@ -9958,7 +9958,7 @@ def _wh_answers(rows, ids, scope, subject):
         "latest_by_subject": M.latest_by_subject(rows).get((scope, subject)),
         "newest_or_unreadable, asked with nothing said lost":
             M.newest_or_unreadable(rows, [], scope, subject)["row"],
-        "reusable_run": M.reusable_run(rows, scope, ids, _WH_KEY,
+        "reusable_run": M.reuse_candidate(rows, scope, ids, _WH_KEY,
                                        ("passed", "failed")),
         "by hand: its id": M.newest_row(mine_task if scope == "task"
                                         else mine_phase),
@@ -10052,7 +10052,7 @@ def _withheld_cases(check):
         fb_ids = {"taskId": "P1.3", "phaseId": "P1"}
         fb_same = M.newest_row([r for r in prows
                                 if M._same_subject(r, fb_ids)])
-        fb_reuse = M.reusable_run(prows, "phase", fb_ids, _WH_KEY,
+        fb_reuse = M.reuse_candidate(prows, "phase", fb_ids, _WH_KEY,
                                   ("passed", "failed"))
         fb_latest = M.latest_by_subject(prows).get(("task", "P1.3"))
         p12 = M.newest_row([r for r in prows if M._same_subject(
@@ -10648,7 +10648,7 @@ def _holder_cases(check):
     tmp = _harness.fixture_root("audit-evidence-holder-")
     try:
         green, red = _ho_rows("phase")
-        found = M.reusable_run([green, red], "task", ids, "sha256:key",
+        found = M.reuse_candidate([green, red], "task", ids, "sha256:key",
                                statuses)
         # THE OTHER LEDGER STATE: the newer red held only as the task's
         # record, the green only as a ledger row.
@@ -10656,7 +10656,7 @@ def _holder_cases(check):
         M.append_row(root, green)
         wrote = M.write_record(root, mpath, "phase", ids, M.run_record(red))
         rows = M.read_rows(root, manifest_path=mpath)["rows"]
-        from_record = M.reusable_run(rows, "task", ids, "sha256:key",
+        from_record = M.reuse_candidate(rows, "task", ids, "sha256:key",
                                      statuses)
         check("ho1 RED-FIRST: after a gate-source flip an older green on the "
               "task's own gate is never repeated over a newer red measured on "
@@ -10673,9 +10673,9 @@ def _holder_cases(check):
         repeat = dict(green, runId="HO-REP", ts="2026-11-18T07:00:00Z",
                       **{M.VERDICT_SOURCE: M.REUSED,
                          "reusedFrom": {"runId": "HO-GREEN2"}})
-        allowed = M.reusable_run([green, red, newer], "task", ids,
+        allowed = M.reuse_candidate([green, red, newer], "task", ids,
                                  "sha256:key", statuses)
-        chained = M.reusable_run([green, red, newer, repeat], "task", ids,
+        chained = M.reuse_candidate([green, red, newer, repeat], "task", ids,
                                  "sha256:key", statuses)
         check("ho2 ALLOW: same holder, same gate, the newest is the green - "
               "it is repeated, and so it still is after a repeat of it: %r"
@@ -12359,7 +12359,7 @@ def _keep_both_verb_cases(check):
                              and "/tasks/0/%s" % (M.RECORD_KEY,) in said
                              and "by hand" in said, said[-200:]))
             read = M.read_rows(root, manifest_path=mpath)
-            reuse = M.reusable_run(read["rows"], "task", ids, "sha256:key",
+            reuse = M.reuse_candidate(read["rows"], "task", ids, "sha256:key",
                                    statuses)
             after.append((ledger, [r.get("runId") for r in read["rows"]
                                    if r.get("taskId") == "P1.1"
@@ -13248,6 +13248,97 @@ def _sweep_time_cases(check):
           and "[truncated]" not in kept_basis)
 
 
+def _record_digest_cases(check):
+    """(rd) The digest a caller names a run by, and the name rule on top of
+    the newest-decides one."""
+    record = {"runId": "r1", "at": "2026-01-01T00:00:00Z", "status": "passed",
+              "steps": [{"name": "ok", "exit": 0, "durationMs": 5}],
+              "ratio": 0.5}
+    round_trip = json.loads(json.dumps({"lastRun": record}, indent=2,
+                                       sort_keys=False))["lastRun"]
+    edited = []
+    for path, value in ((("status",), "failed"), (("steps", 0, "exit"), 1),
+                        (("runId",), "r2"), (("ratio",), 0.25),
+                        (("extra",), None)):
+        copy = json.loads(json.dumps(record))
+        holder = copy
+        for key in path[:-1]:
+            holder = holder[key]
+        holder[path[-1]] = value
+        edited.append(M.record_digest(copy))
+    check("rd1 record_digest is stable across a JSON round trip of the shard "
+          "and changes when any field changes: %r"
+          % ((M.record_digest(record), M.record_digest(round_trip), edited),),
+          M.record_digest(record) is not None
+          and M.record_digest(record) == M.record_digest(round_trip)
+          and M.record_digest(record) not in edited
+          and len(set(edited)) == len(edited))
+    # THE DIGEST IS OF THE STORED FORM: a step command holding a machine path
+    # is rewritten by the save's scrub, so the digest the recorder prints is
+    # taken after that scrub, or a reader of the file never matches it.
+    scratch = _harness.fixture_root("rd5-")
+    try:
+        plan = os.path.join(scratch, "phases", "P1.json")
+        machine = {"runId": "r1", "status": "passed", "steps": [
+            {"name": '"%s" probe.py' % (os.path.join(scratch, "bin", "py"),),
+             "exit": 0}]}
+        stored = M._mio.scrubbed_plan(plan, machine)
+        check("rd5 the recorder's digest is the digest of the record as the "
+              "save stores it - its machine path scrubbed - not of the record "
+              "before the save: %r"
+              % ((machine["steps"][0]["name"], stored["steps"][0]["name"]),),
+              stored != machine
+              and M.stored_record_digest(plan, machine)
+              == M.record_digest(stored)
+              and M.stored_record_digest(plan, machine)
+              != M.record_digest(machine))
+    finally:
+        _harness.remove_tree(scratch)
+    key = "sha256:key"
+
+    def row(run_id, ts):
+        out = {"runId": run_id, "ts": ts, "scope": "task", "taskId": "P1.1",
+               "phaseId": "P1", "status": "passed", M.REUSE_KEY: key,
+               "steps": [{"name": "ok", "exit": 0}]}
+        out[M.RECORD_DIGEST_KEY] = "sha256-%s" % (run_id,)
+        return out
+
+    older, newer = row("old", "2026-01-01T00:00:00Z"), \
+        row("new", "2026-01-02T00:00:00Z")
+    ids = {"taskId": "P1.1", "phaseId": "P1"}
+    named_old = {"old": "sha256-old"}
+    check("rd2 a named set that names only an OLDER row does not fall back to "
+          "it when the newest row is unnamed - the newest decides, and an "
+          "unnamed newest is measured: %r"
+          % ((M.reusable_run([older, newer], "task", ids, key, ("passed",),
+                             named=named_old),
+              M.reuse_refusal(newer, named_old)),),
+          M.reusable_run([older, newer], "task", ids, key, ("passed",),
+                         named=named_old) is None
+          and M.reuse_refusal(newer, named_old) == "unnamed")
+    named_new = {"new": "sha256-new"}
+    found = M.reusable_run([older, newer], "task", ids, key, ("passed",),
+                           named=named_new)
+    check("rd3 THE TWIN: the newest named with its digest is repeated, named "
+          "with another digest it is refused as a digest mismatch, and with "
+          "nothing named nothing is repeated: %r"
+          % (((found or {}).get("runId"),
+              M.reuse_refusal(newer, {"new": "sha256-other"}),
+              M.reusable_run([older, newer], "task", ids, key,
+                             ("passed",))),),
+          (found or {}).get("runId") == "new"
+          and M.reuse_refusal(newer, {"new": "sha256-other"}) == "digest"
+          and M.reusable_run([older, newer], "task", ids, key,
+                             ("passed",)) is None
+          and M.reuse_refusal(None, named_new) == "none")
+    check("rd4 --reuse-only values split on their last colon, and a value "
+          "with no digest is reported rather than named: %r"
+          % (M.parse_reuse_only(["2026-01-01T00:00:00Z.ab:sha256-12",
+                                 "bare"]),),
+          M.parse_reuse_only(["2026-01-01T00:00:00Z.ab:sha256-12", "bare"])
+          == ({"2026-01-01T00:00:00Z.ab": "sha256-12"}, ["bare"]))
+
+
 # A STAGED SUITE: each row is a block the sweep runs as a job of its own, on one
 # slot, and replays in this order (`_harness.staged_main`), so the case ids,
 # their order and the tally are a one-process run's. Run whole in one process,
@@ -13255,7 +13346,8 @@ def _sweep_time_cases(check):
 # block's timeout is read off its own recorded figure instead. The rows keep the
 # order the cases ran in before the table existed, one per top-level case
 # function; each block starts in a process of its own.
-STAGES = (("wh-block", "_withheld_cases"), ("rf-block", "_read_field_cases"),
+STAGES = (("rd-block", "_record_digest_cases"),
+          ("wh-block", "_withheld_cases"), ("rf-block", "_read_field_cases"),
           ("ho-block", "_holder_cases"), ("hs-block", "_held_by_subject_cases"),
           ("bb-block", "_black_box_cases"), ("nu-block", "_newest_unreadable_cases"),
           ("ns-block", "_never_shared_cases"), ("gs-block", "_guard_structure_cases"),

@@ -2551,10 +2551,13 @@ def _lt_drop_ledger(root, mpath):
 
 
 def _lt_json(said):
-    """The run's own `--json` verdict out of what the gate printed."""
+    """The run's own `--json` verdict out of what the gate printed - the one
+    JSON value from the first brace, with the stderr notes a run that measured
+    prints after it (`measured, not repeated`, red-first) left out."""
     start = (said or "").find("{")
     try:
-        return json.loads(said[start:]) if start >= 0 else {}
+        return json.JSONDecoder().raw_decode(said[start:])[0] \
+            if start >= 0 else {}
     except ValueError:
         return {}
 
@@ -2655,6 +2658,37 @@ def _launch_token_cases(check):
           and _signal_head(gdecided) != ("wait", "P1.1") and bool(gated)
           and [("GATE VERDICT REUSED" in o) for _a, o in asked] == [True]
           and _head_of(groot) == ghead)
+    # THE DIGEST IS THE RUN'S OWN WORD, NOT THE PLAN'S: the launched run writes
+    # `RUNID:DIGEST` to its receipt, and a row edited in the plan after the
+    # run is measured over at the read-back rather than repeated.
+    eroot, empath, ecalls = _bg_writer_exited(M, "lt-edited", ("true",))
+    _signal_raw(M, eroot, empath)
+    _c, eblock = _explain_of(M, eroot, empath, "P1.1")
+    eargv = _run_argv(eblock) or []
+    eran, _esaid = _play_gate(eroot, eargv)
+    shard, _sharded = _evio._phase_file(empath, PHASE)
+    with open(shard, encoding="utf-8") as fh:
+        body = json.load(fh)
+    phases = [ph for ph in body.get("phases") or [] if ph.get("id") == PHASE] \
+        or [body]
+    holder = [t for t in phases[0].get("tasks") or [] if t.get("id") == "P1.1"]
+    edited = bool(holder) and isinstance(holder[0].get("lastRun"), dict)
+    if edited:
+        holder[0]["lastRun"]["durationMs"] = int(
+            holder[0]["lastRun"].get("durationMs") or 0) + 1
+        with open(shard, "w", encoding="utf-8") as fh:
+            json.dump(body, fh, indent=2)
+    _ecode, _edecided = _signal_raw(M, eroot, empath)
+    easked = [o for _a, o in _task_gate_runs(ecalls)]
+    check("lt5 a launched green whose plan row was edited after the run is "
+          "measured at the read-back, not repeated: the receipt's digest is "
+          "the run's own, and the edited row no longer has it: %r"
+          % ((eran, edited, eargv.count("--receipt"),
+              [o[-300:] for o in easked]),),
+          eran == 0 and edited and eargv.count("--receipt") == 1
+          and len(easked) == 1
+          and "GATE VERDICT REUSED" not in easked[0]
+          and "record digest differs" in easked[0])
 
 
 def _lr_launched_then_other(M, prefix):
@@ -3062,7 +3096,8 @@ _RB_SPLIT = '%s "qa; qb"' % (_RB_VALIDATE,)
 
 def _rb_signal_back(M, root, mpath, plays=1):
     """The background gate of `_rb_background`, its `run:` line played `plays`
-    times - a second play repeats the first one's verdict - and read back by
+    times - a second play repeats the first one's verdict, named by the run id
+    and record digest the first printed - and read back by
     one `next --signal`: `{line, explain, rows}`, `explain` the `--explain`
     text of the line's subject, read before another `next` replaces it, and
     `rows` the task's ledger rows before the read-back."""
@@ -3070,8 +3105,14 @@ def _rb_signal_back(M, root, mpath, plays=1):
     _file_executor(root, mpath, "P1.1")
     _signal_raw(M, root, mpath)
     _c, block = _explain_of(M, root, mpath, "P1.1")
+    # A later play names the runs the earlier plays printed: a run nobody
+    # names is measured, never repeated.
+    named = []
     for _n in range(plays):
-        _play_gate(root, _run_argv(block) or [])
+        _c, said = _play_gate(root, (_run_argv(block) or []) + named)
+        named += [arg for pair in re.findall(
+            r"evidence: recorded ([^\s;]+)[\s;]*record (sha256-[0-9a-f]+)",
+            said or "") for arg in ("--reuse-only", "%s:%s" % pair)]
     rows = _rows_of(root, mpath, "P1.1")
     _code, line = _signal_raw(M, root, mpath)
     head = _signal_head(line) or (None, None)
@@ -3267,12 +3308,14 @@ def _handout_wait_case(check, M, root, wait_block):
 
 
 def _sans_launch(argv):
-    """`argv` without its `--launch <token>` pair: the command a relaunch must
-    repeat, everything but the token it is handed afresh."""
+    """`argv` without its `--launch <token>` and `--receipt <path>` pairs: the
+    command a relaunch must repeat, everything but the token it is handed
+    afresh and the receipt path named by that token."""
     argv = list(argv or [])
-    if "--launch" in argv[:-1]:
-        at = argv.index("--launch")
-        return argv[:at] + argv[at + 2:]
+    for flag in ("--launch", "--receipt"):
+        if flag in argv[:-1]:
+            at = argv.index(flag)
+            argv = argv[:at] + argv[at + 2:]
     return argv
 
 
@@ -18004,6 +18047,48 @@ def _signoff_unit_cases(check):
     _unsettled_again_cases(check)
     _open_finding_cases(check)
     _chain_next_cases(check)
+    _held_names_units(check)
+
+
+def _held_names_units(check):
+    """(hn) Sign-off's phase mark: a held green whose binding no longer holds
+    hands the runs it named at this tip to the gate run after it (`named`),
+    and one held at another tip hands none - a run there measured another
+    tree. The green that run prints is kept with the names it recorded. A
+    driver of its own, since the units before it stub `green_phase_gate`."""
+    M, why = _unit_driver("drive_phase_held_names")
+    if M is None:
+        check("hn1 the driver loads", False, why)
+        return
+    pair = "2026-01-01T00:00:00Z.aaaaaa:sha256-" + "0" * 32
+    printed = ("  evidence: recorded 2026-01-02T00:00:00Z.bbbbbb\n"
+               "  record sha256-%s\n" % ("1" * 32,))
+    saved = dict((k, getattr(M, k)) for k in (
+        "signoff_held", "held_gate_binds", "drop_held_gate",
+        "chosen_phase_gate", "hold_signoff"))
+    try:
+        for tip, want in (("h1", [pair]), ("h0", [])):
+            seen, held = [], []
+            M.signoff_held = lambda ctx, _t=tip: {M.GATE_HELD: {
+                "head": "h1", "runId": "r", "banners": [],
+                M.HELD_NAMES: [pair]}}
+            M.held_gate_binds = lambda *a: False
+            M.drop_held_gate = lambda ctx: None
+            M.chosen_phase_gate = lambda ctx, phase, head, named=(): (
+                seen.append(list(named)) or (None, (0, printed, "")))
+            M.hold_signoff = lambda ctx, what, **f: held.append(f)
+            M.green_phase_gate({"did": []}, {"id": "P1"}, tip)
+            kept = (held[-1].get(M.GATE_HELD) or {}).get(M.HELD_NAMES) \
+                if held else None
+            check("hn1-%s the gate after a held green at tip h1 is handed %r "
+                  "and the new green keeps what it recorded beside it: %r"
+                  % (tip, want, (seen, kept)),
+                  seen == [want] and kept is not None
+                  and "2026-01-02T00:00:00Z.bbbbbb:sha256-%s" % ("1" * 32,)
+                  in kept and (pair in kept) == bool(want))
+    finally:
+        for k, v in saved.items():
+            setattr(M, k, v)
 
 
 def _gate_went_red_unread_units(check, M):
@@ -18199,7 +18284,7 @@ def _signoff_branch_units(check):
     tmp, mfile = _with_manifest(opened)
     try:
         M.git_head = lambda ctx: _HEAD_A
-        M.phase_gate = M.run_phase_gate = lambda ctx, phase: (
+        M.phase_gate = M.run_phase_gate = lambda ctx, phase, *_a, **_k: (
             0, "[run-test-gate] GATE GREEN: true\n", "")
         M.derive_phase_gate = lambda ctx, phase: None
         M.lint_probe = lambda ctx, phase, head: None
@@ -18246,7 +18331,7 @@ def _signoff_with_gate(M, phase, gate, verbs=None):
     tmp, mfile = _with_manifest(phase)
     try:
         M.git_head = lambda ctx: _HEAD_A
-        M.phase_gate = M.run_phase_gate = lambda ctx, phase: gate
+        M.phase_gate = M.run_phase_gate = lambda ctx, phase, *_a, **_k: gate
         M.derive_phase_gate = lambda ctx, phase: None
         M.lint_probe = lambda ctx, phase, head: None
         M.run_verb, calls = _fake_verbs(verbs)
@@ -21817,7 +21902,13 @@ def _fix_by_gate_repeat_real_cases(check):
         [("old1", "mine.v >= 1"), ("new1", "mine.v == 2")]))
     argv = ["python3", _loader.script_path("run-test-gate.py"), mpath, PHASE,
             "--task", "P1.1", "--record", "--project-dir", root]
-    runs = [_play_gate(root, argv) for _n in range(2)]
+    # The second run names the first by the run id and record digest it
+    # printed: a run named by nobody is measured, never repeated.
+    runs = [_play_gate(root, argv)]
+    runs.append(_play_gate(root, argv + [
+        arg for pair in re.findall(
+            r"evidence: recorded ([^\s;]+)[\s;]*record (sha256-[0-9a-f]+)",
+            runs[0][1]) for arg in ("--reuse-only", "%s:%s" % pair)]))
     rows = _rows_of(root, mpath, "P1.1")
     repeats = [r for r in rows if r.get(_evio.VERDICT_SOURCE) == _evio.REUSED]
     measured = [r for r in rows if r.get(_evio.VERDICT_SOURCE) != _evio.REUSED]
@@ -22779,6 +22870,7 @@ def _steps_verb_cases(check):
     _fix_batch_verb_cases(check, M)
     _fix_gate_cases(check, M)
     _rerun_after_record_cases(check, M)
+    _unnamed_row_cases(check, M)
     _retired_return_cases(check, M)
     _stdin_bytes_case(check)
 
@@ -22883,6 +22975,64 @@ def _fix_task_over(M, prefix, finding, extra_files=()):
     finally:
         _harness.remove_tree(root_u)
     return ((fixes or [{}])[0], 0 if stop is None else 1, _text_of(stop))
+
+
+def _unnamed_row_cases(check, M):
+    """A green run recorded by something other than this drive - a hand run
+    over the same tree, its identity matching and its status passed - is not
+    the start's green: the drive's first gate run measures (the gate stub
+    counts its invocations), and its next run over the unchanged tree repeats
+    the run the drive measured, named by `--reuse-only` with that run's
+    record digest."""
+    flagdir = os.path.realpath(_harness.fixture_root("drive-unnamed-row-"))
+    count = os.path.join(flagdir, "count")
+    probe = os.path.join(flagdir, "probe.py")
+    with open(probe, "w", encoding="utf-8") as fh:
+        fh.write("open(%r, 'a').write('x\\n')\n" % (count,))
+    root_u, mpath = _repo("unnamed-row", task_ids=TASKS[:1],
+                          gate=('"%s" "%s"' % (sys.executable, probe),))
+
+    def runs():
+        if not os.path.exists(count):
+            return 0
+        with open(count, encoding="utf-8") as fh:
+            return len(fh.read().splitlines())
+
+    try:
+        ctx = _verb_ctx(root_u, mpath)
+        phase = _phase_of(mpath)
+        task_u = phase["tasks"][0]
+        with _Env(root_u):
+            hand = M.run_verb({"project": root_u, "log": []}, "run-test-gate.py", [
+                mpath, PHASE, "--task", "P1.1", "--record", "--no-reuse",
+                "--project-dir", root_u])
+        planted = re.findall(r"evidence: recorded ([^\s;]+)", hand[1])
+        before = runs()
+        with _Env(root_u):
+            first = M.task_gate(ctx, phase, task_u)
+        said = first[1] + first[2]
+        check("nu1 the drive's first gate run of a start MEASURES over a green "
+              "row it did not see recorded, and says which row it did not "
+              "repeat: %r" % ((hand[0], planted, before, runs(), said[-300:]),),
+              hand[0] == 0 and len(planted) == 1 and before == 1
+              and first[0] == 0 and runs() == 2
+              and "GATE VERDICT REUSED" not in said
+              and ("measured, not repeated: run %s" % (planted[0],)) in said)
+        mine = re.findall(r"evidence: recorded ([^\s;]+)", said)
+        with _Env(root_u):
+            again = M.task_gate(ctx, phase, task_u)
+        told = again[1] + again[2]
+        check("nu2 THE TWIN: the drive's next gate run over the unchanged tree "
+              "repeats the run the drive measured, by --reuse-only with that "
+              "run's digest, and measures nothing: %r"
+              % ((again[0], mine, runs(), M.measured_names(ctx, task_u), told[-300:]),),
+              again[0] == 0 and runs() == 2 and len(mine) == 1
+              and "GATE VERDICT REUSED" in told and mine[0] in told
+              and [n.rpartition(":")[0]
+                   for n in M.measured_names(ctx, task_u)][:1] == mine)
+    finally:
+        _harness.remove_tree(root_u)
+        _harness.remove_tree(flagdir)
 
 
 def _rerun_after_record_cases(check, M):

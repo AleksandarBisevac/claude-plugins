@@ -449,6 +449,12 @@ current. Neither is legacy, and a mutating command does not nudge you off either
 
 ### Not promised
 
+- **That a recorded gate verdict is repeated rather than measured.** A task or phase run of
+  `run-test-gate.py` repeats a verdict only from a run its caller names with
+  `--reuse-only RUNID:DIGEST` - the run id and the `record` digest the recorder printed when
+  it wrote that run. A row whose identity matches but which nobody named is measured, and
+  the run says so; a plan written before this rule repeats nothing it used to repeat by
+  identity alone. Reuse saves time; it was never part of what a verdict means.
 - **That newer releases add no keys.** They will. Your reader must tolerate keys it
   does not recognise, exactly as the plugin tolerates yours.
 - **Forward compatibility.** A manifest written by a newer release loads on an older

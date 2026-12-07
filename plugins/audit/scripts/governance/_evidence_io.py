@@ -4268,7 +4268,7 @@ def write_record(project, manifest_path, scope, ids, record, stages=(),
                    session_id, config)
     return {"written": True, "reason": None, "path": path,
             "releaseRefused": got["releaseRefused"], "record": written,
-            "since": since}
+            "digest": stored_record_digest(path, written), "since": since}
 
 
 def _since_written(got, stated):
@@ -4306,6 +4306,15 @@ def _since_before_record(project, manifest_path, record, config):
         return block, None
     return None, derive_since(project, manifest_path, config, run={
         "ts": record.get("at"), "runId": record.get("runId")})
+
+
+def stored_record_digest(path, record):
+    """`record_digest` of `record` as the save of the plan file `path` stores
+    it - every string through the save's own scrub (`_mio.scrubbed_plan`, which
+    exempts no position inside a record) - so the digest the recorder prints
+    is the digest a reader computes off the file. Digested before the scrub, a
+    record whose step command held a machine path never matched its own name."""
+    return record_digest(_mio.scrubbed_plan(path, record))
 
 
 def _put_record(body, scope, ids, sharded, record, stages=()):
@@ -5423,7 +5432,9 @@ def records_of_bodies(bodies, doc=None, plan=None):
             repeated = record.get(REPEATED_RUN_KEY)
             if isinstance(repeated, dict) and repeated.get("runId"):
                 runs.append(record_row(repeated, scope, owner, owner_phase))
+                runs[-1][RECORD_DIGEST_KEY] = record_digest(repeated)
             runs.append(record_row(record, scope, owner, owner_phase))
+            runs[-1][RECORD_DIGEST_KEY] = record_digest(record)
             # A base run kept with a red's reading is read as the base-scope
             # row it was recorded as: a run of no subject (`keep_base`) - the
             # record's own reading's, and the repeated run's, where a base of
@@ -5661,7 +5672,11 @@ def with_records(rows, entries):
             continue
         if run in at:
             mine = out[at[run]]
-            merged = dict((k, row[k]) for k in (LAUNCH_KEY, REPLACED_KEY)
+            # The record's digest is the record's, so it is carried onto the
+            # ledger's row of the same run: a caller names a run by what the
+            # recorder printed, which was the record.
+            merged = dict((k, row[k]) for k in (LAUNCH_KEY, REPLACED_KEY,
+                                                RECORD_DIGEST_KEY)
                           if row.get(k) and not mine.get(k))
             if merged:
                 out[at[run]] = dict(mine, **merged)
@@ -6433,8 +6448,80 @@ def _same_subject(row, ids):
     return True
 
 
-def reusable_run(rows, scope, ids, key, statuses, steps=None):
-    """The newest recorded run a caller may repeat instead of measuring, or None.
+# THE KEY A RECORD'S ROW CARRIES ITS RECORD'S DIGEST UNDER (`record_digest`),
+# set where a plan record is read as a row; a ledger row has none, so nothing
+# can name it.
+RECORD_DIGEST_KEY = "recordDigest"
+
+
+def record_digest(record):
+    """`sha256-<hex>` over the canonical spelling of `record` as it is held,
+    or None when it is not a dict or will not spell. The hex is the digest's
+    first 128 bits, so the green one-line summary that prints it stays inside
+    its byte bound; matching it still means finding a second preimage.
+
+    THE ONE SPELLING the recorder prints (`record <digest>`) and every reader
+    compares, so a caller naming a run names these bytes and no others. It is
+    `_tree_stamp.identity_of`'s arithmetic - `_journal_io.canonical`, then
+    sha256 - spelled here because `_tree_stamp` is this module's peer; the
+    separator is `-` rather than `:` so `RUNID:DIGEST` splits on its last
+    colon. It is never stored in the record, since a digest cannot cover
+    itself."""
+    if not isinstance(record, dict):
+        return None
+    try:
+        return "sha256-" + hashlib.sha256(
+            _journal_io.canonical(record).encode("utf-8")).hexdigest()[:32]
+    except Exception:
+        return None
+
+
+def parse_reuse_only(values):
+    """`{runId: digest}` from `--reuse-only RUNID:DIGEST` values, and the
+    values that do not have that shape - `(named, bad)`."""
+    named, bad = {}, []
+    for value in values or []:
+        run_id, sep, digest = str(value).rpartition(":")
+        if not sep or not run_id or not digest.startswith("sha256-"):
+            bad.append(value)
+        else:
+            named[run_id] = digest
+    return named, bad
+
+
+def reuse_refusal(candidate, named):
+    """None when `candidate` may be repeated under `named` (`parse_reuse_only`),
+    else which of the three refusals it is: "none" (no row matched),
+    "unnamed" (the caller did not name it), "digest" (it is named, but the
+    record as read is not the record the name was printed for - rewritten
+    after it was recorded, or a ledger row that carries no digest).
+
+    A MATCHING IDENTITY IS THE KEY, NOT THE TRUST. The record is plain JSON a
+    session running as the same user can rewrite, so a run is repeated only
+    when the process asking names it, by run id and by the digest the recorder
+    printed when it wrote it."""
+    if candidate is None:
+        return "none"
+    run_id = str(candidate.get("runId") or "")
+    if run_id not in (named or {}):
+        return "unnamed"
+    if candidate.get(RECORD_DIGEST_KEY) != named[run_id]:
+        return "digest"
+    return None
+
+
+def reusable_run(rows, scope, ids, key, statuses, steps=None, named=None):
+    """The newest recorded run the caller NAMED (`named`, `parse_reuse_only`)
+    that it may repeat instead of measuring, or None - `reuse_candidate`'s
+    row when `reuse_refusal` has nothing against it. With nothing named,
+    nothing is repeated."""
+    chosen = reuse_candidate(rows, scope, ids, key, statuses, steps=steps)
+    return chosen if reuse_refusal(chosen, named) is None else None
+
+
+def reuse_candidate(rows, scope, ids, key, statuses, steps=None):
+    """The newest recorded run a caller could repeat instead of measuring, if
+    it names it (`reusable_run`), or None.
 
     `steps` names the steps a caller repeats when it repeats only some of its
     gate (the rest it measures, `PART_REUSED`); None repeats the whole run. A
