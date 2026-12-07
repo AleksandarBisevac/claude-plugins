@@ -3840,16 +3840,40 @@ def _timed_run(path, cmd, deadline, timeout, env, started=None):
     """`{"code", "text", "problem", "seconds"}` for one more run in the
     throwaway, within what is left of the deadline - and `"unreached": True`
     when no time was left, so the command was never started. `started` is
-    `_run_in`'s."""
-    left = _left(deadline)
+    `_run_in`'s. A command of several suites (`SuiteRuns`) runs them one after
+    the other under the one deadline and answers as one house run
+    (`merge_suite_runs`); the first one that cannot finish is the run's problem."""
     began = time.time()
-    if left < 1:
+    if _left(deadline) < 1:
         return {"code": None, "text": "", "seconds": 0.0, "unreached": True,
                 "problem": "the run timed out: no time was left of the "
                            "%s-second deadline" % (timeout,)}
-    code, text, problem = _run_in(path, cmd, left, env, started=started)
-    return {"code": code, "text": text, "problem": problem,
+    argvs = suite_argvs(cmd)
+    done = []
+    for argv in argvs:
+        left = _left(deadline)
+        if left < 1:
+            return {"code": None, "text": "", "seconds": round(time.time() - began, 2),
+                    "problem": "the run timed out: no time was left of the "
+                               "%s-second deadline for %s" % (timeout, " ".join(argv))}
+        code, text, problem = _run_in(path, argv, left, env, started=started)
+        if problem is not None:
+            return {"code": code, "text": text, "problem": problem,
+                    "seconds": round(time.time() - began, 2)}
+        done.append((argv, _suite_of(argv), code, text))
+    if len(done) > 1:
+        code, text = merge_suite_runs(done)
+    else:
+        _argv, _suite, code, text = done[0]
+    return {"code": code, "text": text, "problem": None,
             "seconds": round(time.time() - began, 2)}
+
+
+def _suite_of(argv):
+    """The `.py` an argv names - the suite a narrowed run is of - or the
+    argv's own words when it names none."""
+    named = [a for a in argv if a.endswith(".py")]
+    return posixpath.normpath(named[0].replace("\\", "/")) if named else " ".join(argv)
 
 
 # Every name a home-directory lookup reads - the same table
@@ -4311,8 +4335,8 @@ def _case_id(literal):
 
 
 def _suite_shape(cmd):
-    """`(interpreter words, suite, None)` for a command that is one suite - the
-    sweep naming exactly that suite and nothing else, or the suite run with
+    """`(interpreter words, [suites], None)` for a command that is one or more
+    suites - the sweep naming suites and nothing else, or the suite run with
     `--selftest` alone - else `(None, None, why)`, or `(None, None, None)` when
     the command is neither shape and narrowing was never in question."""
     args = [str(a) for a in cmd or ()]
@@ -4321,26 +4345,126 @@ def _suite_shape(cmd):
         interp = args[:len(args) - len(swept) - 1]
         others = [a for a in swept if not a.replace("\\", "/").endswith(".py")]
         suites = sweep_suites(cmd)
-        if others or not suites or len(suites) != 1:
-            return None, None, ("the sweep names %s, not one suite alone"
+        if others or not suites:
+            return None, None, ("the sweep names %s, not suites alone"
                                 % ("options (%s)" % ", ".join(others) if others
-                                   else "no suite or several"))
+                                   else "no suite"))
         if not interp:
             return None, None, "the sweep is not run through an interpreter"
-        return interp, suites[0], None
+        return interp, suites, None
     if len(args) >= 3 and args[-1] == "--selftest" and args[-2].endswith(".py") \
             and not any(a == "--stage" for a in args):
-        return args[:-2], posixpath.normpath(args[-2].replace("\\", "/")), None
+        return args[:-2], [posixpath.normpath(args[-2].replace("\\", "/"))], None
     return None, None, None
+
+
+# What a leg that runs several suites is handed as its command: the suites'
+# argvs run one after the other, one list of words for every reader that reads
+# a command by its words (a `--selftest` named once or twice is the one house
+# runner either way) and `parts` for the runner that starts them. A list
+# subclass rather than a second parameter, because every caller of the legs
+# passes the command and one of them would have to learn a second argument.
+class SuiteRuns(list):
+    """The words of several argvs joined, with `parts` the argvs themselves."""
+
+    def __init__(self, argvs):
+        list.__init__(self, [w for argv in argvs for w in argv])
+        self.parts = [list(argv) for argv in argvs]
+
+
+def suite_argvs(cmd):
+    """The argvs a leg runs for `cmd`: each part of a `SuiteRuns`, else the
+    command itself as the one."""
+    return [list(p) for p in getattr(cmd, "parts", None) or [cmd]]
+
+
+# One narrowed suite's output opens with this line in a run of several, so the
+# merged text can be cut back into each suite's own (`split_suite_runs`).
+SUITE_MARK = "== narrowed suite: "
+
+
+def merge_suite_runs(runs):
+    """`(code, text)` of `runs` - `[(argv, suite, code, text)]`, one per suite -
+    read as one house run: each suite's output under its `SUITE_MARK` line, then
+    ONE tally line over all of them - the passing and the total summed - when
+    every suite printed one, because a house run is judged by its last tally and
+    the last suite's alone would let a red one before it pass. The code is the
+    first one that is not zero, so the run is green only when every suite is."""
+    parts, passed, total, tallied = [], 0, 0, True
+    for argv, suite, _code, text in runs:
+        parts.append("%s%s\n%s" % (SUITE_MARK, suite, text))
+        tally = _runner_output.read_run_tally(text, argv)
+        if tally is None or tally.get("collected") is None:
+            tallied = False
+        else:
+            total += tally["collected"]
+            passed += tally["collected"] - tally["failed"]
+    text = "\n".join(p.rstrip("\n") for p in parts) + "\n"
+    if tallied:
+        text += "%s: %d/%d cases passed\n" % (
+            "ALL PASS" if passed == total else "SELFTEST FAILED", passed, total)
+    codes = [code for _argv, _suite, code, _text in runs if code != 0]
+    return (codes[0] if codes else 0), text
+
+
+def split_suite_runs(text):
+    """`{suite: its own output}` of a text `merge_suite_runs` wrote - the
+    combined tally line stays out of every suite's - or an empty dict for one
+    that carries no `SUITE_MARK`."""
+    found, current = {}, None
+    for line in text.splitlines():
+        if line.startswith(SUITE_MARK):
+            current = line[len(SUITE_MARK):]
+            found[current] = []
+        elif current is not None:
+            found[current].append(line)
+    # The combined line follows the last suite's own tally, so two tally lines
+    # in a row at the end are the suite's and the merge's.
+    last = found[current] if current is not None else []
+    if len(last) > 1 and all(_runner_output.read_tally(line) is not None
+                             for line in last[-2:]):
+        last.pop()
+    return dict((suite, "\n".join(lines) + "\n") for suite, lines in found.items())
+
+
+def _declared_clause(suites):
+    return ("%s is not one of the task's declared test files" % (suites[0],)
+            if len(suites) == 1 else
+            "none of %s is one of the task's declared test files"
+            % (", ".join(suites),))
+
+
+def _suite_blocks(suite, rows, cases):
+    """`(blocks, ids, None)` of one suite - the `STAGES` labels whose function
+    holds a case of `cases` (`[(function, literal)]`) in table order, and the
+    cases' ids - or `(None, None, why)` for a case no row names a function of."""
+    labels, ids = set(), []
+    for fn, literal in cases:
+        named = [label for label, row_fn in rows if row_fn == fn]
+        if not named:
+            return None, None, (
+                "case %s sits in %s, which no STAGES row names, so it could not "
+                "be placed in one block (in %s)"
+                % (_case_id(literal), fn or "the module's top level", suite))
+        labels.update(named)
+        ids.append(_case_id(literal))
+    return [label for label, _fn in rows if label in labels], ids, None
 
 
 def narrow_command(cmd, head_texts, wt_texts):
     """`{"cmd", "narrowed", "clause"}` - the command the legs run, whether it is
-    narrowed to blocks, and the basis clause saying which. `head_texts` is
-    HEAD's text of each declared test file (None when unread), `wt_texts` the
-    working tree's. `clause` is empty for a command that is neither a sweep of
-    one suite nor a suite run alone: there was nothing to narrow."""
-    interp, suite, why = _suite_shape(cmd)
+    narrowed to blocks, and the basis clause saying which - plus `"runs"`
+    (`[{"suite", "argv", "blocks"}]`, one per suite run) and `"blocks"` (all of
+    theirs) when narrowed. `head_texts` is HEAD's text of each declared test
+    file (None when unread), `wt_texts` the working tree's. `clause` is empty
+    for a command that is neither a sweep of suites nor a suite run alone:
+    there was nothing to narrow.
+
+    A suite the command names that holds no new case is not run; every suite
+    that holds one runs its own blocks. If any of those cannot be placed - a
+    helper several blocks call, a suite that is not staged, one new at HEAD -
+    the whole command runs and the clause names the suite that forced it."""
+    interp, suites, why = _suite_shape(cmd)
     if interp is None and why is None:
         return {"cmd": cmd, "narrowed": False, "clause": ""}
 
@@ -4352,15 +4476,8 @@ def narrow_command(cmd, head_texts, wt_texts):
     if head_texts is None:
         return whole("HEAD's test files could not be read, so which cases are "
                      "new is not known")
-    text = (wt_texts or {}).get(suite)
-    if text is None:
-        return whole("%s is not one of the task's declared test files" % (suite,))
-    rows = stage_rows(text)
-    if rows is None:
-        return whole("%s holds no STAGES table this can read" % (suite,))
-    if suite not in head_texts:
-        return whole("%s is new at HEAD, so every case in it is the task's"
-                     % (suite,))
+    if not any(s in (wt_texts or {}) for s in suites):
+        return whole(_declared_clause(suites))
     added = {}
     for rel in sorted(wt_texts):
         new = new_check_calls(head_texts.get(rel), wt_texts[rel])
@@ -4371,26 +4488,36 @@ def narrow_command(cmd, head_texts, wt_texts):
             added[rel] = new
     if not added:
         return whole("the task's test files add no check(...) case to read")
-    if list(added) != [suite]:
-        return whole("the new cases are in %s - more than one test file, or not "
-                     "the suite the command runs" % (", ".join(sorted(added)),))
-    labels, ids = set(), []
-    for fn, literal in added[suite]:
-        named = [label for label, row_fn in rows if row_fn == fn]
-        if not named:
-            return whole("case %s sits in %s, which no STAGES row names, so it "
-                         "could not be placed in one block"
-                         % (_case_id(literal), fn or "the module's top level"))
-        labels.update(named)
-        ids.append(_case_id(literal))
-    blocks = [label for label, _fn in rows if label in labels]
-    narrowed = list(interp) + [suite, "--selftest"]
-    for label in blocks:
-        narrowed += ["--stage", label]
-    return {"cmd": narrowed, "narrowed": True, "suite": suite, "blocks": blocks,
-            "clause": "; ran blocks %s of %s, the blocks holding the task's new "
-                      "cases %s" % (", ".join(blocks), suite,
-                                    ", ".join(sorted(set(ids))))}
+    stray = [rel for rel in sorted(added) if rel not in suites]
+    if stray:
+        return whole("the new cases are in %s%s, and %s is not among the suites "
+                     "the command runs"
+                     % (", ".join(sorted(added)),
+                        " - more than one test file" if len(added) > 1 else "",
+                        ", ".join(stray)))
+    runs, pieces = [], []
+    for suite in [s for s in suites if s in added]:
+        rows = stage_rows(wt_texts[suite])
+        if rows is None:
+            return whole("%s holds no STAGES table this can read" % (suite,))
+        if suite not in head_texts:
+            return whole("%s is new at HEAD, so every case in it is the task's"
+                         % (suite,))
+        blocks, ids, problem = _suite_blocks(suite, rows, added[suite])
+        if problem is not None:
+            return whole(problem)
+        argv = list(interp) + [suite, "--selftest"]
+        for label in blocks:
+            argv += ["--stage", label]
+        runs.append({"suite": suite, "argv": argv, "blocks": blocks})
+        pieces.append("blocks %s of %s, the blocks holding the task's new cases "
+                      "%s" % (", ".join(blocks), suite, ", ".join(sorted(set(ids)))))
+    skipped = [s for s in suites if s not in added]
+    return {"cmd": SuiteRuns([r["argv"] for r in runs]), "narrowed": True,
+            "runs": runs, "blocks": [b for r in runs for b in r["blocks"]],
+            "clause": "; ran %s%s" % ("; ran ".join(pieces),
+                                      "; not run, holding no new case: %s"
+                                      % (", ".join(skipped),) if skipped else "")}
 
 
 # --- a sweep-shaped command: a suite file the task adds, and each file's count ---
@@ -5291,12 +5418,23 @@ def fix_leg_owes(run, cmd, narrowing=None):
     if tally is None or tally.get("collected") is None:
         return None
     if (narrowing or {}).get("narrowed"):
-        # A run narrowed to blocks prints no sweep summary: the one suite it
-        # ran is the one file, red when the run failed a case, and its count is
-        # the collected one, which the gate's whole run of the suite must not
-        # fall under.
-        red = {narrowing["suite"]: tally["collected"]} if tally.get("failed") else {}
-        return {"collected": tally["collected"], "redFiles": red, "files": 1}
+        # A run narrowed to blocks prints no sweep summary: each suite it ran
+        # is one file, red when its own run failed a case, and its count is the
+        # collected one, which the gate's whole run of that suite must not fall
+        # under.
+        runs = narrowing["runs"]
+        texts = (split_suite_runs(run["text"]) if len(runs) > 1
+                 else {runs[0]["suite"]: run["text"]})
+        red = {}
+        for each in runs:
+            own = _runner_output.read_run_tally(texts.get(each["suite"], ""),
+                                                each["argv"])
+            if own is None or own.get("collected") is None:
+                return None
+            if own.get("failed"):
+                red[each["suite"]] = own["collected"]
+        return {"collected": tally["collected"], "redFiles": red,
+                "files": len(runs)}
     return {"collected": tally["collected"],
             "redFiles": sweep_red_counts(run["text"]),
             "files": tally.get("files")}

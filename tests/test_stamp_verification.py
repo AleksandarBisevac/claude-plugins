@@ -6982,6 +6982,27 @@ def _tally_of(block):
     return (None, None) if tally is None else (tally["collected"], tally["failed"])
 
 
+def _suites_repo(prefix, pairs, sweep=False):
+    """`_red_repo` over several suites: `pairs` is `[(rel, head text, working-tree
+    text)]`, the first `tests/test_mine.py`. Every suite is committed at HEAD
+    with its head text and holds its working-tree text after; `sweep` commits the
+    stand-in sweep beside them, for a case that runs the command whole."""
+    root, man = _red_repo(prefix, pairs[0][2], head_test=pairs[0][1],
+                          files=["src/mine.py"] + [rel for rel, _h, _w in pairs])
+    paths = [rel for rel, _h, _w in pairs[1:]]
+    for rel, head_text, _w in pairs[1:]:
+        _write(os.path.join(root, *rel.split("/")), head_text)
+    if sweep:
+        os.makedirs(os.path.join(root, "tools"))
+        _write(os.path.join(root, "tools", "sweep-selftests.py"), _FAKE_SWEEP)
+        paths.append("tools/sweep-selftests.py")
+    _git(root, "add", *paths)
+    _git(root, "commit", "-q", "-m", "suites", "--", *paths)
+    for rel, _h, wt_text in pairs[1:]:
+        _write(os.path.join(root, *rel.split("/")), wt_text)
+    return root, man
+
+
 def _narrow_cases(check):
     """The red-first command over a staged suite: only the blocks holding the
     task's new cases run, in the baseline and the task leg alike, and the basis
@@ -7086,6 +7107,85 @@ def _narrow_cases(check):
           and "; deadline: %ds, the default - the command is not a sweep naming "
               "suites" % (M.DEFAULT_TIMEOUT,) in block_p.get("basis", ""))
 
+    # Several suites: the legs run each suite's blocks that hold a new case.
+    other = _head_blocks()
+    other[2] = ("cc", "_c_cases", [("c1", "mine.v >= 1"), ("c2", "mine.v == 2")], [])
+    pairs = [("tests/test_mine.py", head, _blocks_suite(wt_b)),
+             ("tests/test_other.py", head, _blocks_suite(other))]
+    both = [py, "tools/sweep-selftests.py", "tests/test_mine.py",
+            "tests/test_other.py"]
+    root_t, man_t = _suites_repo("stamp-narrow-two-", pairs)
+    code_t, got_t = _red(root_t, man_t, both)
+    block_t, run_t = got_t.get("redFirst") or {}, got_t.get("run") or {}
+    two_argv = [py, "tests/test_mine.py", "--selftest", "--stage", "bb",
+                py, "tests/test_other.py", "--selftest", "--stage", "cc"]
+    check("nb9 a sweep naming two staged suites with a new case in one block each "
+          "runs only those two blocks, one suite after the other, and proves the "
+          "red: the task leg reads both suites' cases, the one failing in each, "
+          "HEAD's run is green over the same blocks and the fix run passes both "
+          "whole: exit=%r argv=%r task=%r head=%r fix=%r %r"
+          % (code_t, run_t.get("argv"), _tally_of(run_t.get("outputTail")),
+             _tally_of((run_t.get("head") or {}).get("outputTail")),
+             _tally_of((run_t.get("fix") or {}).get("outputTail")),
+             block_t or got_t.get("note") or got_t),
+          code_t == M.E_PROVED and block_t.get("status") == "proved"
+          and run_t.get("argv") == two_argv
+          and _tally_of(run_t.get("outputTail")) == (4, 2)
+          and _tally_of((run_t.get("head") or {}).get("outputTail")) == (2, 0)
+          and _tally_of((run_t.get("fix") or {}).get("outputTail")) == (4, 0))
+    check("nb10 ...the basis names the blocks run in each suite and the legs ran "
+          "no other block: %r" % (block_t.get("basis"),),
+          "ran blocks bb of tests/test_mine.py, the blocks holding the task's new "
+          "cases b2; ran blocks cc of tests/test_other.py, the blocks holding the "
+          "task's new cases c2" in block_t.get("basis", "")
+          and "; deadline: " in block_t.get("basis", ""))
+    code_f, got_f = _red(root_t, man_t, both, "--fix-by-gate")
+    owes_f = got_f.get(M.FIX_LEG_OWES) or {}
+    check("nb11 a fix left to the gate owes each suite it graded red its own count, "
+          "over the two files the proof ran: %r %r" % (code_f, owes_f),
+          code_f == M.E_PROVED and owes_f.get("collected") == 4
+          and owes_f.get("files") == 2
+          and owes_f.get("redFiles") == {"tests/test_mine.py": 2,
+                                         "tests/test_other.py": 2})
+
+    # One suite's new case in a helper no block names: the whole sweep runs.
+    shared_h = _head_blocks()
+    shared_h[0] = ("aa", "_a_cases", [("a1", "mine.v >= 1")], ["_shared"])
+    shared_h[1] = ("bb", "_b_cases", [("b1", "mine.v >= 1")], ["_shared"])
+    pairs_h = [("tests/test_mine.py", head, _blocks_suite(wt_b)),
+               ("tests/test_other.py", _blocks_suite(shared_h, [("_shared", [])]),
+                _blocks_suite(shared_h, [("_shared", [("h1", "mine.v == 2")])]))]
+    root_w, man_w = _suites_repo("stamp-narrow-two-helper-", pairs_h, sweep=True)
+    code_w, got_w = _red(root_w, man_w, both)
+    block_w = got_w.get("redFirst") or {}
+    check("nb12 two suites of which the second's new case sits in a helper no block "
+          "names run the whole sweep, and the basis names the second: exit=%r "
+          "argv=%r %r" % (code_w, (got_w.get("run") or {}).get("argv"),
+                          block_w.get("basis") or got_w.get("note")),
+          code_w == M.E_PROVED and (got_w.get("run") or {}).get("argv") == both
+          and "ran the whole command: case h1 sits in _shared, which no STAGES row "
+              "names, so it could not be placed in one block (in "
+              "tests/test_other.py)" in block_w.get("basis", "")
+          and "ran blocks" not in block_w.get("basis", ""))
+
+    # Three suites of which one holds the new cases: the others are not run.
+    pairs_3 = [("tests/test_mine.py", head, _blocks_suite(wt_b)),
+               ("tests/test_other.py", head, head),
+               ("tests/test_third.py", head, head)]
+    cmd_3 = both + ["tests/test_third.py"]
+    root_3, man_3 = _suites_repo("stamp-narrow-three-", pairs_3)
+    code_3, got_3 = _red(root_3, man_3, cmd_3)
+    block_3, run_3 = got_3.get("redFirst") or {}, got_3.get("run") or {}
+    check("nb13 a sweep naming three suites of which one holds new cases runs only "
+          "that suite's block, and the basis names the two it did not run: exit=%r "
+          "argv=%r %r" % (code_3, run_3.get("argv"),
+                          block_3.get("basis") or got_3.get("note")),
+          code_3 == M.E_PROVED and block_3.get("status") == "proved"
+          and run_3.get("argv") == [py, "tests/test_mine.py", "--selftest",
+                                    "--stage", "bb"]
+          and "not run, holding no new case: tests/test_other.py, "
+              "tests/test_third.py" in block_3.get("basis", ""))
+
 
 def _narrow_unit_cases(check):
     """`narrow_command`'s decisions, read off texts alone."""
@@ -7115,10 +7215,12 @@ def _narrow_unit_cases(check):
     got = M.narrow_command(flagged, {"tests/a.py": head}, {"tests/a.py": wt})
     two = [py, "tools/sweep-selftests.py", "tests/a.py", "tests/b.py"]
     got2 = M.narrow_command(two, {"tests/a.py": head}, {"tests/a.py": wt})
-    check("nm5 a sweep carrying an option, or naming two suites, runs whole: %r %r"
-          % (got["clause"], got2["clause"]),
+    check("nm5 a sweep carrying an option runs whole, and one naming a second "
+          "suite that holds no new case runs the first's blocks and says the "
+          "second was not run: %r %r" % (got["clause"], got2["clause"]),
           not got["narrowed"] and "options" in got["clause"]
-          and not got2["narrowed"] and "not one suite alone" in got2["clause"])
+          and got2["narrowed"] and got2["cmd"] == direct + ["--stage", "cc"]
+          and "not run, holding no new case: tests/b.py" in got2["clause"])
     got = M.narrow_command([py, "tests/a.py", "--selftest", "--stage", "aa"],
                            {"tests/a.py": head}, {"tests/a.py": wt})
     check("nm6 a command that already names a stage is not narrowed again and "
@@ -7135,6 +7237,73 @@ def _narrow_unit_cases(check):
     check("nm7 a function two STAGES rows name puts every one of its blocks in the "
           "run, in table order: %r" % (got,),
           got["narrowed"] and got["blocks"] == ["dd", "cc"])
+    # Several suites: each one holding new cases runs its own blocks.
+    grown_b = _head_blocks()
+    grown_b[0] = ("aa", "_a_cases", [("a1", "mine.v >= 1"), ("a2", "True")], [])
+    wt_b = _blocks_suite(grown_b)
+    heads = {"tests/a.py": head, "tests/b.py": head}
+    sweep_ab = [py, "tools/sweep-selftests.py", "tests/a.py", "tests/b.py"]
+    got = M.narrow_command(sweep_ab, heads, {"tests/a.py": wt, "tests/b.py": wt_b})
+    check("nm10 new cases in two staged suites narrow each to its own blocks, in "
+          "the order the sweep names them, and the legs' command is the two "
+          "argvs one after the other: %r" % (got,),
+          got["narrowed"] and [r["suite"] for r in got["runs"]]
+          == ["tests/a.py", "tests/b.py"]
+          and M.suite_argvs(got["cmd"]) == [direct + ["--stage", "cc"],
+                                            [py, "tests/b.py", "--selftest",
+                                             "--stage", "aa"]]
+          and "ran blocks cc of tests/a.py" in got["clause"]
+          and "; ran blocks aa of tests/b.py" in got["clause"]
+          and "not run" not in got["clause"])
+    three = sweep_ab + ["tests/c.py"]
+    got = M.narrow_command(three, dict(heads, **{"tests/c.py": head}),
+                           {"tests/a.py": wt, "tests/b.py": head, "tests/c.py": head})
+    check("nm11 three suites of which one holds new cases run that suite's blocks "
+          "alone, and the basis names the two it did not run: %r" % (got,),
+          got["narrowed"] and M.suite_argvs(got["cmd"]) == [direct + ["--stage", "cc"]]
+          and "not run, holding no new case: tests/b.py, tests/c.py" in got["clause"])
+    shared = _head_blocks()
+    shared[0] = ("aa", "_a_cases", [("a1", "mine.v >= 1")], ["_shared"])
+    shared[1] = ("bb", "_b_cases", [("b1", "mine.v >= 1")], ["_shared"])
+    got = M.narrow_command(
+        sweep_ab, {"tests/a.py": head, "tests/b.py": _blocks_suite(shared, [("_shared", [])])},
+        {"tests/a.py": wt, "tests/b.py": _blocks_suite(
+            shared, [("_shared", [("h1", "True")])])})
+    check("nm12 a new case in a helper no block names, in the second of two "
+          "suites, runs the whole command and the basis names that suite: %r"
+          % (got,),
+          not got["narrowed"] and got["cmd"] == sweep_ab
+          and "case h1 sits in _shared" in got["clause"]
+          and "(in tests/b.py)" in got["clause"])
+    got = M.narrow_command(sweep_ab, heads, {
+        "tests/a.py": wt, "tests/b.py": "def _x(check):\n    check('n1', True)\n"})
+    check("nm13 a suite with new cases and no STAGES table forces the whole "
+          "command and is named: %r" % (got,),
+          not got["narrowed"] and "tests/b.py holds no STAGES table" in got["clause"])
+
+    # The merged run of several suites reads as one house run.
+    red_out = "FAIL x1\nSELFTEST FAILED: 1/2 cases passed\n"
+    green_out = "PASS y1\nALL PASS: 3/3 cases passed\n"
+    runs = [(direct, "tests/a.py", 1, red_out), (direct, "tests/b.py", 0, green_out)]
+    code, merged = M.merge_suite_runs(runs)
+    tally = _runner_output.read_tally(merged)
+    split = M.split_suite_runs(merged)
+    check("nm14 a red suite before a green one keeps the merged run red: the exit "
+          "is the red one's, the tally is the sum over both, and each suite's own "
+          "output is read back out of it: %r %r" % (code, merged),
+          code == 1 and tally["collected"] == 5 and tally["failed"] == 1
+          and split == {"tests/a.py": red_out, "tests/b.py": green_out})
+    code, merged = M.merge_suite_runs(
+        [(direct, "tests/a.py", 0, green_out), (direct, "tests/b.py", 0, green_out)])
+    tally = _runner_output.read_tally(merged)
+    check("nm15 two green suites merge to exit 0 and a tally with nothing failed: %r"
+          % (merged,), code == 0 and tally["collected"] == 6 and tally["failed"] == 0)
+    code, merged = M.merge_suite_runs(
+        [(direct, "tests/a.py", 0, green_out), (direct, "tests/b.py", 2, "boom\n")])
+    check("nm16 a suite that printed no tally leaves the merge without a combined "
+          "one, so its crash is not read as a pass: %r" % (merged,),
+          code == 2 and merged.count("cases passed") == 1)
+
     dyn = "def _x_cases(check):\n    check('a %s' % 1, True)\n    check(name, True)\n"
     seen = M.check_calls(dyn)
     check("nm8 a `%%`-formatted label reads by its leftmost literal and a label "

@@ -4787,7 +4787,7 @@
     {
       "id": "P201.11-zs2",
       "title": "Red-first over a sweep naming several staged suites runs only the blocks holding the task's new cases in each, so a task with cases in two suites gets a red proof inside the deadline",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Red-first narrows a sweep to the task's blocks only when the new cases sit in ONE staged suite; a task whose new cases are in two or more suites runs the whole command, and over the drive's own suite that times out (deadline 480 s) and comes back could-not-prove, which dispatches a reviewer. Evidence: the task just closed before this one declared new cases in `tests/test_drive_phase.py` and `tests/test_audit_lookup.py`; its red leg ran `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_lookup.py` whole, timed out after 462 s, basis \"ran the whole command: the sweep names no suite or several, not one suite alone\". Most tasks in this repo declare cases in two suites, so the one-suite rule leaves the common case unproved.\n\nDone state: in `plugins/audit/scripts/governance/stamp-verification.py`, when a sweep command names several suites and the task's new cases can each be placed in blocks (the same placement the one-suite path uses), each leg runs, per suite holding new cases, `<interpreter> <suite> --selftest --stage ...` for that suite's blocks, and a suite holding no new case is not run in the proof at all. The leg is red when any narrowed suite is red at HEAD on a new case, and the fix leg is green only when every narrowed suite is green. If any suite's new cases cannot be placed (a helper shared by several blocks, a suite that is not staged), the whole command runs as today and the basis says which suite forced it. The basis names, per suite, the blocks run. One code path serves one suite and several: delete the one-suite-only branch rather than adding a second one beside it.\n\nCases (must fail first): a sweep naming two staged suites with new cases in one block each runs only those two blocks in each leg and proves red; a sweep naming two suites where one suite's new case sits in a shared helper runs whole and the basis names that suite; a sweep naming three suites where only one holds new cases runs only that suite's blocks. Keep the existing one-suite cases green.\n\nDependants you answer for: the drive's red-first caller and the fix-leg binding in `plugins/audit/scripts/governance/drive-phase.py` (it reads the basis and the command; read `writer_prove`, `gate_binding` and the `suite_plan` red/binding entries in `_suite_command.py`), `tests/test_stamp_verification.py`, `tests/test_drive_phase.py` cases that read the red-first basis text, and `PLUGIN-BUILD-GUIDE.md`'s red-first section. Changelog fragment named after this task's id, kind fixed. Write no number into prose. Never cite register ids in code, comments or docs.",
       "files": [
         "plugins/audit/scripts/governance/stamp-verification.py",
@@ -4814,14 +4814,14 @@
       "dependsOn": [
         "P201.6-zs2"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-07T03:07:36Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -4844,8 +4844,316 @@
           "at": "2026-12-07T01:39:59Z",
           "text": "it quotes the guide's 'deciding a step on facts' marker; this task edits only the red-first section of the guide",
           "waives": "tests/test_drive_phase.py"
+        },
+        {
+          "at": "2026-12-07T03:07:41Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-07T03:07:36Z over scope e60396c717e9"
+        },
+        {
+          "at": "2026-12-07T03:08:09Z",
+          "text": "drive stop: named the untrusted edits for the start of 2026-12-07T03:07:36Z (03a385234431)"
+        },
+        {
+          "at": "2026-12-07T03:16:17Z",
+          "text": "writer session 388f3099-a03d-4c45-b2cf-26073ad2f358 round 0: total_cost_usd=1.4906447000000003 (from its own result; stream P201.11-zs2.writer.20261207T030811Z.1468.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P201.11-zs2.20261207T030736Z.0.jsonl",
+            "kind": "wait",
+            "ms": 29000,
+            "startedAt": "2026-12-07T03:07:42Z"
+          },
+          {
+            "basis": "durationMs in session record P201.11-zs2.20261207T030736Z.0.jsonl",
+            "kind": "writer",
+            "ms": 479597,
+            "round": 1,
+            "startedAt": "2026-12-07T03:08:11Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-07T03:16:45Z",
+            "ms": 22581,
+            "basis": "selectionMs in run 2026-12-07T03:19:42Z.bcd360's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-07T03:19:42Z.bcd360"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-07T03:17:08Z",
+            "ms": 153555,
+            "basis": "durationMs in run 2026-12-07T03:19:42Z.bcd360's record (run-test-gate --record)",
+            "runId": "2026-12-07T03:19:42Z.bcd360"
+          }
+        ],
+        "firstStartedAt": "2026-12-07T03:07:36Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-07T03:07:36Z",
+        "dirtyPaths": 9,
+        "record": "0b56a70ae56bc84f445d794311ef04e9"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261207T030736Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "388f3099-a03d-4c45-b2cf-26073ad2f358",
+          "record": ".claude/state/sessions/drive/P201.11-zs2.20261207T030736Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 1.4906447000000003,
+          "stream": ".claude/state/sessions/P201.11-zs2.writer.20261207T030811Z.1468.jsonl",
+          "head": "c9d91c24b618f37b23d28e0608093503cb2c285e",
+          "startedAt": "2026-12-07T03:08:11Z",
+          "ms": 479597
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-07T03:19:48Z.dfed86",
+        "status": "passed",
+        "durationMs": 637,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:c5c12a590a4d5d1aee6c68a0e992556ec28860fc1d66a395db032dd8650caddd",
+        "deferredDropped": 156,
+        "reuseKey": "1:sha256:207c72bbace8e969c312598b24f02e576804abd16f59be12f815569e46a56703",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-07T03:19:42Z.bcd360",
+          "ts": "2026-12-07T03:19:42Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 166,
+        "at": "2026-12-07T03:19:48Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-07T03:19:42Z.bcd360",
+          "startedAt": "2026-12-07T03:17:08Z",
+          "durationMs": 153555,
+          "selectionMs": 22581,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:207c72bbace8e969c312598b24f02e576804abd16f59be12f815569e46a56703",
+          "gateDigest": "sha256:c5c12a590a4d5d1aee6c68a0e992556ec28860fc1d66a395db032dd8650caddd",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__deps.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py"
+          ],
+          "deferredDropped": 156,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-07T03:16:45Z-6cfcf570",
+          "gateReach": {
+            "gaps": []
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_stamp_verification.py tests/test__refs.py), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__refs.py",
+              "tests/test_stamp_verification.py"
+            ],
+            "coverageBasis": "the runner named 9 path(s); the work under test declares 5 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 2/2 and 4 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P201.11-zs2.fixed.md, plugins/audit/scripts/governance/stamp-verification.py; breadth: the run named 4 suite path(s) and this task declares 5 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-07T03:19:42Z",
+          "testedState": {
+            "head": "c9d91c24",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:1278f76f2097751fb28eef4f8dadd3a6504991ff9d98e940da15f95b662c29d1",
+            "scopeBasis": "5 declared file(s); 5 read, 0 missing",
+            "scopeListDigest": "sha256:949b34435f281093367b005f5d3fb4eb2d8ba7d1e787240fae7ee51574b11bc0",
+            "dirtyDigest": "sha256:e15167cefe0690d8fa6d161ff38915694bc966d2e4cee717763e5de9a5c5aec1",
+            "dirtyBasis": "git described the tree before the run; 15 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 8840,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test_stamp_verification.py tests/test__refs.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 144410,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 732,
+                "files": [
+                  {
+                    "path": "tests/test_stamp_verification.py",
+                    "cases": 439,
+                    "seconds": 303.1
+                  },
+                  {
+                    "path": "tests/test__refs.py",
+                    "cases": 293,
+                    "seconds": 22.0
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (2 timed); tests/test_stamp_verification.py 303.1s; tests/test__refs.py 22.0s",
+              "command": "python3 tools/sweep-selftests.py tests/test_stamp_verification.py tests/test__refs.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-07T03:19:42Z.bcd360",
+            "launch": "2026-12-07T03:16:45Z-6cfcf570",
+            "status": "passed",
+            "at": "2026-12-07T03:19:42Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-07T03:19:48Z.dfed86",
+        "status": "passed",
+        "at": "2026-12-07T03:19:48Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-07T03:07:36Z",
+        "round": 1,
+        "at": "2026-12-07T03:20:00Z",
+        "scopeDigest": "sha256:1278f76f2097751fb28eef4f8dadd3a6504991ff9d98e940da15f95b662c29d1",
+        "scope": [
+          "plugins/audit/scripts/governance/stamp-verification.py",
+          "tests/test_stamp_verification.py",
+          "PLUGIN-BUILD-GUIDE.md",
+          "tests/test__refs.py",
+          "changelog.d/P201.11-zs2.fixed.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches COMPATIBILITY.md, PLUGIN-BUILD-GUIDE.md, changelog.d/P201.11-zs2.fixed.md, changelog.d/P201.8-zs2.security.md, plugins/audit/reference/execute-task.md, plugins/audit/scripts/governance/_evidence_io.py, plugins/audit/scripts/governance/drive-phase.py, plugins/audit/scripts/governance/run-test-gate.py, plugins/audit/scripts/governance/stamp-verification.py, tests/test__evidence_io.py, tests/test_drive_phase.py, tests/test_run_test_gate.py, tests/test_stamp_verification.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P201.11-zs2 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_stamp_verification.py: a sweep naming two staged suites with new cases in one block each runs only those blocks per suite and proves red; a shared-helper case in one suite runs whole and the basis names that suite; a suite holding no new case is not run"
+          ],
+          "redFirst": {
+            "at": "2026-12-07T03:16:37Z",
+            "basis": "`python3 tests/test_stamp_verification.py --selftest --stage sr-narrow --stage sr-narrow-units` in a throwaway tree at HEAD exited 1 with 10 of 25 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - nb9 (house FAIL), nb10 (house FAIL), nb11 (house FAIL), nb12 (house FAIL), nb13 (house FAIL), nm5 (house FAIL), nm10 (house FAIL), nm11 (house FAIL) and 2 more: SELFTEST FAILED: 14/25 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran blocks sr-narrow, sr-narrow-units of tests/test_stamp_verification.py, the blocks holding the task's new cases nb10, nb11, nb12, nb13, nb9, nm10, nm11, nm12, nm13, nm14, nm15, nm16, nm5; deadline: 480s, the default - the command is not a sweep naming suites, so there is no recorded cost to size it from; task leg keyed on the declared tests' code without comments (sha256:d7db135c786db810eaa394fbc9c407871bb896193e91b32ce5f3dc90543ff091; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-07T03:19:42Z.bcd360, held for this start as run 2026-12-07T03:19:48Z.dfed86, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test_stamp_verification.py tests/test__refs.py` whole as step `python3 tools/sweep-selftests.py tests/test_stamp_verification.py tests/test__refs.py`, a gate entry the proof ran cut to the task's own suites, printing tests/test__refs.py: 293 case(s), tests/test_stamp_verification.py: 439 case(s), exit 0 over 732 check(s) - no fewer than the task leg's 25 collected - and named tests/test__refs.py, tests/test_stamp_verification.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "c9d91c24b618f37b23d28e0608093503cb2c285e",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__refs.py",
+                  "sha256": "sha256:57eaeffd241ddf0cb71cf97fc174d515c79587d2b51d91e72854ee1b6ed5640d"
+                },
+                {
+                  "path": "tests/test_stamp_verification.py",
+                  "sha256": "sha256:81242f9ec5e7ad1d068ee7f6b934725a39d6c2f32f5802e78dc8b4836a44e5f9"
+                }
+              ],
+              "sha256": "sha256:c1fd2ea64e6d75d3963c49b1c4dd7598e48f3c4d87780f724221cc8d354a09d2"
+            },
+            "fixLegRunId": "2026-12-07T03:19:42Z.bcd360"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:438736d6d109d7fa48abcc70d9e2b79b85b64e6899ab2e1d9312c99279e0cc02\",\"dirtyDigest\":\"sha256:4d9f21553c03d00a1f595545d80f9ebc68f98146d70a44c9bbe8535506fc824d\",\"dirtyPaths\":{\"COMPATIBILITY.md\":\"5b4b9e76415aaa47\",\"PLUGIN-BUILD-GUIDE.md\":\"7351116c792d4a7b\",\"changelog.d/P201.11-zs2.fixed.md\":\"d277e5af91c31c27\",\"changelog.d/P201.8-zs2.security.md\":\"67360b674d612c01\",\"plugins/audit/reference/execute-task.md\":\"b9b7bcbc74e6484d\",\"plugins/audit/scripts/governance/_evidence_io.py\":\"fc030d3d16c2feb5\",\"plugins/audit/scripts/governance/drive-phase.py\":\"6581caabdca2262c\",\"plugins/audit/scripts/governance/run-test-gate.py\":\"7bfd0fbd8bb050cd\",\"plugins/audit/scripts/governance/stamp-verification.py\":\"da40693b0388ec4c\",\"tests/test__evidence_io.py\":\"255beb3b6fefa545\",\"tests/test_drive_phase.py\":\"e3d98175c76a7ca5\",\"tests/test_run_test_gate.py\":\"b4b8aa0371ec3171\",\"tests/test_stamp_verification.py\":\"81242f9ec5e7ad1d\"},\"head\":\"c9d91c24\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P201.11-zs2.fixed.md\",\"plugins/audit/scripts/governance/stamp-verification.py\",\"tests/test__refs.py\",\"tests/test_stamp_verification.py\"],\"scopeDigest\":\"sha256:1278f76f2097751fb28eef4f8dadd3a6504991ff9d98e940da15f95b662c29d1\",\"v\":2}",
+          "writerClaim": "Red-first now narrows a sweep over several staged suites to each suite's own blocks, and every case of `tests/test_stamp_verification.py` passes (439/439). The sweep still exits 1 on that file. The runner's watcher flagged `.claude/state/sessions/P201.11-zs2.writer.…jsonl` as rewritten while the sweep ran. That file belongs to this writer session. `tests/test__refs.py` also passes (293/293) and exits 1 on the same file. I left the PLUGIN-BUILD-GUIDE.md edit unverified beyond that run. The register-citation scan reports none, and ruff and the prose-number lints are clean. The changes are uncommitted.\n\n**What changed in `stamp-verification.py`**\n- A suite the command names that holds no new case is not run, and the basis says which. Each suite that holds one runs its own `--stage` blocks.\n- The one-suite branch is gone; `narrow_command` serves one suite and several. The legs run the suites' argvs one after the other under one deadline.\n- A leg's output is one house run. The first non-zero exit is the leg's exit, so the task leg is red when any suite failed a case and the fix leg green only when every suite passed.\n- A fix left to the task gate owes each failing suite its own count (`fix_leg_owes`), with `files` set to the number of suites run.\n- If a suite's new case cannot be placed, the whole command runs. The basis names that suite, for example `(in tests/test_other.py)`.\n- A new case in a file the command does not run also forces the whole command, as before.\n- A leg's command is now a list subclass, `SuiteRuns`. Existing tests spy on `_isolated_run` with a fixed signature, so a second parameter would have broken them.\n- The merged output is one tally over all suites. The runner reads a leg by its last tally, so without that a red suite followed by a green one would pass.\n\n**Tests:** I proved four mutations red, one per behaviour:\n- run only the first suite\n- no combined tally\n- `files` stuck at 1\n- a red suite not failing the merge\nThe check on a red suite's exit code did not go red, because that mutation only swaps which non-zero code is returned and is equivalent.\n\nI changed one existing case, `nm5`, because its old assertion was exactly the behaviour this task removes (a sweep naming two suites ran whole). The one-suite cases `nb1`–`nb8` and `nm1`–`nm9` are unchanged and green.\n\n**Dependants:**\n- **`drive-phase.py` red-first caller and fix-leg binding (`writer_prove`, `gate_binding`):** still correct. They read the `fixLegOwes` payload (`collected`, `redFiles`, `files`) and never the basis text or the command's argv, and that payload keeps its shape. For several suites, `redFiles` lists each failing suite and `files` is the count of suites run, which `_file_counts_standing` already reads as the multi-file case.\n- **`suite_plan` red and binding entries in `_suite_command.py`:** still correct. They hand red-first its command and basis, and the narrowing happens after that.\n- **`tests/test_stamp_verification.py`:** changed. It gained `nb9`–`nb13` and `nm10`–`nm16`, a `_suites_repo` fixture helper, and the `nm5` update.\n- **`tests/test_drive_phase.py` cases reading the basis text:** still correct. Nothing outside `stamp-verification.py` and its own suite matches the basis wording.\n- **`PLUGIN-BUILD-GUIDE.md`:** changed. The red-first paragraph describes the several-suite path, which suites are skipped, what forces a whole run, and the new `owes` shape.\n- **`tests/test__refs.py`:** still correct. It passes unchanged, and the guide edit trips none of its pins.\n- **`changelog.d/P201.11-zs2.fixed.md`:** new, kind fixed.\n\n```json\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_stamp_verification.py\", \"line\": 7118}, \"2\": {\"delivered\": true, \"file\": \"tests/test_stamp_verification.py\", \"line\": 7164}, \"3\": {\"delivered\": true, \"file\": \"tests/test_stamp_verification.py\", \"line\": 7185}}\n```",
+          "diffPaths": [
+            "COMPATIBILITY.md",
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P201.11-zs2.fixed.md",
+            "changelog.d/P201.8-zs2.security.md",
+            "plugins/audit/reference/execute-task.md",
+            "plugins/audit/scripts/governance/_evidence_io.py",
+            "plugins/audit/scripts/governance/drive-phase.py",
+            "plugins/audit/scripts/governance/run-test-gate.py",
+            "plugins/audit/scripts/governance/stamp-verification.py",
+            "tests/test__evidence_io.py",
+            "tests/test_drive_phase.py",
+            "tests/test_run_test_gate.py",
+            "tests/test_stamp_verification.py"
+          ],
+          "reproofs": [],
+          "testsAddGaps": [
+            "tests/test_stamp_verification.py: a sweep naming two staged suites with new cases in one block each runs only those blocks per suite and proves red; a shared-helper case in one suite runs whole and the basis names that suite; a suite holding no new case is not run - no case id bound (`casesAdded[0]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      }
     }
   ],
   "reviewPerTask": "signals",
