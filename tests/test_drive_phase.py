@@ -30983,12 +30983,13 @@ def _recorder_red_play(M, prefix, second):
 
 
 def _recorder_red_cases(check):
-    """THE DRIVE NEVER CHARGES A TASK WITH A RED ITS OWN RECORD WRITES CAUSED.
-    The base run and the time record the drive writes into the plan are
+    """A GATE VERDICT DOES NOT CHANGE UNDER THE DRIVE'S OWN WRITES. The base run
+    and the pointers the drive and the recorder write into the plan are
     uncommitted, inside the tree the task gate reads; a project check that
-    reads the plan can go red on them alone. The base the red is read against
-    carries those writes, measured for that red, so the red reads as the
-    base's - and a red the task's work causes beside it is still the task's."""
+    reads the plan could go red on them alone. Every measurement of the task
+    reads the recorder's paths at the task's start, so the writer's fix reads
+    green, the drive measures no base for a red it caused, and a red the
+    task's work causes is still the task's."""
     M, why = _load("drive_phase_recorder_red")
     if M is None:
         check("rcd1 the driver loads", False, why)
@@ -30999,37 +31000,77 @@ def _recorder_red_cases(check):
     first, last, block, mark, bases, sessions = _recorder_red_play(
         M, "recorder-red-fixed", {})
     check("rcd1 THE k15p SHAPE: the first red is the task's own and its base is "
-          "measured green; the writer's fix leaves only the project's plan "
-          "check red, on the base run the drive kept in the plan - the drive "
-          "measures that red's base again, carrying its own writes, reads the "
-          "check red at base too and stops on gate-red-base, never sending it "
-          "back to the writer as the task's: %r"
+          "measured green and kept in the plan; the writer's fix is measured "
+          "with the plan read at the task's start, so the base run the drive "
+          "kept there is not read - the gate is green and nothing stops on "
+          "gate-red-base: %r"
           % ((first, last, block, mark, [b.get(_BASE_OF_KEY) for b in bases],
               sessions),),
           "gate-red-writer" in (first or "")
-          and "gate-red-base" in (last or "")
-          and "gate-red-base-unknown" not in (last or "")
+          and "gate P1.1 green" in (last or "")
+          and "gate-red-base" not in (last or "")
           and "gate-red-writer" not in (last or "")
-          and "red at base too: %s" % (check_suite,) in (block or "")
-          and "red the task introduced" not in (block or "")
-          and mark.get("verdict") == "base-only"
-          and mark.get("atBase") == [check_suite]
-          and len(bases) == 2 and sessions == 1)
+          and "red at base too" not in (block or "") and sessions == 1)
     t_first, t_last, t_block, t_mark, t_bases, _ts = _recorder_red_play(
         M, "recorder-red-still", _rtg_cases.RECORDER_OWN_AGAIN)
-    check("rcd2 THE TWIN: the same plan check red beside a red of the task's "
-          "own the writer left - the base measured again charges the check to "
-          "the base and the task's own suite to the task, so the red goes back "
-          "to the writer; the decision's clause is clipped, so the suites are "
-          "read off the start's mark: %r" % ((t_first, t_last, t_block, t_mark,
-                                              len(t_bases)),),
+    check("rcd2 THE TWIN: a red of the task's own the writer left goes back to "
+          "the writer as the task's, and the plan check over the drive's kept "
+          "base is red nowhere - not in the gate, not at base: %r"
+          % ((t_first, t_last, t_block, t_mark, len(t_bases)),),
           "gate-red-writer" in (t_first or "")
           and "gate-red-writer" in (t_last or "")
           and "gate-red-base" not in (t_last or "")
-          and "red at base too: %s" % (check_suite,) in (t_block or "")
+          and check_suite not in (t_block or "")
           and t_mark.get("introduced") == [own_suite]
-          and t_mark.get("atBase") == [check_suite] and len(t_bases) == 2)
+          and t_mark.get("atBase") == [])
+    _recorder_close_case(check, M)
     _recorder_need_cases(check, M)
+
+
+# The plan check of `test_run_test_gate.RECORDER_GATE_SCRIPT` beside a suite of
+# the task's own that is red while the task's declared file holds "bad": the
+# writer's fix is an edit inside the task's files, so the drive can commit it.
+def _recorder_close_gate():
+    import test_run_test_gate as _rtg_cases
+    return _rtg_cases.RECORDER_GATE_SCRIPT.replace(
+        'with open("gate-out/%s.json" % (which,), encoding="utf-8") as fh:\n'
+        '    fails = json.load(fh)',
+        'fails = {}\nwith open("src/f1.txt", encoding="utf-8") as fh:\n'
+        '    if "bad" in fh.read():\n'
+        '        fails["tests/test_own.py"] = ["FAIL ow1 the task\'s own case"]')
+
+
+def _recorder_close_case(check, M):
+    """The drive reaches the close over its own records: the task's first red
+    is its own, its base is measured and kept in the plan, and the writer's
+    fix - measured with the plan's pointers read at the start - is green, is
+    reviewed and closes the task, no decision on the way naming the base."""
+    gate = _recorder_close_gate()
+    root, mpath, _log, first, _block = _base_measure_repo(
+        M, "recorder-red-close", "", "", extra=(("gate_k02.py", gate),),
+        work={"src/f1.txt": "bad\n"})
+    _write_lf(os.path.join(root, "src", "f1.txt"), "fixed\n")
+    _c, again = _signal_next(M, root, mpath, "--answer", "rerun")
+    _c, again = _bn_settle(M, root, mpath, again)
+    seen = [first, again]
+    if "gate P1.1 green" in (again or ""):
+        _file_reviewer(root, mpath, "P1.1")
+        for _i in range(4):
+            _c, said = _next(M, root, mpath)
+            seen.append(said)
+            if (tasks_of(mpath).get("P1.1") or {}).get("status") == "done":
+                break
+    task = tasks_of(mpath).get("P1.1") or {}
+    _t, bases = _ledger_of(root)
+    check("rcd5 THE DRIVE REACHES THE CLOSE OVER ITS OWN RECORDS: the first red "
+          "is the task's own and its base is kept in the plan; the fix is "
+          "measured green with the plan read at the start, reviewed, and the "
+          "task closes on a commit - no gate-red-base on the way: %r"
+          % ((gate != _BASE_GATE_SCRIPT, [s[:160] for s in seen],
+              task.get("status"), len(bases)),),
+          "gate-red-writer" in (first or "") and "gate P1.1 green" in (again or "")
+          and task.get("status") == "done" and bool(task.get("commit"))
+          and not [s for s in seen if "gate-red-base" in (s or "")])
 
 
 def _recorder_need_cases(check, M):

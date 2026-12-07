@@ -2945,12 +2945,18 @@ PLAN_WRITERS = (
 # tree's own move - and the reason is where a reader checks that claim. The
 # callee is held to the code as a plan row's is, so a write the function gains
 # through any other callee is red by name rather than covered by the reason.
-_PW_RECORDER_OVERLAY = (
-    "a recorder path in the `--tree` checkout of the base commit that "
-    "`--base-of` measures in (the drive builds it outside the repository and "
-    "removes it after the run), made what it is in the tree the red ran in so "
-    "the base differs from that tree by the task's work alone; no plan reader "
-    "opens that checkout")
+_PW_START_CONTENT = (
+    "the task's start content kept beside the start record, under git's own "
+    "directory (`git rev-parse --git-path`), which git never commits and no "
+    "plan reader opens; the plan is read from, never written")
+_PW_START_LAY = (
+    "a recorder path of the tree a task measurement runs in, laid at the "
+    "task's start content for the run and put back after it from the bytes "
+    "kept aside first - no plan change of its own; a file another writer "
+    "changed meanwhile keeps that write, after the live rows for the "
+    "append-only journal and otherwise under the store's `conflicts` "
+    "directory in git's own directory, which git never commits and no plan "
+    "reader opens - named on the run's basis line (rcw11-rcw14)")
 _PW_LOCK_FILE = (
     "a lock's own claim, breaker or mutex file under the lock directory, which "
     "no plan reader opens and no plan path names")
@@ -3154,10 +3160,14 @@ OTHER_WRITERS = (
      "the file `--receipt` names, holding `RUNID:DIGEST` of the run it "
      "recorded for the caller that asked - the caller's file, never a plan "
      "file"),
-    ("scripts/governance/run-test-gate.py", "lay_recorder_writes",
-     "run-test-gate._lay_file", _PW_RECORDER_OVERLAY),
-    ("scripts/governance/run-test-gate.py", "_mirror_dir",
-     "run-test-gate._lay_file", _PW_RECORDER_OVERLAY),
+    ("scripts/governance/run-test-gate.py", "capture_start_content",
+     ("run-test-gate._put_bytes", "run-test-gate._put_bytes"),
+     _PW_START_CONTENT),
+    ("scripts/governance/run-test-gate.py", "lay_start_content",
+     ("run-test-gate._put_bytes", "run-test-gate._put_bytes",
+      "run-test-gate._put_bytes"), _PW_START_LAY),
+    ("scripts/governance/run-test-gate.py", "put_back",
+     ("run-test-gate._put_bytes", "run-test-gate._settled"), _PW_START_LAY),
     ("scripts/governance/stamp-verification.py", "_isolated_run",
      ("<write>", "<write>"), _PW_SCRATCH),
     ("scripts/governance/stamp-verification.py", "_lay_over",

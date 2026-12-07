@@ -394,6 +394,15 @@ verb writes and refuses, and what the run commands leave behind, is
      `--reuse-only RUNID:DIGEST`, the id and the `record` digest the earlier run printed, so
      a row written into the plan by anything but a run you saw is never taken as green.
 
+     **Every measurement of a task reads the plugin's own recorded paths at the task's start.**
+     The plan, its shards, the journal and the filed returns (`_evidence_io.recorded_paths`)
+     are laid at the content they had when the task started, together with the task's declared
+     files as they stand, for the length of the run - yours, a writer session's, the drive's,
+     and the base the drive measures for a red - and the live tree is put back before the run
+     is recorded. So the pointer a recording writes, a base run the drive keeps, never changes
+     a later verdict, and the commit still carries every one of those writes. The run says so
+     on a `recorder paths graded at <task>'s start content` line, naming the basis it read.
+
      A writer SESSION the drive dispatches is handed one gate command instead of the gate's
      own list: this recorder call, absolute, with `--no-reuse`. A gate step the same prompt
      tells the writer not to run, because its recorded mean outlives the Bash tool's

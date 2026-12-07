@@ -5967,30 +5967,44 @@ was measured for another red. Kept bases stay keyed by commit and evicted by run
 whichever runs are kept, so eviction costs only a re-measurement, and that one now runs the
 suites the red names rather than the whole step. A red some of whose suites a kept base answers
 is measured over every suite it names, not only the unanswered ones, so one run measured for it
-answers the whole red and carries the recorder's writes its tree held. `bps1`-`bps8` drive it.
+answers the whole red. `bps1`-`bps8` drive it.
 THE RECORDER'S OWN WRITES are inside the tree a task gate reads - the plan, its shards, the
 journal and the filed returns (`_evidence_io.recorded_paths`), uncommitted while the task runs -
-so a project check that reads the plan can go red on them alone. A base run therefore lays them
-over its tree first, from `--recorder-from` (the tree the red ran in; the project when not given),
-and leaves them out of its dirty digest as well as its scope one, so it still reads as its commit's
-clean tree and its `dirtyBasis` counts them (`lay_recorder_writes`, `run_gate`'s `dirty_excluded`).
-A recorder path the red's own work declares in its `files` (`owned_files`) is not laid: an edit
-the task made there is its work, so that path keeps the base commit's content
-(`_task_outputs.covers` decides, a file inside a mirrored directory included), and a recorder
-write inside it is read as the task's; a base whose work's files cannot be read runs nothing.
-A base charges a suite to the task only when it carried the writes the red's tree held: it was
-measured for that red (`_evidence_io.BASE_OF_KEY`), or the red's tree held no recorder write
-(`RECORDER_HELD_KEY`, read off the snapshot `run_gate` takes before its first command and kept
-on the run's row and record, `_evidence_io.RECORDER_HELD_KEY`, so a kept base reads it too). Any
-other base keeps what it reads red at base, and what it would charge to the task becomes not
-comparable (`uncarried`, the moved suites kept on the reading as
+so a project check that reads the plan could go red on them alone. **A gate verdict does not change
+under the plugin's own writes:** every measurement of a task - the writer's handed recording, the
+drive's own measurement and the base measured for a red; a repeat runs nothing and its identity
+leaves the same paths out - reads those paths at the task's start content (`grade_at_start`),
+together with the task's declared files as they stand, and puts the live tree back once the
+commands are done, before anything is recorded. So the recorder still writes into the live paths
+and the commit still carries every write (`_scoped_commit`); only what a measurement reads stops
+holding them. The start content is kept by the start's first measurement beside the start record,
+in git's own directory (`start_content_dir`): a recorder file the start snapshot
+(`_scoped_commit.start_snapshot`) lists as clean reads as its commit's content; one dirty then is
+kept as that first measurement found it, the files written since the snapshot named in the run's
+basis line, because the snapshot keeps a digest of each path, not its bytes. A task with no start
+marker keys the copy on its `startedAt`, one with neither is measured over the live paths and says
+so, and a base reads only content its red's measurement kept - with none, its commit's content,
+said on its basis line. A
+measurement stopped hard leaves the live bytes aside, and the next measurement of the start puts
+them back first. A recorder file another writer changed while the start content was laid stops no
+measurement: an append to the journal is kept after the live rows, any other file gets its live
+bytes back with the other write kept under the store's `conflicts` directory, and the run names
+either (`_settled`). A recorder path the task declares in its `files` (`owned_files`) is never laid:
+the task's tree reads it as it stands and a base its commit's content (`_task_outputs.covers`
+decides). The base leaves the recorder paths out of its dirty digest as well as its scope one, so
+it still reads as its commit's clean tree (`run_gate`'s `dirty_excluded`). Holding the
+bookkeeping outside the tracked tree until the commit was weighed and not taken: every reader of
+the plan, the drive's next decision among them, reads the live plan for what was recorded, so it
+would move every reader where this moves only what a measurement reads.
+A base charges a suite to the task only when it was measured for that red
+(`_evidence_io.BASE_OF_KEY`), or the red's tree held no recorder write (`RECORDER_HELD_KEY`, read
+off the snapshot `run_gate` takes before its first command and kept on the run's row and record,
+`_evidence_io.RECORDER_HELD_KEY`, so a kept base reads it too). Any other base - another start's
+content, or none - keeps what it reads red at base, and what it would charge to the task becomes
+not comparable (`uncarried`, the moved suites kept on the reading as
 `_evidence_io.BASE_UNCARRIED_KEY`), so the verdict is `not-knowable`, a kept base answers no such
-red, and the drive measures the base for it. A red the task's work causes beside a red the
-recorder's writes cause stays the task's only in a case those writes leave passing: the reading
-compares failing cases, so a task red in the same case reads as red at base. Measuring the task
-gate in a tree whose recorder paths hold their committed content was weighed and not taken: it
-changes what every step reads, and a copy of the project has none of its ignored dependencies.
-`rcw1`-`rcw10` drive it, and `test__evidence_io`'s `rh` cases the row and the record.
+red, and the drive measures the base for it.
+`rcw1`-`rcw14` drive it, and `test__evidence_io`'s `rh` cases the row and the record.
 `bc1`-`bc4` and `be1`-`be5` drive the comparison; the `bod` cases the derived step's base; the
 drive's `bm`, `bdr` and `bt` cases drive `--base-of`.
 
@@ -6614,13 +6628,14 @@ through `run-test-gate.py --base-of --kept-only` (`kept_reading`) - and the deci
 (`NOT_MEASURED_KEY`). `bn1`-`bn3` and `bo1`-`bo7` drive it. A base recorded for the red's
 commit and step set that was measured for ANOTHER red (`measured_for`) does not decide a red
 whose reading names suites the recorder rule moved (`_evidence_io.BASE_UNCARRIED_KEY`): it
-carried the recorder's writes as they stood for that red, not the ones this red's tree held
+read the recorder's paths at that red's start, not this one's
 (`run-test-gate.uncarried`), so `base_need` says so (`ELSEWHERE_BASE_WHY`)
 and a base is measured for this red even though the start's mark holds a finished one
-(`decided_elsewhere`); the measurement carries the writes of the tree the red ran in
-(`--recorder-from`). `rcd1` is the shape that found it - a project check red on the base run the
-drive kept in the plan, stopped as `gate-red-base` rather than charged to the task - and `rcd2`
-its twin, a task red in another suite beside it. A `not-knowable` of any other cause is not
+(`decided_elsewhere`). Since every measurement of a task reads the recorder's paths at its start
+(`run-test-gate.grade_at_start`), the red that rule was written for - a project check red on the
+base run the drive kept in the plan - no longer arises: `rcd1` is that shape, now green after the
+writer's fix with nothing stopped as `gate-red-base`, `rcd2` its twin, a task red in another suite
+beside it, still the task's, and `rcd5` the drive reaching the close over its own records. A `not-knowable` of any other cause is not
 measured again on that ground (`rcd3`; `rcd4` the twin). Both sentences name the runs that
 measured the red (`kept_base_runs`, `runs_named`): the whole-step run `_evidence_io.base_row_for`
 finds for a step answered by name, and the per-suite run of each suite a declared step measured

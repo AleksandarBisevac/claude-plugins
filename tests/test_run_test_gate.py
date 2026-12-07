@@ -16404,6 +16404,10 @@ with open("gate-out/%s.json" % (which,), encoding="utf-8") as fh:
 for path in sorted(glob.glob("docs/audit/**/*.json", recursive=True)):
     with open(path, encoding="utf-8") as fh:
         text = fh.read()
+    if '"testEvidence"' in text:
+        fails.setdefault("tools/check_ledgers.py", []).append(
+            "FAIL el1 every run a plan pointer names resolves in a ledger "
+            "(a pointer in %s does not)" % (path,))
     if '"baseRuns"' in text:
         fails.setdefault("tools/check_ledgers.py", []).append(
             "FAIL el2 every run the plan names resolves in a ledger "
@@ -16455,6 +16459,7 @@ def _recorder_repo(prefix, declared=("src/f1.txt",), plan_edit=False):
             {"id": "P1", "title": "one", "status": "in_progress",
              "testGate": [gate], "tasks": [
                  {"id": "P1.1", "title": "the work", "status": "in_progress",
+                  "startedAt": "2026-12-01T10:00:00Z",
                   "files": list(declared),
                   "tests": {"mode": "regression", "gate": [gate]}}]})),
         ("gate.py", RECORDER_GATE_SCRIPT), ("src/f1.txt", "v0\n"),
@@ -16481,14 +16486,15 @@ def _recorder_repo(prefix, declared=("src/f1.txt",), plan_edit=False):
     return root, mpath
 
 
-def _recorder_task_run(root, mpath, task_fails):
+def _recorder_task_run(root, mpath, task_fails, no_reuse=False):
     """Record a task gate of P1.1 printing `task_fails` beside whatever the
-    plan check adds: the recorded row, newest of the task's."""
+    plan check adds - measured afresh with `no_reuse` - the recorded row,
+    newest of the task's."""
     with open(os.path.join(root, "gate-out", "task.json"), "w",
               newline="\n") as fh:
         fh.write(json.dumps(task_fails))
-    M.main([mpath, "P1", "--task", "P1.1", "--project-dir", root, "--record"],
-           out=lambda _line: None)
+    M.main([mpath, "P1", "--task", "P1.1", "--project-dir", root, "--record"]
+           + (["--no-reuse"] if no_reuse else []), out=lambda _line: None)
     rows = [r for r in _ev_io.read_rows(root, manifest_path=mpath)["rows"]
             if r.get("taskId") == "P1.1"
             and r.get("scope") != _ev_io.BASE_SCOPE]
@@ -16561,74 +16567,157 @@ def _recorder_writes_cases(check):
           and mine.get("introduced") == [suite_t]
           and mine.get("unknown") == [])
 
-    # THE k15p SHAPE, through the CLI: the task's own red is measured at its
-    # base and the base kept on the plan; the writer's fix leaves the plan's
-    # own check red on that kept base alone.
-    seen = {}
-    for name, second in (("fixed", {}), ("still", RECORDER_OWN_AGAIN)):
-        root, mpath = _recorder_repo("rtg-recorder-%s-" % (name,))
-        try:
-            first = _recorder_task_run(root, mpath, RECORDER_OWN_RED)
-            code1, answer1, _l1 = _base_of_answer(root, mpath,
-                                                  first.get("runId"))
-            red = _recorder_task_run(root, mpath, second)
-            code2, answer2, lines2 = _base_of_answer(root, mpath,
-                                                     red.get("runId"))
-            bases = [r for r in _ev_io.read_rows(root, manifest_path=mpath)[
-                "rows"] if r.get("scope") == _ev_io.BASE_SCOPE]
-            seen[name] = (first, code1, answer1, red, code2, answer2, lines2,
-                          bases)
-        finally:
-            _harness.remove_tree(root)
-    first, code1, answer1, red, code2, answer2, lines2, bases = seen["fixed"]
-    at_gate = red.get(_ev_io.BASE_RED_KEY) or {}
-    again = answer2.get(_ev_io.BASE_RED_KEY) or {}
-    measured = [b for b in bases if b.get(_ev_io.BASE_OF_KEY) == red.get("runId")]
-    check("rcw3 THE RED THE RECORDER'S WRITES ALONE CAUSE IS NEVER THE TASK'S AT "
-          "THE GATE: the first red's base is measured and kept on the plan, and "
-          "the next gate, red only on the plan check over that kept base, reads "
-          "it not-knowable against the base measured for the first red rather "
-          "than introduced: first %r / base %r / red %r"
-          % ((first.get("status"), (first.get(_ev_io.BASE_RED_KEY) or {})
-              .get("introduced")), (code1, (answer1.get(_ev_io.BASE_RED_KEY)
-                                            or {}).get("verdict")),
-             (red.get("status"), at_gate)),
-          code1 == M.E_OK
-          and (answer1.get(_ev_io.BASE_RED_KEY) or {}).get("introduced")
-          == [RECORDER_OWN_SUITE]
-          and red.get("status") == "failed"
-          and at_gate.get("verdict") == "not-knowable"
-          and at_gate.get("introduced") == []
-          and any(RECORDER_GATE_SUITE in u for u in at_gate.get("unknown") or []))
-    check("rcw4 ...AND ITS BASE IS MEASURED AGAIN FOR IT, carrying the recorder's "
-          "writes: `--base-of` that red runs the step rather than answering from "
-          "the base kept for the first red, the run it records was measured for "
-          "this red on a tree that reads clean once the recorder's writes are "
-          "left out - its basis says how many - and the plan check is red at "
-          "base too: base-only: %r / %r / %r"
-          % ((code2, answer2.get("kept"), answer2.get("steps"), again),
-             [(b.get(_ev_io.BASE_OF_KEY), (b.get("testedState") or {})
-               .get("dirtyBasis")) for b in bases], lines2[-3:]),
-          code2 == M.E_OK and answer2.get("kept") is None
-          and len(answer2.get("steps") or []) == 1
-          and again.get("verdict") == "base-only"
-          and again.get("atBase") == [RECORDER_GATE_SUITE]
-          and again.get("introduced") == []
-          and len(measured) == 1
-          and _ev_io.tested_tree_clean(measured[0].get("testedState"))
-          and "recorder writes were left out" in str(
-              (measured[0].get("testedState") or {}).get("dirtyBasis")))
-    _f, _c1, _a1, s_red, s_code, s_answer, _sl, _sb = seen["still"]
-    s_again = s_answer.get(_ev_io.BASE_RED_KEY) or {}
-    check("rcw5 THE TWIN: the same plan check red beside the task's own red "
-          "that the writer did not fix - measured again, the plan check is red "
-          "at base and the task's own suite is still charged to the task: %r"
-          % ((s_red.get(_ev_io.BASE_RED_KEY), s_code, s_again),),
-          s_code == M.E_OK and s_again.get("verdict") == "introduced"
-          and s_again.get("introduced") == [RECORDER_OWN_SUITE]
-          and s_again.get("atBase") == [RECORDER_GATE_SUITE])
+    # A GATE VERDICT DOES NOT CHANGE UNDER THE PLUGIN'S OWN WRITES: the plan
+    # check fails on any recorded pointer the fixture's ledger cannot resolve,
+    # and every measurement of the task reads the plan at its start.
+    root, mpath = _recorder_repo("rtg-recorder-agree-")
+    shard = os.path.join(root, "docs", "audit", "phases", "P1.json")
+    try:
+        first = _recorder_task_run(root, mpath, {})
+        pointed = '"testEvidence"' in _read_text(shard)
+        again = _recorder_task_run(root, mpath, {}, no_reuse=True)
+        kept_live = '"testEvidence"' in _read_text(shard)
+        asides = _asides(root)
+        red = _recorder_task_run(root, mpath, RECORDER_OWN_RED, no_reuse=True)
+        code, answer, lines = _base_of_answer(root, mpath, red.get("runId"))
+    finally:
+        _harness.remove_tree(root)
+    reading = answer.get(_ev_io.BASE_RED_KEY) or {}
+    check("rcw3 A RUN, ITS RECORD AND A RUN AGAIN AGREE: the first gate is "
+          "green and its record writes a pointer into the plan that the "
+          "project's own check cannot resolve; measured again, the plan is "
+          "read at the task's start, so the verdict is green again - and the "
+          "pointer is still in the live plan afterwards, nothing laid aside "
+          "left behind: %r"
+          % ((first.get("status"), pointed, again.get("status"),
+              again.get("runId") != first.get("runId"), kept_live, asides),),
+          first.get("status") == "passed" and pointed
+          and again.get("status") == "passed"
+          and again.get("runId") != first.get("runId")
+          and not again.get("reusedFrom") and kept_live and asides == [])
+    check("rcw4 THE BASE IS NEVER BLAMED FOR THE PLUGIN'S OWN POINTER: a red of "
+          "the task's own suite after a recorded green is measured at its base "
+          "over the same start content - the base run is green, so the red is "
+          "the task's and nothing is red at base: %r / %r"
+          % ((red.get("status"), code, answer.get("status"), reading),
+             lines[-4:]),
+          red.get("status") == "failed" and code == M.E_OK
+          and answer.get("status") == "passed"
+          and reading.get("verdict") == "introduced"
+          and reading.get("introduced") == [RECORDER_OWN_SUITE]
+          and reading.get("atBase") == [])
+    _start_content_stop_cases(check)
     _recorder_declared_cases(check)
     _recorder_held_row_cases(check)
+
+
+def _read_text(path):
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
+
+
+def _asides(root):
+    """Every directory a measurement laid live recorder files aside in, under
+    the fixture's git directory."""
+    found = []
+    for here, dirs, _names in os.walk(os.path.join(root, ".git")):
+        found += [os.path.join(here, d) for d in dirs if d.startswith("aside-")]
+    return found
+
+
+def _start_content_stop_cases(check):
+    """A measurement stopped between laying the start content and putting the
+    tree back leaves the live bytes aside; the next measurement of the same
+    start puts them back before it lays anything, and says so."""
+    root, mpath = _recorder_repo("rtg-recorder-stopped-")
+    shard = os.path.join(root, "docs", "audit", "phases", "P1.json")
+    try:
+        _recorder_task_run(root, mpath, {})
+        live = _read_text(shard)
+        manifest = M._mio.load_manifest(mpath)
+        held, _said, problem = M.grade_at_start(root, mpath, manifest, "P1",
+                                                "P1.1", root)
+        laid = _read_text(shard)
+        _held2, said2, problem2 = M.grade_at_start(root, mpath, manifest, "P1",
+                                                   "P1.1", root)
+        M.put_back_held(_held2, lambda _line: None)
+        after = _read_text(shard)
+    finally:
+        _harness.remove_tree(root)
+    check("rcw11 A STOPPED MEASUREMENT IS PUT BACK BY THE NEXT ONE: the start "
+          "content replaces the recorded pointer while the gate runs, and a "
+          "measurement that never put it back has it put back by the next, "
+          "which says so - the live plan keeps the recorder's write: %r"
+          % ((problem, held is not None, '"testEvidence"' in laid, problem2,
+              said2, '"testEvidence"' in after),),
+          problem is None and held is not None
+          and '"testEvidence"' in live and '"testEvidence"' not in laid
+          and problem2 is None and "stopped measurement left put back"
+          in (said2 or "") and after == live)
+    root, mpath = _recorder_repo("rtg-recorder-written-")
+    shard = os.path.join(root, "docs", "audit", "phases", "P1.json")
+    try:
+        _recorder_task_run(root, mpath, {})
+        live = _read_text(shard)
+        manifest = M._mio.load_manifest(mpath)
+        held, _said, _problem = M.grade_at_start(root, mpath, manifest, "P1",
+                                                 "P1.1", root)
+        _write(shard, "another writer's plan\n")
+        _back, problem, notes = M.put_back(*held)
+        restored = _read_text(shard)
+        side = re.search(r"that write is kept at (\S+)$", " ".join(notes))
+        side_text = _read_text(side.group(1)) if side else None
+        left = _asides(root)
+        # THE SECOND MEASUREMENT AFTER THAT CONFLICT runs: nothing an
+        # operator has to clear first.
+        held2, _s2, _p2 = M.grade_at_start(root, mpath, manifest, "P1",
+                                           "P1.1", root)
+        _write(shard, "another writer's plan\n")
+        held3, said3, problem3 = M.grade_at_start(root, mpath, manifest, "P1",
+                                                  "P1.1", root)
+        M.put_back_held(held3, lambda _line: None)
+        again = _recorder_task_run(root, mpath, {}, no_reuse=True)
+        final = _read_text(shard)
+    finally:
+        _harness.remove_tree(root)
+    check("rcw12 A RECORDER FILE WRITTEN BY SOMETHING ELSE WHILE THE START "
+          "CONTENT WAS LAID: the put-back restores the live bytes, keeps the "
+          "other write at a side path it names, and leaves nothing aside: %r"
+          % ((problem, notes, restored == live, side_text, left),),
+          problem is None and len(notes) == 1 and "P1.json" in notes[0]
+          and restored == live and side_text == "another writer's plan\n"
+          and left == [])
+    check("rcw13 ...AND THE NEXT MEASUREMENT OF THAT START RUNS: a measurement "
+          "stopped over such a conflict is settled by the next one, which "
+          "names it on its basis line rather than refusing, and the recorded "
+          "gate after it is green with the live plan intact: %r"
+          % ((held2 is not None, problem3, said3, again.get("status"),
+              '"testEvidence"' in final),),
+          held2 is not None and problem3 is None and held3 is not None
+          and "was written while the start content was laid" in (said3 or "")
+          and again.get("status") == "passed" and '"testEvidence"' in final)
+    tree = _harness.fixture_root("rtg-journal-append-")
+    try:
+        journal = os.path.join(tree, "j", "2026-12.jsonl")
+        os.makedirs(os.path.dirname(journal))
+        _write(journal, "start\nlive\n")
+        aside = os.path.join(tree, ".aside")
+        _laid, lay_problem = M.lay_start_content(
+            tree, {"j/2026-12.jsonl": b"start\n"}, aside, appendable=["j/"])
+        with open(journal, "a", encoding="utf-8", newline="\n") as fh:
+            fh.write("hook row\n")
+        _b, j_problem, j_notes = M.put_back(tree, aside)
+        merged = _read_text(journal)
+        j_left = os.path.isdir(aside)
+    finally:
+        _harness.remove_tree(tree)
+    check("rcw14 THE APPEND-ONLY JOURNAL MERGES: a row a hook appended while "
+          "the start content was laid is kept after the live rows, neither "
+          "write lost, and the merge is named: %r"
+          % ((lay_problem, j_problem, merged, j_notes, j_left),),
+          lay_problem is None and j_problem is None
+          and merged == "start\nlive\nhook row\n" and len(j_notes) == 1
+          and "appended" in j_notes[0] and not j_left)
 
 
 def _recorder_declared_cases(check):
@@ -16657,66 +16746,6 @@ def _recorder_declared_cases(check):
           and reading.get("verdict") == "introduced"
           and reading.get("introduced") == [RECORDER_GATE_SUITE]
           and reading.get("atBase") == [])
-
-    root, mpath = _recorder_repo("rtg-recorder-index-declared-",
-                                 declared=("src/f1.txt",
-                                           "docs/audit/audit-plan.json"))
-    try:
-        first = _recorder_task_run(root, mpath, RECORDER_OWN_RED)
-        code1, _a1, _l1 = _base_of_answer(root, mpath, first.get("runId"))
-        red = _recorder_task_run(root, mpath, {})
-        code2, answer2, lines2 = _base_of_answer(root, mpath, red.get("runId"))
-    finally:
-        _harness.remove_tree(root)
-    again = answer2.get(_ev_io.BASE_RED_KEY) or {}
-    check("rcw7 THE TWIN: the k15p shape while the task declares a recorder "
-          "path other than the one the kept base lands in (the plan's index) - "
-          "the shard holding the kept base is still laid, so the plan check is "
-          "red at base too, base-only: %r / %r"
-          % ((code1, code2, again), lines2[-3:]),
-          code1 == M.E_OK and code2 == M.E_OK
-          and again.get("verdict") == "base-only"
-          and again.get("atBase") == [RECORDER_GATE_SUITE]
-          and again.get("introduced") == [])
-
-    src = _harness.fixture_root("rtg-lay-source-")
-    dst = _harness.fixture_root("rtg-lay-tree-")
-    try:
-        for top, body in ((src, {"plan.json": "red's plan\n",
-                                 "ret/a.json": "red's a\n",
-                                 "ret/b.json": "red's b\n",
-                                 "ret/own/x.json": "red's x\n"}),
-                          (dst, {"plan.json": "base plan\n",
-                                 "ret/a.json": "base a\n",
-                                 "ret/c.json": "base c\n",
-                                 "ret/own/y.json": "base y\n"})):
-            for rel, text in body.items():
-                path = os.path.join(top, *rel.split("/"))
-                if not os.path.isdir(os.path.dirname(path)):
-                    os.makedirs(os.path.dirname(path))
-                _write(path, text)
-        laid, problem = M.lay_recorder_writes(
-            src, dst, ["plan.json", "ret"],
-            declared=["plan.json", "ret/a.json", "ret/own/"])
-        after = {}
-        for here, _dirs, names in os.walk(dst):
-            for name in names:
-                path = os.path.join(here, name)
-                with open(path, encoding="utf-8") as fh:
-                    after[os.path.relpath(path, dst).replace("\\", "/")] = \
-                        fh.read()
-    finally:
-        _harness.remove_tree(src)
-        _harness.remove_tree(dst)
-    check("rcw8 THE OVERLAY LAYS ONLY WHAT THE TASK DOES NOT DECLARE: a "
-          "declared file keeps the base's bytes, a declared file inside a "
-          "mirrored directory is neither copied over nor removed, a declared "
-          "directory's files are left as the base has them, and every other "
-          "recorder file is made the red tree's: %r" % ((laid, problem, after),),
-          problem is None and laid == 2
-          and after == {"plan.json": "base plan\n", "ret/a.json": "base a\n",
-                        "ret/b.json": "red's b\n",
-                        "ret/own/y.json": "base y\n"})
 
 
 def _recorder_held_row_cases(check):

@@ -4815,8 +4815,8 @@ def base_measure_due(ctx, task, row, runs, elsewhere=None):
 def decided_elsewhere(held, runs, elsewhere):
     """Whether the start's base mark `held` is a finished measurement taken for
     a red other than `runs` while `elsewhere` names the base recorded for them
-    as measured for another red: that base carried the recorder's writes of
-    its own red, so a base is owed for this one."""
+    as measured for another red: that base read the recorder's paths at its
+    own red's start, so a base is owed for this one."""
     return (elsewhere is not None and isinstance(held, dict)
             and bool(held.get("done")) and not (mark_reds(held) & set(runs)))
 
@@ -5303,12 +5303,12 @@ def runs_named(runs):
 
 
 # A base run recorded for the red's commit and step set that was measured for
-# another red carried the recorder's writes as they stood for that red, not the
-# ones this red's tree held, so it charges this red nothing
+# another red read the recorder's paths at that red's start, not this red's,
+# so it charges this red nothing
 # (`run-test-gate.uncarried`) and a base is measured for this red.
 ELSEWHERE_BASE_WHY = ("%s's red read not-knowable against base %s, "
-                      "measured for run %s, which did not carry the recorder's "
-                      "writes this red's tree held; its base is measured for it")
+                      "measured for run %s, which did not read the recorder's "
+                      "paths as this red did; its base is measured for it")
 
 
 def measured_for(base, row, rows):
@@ -5473,8 +5473,7 @@ def measure_base(ctx, phase, row, tree=None, placed=None, started=None,
         # HEAD without moving the code, and the red's head is the commit its
         # run sat on - the base `--base-of` measures.
         reading, said, cut, measurable = _base_in(ctx, phase, row, want,
-                                                  holder, started, bound,
-                                                  red_tree=tree)
+                                                  holder, started, bound)
     finally:
         kept, left = remove_base_tree(ctx, holder)
     if kept is not None:
@@ -5549,13 +5548,13 @@ def remove_base_tree(ctx, holder):
 
 
 def _base_in(ctx, phase, row, head, holder, started=None,
-             bound=BASE_MEASURE_SECONDS, red_tree=None):
+             bound=BASE_MEASURE_SECONDS):
     """`measure_base`'s run itself, in the tree it builds under `holder`:
     `(reading, said, cut, measurable)` - `measurable` False only when the run
     answered that no red step of `row` can be run again at the base
-    (`base_unrunnable`). `red_tree` is the member tree the red ran in, None
-    for the project: the base carries the recorder's writes of the tree the
-    red read (`--recorder-from`)."""
+    (`base_unrunnable`). The base reads the recorder's paths at the red's
+    start content, kept by the red's own measurement in whichever tree it ran
+    (`run-test-gate.grade_at_start`), so it needs no tree of the red's."""
     path = os.path.join(holder, "tree")
     if _worktrees.within_tree(ctx["gitRoot"], holder):
         return None, ("%s's base not measured: the temp directory %s is inside "
@@ -5568,7 +5567,6 @@ def _base_in(ctx, phase, row, head, holder, started=None,
     code, out, err, cut = run_verb_bounded(ctx, "run-test-gate.py", [
         ctx["manifest"], phase["id"], "--base-of", row["runId"], "--record",
         "--json", "--project-dir", ctx["project"],
-        "--recorder-from", member_project(ctx, red_tree) or ctx["project"],
         "--tree", member_project(ctx, path)], bound, started)
     if cut is not None:
         return None, ("%s's base not measured inside next: run-test-gate.py "

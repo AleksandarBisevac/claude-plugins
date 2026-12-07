@@ -1278,6 +1278,12 @@
       "title": "A task reviewer's findings change the diff, and the reviewer is needed less often and costs less",
       "status": "done",
       "shard": "phases/P201.json"
+    },
+    {
+      "id": "P202",
+      "title": "A gate verdict does not change under the plugin's own writes, and the writer's recorded run counts on a subject that prints no check count",
+      "status": "in_progress",
+      "shard": "phases/P202.json"
     }
   ],
   "fileIndex": {
@@ -2576,7 +2582,9 @@
       "P201.13-zs2",
       "P201.12-zs2",
       "P201.14-zs2",
-      "P201.17-zs2"
+      "P201.17-zs2",
+      "P202.1",
+      "P202.2"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -4282,7 +4290,9 @@
       "P201.9-zs2",
       "P201.13-zs2",
       "P201.14-zs2",
-      "P201.17-zs2"
+      "P201.17-zs2",
+      "P202.1",
+      "P202.2"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -4501,7 +4511,8 @@
       "P197.4",
       "P197.36-m4f",
       "P200.3",
-      "P201.17-zs2"
+      "P201.17-zs2",
+      "P202.1"
     ],
     "plugins/audit/schema/audit-config.schema.json": [
       "P41.1",
@@ -5267,7 +5278,8 @@
       "P199.7",
       "P199.32-qq3",
       "P201.8-zs2",
-      "P201.13-zs2"
+      "P201.13-zs2",
+      "P202.1"
     ],
     "plugins/audit/scripts/governance/_invariants.py": [
       "P22.5",
@@ -5836,7 +5848,8 @@
       "P195.19-fj9",
       "P201.8-zs2",
       "P201.13-zs2",
-      "P201.17-zs2"
+      "P201.17-zs2",
+      "P202.1"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
@@ -12628,7 +12641,9 @@
       "P201.13-zs2",
       "P201.14-zs2",
       "P201.17-zs2",
-      "P201.18-zs2"
+      "P201.18-zs2",
+      "P202.1",
+      "P202.2"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -13732,7 +13747,8 @@
       "P200.4",
       "P201.3",
       "P201.9-zs2",
-      "P201.12-zs2"
+      "P201.12-zs2",
+      "P202.1"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -14310,7 +14326,8 @@
       "P199.23-qq3",
       "P199.32-qq3",
       "P201.8-zs2",
-      "P201.13-zs2"
+      "P201.13-zs2",
+      "P202.1"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -15501,7 +15518,9 @@
       "P201.13-zs2",
       "P201.14-zs2",
       "P201.17-zs2",
-      "P201.18-zs2"
+      "P201.18-zs2",
+      "P202.1",
+      "P202.2"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -15824,7 +15843,8 @@
       "P199.6",
       "P201.8-zs2",
       "P201.13-zs2",
-      "P201.17-zs2"
+      "P201.17-zs2",
+      "P202.1"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -16999,7 +17019,8 @@
     ],
     "tests/test__run_witness.py": [
       "P201.9-zs2",
-      "P201.17-zs2"
+      "P201.17-zs2",
+      "P202.2"
     ],
     "changelog.d/P201.7-zs2.changed.md": [
       "P201.7-zs2"
@@ -17030,13 +17051,20 @@
     ],
     "plugins/audit/scripts/governance/_run_witness.py": [
       "P201.9-zs2",
-      "P201.17-zs2"
+      "P201.17-zs2",
+      "P202.2"
     ],
     "changelog.d/P201.17-zs2.fixed.md": [
       "P201.17-zs2"
     ],
     "changelog.d/P201.18-zs2.fixed.md": [
       "P201.18-zs2"
+    ],
+    "changelog.d/P202.1.fixed.md": [
+      "P202.1"
+    ],
+    "changelog.d/P202.2.fixed.md": [
+      "P202.2"
     ]
   },
   "bugs": [

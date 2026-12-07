@@ -1389,8 +1389,10 @@ def gate_reach_record(project, reach):
 # that cross: the reading is the gate's, this is only what a committed row keeps.
 BASE_RED_KEY = "baseRed"
 _BASE_RED_WORDS = ("run", "head", "task", "verdict")
-# The suites a reading left not comparable because the base it read did not
-# carry the recorder's writes the red's tree held (`run-test-gate.uncarried`):
+# The suites a reading left not comparable because the base it read was
+# measured for another red - which read the recorder's paths at that red's
+# start, not this one's - while the red's tree held a recorder write
+# (`run-test-gate.uncarried`):
 # kept on the reading, so a reader of the record tells that `not-knowable` from
 # one of any other cause - only it is answered by measuring the base again.
 BASE_UNCARRIED_KEY = "uncarried"
