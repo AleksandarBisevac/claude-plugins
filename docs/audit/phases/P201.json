@@ -1,7 +1,7 @@
 {
   "id": "P201",
   "title": "A task reviewer's findings change the diff, and the reviewer is needed less often and costs less",
-  "status": "in_progress",
+  "status": "done",
   "description": "A 16-pair paid measurement of bb67c18a found the task reviewer running on 12 of 16 tasks and catching ten defects the blinded judges confirm, yet none reached the committed diff: the drive commits and closes the task before it asks the review answer, and no route from a finding resumes the writer. The reviewer was about 80% of the cost rise (Q1 1.303 to 1.635) while Q2 stayed within noise. Red-first could not prove on most tasks, which is what dispatches the reviewer, and the reviewer spent most of its cost on start-up context and on finding its own input.",
   "desiredOutcome": "A task reviewer's med-or-higher finding or non-matching intent is answered in the committed diff by one bounded writer round before the commit; the writer prompt, red-first and the gate binding read one per-suite answer; red-first over a staged suite proves inside its deadline by running only the task's blocks; and a reviewer session starts with its brief in the prompt and without context it cannot use.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "bb67c18a8890d8565539d5ba88cf7419c8825b73",
   "branch": "audit/p201-a-task-reviewer-s-findings-cha",
-  "mergedAt": null,
+  "mergedAt": "2026-12-07T14:51:38Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -11489,5 +11489,6 @@
     "runId": "2026-12-07T14:34:06Z.8db204",
     "status": "passed",
     "at": "2026-12-07T14:34:06Z"
-  }
+  },
+  "mergedHead": "8b0c50f0e0a22ccd1103a8364154b6e0d3ffa82d"
 }
