@@ -181,6 +181,7 @@ claude-plugins/                           # this repo (personal, public)
           _evidence_io.py                 # the test-evidence record: where it lives, what a row may say, and the chain over it
           _gate_derive.py                 # the gate helpers' one home (is_shared_key/path_scoped_sibling/repointed) and a pure derive() for a phase's sign-off gate
           _suite_command.py               # which command runs the suites a task adds, derived from the commands the plan spells
+          _run_witness.py                 # whether a writer's stream shows the recorder command the drive printed, run byte for byte in the foreground, with a result recording the run the plan holds
           _affected_tests.py              # which suites a task's change can break, by arm (related listing, Python imports, tree walks, e2e listing, e2e widening) - a pure selection, plus the one gathering of the facts it reads; run-test-gate adds them to a task's run - less, for a task whose gate runs its own tests.add suite, what the phase's sign-off gate runs, which it names as left to the phase gate - and reads from the same facts which declared files that run reaches
           audit-journal.py                # the CLI over both records: append/verify/show/archive, plus merge and sessions
           _invariants.py                  # the orchestrator's rules, re-derived from git + shard + journal + ledger
@@ -4889,6 +4890,22 @@ the answers come from the plan and the strings handed in. Cases:
 `tests/test__suite_command.py` for the functions and the `sp` cases holding the
 prompt to `suite_plan`'s entries, the `ws` cases in
 `tests/test_audit_lookup.py` for the prompt.
+
+### `plugins/audit/scripts/governance/_run_witness.py`
+Whether a writer session's stream witnesses the gate run the task's record holds.
+`witness(streams, command, run_id, digest)` is `(ok, basis)`: ok only when one of
+the start's writer streams holds a `Bash` tool call whose `input.command` is the
+recorder command the drive printed in the writer's prompt, byte for byte, not run in
+the background, answered by a tool result that is not an error and carries the
+recorder's `GATE GREEN` verdict with `evidence: recorded <run_id>` and
+`record <digest>`, in a stream that hangs together - every tool result after the
+call it answers, a result event, and nothing after the last one. The command is
+compared and never read: no pattern over what a command might do, so no wrapper
+or prefix stands for it. The digest is the one `_evidence_io.record_digest` gives
+the plan's record, so a record rewritten after the run no longer matches. The
+drive reads it before accepting a writer's run as the task's gate
+(`drive-phase.writer_gate`); the basis names the failed condition, or the stream
+and lines that witnessed.
 
 ### `plugins/audit/scripts/governance/_gate_derive.py`
 The gate helpers' one home, and a pure `derive()`.

@@ -418,6 +418,7 @@ import _invariants  # noqa: E402  (is_record_path: which changed paths are recor
 import _journal_io  # noqa: E402  (read_all: a high-risk answer given before the run; file_hash: the one file digest)
 import _commit_trail  # noqa: E402  (task_verdicts: the verdict commits git holds for a task an interrupted run left edits in)
 import _suite_command as _suites  # noqa: E402  (which command runs a task's added suites)
+import _run_witness  # noqa: E402  (witness: whether a writer's stream shows the recorder run the plan holds)
 import _filed_returns as _fr  # noqa: E402  (where a filed return lives, and its read;
 #                                            the per-task review key a task holds;
 #                                            the drive's working directory, needs_human)
@@ -3195,7 +3196,8 @@ def dispatch(ctx, phase, task, role, tree=None):
     out, stop = _verb_or_stop(ctx, "audit-lookup.py", [
         ctx["manifest"], "brief", task["id"], "--role",
         "writer" if writer else role, "--project", ctx["project"]]
-        + ([] if writer else ["--session"]))
+        + (["--gate-command", writer_gate_command(ctx, phase, task, tree)]
+           if writer else ["--session"]))
     if stop is not None:
         return stop
     found = re.search(r"written: (.+)$", out.strip())
@@ -6546,10 +6548,19 @@ def held_run(ctx, task, status):
     and not set aside by a `rerun` or a `spent` answer naming it, in the shape a
     shown verdict keeps (`verdict_taken`: run id, moment measured, the tree it
     ran in, the failing steps), beside the writer round it grades and, for a
-    member's red, the commit its tree stood at. None when it holds none."""
+    member's red, the commit its tree stood at. None when it holds none.
+
+    A START WITH A WRITER SESSION HOLDS ONLY A RUN THE DRIVE MEASURED (a
+    `MEASURED_MARK`): its writer runs the recorder in its own session, and the
+    record that leaves is plain JSON on the task, so a run nobody watched
+    being made is never this start's green or red. The writer's run reaches
+    the start's gate only witnessed, through the repeat `writer_gate` asks
+    for, whose own run is the drive's."""
     fresh = plan_task(ctx, task)
     run = start_run(fresh)
     if run is None or read_launch(ctx, fresh) is not None:
+        return None
+    if not drive_measured(ctx, fresh, run["runId"]):
         return None
     if run.get("status") != status and not (status == GATE_PASSED and run.get(
             "status") == GATE_EMPTY):
@@ -7617,6 +7628,10 @@ def gate_binding(ctx, manifest, phase, task, proof, tree=None):
         return None, None, why
     source = str(measured.get("runId") or run_id)
     repeated = source != run_id
+    if source in witnessed_runs(ctx, task):
+        return None, None, (
+            "run %s is the writer's witnessed run, and a fix leg binds only a "
+            "run the drive measured" % (source,))
     # Every refusal read off the measured row names the held repeat as well,
     # so the reader can follow the mark to the run that was read.
     said = ("run %s (whose verdict held run %s repeated)" % (source, run_id)
@@ -8446,7 +8461,8 @@ def member_project(ctx, tree):
     return os.path.join(tree, *rel.split(os.sep))
 
 
-def record_gate(ctx, phase, task, tree=None, no_reuse=False, verbose=False):
+def record_gate(ctx, phase, task, tree=None, no_reuse=False, verbose=False,
+                named=None):
     """`(code, stdout, stderr)` of the task's recorded gate run - measured in
     the project's directory inside `tree` (`member_project`) when the task runs
     in a tree of its own, and recorded in the project's ledger either way.
@@ -8455,13 +8471,39 @@ def record_gate(ctx, phase, task, tree=None, no_reuse=False, verbose=False):
     (`READ_BACK_FORM`), which a read-back reads. The runs it may repeat are
     the start's `MEASURED_MARK`s, every one read off a run this drive started
     - its own subprocess's output, or a background run's receipt - and every
-    run it records is noted as one."""
-    named = [] if no_reuse else measured_names(ctx, task)
+    run it records is noted as one. `named` replaces the start's marks as
+    the runs it may repeat.
+
+    THE RUN'S OWN RECEIPT NAMES WHAT IT RECORDED (`RECEIPT_FLAG`), read as a
+    background run's is: the default form prints one clipped summary line,
+    and a line the recorder puts ahead of the record's - a matching run it
+    did not repeat, say - pushes `evidence: recorded` past the clip, so a run
+    read off its output alone went unnoted and was measured again."""
+    if named is None:
+        named = [] if no_reuse else measured_names(ctx, task)
+    receipt = receipt_path(ctx, launch_token())
     got = run_verb(ctx, "run-test-gate.py",
                    gate_args(ctx, phase, task, tree, no_reuse, named=named)
+                   + [RECEIPT_FLAG, receipt]
                    + (READ_BACK_FORM if verbose else []))
     keep_measured(ctx, task, got[1])
+    keep_pairs(ctx, task, receipt_pairs(receipt))
     return got
+
+
+def receipt_pairs(path):
+    """`[RUNID:DIGEST]` the receipt at `path` holds, the file removed once
+    read; `[]` when there is none or it does not read."""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            named, _bad = _evio.parse_reuse_only(fh.read().split())
+    except (OSError, ValueError):
+        return []
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    return ["%s:%s" % pair for pair in sorted(named.items())]
 
 
 def receipt_path(ctx, token):
@@ -8500,6 +8542,15 @@ def launched_name(ctx, launched, run_id):
 def recorded_pairs(text):
     """`RUNID:DIGEST` for every run a gate's output says it recorded."""
     return ["%s:%s" % pair for pair in _RECORDED.findall(text or "")]
+
+
+def drive_measured(ctx, task, run_id):
+    """Whether `run_id` may be held as `task`'s start's verdict: a start with
+    no writer session holds any run of it, and one with a writer session only
+    a run the drive measured (`MEASURED_MARK`)."""
+    if not task_sessions(task, "writer"):
+        return True
+    return run_id in [n.rpartition(":")[0] for n in measured_names(ctx, task)]
 
 
 def measured_names(ctx, task):
@@ -8544,6 +8595,232 @@ def gate_args(ctx, phase, task, tree=None, no_reuse=False, absolute=False,
             + (["--tree", fix(where)] if where else [])
             + (["--no-reuse"] if no_reuse else [])
             + [arg for name in named for arg in ("--reuse-only", name)])
+
+
+def writer_gate_command(ctx, phase, task, tree=None):
+    """The recorder command a writer session the drive dispatches runs as the
+    task's gate, one string: this drive's own interpreter and the recorder's
+    absolute path ahead of `gate_args` made absolute, with `--no-reuse` - so
+    every run a writer makes is a measurement, never a repeat of another.
+    The brief prints this string, and it is compared, byte for byte, with
+    the command a writer's stream shows it ran."""
+    argv = [sys.executable, os.path.abspath(_loader.script_path("run-test-gate.py"))]
+    return " ".join(shlex.quote(word) for word in argv + gate_args(
+        ctx, phase, task, tree, no_reuse=True, absolute=True))
+
+
+# --- the writer's own recorded run as the start's gate ---------------------------
+# A writer the drive dispatches runs the task's gate through the recorder
+# (`writer_gate_command`), on the tree it leaves. That run is taken as the
+# start's gate only when it is a green measurement of the declared steps and
+# the writer's own stream witnesses the call that made it (`_run_witness`):
+# the drive then names it to the recorder (`--reuse-only RUNID:DIGEST`), which
+# recomputes the identity on the tree as it stands, so an edit after the run
+# measures. Every other case measures as before, with the reason on the
+# did-line - a writer's red is never repeated, so a red decision always
+# stands on a run the drive made. The run taken is noted as `WITNESSED_MARK`,
+# and a red-first fix leg never binds to it (`gate_binding`).
+WITNESSED_MARK = "witnessed"
+# How long the one suite sampled beside an accepted run may take
+# (`sample_check`): a sample that outlives it is said and blocks nothing.
+SAMPLE_SECONDS = 120
+
+
+def witnessed_runs(ctx, task):
+    """The writer runs `task`'s current start took as its gate
+    (`WITNESSED_MARK`), read off the plan as it stands - or off `task` as the
+    caller holds it when the context names no plan to read."""
+    held = plan_task(ctx, task) if ctx.get("manifest") else task
+    return _fr.start_marks(held, WITNESSED_MARK)
+
+
+def writer_streams(ctx, task):
+    """The streams of `task`'s writer sessions of its current start, each path
+    recomputed from the session record (`session_stream`)."""
+    return [path for path in (session_stream(ctx, task, e) for e in
+                              task_sessions(task, "writer") if e.get("sessionId"))
+            if path]
+
+
+def run_measured_refusal(run):
+    """Why the recorded `run` is not a green measurement, or None: its status,
+    a repeated verdict or step, no counted check, a tree the run changed or
+    did not bracket, or a step carrying an `outcome`."""
+    if run.get("status") != GATE_PASSED:
+        return "it is %s, not %s" % (run.get("status") or "of no status",
+                                     GATE_PASSED)
+    if run.get(_evio.VERDICT_SOURCE):
+        return "it repeated a verdict (%s)" % (run[_evio.VERDICT_SOURCE],)
+    obs = run.get("observations") if isinstance(run.get("observations"), dict) else {}
+    if not _is_count(obs.get("ranTotal")) or obs["ranTotal"] <= 0:
+        return "it counted no check (ranTotal %r)" % (obs.get("ranTotal"),)
+    if obs.get("treeMutated") != []:
+        return "it does not record an unchanged tree (treeMutated %r)" % (
+            obs.get("treeMutated"),)
+    for step in [st for st in run.get("steps") or [] if isinstance(st, dict)]:
+        if step.get(_evio.STEP_REUSED_KEY):
+            return "its step %s was repeated, not run" % (step.get("name"),)
+        if step.get("outcome"):
+            return "its step %s carries the outcome %s" % (step.get("name"),
+                                                         step["outcome"])
+    return None
+
+
+def declared_step_refusal(ctx, manifest, phase, task, run):
+    """Why `run` did not run each step the task's gate declares with the
+    command `_evidence_io.resolved_commands` gives it, or None."""
+    left, _problem = _config_rules.phase_gate_only_setting(ctx.get("config"))
+    names, _joins = task_gate_steps(manifest, phase, task["id"], left)
+    steps = dict((st.get("name"), st) for st in run.get("steps") or []
+                 if isinstance(st, dict))
+    for name, command in _evio.resolved_commands(manifest, names):
+        if name not in steps:
+            return "it holds no step %s" % (name,)
+        if steps[name].get("command") != command:
+            return "its step %s ran another command than the gate declares" % (name,)
+    return None
+
+
+def writer_run(ctx, manifest, phase, task, tree=None):
+    """`(run, digest, basis)` - the start's newest recorded run, the digest of
+    its record and the witness's basis, when it may stand as the start's gate
+    - or `(None, None, why)`, `why` None when there is nothing to say: no run
+    of this start, or the newest is one the drive measured itself."""
+    fresh = plan_task(ctx, task)
+    run = start_run(fresh)
+    if run is None:
+        return None, None, None
+    run_id = run["runId"]
+    if drive_measured(ctx, fresh, run_id):
+        return None, None, None
+    why = None
+    if read_launch(ctx, fresh) is not None:
+        why = "a launch of the gate is out"
+    elif rerun_owed(ctx, fresh):
+        why = "a rerun is owed"
+    elif run_id in _fr.start_marks(fresh, SPENT_MARK):
+        why = "an answer was given over it"
+    why = why or run_measured_refusal(run) or declared_step_refusal(
+        ctx, manifest, phase, fresh, run)
+    if why is not None:
+        return None, None, "run %s: %s" % (run_id, why)
+    digest = _evio.record_digest(run)
+    ok, basis = _run_witness.witness(writer_streams(ctx, fresh),
+                                     writer_gate_command(ctx, phase, task, tree),
+                                     run_id, digest)
+    if not ok:
+        return None, None, "run %s is not witnessed (%s)" % (run_id, basis)
+    return run, digest, basis
+
+
+def writer_gate(ctx, manifest, phase, task, tree=None):
+    """`(code, stdout, stderr)` of the gate run that repeats the writer's
+    witnessed run (`writer_run`), or None when the drive measures the gate as
+    before - the reason said on the did-line. A repeat the recorder refused,
+    an identity that moved, is its measurement and stands as the verdict; a
+    sampled suite that disagrees measures the whole gate again."""
+    run, digest, basis = writer_run(ctx, manifest, phase, task, tree)
+    if run is None:
+        if basis:
+            ctx["did"].append("%s: the gate is measured by the drive, not taken "
+                              "from the writer's run (%s)" % (task["id"], basis))
+        return None
+    run_id = run["runId"]
+    fresh = plan_task(ctx, task)
+    refused = note_task(ctx, fresh, _fr.mark_note_text(
+        ctx["project"], fresh, WITNESSED_MARK, run_id))
+    if refused is not None:
+        ctx["did"].append("%s: the gate is measured by the drive - the writer's "
+                          "witnessed run %s could not be noted (%s)"
+                          % (task["id"], run_id, refused))
+        return None
+    got = record_gate(ctx, phase, task, tree, named=["%s:%s" % (run_id, digest)])
+    now = start_run(plan_task(ctx, task)) or {}
+    if (now.get("reusedFrom") or {}).get("runId") != run_id:
+        ctx["did"].append("%s: the writer's witnessed run %s did not repeat on "
+                          "the tree as it stands, so the gate was measured"
+                          % (task["id"], run_id))
+        return got
+    ctx["did"].append("%s: the gate is the writer's witnessed run %s (%s)"
+                      % (task["id"], run_id, basis))
+    timing_said(ctx, task, "repeats", "writer-gate: %s" % (run_id,),
+                "timing: the gate stage of %s is run %s's, measured inside the "
+                "writer's session - its wall is the writer's, not a gate the "
+                "drive ran" % (task["id"], run_id))
+    agreed, said = sample_check(ctx, run, tree)
+    ctx["did"].append("%s: %s" % (task["id"], said))
+    if agreed is False:
+        return record_gate(ctx, phase, task, tree, no_reuse=True)
+    return got
+
+
+def sample_candidates(run):
+    """`[(path, cases, command)]` - every suite a step of `run` printed its own
+    case count for (`_evidence_io.SWEEP_CASES_KEY`) that the step's command
+    can be cut down to alone (`_suite_command.own_suite_command`)."""
+    found = []
+    for step in [st for st in run.get("steps") or [] if isinstance(st, dict)]:
+        held = step.get(_evio.SWEEP_CASES_KEY)
+        for entry in (held.get("files") or []) if isinstance(held, dict) else []:
+            if not isinstance(entry, dict) or not isinstance(entry.get("path"), str) \
+                    or not _is_count(entry.get("cases")):
+                continue
+            command = _suites.own_suite_command(str(step.get("command") or ""),
+                                                [entry["path"]])
+            if command:
+                found.append((entry["path"], entry["cases"], command))
+    return found
+
+
+def run_sample(command, where, timeout):
+    """`((code, output), None)` of `command` run under the POSIX shell in
+    `where`, as one process group held to `timeout` seconds - or
+    `(None, why)` when there is no shell or the run timed out."""
+    argv, env, refusal = _proc_group.shell_invocation(command)
+    if argv is None:
+        return None, refusal
+    proc = subprocess.Popen(argv, cwd=where, env=env, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, **_proc_group.group_kwargs())
+    try:
+        raw, _err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _proc_group.stop_and_drain(proc)
+        return None, "it outlived its bound of %d s and was stopped" % (timeout,)
+    except BaseException:
+        _proc_group.stop_and_drain(proc)
+        raise
+    return (proc.returncode, _verb_text(raw)), None
+
+
+def sample_check(ctx, run, tree=None):
+    """`(agreed, sentence)` - one suite of the accepted `run`, chosen with
+    `os.urandom` among `sample_candidates`, run again by the drive: True when
+    it is green with the count the record holds for it, False when it is red
+    or counts otherwise, None when no suite could be chosen or the run did
+    not finish - the witness is the anchor, so that blocks nothing."""
+    found = sample_candidates(run)
+    if not found:
+        return None, ("no suite was sampled beside the writer's run: none of "
+                      "its steps printed a count per suite the drive can run alone")
+    path, cases, command = found[int.from_bytes(os.urandom(4), "big") % len(found)]
+    where = member_project(ctx, tree) or ctx["project"]
+    done, why = run_sample(command, where, SAMPLE_SECONDS)
+    if done is None:
+        return None, "the sampled suite %s was not read (%s)" % (path, why)
+    code, text = done
+    counted = _evio.sweep_cases(text, keep=[path]) or {}
+    # The sweep's own per-suite counts, keyed as it keys a path: the one
+    # sampled suite's when it printed one, else the run's total.
+    by_suite = dict((_evio.sweep_path_key(row.get("path")), row.get("cases"))
+                    for row in counted.get("files") or [] if isinstance(row, dict))
+    got = by_suite.get(_evio.sweep_path_key(path), counted.get("total"))
+    if code == 0 and got == cases:
+        return True, ("the drive's sample of %s agreed with the writer's run: "
+                      "green, %d cases" % (path, cases))
+    return False, ("the writer's run disagreed with the drive's sample of %s "
+                   "(the record holds %d cases, the drive's run exited %s "
+                   "counting %s), so the gate was measured again"
+                   % (path, cases, code, got if got is not None else "none"))
 
 
 def task_gate(ctx, phase, task, tree=None):
@@ -10444,8 +10721,10 @@ def gate_step(ctx, manifest, phase, task, tree=None):
         if red is not None:
             measured = recorded_red(ctx, red["runId"], task["id"], said=False)
         else:
-            said, measured = chosen_task_gate(ctx, phase, task, tree,
-                                              manifest)
+            measured = writer_gate(ctx, manifest, phase, task, tree)
+            if measured is None:
+                said, measured = chosen_task_gate(ctx, phase, task, tree,
+                                                  manifest)
     if said is not None:
         return said
     code, out, err = measured
@@ -14980,7 +15259,7 @@ def state_root(ctx):
     if "stateDir" not in ctx:
         hc = _loader.load_hooks_config(modname="audit__config")
         ctx["stateDir"] = str(hc.state_dir(pathlib.Path(ctx["project"]),
-                                           ctx["config"] or {}))
+                                           ctx.get("config") or {}))
     return ctx["stateDir"]
 
 
@@ -16317,7 +16596,8 @@ def sendback_dispatch(ctx, phase, task, reviewer, owed, tree=None):
         ctx["did"].append("%d low finding(s) of %s filed" % (len(lows), task["id"]))
     out, stop = _verb_or_stop(ctx, "audit-lookup.py", [
         ctx["manifest"], "brief", task["id"], "--role", "writer", "--project",
-        ctx["project"]])
+        ctx["project"], "--gate-command",
+        writer_gate_command(ctx, phase, task, tree)])
     if stop is not None:
         return stop
     found = re.search(r"written: (.+)$", out.strip())

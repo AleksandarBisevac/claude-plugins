@@ -1195,6 +1195,38 @@ for rel, text in sorted(json.loads(os.environ.get("WS_EDIT") or "{}").items()):
 if os.environ.get("WS_COMMIT"):
     for argv in (["git", "add", "-A"], ["git", "commit", "-qm", "the writer"]):
         subprocess.run(argv, check=True)
+# WS_GATE: run the recorder command the prompt lists as the task's gate, as a
+# writer's Bash call does - `run` puts the call and its result in the stream,
+# `plant` runs it and leaves both out. WS_AFTER is written after that run.
+gate_events = []
+if os.environ.get("WS_GATE"):
+    import shlex
+    named = [ln[2:] for ln in prompt.splitlines()
+             if ln.startswith("- ") and "run-test-gate.py" in ln]
+    if named:
+        try:
+            ran = subprocess.run(shlex.split(named[0]), capture_output=True,
+                                 text=True, encoding="utf-8", errors="replace",
+                                 timeout=60)
+        except subprocess.TimeoutExpired as exc:
+            ran = subprocess.CompletedProcess(exc.cmd, 124, "", "timed out: %r %r" % (
+                exc.stdout, exc.stderr))
+        if os.environ.get("WS_GATE_LOG"):
+            with open(os.environ["WS_GATE_LOG"], "w", encoding="utf-8") as fh:
+                fh.write("%s\n%s%s" % (ran.returncode, ran.stdout, ran.stderr))
+        if os.environ["WS_GATE"] == "run":
+            gate_events = [
+                {"type": "assistant", "message": {"role": "assistant", "content": [
+                    {"type": "tool_use", "id": "gate1", "name": "Bash",
+                     "input": {"command": named[0]}}]}},
+                {"type": "user", "message": {"role": "user", "content": [
+                    {"type": "tool_result", "tool_use_id": "gate1",
+                     "is_error": ran.returncode != 0,
+                     "content": ran.stdout + ran.stderr}]}}]
+for rel, text in sorted(json.loads(os.environ.get("WS_AFTER") or "{}").items()):
+    with open(os.path.join(*rel.split("/")), "w", encoding="utf-8",
+              newline="\n") as fh:
+        fh.write(text)
 sid = os.environ["WS_SESSION"]
 if os.environ.get("WS_MODE") == "none":
     sys.stdout.write(json.dumps({"type": "system", "subtype": "init"}) + "\n")
@@ -1216,11 +1248,11 @@ if series:
     result["result"] = series[min(earlier, len(series) - 1)]
 if os.environ.get("WS_DURATION"):
     result["duration_ms"] = int(os.environ["WS_DURATION"])
-for event in ({"type": "system", "subtype": "init", "session_id": sid},
+for event in [{"type": "system", "subtype": "init", "session_id": sid}] + gate_events + [
               {"type": "assistant", "session_id": sid,
                "message": {"role": "assistant",
                            "content": [{"type": "text", "text": "working"}] + tools}},
-              result):
+              result]:
     sys.stdout.write(json.dumps(event) + "\n")
 sys.stdout.flush()
 '''
@@ -1370,8 +1402,11 @@ def _session_ran(project):
 
 def _stub_environ(bindir, log, cost, session=WRITER_SESSION, mode="ok", edit=None,
                   result=None, commit=False, tools=0, reads=None, duration=None,
-                  skills=None, results=None):
-    """This process's environment with the stub standing for `claude`. `mode`
+                  skills=None, results=None, gate=None, after=None):
+    """This process's environment with the stub standing for `claude`. `gate`
+    has it run the recorder command its prompt lists as the task's gate -
+    `run` with the call and its result in its stream, `plant` with neither -
+    and `after` maps paths it writes once that run is over. `mode`
     `none` makes the stub exit 7 with no result event, `sleep` makes it
     write its pid and a child's to `WS_PIDS` and sleep, and `killrunner` makes it
     SIGKILL the session runner that started it, the run already logged. `edit` maps the paths
@@ -1399,20 +1434,21 @@ def _stub_environ(bindir, log, cost, session=WRITER_SESSION, mode="ok", edit=Non
                WS_READS=json.dumps(reads) if reads is not None else "",
                WS_DURATION="" if duration is None else str(int(duration)),
                WS_SKILLS=json.dumps(list(skills or [])),
-               WS_RESULTS=json.dumps(list(results or [])))
+               WS_RESULTS=json.dumps(list(results or [])),
+               WS_GATE=gate or "", WS_AFTER=json.dumps(after or {}))
     return env
 
 
 def _play_session(root, argv, bindir, log, cost, session=WRITER_SESSION,
                   mode="ok", edit=None, result=None, commit=False, tools=0,
-                  reads=None, duration=None, skills=None):
+                  reads=None, duration=None, skills=None, gate=None, after=None):
     """Run the printed session command as the main loop does - its interpreter
     word replaced by this one - with the stub standing for `claude`
     (`_stub_environ` says what each argument makes it do). Returns
     `(code, output)`."""
     env = _stub_environ(bindir, log, cost, session=session, mode=mode, edit=edit,
                         result=result, commit=commit, tools=tools, reads=reads,
-                        duration=duration, skills=skills)
+                        duration=duration, skills=skills, gate=gate, after=after)
     done = subprocess.run([sys.executable] + list(argv[1:]), cwd=root, env=env,
                           capture_output=True, text=True, encoding="utf-8",
                           errors="replace", timeout=120)
@@ -5187,6 +5223,159 @@ def _writer_bound_case(check, M, bindir, log):
           and "implementationDigest" not in red
           and ("run %s" % (red.get(_fr.FIX_LEG_RUN_FIELD),)) in basis
           and "2 check(s)" in basis and "named %s" % (_WF_TEST,) in basis)
+
+
+# --- the writer's own recorded run as the start's gate ---------------------------
+# The writer's stub runs the recorder command its prompt lists (`gate="run"`),
+# and its stream carries the call and its result: the drive repeats that run
+# instead of measuring, and every case that breaks one condition of it measures.
+_WG_NEW_SUITE = _wf_pytest_suite([("old1", "mine.v >= 1"), ("new1", "mine.v == 2")])
+
+
+def _wg_run(M, prefix, gate, play, sample=None):
+    """A tdd writer fixture whose one writer round is played with `play`, its
+    next step taken: `{line, did, calls, rows, root, mpath}` - `calls` every
+    task-gate run the drive made after the round (`_task_gate_runs`), `rows`
+    the task's ledger rows after the step. `sample` replaces the drive's
+    sample candidates with the list it returns for that run."""
+    root, mpath = _tdd_writer_repo(prefix, gate, head_test=_wf_pytest_suite(
+        [("old1", "mine.v >= 1")]), per_task="phase")
+    stubs = os.path.realpath(_harness.fixture_root("drive-wg-stub-"))
+    bindir = _writer_stub(stubs)
+    log = os.path.join(stubs, "runs.jsonl")
+    _signal_next(M, root, mpath)
+    real_candidates = M.sample_candidates
+    if sample is not None:
+        M.sample_candidates = sample
+    calls = _gate_calls(M)
+    try:
+        _code, line = _writer_round(M, root, mpath, bindir, log, "0.61", **play)
+    finally:
+        M.sample_candidates = real_candidates
+    _c, explained = _explain_of(M, root, mpath,
+                                (_signal_head(line) or (None, "P1"))[1])
+    return {"line": line, "did": _rb_pieces(M, line) + _rb_pieces(M, explained),
+            "calls": _task_gate_runs(calls), "rows": _rows_of(root, mpath, "P1.1"),
+            "measured": _wg_drive_measured(M, mpath),
+            "root": root, "mpath": mpath}
+
+
+def _wg_drive_measured(M, mpath):
+    """1 when the task's newest run is a measurement the drive noted as its
+    own (`MEASURED_MARK`), 0 when it repeated a verdict or the drive never
+    noted it."""
+    task = tasks_of(mpath)["P1.1"]
+    last = task.get("lastRun") or {}
+    mine = [v.rpartition(":")[0] for v in _fr.start_marks(task, M.MEASURED_MARK)
+            if isinstance(v, str)]
+    return 0 if last.get(_evio.VERDICT_SOURCE) or last.get("runId") not in mine \
+        else 1
+
+
+def _wg_writer_run(got):
+    """The run id of the one measured row the writer's session recorded: the
+    first measured row of the task."""
+    measured = [r for r in got["rows"] if r.get(_evio.VERDICT_SOURCE) != _evio.REUSED]
+    return measured[0].get("runId") if measured else None
+
+
+def _wg_reuse_only(got):
+    """Every `--reuse-only` value the drive's task-gate runs named."""
+    return [a[i + 1] for a, _out in got["calls"] for i, w in enumerate(a)
+            if w == "--reuse-only" and i + 1 < len(a)]
+
+
+def _writer_gate_cases(check):
+    """A writer's own recorded run, witnessed by its stream on the tree being
+    filed, is the start's gate: the drive repeats it rather than measuring.
+    The tree edited after it, a red, or a run the stream does not show each
+    measure as before, and a fix leg never binds to the writer's run."""
+    M, why = _load("drive_phase_writer_gate")
+    if M is None:
+        check("wgw1 the driver loads", False, why)
+        return
+    fixed = {_WF_SRC: "v = 2\n", _WF_TEST: _WG_NEW_SUITE}
+    got = _wg_run(M, "wg-ok", (_wf_gate(),),
+                  dict(edit=fixed, result=_said("zero"), gate="run"))
+    writer = _wg_writer_run(got)
+    body = _filed_body(got["mpath"], "P1.1") or {}
+    task = tasks_of(got["mpath"])["P1.1"]
+    # The filing's `filedOverRun` is read into its record: filed over the
+    # task's newest run, the record outdates none.
+    claim = task.get("writerClaim") or {}
+    over = ((task.get("lastRun") or {}).get("runId")
+            if "outdatesRun" in claim and claim["outdatesRun"] is None else None)
+    repeat = [r for r in got["rows"] if r.get("runId") == over]
+    red = body.get("redFirst") or {}
+    check("wgw2 a witnessed green writer run on the final tree is the start's "
+          "gate: the drive's one task-gate run names it (%r) and measures "
+          "nothing, the filing is over the repeat of it, and the did-line says "
+          "so: %r" % (writer, (got["line"][-700:], [a for a, _o in got["calls"]],
+                               over, [r.get("runId") for r in got["rows"]]),),
+          bool(writer) and len(got["calls"]) == 1
+          and [v.rpartition(":")[0] for v in _wg_reuse_only(got)] == [writer]
+          and got["measured"] == 0
+          and len(repeat) == 1
+          and (repeat[0].get("reusedFrom") or {}).get("runId") == writer
+          and any("the writer's witnessed run %s" % (writer,) in c for c in got["did"]))
+    check("wgw3 ...and the red-first fix leg is not bound to the writer's run - "
+          "the drive measured it: %r" % (red,),
+          red.get("status") == "proved"
+          and red.get(_fr.FIX_LEG_RUN_FIELD) != writer
+          and red.get(_fr.FIX_LEG_FIELD) != _fr.FIX_LEG_BY_GATE)
+    check("wgw4 ...and the task closes on it: %r" % (got["line"][-300:],),
+          tasks_of(got["mpath"])["P1.1"].get("status") == "done")
+
+    got = _wg_run(M, "wg-edited", (_wf_gate(),),
+                  dict(edit=fixed, result=_said("zero"), gate="run",
+                       after={_WF_SRC: "v = 2  # edited after the gate\n"}))
+    check("wgw5 the tree edited after the witnessed run: the repeat the drive "
+          "asked for did not repeat, so the gate was measured, and the "
+          "did-line says so: %r" % ((got["did"], len(got["calls"]), got["measured"]),),
+          got["measured"] == 1
+          and any("did not repeat" in c for c in got["did"]))
+
+    got = _wg_run(M, "wg-red", (_wf_gate(), "grep -q fixed src/mine.py"),
+                  dict(edit=fixed, result=_said("zero"), gate="run"))
+    check("wgw6 a writer red is never repeated: the drive measured the gate "
+          "itself, naming no run to repeat, and said why: %r"
+          % ((got["did"], [("--no-reuse" in a) for a, _o in got["calls"]], got["measured"]),),
+          len(got["calls"]) == 1 and not _wg_reuse_only(got)
+          and got["measured"] == 1
+          and any("measured by the drive" in c and "failed" in c
+                  for c in got["did"]))
+
+    got = _wg_run(M, "wg-plant", (_wf_gate(),),
+                  dict(edit=fixed, result=_said("zero"), gate="plant"))
+    check("wgw7 a recorded run the writer's stream does not show is not the "
+          "gate: the drive measured, saying the run is not witnessed: %r"
+          % ((got["did"], [("--no-reuse" in a) for a, _o in got["calls"]], got["measured"]),),
+          not _wg_reuse_only(got)
+          and got["measured"] == 1
+          and any("not witnessed" in c for c in got["did"]))
+
+    def disagreeing(_run):
+        return [(_WF_TEST, 999, _wf_gate())]
+    got = _wg_run(M, "wg-sample", (_wf_gate(),),
+                  dict(edit=fixed, result=_said("zero"), gate="run"),
+                  sample=disagreeing)
+    check("wgw8 a sampled suite whose count differs from the record: the whole "
+          "gate is measured again and the did-line says the writer's run "
+          "disagreed with the drive's sample: %r"
+          % ((got["did"], [("--no-reuse" in a) for a, _o in got["calls"]], got["measured"]),),
+          [("--no-reuse" in a) for a, _o in got["calls"]] == [False, True]
+          and got["measured"] == 1
+          and any("disagreed with the drive's sample" in c for c in got["did"]))
+
+    def none_offered(_run):
+        return []
+    got = _wg_run(M, "wg-nosample", (_wf_gate(),),
+                  dict(edit=fixed, result=_said("zero"), gate="run"),
+                  sample=none_offered)
+    check("wgw9 THE TWIN of wgw8: no suite to sample is said and blocks nothing "
+          "- the writer's run stands: %r" % ((got["did"], got["measured"]),),
+          got["measured"] == 0
+          and any("no suite was sampled" in c for c in got["did"]))
 
 
 def _writer_invariant_cases(check):
@@ -19947,6 +20136,21 @@ def _retry_reason_units(check):
           and found == ("flaky-infra-rr7 rerun as-is", None))
 
 
+def _no_receipt(argv):
+    """`argv` without the `--receipt PATH` pair every recorded gate run the
+    drive makes carries (`record_gate`): a scratch path named by a fresh
+    token, which is no part of what these cases compare."""
+    out, skip = [], False
+    for word in argv:
+        if skip:
+            skip = False
+        elif word == "--receipt":
+            skip = True
+        else:
+            out.append(word)
+    return out
+
+
 def _gate_mark_units(check):
     """`--answer rerun` on a red gate is a request to MEASURE: the gate run it
     leads to is given `--no-reuse`, and the mark is spent on that one run."""
@@ -19957,7 +20161,7 @@ def _gate_mark_units(check):
     M.apply_answer(_step_ctx(), _step_plan(phase), phase, _gate_red(),
                    "rerun", "")
     M.task_gate(_step_ctx(), phase, task_u)
-    gates = [a for s_, a, _i in calls if s_ == "run-test-gate.py"]
+    gates = [_no_receipt(a) for s_, a, _i in calls if s_ == "run-test-gate.py"]
     check("rm1 a rerun after a red gate runs the gate with --no-reuse - a "
           "measurement, never a repeat of the verdict it was asked about: %r"
           % (calls,),
@@ -19970,7 +20174,7 @@ def _gate_mark_units(check):
           not M.rerun_owed(_step_ctx(), task_u)
           and (task_u.get("lastRun") or {}).get("runId") != "R-red")
     M.task_gate(_step_ctx(), phase, task_u)
-    gates = [a for s_, a, _i in calls if s_ == "run-test-gate.py"]
+    gates = [_no_receipt(a) for s_, a, _i in calls if s_ == "run-test-gate.py"]
     check("rm3 THE TWIN: the next plain gate run is given no --no-reuse, so a "
           "recorded verdict may be repeated again - the mark was spent once: %r"
           % (gates[1:],),
@@ -21903,12 +22107,17 @@ def _fix_by_gate_repeat_real_cases(check):
     argv = ["python3", _loader.script_path("run-test-gate.py"), mpath, PHASE,
             "--task", "P1.1", "--record", "--project-dir", root]
     # The second run names the first by the run id and record digest it
-    # printed: a run named by nobody is measured, never repeated.
+    # printed: a run named by nobody is measured, never repeated. It asks for
+    # the long form, as the drive's read-back does: a plain green that had the
+    # machine to itself - the two runs stamped in different seconds - prints
+    # one clipped line, which cuts the reused-from sentence read below, so
+    # without the flag the case's verdict would follow the wall clock.
     runs = [_play_gate(root, argv)]
     runs.append(_play_gate(root, argv + [
         arg for pair in re.findall(
             r"evidence: recorded ([^\s;]+)[\s;]*record (sha256-[0-9a-f]+)",
-            runs[0][1]) for arg in ("--reuse-only", "%s:%s" % pair)]))
+            runs[0][1]) for arg in ("--reuse-only", "%s:%s" % pair)]
+        + [_output.VERBOSE_FLAG]))
     rows = _rows_of(root, mpath, "P1.1")
     repeats = [r for r in rows if r.get(_evio.VERDICT_SOURCE) == _evio.REUSED]
     measured = [r for r in rows if r.get(_evio.VERDICT_SOURCE) != _evio.REUSED]
@@ -23957,7 +24166,8 @@ def _gate_tree_units(check):
         M.refresh_member_records = lambda ctx, task_, tree: None
         said = _caught(M.gate_step, _step_ctx(), _step_plan(phase), phase,
                        task_u, _WAVE_TREE)
-        return (said, [a for s, a, _i in calls if s == "run-test-gate.py"],
+        return (said, [_no_receipt(a) for s, a, _i in calls
+                       if s == "run-test-gate.py"],
                 M.held_run(_step_ctx(), task_u, "passed") is not None)
     M, _w = _unit_driver("drive_phase_gate_tree")
     said, args, gated = gate_args(M)
@@ -28657,6 +28867,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("xs-block", "_writer_scope_cases"),
           ("wl-block", "_writer_lock_cases"),
           ("wi-block", "_writer_invariant_cases"),
+          ("wgw-block", "_writer_gate_cases"),
           ("wj-block", "_writer_reading_cases"),
           ("dl-block", "_lock_stop_cases"),
           ("ds-block", "_submit_cases"),

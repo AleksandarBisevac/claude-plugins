@@ -1899,10 +1899,62 @@ def _phase_gate_only_own_suite_cases(check):
           tdd.count(M.DRIVE_RUNS_LINE % (cut,)) == 1)
 
 
+def _gate_items(lines):
+    """The `- ` lines under the prompt's "check that everything passes" head."""
+    at = lines.index("Before you finish, check that everything passes:")
+    items = []
+    for ln in lines[at + 1:]:
+        if not ln.strip():
+            break
+        items.append(ln)
+    return items
+
+
+def _recorder_command_cases(check):
+    """The writer the drive dispatches is handed ONE command where the gate's
+    commands were listed - the recorder's, whose output the drive reads - and
+    the plain composition, which the measurement's plain arm reads, keeps the
+    list. A writer suite with its own command, and the phase-gate sentence,
+    stay as they were in both."""
+    recorder = ("'/usr/bin/python3' '/p/run-test-gate.py' '/p/plan.json' P1 "
+                "--task P1.1 --record --project-dir /p --no-reuse")
+    entry = "python3 tools/sweep-selftests.py tests/test_refund.py tests/test_other.py"
+    man = _wp_manifest(gate=("both", "lint", "shots"))
+    man["meta"]["buildCommands"]["both"] = entry
+    phase = man["phases"][0]
+    left = (_WP_BROWSER[0],)
+    plain = M.compose_writer_prompt(man, phase, phase["tasks"][0],
+                                    phase_gate_only=left)
+    driven = M.compose_writer_prompt(man, phase, phase["tasks"][0],
+                                     phase_gate_only=left,
+                                     gate_command=recorder)
+    raw = [ln for ln in _gate_items(plain) if ln.startswith("- ")]
+    got = _gate_items(driven)
+    lint = man["meta"]["buildCommands"]["lint"]
+    check("wp21 the drive's writer prompt carries the recorder command, once, "
+          "as the gate, with the line saying it is the task's gate and the "
+          "drive reads its output - and none of the gate's own commands: %r"
+          % ((got,),),
+          got[:1] == ["- %s" % (recorder,)] and driven.count("- %s" % (recorder,)) == 1
+          and any(M.GATE_COMMAND_NOTE in ln for ln in got)
+          and not any(entry == ln[2:] or lint == ln[2:] for ln in got))
+    check("wp22 THE OTHER DIRECTION: the plain composition lists the gate's "
+          "commands and names no recorder: %r" % ((raw,),),
+          "- %s" % (entry,) in raw and "- %s" % (lint,) in raw
+          and not any("run-test-gate.py" in ln for ln in plain))
+    own = [ln for ln in raw if M.OWN_SUITES_NOTE in ln]
+    do_not = [ln for ln in plain if ln.startswith("Do not run")]
+    check("wp23 the writer suite's own command and the phase-gate sentence are "
+          "the same lines in both compositions: %r" % ((own, do_not),),
+          own and all(ln in got for ln in own) and do_not
+          and [ln for ln in driven if ln.startswith("Do not run")] == do_not)
+
+
 def _writer_prompt_cases(check):
     """The writer's prompt is plain's own prompt composed from the task, with
     one closing line asking for an answer per acceptance clause."""
     _phase_gate_only_own_suite_cases(check)
+    _recorder_command_cases(check)
     man = _wp_manifest()
     text = _wp_text(man)
     lines = text.split("\n")[:-1]

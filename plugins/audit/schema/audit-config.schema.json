@@ -460,7 +460,7 @@
     },
     "executor": {
       "type": "object",
-      "description": "How much of a task's own gate the EXECUTOR subagent runs before the orchestrator runs the same gate again with `run-test-gate.py --record` - only that recorded run is evidence, so the executor's own pass is a convenience rather than a second source of proof. Resolved by the orchestrator at spawn time and stated in the spawn prompt, not left for the subagent to look up.",
+      "description": "How much of a task's own gate the EXECUTOR subagent runs before the orchestrator runs the same gate again with `run-test-gate.py --record` - a subagent's own pass is a convenience rather than a second source of proof, and only a recorded run the orchestrator or the drive measured is evidence. A writer SESSION the drive dispatches is the one exception: it runs the gate through the recorder command the drive prints in its prompt, and that run stands as the task's gate only when it is a green measurement of the declared steps and the session's own stream shows that command and its result byte for byte; the drive then repeats it by run id and record digest on the tree as it stands, and measures every other case itself. Resolved by the orchestrator at spawn time and stated in the spawn prompt, not left for the subagent to look up.",
       "additionalProperties": true,
       "properties": {
         "runsGate": {

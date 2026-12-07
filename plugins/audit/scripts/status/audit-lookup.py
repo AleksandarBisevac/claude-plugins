@@ -923,6 +923,11 @@ OWN_SUITES_NOTE = _suites.OWN_SUITES_NOTE
 DRIVE_RUNS_LINE = ("The drive runs %s itself after your session, for the "
                    "red-first proof: it comes from a gate command left to the "
                    "phase gate, so it is not yours to run.")
+# What the prompt says under the one command a writer the drive dispatches is
+# handed in the gate's place (`compose_writer_prompt`'s `gate_command`).
+GATE_COMMAND_NOTE = ("This command is the task's gate: it runs the gate's "
+                     "commands and records the run, and the drive reads its "
+                     "output, so run it exactly as written, in the foreground.")
 NOTHING_IN_FOREGROUND = ("no command to run here: every declared one is left to "
                          "the phase gate, below")
 
@@ -954,7 +959,7 @@ def pre_gate_unusable_line(problem):
 
 
 def compose_writer_prompt(manifest, phase, task, dependants=None,
-                          phase_gate_only=(), slow=()):
+                          phase_gate_only=(), slow=(), gate_command=None):
     """The writer session's whole prompt, as lines: plain's own text for the
     task - no brief path, no rules, no skills, no submit - composed from the
     task, its phase's `testGate` when the task declares no gate, the plan's
@@ -1003,7 +1008,15 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     one string, not two derivations agreeing. Only the prompt changes: the
     gate the drive runs after the session is the one `_task_gate` reads from
     the plan. `slow` left empty reads no ledger, and the prompt then holds no
-    mean."""
+    mean.
+
+    `gate_command` is the recorder command the drive hands a writer it
+    dispatches (`drive-phase.writer_gate_command`): given, it is the one
+    command listed where the gate's own commands were, with
+    `GATE_COMMAND_NOTE` under it, since the drive reads that run's output as
+    the task's gate. A `writer` entry's own command and the phase-gate
+    sentence are rendered as without it. None - the plain composition the
+    measurement's plain arm reads - lists the gate's commands."""
     tests = task.get("tests") or {}
     files = [f for f in (task.get("files") or []) if isinstance(f, str)]
     added = [a for a in (tests.get("add") or []) if isinstance(a, str) and a.strip()]
@@ -1043,7 +1056,10 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     elif pre_problem:
         lines += ["", pre_gate_unusable_line(pre_problem)]
     lines += ["", "Before you finish, check that everything passes:"]
-    run = ["- %s" % (c,) for c in plain] + writer_lines
+    if gate_command is not None:
+        run = ["- %s" % (gate_command,), "  %s" % (GATE_COMMAND_NOTE,)] + writer_lines
+    else:
+        run = ["- %s" % (c,) for c in plain] + writer_lines
     lines += run or ["- %s" % (NOTHING_IN_FOREGROUND if steps else "none declared",)]
     lines += unrun_lines
     if left:
@@ -2227,14 +2243,19 @@ def brief_file(ctx, node_id, role, started_at=None, part=None):
 
 
 def write_brief(manifest, manifest_path, project_arg, node_id, role,
-                for_session=False):
+                for_session=False, gate_command=None):
     """`(code, message)` - compute one brief and write it, or why not.
     `for_session` is true only for the brief a reviewer SESSION is handed
     (`compose_reviewer_brief` says what that changes); any other reader gets the
-    brief that ends on its return section."""
+    brief that ends on its return section. `gate_command` is the recorder
+    command a writer the drive dispatches runs as its gate
+    (`compose_writer_prompt`)."""
     if for_session and role != "reviewer":
         return E_USAGE, ("--session is the reviewer session's brief: give "
                          "--role reviewer. No brief written.")
+    if gate_command is not None and role != "writer":
+        return E_USAGE, ("--gate-command is the writer's gate: give --role "
+                         "writer. No brief written.")
     target = brief_target(manifest, node_id, role)
     if target is None:
         return E_NOMATCH, ("no %s %r in this manifest"
@@ -2295,7 +2316,7 @@ def write_brief(manifest, manifest_path, project_arg, node_id, role,
             manifest, phase, task,
             dependant_lines(ctx, task, DEPENDANTS_ASK_WRITER),
             phase_gate_only=left,
-            slow=gate_step_readings(rows, entries))
+            slow=gate_step_readings(rows, entries), gate_command=gate_command)
     path = brief_file(ctx, node_id, role, (task or {}).get("startedAt"))
     writes = [(path, "\n".join(lines) + "\n")] + extra
     if record is not None:
@@ -2597,6 +2618,11 @@ def build_parser():
              "which files nothing and so gets no return section; without it "
              "the reviewer's brief ends on the block that files its return")
     brief_p.add_argument(
+        "--gate-command", dest="gate_command", default=None, metavar="CMD",
+        help="with --role writer: the recorder command the drive hands the "
+             "writer as the task's gate, listed in place of the gate's own "
+             "commands")
+    brief_p.add_argument(
         "--read", dest="read", action="store_true",
         help="with --role: print the brief already written for the current "
              "start, byte for byte, and write nothing")
@@ -2674,7 +2700,8 @@ def main(argv):
         return code
     elif args.question == "brief" and args.role:
         code, said = write_brief(manifest, args.manifest, args.project, args.id,
-                                 args.role, args.for_session)
+                                 args.role, args.for_session,
+                                 args.gate_command)
         # MEASURED, NEVER GATED: this brief is a per-run artifact, not the
         # agent's static prompt `tools/measure-context.py --gate`'s
         # `AGENT_CEILINGS` bounds - printed so a brief that grew (a phase

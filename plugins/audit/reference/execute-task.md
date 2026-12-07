@@ -394,6 +394,15 @@ verb writes and refuses, and what the run commands leave behind, is
      `--reuse-only RUNID:DIGEST`, the id and the `record` digest the earlier run printed, so
      a row written into the plan by anything but a run you saw is never taken as green.
 
+     A writer SESSION the drive dispatches is handed one gate command instead of the gate's
+     own list: this recorder call, absolute, with `--no-reuse`. Its run stands as the task's
+     gate only when it is a green measurement of every declared step and the session's own
+     stream shows that exact command, run in the foreground, with a result recording that run
+     and its `record` digest (`_run_witness.witness`). The drive then repeats it with
+     `--reuse-only`, and the recorder recomputes the identity on the tree as it stands, so an
+     edit after the run measures. A red, an unwitnessed or a planted run is measured by the
+     drive, and a red-first fix leg never binds to the writer's run.
+
      It needs no `--project-dir`: with none it records into the project the manifest is in —
      its git toplevel, or its nearest `.claude/` outside its `docs/audit` directory
      (`_output.project_of_manifest`) — from whatever directory it is run, with or without a
@@ -422,10 +431,12 @@ verb writes and refuses, and what the run commands leave behind, is
      says why that one was not taken (`newer row:`). To measure even a named run, pass
      `--no-reuse`; the drive's `rerun` answer does.
 
-     The writer's own run is what it develops against; **this** run is the one that becomes
-     evidence. It has to be yours and not its, for the reason the script exists at all: the
-     bracket, the check count, the coverage answer and the tree comparison are only true of a run
-     the wrapper made. `--task` resolves that task's `tests.gate` when it declares one and falls
+     A subagent executor's own run is what it develops against; **this** run is the one that
+     becomes evidence. It has to be yours and not its, for the reason the script exists at all:
+     the bracket, the check count, the coverage answer and the tree comparison are only true of a
+     run the wrapper made. The one exception is the writer session the drive dispatches, above:
+     its run IS the wrapper's, made through the command the drive printed, and it stands only as
+     that paragraph says - witnessed by the session's own stream and repeated by name. `--task` resolves that task's `tests.gate` when it declares one and falls
      back to the phase's otherwise, saying which — the preamble names the task and the phase, and
      a `graded by:` line sits under the `GATE …` banner — so a task with no gate of its own is never
      credited with having passed one. **A gate cleared on purpose is not "no gate":** a task whose

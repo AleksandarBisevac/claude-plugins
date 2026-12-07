@@ -282,6 +282,11 @@ LAYERS = (
      # nothing on the hook path reaches it, and a path rule is not vocabulary.
      # It reaches nothing but `_output` and `fnmatch`.
      "_task_outputs",
+     # `_run_witness` reads a writer session's stream for the Bash call of the
+     # recorder command the drive printed and the result that recorded the
+     # run the plan holds. Pure functions over the files handed in; it
+     # reaches `_output` alone, and the drive one layer up asks it.
+     "_run_witness",
      # `_task_timing` builds, grades and sums a task's `timing` record. The
      # validator one layer up grades every record through it, and the verbs
      # and status surfaces above that write and print one, so a stage is
@@ -3144,6 +3149,11 @@ OTHER_WRITERS = (
     ("scripts/governance/run-test-gate.py", "_write_own_log",
      "<write>",
      "the raw log an `--own` run writes, which no plan reader opens"),
+    ("scripts/governance/run-test-gate.py", "write_receipt",
+     "_manifest_io.atomic_write_text",
+     "the file `--receipt` names, holding `RUNID:DIGEST` of the run it "
+     "recorded for the caller that asked - the caller's file, never a plan "
+     "file"),
     ("scripts/governance/run-test-gate.py", "lay_recorder_writes",
      "run-test-gate._lay_file", _PW_RECORDER_OVERLAY),
     ("scripts/governance/run-test-gate.py", "_mirror_dir",
