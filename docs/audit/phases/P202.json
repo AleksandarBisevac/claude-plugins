@@ -1425,7 +1425,7 @@
     {
       "id": "P202.3-4cu",
       "title": "rcw12 reads the side path a put-back names whole, so a scratch directory with a space in it does not hide the kept write",
-      "status": "in_progress",
+      "status": "done",
       "description": "CI's spaced-TMPDIR leg went red on rcw12 alone: the put-back note ends 'that write is kept at <path>', and the case reads the path with a pattern that stops at the first whitespace, so under a scratch root holding a space it captures only the tail, finds no file and fails although the code kept the write correctly. Read the whole remainder of the note as the path (the note ends with it), and make the case show it can tell: run it once under a scratch directory whose path holds a space, by building the fixture root there, so the case would have gone red before the change. Change no plugin code. Changelog fragment: changelog.d/<this task's id>.fixed.md.",
       "files": [
         "tests/test_run_test_gate.py",
@@ -1447,13 +1447,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "bd2ac26f6a2d",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P202.3-4cu.fixed.md, tests/test_run_test_gate.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P202.3-4cu written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-07T19:33:27Z",
-      "completedAt": null,
+      "completedAt": "2026-12-07T20:18:25Z",
       "verifiedBy": [],
       "bugId": "BUG-100-4cu",
       "timing": {
@@ -1517,17 +1517,17 @@
             "ms": 51710,
             "round": 1,
             "startedAt": "2026-12-07T20:17:11Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit bd2ac26f6a2d",
+            "kind": "commit",
+            "ms": 3510,
+            "startedAt": "2026-12-07T20:18:18Z"
           }
         ],
         "firstStartedAt": "2026-12-07T19:33:27Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-07T19:33:27Z",
-        "dirtyPaths": 3,
-        "record": "aca2e729abbc34c69e994f1944ea8142"
-      },
       "notes": [
         {
           "at": "2026-12-07T19:33:31Z",
@@ -1962,12 +1962,24 @@
             "returnDigest": "sha256:d0e6d65a027d6eada43ec1f51a26ccfa5bd836ecef7b4c3a5e2c4fc548126877"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "bd2ac26f6a2d",
+        "at": "2026-12-07T20:18:25Z",
+        "return": "P202.3-4cu `reviewerRecord` (start 2026-12-07T19:33:27Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-07T20:05:55Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "ec49c7ee27c4ca2c7dd934628b5edf7758aa2224",
+        "status": "not-attempted"
       }
     },
     {
       "id": "P202.4-4cu",
       "title": "A measurement of a task grades in a throwaway tree and never writes the live plan, shards or journal",
-      "status": "pending",
+      "status": "blocked",
       "description": "A measurement of a task never writes the live tree. Today every task measurement lays the start-snapshot content of the recorder-owned paths (plan, shards, journal) over the live files, runs the gate, and puts the live bytes back (`grade_at_start`, `lay_start_content`, `put_back`, `_settled`, `put_back_held`, the aside and conflicts directories in run-test-gate.py). Writing shared live files from a measurement is the defect class, and the phase review proved four instances of it:\n- a journal row any writer appends while the start content is laid chains to the laid tail, so after the put-back the journal's own `verify` reports a deleted or reordered row; the lay and put-back also rewrite the journal without its lock;\n- a put-back that stops part-way (a later file's write raising, or a kill before the aside is removed) is retried by the next measurement, which takes the already-restored journal for appended rows and writes them twice, and copies already-restored shards into conflicts with a false note;\n- two measurements overlapping in one tree (two phases, or a second session in the same checkout) leave the live plan at the first one's start content, the real live plan only under conflicts, while both notes say the live bytes were restored;\n- after a hard kill the live plan, shards and journal stay at the start content, and only the next measurement of that same start in that same tree puts them back.\n\nReplace the mechanism, do not patch it: the gate runs in a throwaway tree - a detached git worktree at HEAD with the task's declared files copied in as they stand, the recorder-owned paths written at their start-snapshot content, and ignored dependency directories linked from the project root the way the red-first throwaway tree already does (reuse that code; if it has to move to be shared, move it, one copy). The live tree is read, never written, by any measurement: no aside, no conflicts directory, no put-back, no signal-time restore. Remove the throwaway tree in `finally`, and have the next run remove one a hard kill left (scan by a marker under the store, not by guessing names). Delete the lay/put-back code and its cases in this task; the cases that prove the property move to the new mechanism.\n\nWhere git cannot give a worktree (not a repository, no commit at HEAD, git refuses the directory), do not refuse the gate: run in the live tree with the recorder paths read live, and say so on the run's basis line, as before this phase.\n\nTests (tests/test_run_test_gate.py; tests/test_stamp_verification.py if the throwaway code moves):\n- a measurement leaves every byte of the live plan, shards and journal as it found them, and the journal still verifies, with a hook appending a row during the run;\n- the gate sees the recorder paths at start content and the declared files as they stand (the existing pointer case: a run, its record and a run again agree);\n- two measurements overlapping in one tree both leave the live plan intact;\n- a throwaway tree left by a killed run is removed by the next run;\n- a project that is not a git repository runs the gate, saying the recorder paths were read live.\nProve each red-first by mutation: write into the live tree; drop the leftover cleanup; refuse the non-git project.\n\nMeasure the added wall time per measurement on this repository and on a measurement subject (worktree creation plus dependency linking) and put the measured figure in the task outcome with the command that measured it, not in prose.\n\nDEPENDANTS the executor answers for: `_run_base_of` and every caller of `grade_at_start`/`put_back_held` (run-test-gate.py main, the base run, the signal handlers), drive-phase.py where it reads the run's basis or treeMutated, `_deps.py` OTHER_WRITERS rows for the deleted write sites, execute-task.md, phase-signoff.md and PLUGIN-BUILD-GUIDE.md wherever they describe laying and putting back. Write no number into prose and cite no register id. Changelog fragment: changelog.d/<this task's id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/run-test-gate.py",
@@ -1981,7 +1993,10 @@
         "tests/test_stamp_verification.py",
         "tests/test_drive_phase.py",
         "tools/lints/_deps.py",
-        "changelog.d/P202.4-4cu.fixed.md"
+        "changelog.d/P202.4-4cu.fixed.md",
+        "tests/test__evidence_io.py",
+        "tests/test__deps.py",
+        "tests/test__worktrees.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -1990,7 +2005,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test_stamp_verification.py tests/test_drive_phase.py"
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test_stamp_verification.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__deps.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -2001,16 +2016,483 @@
       "dependsOn": [
         "P202.3-4cu"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-07T20:19:20Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-07T20:19:02Z",
+          "text": "it quotes run-test-gate.py's no-files refusal, which this task does not touch",
+          "waives": "tools/check-example-ledgers.py"
+        },
+        {
+          "at": "2026-12-07T20:19:02Z",
+          "text": "it quotes execute-task.md's runner-output sentence; this task edits only how a measurement is isolated",
+          "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-07T20:19:02Z",
+          "text": "it quotes PLUGIN-BUILD-GUIDE.md's related-listing passage, which this task does not edit",
+          "waives": "tests/test__affected_tests.py"
+        },
+        {
+          "at": "2026-12-07T20:19:02Z",
+          "text": "it quotes PLUGIN-BUILD-GUIDE.md's doctor-trail passage, which this task does not edit",
+          "waives": "tests/test__doctor_trail.py"
+        },
+        {
+          "at": "2026-12-07T20:19:02Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/_evidence_io.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/_evidence_io.py - its own suite"
+        },
+        {
+          "at": "2026-12-07T20:19:02Z",
+          "reader": "tests/test__deps.py",
+          "reads": "tools/lints/_deps.py",
+          "text": "declared to answer a reading: tests/test__deps.py reads tools/lints/_deps.py - its own suite"
+        },
+        {
+          "at": "2026-12-07T20:19:28Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-07T20:19:20Z over scope fa0a0efbbd57"
+        },
+        {
+          "at": "2026-12-07T21:30:06Z",
+          "text": "writer session 61b7988b-0575-41a0-9985-6de68fb88750 round 0: total_cost_usd=9.3722008 (from its own result; stream P202.4-4cu.writer.20261207T201930Z.40665.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, no-silent-pass"
+        },
+        {
+          "at": "2026-12-07T21:40:53Z",
+          "text": "drive mark: measured for the start of 2026-12-07T20:19:20Z: \"2026\\u002d12\\u002d07T21\\u003a40\\u003a45Z.53d5a0\\u003asha256\\u002df9dc697ad2ef88f21a39dd7fd9cdfe12\""
+        },
+        {
+          "at": "2026-12-07T21:41:00Z",
+          "text": "drive mark: measured for the start of 2026-12-07T20:19:20Z: \"2026\\u002d12\\u002d07T21\\u003a40\\u003a56Z.62e3c5\\u003asha256\\u002dfb298c1335716aff4dc2908d3621bdbe\""
+        },
+        {
+          "at": "2026-12-07T21:58:54Z",
+          "text": "drive mark: measured for the start of 2026-12-07T20:19:20Z: \"2026\\u002d12\\u002d07T21\\u003a58\\u003a45Z.3160b4\\u003asha256\\u002d09775ef1217b71185c1b9c991e5fa50e\""
+        },
+        {
+          "at": "2026-12-07T21:58:59Z",
+          "text": "drive mark: measured for the start of 2026-12-07T20:19:20Z: \"2026\\u002d12\\u002d07T21\\u003a58\\u003a56Z.995095\\u003asha256\\u002d20d180ff8a4d8a015809b698271d4e51\""
+        }
+      ],
+      "timing": {
+        "stages": [
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-07T21:12:09Z",
+            "ms": 23634,
+            "basis": "selectionMs in run 2026-12-07T21:20:07Z.50158b's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-07T21:20:07Z.50158b"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-07T21:12:33Z",
+            "ms": 452340,
+            "basis": "durationMs in run 2026-12-07T21:20:07Z.50158b's record (run-test-gate --record)",
+            "runId": "2026-12-07T21:20:07Z.50158b"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P202.4-4cu.20261207T201920Z.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-07T20:19:29Z"
+          },
+          {
+            "basis": "durationMs in session record P202.4-4cu.20261207T201920Z.0.jsonl",
+            "kind": "writer",
+            "ms": 4229296,
+            "round": 1,
+            "startedAt": "2026-12-07T20:19:30Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-07T21:32:23Z",
+            "ms": 10703,
+            "basis": "selectionMs in run 2026-12-07T21:40:45Z.53d5a0's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-07T21:40:45Z.53d5a0"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-07T21:32:34Z",
+            "ms": 491192,
+            "basis": "durationMs in run 2026-12-07T21:40:45Z.53d5a0's record (run-test-gate --record)",
+            "runId": "2026-12-07T21:40:45Z.53d5a0"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-07T21:51:05Z",
+            "ms": 19286,
+            "basis": "selectionMs in run 2026-12-07T21:58:45Z.3160b4's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-07T21:58:45Z.3160b4"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-07T21:51:25Z",
+            "ms": 440580,
+            "basis": "durationMs in run 2026-12-07T21:58:45Z.3160b4's record (run-test-gate --record)",
+            "runId": "2026-12-07T21:58:45Z.3160b4"
+          }
+        ],
+        "firstStartedAt": "2026-12-07T20:19:20Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-07T20:19:20Z",
+        "dirtyPaths": 3,
+        "record": "5dfb571c4151c474e4f6997f22ec1d8f"
+      },
+      "lastRun": {
+        "runId": "2026-12-07T21:58:56Z.995095",
+        "status": "passed",
+        "durationMs": 720,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:79a418e898ec7f4391c94ee04d59f4bfbf3fa834d097d3a0707aaf00065f7d3c",
+        "deferredDropped": 154,
+        "reuseKey": "1:sha256:86d5f52d0794fe73ba88dcce3a086ded7fcb534fb1421d21a981bd0b28b43355",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-07T21:58:45Z.3160b4",
+          "ts": "2026-12-07T21:58:45Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 181,
+        "at": "2026-12-07T21:58:56Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-07T21:58:45Z.3160b4",
+          "startedAt": "2026-12-07T21:51:25Z",
+          "durationMs": 440580,
+          "selectionMs": 19286,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:86d5f52d0794fe73ba88dcce3a086ded7fcb534fb1421d21a981bd0b28b43355",
+          "gateDigest": "sha256:79a418e898ec7f4391c94ee04d59f4bfbf3fa834d097d3a0707aaf00065f7d3c",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py",
+            "tests/test__id_refs.py",
+            "tests/test__id_shape.py"
+          ],
+          "deferredDropped": 154,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-07T21:50:53Z-be8a6a44",
+          "gateReach": {
+            "gaps": []
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 1 more), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__deps.py",
+              "tests/test__evidence_io.py",
+              "tests/test_drive_phase.py",
+              "tests/test_run_test_gate.py",
+              "tests/test_stamp_verification.py"
+            ],
+            "coverageBasis": "the runner named 16 path(s); the work under test declares 15 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 5/5 and 11 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P202.4-4cu.fixed.md, plugins/audit/reference/execute-task.md, plugins/audit/reference/phase-signoff.md and 6 more; breadth: the run named 11 suite path(s) and this task declares 15 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-07T21:58:45Z",
+          "testedState": {
+            "head": "bd2ac26f",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:248e5a5dff90d01d585869b90161d4369dbbcce3da108657c62c0766315471a2",
+            "scopeBasis": "15 declared file(s); 15 read, 0 missing",
+            "scopeListDigest": "sha256:67bba98b3babe79ebd8268eaf8077b1a157120ce20e640c58dfdb0502c3d0199",
+            "dirtyDigest": "sha256:af0342ce8d6aaf43180eaa9671c18911d23ad0e1193aca5d42ceee08fca20d64",
+            "dirtyBasis": "git described the tree before the run; 15 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 19065,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test_stamp_verification.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__deps.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 421326,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 3646,
+                "files": [
+                  {
+                    "path": "tests/test_run_test_gate.py",
+                    "cases": 874,
+                    "seconds": 151.3
+                  },
+                  {
+                    "path": "tests/test__deps.py",
+                    "cases": 322,
+                    "seconds": 130.3
+                  },
+                  {
+                    "path": "tests/test__evidence_io.py",
+                    "cases": 645,
+                    "seconds": 142.1
+                  },
+                  {
+                    "path": "tests/test_drive_phase.py",
+                    "cases": 1363,
+                    "seconds": 2024.4
+                  },
+                  {
+                    "path": "tests/test_stamp_verification.py",
+                    "cases": 442,
+                    "seconds": 245.6
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (5 timed); tests/test_drive_phase.py 2024.4s; tests/test_stamp_verification.py 245.6s; tests/test_run_test_gate.py 151.3s",
+              "command": "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test_stamp_verification.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__deps.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-07T21:58:45Z.3160b4",
+            "launch": "2026-12-07T21:50:53Z-be8a6a44",
+            "status": "passed",
+            "at": "2026-12-07T21:58:45Z"
+          },
+          {
+            "runId": "2026-12-07T21:40:45Z.53d5a0",
+            "launch": "2026-12-07T21:32:22Z-d2c6785b",
+            "status": "passed",
+            "at": "2026-12-07T21:40:45Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-07T21:58:56Z.995095",
+        "status": "passed",
+        "at": "2026-12-07T21:58:56Z"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261207T201920Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "61b7988b-0575-41a0-9985-6de68fb88750",
+          "record": ".claude/state/sessions/drive/P202.4-4cu.20261207T201920Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 9.3722008,
+          "stream": ".claude/state/sessions/P202.4-4cu.writer.20261207T201930Z.40665.jsonl",
+          "head": "bd2ac26f6a2daae0c57b78696a7104418d762559",
+          "startedAt": "2026-12-07T20:19:30Z",
+          "ms": 4229296
+        }
+      ],
+      "writerClaim": {
+        "start": "2026-12-07T20:19:20Z",
+        "round": 1,
+        "at": "2026-12-07T21:41:06Z",
+        "scopeDigest": "sha256:7271ee49f7baf86c3d8525766989f7cbf936c9f764c42ec6e5eadd8f3b31ede8",
+        "scope": [
+          "plugins/audit/scripts/governance/run-test-gate.py",
+          "plugins/audit/scripts/governance/stamp-verification.py",
+          "plugins/audit/scripts/governance/drive-phase.py",
+          "plugins/audit/scripts/governance/_evidence_io.py",
+          "plugins/audit/reference/execute-task.md",
+          "plugins/audit/reference/phase-signoff.md",
+          "PLUGIN-BUILD-GUIDE.md",
+          "tests/test_run_test_gate.py",
+          "tests/test_stamp_verification.py",
+          "tests/test_drive_phase.py",
+          "tools/lints/_deps.py",
+          "changelog.d/P202.4-4cu.fixed.md",
+          "tests/test__evidence_io.py",
+          "tests/test__deps.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P202.4-4cu.fixed.md, plugins/audit/reference/execute-task.md, plugins/audit/scripts/governance/_evidence_io.py, plugins/audit/scripts/governance/drive-phase.py, plugins/audit/scripts/governance/run-test-gate.py, plugins/audit/scripts/governance/stamp-verification.py, tests/test__worktrees.py, tests/test_drive_phase.py, tests/test_run_test_gate.py, tests/test_stamp_verification.py, tools/lints/_deps.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P202.4-4cu written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_run_test_gate.py"
+          ],
+          "redFirst": {
+            "at": "2026-12-07T21:32:02Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_run_test_gate.py` in a throwaway tree at HEAD exited 1 on \"AttributeError: module 'rtg' has no attribute 'measure_marks_dir'\" (read as python), and the task introduces 'measure_marks_dir': absent from HEAD's plugins/audit/scripts/governance/run-test-gate.py, plugins/audit/scripts/governance/stamp-verification.py, plugins/audit/scripts/governance/drive-phase.py, plugins/audit/scripts/governance/_evidence_io.py, plugins/audit/reference/execute-task.md, plugins/audit/reference/phase-signoff.md, PLUGIN-BUILD-GUIDE.md, tools/lints/_deps.py, changelog.d/P202.4-4cu.fixed.md and present in the working tree's plugins/audit/scripts/governance/run-test-gate.py; a second run with the working tree's implementation copied in exited 0 without that error, its tests reaching their assertions; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case rcw11 sits in _measure_tree_cases, which no STAGES row names, so it could not be placed in one block (in tests/test_run_test_gate.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:1fcb579bb7eac7971fa9b78860c37abd4894219a735523b400775f47423e1e6c; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "head": "bd2ac26f6a2daae0c57b78696a7104418d762559",
+            "implementationDigest": {
+              "files": [
+                {
+                  "path": "PLUGIN-BUILD-GUIDE.md",
+                  "sha256": "sha256:0e5a643c0282b7dc6ee15c498679ebeff18f0ae13a602b1aca872df4eda9cb85"
+                },
+                {
+                  "path": "changelog.d/P202.4-4cu.fixed.md",
+                  "sha256": "sha256:7755ae314fed3f08b2aa638a208bdd4ad9bc8b38ed87fe9f43076a38c29a3edd"
+                },
+                {
+                  "path": "plugins/audit/reference/execute-task.md",
+                  "sha256": "sha256:1e0273c50a9475c352d236fb8bb343aba732ef84af816d2476f25d8e44c971ce"
+                },
+                {
+                  "path": "plugins/audit/reference/phase-signoff.md",
+                  "sha256": "sha256:9ba12aadc92d94383623724b2fe3962dce0b9f4a3e802b81d27e6644922a74dc"
+                },
+                {
+                  "path": "plugins/audit/scripts/governance/_evidence_io.py",
+                  "sha256": "sha256:285f8a21ecba147cfaf8d5d6d6e9561e25a50a06c7acb34452c252506d2b1d4e"
+                },
+                {
+                  "path": "plugins/audit/scripts/governance/drive-phase.py",
+                  "sha256": "sha256:0c0149e591200ce578b85370d309e1d372f3bf6e2fb15b92bf90efe97d66ad8c"
+                },
+                {
+                  "path": "plugins/audit/scripts/governance/run-test-gate.py",
+                  "sha256": "sha256:fbeffa6920fc51df9e8bcd7a18bca37bb734925daa63a28a69de770380cdd9f5"
+                },
+                {
+                  "path": "plugins/audit/scripts/governance/stamp-verification.py",
+                  "sha256": "sha256:e90467d861b10b7eb194b46208dc4c4bb1ae7fae9a20ec38ce51a55ac75131b1"
+                },
+                {
+                  "path": "tools/lints/_deps.py",
+                  "sha256": "sha256:ef2e895643931f4bd2c0d7ab8cfb5961ca18e693812659e8c3c3f391b667ea22"
+                }
+              ],
+              "sha256": "sha256:f31ef14cae052bb08caed47101e62c39c3b33173507723094077b4078db0d0bb"
+            },
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__deps.py",
+                  "sha256": "sha256:81c03c2bfebf3e4b170d617766c94a979ca49012750fefbed527c5cca316df5c"
+                },
+                {
+                  "path": "tests/test__evidence_io.py",
+                  "sha256": "sha256:4829168d25b65250c4ebe6f181306b96180a39bb47faa00b7956066c592ef4e1"
+                },
+                {
+                  "path": "tests/test_drive_phase.py",
+                  "sha256": "sha256:ceda61c6297d4da8184ae3eff684a91ef53cac94230e6e5cc28ed7de3a3058e3"
+                },
+                {
+                  "path": "tests/test_run_test_gate.py",
+                  "sha256": "sha256:4d153be36fb48dbb856b040ecdcd6d713b0248b0bf8928de73ce5fd8ffd6966d"
+                },
+                {
+                  "path": "tests/test_stamp_verification.py",
+                  "sha256": "sha256:dc4ff6fa92f21582b09dfd9f2bbec2a01c92555138bc33b786466f35f07f2acc"
+                }
+              ],
+              "sha256": "sha256:9a861edb42f108865265cf0b01c120623b33bece78764df8eb05c23987390d84"
+            }
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:42d0ff0e71a9b64a56eeef522209cb2b4dbaa9a00237cc5b3456135671618f1f\",\"dirtyDigest\":\"sha256:e50faa523c5a6e4f3c0158f4dbe8e163622c53d57a3c55c9247b3e6dedd80840\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"0e5a643c0282b7dc\",\"changelog.d/P202.4-4cu.fixed.md\":\"7755ae314fed3f08\",\"plugins/audit/reference/execute-task.md\":\"1e0273c50a9475c3\",\"plugins/audit/scripts/governance/_evidence_io.py\":\"285f8a21ecba147c\",\"plugins/audit/scripts/governance/drive-phase.py\":\"0c0149e591200ce5\",\"plugins/audit/scripts/governance/run-test-gate.py\":\"fbeffa6920fc51df\",\"plugins/audit/scripts/governance/stamp-verification.py\":\"e90467d861b10b7e\",\"tests/test__worktrees.py\":\"d33cf5ba1ca9c0b4\",\"tests/test_drive_phase.py\":\"ceda61c6297d4da8\",\"tests/test_run_test_gate.py\":\"4d153be36fb48dbb\",\"tests/test_stamp_verification.py\":\"dc4ff6fa92f21582\",\"tools/lints/_deps.py\":\"ef2e895643931f4b\"},\"head\":\"bd2ac26f\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P202.4-4cu.fixed.md\",\"plugins/audit/reference/execute-task.md\",\"plugins/audit/reference/phase-signoff.md\",\"plugins/audit/scripts/governance/_evidence_io.py\",\"plugins/audit/scripts/governance/drive-phase.py\",\"plugins/audit/scripts/governance/run-test-gate.py\",\"plugins/audit/scripts/governance/stamp-verification.py\",\"tests/test__deps.py\",\"tests/test__evidence_io.py\",\"tests/test_drive_phase.py\",\"tests/test_run_test_gate.py\",\"tests/test_stamp_verification.py\",\"tools/lints/_deps.py\"],\"scopeDigest\":\"sha256:7271ee49f7baf86c3d8525766989f7cbf936c9f764c42ec6e5eadd8f3b31ede8\",\"v\":2}",
+          "writerClaim": "I've replaced the lay/put-back mechanism, but the gate command recorded **RED** (exit 1). Every case in the gate's suites passes; the one remaining finding is outside the code. The gate's sweep step (it ran `test_run_test_gate`, `test_stamp_verification`, `test_drive_phase`, `test__evidence_io` and `test__deps`) took 7 min 14 s. I re-ran those suites plus `test__output.py`, `tools/_suite.py` and `test_commit_task_work.py`: 7 of 8 files are green and every case passes. The red is the sweep's watch on the checkout's `.claude/`: it reports `REWROTE state/sessions/P202.4-4cu.writer.20261207T201930Z.40665.jsonl`. That file is this writer session's own log, written while the sweep runs, and the finding appeared on my first run too, before any code change. I can't remove it from inside this session. The pre-gate is green. Changes are left uncommitted.\n\n**What changed**\n- A task measurement now runs its gate in a throwaway tree: a detached worktree at HEAD (`measure_at_start` → `build_measure_tree` in run-test-gate.py). Everything git lists as changed, and every entry the task declares, is copied in as it stands. The recorder paths are written at their start content, and dependency directories are linked from the project root.\n- The live tree is only read. A marker under the start-records directory is written before git builds the tree. The tree is removed in `finally`, and the next measurement removes any tree whose owner process is gone (`sweep_measure_trees`).\n- If git can't give a worktree, the gate runs in the live tree and the basis line says `recorder paths read live, in the live tree`.\n- The lay/put-back code (`grade_at_start`, `lay_start_content`, `put_back`, `_settled`, `put_back_held`, the aside and conflicts directories) and its old cases are deleted.\n- **Shared throwaway code:** the dependency linking, temp-directory choice and tree removal moved from stamp-verification.py into `_evidence_io.py`, because one entry point may not import another. There is one copy, and each caller passes in its own git runner.\n\n**Things you should know**\n1. **Behaviour change:** gate steps no longer see ignored files other than dependency directories (build outputs, `.env`, an ignored `out/`). The red-first throwaway already behaves this way. Test fixtures that logged into ignored relative paths had to log by absolute path instead.\n2. **Why every declared entry is copied, not only changed files:** the tested-state digest is taken in the measurement tree, as it was over the laid tree before. Copying declared entries keeps it equal to the old one; `ctw79` went red until this was added.\n3. **A latent bug worth filing:** stamp-verification's `report_module` has always read the dependency scan's single-group `_QUOTED`, which overrode the two-group one under the same name. Moving the code would have changed red-first verdicts (`sr18.0`), so I kept the old reading and left a comment saying it is an open question.\n4. **I edited one file the task does not declare:** `tests/test__worktrees.py`. Its exemption row moved from `stamp-verification.py:_remove_throwaway` to `_evidence_io.py:remove_throwaway`.\n5. The changelog fragments for P202.1 and P202.3-4cu still describe the mechanism this task replaces.\n\n**Added wall time per measurement** (building plus removing the tree), measured with:\n`python3 -c 'import sys,time,importlib.util as u;s=u.spec_from_file_location(\"r\",\"plugins/audit/scripts/governance/run-test-gate.py\");M=u.module_from_spec(s);s.loader.exec_module(M);p=sys.argv[1];t=time.monotonic();h,_,w=M.build_measure_tree(p,p,{});M.drop_measure_tree(h,print);print(h is not None, round(time.monotonic()-t,2))' <project>`\n- This repository: 0.93 s, then 0.86 s after a 30 s gap.\n- The measurement subject, an APFS clone of danuvia-software with `node_modules` linked: 0.38 s, then 0.28 s.\n- An earlier run of 3 rounds with 20 s gaps gave 0.88–0.96 s and 0.30–0.52 s.\n\n**Dependants**\n- `_run_base_of` and run-test-gate `main`: changed. Both call `measure_at_start`, then `run_gate(run_in, …)`, then `drop_measure_tree` in `finally`.\n- Signal handlers: unchanged and still correct. `_arm_interrupt` turns SIGINT/SIGTERM into an exception, so `finally` removes the tree; nothing is restored at signal time, and a hard kill is cleaned up by the next run.\n- drive-phase.py: only its docstring reference changed. It still requires `treeMutated == []`, which is now measured in the throwaway tree and still means \"what the commands wrote\". The drive doesn't parse the basis line.\n- `_deps.py`: the OTHER_WRITERS rows for `lay_start_content`/`put_back` are replaced by rows for `_fill_measure_tree`/`build_measure_tree`. The GIT_PATH_BASE_EXEMPT rows for `_npmrc_state`/`dependency_plan` now name `_evidence_io.py`.\n- execute-task.md and PLUGIN-BUILD-GUIDE.md: rewritten where they described laying and putting back.\n- phase-signoff.md: still correct; its \"put back\" is about a probe, not this mechanism.\n- full-gate.py: still correct; it runs run-test-gate as a subprocess.\n- `test__evidence_io`, `test_commit_task_work`, `test__output`, `tools/_suite`, `test_stamp_verification`: green in the last sweep.\n- The other importers listed (`test__panel_composition`, `test__proc_group`, `test_audit_lookup`, `test_derive_phase_gate`, `test__claude_home`, `test__filed_returns`, `test_audit_task`): green in the earlier full sweep, which was taken before the last fixes and not re-run after them.\n- `_digest` in `_tree_stamp.py` is that module's own function, so deleting run-test-gate's copy doesn't affect it. `_build_throwaway` stays in stamp-verification.\n- test_drive_phase.py: changed. The `rb` fixture now logs to an absolute live path; `rd4` now counts the base's sweep run; `bx` sweeps the measurement tree that its killed base run leaves.\n\n```\nclaims:\n1 run-test-gate.py measure_at_start/build_measure_tree/_fill_measure_tree write only the measurement tree and the marker; main and _run_base_of call run_gate(run_in) and drop_measure_tree in finally\n2 write-live (_put_bytes into top) → rcw11 and rcw12 red, 9/11; leftover cleanup dropped → rcw13 red, 10/11; non-git project refused → rcw14 red, 10/11; source restored and __pycache__ purged after each (probe /tmp/p2024/mutate.py; mutated lines unchanged since)\n3 grep grade_at_start|put_back_held|lay_start_content|aside_dir|_settled across plugins/tools/tests/docs: each code site deleted or rewritten; docs in execute-task.md, PLUGIN-BUILD-GUIDE.md and drive-phase.py rewritten; P202.1/P202.3 changelog fragments left, they belong to other tasks\n4 \"a measurement never writes the live tree\" is enforced by rcw11/rcw12 and the OTHER_WRITERS rows that name each write site\n5 build+remove timed twice per project with a 30 s gap (0.93/0.86 s; 0.38/0.28 s); the figures and the command go in the outcome, not in prose\n6 n/a — no guard\n7 no number written into prose; the pre-gate prose-number and register-citation scans found 0\n```\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_run_test_gate.py\", \"line\": 16669}}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P202.4-4cu.fixed.md",
+            "plugins/audit/reference/execute-task.md",
+            "plugins/audit/scripts/governance/_evidence_io.py",
+            "plugins/audit/scripts/governance/drive-phase.py",
+            "plugins/audit/scripts/governance/run-test-gate.py",
+            "plugins/audit/scripts/governance/stamp-verification.py",
+            "tests/test__worktrees.py",
+            "tests/test_drive_phase.py",
+            "tests/test_run_test_gate.py",
+            "tests/test_stamp_verification.py",
+            "tools/lints/_deps.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n1 run-test-gate.py measure_at_start/build_measure_tree/_fill_measure_tree write only the measurement tree and the marker; main and _run_base_of call run_gate(run_in) and drop_measure_tree in finally\n2 write-live (_put_bytes into top) → rcw11 and rcw12 red, 9/11; leftover cleanup dropped → rcw13 red, 10/11; non-git project refused → rcw14 red, 10/11; source restored and __pycache__ purged after each (probe /tmp/p2024/mutate.py; mutated lines unchanged since)\n3 grep grade_at_start|put_back_held|lay_start_content|aside_dir|_settled across plugins/tools/tests/docs: each code site deleted or rewritten; docs in execute-task.md, PLUGIN-BUILD-GUIDE.md and drive-phase.py rewritten; P202.1/P202.3 changelog fragments left, they belong to other tasks\n4 \"a measurement never writes the live tree\" is enforced by rcw11/rcw12 and the OTHER_WRITERS rows that name each write site\n5 build+remove timed twice per project with a 30 s gap (0.93/0.86 s; 0.38/0.28 s); the figures and the command go in the outcome, not in prose\n6 n/a — no guard\n7 no number written into prose; the pre-gate prose-number and register-citation scans found 0",
+          "testsAddGaps": [
+            "tests/test_run_test_gate.py - no case id bound (`casesAdded[0]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "blockedReason": "the throwaway tree loses ignored local files, workspace and editable-install dependencies, and CRLF fidelity on Windows, and re-creates build output every run - regressions for every project; the problem it solves only exists for a gate that reads the audit plan with a checker older than record-aware pointers, a measurement-harness matter. Work saved as a patch; the start-content mechanism is reverted instead."
     }
   ],
   "reviewPerTask": "signals",
@@ -2022,30 +2504,27 @@
   "startedAt": "2026-12-07T16:49:41Z",
   "drive": {
     "stop": {
-      "at": "2026-12-07T19:32:22Z",
-      "decision": "triage",
-      "subject": "P202",
-      "basis": "no phase review is due; 5 finding(s) open",
+      "at": "2026-12-07T21:59:01Z",
+      "decision": "scope-changed",
+      "subject": "P202.4-4cu",
+      "basis": "filed under 14 files, now 15; added [tests/test__worktrees.py]; dropped []",
       "options": [
-        "sign-off",
-        "fix",
-        "carry",
-        "leave",
-        "accept",
-        "decline",
-        "re-review"
+        "retry",
+        "close",
+        "block"
       ]
     },
     "answer": {
-      "word": "confirm",
-      "reason": "standing high-risk approval (owner, 2026-10-14); review holds only lows, intent matches; both mutation directions seen red by hand (refuse null count: ucp1/ucp5; accept any null count: ucp2/ucp3/ucp6), suite 1363/1363 on the new code",
-      "at": "2026-12-07T19:31:50Z"
+      "word": "block",
+      "reason": "the throwaway tree loses ignored local files, workspace and editable-install dependencies, and CRLF fidelity on Windows, and re-creates build output every run - regressions for every project; the problem it solves only exists for a gate that reads the audit plan with a checker older than record-aware pointers, a measurement-harness matter. Work saved as a patch; the start-content mechanism is reverted instead.",
+      "at": "2026-12-07T21:59:11Z"
     }
   },
   "ci": {
-    "runId": "47891485801",
-    "sha": "d45b69a82373311daa47ff530088fefc0b0853e3",
-    "at": "2026-12-07T19:32:08Z",
-    "conclusion": "failure"
+    "runId": "47901032258",
+    "sha": "ec49c7ee27c4ca2c7dd934628b5edf7758aa2224",
+    "at": "2026-12-07T20:18:28Z",
+    "conclusion": "failure",
+    "supersedes": "47891485801"
   }
 }

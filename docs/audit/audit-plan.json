@@ -14197,7 +14197,8 @@
       "P200.12-vww",
       "P201.3",
       "P201.12-zs2",
-      "P201.9-zs2"
+      "P201.9-zs2",
+      "P202.4-4cu"
     ],
     "tests/test__doctor_ado.py": [
       "P131.1"
@@ -14335,7 +14336,8 @@
       "P199.32-qq3",
       "P201.8-zs2",
       "P201.13-zs2",
-      "P202.1"
+      "P202.1",
+      "P202.4-4cu"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -14938,7 +14940,8 @@
       "P194.3-4hm",
       "P195.4-fj9",
       "P195.14-fj9",
-      "P199.17"
+      "P199.17",
+      "P202.4-4cu"
     ],
     "tests/test_ado_connect.py": [
       "P131.1",
@@ -18832,9 +18835,27 @@
       "notes": "CI run 47836009949 is green on ci/p201 at 8d2b2f28: the repeat-source suites were fixed by P201.16-zs2 (01f15746) and the files-half invariant by P201.18-zs2 (8d2b2f28)"
     },
     {
+      "id": "BUG-99-4cu",
+      "title": "audit-journal.py show accepts flags it does not read and filters only by target",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-07T17:57:33Z",
+      "reportedBy": null,
+      "description": "show answers --target and --limit only. Any other flag the shared parser holds (--action among them) is accepted and ignored, so a filtered query returns unfiltered rows that read as an answer. Asked: show filters by --action, --task <id>, --since and --session, and a flag the chosen verb does not read is refused by name rather than ignored, the way audit-task.py already refuses one. Low batch for 4.0.0; no index or second copy of the journal: a full scan is well under a second.",
+      "repro": "audit-journal.py show --action task.return.filed --limit 3",
+      "expected": "only task.return.filed rows, or a refusal naming --action",
+      "actual": "the last rows of any action",
+      "files": [
+        "plugins/audit/scripts/governance/audit-journal.py"
+      ],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
       "id": "BUG-100-4cu",
       "title": "CI red on ci/p202 at d45b69a (run 47891485801)",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-07T19:32:12Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -18844,8 +18865,24 @@
       "actual": null,
       "files": [],
       "taskId": "P202.3-4cu",
-      "fixedIn": null,
+      "fixedIn": "bd2ac26f6a2d",
       "notes": null
+    },
+    {
+      "id": "BUG-101-4cu",
+      "title": "CI red on ci/p202 at ec49c7e (run 47901032258)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-07T20:18:32Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 47901032258 of phase P202 on ci/p202 at ec49c7ee27c4ca2c7dd934628b5edf7758aa2224 ended failure. Failed jobs: selftests (linux, stress 1). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/47901032258 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": "bd2ac26f",
+      "notes": "the only red was rcw12 reading a side path through a pattern that stops at a space; P202.3-4cu fixed it and CI 47909887341 is green at bd2ac26f"
     }
   ],
   "deferred": {
