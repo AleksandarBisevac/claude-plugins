@@ -26,7 +26,7 @@
       "interactive": "node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html",
       "vitest": "npx vitest run",
       "lintProbe": "python3 tools/prove-gates.py",
-      "preGate": "python3 tools/lints/_deps.py --register-citations"
+      "preGate": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
     },
     "evidenceSince": {
       "at": "2026-09-08T21:36:02Z",
@@ -2573,8 +2573,8 @@
       "P201.10-zs2",
       "P201.6-zs2",
       "P201.11-zs2",
-      "P201.12-zs2",
       "P201.13-zs2",
+      "P201.12-zs2",
       "P201.14-zs2",
       "P201.17-zs2"
     ],
@@ -17022,15 +17022,15 @@
     "changelog.d/P201.13-zs2.security.md": [
       "P201.13-zs2"
     ],
-    "plugins/audit/scripts/governance/_run_witness.py": [
-      "P201.9-zs2",
-      "P201.17-zs2"
-    ],
     "changelog.d/P201.14-zs2.fixed.md": [
       "P201.14-zs2"
     ],
     "changelog.d/P201.15-zs2.fixed.md": [
       "P201.15-zs2"
+    ],
+    "plugins/audit/scripts/governance/_run_witness.py": [
+      "P201.9-zs2",
+      "P201.17-zs2"
     ],
     "changelog.d/P201.17-zs2.fixed.md": [
       "P201.17-zs2"
@@ -18596,7 +18596,7 @@
     {
       "id": "BUG-87-zs2",
       "title": "CI red on ci/p201 at 072e800 (run 47702258470)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-06T22:44:49Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -18607,12 +18607,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "pw1/pw2 (writer table row stale after the findings dispatch rename); fixed in P201.3 at 7686e7a1, whose CI run 47714941178 read success"
     },
     {
       "id": "BUG-88-zs2",
       "title": "CI red on ci/p201 at 40559d7 (run 47711961489)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-06T23:13:48Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -18623,12 +18623,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "pw1/pw2, the same stale writer-table row as BUG-87-zs2; fixed in P201.3 at 7686e7a1, CI 47714941178 success"
     },
     {
       "id": "BUG-89-zs2",
       "title": "CI red on ci/p201 at fd8f805 (run 47724782258)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-07T01:06:14Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -18639,12 +18639,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "pn0 on every leg (prose counts in a test literal), fixed by P201.12-zs2 at 4d27bbbb whose CI read success; pz0 and rd6 failed on one leg each and passed on every leg of that green run"
     },
     {
       "id": "BUG-90-zs2",
       "title": "CI red on ci/p201 at fbe34cb (run 47726782367)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-07T01:39:05Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -18655,12 +18655,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "same defect as BUG-92-zs2 (pn0 on the prose counts tests/test_drive_phase.py gained in P201.4), at an earlier SHA of the same branch; fixed by P201.12-zs2 at 4d27bbbb"
     },
     {
       "id": "BUG-91-zs2",
       "title": "CI red on ci/p201 at 68055db (run 47730403627)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-07T01:59:10Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -18671,7 +18671,7 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "same defect as BUG-92-zs2 (pn0 on the prose counts tests/test_drive_phase.py gained in P201.4), at an earlier SHA of the same branch; fixed by P201.12-zs2 at 4d27bbbb"
     },
     {
       "id": "BUG-92-zs2",
@@ -18690,6 +18690,22 @@
       "notes": null
     },
     {
+      "id": "BUG-93-zs2",
+      "title": "CI red on ci/p201 at 86d5718 (run 47741694715)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-07T03:47:24Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 47741694715 of phase P201 on ci/p201 at 86d5718f8d475f24e5429e7168db4e131d8e2fd5 ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (windows, cp1252 2), selftests (windows, plain 1), selftests (linux, stress 1), selftests (linux, plain 1), selftests (linux, floor 1), selftests (windows, plain 3). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/47741694715 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "pn0, the same prose-count literal; fixed by P201.12-zs2 at 4d27bbbb, CI success"
+    },
+    {
       "id": "BUG-94-zs2",
       "title": "CI red on ci/p201 at 58cf24e (run 47750402613)",
       "status": "fixed",
@@ -18704,6 +18720,70 @@
       "taskId": "P201.16-zs2",
       "fixedIn": "01f15746e891",
       "notes": null
+    },
+    {
+      "id": "BUG-95-zs2",
+      "title": "CI red on ci/p201 at 46a7390 (run 47770931156)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-07T09:35:30Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 47770931156 of phase P201 on ci/p201 at 46a7390cfe068314a5c8256f71106ee5577fc152 ended failure. Failed jobs: selftests (linux, floor 2), selftests (linux, stress 1), selftests (linux, plain 2), selftests (linux, plain 1), selftests (linux, floor 1), selftests (windows, plain 3), selftests (windows, plain 4), selftests (linux, stress 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/47770931156 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "CI run 47836009949 is green on ci/p201 at 8d2b2f28: the repeat-source suites were fixed by P201.16-zs2 (01f15746) and the files-half invariant by P201.18-zs2 (8d2b2f28)"
+    },
+    {
+      "id": "BUG-96-zs2",
+      "title": "CI red on ci/p201 at 3596cf1 (run 47791543649)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-07T11:25:30Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 47791543649 of phase P201 on ci/p201 at 3596cf1903aedd666b384de258ec10064a1d71ba ended failure. Failed jobs: selftests (linux, plain 2), selftests (linux, floor 1), selftests (linux, stress 2), selftests (linux, plain 1), selftests (linux, stress 1), selftests (windows, plain 4), selftests (windows, plain 3), selftests (linux, floor 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/47791543649 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "CI run 47836009949 is green on ci/p201 at 8d2b2f28: the repeat-source suites were fixed by P201.16-zs2 (01f15746) and the files-half invariant by P201.18-zs2 (8d2b2f28)"
+    },
+    {
+      "id": "BUG-97-zs2",
+      "title": "CI red on ci/p201 at ac6296f (run 47809974124)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-07T11:42:46Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 47809974124 of phase P201 on ci/p201 at ac6296f66103c267047cfe9857ce2448f443c913 ended failure. Failed jobs: selftests (linux, plain 2), selftests (windows, plain 2), selftests (linux, stress 2), selftests (linux, stress 1), selftests (windows, plain 3), selftests (linux, floor 2), selftests (windows, plain 5), selftests (linux, plain 1), selftests (linux, floor 1). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/47809974124 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "CI run 47836009949 is green on ci/p201 at 8d2b2f28: the repeat-source suites were fixed by P201.16-zs2 (01f15746) and the files-half invariant by P201.18-zs2 (8d2b2f28)"
+    },
+    {
+      "id": "BUG-98-zs2",
+      "title": "CI red on ci/p201 at f696bac (run 47826705949)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-07T13:25:02Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 47826705949 of phase P201 on ci/p201 at f696bac24b124eb84498457093cd8d4f191c74ae ended failure. Failed jobs: selftests (windows, plain 5), selftests (linux, plain 2), selftests (linux, floor 2), selftests (linux, stress 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/47826705949 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "CI run 47836009949 is green on ci/p201 at 8d2b2f28: the repeat-source suites were fixed by P201.16-zs2 (01f15746) and the files-half invariant by P201.18-zs2 (8d2b2f28)"
     }
   ],
   "deferred": {
