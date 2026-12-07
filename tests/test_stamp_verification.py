@@ -7201,10 +7201,47 @@ def _narrow_unit_cases(check):
           and got["blocks"] == ["cc"])
     both = {"tests/a.py": wt, "tests/b.py": wt}
     got = M.narrow_command(direct, {"tests/a.py": head, "tests/b.py": head}, both)
-    check("nm2 new cases in two test files run the whole command, and the basis "
-          "says there are more than one: %r" % (got,),
+    check("nm2 new cases in a second declared staged suite the command does not "
+          "name are run by that suite's own blocks after the command's, and the "
+          "clause names it as added and says why: %r" % (got,),
+          got["narrowed"] and [r["suite"] for r in got["runs"]]
+          == ["tests/a.py", "tests/b.py"]
+          and got["blocks"] == ["cc", "cc"]
+          and M.suite_argvs(got["cmd"]) == [direct + ["--stage", "cc"],
+                                            [py, "tests/b.py", "--selftest",
+                                             "--stage", "cc"]]
+          and "ran blocks cc of tests/b.py, the blocks holding the task's new "
+              "cases c2, added because it holds new cases the command did not "
+              "name" in got["clause"]
+          and "tests/a.py, the blocks holding the task's new cases c2, added"
+              not in got["clause"])
+    # The same new case in a suite the task does not declare is not in
+    # `wt_texts`, so there is nothing to add and nothing else to narrow by.
+    got = M.narrow_command(direct, {"tests/a.py": head, "tests/b.py": head},
+                           {"tests/a.py": head})
+    check("nm17 a new case only in a suite the task does not declare runs the "
+          "whole command with the clause it always had: %r" % (got,),
           not got["narrowed"] and got["cmd"] == direct
-          and "more than one test file" in got["clause"])
+          and "the task's test files add no check(...) case to read"
+          in got["clause"])
+    got = M.narrow_command(direct, {"tests/b.py": head}, {"tests/b.py": wt})
+    check("nm18 a new case in a declared suite while the command's own suite is "
+          "not declared runs the whole command and says so: %r" % (got,),
+          not got["narrowed"] and "not one of the task's declared test files"
+          in got["clause"])
+    shared_x = _head_blocks()
+    shared_x[0] = ("aa", "_a_cases", [("a1", "mine.v >= 1")], ["_shared"])
+    got = M.narrow_command(
+        direct, {"tests/a.py": head,
+                 "tests/x.py": _blocks_suite(shared_x, [("_shared", [])])},
+        {"tests/a.py": wt, "tests/x.py": _blocks_suite(
+            shared_x, [("_shared", [("h1", "True")])])})
+    check("nm19 a declared suite the command does not name whose new case sits "
+          "in a helper no block names runs the whole command, and the clause "
+          "names that suite and the problem: %r" % (got,),
+          not got["narrowed"] and got["cmd"] == direct
+          and "case h1 sits in _shared" in got["clause"]
+          and "(in tests/x.py)" in got["clause"])
     got = M.narrow_command(direct, {"tests/a.py": head}, {"tests/a.py": head})
     check("nm3 no new case runs the whole command and says none was read: %r" % (got,),
           not got["narrowed"] and "add no check(...) case" in got["clause"])

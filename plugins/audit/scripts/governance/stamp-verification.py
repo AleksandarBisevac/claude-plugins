@@ -4461,7 +4461,9 @@ def narrow_command(cmd, head_texts, wt_texts):
     there was nothing to narrow.
 
     A suite the command names that holds no new case is not run; every suite
-    that holds one runs its own blocks. If any of those cannot be placed - a
+    that holds one runs its own blocks - one of the task's declared test files
+    the command does not name included, added after the command's own suites.
+    If any of those cannot be placed - a
     helper several blocks call, a suite that is not staged, one new at HEAD -
     the whole command runs and the clause names the suite that forced it."""
     interp, suites, why = _suite_shape(cmd)
@@ -4488,15 +4490,12 @@ def narrow_command(cmd, head_texts, wt_texts):
             added[rel] = new
     if not added:
         return whole("the task's test files add no check(...) case to read")
-    stray = [rel for rel in sorted(added) if rel not in suites]
-    if stray:
-        return whole("the new cases are in %s%s, and %s is not among the suites "
-                     "the command runs"
-                     % (", ".join(sorted(added)),
-                        " - more than one test file" if len(added) > 1 else "",
-                        ", ".join(stray)))
+    # A suite the command does not name but the task declares (`wt_texts` holds
+    # only declared files) and that holds new cases is one more run, after the
+    # command's own: leaving it out would run the whole command for one file.
+    extra = [rel for rel in sorted(added) if rel not in suites]
     runs, pieces = [], []
-    for suite in [s for s in suites if s in added]:
+    for suite in [s for s in suites if s in added] + extra:
         rows = stage_rows(wt_texts[suite])
         if rows is None:
             return whole("%s holds no STAGES table this can read" % (suite,))
@@ -4511,7 +4510,10 @@ def narrow_command(cmd, head_texts, wt_texts):
             argv += ["--stage", label]
         runs.append({"suite": suite, "argv": argv, "blocks": blocks})
         pieces.append("blocks %s of %s, the blocks holding the task's new cases "
-                      "%s" % (", ".join(blocks), suite, ", ".join(sorted(set(ids)))))
+                      "%s%s" % (", ".join(blocks), suite,
+                                ", ".join(sorted(set(ids))),
+                                ", added because it holds new cases the command "
+                                "did not name" if suite in extra else ""))
     skipped = [s for s in suites if s not in added]
     return {"cmd": SuiteRuns([r["argv"] for r in runs]), "narrowed": True,
             "runs": runs, "blocks": [b for r in runs for b in r["blocks"]],
