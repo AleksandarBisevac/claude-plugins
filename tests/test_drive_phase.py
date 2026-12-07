@@ -19437,6 +19437,9 @@ def _steps_unit_cases(check):
     _review_skill_submit_units(check)
     _unchecked_ids_units(check)
     _whole_entry_binding_units(check)
+    _joined_entries_binding_units(check)
+    _real_binding_units(check)
+    _uncut_basis_filed_units(check)
     _proof_stage_units(check)
     _fix_by_gate_units(check)
     _brief_scope_units(check)
@@ -21908,7 +21911,8 @@ def _whole_entry_binding_units(check):
         M.held_green_moved = lambda ctx, manifest, task, tree=None: None
         M.held_and_measured = lambda ctx, run_id: (row, row, None)
         M._suites = argparse.Namespace(
-            named_gate_command=lambda manifest, phase, task: whole)
+            suite_plan=lambda manifest, phase, task: {
+                "red": (cut, "cut", None), "binding": [whole]})
         proof = {"head": "abc1234", M.FIX_LEG_OWES: owes, "block": {
             "testDigest": {"files": [{"path": rel, "sha256": "x"}]}}}
         return _caught(M.gate_binding, {"did": []}, {"meta": {}},
@@ -21934,6 +21938,153 @@ def _whole_entry_binding_units(check):
           isinstance(short, tuple) and short[0] is None
           and "%d check(s)" % (fewer,) not in str(short[2])
           and "%d case(s) for %s" % (fewer, rel) in str(short[2]))
+
+
+def _joined_entries_binding_units(check):
+    """A proof made over several gate entries joined into one command, against
+    a recorded run that kept each entry as a step of its own: every binding
+    step is read, each file by file, and the run stands only when every proof
+    file has its own printed count across them - a run missing one entry's step
+    is refused with that entry named, and the helper makes the fix leg."""
+    M, why = _unit_driver("drive_phase_joined_entries")
+    check("jbe0 the driver loads: %r" % (why,), M is not None)
+    if M is None:
+        return
+    a, b = "tests/test_a.py", "tests/test_b.py"
+    entry_a = "python3 tools/sweep-selftests.py %s" % (a,)
+    entry_b = "python3 tools/sweep-selftests.py %s" % (b,)
+    joined = "python3 tools/sweep-selftests.py %s %s" % (a, b)
+    # Per-file counts no single step's total reaches: a step read alone against
+    # the task leg's collected count is refused, so only reading both binds.
+    owes = {"collected": 5, "redFiles": {a: 2, b: 3}, "files": 2}
+
+    def bound(run_id, files_by_step):
+        steps = [{"name": cmd, "command": cmd, "exit": 0, "ran": None,
+                  "outcome": None, "sweepCases": {
+                      "total": sum(n for _p, n in files), "files": [
+                          {"path": p, "cases": n} for p, n in files]}}
+                 for cmd, files in files_by_step]
+        row = {"runId": run_id, "status": M._evio.RUN_PASSED,
+               "testedState": {"head": "abc1234"}, "steps": steps,
+               "observations": {"coverage": [a, b]}}
+        M.writer_test_text = lambda manifest, phase, task: (joined, None)
+        M.held_run = lambda ctx, task, status: {"runId": run_id}
+        M.held_green_moved = lambda ctx, manifest, task, tree=None: None
+        M.held_and_measured = lambda ctx, rid: (row, row, None)
+        M._suites = argparse.Namespace(
+            suite_plan=lambda manifest, phase, task: {
+                "red": (joined, "cut", None), "binding": [entry_a, entry_b]})
+        proof = {"head": "abc1234", M.FIX_LEG_OWES: owes, "block": {
+            "testDigest": {"files": [{"path": a, "sha256": "x"},
+                                     {"path": b, "sha256": "y"}]}}}
+        return _caught(M.gate_binding, {"did": []}, {"meta": {}},
+                       {"id": "P1"}, {"id": "P1.1"}, proof)
+
+    both = bound("RJ1", [(entry_a, [(a, 2)]), (entry_b, [(b, 3)])])
+    check("jbe1 with two gate steps each naming one added suite, a green "
+          "task-gate run binds the fix leg through both steps, each read for "
+          "its own file's printed count: %r" % (both,),
+          isinstance(both, tuple) and both[0] == "RJ1" and both[2] is None
+          and "%s: 2 case(s)" % (a,) in str(both[1])
+          and "%s: 3 case(s)" % (b,) in str(both[1]))
+    gone = bound("RJ2", [(entry_a, [(a, 2)])])
+    check("jbe2 THE OTHER DIRECTION: the same run with the second entry's step "
+          "missing binds nothing, and the basis names the entry it did not "
+          "run: %r" % (gone,),
+          isinstance(gone, tuple) and gone[0] is None
+          and entry_b in str(gone[2]) and "RJ2" in str(gone[2]))
+    # The steps' added total still reaches the collected count, so only the
+    # second file's own count can refuse it.
+    short = bound("RJ3", [(entry_a, [(a, 3)]), (entry_b, [(b, 2)])])
+    check("jbe3 a run whose second step printed fewer cases for its file than "
+          "the task leg graded red binds nothing, though the steps' added "
+          "total reaches the collected count: %r" % (short,),
+          isinstance(short, tuple) and short[0] is None
+          and "2 of 3" in str(short[2]))
+
+
+def _real_binding_units(check):
+    """`gate_binding` over the REAL `suite_plan`: a tdd task whose two gate
+    entries each name one added suite, against a recorded run whose steps
+    are those entries as the plan resolves them. Nothing about the command or
+    the binding is stubbed - only the run the drive holds - so the binding
+    the drive reads is the one `_suite_command` derives."""
+    M, why = _unit_driver("drive_phase_real_binding")
+    check("rsb0 the driver loads: %r" % (why,), M is not None)
+    if M is None:
+        return
+    a, b = "tests/test_a.py", "tests/test_b.py"
+    entry_a = "python3 tools/sweep-selftests.py %s" % (a,)
+    entry_b = "python3 tools/sweep-selftests.py %s" % (b,)
+    task_u = _step_task(files=["src/mine.py", a, b], tests={
+        "mode": "tdd", "add": [a + ": new_a", b + ": new_b"],
+        "gate": [entry_a, entry_b], "expectRedFirst": True})
+    phase = _step_phase([task_u])
+    plan_u = _step_plan(phase)
+    owes = {"collected": 5, "redFiles": {a: 2, b: 3}, "files": 2}
+
+    def bound(run_id, step_commands):
+        steps = [{"name": cmd, "command": cmd, "exit": 0, "ran": None,
+                  "outcome": None, "sweepCases": {"total": n, "files": [
+                      {"path": path, "cases": n}]}}
+                 for cmd, path, n in step_commands]
+        row = {"runId": run_id, "status": M._evio.RUN_PASSED,
+               "testedState": {"head": "abc1234"}, "steps": steps,
+               "observations": {"coverage": [a, b]}}
+        M.held_run = lambda ctx, task, status: {"runId": run_id}
+        M.held_green_moved = lambda ctx, manifest, task, tree=None: None
+        M.held_and_measured = lambda ctx, rid: (row, row, None)
+        proof = {"head": "abc1234", M.FIX_LEG_OWES: owes, "block": {
+            "testDigest": {"files": [{"path": a, "sha256": "x"},
+                                     {"path": b, "sha256": "y"}]}}}
+        return _caught(M.gate_binding, {"did": []}, plan_u, phase, task_u, proof)
+
+    red = _caught(M.writer_test_text, plan_u, phase, task_u)
+    both = bound("RB1", [(entry_a, a, 2), (entry_b, b, 3)])
+    check("rsb1 the real suite_plan's binding binds a green run holding both "
+          "gate entries as steps, through both, while the proof's own command "
+          "is the join no step ran: %r" % ((red, both),),
+          isinstance(red, tuple) and red[0] not in (entry_a, entry_b, None)
+          and isinstance(both, tuple) and both[0] == "RB1" and both[2] is None
+          and "%s: 2 case(s)" % (a,) in str(both[1])
+          and "%s: 3 case(s)" % (b,) in str(both[1]))
+    gone = bound("RB2", [(entry_a, a, 2)])
+    check("rsb2 THE OTHER DIRECTION: the same run without the second entry's "
+          "step binds nothing, and the basis names that entry: %r" % (gone,),
+          isinstance(gone, tuple) and gone[0] is None
+          and entry_b in str(gone[2]))
+
+
+def _uncut_basis_filed_units(check):
+    """A task whose gate entry naming its suite cannot be cut (a compound
+    command) is proved with that entry uncut, and the red-first block the
+    writer path holds says so in its basis - the sentence reaches the filing
+    rather than staying inside the derivation."""
+    M, why = _unit_driver("drive_phase_uncut_basis")
+    check("ucb0 the driver loads: %r" % (why,), M is not None)
+    if M is None:
+        return
+    rel, src = "tests/test_mine.py", "src/mine.py"
+    compound = "python3 %s && echo done" % (rel,)
+    task_u = _step_task(files=[src, rel], tests={
+        "mode": "tdd", "add": [rel + ": new1"], "gate": [compound],
+        "expectRedFirst": True})
+    phase = _step_phase([task_u])
+    plan_u = _step_plan(phase)
+    M.tree_head = lambda ctx, tree=None: "abc1234"
+    M.run_verb, calls = _verb_rig({("stamp-verification.py", "red"): (
+        0, json.dumps({"redFirst": {"status": "proved", "basis": "new1 red",
+                                    "at": "z"}, "legs": _PROOF_LEGS,
+                       "printed": ["new1 mine.v == 2"]}), "")})
+    proved = _caught(M.writer_prove, _step_ctx(), plan_u, phase, task_u,
+                     by_gate=False)
+    basis = str((proved[0] or {}).get("basis")) if isinstance(proved, tuple) \
+        else str(proved)
+    check("ucb1 the red-first block of a task whose naming entry is compound "
+          "carries the uncut sentence beside the helper's basis: %r" % (basis,),
+          isinstance(proved, tuple) and len(_red_argv(calls)) == 1
+          and basis.startswith("new1 red; ")
+          and "runs uncut" in basis and compound in basis)
 
 
 def _unchecked_ids_units(check):

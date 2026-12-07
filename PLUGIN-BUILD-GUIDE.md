@@ -4831,7 +4831,7 @@ safe and a cut that handed an option the wrong word is not; `suite_coverage` ans
 commands that run them and the lines naming each one left with the reason;
 `suite_taking_runners` reads which runners the plan hands which kinds of suite.
 `own_suites` is the one answer to which command runs a task's `tests.add`
-suites, read by red-first (`suite_command`) and by the writer's prompt alike: the
+suites, read by red-first and by the writer's prompt alike, both through `suite_plan`: the
 gate steps naming one of them (`naming_steps`, which reads a bare basename as the
 file only when exactly one path the gate names ends in it), each read before
 `meta.nodePreamble` and cut to the task's own suites so the red leg runs no other
@@ -4846,10 +4846,12 @@ command `suite_coverage` derives for them from a declared step. Suites the
 derivation hands to more than one runner get no command, with a basis naming
 each: red-first grades one runner's run, and the writer's prompt lists every one.
 With none derived the basis is `suite_coverage`'s reason line. The recorded
-task-gate run keeps the entry whole, so `drive-phase.py`'s `gate_binding` also
-reads a step running it uncut (`named_gate_command`) - file by file, like a joined
-step, since its total spans suites the cut dropped and is no count of the proof's
-own files.
+task-gate run keeps each entry whole, so `drive-phase.py`'s `gate_binding` also
+reads the step running each entry `suite_plan`'s `binding` names - every one of
+them, together, file by file like a joined step (`whole_steps_standing`), since
+each step's total spans suites the cut dropped and is no count of the proof's own
+files; a binding entry with no step of the run binds nothing, and the helper makes
+the fix leg.
 
 `suite_plan` is the one answer to who runs each added suite, for the writer's
 prompt: `gate_steps` reads which steps `executor.phaseGateOnly` or the
@@ -4865,7 +4867,8 @@ the entry carries the listed command and records red-first's in its reason.
 It sits below the entry points so that more than one of them can read the same
 answer, since an entry point cannot import another. `audit-lookup.py` composes
 the writer's prompt from `suite_plan`, and `drive-phase.py`'s `writer_test_text`
-hands `suite_command`'s command to red-first; the rules a reader of that prompt sees are stated
+hands `suite_plan`'s `red` command and basis to red-first, and `gate_binding` reads
+its `binding` - no function of the drive derives a suite command of its own; the rules a reader of that prompt sees are stated
 with `compose_writer_prompt` in `audit-lookup.py`'s section. It runs no command:
 the answers come from the plan and the strings handed in. Cases:
 `tests/test__suite_command.py` for the functions and the `sp` cases holding the

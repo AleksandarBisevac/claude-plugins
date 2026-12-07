@@ -230,8 +230,8 @@ a human has taken it out, or `block`. Any other move is `head-moved`, and a HEAD
 git cannot name on either side is `head-unknown`; both take `file`, which reads
 HEAD again. Nothing is filed before any of them is answered.
 Otherwise the work is proved - `stamp-verification.py red` with `red_args`, the
-arguments `submit` builds, over `_suite_command.suite_command`, the command
-that runs the task's `tests.add` suites, in a throwaway at HEAD with the
+arguments `submit` builds, over the red half of `_suite_command.suite_plan`
+(`writer_test_text`), the command that runs the task's `tests.add` suites, in a throwaway at HEAD with the
 task's test files copied over it - and the proof is HELD until the recorded
 gate is green: a resume round may change the work, and the filing - the task's writer's claim record,
 which each filing replaces - carries the proof made over the bytes it is filed
@@ -6868,7 +6868,8 @@ def head_move(ctx, manifest, task, since, now, tree=None):
 
 def writer_test_text(manifest, phase, task):
     """`(command, basis)` - the command that runs the task's `tests.add` suites,
-    `_suite_command.suite_command`'s answer, the one the writer's prompt lists:
+    the red half of `_suite_command.suite_plan` (THE ONE ANSWER the writer's
+    prompt is rendered from, so the drive derives no command of its own):
     the resolved gate command naming one of them cut to the task's own suites,
     else the one command derived for them from a declared step - or `(None,
     basis)` saying why there is none, several derived commands included. A
@@ -6882,7 +6883,8 @@ def writer_test_text(manifest, phase, task):
     if not added:
         return None, ("%s is %s and its tests.add names no file, so no test "
                       "command could be derived" % (task["id"], tests.get("mode")))
-    return _suites.suite_command(manifest, phase, task)
+    command, _how, basis = _suites.suite_plan(manifest, phase, task)["red"]
+    return command, basis
 
 
 def writer_test_command(manifest, phase, task):
@@ -7252,15 +7254,15 @@ def _keyed_counts(counts, pick=min):
     return out
 
 
-def _file_counts_standing(said, step, paths, owes):
-    """Why the joined, bare or whole `step` (`said`) cannot show each of the proof's
-    files (`paths`) passing whole, or None. NO ONE-FILE SHORTCUT: the step's
+def _file_counts_standing(said, printed, paths, owes):
+    """Why the joined, bare or whole step or steps (`said`), whose printed
+    per-file counts are `printed` (keyed as `_keyed_counts` keys them), cannot
+    show each of the proof's files (`paths`) passing whole, or None. NO ONE-FILE SHORTCUT: the step's
     total spans suites the proof never ran, so each file is read off its own
     printed count. A file the task leg graded red needs a count no lower than
     the task leg's for it, and a file not graded red a printed count at all;
     with no file graded red, one path needs a count no lower than the task
     leg's collected - and several give no file a count to read against."""
-    printed = _keyed_counts(_evio.sweep_file_cases(step))
     red = (owes or {}).get("redFiles")
     red = _keyed_counts(red if isinstance(red, dict) else {}, max)
     wanted = []
@@ -7326,14 +7328,9 @@ def step_standing(run_id, step, command, owes, shape=STEP_EXACT, paths=None):
     files of one name in different directories."""
     said = "run %s's step `%s`" % (
         run_id, command if shape == STEP_EXACT else step.get("name") or command)
-    if _evio.step_repeated(step):
-        return "%s repeated another run's measurement rather than ran" % (said,)
-    if step.get("outcome") or step.get("exit") != 0:
-        return "%s did not pass (exit %s%s)" % (
-            said, step.get("exit"), ", %s" % (step["outcome"],)
-            if step.get("outcome") else "")
-    if step.get("muted"):
-        return "%s passed with suites muted" % (said,)
+    why = _step_passed(said, step)
+    if why is not None:
+        return why
     collected = (owes or {}).get("collected")
     if not _is_count(collected):
         return ("the proof records no count of its task leg's cases, so %s "
@@ -7351,7 +7348,8 @@ def step_standing(run_id, step, command, owes, shape=STEP_EXACT, paths=None):
         if not paths:
             return ("%s ran the proof's command in another shape, and the "
                     "proof's own files are not known to read it by" % (said,))
-        return _file_counts_standing(said, step, paths, owes)
+        return _file_counts_standing(
+            said, _keyed_counts(_evio.sweep_file_cases(step)), paths, owes)
     red_files = (owes or {}).get("redFiles")
     if not (isinstance(red_files, dict) and red_files
             and owes.get("files") != 1):
@@ -7371,6 +7369,59 @@ def step_standing(run_id, step, command, owes, shape=STEP_EXACT, paths=None):
                 "a failing case may be missing rather than passing" % (
                     said, ", ".join(short), ", ".join(
                         "%d of %d" % (printed[p], red_files[p]) for p in short)))
+    return None
+
+
+def whole_steps_standing(run_id, steps, owes, paths):
+    """Why the `STEP_WHOLE` steps `steps` of run `run_id` - each running whole
+    one gate entry the proof's command was cut and joined from - cannot stand
+    TOGETHER for the fix leg `owes` describes, or None. Each step must have
+    passed as `step_standing` asks it of one (`_step_passed`); their counts
+    are added, since each ran other suites than the next, and the proof's
+    files (`paths`) are read off every step's printed per-file counts at once
+    (`_file_counts_standing`): no step's total is any file's count, and one
+    step alone shows only the files it ran. A file two steps printed is read
+    at the lower of its counts."""
+    said = "run %s's steps %s" % (run_id, ", ".join(
+        "`%s`" % (s.get("name"),) for s in steps))
+    for step in steps:
+        why = _step_passed("run %s's step `%s`" % (run_id, step.get("name")), step)
+        if why is not None:
+            return why
+    collected = (owes or {}).get("collected")
+    if not _is_count(collected):
+        return ("the proof records no count of its task leg's cases, so %s "
+                "cannot be read for a failing case gone missing" % (said,))
+    counts = [step_count(s) for s in steps]
+    if None in counts:
+        return ("%s reported no count of the checks they ran, so a failing "
+                "case may be missing rather than passing" % (said,))
+    if sum(counts) < collected:
+        return ("%s ran %d check(s) and the task leg collected %d, so a failing "
+                "case may be missing rather than passing"
+                % (said, sum(counts), collected))
+    if not paths:
+        return ("%s ran the proof's command in another shape, and the proof's "
+                "own files are not known to read it by" % (said,))
+    printed = {}
+    for step in steps:
+        for key, n in _keyed_counts(_evio.sweep_file_cases(step)).items():
+            printed[key] = n if printed.get(key) is None else min(printed[key], n)
+    return _file_counts_standing(said, printed, paths, owes)
+
+
+def _step_passed(said, step):
+    """Why the recorded `step` (`said`) did not pass as a fix leg's run must -
+    a copy of another run's step, a non-zero exit or an outcome, suites muted -
+    or None."""
+    if _evio.step_repeated(step):
+        return "%s repeated another run's measurement rather than ran" % (said,)
+    if step.get("outcome") or step.get("exit") != 0:
+        return "%s did not pass (exit %s%s)" % (
+            said, step.get("exit"), ", %s" % (step["outcome"],)
+            if step.get("outcome") else "")
+    if step.get("muted"):
+        return "%s passed with suites muted" % (said,)
     return None
 
 
@@ -7504,13 +7555,15 @@ def gate_binding(ctx, manifest, phase, task, proof, tree=None):
 
     IT STANDS WHEN IT RAN THE PROOF'S OWN COMMAND: a step of the measured run
     that ran the command the helper proved the red with (`writer_test_text`)
-    - or, when that command is a gate entry cut to the task's own suites, a
-    step running the entry whole (`_suite_command.named_gate_command`), whose
-    count spans every suite the cut kept - in one of the shapes `proof_steps`
-    reads - the command itself, the command
-    joined with the affected suites (a step running the entry whole is read
-    file by file, `STEP_WHOLE`, since its total spans suites the cut dropped) into one call, or the plan's bare recorded
-    spelling - passing as `step_standing` reads it, and when the run named
+    - or, when no step ran that command, the steps that ran each gate entry
+    it was made from whole (`_suite_command.suite_plan`'s `binding`, every
+    entry naming an added suite), read together: each such step is read file
+    by file, `STEP_WHOLE`, since its total spans suites the cut dropped, and
+    they stand only when every proof file has its own printed count across
+    them; a binding entry with no step of the run refuses, naming it, and the
+    helper makes the fix leg - in one of the shapes `proof_steps` reads - the
+    command itself, the command joined with the affected suites into one
+    call, or the plan's bare recorded spelling - passing as `step_standing` reads it, and when the run named
     each test file the proof was made over, whole: among the declared files
     its coverage recorded (`observations.coverage`), matched as
     `_evidence_io.listed_by` matches a suite. A gate entry left to the phase
@@ -7560,13 +7613,21 @@ def gate_binding(ctx, manifest, phase, task, proof, tree=None):
                or "a HEAD it does not name"))
     meta = (manifest or {}).get("meta")
     steps = proof_steps(measured, command, phase, meta)
-    # The proof ran the gate entry cut to the task's own suites; the recorded
-    # run keeps the entry whole, and that step ran every suite the cut kept.
-    whole = _suites.named_gate_command(manifest, phase, task)
-    if not steps and whole is not None and whole != command:
-        steps = [(s, STEP_WHOLE) for s, shape in
-                 proof_steps(measured, whole, phase, meta) if shape == STEP_EXACT]
-        command = whole if steps else command
+    # The proof ran the gate entries naming the task's suites cut and joined
+    # into one command; the recorded run keeps each entry whole, as a step of
+    # its own, and only every one of those steps together ran every suite.
+    binding = _suites.suite_plan(manifest, phase, task)["binding"]
+    if not steps and binding and binding != [command]:
+        found = [(entry, [s for s, shape in proof_steps(measured, entry, phase, meta)
+                          if shape == STEP_EXACT]) for entry in binding]
+        absent = [entry for entry, ran in found if not ran]
+        if absent:
+            return None, None, (
+                "%s ran no step of the gate entry %s, which the proof's command "
+                "`%s` was made from, so it did not show every proof file "
+                "passing" % (said, ", ".join("`%s`" % (e,) for e in absent), command))
+        steps = [(s, STEP_WHOLE) for _entry, ran in found for s in ran]
+        command = binding[0] if len(binding) == 1 else command
     if not steps:
         return None, None, ("%s ran no step of the proof's command `%s` - "
                             "neither the command itself, nor joined with the "
@@ -7583,10 +7644,15 @@ def gate_binding(ctx, manifest, phase, task, proof, tree=None):
         if spelled is None:
             return None, None, ("%s ran the proof's command joined or bare, "
                                 "and %s" % (said, why))
-    for step, shape in steps:
-        why = step_standing(source, step, command, owes, shape, spelled)
-        if why is not None:
-            return None, None, why
+    # Whole steps stand together or not at all: each ran other suites than
+    # the next, so no one of them shows every proof file passing.
+    whole = any(shape == STEP_WHOLE for _s, shape in steps)
+    whys = [whole_steps_standing(source, [s for s, _shape in steps], owes, spelled)] \
+        if whole else [step_standing(source, step, command, owes, shape, spelled)
+                       for step, shape in steps]
+    why = next((w for w in whys if w is not None), None)
+    if why is not None:
+        return None, None, why
     named = (measured.get("observations") or {}).get("coverage")
     if not isinstance(named, list):
         return None, None, ("%s recorded no coverage of the declared files, "
@@ -7595,7 +7661,8 @@ def gate_binding(ctx, manifest, phase, task, proof, tree=None):
     missing = [p for p in paths if not _evio.listed_by(p, named)]
     if missing:
         return None, None, "%s did not name %s" % (said, ", ".join(missing))
-    ran = min(step_count(s) for s, _shape in steps)
+    counts = [step_count(s) for s, _shape in steps]
+    ran = sum(counts) if whole else min(counts)
     return source, (
         "; fix leg: the task gate's green run %s, held for this start%s, ran the "
         "proof's command `%s` %s, exit 0 over %d check(s) - "
@@ -7616,8 +7683,10 @@ def _shape_said(step, shape, paths):
         return ("under the plan's bare recorded spelling `%s`, printing %s"
                 % (step.get("command"), file_counts_said(step, paths)))
     if shape == STEP_WHOLE:
-        return ("whole, as the gate entry the proof ran cut to the task's own "
-                "suites, printing %s" % (file_counts_said(step, paths),))
+        printed = _keyed_counts(_evio.sweep_file_cases(step))
+        return ("whole as step `%s`, a gate entry the proof ran cut to the "
+                "task's own suites, printing %s" % (step.get("name"), file_counts_said(
+                    step, [p for p in paths if _evio.sweep_path_key(p) in printed])))
     return "as a step of its own"
 
 

@@ -94,12 +94,27 @@ def _coverage_cases(check):
           % (fixture,), fixture == ([], []))
 
 
+def _red_of(manifest, phase, task):
+    """`(command, basis)` - the red half of `suite_plan`, the one answer the
+    drive's red-first and the writer's prompt both read."""
+    command, _how, basis = M.suite_plan(manifest, phase, task)["red"]
+    return command, basis
+
+
+def _first_naming(task, steps):
+    """The first of `steps` (`[(name, raw)]`) `naming_steps` reads as naming a
+    `tests.add` file of `task` - the steps `suite_plan`'s `binding` and its red
+    command are made from - or None."""
+    names = M.naming_steps(steps, task)
+    return next((raw for name, raw in steps if name in names), None)
+
+
 def _naming_cases(check):
-    """`naming_command`, `suite_command`'s first answer: the gate command
-    naming a `tests.add` file as a path of its own - never one holding the name
-    inside a longer one, and never on an entry naming no file, whose empty name
-    is inside every command."""
-    reader = M.naming_command
+    """`naming_steps`, the steps `suite_plan` reads its red command and its
+    `binding` from: a gate step naming a `tests.add` file as a path of its own
+    - never one holding the name inside a longer one, and never on an entry
+    naming no file, whose empty name is inside every command."""
+    reader = _first_naming
     task = {"id": "P1.1", "tests": {"mode": "tdd", "add": [
         "tests/test_a.py: a case", ": the case alone"]}}
     old = ("old", "python3 tests/test_a.py_old")
@@ -160,7 +175,7 @@ def _tdd_plan(spelling=_BARE_RUNNER + " {paths}", phase_spelled=()):
 
 
 def _derived_cases(check):
-    """`suite_command`: past the gate command naming the file, the command the
+    """`suite_plan`'s red half: past the gate command naming the file, the command the
     writer's prompt derives for the task's suites, and the drive's
     `writer_test_text` answering with it byte for byte."""
     import _loader
@@ -168,7 +183,7 @@ def _derived_cases(check):
     drive = _loader.load_script("drive-phase.py", modname="drive_phase")
     manifest, phase, task = _tdd_plan()
     want = "%s %s" % (_BARE_RUNNER, _ADDED)
-    got = M.suite_command(manifest, phase, task)
+    got = _red_of(manifest, phase, task)
     prompt = lookup.compose_writer_prompt(
         manifest, phase, task, slow=[("selftests", 10 ** 9, 3)])
     line = "- %s (%s)" % (want, M.GIVEN_SUITES_NOTE)
@@ -184,12 +199,12 @@ def _derived_cases(check):
           text[0] is not None and "- %s (%s)" % (text[0], M.GIVEN_SUITES_NOTE)
           == line and text[1] is None)
     named = _tdd_plan(phase_spelled=("%s %s -q" % (_BARE_RUNNER, _ADDED),))
-    first = M.suite_command(*named)
+    first = _red_of(*named)
     check("sc15 a gate command naming the file is still the answer before any "
           "derived one: %r" % (first,),
           first == ("%s %s -q" % (_BARE_RUNNER, _ADDED), None))
     unspelled = _tdd_plan(spelling=None)
-    refused = M.suite_command(*unspelled)
+    refused = _red_of(*unspelled)
     brief = lookup.compose_writer_prompt(
         unspelled[0], unspelled[1], unspelled[2], slow=[("selftests", 10 ** 9, 3)])
     reason = [x[2:] for x in brief
@@ -214,14 +229,14 @@ def _own_plan(gate, add):
 
 
 def _own_cases(check):
-    """`suite_command` runs exactly the suites tests.add names, and the
+    """`suite_plan`'s red command runs exactly the suites tests.add names, and the
     writer's prompt lists that string, from the same call."""
     import _loader
     lookup = _loader.load_script("audit-lookup.py", modname="audit_lookup")
     whole = "%s tests/test_a.py tests/test_b.py" % (_BARE_RUNNER,)
     own = "%s tests/test_a.py" % (_BARE_RUNNER,)
     plan = _own_plan([whole], ["tests/test_a.py"])
-    got = M.suite_command(*plan)
+    got = _red_of(*plan)
     prompt = lookup.compose_writer_prompt(*plan)
     line = "- %s (%s)" % (own, lookup.OWN_SUITES_NOTE)
     check("sc18 a gate entry naming the task's tests.add file among other "
@@ -230,7 +245,7 @@ def _own_cases(check):
           "entry still listed: %r" % (prompt,),
           prompt.count(line) == 1 and prompt.count("- %s" % (whole,)) == 1)
     alone = _own_plan([own], ["tests/test_a.py"])
-    kept = M.suite_command(*alone)
+    kept = _red_of(*alone)
     told = lookup.compose_writer_prompt(*alone)
     check("sc20 THE TWIN: a gate entry naming only the task's suite is "
           "returned unchanged, and the prompt names it on one line: %r"
@@ -238,7 +253,7 @@ def _own_cases(check):
           kept == (own, None)
           and [x for x in told if x.startswith("- python3")] == ["- %s" % (own,)])
     compound = "ruff check . && %s" % (whole,)
-    uncut = M.suite_command(*_own_plan([compound], ["tests/test_a.py"]))
+    uncut = _red_of(*_own_plan([compound], ["tests/test_a.py"]))
     check("sc21 a naming command the cut cannot rewrite runs uncut, and the "
           "basis says so: %r" % (uncut,),
           uncut[0] == compound and uncut[1] is not None and "uncut" in uncut[1])
@@ -253,7 +268,7 @@ def _own_cases(check):
         "%s tests/other.test.js" % (js,)], "tasks": [task]}
     two = ({"meta": {"buildCommands": {"selftests": _BARE_RUNNER, "jstests": js}},
             "phases": [phase]}, phase, task)
-    refused = M.suite_command(*two)
+    refused = _red_of(*two)
     derived = ["%s tests/test_a.py" % (_BARE_RUNNER,), "%s tests/ui.test.js" % (js,)]
     check("sc22 two derived commands of different runners are no one command: "
           "None, the basis naming both: %r" % (refused,),
@@ -274,24 +289,24 @@ def _all_suites_cases(check):
     bare-basename tests.add entry and a command behind `meta.nodePreamble`."""
     import _loader
     a, b = "tests/test_a.py", "tests/test_b.py"
-    both = M.suite_command(*_own_plan([
+    both = _red_of(*_own_plan([
         "%s %s tests/test_x.py" % (_BARE_RUNNER, a),
         "%s %s tests/test_y.py" % (_BARE_RUNNER, b)], [a, b]))
     check("sc24 added suites named by two entries of one runner are run by one "
           "command over both, and by no suite the task did not add: %r" % (both,),
           both == ("%s %s %s" % (_BARE_RUNNER, a, b), None))
-    split = M.suite_command(*_own_plan([
+    split = _red_of(*_own_plan([
         "%s %s" % (_BARE_RUNNER, a), "python3 -m pytest %s" % (b,)], [a, b]))
     check("sc25 added suites named by entries of two runners are no one "
           "command, and the basis names every suite left unrun: %r" % (split,),
           split[0] is None and split[1] is not None
           and a in split[1] and b in split[1])
-    unnamed = M.suite_command(*_own_plan(
+    unnamed = _red_of(*_own_plan(
         ["%s %s tests/test_x.py" % (_BARE_RUNNER, a)], [a, b]))
     check("sc26 an added suite no entry names is run beside the cut, by the "
           "same runner the plan spells with that kind of suite: %r" % (unnamed,),
           unnamed == ("%s %s %s" % (_BARE_RUNNER, a, b), None))
-    bare = M.suite_command(*_own_plan(
+    bare = _red_of(*_own_plan(
         ["%s %s tests/test_x.py" % (_BARE_RUNNER, a)], ["test_a.py"]))
     check("sc27 a bare-basename tests.add entry is cut to the one path the "
           "gate names for it: %r" % (bare,),
@@ -299,14 +314,14 @@ def _all_suites_cases(check):
     lead = "export PATH=/opt/node/bin:$PATH"
     plan = _own_plan(["%s %s tests/test_x.py" % (_BARE_RUNNER, a)], [a])
     plan[0]["meta"]["nodePreamble"] = lead
-    pre = M.suite_command(*plan)
+    pre = _red_of(*plan)
     check("sc28 a command behind meta.nodePreamble is cut, the preamble kept "
           "in front: %r" % (pre,),
           pre == ("%s && %s %s" % (lead, _BARE_RUNNER, a), None))
     redirected = "%s %s tests/test_x.py > out.txt" % (_BARE_RUNNER, a)
     plan = _own_plan([redirected], [a])
     plan[0]["meta"]["nodePreamble"] = lead
-    told = M.suite_command(*plan)
+    told = _red_of(*plan)
     check("sc29 an uncut command's basis says why truthfully: a redirection "
           "behind the preamble is not called a compound command: %r" % (told,),
           told[0] == "%s && %s" % (lead, redirected) and told[1] is not None
@@ -349,12 +364,12 @@ def _option_value_cases(check):
     check("sc32 THE OTHER DIRECTION: the sweep shape, with no option, is still "
           "cut to the task's suite: %r" % (sweep,), sweep == "%s %s" % (_SWEEP, a))
     gate = "python3 -m pytest -c pytest.ini %s" % (a,)
-    alone = M.suite_command(*_own_plan([gate], [a]))
+    alone = _red_of(*_own_plan([gate], [a]))
     check("sc33 a gate entry naming only the task's suite after an option's "
           "value is returned unchanged: %r" % (alone,), alone == (gate, None))
     ambiguous = "python3 -m pytest -x %s %s" % (a, b)
     kept = cut(ambiguous, [a])
-    uncut = M.suite_command(*_own_plan([ambiguous], [a]))
+    uncut = _red_of(*_own_plan([ambiguous], [a]))
     check("sc34 a task suite standing only where an option's value may is not "
           "cut - the command runs uncut, with a basis saying why: %r"
           % ((kept, uncut),),
@@ -545,6 +560,32 @@ def _suite_plan_cases(check):
           "phaseGateOnly and the slow readings say: gaps=%r" % (gaps,), gaps == [])
 
 
+def _binding_cases(check):
+    """`suite_plan`'s `binding`: every gate step naming an added suite, as the
+    RESOLVED command a recorded run keeps (the preamble in front, a build
+    command's name read through to its spelling), in the gate's order, and no
+    step naming none - the strings `drive-phase.py`'s `gate_binding` looks for
+    among a run's steps when the proof's own joined command is not one."""
+    a, b = "tests/test_a.py", "tests/test_b.py"
+    lead = "export PATH=/opt/node/bin:$PATH"
+    plan = _own_plan(["sel_b", "lint", "sel_a"], [a, b])
+    plan[0]["meta"].update({"nodePreamble": lead, "buildCommands": {
+        "sel_a": "%s %s" % (_BARE_RUNNER, a), "sel_b": "%s %s" % (_BARE_RUNNER, b),
+        "lint": "ruff check ."}})
+    got = M.suite_plan(*plan)
+    want = ["%s && %s %s" % (lead, _BARE_RUNNER, b),
+            "%s && %s %s" % (lead, _BARE_RUNNER, a)]
+    check("sb1 with two gate entries each naming one added suite, `binding` is "
+          "exactly their two resolved commands, in gate order, the entry "
+          "naming no added suite left out: %r" % (got["binding"],),
+          got["binding"] == want)
+    check("sb2 the same plan's red command joins both entries' cuts, so it is "
+          "no string `binding` holds and a recorded run can only stand for it "
+          "through the binding steps: %r" % (got["red"],),
+          got["red"][0] is not None and got["red"][0] not in got["binding"]
+          and a in got["red"][0] and b in got["red"][0])
+
+
 def _cases(check):
     _cut_cases(check)
     _option_value_cases(check)
@@ -554,6 +595,7 @@ def _cases(check):
     _own_cases(check)
     _all_suites_cases(check)
     _suite_plan_cases(check)
+    _binding_cases(check)
 
 
 def _selftest():

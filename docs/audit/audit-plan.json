@@ -1818,7 +1818,8 @@
       "P199.30-qq3",
       "P199.32-qq3",
       "P199.34-qq3",
-      "P200.3"
+      "P200.3",
+      "P201.8-zs2"
     ],
     "CONTRIBUTING.md": [
       "P2.2",
@@ -2562,7 +2563,11 @@
       "P201.2",
       "P201.3",
       "P201.4",
-      "P201.5"
+      "P201.5",
+      "P201.7-zs2",
+      "P201.8-zs2",
+      "P201.9-zs2",
+      "P201.10-zs2"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -3837,7 +3842,8 @@
       "P199.20-qq3",
       "P199.21-qq3",
       "P199.28-qq3",
-      "P200.2"
+      "P200.2",
+      "P201.10-zs2"
     ],
     "plugins/audit/hooks/detect-plan-skip.py": [
       "P1.1",
@@ -4261,7 +4267,9 @@
       "P200.3",
       "P200.5",
       "P201.1",
-      "P201.6-zs2"
+      "P201.6-zs2",
+      "P201.8-zs2",
+      "P201.9-zs2"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -4510,7 +4518,9 @@
       "P196.1",
       "P196.2",
       "P197.39-m4f",
-      "P200.3"
+      "P200.3",
+      "P201.9-zs2",
+      "P201.10-zs2"
     ],
     "plugins/audit/schema/audit-plan.schema.json": [
       "P1.5",
@@ -4861,7 +4871,8 @@
       "P197.1",
       "P197.7-m4f",
       "P197.10-m4f",
-      "P197.13-m4f"
+      "P197.13-m4f",
+      "P201.10-zs2"
     ],
     "plugins/audit/scripts/config/_help.py": [
       "P10.2",
@@ -5240,7 +5251,8 @@
       "P197.35-m4f",
       "P199.6",
       "P199.7",
-      "P199.32-qq3"
+      "P199.32-qq3",
+      "P201.8-zs2"
     ],
     "plugins/audit/scripts/governance/_invariants.py": [
       "P22.5",
@@ -5806,7 +5818,8 @@
       "P191.1-9lx",
       "P191.2-l8h",
       "P195.5-fj9",
-      "P195.19-fj9"
+      "P195.19-fj9",
+      "P201.8-zs2"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
@@ -7406,7 +7419,8 @@
       "P200.13-vww",
       "P201.2",
       "P201.3",
-      "P201.6-zs2"
+      "P201.6-zs2",
+      "P201.9-zs2"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -12586,7 +12600,10 @@
       "P201.1",
       "P201.2",
       "P201.4",
-      "P201.6-zs2"
+      "P201.6-zs2",
+      "P201.8-zs2",
+      "P201.9-zs2",
+      "P201.10-zs2"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -13688,7 +13705,8 @@
       "P199.10",
       "P199.34-qq3",
       "P200.4",
-      "P201.3"
+      "P201.3",
+      "P201.9-zs2"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -14059,7 +14077,8 @@
       "P197.10-m4f",
       "P197.13-m4f",
       "P199.4",
-      "P200.3"
+      "P200.3",
+      "P201.10-zs2"
     ],
     "tests/test__demo_cast.py": [
       "P131.1",
@@ -14260,7 +14279,8 @@
       "P199.6",
       "P199.7",
       "P199.23-qq3",
-      "P199.32-qq3"
+      "P199.32-qq3",
+      "P201.8-zs2"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -14609,7 +14629,11 @@
       "P201.3",
       "P201.4",
       "P201.5",
-      "P201.6-zs2"
+      "P201.6-zs2",
+      "P201.7-zs2",
+      "P201.8-zs2",
+      "P201.9-zs2",
+      "P201.10-zs2"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -14938,7 +14962,8 @@
       "P200.13-vww",
       "P201.2",
       "P201.3",
-      "P201.6-zs2"
+      "P201.6-zs2",
+      "P201.9-zs2"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -15431,7 +15456,10 @@
       "P201.1",
       "P201.2",
       "P201.4",
-      "P201.6-zs2"
+      "P201.6-zs2",
+      "P201.8-zs2",
+      "P201.9-zs2",
+      "P201.10-zs2"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -15751,7 +15779,8 @@
       "P195.19-fj9",
       "P197.2",
       "P197.35-m4f",
-      "P199.6"
+      "P199.6",
+      "P201.8-zs2"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -15949,7 +15978,9 @@
       "P176.1",
       "P187.1",
       "P199.4",
-      "P199.12"
+      "P199.12",
+      "P201.7-zs2",
+      "P201.10-zs2"
     ],
     "tests/test_run_agent_session.py": [
       "P131.3",
@@ -15976,7 +16007,9 @@
       "P199.12",
       "P199.23-qq3",
       "P200.1",
-      "P200.7"
+      "P200.7",
+      "P201.7-zs2",
+      "P201.10-zs2"
     ],
     "plugins/audit/scripts/governance/_clause_coverage.py": [
       "P131.7",
@@ -16914,6 +16947,21 @@
     ],
     "changelog.d/P201.6-zs2.fixed.md": [
       "P201.6-zs2"
+    ],
+    "changelog.d/P201.7-zs2.changed.md": [
+      "P201.7-zs2"
+    ],
+    "changelog.d/P201.8-zs2.security.md": [
+      "P201.8-zs2"
+    ],
+    "tests/test__run_witness.py": [
+      "P201.9-zs2"
+    ],
+    "changelog.d/P201.9-zs2.changed.md": [
+      "P201.9-zs2"
+    ],
+    "changelog.d/P201.10-zs2.changed.md": [
+      "P201.10-zs2"
     ]
   },
   "bugs": [

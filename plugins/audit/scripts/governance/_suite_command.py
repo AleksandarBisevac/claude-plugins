@@ -455,21 +455,6 @@ def _paths_ending(command, basename):
     return found
 
 
-def naming_command(task, resolved):
-    """The resolved gate command that names one of the task's `tests.add` files
-    (`_filed_returns.names_path`), or None. `resolved` is
-    `_evidence_io.resolved_commands`' `[(entry, command)]` over the task's
-    gate. Only a command naming the file is taken: a whole-project gate is a
-    red the helper would grade against every test HEAD carries, and an entry
-    naming no file names nothing. An entry spelled as a bare basename is the
-    file only when exactly one path the gate's commands name ends in
-    `/<basename>` - two such paths are two files it might mean."""
-    commands = [c for _e, c in resolved or [] if isinstance(c, str)]
-    added = _added_paths(_fr.tests_add_files(task), commands)
-    return next((cmd for cmd in commands
-                 if any(_fr.names_path(cmd, f) for f in added)), None)
-
-
 def _added_paths(added, commands):
     """`added` with each bare basename read as the one path `commands` name
     ending in `/<basename>` (`_paths_ending`), and kept bare when none or
@@ -585,8 +570,8 @@ def own_suites(manifest, phase, task):
     """`(command, how, basis)` - the one command that runs the suites `task`
     adds, `how` it was reached (`OWN_CUT`, `OWN_NAMED`, `OWN_GIVEN`) and a
     basis when the answer needs one - or `(None, None, basis)` saying why there
-    is none: the command red-first runs (`suite_command`), and `suite_plan`'s
-    `red`, from which the writer's prompt takes the same string.
+    is none: `suite_plan`'s `red`, the command red-first runs and the one the
+    writer's prompt takes the same string from.
 
     First the gate steps naming a `tests.add` file - a bare basename read as
     the one path the steps name for it (`_added_paths`) - each step read
@@ -633,23 +618,6 @@ def _red(manifest, steps, task):
     return None, None, ("no tests.add file of %s (%s) is read as a suite, so no "
                         "command to run it could be derived"
                         % (task.get("id"), ", ".join(added))), []
-
-
-def suite_command(manifest, phase, task):
-    """`(command, basis)` - `own_suites`' command and basis, `command` None
-    when there is none. Red-first runs it, after `--` in the executor's brief
-    and in the step driver after a writer session; `basis` is set beside a
-    command only when the command runs uncut (`OWN_NAMED`)."""
-    command, _how, basis = own_suites(manifest, phase, task)
-    return command, basis
-
-
-def named_gate_command(manifest, phase, task):
-    """The resolved gate command naming a `tests.add` file, uncut
-    (`naming_command`), or None: the spelling a recorded gate run's step keeps,
-    which `suite_command`'s cut no longer is."""
-    entries, _whose = _fr.task_gate_entries(phase, task)
-    return naming_command(task, _evio.resolved_commands(manifest, entries))
 
 
 # --- who runs each suite a task adds: the one plan --------------------------------
