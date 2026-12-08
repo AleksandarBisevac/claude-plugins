@@ -2013,6 +2013,49 @@ def _driven_no_command_cases(check):
           in _items_of(got))
 
 
+def _driven_phase_gate_only_cases(check):
+    """(wp17d, wp19d) The driven twins of wp17 and wp19: a suite whose only
+    command `executor.phaseGateOnly` leaves to the phase gate is the drive's
+    run (a task owing red-first) or the phase gate's (one that does not), and
+    the driven prompt bullets no command for it - never "run X" beside "do
+    not run X" or "the drive runs X"."""
+    entry = "python3 tools/sweep-selftests.py tests/test_refund.py tests/test_other.py"
+    cut = "python3 tools/sweep-selftests.py tests/test_refund.py"
+    left = ("tests/test_other.py",)
+    man = _wp_manifest(gate=("selftests", "both"))
+    man["meta"]["buildCommands"]["both"] = entry
+    tdd = _driven(man, phase_gate_only=left)
+    bullets = [ln for ln in _items_of(tdd) if ln.startswith("- ")]
+    # Counted, not found: the line saying the drive runs the cut is wanted
+    # exactly once, and no bullet may name the suite at all.
+    check("wp17d with executor.phaseGateOnly the driven prompt of a task owing "
+          "red-first bullets no command for its suite left to the phase gate; "
+          "the drive's run is said once and the entry is left once: %r"
+          % ((bullets, [ln for ln in tdd if "test_refund" in ln]),),
+          bool(tdd)
+          and not any("tests/test_refund.py" in ln for ln in bullets)
+          and tdd.count(M.DRIVE_RUNS_LINE % (cut,)) == 1
+          and tdd.count("Do not run %s: left to the phase gate." % (entry,)) == 1)
+    man["phases"][0]["tasks"][0]["tests"].update(mode="regression",
+                                                 expectRedFirst=False)
+    reg = _driven(man, phase_gate_only=left)
+    after = reg[reg.index("Before you finish, check that everything passes:"):] if reg else []
+    named = [ln for ln in after if "test_refund" in ln]
+    check("wp19d the driven prompt of a regression task whose suite's only "
+          "command is left to the phase gate bullets no command for it and "
+          "has no drive-runs line: the one line naming the suite is the "
+          "\"Do not run\" sentence: %r" % (named,),
+          bool(after)
+          and not [ln for ln in reg if ln.startswith("The drive runs")]
+          and named == ["Do not run %s: left to the phase gate." % (entry,)])
+    # THE OTHER DIRECTION: with no phaseGateOnly the suite is the writer's,
+    # and the driven prompt bullets its cut, once.
+    free = _driven(man)
+    check("wp19e THE OTHER DIRECTION: with no phaseGateOnly the driven prompt "
+          "bullets the suite's cut once: %r" % (_items_of(free),),
+          _items_of(free).count("- %s" % (cut,)) == 1)
+
+
 def _gate_command_refused_cases(check):
     """(al1) `--gate-command` is no option of `audit-lookup brief` any more:
     the drive hands a writer no recorder command, so the flag is refused as
@@ -2100,8 +2143,11 @@ def _affected_brief_cases(check):
     lists none; one that could not be read says so instead of looking like
     a selection that found nothing."""
     # A gate running another suite: the task's own suite is a derived line,
-    # and the gate does not run it, so the selection is not deferred.
+    # and the gate does not run it, so the selection is not deferred. The
+    # phase's gate is wider than the task's, or the task's gate would already
+    # carry it and nothing would join (af5).
     man = _wp_manifest(gate=("onesuite",))
+    man["phases"][0]["testGate"] = ["onesuite", "lint"]
     note = "- %s (%s)" % (_AF_BILLING, M.AFFECTED_NOTE)
     code, lines, calls = _af_brief(man, _af_answers(
         [("affected/python: a", _AF_BILLING), ("affected/python: b", _AF_OWN),
@@ -2148,6 +2194,18 @@ def _affected_brief_cases(check):
           code == M.E_OK and calls == ["gather_facts"] and len(unread) == 1
           and "OSError" in unread[0] and "the listing could not start" in unread[0]
           and not any(M.AFFECTED_NOTE in ln for ln in lines))
+    # THE OTHER DIRECTION of af1, on the same answering stub: a task gate
+    # carrying every entry of the phase's is already the wide gate, so the
+    # recorded task gate joins no affected suite (`already_wide`) and the
+    # writer is told to run none - nothing is gathered either.
+    man["phases"][0]["testGate"] = ["onesuite"]
+    code, lines, calls = _af_brief(man, _af_answers(
+        [("affected/python: a", _AF_BILLING)]))
+    check("af5 a task gate already carrying every entry of the phase gate lists "
+          "no affected line and gathers nothing: code=%r calls=%r items=%r"
+          % (code, calls, _items_of(lines)),
+          code == M.E_OK and bool(lines) and calls == []
+          and not any(M.AFFECTED_NOTE in ln or _AF_BILLING in ln for ln in lines))
 
 
 def _writer_prompt_cases(check):
@@ -2156,6 +2214,7 @@ def _writer_prompt_cases(check):
     _phase_gate_only_own_suite_cases(check)
     _driven_prompt_cases(check)
     _driven_no_command_cases(check)
+    _driven_phase_gate_only_cases(check)
     _affected_brief_cases(check)
     _gate_command_refused_cases(check)
     man = _wp_manifest()

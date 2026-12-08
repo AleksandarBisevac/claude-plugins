@@ -3955,15 +3955,22 @@ gate, since nothing runs the command after its session. A gate whose every decla
 left to the phase gate says so in the list; `none declared` is said only when the gate declares
 no command. That list is the plain composition, the one the measurement's plain arm reads. A
 writer the drive dispatches (`brief --role writer`, `compose_writer_prompt`'s `driven`) is handed
-no command of the gate and no recorded gate run: its list holds one line per suite the task adds,
-spelled path-scoped (`own_suite_lines` - `_suite_command.own_suites` asked of that one suite, so
-a whole-tree step is never a line; a suite no command can be derived for is named with its reason as a sentence with no bullet, so a `- ` line is always a command), then the suites the task's declared files can break
-(`affected_commands`, `_affected_tests.select` over those files) when that selection answers and
-the task's own gate does not leave it to the phase gate - a selection that raised lists none and
-says so (`AFFECTED_UNREAD`, naming the exception) - and then `DRIVE_MEASURES_LINE`: the drive
-measures the task's gate after the session, and a red comes back to the session with its failing
-lines. The pre-gate stays where it is listed. Every recorded task gate is therefore a run the
-drive made.
+no command of the gate and no recorded gate run: its list holds one line per suite the task adds
+that the writer runs, spelled path-scoped (`own_suite_lines` over `suite_plan`'s entries -
+`_suite_command.own_suites` asked of that one suite, so a whole-tree step is never a line; a suite
+no command can be derived for is named with its reason as a sentence with no bullet, so a `- `
+line is always a command; a suite whose only command the drive runs for red-first, or the phase
+gate holds, gets no bullet - its `DRIVE_RUNS_LINE` or the "Do not run" sentence is its one
+line), then the suites the task's declared files can break (`affected_commands`,
+`_affected_tests.select` over those files) when that selection answers, the task's own gate does
+not already carry every entry of the phase's (`already_wide`) and does not leave the selection to
+the phase gate - the answers on which `run-test-gate.affected_steps` joins those suites to the
+recorded task gate; a selection that raised lists none and says so (`AFFECTED_UNREAD`, naming the
+exception) - and then `DRIVE_MEASURES_LINE`: the drive measures the task's gate after the
+session, and a red comes back to the session with its failing lines. The pre-gate stays where it
+is listed. A writer typing the recorder itself, or a hand `/audit:run`, still records a run on the
+task; what holds is that a start with a writer session holds only a run the drive measured
+(`held_run`, `MEASURED_MARK`) - every task gate such a start holds is a run the drive measured.
 
 Every `tests.add` file read as a suite (`_manifest_phases.is_suite_path`) then ends on the list,
 whatever the slow steps are spelled as (`_suite_command.suite_coverage`, read by `suite_plan`). A listed command runs a suite when it

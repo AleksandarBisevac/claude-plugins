@@ -79,9 +79,14 @@ the rest of the run; computed here it is the same every time, carries what a
 retry owes (`attempts > 1`), and never passes through the main loop at all:
     audit-lookup.py <manifest> brief <taskId>  --role writer|reviewer
     audit-lookup.py <manifest> brief <phaseId> --role phase
-`--role writer` is not a brief: it writes the prompt a plain top-level session
-is started on (`compose_writer_prompt`) - the task's own text in the layout the
-baseline measured, with no path, rules, skills or submit in it.
+`--role writer` is not a brief: it writes the prompt the writer's top-level
+session is started on - `compose_writer_prompt`'s driven composition: the
+task's own text with no path, rules, skills or submit in it, listing to run
+bare only the commands for the suites the writer itself runs and the suites
+its declared files can break, and saying that the drive measures the gate
+after the session. The plain composition, which lists the gate's commands in
+the layout the baseline measured, is the measurement's plain arm, never a
+prompt the drive hands a writer.
 The reviewer's brief carries the writer's claim AS RECORDED, so it is REFUSED
 (exit `E_REFUSED`, nothing written) until that claim is recorded for the task's
 current start; the phase reviewer's brief is refused while any task of the phase
@@ -802,11 +807,15 @@ def documented_lines(ctx, task):
 
 
 # --- the writer's prompt ---------------------------------------------------------
-# The writer is a plain top-level session, so what it is handed is plain's own
-# prompt for the task and nothing else: no brief path, no rules, no skills, no
-# return contract. The layout is the one the owner's baseline measured, so a
-# difference in what the session does is not a difference in what it was told.
-# Three lines differ from that measured text on purpose: the commit sentence
+# The writer is a plain top-level session, so what it is handed is the task and
+# nothing else: no brief path, no rules, no skills, no return contract. Two
+# compositions share that frame. The plain one is the layout the owner's
+# baseline measured, the gate's commands listed, and is what the measurement's
+# plain arm reads; the driven one (`compose_writer_prompt`'s `driven`) is what
+# the drive hands a writer: in place of the gate's commands, the suites the
+# writer runs and the affected ones, then the line saying the drive measures
+# the gate after the session. In the plain composition three lines differ from
+# that measured text on purpose: the commit sentence
 # (the drive commits), the sentence naming what is left to the phase gate
 # (`executor.phaseGateOnly`, and a step whose recorded mean outlives the Bash
 # tool's foreground bound; absent when neither names one) and the closing line
@@ -968,21 +977,26 @@ def pre_gate_unusable_line(problem):
     return "The plan's %s cannot be run: not listed as a check." % (problem,)
 
 
-def own_suite_lines(manifest, phase, task):
-    """One line per suite file `task` adds (`_suite_command.suite_plan`'s
-    entries, a bare basename read as the path the gate names), in order: the
-    command that runs that suite alone, spelled path-scoped -
-    `_suite_command.own_suites` asked of the task with that one file added,
-    so the cut or the derived spelling is the suite plan's own reading - as a
-    `- ` bullet, or, when there is none, the reason it gives as a sentence of
-    its own with no bullet: the bullets under the list head are the commands to
-    run bare, and a reason bulleted there reads as one. A whole-tree step is
-    never such a command: the reading cuts only a command naming the suite, and
-    derives one for it otherwise."""
+def own_suite_lines(manifest, phase, task, entries):
+    """One line per suite file `task` adds that the writer runs or that nobody
+    can, in order - `entries` is `_suite_command.suite_plan`'s answer, asked
+    with the project's `executor.phaseGateOnly` and the ledger's readings, so
+    no command is bulleted for a suite that answer gives to the drive or the
+    phase gate. A `WHO_WRITER` entry is the command that runs that suite
+    alone, spelled path-scoped - `_suite_command.own_suites` asked of the task
+    with that one file added, so the cut or the derived spelling is the suite
+    plan's own reading - as a `- ` bullet, or, when there is none, the reason
+    it gives as a sentence of its own with no bullet: the bullets under the
+    list head are the commands to run bare, and a reason bulleted there reads
+    as one. A `WHO_NONE` entry is that reason sentence. A `WHO_DRIVE` or
+    `WHO_PHASE` entry adds no line here: its command is the drive's run
+    (`DRIVE_RUNS_LINE`) or is in the "Do not run" sentence already. A
+    whole-tree step is never such a command: the reading cuts only a command
+    naming the suite, and derives one for it otherwise."""
     tests = task.get("tests") if isinstance(task.get("tests"), dict) else {}
+    mine = (_suites.WHO_WRITER, _suites.WHO_NONE)
     lines = []
-    for path in _unique(e["suite"] for e in
-                        _suites.suite_plan(manifest, phase, task)["entries"]):
+    for path in _unique(e["suite"] for e in entries if e["who"] in mine):
         command, _how, basis = _suites.own_suites(
             manifest, phase, dict(task, tests=dict(tests, add=[path])))
         lines.append("- %s" % (command,) if command else basis)
@@ -1000,24 +1014,34 @@ def affected_commands(ctx, manifest, phase, task):
     files can break (`_affected_tests.select` over those files, spelled by
     `steps_for`), for the writer to run, and None; `([], None)` when the
     selection answers with nothing to run: it widens to the phase gate,
-    selects nothing, or is deferred (below). `([], why)` when the gathering
-    or the selection raised, `why` naming the exception: advisory, so it
-    fails open - the drive's measurement after the session is the gate - but
-    the prompt says so (`AFFECTED_UNREAD`) rather than looking like a
-    selection that found nothing.
+    selects nothing, the task's gate already carries every entry of the
+    phase's (`_affected_tests.already_wide`), or is deferred (below). The
+    last two are where `run-test-gate.affected_steps` joins nothing to the
+    recorded task gate, asked here as it asks them, so the writer is not told
+    to run a suite that gate does not; on a widening that gate joins the
+    phase's wide entries, which the writer is not handed either. `([], why)`
+    when the gathering or the selection raised, `why` naming the exception:
+    advisory, so it fails open - the drive's measurement after the session is
+    the gate - but the prompt says so (`AFFECTED_UNREAD`) rather than looking
+    like a selection that found nothing.
 
     A TASK WHOSE GATE DEFERS THE SELECTION IS ASKED NOTHING. When its gate runs
     a suite it adds and the phase gate can take the rest
     (`_affected_tests.defers_arms`, `defers_everything`), the recorded task
     gate leaves every affected suite to the phase gate, so the writer is not
     told to run in the foreground what that gate itself does not run - and
-    nothing is gathered."""
+    nothing is gathered. A gate that runs a suite it adds while the phase
+    gate cannot take the rest defers nothing (`defer_to_signoff` hands its
+    steps back as they were), so every selected suite is listed, as every
+    one joins that run."""
     files = _unique(_vocab._strip_line_suffix(f).strip()
                     for f in task.get("files") or [] if isinstance(f, str))
     if not files:
         return [], None
     meta = manifest.get("meta") if isinstance(manifest.get("meta"), dict) else {}
     names = _fr.task_gate_entries(phase, task)[0]
+    if _affected.already_wide(names, _mio.gate_entries(phase, None)[0]):
+        return [], None
     commands = [command for _name, command in _evio.resolved_commands(manifest, names)]
     if _affected.defers_arms(task, commands) and _affected.defers_everything(
             _evio.phase_gate_steps(manifest, phase), phase, meta):
@@ -1138,7 +1162,7 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
         lines += ["", pre_gate_unusable_line(pre_problem)]
     lines += ["", "Before you finish, check that everything passes:"]
     if driven:
-        own = own_suite_lines(manifest, phase, task)
+        own = own_suite_lines(manifest, phase, task, entries)
         listed = _bulleted_commands(own)
         lines += own + ["- %s (%s)" % (c, AFFECTED_NOTE) for c in _unique(affected)
                         if c not in listed]

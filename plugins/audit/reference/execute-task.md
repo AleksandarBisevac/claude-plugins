@@ -50,9 +50,13 @@ verb writes and refuses, and what the run commands leave behind, is
      ```
      python3 "${CLAUDE_PLUGIN_ROOT}/scripts/status/audit-lookup.py" <manifestPath> brief <taskId> --role writer
      ```
-     writes the prompt a plain top-level session is started on (`compose_writer_prompt`): the
-     task's own text in the layout the baseline measured, with no rules, skills or filing command in
-     it. The red-first proof, the stamp, the recorded gate and the filing of the writer's claim
+     writes the prompt the writer's top-level session is started on (`compose_writer_prompt`'s
+     driven composition): the task's own text, with no rules, skills or filing command in it, and
+     in place of the gate's commands only the commands for the suites the writer itself runs and
+     the suites its declared files can break, then the sentence that the drive measures the gate
+     after the session and a red comes back to it. The plain composition - the gate's commands
+     listed, in the layout the baseline measured - is the measurement's plain arm, never what a
+     writer the drive dispatches is handed. The red-first proof, the stamp, the recorded gate and the filing of the writer's claim
      are the drive's steps, in the order *The drive settles the writer session* below gives. A
      prompt typed by hand is checked by nothing; the computed one is held by
      `audit-lookup.py`'s cases in `tests/test_audit_lookup.py` (in the source repository).

@@ -163,8 +163,10 @@ its siblings and the phase's sign-off alone - the run `/audit:run` and
 THE WRITER IS A HEADLESS SESSION, NEVER AN AGENT. With
 `executor.writerBudgetUsd` set - and `executor.writerModel`, or else each
 task's own model through the shipped model table - the executor's
-dispatch is `dispatch-writer`: `brief --role writer` writes the plain prompt, the
-print names `run-agent-session.py --role writer`, the task and the model, and
+dispatch is `dispatch-writer`: `brief --role writer` writes the driven writer
+prompt (`audit-lookup.compose_writer_prompt`'s `driven`: the task's own text,
+the commands for the suites the writer itself runs, and no command of the
+gate, which the drive measures after the session), the print names `run-agent-session.py --role writer`, the task and the model, and
 `--explain` prints the whole command as its `run:` line. Each dispatch names a
 record file of its own (`session_record`) the runner appends its one line to on
 every run, and each step notes every outcome it has not seen once on the task
@@ -6592,11 +6594,13 @@ def held_run(ctx, task, status):
     member's red, the commit its tree stood at. None when it holds none.
 
     A START WITH A WRITER SESSION HOLDS ONLY A RUN THE DRIVE MEASURED (a
-    `MEASURED_MARK`): its writer runs the recorder in its own session, and the
-    record that leaves is plain JSON on the task, so a run nobody watched
-    being made is never this start's green or red. The writer's prompt hands
-    it no recorder command at all (`audit-lookup.compose_writer_prompt`), so
-    every recorded task gate of a start is a run the drive made."""
+    `MEASURED_MARK`, `drive_measured`). The writer's prompt hands it no
+    recorder command (`audit-lookup.compose_writer_prompt`), but a writer
+    typing `run-test-gate --record` itself, or a hand `/audit:run`, still
+    records a run on the task, and that record is plain JSON nobody watched
+    being made - so it is never this start's green or red. Every task gate a
+    start with a writer session holds is a run the drive measured; a start
+    with no writer session holds its newest run, whoever recorded it."""
     fresh = plan_task(ctx, task)
     run = start_run(fresh)
     if run is None or read_launch(ctx, fresh) is not None:
@@ -8641,7 +8645,10 @@ def gate_args(ctx, phase, task, tree=None, no_reuse=False, absolute=False,
 
 # --- a writer's run that an older drive took as the start's gate ------------------
 # A writer session is handed no recorder command (`audit-lookup.compose_writer_prompt`),
-# so every task gate of a start is a run this drive made. A drive before that
+# and a start with one holds only a run the drive measured (`held_run`,
+# `drive_measured`): a run the writer or a hand records still lands on the
+# task, but every task gate such a start holds is a run the drive measured.
+# A drive before that
 # took a writer's own recorded run as the gate when the writer's stream
 # witnessed the call, and noted the run under `WITNESSED_MARK`. Such a mark may
 # still stand in a plan that drive wrote, and a red-first fix leg never binds
