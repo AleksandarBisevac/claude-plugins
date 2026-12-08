@@ -144,7 +144,7 @@ import _impact  # noqa: E402  (who among the tracked files reads a task's files)
 import _scoped_commit  # noqa: E402  (head_sha: the one reader of HEAD)
 import _worktrees  # noqa: E402  (task_trees: which tree a task works in, by its marker)
 import _suite_command as _suites  # noqa: E402  (which command runs a task's suites)
-import _run_witness  # noqa: E402  (handed_command: the gate command less the steps this prompt leaves to the phase gate)
+import _affected_tests as _affected  # noqa: E402  (select: the suites a task's declared files can break)
 
 E_OK = 0
 E_NOMATCH = 1
@@ -924,26 +924,20 @@ OWN_SUITES_NOTE = _suites.OWN_SUITES_NOTE
 DRIVE_RUNS_LINE = ("The drive runs %s itself after your session, for the "
                    "red-first proof: it comes from a gate command left to the "
                    "phase gate, so it is not yours to run.")
-# What the prompt says under the one command a writer the drive dispatches is
-# handed in the gate's place (`compose_writer_prompt`'s `gate_command`).
-GATE_COMMAND_NOTE = ("This command is the task's gate: it runs the gate's "
-                     "commands and records the run, and the drive reads its "
-                     "output, so run it exactly as written, in the foreground.")
-# What the prompt says under that command when it leaves a slow step out
-# (`_run_witness.handed_command`): the step the "Do not run" sentence names is
-# not run by it either, and its record says so.
-LEAVE_OUT_NOTE = ("Its %s arguments leave %s to the phase gate, as the line "
-                  "below says: the run does not run %s, and its record lists "
-                  "%s as left out, never as passed.")
-# What the prompt says in the command's place when a slow step is one the
-# phase gate does not hold: leaving it out would leave it to no gate, and
-# running it is the call the Bash tool's foreground bound stops.
-GATE_COMMAND_WITHHELD = ("No gate command is handed to you: %s outlives the "
-                         "Bash tool's foreground bound and the phase gate "
-                         "does not hold it, so no run you could make here "
-                         "would be the task's gate. The drive measures the "
-                         "gate itself after your session; run the commands "
-                         "below.")
+# What a writer the drive dispatches is told in place of the gate's commands
+# (`compose_writer_prompt`'s `driven`): the gate is the drive's measurement,
+# made after the session, and a red of it comes back to this session.
+DRIVE_MEASURES_LINE = ("The drive measures the task's gate itself after your "
+                       "session; a red comes back to this session with its "
+                       "failing lines.")
+# What an affected-suite line says beside its command.
+AFFECTED_NOTE = "a suite the task's declared files can break"
+# What the prompt says when the affected selection could not be gathered at
+# all - never the silence a selection that answered "none" leaves, so a broken
+# gathering is seen in the prompt rather than read as nothing to run.
+AFFECTED_UNREAD = ("The suites the task's declared files can break could not "
+                   "be read (%s), so none is listed; the drive's measurement "
+                   "after your session is the gate either way.")
 NOTHING_IN_FOREGROUND = ("no command to run here: every declared one is left to "
                          "the phase gate, below")
 
@@ -974,8 +968,66 @@ def pre_gate_unusable_line(problem):
     return "The plan's %s cannot be run: not listed as a check." % (problem,)
 
 
+def own_suite_lines(manifest, phase, task):
+    """One line per suite file `task` adds (`_suite_command.suite_plan`'s
+    entries, a bare basename read as the path the gate names), in order: the
+    command that runs that suite alone, spelled path-scoped -
+    `_suite_command.own_suites` asked of the task with that one file added,
+    so the cut or the derived spelling is the suite plan's own reading - or,
+    when there is none, the reason it gives. A whole-tree step is never such a command: the reading
+    cuts only a command naming the suite, and derives one for it otherwise."""
+    tests = task.get("tests") if isinstance(task.get("tests"), dict) else {}
+    lines = []
+    for path in _unique(e["suite"] for e in
+                        _suites.suite_plan(manifest, phase, task)["entries"]):
+        command, _how, basis = _suites.own_suites(
+            manifest, phase, dict(task, tests=dict(tests, add=[path])))
+        lines.append("- %s" % (command or basis,))
+    return lines
+
+
+def affected_commands(ctx, manifest, phase, task):
+    """`(commands, unread)` - the commands of the suites the task's declared
+    files can break (`_affected_tests.select` over those files, spelled by
+    `steps_for`), for the writer to run, and None; `([], None)` when the
+    selection answers with nothing to run: it widens to the phase gate,
+    selects nothing, or is deferred (below). `([], why)` when the gathering
+    or the selection raised, `why` naming the exception: advisory, so it
+    fails open - the drive's measurement after the session is the gate - but
+    the prompt says so (`AFFECTED_UNREAD`) rather than looking like a
+    selection that found nothing.
+
+    A TASK WHOSE GATE DEFERS THE SELECTION IS ASKED NOTHING. When its gate runs
+    a suite it adds and the phase gate can take the rest
+    (`_affected_tests.defers_arms`, `defers_everything`), the recorded task
+    gate leaves every affected suite to the phase gate, so the writer is not
+    told to run in the foreground what that gate itself does not run - and
+    nothing is gathered."""
+    files = _unique(_vocab._strip_line_suffix(f).strip()
+                    for f in task.get("files") or [] if isinstance(f, str))
+    if not files:
+        return [], None
+    meta = manifest.get("meta") if isinstance(manifest.get("meta"), dict) else {}
+    names = _fr.task_gate_entries(phase, task)[0]
+    commands = [command for _name, command in _evio.resolved_commands(manifest, names)]
+    if _affected.defers_arms(task, commands) and _affected.defers_everything(
+            _evio.phase_gate_steps(manifest, phase), phase, meta):
+        return [], None
+    try:
+        facts = _affected.gather_facts(ctx["project"], meta, files)
+        info = _affected.select(files, meta, facts,
+                                exclude=_affected.gate_runs(names))
+        steps, info = _affected.steps_for(info, phase, meta, ctx["project"], names)
+    except Exception as exc:                                   # noqa: BLE001
+        return [], "%s: %s" % (exc.__class__.__name__, exc)
+    if info.get("widen") is not None:
+        return [], None
+    return _unique(command for _name, command in steps), None
+
+
 def compose_writer_prompt(manifest, phase, task, dependants=None,
-                          phase_gate_only=(), slow=(), gate_command=None):
+                          phase_gate_only=(), slow=(), driven=False, affected=(),
+                          affected_unread=None):
     """The writer session's whole prompt, as lines: plain's own text for the
     task - no brief path, no rules, no skills, no submit - composed from the
     task, its phase's `testGate` when the task declares no gate, the plan's
@@ -1026,18 +1078,17 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     the plan. `slow` left empty reads no ledger, and the prompt then holds no
     mean.
 
-    `gate_command` is the recorder command the drive hands a writer it
-    dispatches (`drive-phase.writer_gate_command`): given, it is the one
-    command listed where the gate's own commands were, with
-    `GATE_COMMAND_NOTE` under it, since the drive reads that run's output as
-    the task's gate. A step this prompt leaves out as slow is left out by
-    that command too (`_run_witness.handed_command`, `LEAVE_OUT_NOTE` saying
-    so), so the command runs exactly what the prompt lets the writer run;
-    a slow step the phase gate does not hold withholds the command instead
-    (`GATE_COMMAND_WITHHELD`), since leaving it out would leave it to no
-    gate. A `writer` entry's own command and the phase-gate
-    sentence are rendered as without it. None - the plain composition the
-    measurement's plain arm reads - lists the gate's commands."""
+    `driven` is the prompt of a writer the drive dispatches (`brief --role
+    writer`): no command of the gate is listed and no recorder run is handed,
+    since the drive measures the gate itself after the session. In their
+    place it lists, to run bare in the foreground, one line per suite the
+    task adds (`own_suite_lines`) and `affected` - the commands
+    `affected_commands` read, each once and not already listed - then
+    `AFFECTED_UNREAD` when `affected_unread` says the selection could not be
+    read, then `DRIVE_MEASURES_LINE`; with nothing to list there is no list
+    line at all. The pre-gate stays where it is. False - the plain composition the
+    measurement's plain arm reads - lists the gate's commands, byte for byte
+    as before."""
     tests = task.get("tests") or {}
     files = [f for f in (task.get("files") or []) if isinstance(f, str)]
     added = [a for a in (tests.get("add") or []) if isinstance(a, str) and a.strip()]
@@ -1077,29 +1128,17 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     elif pre_problem:
         lines += ["", pre_gate_unusable_line(pre_problem)]
     lines += ["", "Before you finish, check that everything passes:"]
-    # The handed command leaves out exactly the slow steps this prompt tells
-    # the writer not to run - the one reading (`steps`), never a second -
-    # and a slow step the phase gate does not hold withholds the command.
-    slow_names = [s["name"] for s in steps if s["held"] == "slow"]
-    phase_held = set((name, command) for name, command
-                     in _evio.phase_gate_steps(manifest, phase))
-    unheld_slow = [s["command"] for s in steps if s["held"] == "slow"
-                   and (s["name"], s["command"]) not in phase_held]
-    if gate_command is not None and unheld_slow:
-        lines += [GATE_COMMAND_WITHHELD % (_or_list(unheld_slow),)]
-        gate_command = None
-    if gate_command is not None:
-        run = ["- %s" % (_run_witness.handed_command(gate_command, slow_names),),
-               "  %s" % (GATE_COMMAND_NOTE,)]
-        if slow_names:
-            named = _or_list(sorted(set(slow_names)), "and")
-            run += ["  %s" % (LEAVE_OUT_NOTE % (_run_witness.LEAVE_OUT_FLAG,
-                                                named, named, named),)]
-        run += writer_lines
+    if driven:
+        own = own_suite_lines(manifest, phase, task)
+        listed = [ln[2:] for ln in own]
+        lines += own + ["- %s (%s)" % (c, AFFECTED_NOTE) for c in _unique(affected)
+                        if c not in listed]
+        lines += [AFFECTED_UNREAD % (affected_unread,)] if affected_unread else []
+        lines += [DRIVE_MEASURES_LINE]
     else:
         run = ["- %s" % (c,) for c in plain] + writer_lines
-    lines += run or ["- %s" % (NOTHING_IN_FOREGROUND if steps else "none declared",)]
-    lines += unrun_lines
+        lines += run or ["- %s" % (NOTHING_IN_FOREGROUND if steps else "none declared",)]
+        lines += unrun_lines
     if left:
         lines += ["", "Do not run %s: left to the phase gate." % (_or_list(left),)]
         lines += [foreground_bound_line()] if slowed else []
@@ -2281,19 +2320,15 @@ def brief_file(ctx, node_id, role, started_at=None, part=None):
 
 
 def write_brief(manifest, manifest_path, project_arg, node_id, role,
-                for_session=False, gate_command=None):
+                for_session=False):
     """`(code, message)` - compute one brief and write it, or why not.
     `for_session` is true only for the brief a reviewer SESSION is handed
     (`compose_reviewer_brief` says what that changes); any other reader gets the
-    brief that ends on its return section. `gate_command` is the recorder
-    command a writer the drive dispatches runs as its gate
-    (`compose_writer_prompt`)."""
+    brief that ends on its return section. A writer's brief is the driven
+    prompt (`compose_writer_prompt`'s `driven`): the drive measures its gate."""
     if for_session and role != "reviewer":
         return E_USAGE, ("--session is the reviewer session's brief: give "
                          "--role reviewer. No brief written.")
-    if gate_command is not None and role != "writer":
-        return E_USAGE, ("--gate-command is the writer's gate: give --role "
-                         "writer. No brief written.")
     target = brief_target(manifest, node_id, role)
     if target is None:
         return E_NOMATCH, ("no %s %r in this manifest"
@@ -2350,11 +2385,13 @@ def write_brief(manifest, manifest_path, project_arg, node_id, role,
             # Advisory: a ledger that cannot be read measured nothing, and
             # every step then says it is unmeasured rather than passing as fast.
             rows = []
+        affected, unread = affected_commands(ctx, manifest, phase, task)
         lines = compose_writer_prompt(
             manifest, phase, task,
             dependant_lines(ctx, task, DEPENDANTS_ASK_WRITER),
             phase_gate_only=left,
-            slow=gate_step_readings(rows, entries), gate_command=gate_command)
+            slow=gate_step_readings(rows, entries), driven=True,
+            affected=affected, affected_unread=unread)
     path = brief_file(ctx, node_id, role, (task or {}).get("startedAt"))
     writes = [(path, "\n".join(lines) + "\n")] + extra
     if record is not None:
@@ -2656,11 +2693,6 @@ def build_parser():
              "which files nothing and so gets no return section; without it "
              "the reviewer's brief ends on the block that files its return")
     brief_p.add_argument(
-        "--gate-command", dest="gate_command", default=None, metavar="CMD",
-        help="with --role writer: the recorder command the drive hands the "
-             "writer as the task's gate, listed in place of the gate's own "
-             "commands")
-    brief_p.add_argument(
         "--read", dest="read", action="store_true",
         help="with --role: print the brief already written for the current "
              "start, byte for byte, and write nothing")
@@ -2738,8 +2770,7 @@ def main(argv):
         return code
     elif args.question == "brief" and args.role:
         code, said = write_brief(manifest, args.manifest, args.project, args.id,
-                                 args.role, args.for_session,
-                                 args.gate_command)
+                                 args.role, args.for_session)
         # MEASURED, NEVER GATED: this brief is a per-run artifact, not the
         # agent's static prompt `tools/measure-context.py --gate`'s
         # `AGENT_CEILINGS` bounds - printed so a brief that grew (a phase

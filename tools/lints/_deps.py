@@ -282,10 +282,9 @@ LAYERS = (
      # nothing on the hook path reaches it, and a path rule is not vocabulary.
      # It reaches nothing but `_output` and `fnmatch`.
      "_task_outputs",
-     # `_run_witness` reads a writer session's stream for the Bash call of the
-     # recorder command the drive printed and the result that recorded the
-     # run the plan holds. Pure functions over the files handed in; it
-     # reaches `_output` alone, and the drive one layer up asks it.
+     # `_run_witness` holds the one spelling of a gate step a writer's run
+     # left to the phase gate for the foreground bound, which the recorder
+     # still reads. It reaches `_output` alone.
      "_run_witness",
      # `_task_timing` builds, grades and sums a task's `timing` record. The
      # validator one layer up grades every record through it, and the verbs

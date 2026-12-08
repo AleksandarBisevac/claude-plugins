@@ -73,7 +73,6 @@ import _loader                                     # noqa: E402  (script_path, l
 import _manifest_io as _mio                        # noqa: E402  (load_manifest, tasks_by_id)
 import _manifest_vocab as _vocab                   # noqa: E402  (LINT_PROBE_KEY: the key the driver and the default gate share)
 import _evidence_io as _evio                       # noqa: E402  (read_rows, project_config_for)
-import _run_witness                                # noqa: E402  (FOREGROUND_BASIS, handed_command: a step a writer's run left to the phase gate)
 import _locks                                      # noqa: E402  (STALE_MINUTES: the age bound a claim naming no pid is judged by)
 import _tree_stamp                                 # noqa: E402  (the dirty digest a row records)
 import _filed_returns as _fr                       # noqa: E402  (return_path)
@@ -1196,14 +1195,19 @@ for rel, text in sorted(json.loads(os.environ.get("WS_EDIT") or "{}").items()):
 if os.environ.get("WS_COMMIT"):
     for argv in (["git", "add", "-A"], ["git", "commit", "-qm", "the writer"]):
         subprocess.run(argv, check=True)
-# WS_GATE: run the recorder command the prompt lists as the task's gate, as a
-# writer's Bash call does - `run` puts the call and its result in the stream,
-# `plant` runs it and leaves both out. WS_AFTER is written after that run.
+# WS_GATE: run the recorder command the prompt lists as the task's gate - or,
+# when it lists none, WS_GATE_COMMAND - as a writer's Bash call does: `run`
+# puts the call and its result in the stream, `plant` runs it and leaves both
+# out. The call the stream shows is WS_GATE_SHAPE with `{cmd}` replaced by the
+# command, sent to the background when WS_GATE_BACKGROUND is set: the shapes
+# writers were seen giving the long command. WS_AFTER is written after that run.
 gate_events = []
 if os.environ.get("WS_GATE"):
     import shlex
     named = [ln[2:] for ln in prompt.splitlines()
              if ln.startswith("- ") and "run-test-gate.py" in ln]
+    if not named and os.environ.get("WS_GATE_COMMAND"):
+        named = [os.environ["WS_GATE_COMMAND"]]
     if named:
         try:
             ran = subprocess.run(shlex.split(named[0]), capture_output=True,
@@ -1216,10 +1220,14 @@ if os.environ.get("WS_GATE"):
             with open(os.environ["WS_GATE_LOG"], "w", encoding="utf-8") as fh:
                 fh.write("%s\n%s%s" % (ran.returncode, ran.stdout, ran.stderr))
         if os.environ["WS_GATE"] == "run":
+            shown = {"command": (os.environ.get("WS_GATE_SHAPE") or "{cmd}").replace(
+                "{cmd}", named[0])}
+            if os.environ.get("WS_GATE_BACKGROUND"):
+                shown["run_in_background"] = True
             gate_events = [
                 {"type": "assistant", "message": {"role": "assistant", "content": [
                     {"type": "tool_use", "id": "gate1", "name": "Bash",
-                     "input": {"command": named[0]}}]}},
+                     "input": shown}]}},
                 {"type": "user", "message": {"role": "user", "content": [
                     {"type": "tool_result", "tool_use_id": "gate1",
                      "is_error": ran.returncode != 0,
@@ -1403,11 +1411,14 @@ def _session_ran(project):
 
 def _stub_environ(bindir, log, cost, session=WRITER_SESSION, mode="ok", edit=None,
                   result=None, commit=False, tools=0, reads=None, duration=None,
-                  skills=None, results=None, gate=None, after=None):
+                  skills=None, results=None, gate=None, after=None,
+                  gate_command=None, gate_shape=None, gate_background=False):
     """This process's environment with the stub standing for `claude`. `gate`
-    has it run the recorder command its prompt lists as the task's gate -
-    `run` with the call and its result in its stream, `plant` with neither -
-    and `after` maps paths it writes once that run is over. `mode`
+    has it run the recorder command its prompt lists as the task's gate, or
+    `gate_command` when it lists none - `run` with the call and its result in
+    its stream, `plant` with neither - the call spelled as `gate_shape` says
+    (`{cmd}` the command) and sent to the background on `gate_background`;
+    `after` maps paths it writes once that run is over. `mode`
     `none` makes the stub exit 7 with no result event, `sleep` makes it
     write its pid and a child's to `WS_PIDS` and sleep, and `killrunner` makes it
     SIGKILL the session runner that started it, the run already logged. `edit` maps the paths
@@ -1436,20 +1447,25 @@ def _stub_environ(bindir, log, cost, session=WRITER_SESSION, mode="ok", edit=Non
                WS_DURATION="" if duration is None else str(int(duration)),
                WS_SKILLS=json.dumps(list(skills or [])),
                WS_RESULTS=json.dumps(list(results or [])),
-               WS_GATE=gate or "", WS_AFTER=json.dumps(after or {}))
+               WS_GATE=gate or "", WS_AFTER=json.dumps(after or {}),
+               WS_GATE_COMMAND=gate_command or "", WS_GATE_SHAPE=gate_shape or "",
+               WS_GATE_BACKGROUND="1" if gate_background else "")
     return env
 
 
 def _play_session(root, argv, bindir, log, cost, session=WRITER_SESSION,
                   mode="ok", edit=None, result=None, commit=False, tools=0,
-                  reads=None, duration=None, skills=None, gate=None, after=None):
+                  reads=None, duration=None, skills=None, gate=None, after=None,
+                  gate_command=None, gate_shape=None, gate_background=False):
     """Run the printed session command as the main loop does - its interpreter
     word replaced by this one - with the stub standing for `claude`
     (`_stub_environ` says what each argument makes it do). Returns
     `(code, output)`."""
     env = _stub_environ(bindir, log, cost, session=session, mode=mode, edit=edit,
                         result=result, commit=commit, tools=tools, reads=reads,
-                        duration=duration, skills=skills, gate=gate, after=after)
+                        duration=duration, skills=skills, gate=gate, after=after,
+                        gate_command=gate_command, gate_shape=gate_shape,
+                        gate_background=gate_background)
     done = subprocess.run([sys.executable] + list(argv[1:]), cwd=root, env=env,
                           capture_output=True, text=True, encoding="utf-8",
                           errors="replace", timeout=120)
@@ -5231,36 +5247,46 @@ def _writer_bound_case(check, M, bindir, log):
           and "2 check(s)" in basis and "named %s" % (_WF_TEST,) in basis)
 
 
-# --- the writer's own recorded run as the start's gate ---------------------------
-# The writer's stub runs the recorder command its prompt lists (`gate="run"`),
-# and its stream carries the call and its result: the drive repeats that run
-# instead of measuring, and every case that breaks one condition of it measures.
+# --- the task gate is the drive's measurement, never the writer's run -----------
+# A writer session is handed no recorder command, so whatever it runs in its
+# own session - the recorder included, in any shape - the start's gate is the
+# one run the drive makes after it. The stub runs the recorder command as the
+# drive used to hand it (`_wg_recorder`), its stream carrying the call in the
+# shape asked for (`gate_shape`), so a drive that still took a writer's run
+# as the gate would be seen repeating it.
 _WG_NEW_SUITE = _wf_pytest_suite([("old1", "mine.v >= 1"), ("new1", "mine.v == 2")])
 
 
-def _wg_run(M, prefix, gate, play, sample=None):
+def _wg_recorder(root, mpath):
+    """The recorder command a writer was once handed as the task's gate, byte
+    for byte as the drive spelled it: this interpreter and the recorder's
+    absolute path, the plan, the task, `--record`, the project and
+    `--no-reuse`."""
+    argv = [sys.executable, os.path.abspath(_loader.script_path("run-test-gate.py")),
+            os.path.abspath(mpath), PHASE, "--task", "P1.1", "--record",
+            "--project-dir", os.path.abspath(root), "--no-reuse"]
+    return " ".join(shlex.quote(word) for word in argv)
+
+
+def _wg_run(M, prefix, gate, play):
     """A tdd writer fixture whose one writer round is played with `play`, its
-    next step taken: `{line, did, calls, rows, root, mpath}` - `calls` every
-    task-gate run the drive made after the round (`_task_gate_runs`), `rows`
-    the task's ledger rows after the step. `sample` replaces the drive's
-    sample candidates with the list it returns for that run."""
+    next step taken: `{line, did, explained, calls, rows, measured, root,
+    mpath}` - `calls` every task-gate run the drive made after the round
+    (`_task_gate_runs`), `rows` the task's ledger rows after the step. A
+    `gate_command` in `play` of None is the fixture's own recorder command."""
     root, mpath = _tdd_writer_repo(prefix, gate, head_test=_wf_pytest_suite(
         [("old1", "mine.v >= 1")]), per_task="phase")
     stubs = os.path.realpath(_harness.fixture_root("drive-wg-stub-"))
     bindir = _writer_stub(stubs)
     log = os.path.join(stubs, "runs.jsonl")
     _signal_next(M, root, mpath)
-    real_candidates = M.sample_candidates
-    if sample is not None:
-        M.sample_candidates = sample
+    play = dict(play, gate_command=play.get("gate_command") or _wg_recorder(root, mpath))
     calls = _gate_calls(M)
-    try:
-        _code, line = _writer_round(M, root, mpath, bindir, log, "0.61", **play)
-    finally:
-        M.sample_candidates = real_candidates
+    _code, line = _writer_round(M, root, mpath, bindir, log, "0.61", **play)
     _c, explained = _explain_of(M, root, mpath,
                                 (_signal_head(line) or (None, "P1"))[1])
     return {"line": line, "did": _rb_pieces(M, line) + _rb_pieces(M, explained),
+            "explained": explained,
             "calls": _task_gate_runs(calls), "rows": _rows_of(root, mpath, "P1.1"),
             "measured": _wg_drive_measured(M, mpath),
             "root": root, "mpath": mpath}
@@ -5279,10 +5305,11 @@ def _wg_drive_measured(M, mpath):
 
 
 def _wg_writer_run(got):
-    """The run id of the one measured row the writer's session recorded: the
-    first measured row of the task."""
+    """`(runId, status)` of the first measured row of the task - the run the
+    writer's session recorded - or `(None, None)`."""
     measured = [r for r in got["rows"] if r.get(_evio.VERDICT_SOURCE) != _evio.REUSED]
-    return measured[0].get("runId") if measured else None
+    return ((measured[0].get("runId"), measured[0].get("status")) if measured
+            else (None, None))
 
 
 def _wg_reuse_only(got):
@@ -5291,494 +5318,135 @@ def _wg_reuse_only(got):
             if w == "--reuse-only" and i + 1 < len(a)]
 
 
-def _leave_out_drive_cases(check):
-    """(lod) A writer's run that left a slow step to the phase gate
-    (`--leave-out`, listed on its record with `_run_witness.FOREGROUND_BASIS`)
-    stands as the task's gate for the steps it ran and for nothing else: the
-    left step is not owed by it, a record claiming the step both ways is
-    refused, a step missing for no recorded reason is still refused, and the
-    command the witness compares carries the same leave-out spelling the
-    prompt hands."""
-    M, why = _load("drive_phase_leave_out")
+def _wg_measured_once(got):
+    """Whether the drive measured the task gate itself, once, naming no run
+    to repeat, and said nothing of a witnessed run - with the writer's own
+    green recorded run there to be taken, so a drive that took it would
+    show."""
+    writer, status = _wg_writer_run(got)
+    return (bool(writer) and status == "passed"
+            and len(got["calls"]) == 1 and got["measured"] == 1
+            and not _wg_reuse_only(got)
+            and not any("witnessed" in c for c in got["did"]))
+
+
+def _wg_said(got):
+    """What a case prints of a run: the did-lines, every gate call's flags,
+    the drive's measurement and the writer's row."""
+    return (got["did"], [a for a, _o in got["calls"]], got["measured"],
+            _wg_writer_run(got))
+
+
+def _gate_binding_witness_cases(check):
+    """(gb1) A red-first fix leg never binds to a run a witnessed start mark
+    names - a writer's run an older drive took as the gate - and a run the
+    drive measured binds as before. Every seam `gate_binding` reads before
+    and after the mark is stubbed to the answer that binds, so the mark is
+    the one thing the calls differ in - on a driver of its own, so the stubs
+    reach no other case."""
+    M, why = _load("drive_phase_gate_binding_witness")
     if M is None:
-        check("lod1 the driver loads", False, why)
+        check("gb1 the driver loads", False, why)
         return
-    manifest = {"meta": {"version": 2, "buildCommands": {
-        "sweep": "python3 sweep.py", "browser": "python3 browser.py"}},
-        "phases": [{"id": "P1", "testGate": ["sweep", "browser"], "tasks": [
-            {"id": "P1.1", "status": "in_progress",
-             "tests": {"gate": ["sweep", "browser"]}}]}]}
-    phase = manifest["phases"][0]
-    task = phase["tasks"][0]
-    ctx = {"manifest": "/p/docs/audit/audit-plan.json", "project": "/p",
-           "config": {}}
-    left = {"name": "browser", "arm": "declared",
-            "basis": _run_witness.FOREGROUND_BASIS,
-            "matched": "mean 180000 ms over 3 run(s)"}
-    sweep = {"name": "sweep", "command": "python3 sweep.py", "status": "passed"}
-    ran = {"steps": [dict(sweep)], "leftToPhaseGate": [dict(left)]}
-    got = M.declared_step_refusal(ctx, manifest, phase, task, ran)
-    check("lod2 a run that ran the sweep and lists the slow browser check as "
-          "left for the foreground bound covers the task gate's measured "
-          "steps: %r" % (got,), got is None)
-    both = {"steps": [dict(sweep), {"name": "browser", "command":
-                                    "python3 browser.py", "status": "passed"}],
-            "leftToPhaseGate": [dict(left)]}
-    got = M.declared_step_refusal(ctx, manifest, phase, task, both)
-    check("lod3 a record that lists the browser check as left out AND as a "
-          "step that ran is refused - the drive does not read it as green for "
-          "the step it says it left out: %r" % (got,),
-          got is not None and "browser" in got and "both" in got)
-    bare = {"steps": [dict(sweep)]}
-    got = M.declared_step_refusal(ctx, manifest, phase, task, bare)
-    other = {"steps": [dict(sweep)], "leftToPhaseGate": [
-        dict(left, basis="executor.phaseGateOnly")]}
-    got_other = M.declared_step_refusal(ctx, manifest, phase, task, other)
-    check("lod4 THE OTHER DIRECTION: the same run with no record of leaving "
-          "the step out, or one under a basis the config does not set, is "
-          "refused as missing it: %r" % ((got, got_other),),
-          got is not None and "no step browser" in got
-          and got_other is not None and "no step browser" in got_other)
-    base = M.writer_gate_command(ctx, phase, task)
-    witnessed = M.writer_gate_command(ctx, phase, task, None,
-                                      _run_witness.foreground_left(ran))
-    check("lod5 the command the witness compares for that run is the handed "
-          "command's spelling - the base with `--leave-out browser` - and the "
-          "base hands nothing out: %r" % ((base, witnessed),),
-          witnessed == _run_witness.handed_command(base, ["browser"])
-          and witnessed == base + " --leave-out browser"
-          and "--leave-out" not in base)
-    _leave_out_repeat_cases(check, M, manifest, ctx, sweep, left)
-
-
-def _leave_out_repeat_cases(check, M, manifest, ctx, sweep, left):
-    """(lod6-8) `writer_gate` end to end over a writer run that left the slow
-    browser check out: the stream shows the handed `--leave-out` command, the
-    witness takes it, and the drive's repeat names the run AND the step it
-    left out - without `--leave-out` the recorder computes another identity,
-    repeats nothing, and the drive measures the whole gate, slow step
-    included. Every seam but the witness and the argv is stubbed: the
-    recorder is a function that keeps the argv it was given."""
-    phase = manifest["phases"][0]
-    task = dict(phase["tasks"][0])
-    run_id = "2026-12-07T10:00:00Z.lod001"
-    run = {"runId": run_id, "status": M.GATE_PASSED,
-           "observations": {"ranTotal": 3, "treeMutated": []},
-           "steps": [dict(sweep)], "leftToPhaseGate": [dict(left)]}
-    digest = _evio.record_digest(run)
-    # The stream's command is spelled here, not by the function under test:
-    # the base the drive hands, with the flag the prompt appends.
-    handed = M.writer_gate_command(ctx, phase, task) + " --leave-out browser"
-    where = tempfile.mkdtemp(prefix="drive-leave-out-")
-    try:
-        stream = os.path.join(where, "writer.jsonl")
-        events = [
-            {"type": "system", "subtype": "init", "session_id": "s"},
-            {"type": "assistant", "message": {"content": [
-                {"type": "tool_use", "id": "toolu_1", "name": "Bash",
-                 "input": {"command": handed}}]}},
-            {"type": "user", "message": {"content": [
-                {"type": "tool_result", "tool_use_id": "toolu_1",
-                 "is_error": False,
-                 "content": "GATE GREEN: every step passed\n"
-                            "  evidence: recorded %s\n  record %s\n"
-                            % (run_id, digest)}]}},
-            {"type": "result", "subtype": "success", "result": "done"}]
-        with open(stream, "w", encoding="utf-8") as fh:
-            fh.write("".join(json.dumps(e) + "\n" for e in events))
-        held = {"run": run}
-        calls = []
-
-        def run_verb(ctx_, script, args, stdin=None, record=False):
-            calls.append((script, list(args)))
-            # The recorder repeats the run only for the identity it ran over:
-            # the steps it left out are part of what is asked.
-            if "--leave-out" in args and "--reuse-only" in args:
-                held["run"] = dict(run, reusedFrom={"runId": run_id})
-            else:
-                held["run"] = dict(run, runId=run_id + "-measured")
-            return 0, "GATE GREEN", ""
-        stubs = {"plan_task": lambda ctx_, task_: task_,
-                 "start_run": lambda task_: held["run"],
-                 "drive_measured": lambda *a: False,
-                 "read_launch": lambda *a, **k: None,
-                 "rerun_owed": lambda *a: False,
-                 "writer_streams": lambda ctx_, task_: [stream],
-                 "note_task": lambda *a, **k: None,
-                 "run_verb": run_verb,
-                 "keep_measured": lambda *a: None,
-                 "keep_pairs": lambda *a: None,
-                 "receipt_path": lambda *a: os.path.join(where, "receipt"),
-                 "timing_said": lambda *a: None,
-                 "sample_check": lambda *a, **k: (None, "no suite sampled")}
-        for name, fn in stubs.items():
-            setattr(M, name, fn)
-        here = dict(ctx, did=[])
-        M.writer_gate(here, manifest, phase, task)
-        repeats = [a for s_, a in calls if s_ == "run-test-gate.py"]
-        argv = repeats[0] if repeats else []
-        pairs = [argv[i + 1] for i, w in enumerate(argv[:-1])]
-        flags = list(zip(argv, pairs))
-        check("lod6 the witness takes the writer's `--leave-out` run, and the "
-              "drive's one repeat of it names the run and the step it left "
-              "out: %r" % ((repeats, here["did"]),),
-              len(repeats) == 1
-              and flags.count(("--reuse-only", "%s:%s" % (run_id, digest))) == 1
-              and flags.count(("--leave-out", "browser")) == 1)
-        check("lod7 ...the repeat stands as the gate, and the did-line says "
-              "the step is left to the phase gate, which measures it: %r"
-              % (here["did"],),
-              sum(1 for c in here["did"]
-                  if "the writer's witnessed run %s" % (run_id,) in c
-                  and "browser left to the phase gate" in c) == 1
-              and not any("did not repeat" in c or "not witnessed" in c
-                          for c in here["did"]))
-        calls[:] = []
-        held["run"] = run
-        bare = os.path.join(where, "bare.jsonl")
-        with open(bare, "w", encoding="utf-8") as fh:
-            fh.write("".join(json.dumps(e) + "\n" for e in [
-                dict(ev, message={"content": [dict(
-                    ev["message"]["content"][0],
-                    input={"command": M.writer_gate_command(ctx, phase, task)})]})
-                if ev.get("type") == "assistant" else ev for ev in events]))
-        M.writer_streams = lambda ctx_, task_: [bare]
-        here = dict(ctx, did=[])
-        got = M.writer_gate(here, manifest, phase, task)
-        check("lod8 THE OTHER DIRECTION: a stream that ran the base command, "
-              "with no `--leave-out`, does not witness a run whose record left "
-              "the step out - the drive measures, saying why: %r"
-              % ((got, here["did"], calls),),
-              got is None and calls == []
-              and sum(1 for c in here["did"] if "not witnessed" in c) == 1)
-    finally:
-        shutil.rmtree(where, ignore_errors=True)
-
-
-def _ucp_stream(where, command, run_id, digest):
-    """A writer stream that ran `command` in the foreground, answered by the
-    recorder's green verdict for `run_id` and `digest` - what the witness takes."""
-    stream = os.path.join(where, "writer-%s.jsonl" % (run_id[-6:],))
-    events = [
-        {"type": "system", "subtype": "init", "session_id": "s"},
-        {"type": "assistant", "message": {"content": [
-            {"type": "tool_use", "id": "toolu_1", "name": "Bash",
-             "input": {"command": command}}]}},
-        {"type": "user", "message": {"content": [
-            {"type": "tool_result", "tool_use_id": "toolu_1", "is_error": False,
-             "content": "GATE GREEN: every step passed\n"
-                        "  evidence: recorded %s\n  record %s\n"
-                        % (run_id, digest)}]}},
-        {"type": "result", "subtype": "success", "result": "done"}]
-    with open(stream, "w", encoding="utf-8") as fh:
-        fh.write("".join(json.dumps(e) + "\n" for e in events))
-    return stream
-
-
-def _ucp_writer_gate(M, ctx, manifest, phase, task, run, where):
-    """`(got, calls, did)` of `writer_gate` over the writer's witnessed `run`:
-    every seam but the proof, the declared-step check and the witness stubbed,
-    the recorder a function keeping each argv - a repeat it was asked for
-    reads as repeated, anything else as the drive's own measurement."""
-    run_id = run["runId"]
-    stream = _ucp_stream(where, M.writer_gate_command(ctx, phase, task),
-                         run_id, _evio.record_digest(run))
-    held = {"run": run}
-    calls = []
-
-    def run_verb(ctx_, script, args, stdin=None, record=False):
-        calls.append((script, list(args)))
-        held["run"] = (dict(run, reusedFrom={"runId": run_id})
-                       if "--reuse-only" in args
-                       else dict(run, runId=run_id + "-measured"))
-        return 0, "GATE GREEN", ""
-    stubs = {"plan_task": lambda ctx_, task_: task_,
-             "start_run": lambda task_: held["run"],
-             "drive_measured": lambda *a: False,
-             "read_launch": lambda *a, **k: None,
-             "rerun_owed": lambda *a: False,
-             "writer_streams": lambda ctx_, task_: [stream],
-             "note_task": lambda *a, **k: None,
-             "run_verb": run_verb,
-             "keep_measured": lambda *a: None,
-             "keep_pairs": lambda *a: None,
-             "receipt_path": lambda *a: os.path.join(where, "receipt"),
-             "timing_said": lambda *a: None,
-             "sample_check": lambda *a, **k: (None, "no suite sampled")}
+    start = "2026-12-08T09:00:00Z"
+    task = {"id": "P1.1", "startedAt": start, "files": [_WF_SRC, _WF_TEST],
+            "tests": {"mode": "tdd", "add": ["%s: new1" % (_WF_TEST,)],
+                      "gate": ["python3 sweep.py %s" % (_WF_TEST,)]}}
+    phase = {"id": PHASE, "tasks": [task]}
+    manifest = {"meta": {"buildCommands": {}}, "phases": [phase]}
+    row = {"runId": "R1", "status": _evio.RUN_PASSED,
+           "testedState": {"head": "abc1234"},
+           "observations": {"coverage": [_WF_TEST]}}
+    step = {"name": "sweep", "exit": 0}
+    stubs = {"proof_test_paths": lambda block: [_WF_TEST],
+             "writer_test_text": lambda *a: ("python3 sweep.py %s" % (_WF_TEST,), None),
+             "held_run": lambda *a: {"runId": "R1"},
+             "held_green_moved": lambda *a: None,
+             "held_and_measured": lambda ctx_, run_id: (row, row, None),
+             "proof_steps": lambda *a, **k: [(step, M.STEP_EXACT)],
+             "step_standing": lambda *a, **k: None,
+             "step_count": lambda st: 2}
     for name, fn in stubs.items():
         setattr(M, name, fn)
-    here = dict(ctx, did=[])
-    got = M.writer_gate(here, manifest, phase, task)
-    return got, calls, here["did"]
+    proof = {"block": {}, "head": "abc1234", M.FIX_LEG_OWES: {"collected": 1}}
+    ctx = {"project": os.path.realpath(_harness.fixture_root("drive-gb-")), "did": []}
+
+    def marked(*runs):
+        return dict(task, notes=[{"text": _fr.mark_note_text(
+            ctx["project"], task, M.WITNESSED_MARK, run)} for run in runs])
+    bound = M.gate_binding(ctx, manifest, phase, marked(), proof)
+    other = M.gate_binding(ctx, manifest, phase, marked("R0"), proof)
+    refused = M.gate_binding(ctx, manifest, phase, marked("R0", "R1"), proof)
+    check("gb1 a fix leg never binds to a run a witnessed start mark names, and "
+          "says so; a run the drive measured - no mark, or a mark naming "
+          "another run - binds as before: %r" % ((bound, other, refused),),
+          bound[0] == "R1" and bound[2] is None
+          and other[0] == "R1" and other[2] is None
+          and refused[:2] == (None, None)
+          and "witnessed start mark" in str(refused[2]))
 
 
-def _unknown_count_cases(check):
-    """(ucp) A writer's witnessed run whose runners printed no check count
-    (`ranTotal` null) stands for the task gate when every gate step exited 0,
-    at least one named a suite it ran, and the task's own suites are among
-    the named with no sweep row of zero cases - the drive repeats it and
-    measures nothing a second time. A step naming no suite (a linter beside
-    the sweep) passes on its exit 0 and is listed in the proof; what it ran
-    is held by `declared_step_refusal`, which `writer_run` calls right after
-    the proof (ucp10 pins that pairing end to end). The same run is refused
-    for a task whose suites none of its steps name, a run none of whose
-    steps names a suite is refused, and a positive count is accepted as
-    before; the basis says which proof was taken.
-
-    RED-FIRST, BOTH DIRECTIONS: `run_measured` accepting any exit-0
-    null-count run turns ucp2, ucp6, ucp8 and ucp11 red; requiring the count
-    again turns ucp1, ucp3, ucp5 and ucp9 red; refusing a step that names
-    nothing, as the proof once did, turns ucp3 and ucp9 red; dropping the
-    `cases > 0` reading of a sweep row turns ucp11 red; `writer_run` skipping
-    `declared_step_refusal` turns ucp10 red - each mutation reddens other
-    cases beside those, by wording. The two tasks differ only in the suite `tests.add` names, so the run
-    handed to both is byte for byte the same."""
-    M, why = _load("drive_phase_unknown_count")
+def _drive_gate_cases(check):
+    """(wg, wr, gb) The task gate is the one run the drive makes after the
+    writer's session: a writer's own green recorder run, in any shape its
+    stream shows, is never taken or repeated, a red the drive measures over
+    a writer's green goes back to the session, and a fix leg never binds to
+    a run an older drive took from a writer."""
+    M, why = _load("drive_phase_drive_gate")
     if M is None:
-        check("ucp1 the driver loads", False, why)
+        check("wg1 the driver loads", False, why)
         return
-    manifest = {"meta": {"version": 2, "buildCommands": {
-        "sweep": "python3 sweep.py tests/test_mine.py"}},
-        "phases": [{"id": "P1", "testGate": ["sweep"], "tasks": [
-            {"id": "P1.1", "status": "in_progress",
-             "tests": {"gate": ["sweep"],
-                       "add": ["tests/test_mine.py: the new case"]}}]}]}
-    phase = manifest["phases"][0]
-    mine = phase["tasks"][0]
-    theirs = dict(mine, tests={"gate": ["sweep"],
-                               "add": ["tests/test_theirs.py: the new case"]})
-    ctx = {"manifest": "/p/docs/audit/audit-plan.json", "project": "/p",
-           "config": {}}
-    sweep = {"name": "sweep", "command": "python3 sweep.py tests/test_mine.py",
-             "exit": 0, "ran": None, "suiteReader": "none"}
-    derived = {"name": "affected/python: tests/test_near.py", "exit": 0,
-               "ran": None, "suiteReader": "none"}
-    run = {"runId": "2026-12-07T10:00:00Z.ucp001", "status": M.GATE_PASSED,
-           "observations": {"ranTotal": None, "treeMutated": []},
-           "steps": [dict(sweep), dict(derived)]}
-    why, proof = M.run_measured(run, mine)
-    check("ucp1 a null-count run whose sweep step's command names the task's "
-          "own suite, every step exiting 0 and naming what it ran, is a green "
-          "measurement, and the proof names the suites it found: %r"
-          % ((why, proof),),
-          why is None and proof is not None
-          and "no runner printed a check count" in proof
-          and "tests/test_mine.py" in proof and "tests/test_near.py" in proof)
-    why, proof = M.run_measured(run, theirs)
-    check("ucp2 THE OTHER DIRECTION: the same run for a task whose own suite "
-          "no step names is refused, naming the suite it did not find: %r"
-          % ((why, proof),),
-          proof is None and why is not None
-          and "printed no check count" in why
-          and "tests/test_theirs.py" in why)
-    silent = dict(run, steps=[dict(sweep), {"name": "lint", "command":
-                                            "ruff check src", "exit": 0,
-                                            "ran": None}])
-    why, proof = M.run_measured(silent, mine)
-    check("ucp3 a sweep step naming the task's own suite beside a lint step "
-          "naming none, all exiting 0, is accepted, and its proof lists lint "
-          "as a step that named nothing, in text with no did-line clause "
-          "separator: %r" % ((why, proof),),
-          why is None and proof is not None
-          and "step(s) lint named no suite" in proof
-          and "tests/test_mine.py" in proof and "; " not in proof)
-    linters = dict(run, steps=[{"name": "lint", "command": "ruff check src",
-                                "exit": 0, "ran": None},
-                               {"name": "validate", "command":
-                                "python3 validate.py", "exit": 0, "ran": None}])
-    why, proof = M.run_measured(linters, mine)
-    check("ucp8 a run whose gate steps are only lint and validate, every one "
-          "exiting 0 with no count, is still refused - no gate step names a "
-          "suite it ran: %r" % ((why, proof),),
-          proof is None and why is not None
-          and "no gate step names a suite it ran (lint, validate)" in why)
-    zeroed = dict(run, steps=[dict(sweep, sweepCases={"total": 0, "files": [
-        {"path": "tests/test_mine.py", "cases": 0}]}), dict(derived)])
-    why, proof = M.run_measured(zeroed, mine)
-    check("ucp11 an own suite whose sweep row shows zero cases does not count "
-          "as run, though the sweep's command names it: %r" % ((why, proof),),
-          proof is None and why is not None
-          and "tests/test_mine.py ran zero cases" in why)
-    counted = dict(run, observations={"ranTotal": 3, "treeMutated": []},
-                   steps=[{"name": "lint", "exit": 0, "ran": 3}])
-    why, proof = M.run_measured(counted, theirs)
-    zero = dict(counted, observations={"ranTotal": 0, "treeMutated": []})
-    why_zero, proof_zero = M.run_measured(zero, theirs)
-    check("ucp4 a positive count is accepted as before, its proof the count, "
-          "and a count of no check is refused: %r"
-          % ((why, proof, why_zero, proof_zero),),
-          why is None and proof == "its runners counted 3 check(s)"
-          and proof_zero is None and "counted no check" in str(why_zero))
-    where = tempfile.mkdtemp(prefix="drive-unknown-count-")
-    try:
-        got, calls, did = _ucp_writer_gate(M, ctx, manifest, phase,
-                                           dict(mine), run, where)
-        argv = [a for s_, a in calls if s_ == "run-test-gate.py"]
-        check("ucp5 writer_gate takes the null-count run as the gate: its one "
-              "recorder call repeats the writer's run (`--reuse-only`), none "
-              "measures again (`--no-reuse`), and the did-line names the "
-              "proof: %r" % ((argv, did),),
-              got is not None and len(argv) == 1
-              and argv[0].count("--reuse-only") == 1
-              and "--no-reuse" not in argv[0]
-              and sum(1 for c in did if "witnessed run %s" % (run["runId"],) in c
-                      and "no runner printed a check count" in c) == 1)
-        got, calls, did = _ucp_writer_gate(M, ctx, manifest, phase,
-                                           dict(theirs), run, where)
-        check("ucp6 THE OTHER DIRECTION: for the task none of whose suites the "
-              "run names, writer_gate repeats nothing and says why the drive "
-              "measures the gate: %r" % ((got, calls, did),),
-              got is None and calls == []
-              and sum(1 for c in did if "measured by the drive" in c
-                      and "tests/test_theirs.py" in c) == 1)
-        _ucp_linted_cases(check, M, ctx, sweep, where)
-    finally:
-        shutil.rmtree(where, ignore_errors=True)
-
-
-def _ucp_linted_cases(check, M, ctx, sweep, where):
-    """(ucp9-10) `writer_gate` over a null-count sweep+lint run whose gate
-    declares both steps: the lint step names no suite, so the proof does not
-    read what it ran - `declared_step_refusal`, called by `writer_run` right
-    after the proof, does. The run whose lint ran the declared command is
-    repeated; the same run whose lint ran another command is measured
-    again, the did-line naming the command, not the proof, as the reason."""
-    manifest = {"meta": {"version": 2, "buildCommands": {
-        "sweep": "python3 sweep.py tests/test_mine.py",
-        "lint": "ruff check src"}},
-        "phases": [{"id": "P1", "testGate": ["sweep", "lint"], "tasks": [
-            {"id": "P1.1", "status": "in_progress",
-             "tests": {"gate": ["sweep", "lint"],
-                       "add": ["tests/test_mine.py: the new case"]}}]}]}
-    phase = manifest["phases"][0]
-    task = phase["tasks"][0]
-    run = {"runId": "2026-12-07T10:00:00Z.ucp009", "status": M.GATE_PASSED,
-           "observations": {"ranTotal": None, "treeMutated": []},
-           "steps": [dict(sweep), {"name": "lint", "command": "ruff check src",
-                                   "exit": 0, "ran": None}]}
-    got, calls, did = _ucp_writer_gate(M, ctx, manifest, phase, dict(task),
-                                       run, where)
-    argv = [a for s_, a in calls if s_ == "run-test-gate.py"]
-    check("ucp9 writer_gate takes a null-count sweep+lint run, lint naming no "
-          "suite, as the gate: one recorder call, carrying `--reuse-only` "
-          "once, and the did-line lists lint as a step that named nothing: %r"
-          % ((argv, did),),
-          got is not None and len(argv) == 1
-          and argv[0].count("--reuse-only") == 1
-          and "--no-reuse" not in argv[0]
-          and sum(1 for c in did if "witnessed run %s" % (run["runId"],) in c
-                  and "step(s) lint named no suite" in c) == 1)
-    other = dict(run, runId="2026-12-07T10:00:00Z.ucp010",
-                 steps=[dict(sweep), {"name": "lint", "command":
-                                      "ruff check other", "exit": 0,
-                                      "ran": None}])
-    why, proof = M.run_measured(other, task)
-    got, calls, did = _ucp_writer_gate(M, ctx, manifest, phase, dict(task),
-                                       other, where)
-    check("ucp10 THE PAIRING: the same run with lint running another command "
-          "than the gate declares passes the proof (it does not read a "
-          "nameless step's command) and is still measured again - no "
-          "recorder call repeats it, and the did-line names the other "
-          "command: %r" % ((why, got, calls, did),),
-          why is None and got is None and calls == []
-          and sum(1 for c in did if "measured by the drive" in c
-                  and "step lint ran another command than the gate declares"
-                  in c) == 1)
-
-
-def _writer_gate_cases(check):
-    """A writer's own recorded run, witnessed by its stream on the tree being
-    filed, is the start's gate: the drive repeats it rather than measuring.
-    The tree edited after it, a red, or a run the stream does not show each
-    measure as before, and a fix leg never binds to the writer's run."""
-    _leave_out_drive_cases(check)
-    _unknown_count_cases(check)
-    M, why = _load("drive_phase_writer_gate")
-    if M is None:
-        check("wgw1 the driver loads", False, why)
-        return
+    _gate_binding_witness_cases(check)
     fixed = {_WF_SRC: "v = 2\n", _WF_TEST: _WG_NEW_SUITE}
-    got = _wg_run(M, "wg-ok", (_wf_gate(),),
-                  dict(edit=fixed, result=_said("zero"), gate="run"))
-    writer = _wg_writer_run(got)
-    body = _filed_body(got["mpath"], "P1.1") or {}
-    task = tasks_of(got["mpath"])["P1.1"]
-    # The filing's `filedOverRun` is read into its record: filed over the
-    # task's newest run, the record outdates none.
-    claim = task.get("writerClaim") or {}
-    over = ((task.get("lastRun") or {}).get("runId")
-            if "outdatesRun" in claim and claim["outdatesRun"] is None else None)
-    repeat = [r for r in got["rows"] if r.get("runId") == over]
-    red = body.get("redFirst") or {}
-    check("wgw2 a witnessed green writer run on the final tree is the start's "
-          "gate: the drive's one task-gate run names it (%r) and measures "
-          "nothing, the filing is over the repeat of it, and the did-line says "
-          "so: %r" % (writer, (got["line"][-700:], [a for a, _o in got["calls"]],
-                               over, [r.get("runId") for r in got["rows"]]),),
-          bool(writer) and len(got["calls"]) == 1
-          and [v.rpartition(":")[0] for v in _wg_reuse_only(got)] == [writer]
-          and got["measured"] == 0
-          and len(repeat) == 1
-          and (repeat[0].get("reusedFrom") or {}).get("runId") == writer
-          and any("the writer's witnessed run %s" % (writer,) in c for c in got["did"]))
-    check("wgw3 ...and the red-first fix leg is not bound to the writer's run - "
-          "the drive measured it: %r" % (red,),
-          red.get("status") == "proved"
-          and red.get(_fr.FIX_LEG_RUN_FIELD) != writer
-          and red.get(_fr.FIX_LEG_FIELD) != _fr.FIX_LEG_BY_GATE)
-    check("wgw4 ...and the task closes on it: %r" % (got["line"][-300:],),
-          tasks_of(got["mpath"])["P1.1"].get("status") == "done")
-
-    got = _wg_run(M, "wg-edited", (_wf_gate(),),
-                  dict(edit=fixed, result=_said("zero"), gate="run",
-                       after={_WF_SRC: "v = 2  # edited after the gate\n"}))
-    check("wgw5 the tree edited after the witnessed run: the repeat the drive "
-          "asked for did not repeat, so the gate was measured, and the "
-          "did-line says so: %r" % ((got["did"], len(got["calls"]), got["measured"]),),
-          got["measured"] == 1
-          and any("did not repeat" in c for c in got["did"]))
-
-    got = _wg_run(M, "wg-red", (_wf_gate(), "grep -q fixed src/mine.py"),
-                  dict(edit=fixed, result=_said("zero"), gate="run"))
-    check("wgw6 a writer red is never repeated: the drive measured the gate "
-          "itself, naming no run to repeat, and said why: %r"
-          % ((got["did"], [("--no-reuse" in a) for a, _o in got["calls"]], got["measured"]),),
-          len(got["calls"]) == 1 and not _wg_reuse_only(got)
-          and got["measured"] == 1
-          and any("measured by the drive" in c and "failed" in c
-                  for c in got["did"]))
-
-    got = _wg_run(M, "wg-plant", (_wf_gate(),),
-                  dict(edit=fixed, result=_said("zero"), gate="plant"))
-    check("wgw7 a recorded run the writer's stream does not show is not the "
-          "gate: the drive measured, saying the run is not witnessed: %r"
-          % ((got["did"], [("--no-reuse" in a) for a, _o in got["calls"]], got["measured"]),),
-          not _wg_reuse_only(got)
-          and got["measured"] == 1
-          and any("not witnessed" in c for c in got["did"]))
-
-    def disagreeing(_run):
-        return [(_WF_TEST, 999, _wf_gate())]
-    got = _wg_run(M, "wg-sample", (_wf_gate(),),
-                  dict(edit=fixed, result=_said("zero"), gate="run"),
-                  sample=disagreeing)
-    check("wgw8 a sampled suite whose count differs from the record: the whole "
-          "gate is measured again and the did-line says the writer's run "
-          "disagreed with the drive's sample: %r"
-          % ((got["did"], [("--no-reuse" in a) for a, _o in got["calls"]], got["measured"]),),
-          [("--no-reuse" in a) for a, _o in got["calls"]] == [False, True]
-          and got["measured"] == 1
-          and any("disagreed with the drive's sample" in c for c in got["did"]))
-
-    def none_offered(_run):
-        return []
-    got = _wg_run(M, "wg-nosample", (_wf_gate(),),
-                  dict(edit=fixed, result=_said("zero"), gate="run"),
-                  sample=none_offered)
-    check("wgw9 THE TWIN of wgw8: no suite to sample is said and blocks nothing "
-          "- the writer's run stands: %r" % ((got["did"], got["measured"]),),
-          got["measured"] == 0
-          and any("no suite was sampled" in c for c in got["did"]))
+    exact = _wg_run(M, "wg-exact", (_wf_gate(),),
+                    dict(edit=fixed, result=_said("zero"), gate="run"))
+    check("wg1 a writer stream holding the recorder call byte for byte, in the "
+          "foreground, with its green recorded run: the drive still measures "
+          "the gate once, names no run to repeat, and says nothing of a "
+          "witnessed run: %r" % (_wg_said(exact),),
+          _wg_measured_once(exact))
+    shapes = (("tail", "{cmd} 2>&1 | tail -40", False),
+              ("background", "{cmd} > gate.log 2>&1", True))
+    seen = [("exact", exact)]
+    for label, shape, background in shapes:
+        seen.append((label, _wg_run(M, "wg-%s" % (label,), (_wf_gate(),),
+                                    dict(edit=fixed, result=_said("zero"),
+                                         gate="run", gate_shape=shape,
+                                         gate_background=background))))
+    check("wg2 every shape a writer gives the recorder call - piped to tail, "
+          "in the background with a redirect, as written - is measured by the "
+          "drive once and repeated by none: %r"
+          % ([(label, _wg_said(got)) for label, got in seen],),
+          [label for label, got in seen if _wg_measured_once(got)]
+          == ["exact", "tail", "background"])
+    # The writer's verdict is read off the stub's own log of the run it made:
+    # the ledger rows read after a red keep the drive's run, not the writer's.
+    held = tempfile.mkdtemp(prefix="drive-wr-log-")
+    log_path = os.path.join(held, "gate.log")
+    before = os.environ.get("WS_GATE_LOG")
+    os.environ["WS_GATE_LOG"] = log_path
+    try:
+        red = _wg_run(M, "wg-red", (_wf_gate(), "grep -q fixed src/mine.py"),
+                      dict(edit=dict(fixed, **{_WF_SRC: "v = 2  # fixed\n"}),
+                           result=_said("zero"), gate="run",
+                           after={_WF_SRC: "v = 2\n"}))
+        writer_said = _read(log_path).decode("utf-8", "replace") \
+            if os.path.isfile(log_path) else ""
+    finally:
+        if before is None:
+            os.environ.pop("WS_GATE_LOG", None)
+        else:
+            os.environ["WS_GATE_LOG"] = before
+        shutil.rmtree(held, ignore_errors=True)
+    check("wr1 a writer session whose own run was green, then a red gate the "
+          "drive measured: the decision is gate-red-writer, its explain names "
+          "the failing step and offers resume: %r"
+          % ((red["line"][-300:], red["explained"][-900:], writer_said[:200]),),
+          writer_said.startswith("0\n") and "GATE GREEN" in writer_said
+          and red["measured"] == 1 and len(red["calls"]) == 1
+          and "gate-red-writer" in red["line"]
+          and "grep -q fixed src/mine.py" in red["explained"]
+          and "--answer resume" in red["explained"])
 
 
 def _writer_invariant_cases(check):
@@ -12273,7 +11941,7 @@ def _wave_regate_cases(check):
     says it did not (`regate: false`) is not."""
     M, why = _load("drive_phase_wave_regate")
     if M is None:
-        check("wg1 the driver loads", False, why)
+        check("wgr1 the driver loads", False, why)
         return
     seen = {}
     for label, forced in (("null", None), ("false", False)):
@@ -12301,13 +11969,13 @@ def _wave_regate_cases(check):
         seen[label] = (gates, text)
     null_gates, null_text = seen["null"]
     false_gates, false_text = seen["false"]
-    check("wg1 regate null re-gates each member on the phase tree after its own "
+    check("wgr1 regate null re-gates each member on the phase tree after its own "
           "tree's gate, and says so: %r %r" % (null_gates, null_text),
           sorted(g for g in null_gates if not g[1]) == [("P1.1", False),
                                                         ("P1.2", False)]
           and "re-gate P1.1 green" in null_text
           and "re-gate P1.2 green" in null_text)
-    check("wg2 ALLOW: regate false measures the gate once, in the member's tree: "
+    check("wgr2 ALLOW: regate false measures the gate once, in the member's tree: "
           "%r %r" % (false_gates, false_text),
           not [g for g in false_gates if not g[1]]
           and "re-gate" not in false_text)
@@ -23042,10 +22710,10 @@ def _banner_units(check):
     _step_rig(M, phase, answers={"run-test-gate.py": (0, _NO_OVERLAP, "")})
     ctx = _step_ctx()
     stop = _caught(M.gate_step, ctx, _step_plan(phase), phase, task_u)
-    check("gb1 a task gate that ran none of the task's paths is reported as "
+    check("gbr1 a task gate that ran none of the task's paths is reported as "
           "`gate P1.1 green (NO OVERLAP)`, not a plain green: %r" % (ctx["did"],),
           stop is None and ctx["did"] == ["gate P1.1 green (NO OVERLAP)"])
-    # gb1 is the twin of gb5: a record deferring nothing adds no clause.
+    # gbr1 is the twin of gb5: a record deferring nothing adds no clause.
     deferring = dict(task_u, lastRun={
         "runId": "R1", "at": "2026-11-29T00:00:00Z", "status": "passed",
         "steps": [], "gateSource": "task",
@@ -23906,7 +23574,7 @@ def _retired_return_cases(check, M):
 # `drive_phase`, `walk_wave`, `step_member`, `add_tree`, `close_wave`,
 # `integrate_member`, `advance`, `apply_answer`, `drive_locked`,
 # `writer_argv` - over facts and fake verbs, no repository):
-#   wv5m wz1 wa1 wa2 wu1 wu2 wc1 wc2 wr1-wr3 wp0 wp1 nr0 nr1 nr4-nr6 wh1-wh3
+#   wv5m wz1 wa1 wa2 wu1 wu2 wc1 wc2 wrs1 wr2 wr3 wp0 wp1 nr0 nr1 nr4-nr6 wh1-wh3
 #   wt1-wt6 wt6r sk1-sk3, and the cadence's red, still-running,
 #   absent, hours, closes-and-hours and config details -> `_wave_unit_cases`
 # Paths no drive in this block reaches, held by a unit case alone: a red CI
@@ -25203,7 +24871,7 @@ def _red_sibling_units(check):
     world = _wave_state(M, {"P1.1": _WAVE_TREE, "P1.2": _WAVE_TREE2})
     ctx = _step_ctx()
     said = _caught(M.walk_wave, ctx)
-    check("wr1 a red sibling does not hold back a green one: the first member's "
+    check("wrs1 a red sibling does not hold back a green one: the first member's "
           "red gate is computed while the second closes in the same walk, each "
           "in its own tree, and the red one's decision is what is printed, as a "
           "decision rather than among the dispatches; the wave keeps no "
@@ -29475,7 +29143,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("xs-block", "_writer_scope_cases"),
           ("wl-block", "_writer_lock_cases"),
           ("wi-block", "_writer_invariant_cases"),
-          ("wgw-block", "_writer_gate_cases"),
+          ("wgd-block", "_drive_gate_cases"),
           ("wj-block", "_writer_reading_cases"),
           ("dl-block", "_lock_stop_cases"),
           ("ds-block", "_submit_cases"),

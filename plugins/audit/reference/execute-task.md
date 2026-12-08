@@ -394,38 +394,15 @@ verb writes and refuses, and what the run commands leave behind, is
      `--reuse-only RUNID:DIGEST`, the id and the `record` digest the earlier run printed, so
      a row written into the plan by anything but a run you saw is never taken as green.
 
-     A writer SESSION the drive dispatches is handed one gate command instead of the gate's
-     own list: this recorder call, absolute, with `--no-reuse`. A gate step the same prompt
-     tells the writer not to run, because its recorded mean outlives the Bash tool's
-     foreground bound, is named on that command with `--leave-out <step>`
-     (`_run_witness.handed_command`): the run does not run it, and its record lists it under
-     `leftToPhaseGate` with that bound as the basis, never among the steps that passed. The
-     recorder refuses the flag for a step whose recorded mean is under the bound or that the
-     phase gate does not hold, and a prompt whose slow step the phase gate does not hold is
-     handed no gate command at all, saying so. Its run stands as the task's
-     gate only when it is a green measurement of every declared step it did not leave out
-     that way - the phase gate measures those - proved to have run something, and the
-     session's own stream shows that exact command, run in the foreground, with a result recording that run
-     and its `record` digest (`_run_witness.witness`). The drive then repeats it with
-     `--reuse-only`, and the recorder recomputes the identity on the tree as it stands, so an
-     edit after the run measures. A red, an unwitnessed or a planted run is measured by the
-     drive, and a red-first fix leg never binds to the writer's run.
-
-     A printed check count is one proof that the run ran something, not the only one
-     (`drive-phase.run_measured`). A positive `ranTotal` is that proof, and a count of no
-     check is refused. Where no runner printed a count (`ranTotal` null), the run is proved
-     non-empty when every gate step exited 0, at least one named a suite it ran - a derived
-     step's listed suites, the files a sweep printed a row for, the suite paths its kept
-     command names - and the task's own suites (its `tests.add` files and the suites its
-     declared files selected) are among the named, none of them a sweep row of zero cases
-     (`drive-phase.named_suites_proof`). A step that names no suite, such as a validator or
-     linter beside the sweep, passes on its exit 0 and the proof lists it as one that named
-     nothing; a run none of whose steps names a suite is still refused. The proof does not
-     read what such a step ran: the declared-step check that follows it
-     (`drive-phase.declared_step_refusal`) holds every declared step to the command the
-     gate declares, so a step that ran another command is measured by the drive. The
-     drive's line for the task says which proof it took, or why it refused and measured
-     the gate itself.
+     A writer SESSION the drive dispatches is handed no recorder command and no gate command:
+     its prompt lists, to run bare in the foreground, one path-scoped command per suite the
+     task adds, the suites its declared files can break when that selection answers, and the
+     pre-gate, and says the drive measures the task's gate after the session. Whatever the
+     session runs, the recorder included, its run is never the task's gate: the drive measures
+     the gate itself, and a red goes back to the session with its failing lines
+     (`gate-red-writer`). A plan written by an older drive may still carry a `witnessed` start
+     mark naming a writer's run it took as the gate; a red-first fix leg never binds to that run
+     (`drive-phase.gate_binding`).
 
      It needs no `--project-dir`: with none it records into the project the manifest is in —
      its git toplevel, or its nearest `.claude/` outside its `docs/audit` directory
@@ -458,9 +435,9 @@ verb writes and refuses, and what the run commands leave behind, is
      A subagent executor's own run is what it develops against; **this** run is the one that
      becomes evidence. It has to be yours and not its, for the reason the script exists at all:
      the bracket, the check count, the coverage answer and the tree comparison are only true of a
-     run the wrapper made. The one exception is the writer session the drive dispatches, above:
-     its run IS the wrapper's, made through the command the drive printed, and it stands only as
-     that paragraph says - witnessed by the session's own stream and repeated by name. `--task` resolves that task's `tests.gate` when it declares one and falls
+     run the wrapper made. Every recorded task gate is a run the drive or you made, and the
+     writer session the drive dispatches is no exception: it is handed no recorder command, as
+     above. `--task` resolves that task's `tests.gate` when it declares one and falls
      back to the phase's otherwise, saying which — the preamble names the task and the phase, and
      a `graded by:` line sits under the `GATE …` banner — so a task with no gate of its own is never
      credited with having passed one. **A gate cleared on purpose is not "no gate":** a task whose

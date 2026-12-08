@@ -3,7 +3,7 @@
 The cases for `status/audit-lookup.py` - one question, one answer, one pointer.
 
 THE DISCIPLINE EVERY CASE HOLDS TO: a lookup that matches nothing SAYS SO
-(`al1`, `al5`, `al7`) and never reads a sibling id or a similar path as the
+(`al0`, `al5`, `al7`) and never reads a sibling id or a similar path as the
 answer instead - `al7` is the over-fire case, a path that almost matches an
 indexed one, and it must come back exactly as unmatched as a path sharing
 nothing with the index at all. An id that exists but does not apply to the
@@ -15,7 +15,6 @@ Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 import contextlib
 import io
 import json
-import shlex
 import os
 import shutil
 import subprocess
@@ -62,7 +61,7 @@ def _cases(check):
 
     # --- cancel -------------------------------------------------------------
     found, msg = M.cancel_lookup(man, [], "P9.9")
-    check("al1 an id this manifest does not have at all is the one true miss "
+    check("al0 an id this manifest does not have at all is the one true miss "
           "- found is False and the message names the id: %r" % (msg,),
           found is False and "P9.9" in msg)
 
@@ -1911,115 +1910,225 @@ def _gate_items(lines):
     return items
 
 
-def _recorder_command_cases(check):
-    """The writer the drive dispatches is handed ONE command where the gate's
-    commands were listed - the recorder's, whose output the drive reads - and
-    the plain composition, which the measurement's plain arm reads, keeps the
-    list. A writer suite with its own command, and the phase-gate sentence,
-    stay as they were in both."""
-    recorder = ("'/usr/bin/python3' '/p/run-test-gate.py' '/p/plan.json' P1 "
-                "--task P1.1 --record --project-dir /p --no-reuse")
+# The words of a recorded gate run a writer was once handed; the driven prompt
+# holds none of them, since the drive measures the task's gate itself.
+_RECORDER_WORDS = ("run-test-gate.py", "--record", "--leave-out", "--reuse-only")
+
+
+def _driven(manifest, **kw):
+    """The driven writer prompt of the fixture's one task - `[]` when this
+    `compose_writer_prompt` takes no `driven` (the code before it), so a case
+    reading it goes red rather than raising."""
+    phase = manifest["phases"][0]
+    try:
+        return M.compose_writer_prompt(manifest, phase, phase["tasks"][0],
+                                       driven=True, **kw)
+    except TypeError:
+        return []
+
+
+def _items_of(lines):
+    """`_gate_items` of a prompt, `[]` for no prompt at all."""
+    return _gate_items(lines) if lines else []
+
+
+def _driven_prompt_cases(check):
+    """(wp1-3) The writer the drive dispatches is handed no recorded gate run:
+    it is told to run, bare, one path-scoped command per suite the task adds,
+    never the whole-tree step, and that the drive measures the gate after the
+    session with a red coming back to it."""
     entry = "python3 tools/sweep-selftests.py tests/test_refund.py tests/test_other.py"
-    man = _wp_manifest(gate=("both", "lint", "shots"))
+    man = _wp_manifest(gate=("both", "lint"),
+                       add=("tests/test_refund.py: sums exactly",
+                            "tests/test_refund.py: the remainder rule",
+                            "tests/test_other.py: still splits"))
     man["meta"]["buildCommands"]["both"] = entry
-    phase = man["phases"][0]
-    left = (_WP_BROWSER[0],)
-    plain = M.compose_writer_prompt(man, phase, phase["tasks"][0],
-                                    phase_gate_only=left)
-    driven = M.compose_writer_prompt(man, phase, phase["tasks"][0],
-                                     phase_gate_only=left,
-                                     gate_command=recorder)
-    raw = [ln for ln in _gate_items(plain) if ln.startswith("- ")]
-    got = _gate_items(driven)
+    driven = _driven(man)
+    items = _items_of(driven)
     lint = man["meta"]["buildCommands"]["lint"]
-    check("wp21 the drive's writer prompt carries the recorder command, once, "
-          "as the gate, with the line saying it is the task's gate and the "
-          "drive reads its output - and none of the gate's own commands: %r"
-          % ((got,),),
-          got[:1] == ["- %s" % (recorder,)] and driven.count("- %s" % (recorder,)) == 1
-          and any(M.GATE_COMMAND_NOTE in ln for ln in got)
-          and not any(entry == ln[2:] or lint == ln[2:] for ln in got))
-    check("wp22 THE OTHER DIRECTION: the plain composition lists the gate's "
-          "commands and names no recorder: %r" % ((raw,),),
-          "- %s" % (entry,) in raw and "- %s" % (lint,) in raw
-          and not any("run-test-gate.py" in ln for ln in plain))
-    own = [ln for ln in raw if M.OWN_SUITES_NOTE in ln]
-    do_not = [ln for ln in plain if ln.startswith("Do not run")]
-    check("wp23 the writer suite's own command and the phase-gate sentence are "
-          "the same lines in both compositions: %r" % ((own, do_not),),
-          own and all(ln in got for ln in own) and do_not
-          and [ln for ln in driven if ln.startswith("Do not run")] == do_not)
+    own = ["- python3 tools/sweep-selftests.py tests/test_refund.py",
+           "- python3 tools/sweep-selftests.py tests/test_other.py"]
+    # Counted, not found: two tests.add entries name one file, and a prompt
+    # listing a line per entry would carry the refund line twice.
+    check("wp1 the driven writer prompt names no recorder word (%s) and lists "
+          "exactly one own-suite line per tests.add file, neither the gate's "
+          "entry nor its lint: %r" % (", ".join(_RECORDER_WORDS), items),
+          bool(driven)
+          and not any(w in ln for ln in driven for w in _RECORDER_WORDS)
+          and [items.count(ln) for ln in own] == [1, 1]
+          and not any(ln in ("- %s" % (entry,), "- %s" % (lint,)) for ln in items))
+    whole = _wp_manifest(gate=("selftests", "lint"))
+    sweep = whole["meta"]["buildCommands"]["selftests"]
+    told = _driven(whole)
+    plain = M.compose_writer_prompt(whole, whole["phases"][0],
+                                    whole["phases"][0]["tasks"][0])
+    check("wp2 a gate whose selftests step is the whole-tree sweep: no line of "
+          "the driven prompt is that command, and its one own-suite line runs "
+          "the added suite alone - while the plain composition still lists "
+          "the sweep (the other direction): %r" % ((_items_of(told),),),
+          bool(told)
+          and not any(ln.strip() in (sweep, "- %s" % (sweep,)) for ln in told)
+          and _items_of(told).count("- %s tests/test_refund.py" % (sweep,)) == 1
+          and _gate_items(plain).count("- %s" % (sweep,)) == 1)
+    said = getattr(M, "DRIVE_MEASURES_LINE", None)
+    none_added = _driven(_wp_manifest(gate=("lint",), add=()))
+    at = (none_added.index("Before you finish, check that everything passes:")
+          if none_added else -1)
+    check("wp3 the driven prompt says, once, that the drive measures the gate "
+          "after the session and a red comes back to this session; a task "
+          "adding no suite gets that sentence and no list line at all: %r"
+          % ((none_added[at:at + 3] if none_added else none_added),),
+          bool(said) and "after your session" in said
+          and "comes back to this session" in said
+          and driven.count(said) == 1 and none_added.count(said) == 1
+          and none_added[at + 1] == said
+          and not any(ln.startswith("- ") for ln in _items_of(none_added)))
 
 
-def _handed_leave_out(lines):
-    """`(handed, left)` - every line handing the recorder command, and the
-    steps each one's argv names after `--leave-out`."""
-    handed = [ln for ln in lines if ln.startswith("- ") and "run-test-gate.py" in ln]
-    left = []
-    for ln in handed:
-        argv = shlex.split(ln[2:])
-        left.append([argv[i + 1] for i, w in enumerate(argv[:-1])
-                     if w == "--leave-out"])
-    return handed, left
+def _gate_command_refused_cases(check):
+    """(al1) `--gate-command` is no option of `audit-lookup brief` any more:
+    the drive hands a writer no recorder command, so the flag is refused as
+    an unknown argument, exit 2, and no brief is written."""
+    tmp = _harness.fixture_root("audit-lookup-gc-")
+    try:
+        mpath = os.path.join(tmp, "audit-plan.json")
+        with open(mpath, "w", encoding="utf-8") as fh:
+            json.dump(_wp_manifest(), fh)
+        code, out = _cli([mpath, "brief", "P1.1", "--role", "writer",
+                          "--project", tmp, "--gate-command", "true"], tmp)
+        check("al1 `brief --role writer --gate-command` exits 2 as an unknown "
+              "argument and writes no brief: %r" % ((code, out),),
+              code == 2 and "written:" not in out
+              and not os.path.isdir(os.path.join(tmp, ".claude", "state", "briefs")))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
-def _recorder_leave_out_cases(check):
-    """(lo) The command a driven writer is handed runs exactly what its prompt
-    lets it run: a step the prompt leaves to the phase gate as slow is named
-    on the handed command as left out, a step under the bound is not, and a
-    slow step the phase gate does not hold withholds the command, said."""
-    recorder = ("'/usr/bin/python3' '/p/run-test-gate.py' '/p/plan.json' P1 "
-                "--task P1.1 --record --project-dir /p --no-reuse")
-    man = _wp_manifest(gate=("selftests", "lint"))
-    phase = man["phases"][0]
-    # Distinct means either side of the bound, so a composition reading the
-    # wrong one leaves the wrong step out.
-    slow = (("selftests", _evio.FOREGROUND_BOUND_MS + 60000.0, 3),
-            ("lint", _evio.FOREGROUND_BOUND_MS / 4.0, 3))
-    driven = M.compose_writer_prompt(man, phase, phase["tasks"][0],
-                                     slow=slow, gate_command=recorder)
-    handed, left = _handed_leave_out(driven)
-    do_not = [ln for ln in driven if ln.startswith("Do not run")]
-    check("lo1 the prompt that says not to run the slow step hands a command "
-          "that leaves exactly that step out, once, and runs the fast one: %r"
-          % ((handed, left, do_not),),
-          len(handed) == 1 and left == [["selftests"]]
-          and handed[0] == "- %s --leave-out selftests" % (recorder,)
-          and len(do_not) == 1
-          and man["meta"]["buildCommands"]["selftests"] in do_not[0])
-    check("lo2 ...and says under it that the run leaves the step out and its "
-          "record lists it as left out, not passed: %r" % ((driven,),),
-          sum(1 for ln in driven if ln.strip() == M.LEAVE_OUT_NOTE % (
-              "--leave-out", "selftests", "selftests", "selftests")) == 1)
-    fast = M.compose_writer_prompt(man, phase, phase["tasks"][0],
-                                   slow=(("selftests", 1000.0, 3),
-                                         ("lint", 1000.0, 3)),
-                                   gate_command=recorder)
-    handed, left = _handed_leave_out(fast)
-    check("lo3 THE OTHER DIRECTION: a gate with no slow step is handed the "
-          "recorder command as given, leaving nothing out: %r" % ((handed,),),
-          handed == ["- %s" % (recorder,)] and left == [[]]
-          and not any(ln.startswith("Do not run") for ln in fast))
-    lone = _wp_manifest(gate=("selftests", "lint"))
-    lone["phases"][0]["testGate"] = ["lint"]
-    lphase = lone["phases"][0]
-    held = M.compose_writer_prompt(lone, lphase, lphase["tasks"][0],
-                                   slow=slow, gate_command=recorder)
-    handed, _left = _handed_leave_out(held)
-    check("lo4 a slow step the phase gate does not hold withholds the "
-          "command - leaving it out would leave it to no gate - and the prompt "
-          "says so in its place: %r" % ((held,),),
-          handed == [] and not any("run-test-gate.py" in ln for ln in held)
-          and sum(1 for ln in held if ln.startswith(
-              M.GATE_COMMAND_WITHHELD.split("%s")[0])) == 1)
+# --- the affected selection, as `brief --role writer` lists it -----------------
+# The selection reads the tree through `_affected_tests`; each case stubs its
+# gathering and its answer, so what is asserted is the brief's handling of an
+# answer: listed, deduplicated, left out, or said to be unreadable.
+_AF_BILLING = "python3 tools/sweep-selftests.py tests/test_billing.py"
+_AF_OWN = "python3 tools/sweep-selftests.py tests/test_refund.py"
+
+
+def _af_brief(man, stubs):
+    """`(code, lines, calls)` of `brief P1.1 --role writer` over `man` in a
+    project of its own, each `_affected_tests` function `stubs` names replaced
+    for the call and restored after: `lines` the written brief, `calls` the
+    names of the stubbed functions the brief called."""
+    root = _harness.fixture_root("audit-lookup-af-")
+    proj = os.path.join(root, "proj")
+    os.makedirs(os.path.join(proj, ".claude"))
+    with open(os.path.join(proj, ".claude", "audit.config.json"), "w",
+              encoding="utf-8") as fh:
+        json.dump({"manifestPath": "docs/audit/audit-plan.json"}, fh)
+    mpath = os.path.join(proj, "docs", "audit", "audit-plan.json")
+    os.makedirs(os.path.dirname(mpath))
+    with open(mpath, "w", encoding="utf-8") as fh:
+        json.dump(man, fh)
+    calls = []
+    real = dict((name, getattr(M._affected, name)) for name in stubs)
+
+    def kept(name, fn):
+        def call(*a, **k):
+            calls.append(name)
+            return fn(*a, **k)
+        return call
+    for name, fn in stubs.items():
+        setattr(M._affected, name, kept(name, fn))
+    out, err = io.StringIO(), io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = M.main([mpath, "brief", "P1.1", "--role", "writer",
+                           "--project", proj])
+    finally:
+        for name, fn in real.items():
+            setattr(M._affected, name, fn)
+    written = os.path.join(proj, ".claude", "state", "briefs", "P1.1",
+                           "20260101T000000Z.writer.md")
+    try:
+        with open(written, "r", encoding="utf-8", newline="") as fh:
+            lines = fh.read().split("\n")
+    except OSError:
+        lines = []
+    shutil.rmtree(root, ignore_errors=True)
+    return code, lines, calls
+
+
+def _af_answers(steps, widen=None):
+    """Stubs for a gathering that succeeds and a selection answering `steps`
+    (`[(name, command)]`), widened to the phase gate when `widen` is given."""
+    info = {"suites": [], "lines": [], "widen": widen}
+    return {"gather_facts": lambda *a, **k: {},
+            "select": lambda *a, **k: dict(info),
+            "steps_for": lambda *a, **k: (list(steps), dict(info))}
+
+
+def _affected_brief_cases(check):
+    """(af) The suites a task's declared files can break reach the driven
+    prompt as one line each, beside the own-suite lines and never repeating
+    one; a selection that widens, or that the gate defers to the phase gate,
+    lists none; one that could not be read says so instead of looking like
+    a selection that found nothing."""
+    # A gate running another suite: the task's own suite is a derived line,
+    # and the gate does not run it, so the selection is not deferred.
+    man = _wp_manifest(gate=("onesuite",))
+    note = "- %s (%s)" % (_AF_BILLING, M.AFFECTED_NOTE)
+    code, lines, calls = _af_brief(man, _af_answers(
+        [("affected/python: a", _AF_BILLING), ("affected/python: b", _AF_OWN),
+         ("affected/walk: c", _AF_BILLING)]))
+    items = _items_of(lines)
+    # Counted: the stub answers the billing command twice and the own suite's
+    # command once more, so a list that did not deduplicate shows both.
+    check("af1 an answering selection puts its command in the brief once, with "
+          "its note, and a command already listed as the task's own suite is "
+          "not listed again: code=%r items=%r" % (code, items),
+          code == M.E_OK and calls.count("steps_for") == 1
+          and items.count(note) == 1
+          and sum(1 for ln in items if _AF_OWN in ln) == 1
+          and items.count("- %s" % (_AF_OWN,)) == 1
+          and not any(ln.startswith(M.AFFECTED_UNREAD.split("(")[0]) for ln in lines))
+    code, lines, calls = _af_brief(man, _af_answers(
+        [("affected/python: a", _AF_BILLING)],
+        widen="a listing could not answer - the task's gate widens to the phase gate"))
+    check("af2 THE OTHER DIRECTION: a selection that widens to the phase gate "
+          "lists no affected line, and says nothing of an unread selection: "
+          "code=%r items=%r" % (code, _items_of(lines)),
+          code == M.E_OK and calls.count("steps_for") == 1 and bool(lines)
+          and not any(M.AFFECTED_NOTE in ln or _AF_BILLING in ln for ln in lines)
+          and not any(ln.startswith(M.AFFECTED_UNREAD.split("(")[0]) for ln in lines))
+    deferring = dict(_af_answers([("affected/python: a", _AF_BILLING)]),
+                     defers_arms=lambda *a, **k: True,
+                     defers_everything=lambda *a, **k: True)
+    code, lines, calls = _af_brief(man, deferring)
+    check("af3 a task whose gate leaves the selection to the phase gate is "
+          "asked nothing - no gathering - and lists no affected line: "
+          "code=%r calls=%r" % (code, calls),
+          code == M.E_OK and bool(lines) and "gather_facts" not in calls
+          and calls.count("defers_everything") == 1
+          and not any(M.AFFECTED_NOTE in ln or _AF_BILLING in ln for ln in lines))
+
+    def broken(*a, **k):
+        raise OSError("the listing could not start")
+    code, lines, calls = _af_brief(man, dict(_af_answers([]), gather_facts=broken))
+    unread = [ln for ln in lines if ln.startswith(M.AFFECTED_UNREAD.split("(")[0])]
+    check("af4 a gathering that raises lists no affected line, still writes the "
+          "brief, and says once that the selection could not be read, naming "
+          "the exception - never the silence of a selection that found none: "
+          "code=%r unread=%r" % (code, unread),
+          code == M.E_OK and calls == ["gather_facts"] and len(unread) == 1
+          and "OSError" in unread[0] and "the listing could not start" in unread[0]
+          and not any(M.AFFECTED_NOTE in ln for ln in lines))
 
 
 def _writer_prompt_cases(check):
     """The writer's prompt is plain's own prompt composed from the task, with
     one closing line asking for an answer per acceptance clause."""
     _phase_gate_only_own_suite_cases(check)
-    _recorder_command_cases(check)
-    _recorder_leave_out_cases(check)
+    _driven_prompt_cases(check)
+    _affected_brief_cases(check)
+    _gate_command_refused_cases(check)
     man = _wp_manifest()
     text = _wp_text(man)
     lines = text.split("\n")[:-1]
@@ -2033,11 +2142,11 @@ def _writer_prompt_cases(check):
                                     for i in range(len(template))
                                     if i not in cut)
     commit = lines[cut[1]] if shape_ok else ""
-    check("wp1 on the fixture task the writer prompt equals the baseline "
+    check("wpb1 on the fixture task the writer prompt equals the baseline "
           "literal line for line - same number of lines, every line but the "
           "three marked ones identical: lines=%d template=%d"
           % (len(lines), len(template)), others_equal)
-    check("wp2 the commit line is the one deliberate rewrite of the measured "
+    check("wpb2 the commit line is the one deliberate rewrite of the measured "
           "final sentence - the changes stay uncommitted and the drive commits "
           "them: %r" % (commit,),
           shape_ok and commit == "Fix whatever does not pass. When everything "
@@ -2051,7 +2160,7 @@ def _writer_prompt_cases(check):
         if not ln.startswith("- "):
             break
         gate_items.append(ln)
-    check("wp3 no browser gate is listed among the commands to run, and the "
+    check("wpb3 no browser gate is listed among the commands to run, and the "
           "non-browser three are: %r" % (gate_items,),
           len(gate_items) == 3
           and not any("capture-screenshots" in g or "check-report-interactive"
@@ -2211,25 +2320,35 @@ def _writer_prompt_cases(check):
     # The command adds the dependants section the composition alone leaves out,
     # and the ledger's reading of each gate step - this project has no ledger, so
     # every step reads unmeasured. The expected prompt is that composition with
-    # the same two, so every other byte is still the measured baseline's (`wp1`).
+    # the same two, so every other byte is still the measured baseline's (`wpb1`).
     phase_one = man["phases"][0]
     deps = M.dependant_lines(M._brief_context(mpath, proj), phase_one["tasks"][0],
                              M.DEPENDANTS_ASK_WRITER)
     unread = M.gate_step_readings([], phase_one["tasks"][0]["tests"]["gate"])
+    # The brief a writer is handed is the driven prompt (`driven`), with the
+    # affected selection the command reads; the plain composition of the same
+    # task is still the measured baseline once the unmeasured notes go.
+    affected, affected_why = M.affected_commands(M._brief_context(mpath, proj), man,
+                                           phase_one, phase_one["tasks"][0])
     expected = "\n".join(M.compose_writer_prompt(
         man, phase_one, phase_one["tasks"][0], deps,
-        phase_gate_only=_WP_LEFT, slow=unread)) + "\n"
+        phase_gate_only=_WP_LEFT, slow=unread, driven=True,
+        affected=affected, affected_unread=affected_why)) + "\n"
     no_deps = "\n".join(M.compose_writer_prompt(
+        man, phase_one, phase_one["tasks"][0],
+        phase_gate_only=_WP_LEFT, slow=unread, driven=True,
+        affected=affected, affected_unread=affected_why)) + "\n"
+    plain = "\n".join(M.compose_writer_prompt(
         man, phase_one, phase_one["tasks"][0],
         phase_gate_only=_WP_LEFT, slow=unread)) + "\n"
     check("wp12 `brief P1.1 --role writer` exits 0 and writes exactly the "
-          "prompt, with the dependants section, to a file of its own beside "
-          "the executor's: code=%r file=%s"
+          "driven prompt, with the dependants section, to a file of its own "
+          "beside the executor's: code=%r file=%s"
           % (code, "found" if on_disk is not None else "missing"),
           code == M.E_OK and on_disk == expected
           and on_disk.replace("\n\nWho depends on this:\n%s" % (
               "\n".join(deps),), "") == no_deps
-          and no_deps.replace(" (%s)" % (M.UNMEASURED_NOTE,), "") == text
+          and plain.replace(" (%s)" % (M.UNMEASURED_NOTE,), "") == text
           and written in out.getvalue())
     # A key the reader cannot use stops the brief by name; it is not read as the
     # empty default, which would put the browser gates back in the writer's list.
@@ -2460,8 +2579,8 @@ def _writer_slow_cases(check):
           and [ln for ln in lines7 if ln.startswith("Do not run")]
           == [ln for ln in lines0 if ln.startswith("Do not run")])
     ok6, lines6 = _ws_compose(man, ())
-    check("ws6 slow=() leaves wp1's bytes unchanged - the composition with no "
-          "reading is the one wp1 holds to the baseline: ok=%r" % (ok6,),
+    check("ws6 slow=() leaves wpb1's bytes unchanged - the composition with no "
+          "reading is the one wpb1 holds to the baseline: ok=%r" % (ok6,),
           ok6 and "\n".join(lines6) + "\n" == _wp_text(man))
     _writer_own_suite_cases(check)
 
@@ -2505,18 +2624,19 @@ def _writer_slow_cases(check):
             on_disk = []
         disk_left = [ln for ln in on_disk if ln.startswith("Do not run")]
         disk_items = _ws_items(on_disk) if on_disk else []
+        # The brief is the driven prompt: no gate step is listed, so lint is
+        # not, and the one suite line is the added suite alone.
         check("ws4 `brief --role writer` reads a ledger row's durationMs into the "
               "prompt: the sweep, measured once at 400 s, is left to the phase "
-              "gate as a mean over 1 run, and lint stays: code=%r left=%r"
-              % (code, disk_left),
+              "gate as a mean over 1 run, and the added suite is listed alone: "
+              "code=%r left=%r items=%r" % (code, disk_left, disk_items),
               code == M.E_OK and len(disk_left) == 1
               and sweep in disk_left[0] and "400 s" in disk_left[0]
               and "1 run" in disk_left[0] and "1 runs" not in disk_left[0]
               and ("- %s" % (sweep,)) not in disk_items
-              and len([i for i in disk_items if sweep in i]) == 1
-              and [i for i in disk_items if sweep in i][0].startswith(
-                  "- %s tests/test_refund.py " % (sweep,))
-              and ("- %s" % (lint,)) in disk_items)
+              and [i for i in disk_items if sweep in i]
+              == ["- %s tests/test_refund.py" % (sweep,)]
+              and ("- %s" % (lint,)) not in disk_items)
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
