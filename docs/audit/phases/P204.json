@@ -30,7 +30,7 @@
     {
       "id": "P204.1",
       "title": "The writer's answer is the newest result of its round that holds a readable JSON object; a later result without one does not retract it",
-      "status": "in_progress",
+      "status": "done",
       "description": "drive-phase.session_last_message (plugins/audit/scripts/governance/drive-phase.py, ~6986) reads only the last result event of the session stream. A writer that backgrounds a command gets a late task notice after it has answered, and the harness emits a second result event without the JSON. Read the newest result event of the current round that holds a readable JSON answer; fall back to the last result only when none does, so a round that truly answered nothing still reads as no-json. Check every caller of session_last_message (clause coverage, writer claim filing, reviewer return reading) answers correctly under the change, and say which ones change. Write a changelog.d fragment.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -61,14 +61,17 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "1362a2574485",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P204.1.fixed.md, plugins/audit/scripts/governance/drive-phase.py, tests/test_drive_phase.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P204.1 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-08T18:36:06Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-08T19:02:15Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: a stream whose first result holds the writer's JSON answer and whose second, later result is a background-notice reply with no JSON is read as answered, the clauses covered (red before: no-json)",
+        "tests/test_drive_phase.py: a round whose results hold no JSON at all still reads as no-json, and an answer from an earlier round is not taken for this round"
+      ],
       "notes": [
         {
           "at": "2026-12-08T18:35:58Z",
@@ -173,17 +176,29 @@
             "ms": 233323,
             "basis": "durationMs in run 2026-12-08T19:02:02Z.a64c7c's record (run-test-gate --record)",
             "runId": "2026-12-08T19:02:02Z.a64c7c"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 0.48 s, task 0.74 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 15851,
+            "startedAt": "2026-12-08T18:46:03Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-08T18:57:44Z.a4e42d",
+            "kind": "wait",
+            "ms": 13000,
+            "startedAt": "2026-12-08T18:53:29Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 1362a2574485",
+            "kind": "commit",
+            "ms": 2786,
+            "startedAt": "2026-12-08T19:02:10Z"
           }
         ],
         "firstStartedAt": "2026-12-08T18:36:06Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-08T18:36:06Z",
-        "dirtyPaths": 3,
-        "record": "7faef72c451320e70f750c6b4c4567e5"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -399,17 +414,42 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "1362a2574485",
+        "at": "2026-12-08T19:02:15Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-08T18:46:15Z",
+        "basis": "`python3 tests/test_drive_phase.py --selftest --stage wan-block` in a throwaway tree at HEAD exited 1 with 3 of 5 collected tests failing an assertion, the task's own among them (HEAD's own tests on HEAD's code failing only the unknown-stage check for `wan-block`, which the task's test files add - the stage is new at HEAD: its cases did not exist at HEAD, which is red for them) - wan1 (house FAIL), wan2 (house FAIL), wan5 (house FAIL): SELFTEST FAILED: 2/5 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran blocks wan-block of tests/test_drive_phase.py, the blocks holding the task's new cases wan1, wan2, wan3, wan4, wan5; deadline: 480s, the default - the command is not a sweep naming suites, so there is no recorded cost to size it from; task leg keyed on the declared tests' code without comments (sha256:623fbc0f4e436838f44d1b8422429f25cd25a28a36a7eddbee01fc3dd6c40874; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-08T18:52:22Z.27eb38, held for this start as run 2026-12-08T18:52:30Z.32637a, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test_drive_phase.py` as a step of its own, exit 0 over 1352 check(s) - no fewer than the task leg's 5 collected - and named tests/test_drive_phase.py, its recorded digest of the declared files matching them as filed",
+        "fixLeg": "task-gate",
+        "head": "1ef78c86e4484ba64e1fe0a84668279644065faa",
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:21a2ecb08afca5f000737f5bc7b9022fecbe753e90799012e334322536da0712"
+            }
+          ],
+          "sha256": "sha256:e0b9edfac3de627b6fef34c88634a001ead994840107f8a52b21a079d70477a3"
+        },
+        "fixLegRunId": "2026-12-08T18:52:22Z.27eb38"
       }
     },
     {
       "id": "P204.2",
       "title": "The driven writer prompt names a runnable command for the task's own suite when no gate runner takes suite paths",
-      "status": "in_progress",
+      "status": "blocked",
       "description": "plugins/audit/scripts/status/audit-lookup.py own_suite_lines (and the _suite_command reading it uses) tells the writer 'none is a single command known to take suite paths' for a suite such as tests/test__config.py on a repo whose gate sweep takes no paths, and lists no command, so the writer improvises (on k10h: a background `sweep-selftests.py --fast`). When the suite is a self-running file (a test file with a __main__ that runs its cases, read the way the suite plan already classifies suites), hand `python3 <suite>` (or the interpreter the gate uses) as the command; keep the reason line, outside the command list, only when no such command exists. Keep the plain-arm composition byte-identical. Write a changelog.d fragment.",
       "files": [
         "plugins/audit/scripts/status/audit-lookup.py",
         "tests/test_audit_lookup.py",
-        "PLUGIN-BUILD-GUIDE.md"
+        "PLUGIN-BUILD-GUIDE.md",
+        "changelog.d/P204.2.fixed.md"
       ],
       "tests": {
         "mode": "tdd",
@@ -460,6 +500,38 @@
         {
           "at": "2026-12-08T18:47:47Z",
           "text": "drive mark: measured for the start of 2026-12-08T18:36:18Z: \"2026\\u002d12\\u002d08T18\\u003a47\\u003a45Z.a21ccd\\u003asha256\\u002df3f2936bce9b63f3dddfdb8965bc0439\""
+        },
+        {
+          "at": "2026-12-08T19:02:50Z",
+          "text": "drive mark: undeclared for the start of 2026-12-08T18:36:18Z: {\"answer\":\"widen\",\"paths\":[\"changelog.d\\u002fP204.2.fixed.md\"]}"
+        },
+        {
+          "at": "2026-12-08T19:02:58Z",
+          "text": "files widened by changelog.d/P204.2.fixed.md: widened by the integration answer"
+        },
+        {
+          "at": "2026-12-08T19:03:00Z",
+          "text": "drive mark: scopeAccepted for the start of 2026-12-08T18:36:18Z: {\"scope\":[\"PLUGIN\\u002dBUILD\\u002dGUIDE.md\",\"changelog.d\\u002fP204.2.fixed.md\",\"plugins\\u002faudit\\u002fscripts\\u002fstatus\\u002faudit\\u002dlookup.py\",\"tests\\u002ftest_audit_lookup.py\"],\"why\":\"widened by the integration answer\"}"
+        },
+        {
+          "at": "2026-12-08T19:03:02Z",
+          "text": "drive mark: integrated for the start of 2026-12-08T18:36:18Z: {\"followers\":[],\"over\":\"2026\\u002d12\\u002d08T18\\u003a47\\u003a45Z.a21ccd\",\"regate\":true}"
+        },
+        {
+          "at": "2026-12-08T19:03:50Z",
+          "text": "drive mark: measured for the start of 2026-12-08T18:36:18Z: \"2026\\u002d12\\u002d08T19\\u003a03\\u003a48Z.4f54fd\\u003asha256\\u002dd2f6c012200974a3d9adc3745d8f6556\""
+        },
+        {
+          "at": "2026-12-08T19:03:55Z",
+          "text": "drive mark: commitRefusal for the start of 2026-12-08T18:36:18Z: {\"code\":1,\"digest\":\"a0883aa7ae1b24fb\",\"run\":\"2026\\u002d12\\u002d08T19\\u003a03\\u003a48Z.4f54fd\",\"verdict\":false}"
+        },
+        {
+          "at": "2026-12-08T19:04:31Z",
+          "text": "drive mark: commitRefusal for the start of 2026-12-08T18:36:18Z: false"
+        },
+        {
+          "at": "2026-12-08T19:04:42Z",
+          "text": "drive mark: commitRefusal for the start of 2026-12-08T18:36:18Z: {\"code\":1,\"digest\":\"a0883aa7ae1b24fb\",\"run\":\"2026\\u002d12\\u002d08T19\\u003a03\\u003a48Z.4f54fd\",\"verdict\":false}"
         }
       ],
       "timing": {
@@ -490,6 +562,20 @@
             "ms": 25257,
             "basis": "durationMs in run 2026-12-08T18:47:45Z.a21ccd's record (run-test-gate --record)",
             "runId": "2026-12-08T18:47:45Z.a21ccd"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-08T19:03:05Z",
+            "ms": 16718,
+            "basis": "selectionMs in run 2026-12-08T19:03:48Z.4f54fd's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-08T19:03:48Z.4f54fd"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-08T19:03:22Z",
+            "ms": 25305,
+            "basis": "durationMs in run 2026-12-08T19:03:48Z.4f54fd's record (run-test-gate --record)",
+            "runId": "2026-12-08T19:03:48Z.4f54fd"
           }
         ],
         "firstStartedAt": "2026-12-08T18:36:18Z"
@@ -518,9 +604,9 @@
         }
       ],
       "lastRun": {
-        "runId": "2026-12-08T18:47:45Z.a21ccd",
+        "runId": "2026-12-08T19:03:48Z.4f54fd",
         "status": "passed",
-        "durationMs": 25257,
+        "durationMs": 25305,
         "failed": [],
         "observations": {
           "ranTotal": null,
@@ -530,10 +616,10 @@
           "coverage": [
             "tests/test_audit_lookup.py"
           ],
-          "coverageBasis": "the runner named 7 path(s); the work under test declares 3 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 1/1 and 2 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/status/audit-lookup.py; breadth: the run named 2 suite path(s) and this task declares 3 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          "coverageBasis": "the runner named 7 path(s); the work under test declares 4 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 1/1 and 2 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P204.2.fixed.md, plugins/audit/scripts/status/audit-lookup.py; breadth: the run named 2 suite path(s) and this task declares 4 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
         },
         "banners": [],
-        "recorderHeld": false,
+        "recorderHeld": true,
         "gateReach": {
           "gaps": [
             {
@@ -591,22 +677,21 @@
           "tests/test__help_lints.py"
         ],
         "deferredDropped": 157,
-        "reuseKey": "1:sha256:0a91f4a98f96743a2c32cf687969d113a45d305c5c44e5d3e106d8a557a2013c",
+        "reuseKey": "1:sha256:dc3acc6bc0ac251316097d48e04437bba8c746fd1c0c0d49cdc9b3476f442fef",
         "attempt": 1,
         "via": "cli",
         "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
-        "startedAt": "2026-12-08T18:47:20Z",
-        "selectionMs": 22364,
-        "at": "2026-12-08T18:47:45Z",
+        "startedAt": "2026-12-08T19:03:22Z",
+        "selectionMs": 16718,
+        "at": "2026-12-08T19:03:48Z",
         "testedState": {
-          "head": "1ef78c86",
+          "head": "1362a257",
           "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
-          "scopeDigest": "sha256:aa951a0a66dfcf9b0bd49e7099ce8caf6cff2ccc244b69114cc7f8c3883d664d",
-          "scopeBasis": "3 declared file(s); 3 read, 0 missing",
-          "scopeListDigest": "sha256:a4d54cb4639537bcf5ef1cc83e83c538166325619fbe09137ecbe199ce2bac10",
-          "dirtyDigest": "sha256:431151c90df10cb35181b163e6bdd46b26cf07bac60b109c19aa20b0b427fc38",
-          "dirtyBasis": "git described the tree before the run; 4 dirty path(s)",
-          "treeKey": "344b4017e8f0"
+          "scopeDigest": "sha256:99b9d0673366439094c7bad6541966d4ab674a67c9a90513eec7e75a31d6de85",
+          "scopeBasis": "4 declared file(s); 4 read, 0 missing",
+          "scopeListDigest": "sha256:ce40cb79f2e91196ebb0018661dddeb55c8ccc27c28d2ef1fe67a3415d226a23",
+          "dirtyDigest": "sha256:8ed1099984b55e1102cec499024c31245c01ccbbbcea861919a402636480a503",
+          "dirtyBasis": "git described the tree before the run; 7 dirty path(s)"
         },
         "steps": [
           {
@@ -614,7 +699,7 @@
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 17387,
+            "durationMs": 17420,
             "suiteReader": "none",
             "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
           },
@@ -623,7 +708,7 @@
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 7826,
+            "durationMs": 7837,
             "suiteReader": "none",
             "sweepCases": {
               "total": 210,
@@ -631,20 +716,20 @@
                 {
                   "path": "tests/test_audit_lookup.py",
                   "cases": 210,
-                  "seconds": 7.7
+                  "seconds": 7.6
                 }
               ]
             },
-            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_audit_lookup.py 7.7s",
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_audit_lookup.py 7.6s",
             "command": "python3 tools/sweep-selftests.py tests/test_audit_lookup.py"
           }
         ],
         "machine": "this run had the machine to itself"
       },
       "testEvidence": {
-        "runId": "2026-12-08T18:47:45Z.a21ccd",
+        "runId": "2026-12-08T19:03:48Z.4f54fd",
         "status": "passed",
-        "at": "2026-12-08T18:47:45Z"
+        "at": "2026-12-08T19:03:48Z"
       },
       "writerClaim": {
         "start": "2026-12-08T18:36:18Z",
@@ -702,7 +787,8 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
         }
-      }
+      },
+      "blockedReason": "the commit verb refuses the writer's claim as stamped on other bytes: the declared-work digest changed when the orchestrator widened the task's files by its changelog fragment after the claim was filed, and rerun cannot re-stamp it; the work is kept as a patch and re-added as a new task"
     },
     {
       "id": "P204.3",
@@ -712,7 +798,8 @@
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
         "tests/test_drive_phase.py",
-        "PLUGIN-BUILD-GUIDE.md"
+        "PLUGIN-BUILD-GUIDE.md",
+        "changelog.d/P204.3.fixed.md"
       ],
       "tests": {
         "mode": "tdd",
@@ -765,6 +852,21 @@
   ],
   "drive": {
     "waves": 1,
+    "stop": {
+      "at": "2026-12-08T19:04:43Z",
+      "decision": "commit-refused",
+      "subject": "P204.2",
+      "basis": "exit 1: the task's commit was refused",
+      "options": [
+        "rerun",
+        "block"
+      ]
+    },
+    "answer": {
+      "word": "block",
+      "reason": "the commit verb refuses the writer's claim as stamped on other bytes: the declared-work digest changed when the orchestrator widened the task's files by its changelog fragment after the claim was filed, and rerun cannot re-stamp it; the work is kept as a patch and re-added as a new task",
+      "at": "2026-12-08T19:05:14Z"
+    },
     "wave": {
       "id": "P204-w1",
       "base": "1ef78c86e4484ba64e1fe0a84668279644065faa",
@@ -989,23 +1091,10 @@
         "docs/audit/phases/P203.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P204.1"
       ]
-    },
-    "stop": {
-      "at": "2026-12-08T18:52:57Z",
-      "decision": "undeclared-change",
-      "subject": "P204.1",
-      "basis": "changelog.d/P204.1.fixed.md",
-      "options": [
-        "widen",
-        "discard",
-        "block"
-      ]
-    },
-    "answer": {
-      "word": "widen",
-      "reason": "the task's description asks for its changelog.d fragment; the file was left out of the declared files",
-      "at": "2026-12-08T18:53:12Z"
     }
   },
   "reviewPerTask": "signals",

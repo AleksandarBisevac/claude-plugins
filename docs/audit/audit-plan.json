@@ -17185,6 +17185,12 @@
     ],
     "changelog.d/P204.1.fixed.md": [
       "P204.1"
+    ],
+    "changelog.d/P204.3.fixed.md": [
+      "P204.3"
+    ],
+    "changelog.d/P204.2.fixed.md": [
+      "P204.2"
     ]
   },
   "bugs": [
@@ -19094,6 +19100,22 @@
       "taskId": null,
       "fixedIn": "f34ff139",
       "notes": "the red was wr1 on the windows legs (the case read a stub log written in text mode as '0\\r\\n'); fixed by the test change in f34ff139, release CI 48096518855 green on every leg"
+    },
+    {
+      "id": "BUG-109",
+      "title": "The drive's mark notes spell a timestamp as backslash-u escapes that a path-shaped PII scanner reads as a UNC path",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-08T18:35:41Z",
+      "reportedBy": null,
+      "description": "The drive's mark notes in the plan, shard and journal files (_filed_returns _UNSPELLED, ~1316) encode '-' and ':' as JSON unicode escapes, so the files carry text like '\\\\u002d12\\\\u002d08T18\\\\'. A UNC-path pattern (this repo's own detector before bb48485f, and any third-party scanner of that shape) reads it as a machine path: on probe run k10h the task tree's check-committed-pii.py went red on the drive's own notes. Spell the marks without backslash escapes, or say why the escapes are needed and keep them out of committed files.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {
