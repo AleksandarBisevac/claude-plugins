@@ -1217,7 +1217,8 @@ if os.environ.get("WS_GATE"):
             ran = subprocess.CompletedProcess(exc.cmd, 124, "", "timed out: %r %r" % (
                 exc.stdout, exc.stderr))
         if os.environ.get("WS_GATE_LOG"):
-            with open(os.environ["WS_GATE_LOG"], "w", encoding="utf-8") as fh:
+            with open(os.environ["WS_GATE_LOG"], "w", encoding="utf-8",
+                      newline="\n") as fh:
                 fh.write("%s\n%s%s" % (ran.returncode, ran.stdout, ran.stderr))
         if os.environ["WS_GATE"] == "run":
             shown = {"command": (os.environ.get("WS_GATE_SHAPE") or "{cmd}").replace(
@@ -5431,20 +5432,26 @@ def _drive_gate_cases(check):
                            result=_said("zero"), gate="run",
                            after={_WF_SRC: "v = 2\n"}))
         writer_said = _read(log_path).decode("utf-8", "replace") \
-            if os.path.isfile(log_path) else ""
+            .replace("\r\n", "\n") if os.path.isfile(log_path) else ""
     finally:
         if before is None:
             os.environ.pop("WS_GATE_LOG", None)
         else:
             os.environ["WS_GATE_LOG"] = before
         shutil.rmtree(held, ignore_errors=True)
+    check("wr1a the stub's own log of the writer's run - read with line endings "
+          "normalised, so a text-mode write on Windows reads as on posix - "
+          "opens with the exit status 0 and holds GATE GREEN: %r"
+          % (writer_said[:200],),
+          writer_said.startswith("0\n") and "GATE GREEN" in writer_said)
+    check("wr1b the drive measured the gate once and made one call: %r"
+          % ((red["measured"], len(red["calls"])),),
+          red["measured"] == 1 and len(red["calls"]) == 1)
     check("wr1 a writer session whose own run was green, then a red gate the "
           "drive measured: the decision is gate-red-writer, its explain names "
           "the failing step and offers resume: %r"
-          % ((red["line"][-300:], red["explained"][-900:], writer_said[:200]),),
-          writer_said.startswith("0\n") and "GATE GREEN" in writer_said
-          and red["measured"] == 1 and len(red["calls"]) == 1
-          and "gate-red-writer" in red["line"]
+          % ((red["line"][-300:], red["explained"][-900:]),),
+          "gate-red-writer" in red["line"]
           and "grep -q fixed src/mine.py" in red["explained"]
           and "--answer resume" in red["explained"])
 
