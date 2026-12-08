@@ -2593,7 +2593,8 @@
       "P202.2",
       "P202.4-4cu",
       "P202.5-4cu",
-      "P203.1"
+      "P203.1",
+      "P203.2"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -18914,6 +18915,22 @@
       "taskId": null,
       "fixedIn": "bd2ac26f",
       "notes": "the only red was rcw12 reading a side path through a pattern that stops at a space; P202.3-4cu fixed it and CI 47909887341 is green at bd2ac26f"
+    },
+    {
+      "id": "BUG-102",
+      "title": "A writer's witnessed gate run is never taken for the task gate when a gate step names no suite",
+      "status": "open",
+      "severity": "med",
+      "reportedAt": "2026-12-08T02:13:23Z",
+      "reportedBy": null,
+      "description": "named_suites_proof (plugins/audit/scripts/governance/drive-phase.py) refuses a writer's witnessed run at the first gate step that names no suite it ran. This repo's validate, plugin-validate, gate, report and lint steps never name one, so the drive measures the gate a second time and each task's wall carries two gate runs. Seen on every probe run at 86e92d41 (k10l, k14l, k03l): the drive log says 'measured, not repeated ... no --reuse-only names it'. A step that exits 0 under the declared command should not need to name a suite; the proof that the task's own suites ran stays.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {
