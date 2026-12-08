@@ -2954,6 +2954,21 @@ def session_no_return_rule(pending):
             "keeps the task."]
 
 
+# What a gate-red-base decision prints in place of its STEPS entry when every
+# failing line names only the plan's own records (`records_red`). Its signal
+# stays `decide-gate-red-base`'s and so do its answers - block and rerun, no
+# writer round - since no writer session edits what the drive recorded.
+RECORDS_RED_STEP = {
+    "line": "decide gate-red-base %(task)s: recorded gate red in the plan's "
+            "own records, not the base commit's (%(why)s)%(run)s",
+    "rule": ("No writer session is sent: what fails is what the drive "
+             "recorded, which no writer edits, and the base commit's code is "
+             "not shown red. Settle the records the failing lines name, or the "
+             "check that reads them, and rerun measures the gate again; block "
+             "stops the task with the reason; the owner may commit over it "
+             "with commit-task-work.py --override-verdict and a reason.",)}
+
+
 def render_decision(ctx, pending):
     """The instruction for `pending`, offering what is open now
     (`answers_open`) against the base mark of the start it was asked for
@@ -2970,9 +2985,12 @@ def render_decision(ctx, pending):
     # a decision printed earlier can be answered after its mark moved.
     options = answers_open(held, pending)
     needs = tuple(n for n in needs if n in options)
-    lines = step_text("decide-%s" % (name,), task=pending.get("task"),
-                      phase=ctx["phase"], why=pending.get("why") or "",
-                      run=verdict_said(pending))
+    fields = dict(task=pending.get("task"), phase=ctx["phase"],
+                  why=pending.get("why") or "", run=verdict_said(pending))
+    lines = step_text("decide-%s" % (name,), **fields)
+    if name == "gate-red-base" and pending.get(RECORDS_KEY):
+        lines = [RECORDS_RED_STEP["line"] % fields] + list(
+            RECORDS_RED_STEP["rule"])
     if name == "no-executor-return" and pending.get("kind") == "session":
         head = (["decide no-executor-return %s: %s" % (pending.get("task"),
                                                        pending.get("why"))]
@@ -5519,14 +5537,85 @@ def code_moved(ctx, since, now):
                                     ctx["config"])[0]
     changed = [hc.git_to_plan(p, top, ctx["project"])
                for p in out.decode("utf-8", "replace").split("\0") if p]
-    code_paths = [p for p in changed
-                  if not any(p == r or p.startswith(r.rstrip("/") + "/")
-                             for r in recorded)]
+    code_paths = [p for p in changed if not under_recorded(p, recorded)]
     if not code_paths:
         return None
     return ("the red run was at %s and HEAD is %s now, moved outside the "
             "recorder's paths: %s" % (since[:12], now[:12],
                                       _clip(", ".join(code_paths), 160)))
+
+
+def under_recorded(path, recorded):
+    """Whether the project-relative `path` is one of the recorder's paths
+    `recorded` (`_evidence_io.recorded_paths`'s prefixes) or lies under one -
+    the one test `code_moved` and `records_red` both ask."""
+    return any(path == r or path.startswith(r.rstrip("/") + "/")
+               for r in recorded)
+
+
+# A path a failing line names, as the project spells it: a relative path of
+# two parts or more, a leading `./` dropped. A path opening with `/` or `~` is
+# left out - in a failing line an absolute path is what a scan REPORTS (a
+# machine path found in a file), never where the failure lies - and so is the
+# suite the line is a case of (`records_red`), which is the check that failed
+# rather than what it failed on.
+_NAMED_PATH = re.compile(r"(?<![\w./~\\-])((?:[\w.-]+/)+[\w.-]*[\w-])")
+# What a gate-red-base decision carries when every failing line names only
+# the plan's own records (`records_red`): those paths, sorted.
+RECORDS_KEY = "records"
+
+
+def records_red(ctx, row):
+    """The record paths a red run's failing lines name, sorted - when every
+    failing line of every red step of `row` (its ledger row) names at least one
+    path, and every path it names lies in the plan's own records
+    (`_evidence_io.recorded_paths`). Else [], which says the red is not shown
+    to be the records' and is attributed as it always was.
+
+    WHY IT IS ASKED. A base run carries the recorder's writes in place, so a
+    suite that reads the plan's records - the journal, the shards, the filed
+    returns - is red at the base for what the drive itself recorded, while the
+    base commit's code is green. Charging that red to the base commit names
+    the wrong thing to fix; no writer session edits the records either.
+
+    EVERY LINE OR NONE. A line naming no path, a red step with no failing
+    line, a list cut at its bound (`_evidence_io.LIST_CUT`), or no row at all
+    is a red not shown to be the records', so the answer is []. A line cut at
+    its value bound is read by the paths it still shows."""
+    if not isinstance(row, dict):
+        return []
+    red = [st for st in row.get("steps") or [] if _evio._counts_as_failed(st)]
+    if not red:
+        return []
+    recorded = _evio.recorded_paths(ctx["project"], ctx["manifest"],
+                                    ctx["config"])[0]
+    found = set()
+    for step in red:
+        lines = step.get("failing") or []
+        if not lines or _evio.LIST_CUT in str(step.get("failingBasis") or ""):
+            return []
+        suites = set(str(p) for p in step.get("failingSuites") or [])
+        for line in lines:
+            own = suites | set([str(line).partition(": FAIL ")[0].strip()])
+            named = [p for p in (n[2:] if n.startswith("./") else n
+                                 for n in _NAMED_PATH.findall(str(line)))
+                     if p not in own]
+            if not named or not all(under_recorded(p, recorded)
+                                    for p in named):
+                return []
+            found.update(named)
+    return sorted(found)
+
+
+def records_said(paths, reading):
+    """The clause a gate-red-base decision says in place of "red at base too"
+    when the red is the records' (`records_red`): which record paths its
+    failing lines name, and the base run that carried them."""
+    return ("every failing line names only the plan's own records (%s), which "
+            "the base run %s carried in place - the base commit's code is not "
+            "shown red, and no writer session edits the records"
+            % (_clip(", ".join(paths), 160),
+               (reading or {}).get("run") or "(no run named)"))
 
 
 def remove_base_tree(ctx, holder):
@@ -6764,7 +6853,9 @@ def drop_base(ctx, task):
 
 def gate_red_decision(ctx, manifest, phase, task, text, tree=None):
     """The decision a red task gate asks: red at base (`gate-red-base`) when
-    the base commit fails every case it fails, so no session is sent; a base
+    the base run fails every case it fails, so no session is sent - said as
+    the plan's own records' red, never the base commit's, when every failing
+    line names only record paths (`records_red`); a base
     nobody can know (`gate-red-base-unknown`), which sends none either; else
     resume of the recorded writer session while a round is left, carrying the
     failing lines; past the last round, the plain gate-red, after a note on the
@@ -6788,6 +6879,12 @@ def gate_red_decision(ctx, manifest, phase, task, text, tree=None):
               and base_still_open(ctx, task, text, unknown))
     name = red_decision_name(ctx, task, reading, unknown)
     if name == "gate-red-base":
+        records = records_red(ctx, gate_row(ctx, text))
+        if records:
+            return decision(ctx, "gate-red-base", task, "%s; %s%s" % (
+                head, records_said(records, reading),
+                "; " + note if note else ""),
+                extra=dict(verdict, **{RECORDS_KEY: records}))
         return decision(ctx, "gate-red-base", task, why, extra=verdict)
     session = recorded_session(task)
     held = writer_state(ctx, task)

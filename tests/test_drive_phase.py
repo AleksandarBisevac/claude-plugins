@@ -29346,6 +29346,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("bz-block", "_base_exit_cases"),
           ("brc-block", "_base_record_commit_cases"),
           ("bi-block", "_base_interleave_cases"),
+          ("brr-block", "_records_red_cases"),
           ("lc-block", "_base_claim_cases"),
           ("tcc-block", "_committed_close_cases"),
           ("oc-block", "_own_commit_cases"),
@@ -34116,6 +34117,109 @@ def _bi_reading_cases(check, M):
           and (" ask P1.1 " in str(shown.get("line"))))
     _bi_claim_case(check, M)
     _bi_unmeasurable_case(check, M)
+
+
+_RR_SUITE = "tools/check-committed-pii.py"
+# Two failing lines of a scan over committed files, each naming only paths of
+# the plan's own records (`_bi_world`'s plan records under docs/audit/), and
+# a machine path the scan REPORTS, which is no location of the failure.
+_RR_RECORD_LINES = [
+    "%s: FAIL q7 every committed artifact is clean except what BASELINE "
+    "accounts for: ['docs/audit/journal/2026-12.a.jsonl:3 posix-home "
+    "/srv/build/out']" % (_RR_SUITE,),
+    "%s: FAIL q26 a baselined match moved: "
+    "./docs/audit/evidence/returns/P1.1/20261208T000000Z.executor.json:9"
+    % (_RR_SUITE,)]
+
+
+def _rr_decide(M, prefix, lines):
+    """`(pending, block, did)` - the decision a red at base whose base reading
+    is `base-only` comes to, its failing lines `lines` on the red's own row:
+    the decision computed, the printed lines, and the signal's did-line."""
+    ctx, task, phase = _bi_world(M, prefix)
+    row = dict(_bi_row("r-red", verdict="base-only", run="r-base"), steps=[{
+        "name": "selftests", "exit": 1, "failing": list(lines),
+        "failingBasis": "the runner %s these cases" % (_evio.NAMED_FAILING,),
+        "failingSuites": [_RR_SUITE],
+        "failingSuitesBasis": "the sweep %s" % (_evio.NAMED_FAILING,)}])
+    reading = {"verdict": "base-only", "run": "r-base", "atBase": [_RR_SUITE],
+               "introduced": []}
+    stubs = {"base_reading_for": lambda *a, **k: (None, dict(reading), None),
+             "base_red_why": lambda *a, **k: "; red at base too: %s - run "
+                                             "r-base" % (_RR_SUITE,),
+             "verdict_taken": lambda *a, **k: {},
+             "gate_row": lambda c, t: row}
+    real = dict((name, getattr(M, name)) for name in stubs)
+    for name, fn in stubs.items():
+        setattr(M, name, fn)
+    try:
+        said = M.gate_red_decision(
+            dict(ctx, config={"executor": dict(WRITER_EXECUTOR)}), {}, phase,
+            task, _bi_text("r-red"))
+        shown = M.signal(dict(ctx, did=[], verbose=False), 0, said)
+    except Exception as exc:                                   # noqa: BLE001
+        return {}, "raised %s: %s" % (type(exc).__name__, exc), ""
+    finally:
+        for name, fn in real.items():
+            setattr(M, name, fn)
+    return (_take_computed(M), "\n".join((said or {}).get("lines") or []),
+            str(shown.get("line")))
+
+
+def _records_red_cases(check):
+    """A base run carries the recorder's writes in place, so a suite reading
+    the plan's records is red there for what the drive recorded while the
+    base commit's code is green. A red at base whose every failing line names
+    only record paths is said as the records' red, offering no writer round;
+    THE TWIN, one failing line naming a path outside the records - or no path
+    at all - is red at base as it always was."""
+    M, why = _load("drive_phase_records_red")
+    if M is None:
+        check("brr1 the driver loads", False, why)
+        return
+    pending, block, did = _rr_decide(M, "drive-brr-records-", _RR_RECORD_LINES)
+    check("brr1 a red at base whose every failing line names only the plan's "
+          "own records is reported as a red in those records, not as the base "
+          "commit's: the decision and the did-line say so and name both "
+          "record paths, never 'red at base too', and offer block|rerun with "
+          "no writer round: %r" % ((pending, block, did),),
+          pending.get("decision") == "gate-red-base"
+          and pending.get(getattr(M, "RECORDS_KEY", "records")) == [
+              "docs/audit/evidence/returns/P1.1/20261208T000000Z.executor.json",
+              "docs/audit/journal/2026-12.a.jsonl"]
+          and block.count("the plan's own records") == 2
+          and "not the base commit's" in block
+          and "red at base too" not in block + did
+          and "the base commit fails" not in block
+          and "the plan's own records" in did
+          and "answer: next %s --answer block|rerun" % (PHASE,) in block
+          and "resume" not in block.split("answer:", 1)[-1].splitlines()[0])
+
+    # The outside line names a record path too, so a reading that took ANY
+    # record path on a line as enough would call this red the records'.
+    outside = _RR_RECORD_LINES + [
+        "%s: FAIL q9 docs/audit/journal/2026-12.a.jsonl:5 and src/app.py:3 "
+        "name a machine path" % (_RR_SUITE,)]
+    pending, block, did = _rr_decide(M, "drive-brr-outside-", outside)
+    check("brr2 a red at base with one failing line naming a path outside the "
+          "record paths is still gate-red-base on the base commit: no records "
+          "named, the line says every failing case red at base too: %r"
+          % ((pending, block, did),),
+          pending.get("decision") == "gate-red-base"
+          and getattr(M, "RECORDS_KEY", "records") not in pending
+          and "every failing case red at base too" in block
+          and "red at base too: %s" % (_RR_SUITE,) in block
+          and "the plan's own records" not in block + did)
+
+    bare = _RR_RECORD_LINES[:1] + ["%s: FAIL q8 a dead exemption" % (_RR_SUITE,)]
+    pending, block, did = _rr_decide(M, "drive-brr-bare-", bare)
+    check("brr3 a failing line that names no path but its own suite is not "
+          "shown to be the records': the red stays gate-red-base on the base "
+          "commit: %r" % ((pending, block),),
+          pending.get("decision") == "gate-red-base"
+          and getattr(M, "RECORDS_KEY", "records") not in pending
+          and "every failing case red at base too" in block
+          and "the plan's own records" not in block + did)
 
 
 def _bi_unmeasurable_case(check, M):

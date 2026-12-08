@@ -2609,7 +2609,8 @@
       "P203.10-u1a",
       "P204.1",
       "P204.2",
-      "P204.3"
+      "P204.3",
+      "P204.4-4on"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -7498,7 +7499,8 @@
       "P203.5-u1a",
       "P203.6-u1a",
       "P203.10-u1a",
-      "P204.2"
+      "P204.2",
+      "P204.4-4on"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -15088,7 +15090,8 @@
       "P203.5-u1a",
       "P203.6-u1a",
       "P203.10-u1a",
-      "P204.2"
+      "P204.2",
+      "P204.4-4on"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -17191,6 +17194,9 @@
     ],
     "changelog.d/P204.2.fixed.md": [
       "P204.2"
+    ],
+    "changelog.d/P204.4-4on.fixed.md": [
+      "P204.4-4on"
     ]
   },
   "bugs": [
