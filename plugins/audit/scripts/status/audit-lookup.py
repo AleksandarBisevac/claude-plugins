@@ -150,6 +150,8 @@ import _scoped_commit  # noqa: E402  (head_sha: the one reader of HEAD)
 import _worktrees  # noqa: E402  (task_trees: which tree a task works in, by its marker)
 import _suite_command as _suites  # noqa: E402  (which command runs a task's suites)
 import _affected_tests as _affected  # noqa: E402  (select: the suites a task's declared files can break)
+import _manifest_phases as _phases  # noqa: E402  (is_suite_path, gate_entry_commands: the suite plan's readings)
+import _runner_collects as _collects  # noqa: E402  (SWEEP_SCRIPT: the project's own sweep)
 
 E_OK = 0
 E_NOMATCH = 1
@@ -977,30 +979,111 @@ def pre_gate_unusable_line(problem):
     return "The plan's %s cannot be run: not listed as a check." % (problem,)
 
 
-def own_suite_lines(manifest, phase, task, entries):
+# A Python file that runs itself: a top-level `if __name__ == "__main__":`.
+_MAIN_GUARD = re.compile(r"""^if\s+__name__\s*==\s*(['"])__main__\1\s*:[^\n]*\n""", re.M)
+# An option the main block compares with the command line - `"--selftest" in
+# sys.argv[1:]` - which the file then needs to run its cases at all.
+_ARGV_OPTION = re.compile(r"""(['"])(--[A-Za-z0-9][\w-]*)\1\s+in\s+sys\.argv""")
+# What the project's own sweep (`_runner_collects.SWEEP_SCRIPT`) hands every
+# suite it runs - its `run_one` starts `[interpreter, file, "--selftest"]` - so
+# a suite that sweep runs is run here the way the sweep runs it.
+SWEEP_SUITE_ARGS = ("--selftest",)
+
+
+def _main_block(text):
+    """The text of `text`'s top-level `__main__` block - the guard's indented
+    body - or None when the file has no such guard."""
+    found = _MAIN_GUARD.search(text)
+    if found is None:
+        return None
+    body = []
+    for line in text[found.end():].split("\n"):
+        if line.strip() and not line[:1].isspace():
+            break
+        body.append(line)
+    return "\n".join(body)
+
+
+def _gate_words(manifest, phase, task):
+    """Every simple command of the task's gate steps, as word values, before
+    `meta.nodePreamble` - the steps `_suite_command.suite_plan` reads."""
+    return [words for step in _suites.gate_steps(manifest, phase, task)
+            for words in _phases.gate_entry_commands(step["raw"]) if words]
+
+
+def _runs_sweep(words):
+    """Whether one simple command is an interpreter running the project's own
+    sweep (`_runner_collects.SWEEP_SCRIPT`)."""
+    sweep = _collects.SWEEP_SCRIPT
+    return _phases._is_python_runner(words[0]) and any(
+        (w or "").replace("\\", "/") in (sweep, "./" + sweep)
+        or (w or "").replace("\\", "/").endswith("/" + sweep) for w in words[1:2])
+
+
+def self_running_command(manifest, phase, task, project, suite):
+    """The command that runs `suite` as its own program, or None.
+
+    A suite runs itself when it is a Python file the suite plan reads as a
+    suite (`_manifest_phases.is_suite_path`) and, read from `project`, holds a
+    top-level `if __name__ == "__main__":` block: run with the interpreter the
+    task's gate starts first (`python3` when no step starts one), and with
+    the options its cases need - `SWEEP_SUITE_ARGS` when the gate runs the
+    project's own sweep, which hands every suite those, else each option the
+    main block compares with `sys.argv`. A file that is not there yet, cannot
+    be read, or has no such block is None: what it would do when run is not
+    known, so no command is claimed for it. Whether the block runs CASES is
+    not read - a `__main__` is taken as the file's own way of running."""
+    if not project or not suite.endswith(".py") or not _phases.is_suite_path(suite):
+        return None
+    try:
+        with open(os.path.join(project, suite), encoding="utf-8",
+                  errors="replace") as fh:
+            block = _main_block(fh.read())
+    except OSError:
+        return None
+    if block is None:
+        return None
+    gate = _gate_words(manifest, phase, task)
+    interpreter = next((w[0] for w in gate if _phases._is_python_runner(w[0])),
+                       "python3")
+    options = (list(SWEEP_SUITE_ARGS) if any(_runs_sweep(w) for w in gate)
+               else _unique(m.group(2) for m in _ARGV_OPTION.finditer(block)))
+    command = " ".join(shlex.quote(w) for w in [interpreter, suite] + options)
+    return _evio.resolved_commands(manifest, [command])[0][1]
+
+
+def own_suite_lines(manifest, phase, task, entries, project=None):
     """One line per suite file `task` adds that the writer runs or that nobody
-    can, in order - `entries` is `_suite_command.suite_plan`'s answer, asked
-    with the project's `executor.phaseGateOnly` and the ledger's readings, so
-    no command is bulleted for a suite that answer gives to the drive or the
-    phase gate. A `WHO_WRITER` entry is the command that runs that suite
-    alone, spelled path-scoped - `_suite_command.own_suites` asked of the task
-    with that one file added, so the cut or the derived spelling is the suite
-    plan's own reading - as a `- ` bullet, or, when there is none, the reason
-    it gives as a sentence of its own with no bullet: the bullets under the
-    list head are the commands to run bare, and a reason bulleted there reads
-    as one. A `WHO_NONE` entry is that reason sentence. A `WHO_DRIVE` or
-    `WHO_PHASE` entry adds no line here: its command is the drive's run
-    (`DRIVE_RUNS_LINE`) or is in the "Do not run" sentence already. A
-    whole-tree step is never such a command: the reading cuts only a command
-    naming the suite, and derives one for it otherwise."""
+    can, the commands first - `entries` is `_suite_command.suite_plan`'s
+    answer, asked with the project's `executor.phaseGateOnly` and the ledger's
+    readings, so no command is bulleted for a suite that answer gives to the
+    drive or the phase gate. A `WHO_WRITER` or `WHO_NONE` entry is the command
+    that runs that suite alone, spelled path-scoped - `_suite_command.own_suites`
+    asked of the task with that one file added, so the cut or the derived
+    spelling is the suite plan's own reading - or, when that reading has none,
+    the suite run as its own program (`self_running_command`, read from
+    `project`), as a `- ` bullet. Only a suite with neither gets the reason
+    `own_suites` gives, as a sentence of its own with no bullet, after every
+    bullet: the bullets under the list head are the commands to run bare, and
+    a reason bulleted there reads as one. A `WHO_DRIVE` or `WHO_PHASE` entry
+    adds no line here: its command is the drive's run (`DRIVE_RUNS_LINE`) or
+    is in the "Do not run" sentence already. A whole-tree step is never such
+    a command: the reading cuts only a command naming the suite, and derives
+    one for it otherwise."""
     tests = task.get("tests") if isinstance(task.get("tests"), dict) else {}
     mine = (_suites.WHO_WRITER, _suites.WHO_NONE)
-    lines = []
+    commands, reasons = [], []
     for path in _unique(e["suite"] for e in entries if e["who"] in mine):
         command, _how, basis = _suites.own_suites(
             manifest, phase, dict(task, tests=dict(tests, add=[path])))
-        lines.append("- %s" % (command,) if command else basis)
-    return _unique(lines)
+        command = command or self_running_command(manifest, phase, task,
+                                                  project, path)
+        if command:
+            commands.append("- %s" % (command,))
+        else:
+            reasons.append(basis)
+    return _unique(commands) + _unique(reasons)
+
 
 
 def _bulleted_commands(lines):
@@ -1060,13 +1143,14 @@ def affected_commands(ctx, manifest, phase, task):
 
 def compose_writer_prompt(manifest, phase, task, dependants=None,
                           phase_gate_only=(), slow=(), driven=False, affected=(),
-                          affected_unread=None):
+                          affected_unread=None, project=None):
     """The writer session's whole prompt, as lines: plain's own text for the
     task - no brief path, no rules, no skills, no submit - composed from the
     task, its phase's `testGate` when the task declares no gate, the plan's
     `meta.buildCommands`, and every command the plan spells
     (`_suite_command._plan_commands`, for which runners take which suites), so
-    two calls on the same plan are the same bytes.
+    two calls on the same plan (and, driven, the same suite files on disk)
+    are the same bytes.
 
     `dependants` is `dependant_lines`' answer for the task, placed after the
     declared files; `write_brief` always passes it, and None leaves the section
@@ -1114,11 +1198,13 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     `driven` is the prompt of a writer the drive dispatches (`brief --role
     writer`): no command of the gate is listed and no recorder run is handed,
     since the drive measures the gate itself after the session. In their
-    place it lists, to run bare in the foreground, one line per suite the
-    task adds (`own_suite_lines`) and `affected` - the commands
-    `affected_commands` read, each once and not already listed - then
-    `AFFECTED_UNREAD` when `affected_unread` says the selection could not be
-    read, then `DRIVE_MEASURES_LINE`; with nothing to list there is no list
+    place it lists, to run bare in the foreground, the command of each suite
+    the task adds (`own_suite_lines`, a suite running itself read from
+    `project`; None reads no file) and `affected` - the commands
+    `affected_commands` read, each once and not already listed - then, below
+    every command, the reason of each suite no command could be given for,
+    then `AFFECTED_UNREAD` when `affected_unread` says the selection could not
+    be read, then `DRIVE_MEASURES_LINE`; with nothing to list there is no list
     line at all. The pre-gate stays where it is. False - the plain composition the
     measurement's plain arm reads - lists the gate's commands, byte for byte
     as before."""
@@ -1162,10 +1248,12 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
         lines += ["", pre_gate_unusable_line(pre_problem)]
     lines += ["", "Before you finish, check that everything passes:"]
     if driven:
-        own = own_suite_lines(manifest, phase, task, entries)
+        own = own_suite_lines(manifest, phase, task, entries, project)
         listed = _bulleted_commands(own)
-        lines += own + ["- %s (%s)" % (c, AFFECTED_NOTE) for c in _unique(affected)
-                        if c not in listed]
+        lines += ["- %s" % (c,) for c in listed]
+        lines += ["- %s (%s)" % (c, AFFECTED_NOTE) for c in _unique(affected)
+                  if c not in listed]
+        lines += [ln for ln in own if not ln.startswith("- ")]
         lines += [AFFECTED_UNREAD % (affected_unread,)] if affected_unread else []
         lines += [DRIVE_MEASURES_LINE]
     else:
@@ -2424,7 +2512,7 @@ def write_brief(manifest, manifest_path, project_arg, node_id, role,
             dependant_lines(ctx, task, DEPENDANTS_ASK_WRITER),
             phase_gate_only=left,
             slow=gate_step_readings(rows, entries), driven=True,
-            affected=affected, affected_unread=unread)
+            affected=affected, affected_unread=unread, project=ctx["project"])
     path = brief_file(ctx, node_id, role, (task or {}).get("startedAt"))
     writes = [(path, "\n".join(lines) + "\n")] + extra
     if record is not None:

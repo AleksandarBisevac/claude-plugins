@@ -3958,7 +3958,11 @@ writer the drive dispatches (`brief --role writer`, `compose_writer_prompt`'s `d
 no command of the gate and no recorded gate run: its list holds one line per suite the task adds
 that the writer runs, spelled path-scoped (`own_suite_lines` over `suite_plan`'s entries -
 `_suite_command.own_suites` asked of that one suite, so a whole-tree step is never a line; a suite
-no command can be derived for is named with its reason as a sentence with no bullet, so a `- `
+that reading derives no command for but that runs itself - a Python suite whose file, read from
+the project, has a top-level `__main__` block - is run as its own program
+(`self_running_command`: the interpreter the task's gate starts, with `SWEEP_SUITE_ARGS` when the
+gate runs the project's own sweep, else the options that block compares with `sys.argv`); a suite
+with neither is named with its reason as a sentence with no bullet, below every command, so a `- `
 line is always a command; a suite whose only command the drive runs for red-first, or the phase
 gate holds, gets no bullet - its `DRIVE_RUNS_LINE` or the "Do not run" sentence is its one
 line), then the suites the task's declared files can break (`affected_commands`,
@@ -3966,7 +3970,7 @@ line), then the suites the task's declared files can break (`affected_commands`,
 not already carry every entry of the phase's (`already_wide`) and does not leave the selection to
 the phase gate - the answers on which `run-test-gate.affected_steps` joins those suites to the
 recorded task gate; a selection that raised lists none and says so (`AFFECTED_UNREAD`, naming the
-exception) - and then `DRIVE_MEASURES_LINE`: the drive measures the task's gate after the
+exception) - then the reasons above, and then `DRIVE_MEASURES_LINE`: the drive measures the task's gate after the
 session, and a red comes back to the session with its failing lines. The pre-gate stays where it
 is listed. A writer typing the recorder itself, or a hand `/audit:run`, still records a run on the
 task; what holds is that a start with a writer session holds only a run the drive measured

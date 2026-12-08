@@ -2013,6 +2013,113 @@ def _driven_no_command_cases(check):
           in _items_of(got))
 
 
+
+# A suite that runs its own cases when started as a program, the way this
+# repository's suites do: the main block hands the command line on, naming no
+# option itself, so only the sweep's own argv says what it needs.
+_SR_HANDS_ON = ('import sys\n\n\ndef main(argv):\n    return 0\n\n\n'
+                'if __name__ == "__main__":\n'
+                '    raise SystemExit(main(sys.argv[1:]))\n')
+# One that names the option it needs, read when no sweep is in the gate.
+_SR_NAMES_OPTION = ('import sys\n\n\nif __name__ == "__main__":\n'
+                    '    if "--run" in sys.argv[1:]:\n'
+                    '        raise SystemExit(0)\n'
+                    '    raise SystemExit(2)\n')
+# A suite with no main block: started as a program it runs nothing.
+_SR_NO_MAIN = "def test_split():\n    assert True\n"
+
+
+def _sr_project(files):
+    """A scratch project holding `files` (`{path: text}`)."""
+    root = _harness.fixture_root("audit-lookup-sr-")
+    for rel, text in files.items():
+        os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+        with open(os.path.join(root, rel), "w", encoding="utf-8") as fh:
+            fh.write(text)
+    return root
+
+
+def _driven_self_running_cases(check):
+    """(wp23-wp25) A gate whose sweep takes no suite paths derives no command
+    for the suite a task adds; when that suite runs itself, the driven prompt
+    hands it as its own program - with the interpreter the gate starts and
+    the options the sweep, or the suite's own main block, gives it - and
+    keeps the reason, below every command and unbulleted, for a suite no
+    command can run."""
+    man = _wp_manifest(gate=("selftests", "lint"))
+    # No command of the plan hands the sweep a suite, so it is not known to
+    # take suite paths: the shape of a repository whose gate is the sweep.
+    del man["meta"]["buildCommands"]["onesuite"]
+    root = _sr_project({"tests/test_refund.py": _SR_HANDS_ON})
+    try:
+        bare = _driven(man)
+        told = _driven(man, project=root)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    want = "- python3 tests/test_refund.py --selftest"
+    bullets = [ln for ln in _items_of(told) if ln.startswith("- ")]
+    # Counted, not found: two tests.add entries name the one suite.
+    check("wp23 a driven prompt for a task adding a self-running suite, on a "
+          "gate whose sweep takes no suite paths, lists exactly one command "
+          "for it - the suite as its own program, with the sweep's option - "
+          "and no reason line for it: %r" % (_items_of(told),),
+          bullets == [want]
+          and not any("known to take suite paths" in ln for ln in told))
+    # THE OTHER DIRECTION: with no project to read, nothing is known of what
+    # the file does when run, and the reason stays, unbulleted.
+    check("wp23b THE OTHER DIRECTION: with no project read the same task gets "
+          "no command and keeps its reason as an unbulleted line: %r"
+          % (_items_of(bare),),
+          bool(bare) and not [ln for ln in _items_of(bare) if ln.startswith("- ")]
+          and [ln for ln in _items_of(bare)
+               if ln.startswith("tests/test_refund.py: no command")] != [])
+    # No sweep in the gate: the interpreter is the gate's own, and the option
+    # is the one the suite's main block compares with its command line.
+    own = _wp_manifest(gate=("lint", "py311"))
+    del own["meta"]["buildCommands"]["onesuite"]
+    own["meta"]["buildCommands"]["py311"] = "python3.11 tools/check.py --strict"
+    root = _sr_project({"tests/test_refund.py": _SR_NAMES_OPTION})
+    try:
+        named = _driven(own, project=root)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    check("wp24 with no sweep in the gate the suite runs under the gate's own "
+          "interpreter with the option its main block reads: %r"
+          % (_items_of(named),),
+          [ln for ln in _items_of(named) if ln.startswith("- ")]
+          == ["- python3.11 tests/test_refund.py --run"])
+    # A suite no command can run - a JavaScript suite, and a Python suite
+    # with no main block - keeps its reason, after every command, unbulleted.
+    mjs, other = "tools/ui-tests/calendar.test.mjs", "tests/test_other.py"
+    mixed = _wp_manifest(gate=("selftests", "lint"),
+                         add=("%s: renders" % (mjs,),
+                              "tests/test_refund.py: sums",
+                              "%s: splits" % (other,)))
+    del mixed["meta"]["buildCommands"]["onesuite"]
+    root = _sr_project({"tests/test_refund.py": _SR_HANDS_ON,
+                        other: _SR_NO_MAIN})
+    # An affected suite's command too: the reasons sit below it as well, not
+    # between the suite's own command and it.
+    affected = "python3 tools/sweep-selftests.py tests/test_split.py"
+    try:
+        got = _driven(mixed, project=root, affected=(affected,))
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    items = _items_of(got)
+    marks = [i for i, ln in enumerate(items) if ln.startswith("- ")]
+    reasons = [(i, ln) for i, ln in enumerate(items)
+               if ln.startswith((mjs + ": no command", other + ": no command"))]
+    check("wp25 a suite no command can run still gets its reason, once each, "
+          "as an unbulleted line below every command, and no bullet names "
+          "it: %r" % (items,),
+          len([ln for _i, ln in reasons if ln.startswith(mjs)]) == 1
+          and len([ln for _i, ln in reasons if ln.startswith(other)]) == 1
+          and marks == [0, 1] and items[0] == "- python3 tests/test_refund.py --selftest"
+          and items[1] == "- %s (%s)" % (affected, M.AFFECTED_NOTE)
+          and all(i > max(marks) for i, _ln in reasons)
+          and not any(mjs in items[i] or other in items[i] for i in marks))
+
+
 def _driven_phase_gate_only_cases(check):
     """(wp17d, wp19d) The driven twins of wp17 and wp19: a suite whose only
     command `executor.phaseGateOnly` leaves to the phase gate is the drive's
@@ -2214,6 +2321,7 @@ def _writer_prompt_cases(check):
     _phase_gate_only_own_suite_cases(check)
     _driven_prompt_cases(check)
     _driven_no_command_cases(check)
+    _driven_self_running_cases(check)
     _driven_phase_gate_only_cases(check)
     _affected_brief_cases(check)
     _gate_command_refused_cases(check)
