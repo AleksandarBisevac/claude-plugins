@@ -45,7 +45,6 @@ import _journal_io                                 # noqa: E402  (the rows a sta
 import _invariants                                 # noqa: E402  (record_rels: the one record set)
 import _tree_stamp                                 # noqa: E402  (the digest a row records)
 import _evidence_io as _ev_io                      # noqa: E402  (STEP_KEYS: what a row keeps)
-import _run_witness as _rw                           # noqa: E402  (FOREGROUND_BASIS: a step left out for the foreground bound)
 import _manifest_vocab                             # noqa: E402  (FULL_STATUS_WHOLE, for --full)
 import _fmt as _rtg_fmt                            # noqa: E402  (where human_duration lives now)
 import _manifest_phases as _phases                 # noqa: E402  (the identity pin below: an
@@ -9551,65 +9550,58 @@ def _first_line_difference(left, right, width=160):
 
 
 def _leave_out_cases(check):
-    """(lo) `--leave-out` is what the command handed to a driven writer
-    carries for a step its prompt leaves to the phase gate because the step's
-    recorded mean outlives the Bash tool's foreground bound. The run does not
-    run that step, lists it on its record as left out with that basis and the
-    mean, and never among the steps that passed; a name the prompt could not
-    have left out - a step under the bound, one the phase gate does not hold,
-    a phase run - is refused before anything runs."""
-    bound = _ev_io.FOREGROUND_BOUND_MS
-    # Means either side of the bound, so the reading that decides is visible.
-    seeded = [{"status": "passed", "steps": [
-        {"name": "browser", "durationMs": bound + 60000},
-        {"name": "sweep", "durationMs": bound // 4}]}]
-    real = _ev_io.read_rows
-
-    def read_rows(*a, **k):
-        got = real(*a, **k)
-        return dict(got, rows=list(got.get("rows") or []) + [dict(r) for r in seeded])
-    _ev_io.read_rows = read_rows
+    """(lo) `--leave-out` is gone from the recorder: a command still carrying
+    it is an unknown flag, refused by the parser before anything runs. A
+    record an earlier release wrote, listing a step left out under the Bash
+    tool's foreground bound, is still a row its readers load and its schema
+    accepts - the key and its entries are the ledger's, not the flag's."""
+    both = ["sweep", "browser"]
+    root, mp, evdir, runs = _pgo_fixture(None, both, both)
+    said = _io.StringIO()
+    held = sys.stderr
+    sys.stderr = said
     try:
-        both = ["sweep", "browser"]
-        root, mp, evdir, runs = _pgo_fixture(None, both, both)
-        code, text, row = _pgo_run(root, mp, evdir, "--task", "P1.1",
-                                   "--leave-out", "browser")
-        steps = [s.get("name") for s in row.get("steps") or []]
-        check("lo5 a task run told to leave the slow browser check out runs "
-              "the sweep alone, records only the sweep as a step, lists the "
-              "browser check as left to the phase gate for the foreground "
-              "bound with its mean, and says so: exit=%r runs=%r steps=%r "
-              "left=%r" % (code, runs(), steps, row.get("leftToPhaseGate")),
-              code == M.E_OK and runs() == ["sweep"] and steps == ["sweep"]
-              and row.get("status") == "passed"
-              and row.get("leftToPhaseGate") == [
-                  {"name": "browser", "arm": "declared",
-                   "basis": _rw.FOREGROUND_BASIS,
-                   "matched": "mean %d ms over 1 run(s)" % (bound + 60000,)}]
-              and _rw.foreground_left(row) == ["browser"]
-              and text.count("browser is left to the phase gate") == 1)
-        root, mp, evdir, runs = _pgo_fixture(None, both, both)
-        code, text, _row = _pgo_run(root, mp, evdir, "--task", "P1.1",
-                                    "--leave-out", "sweep")
-        check("lo6 THE OTHER DIRECTION: a step whose mean is under the bound "
-              "is refused, and nothing runs: exit=%r runs=%r"
-              % (code, runs()),
-              code == M.E_ASK and runs() == []
-              and "does not outlive" in text)
-        root, mp, evdir, runs = _pgo_fixture(None, ["sweep"], both)
-        code, text, _row = _pgo_run(root, mp, evdir, "--task", "P1.1",
-                                    "--leave-out", "browser")
-        check("lo7 a slow step the phase gate does not hold is refused - left "
-              "out, it would run nowhere - and nothing runs: exit=%r runs=%r"
-              % (code, runs()),
-              code == M.E_ASK and runs() == [] and "run nowhere" in text)
-        root, mp, evdir, runs = _pgo_fixture(None, both, both)
-        code, text, _row = _pgo_run(root, mp, evdir, "--leave-out", "browser")
-        check("lo8 the phase gate's own run refuses the flag: exit=%r runs=%r"
-              % (code, runs()),
-              code == M.E_ASK and runs() == [] and "requires --task" in text)
+        code = _harness.attempt(lambda: M.main(
+            [mp, "P1", "--project-dir", root, "--record", "--task", "P1.1",
+             "--leave-out", "browser"], out=lambda line: None))
     finally:
-        _ev_io.read_rows = real
+        sys.stderr = held
+    check("lo1 --leave-out is an unknown flag: the parser refuses it, `main` "
+          "answers E_ASK (2), and nothing runs or is recorded: got=%r runs=%r "
+          "stderr=%r" % (code, runs(), said.getvalue()[:200]),
+          code == (True, M.E_ASK) and M.E_ASK == 2
+          and "unrecognized arguments: --leave-out" in said.getvalue()
+          and runs() == [] and _recorded_rows(evdir) == []
+          and "--leave-out" not in " ".join(
+              a for act in M.build_parser()._actions
+              for a in act.option_strings))
+    # A ROW FROM BEFORE THE FLAG WENT: the basis is free text in the grammar,
+    # so an entry listed under the foreground bound has no reader to lose.
+    old = {"name": "browser", "arm": "declared",
+           "basis": "the Bash tool's foreground bound",
+           "matched": "mean 460000 ms over 1 run(s)"}
+    base = {"status": "passed", "durationMs": 5,
+            "steps": [{"name": "sweep", "exit": 0, "durationMs": 5}]}
+    row = _ev_io.row_for(root, dict(base, leftToPhaseGate=[old]), "task",
+                         {"taskId": "P1.1", "phaseId": "P1"},
+                         {"runId": "R-old"})
+    record = _ev_io.run_record(row)
+    doc, why = _ev_io.record_schema()
+    projected, problem = _ev_io.project_record(record, "task")
+    check("lo2 a recorded row listing a step left out for the foreground bound "
+          "still loads and validates: the row, its stored record and the "
+          "projection through the grammar all carry the entry whole, the "
+          "schema finds no fault, and the binding's reader still names the "
+          "step: row=%r problem=%r schema=%r why=%r names=%r"
+          % (row.get("leftToPhaseGate"), problem,
+             _ev_io.record_problem(record, doc, scope="task"), why,
+             _ev_io.left_to_phase_gate_names(row)),
+          row.get("leftToPhaseGate") == [old]
+          and record.get("leftToPhaseGate") == [old]
+          and problem is None and projected["leftToPhaseGate"] == [old]
+          and doc is not None
+          and _ev_io.record_problem(record, doc, scope="task") is None
+          and _ev_io.left_to_phase_gate_names(row) == ["browser"])
 
 
 def _phase_gate_only_cases(check):

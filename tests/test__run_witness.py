@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-The cases for `_run_witness.py` - the one spelling of a gate step a writer's
-run left to the phase gate for the Bash tool's foreground bound, which the
-recorder still reads until its `--leave-out` flag goes.
+The cases for `_run_witness.py` - the one reader of a gate step a run was
+recorded as leaving to the phase gate for the Bash tool's foreground bound,
+which rows an earlier release wrote still carry.
 
 Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
@@ -18,10 +18,11 @@ import _evidence_io                                # noqa: E402  (LEFT_TO_PHASE_
 def _cases(check):
     check("rw19 the record key read here is the one the recorder writes: %r"
           % (M.LEFT_KEY,), M.LEFT_KEY == _evidence_io.LEFT_TO_PHASE_GATE_KEY)
-    check("rw23 the flag is the recorder's `--leave-out` and the basis names "
-          "the foreground bound: %r" % ((M.LEAVE_OUT_FLAG, M.FOREGROUND_BASIS),),
-          M.LEAVE_OUT_FLAG == "--leave-out"
-          and M.FOREGROUND_BASIS == "the Bash tool's foreground bound")
+    check("rw23 the basis names the foreground bound, and the recorder's "
+          "flag that wrote it is no longer spelled here: %r"
+          % ((M.FOREGROUND_BASIS,),),
+          M.FOREGROUND_BASIS == "the Bash tool's foreground bound"
+          and not hasattr(M, "LEAVE_OUT_FLAG"))
     run = {M.LEFT_KEY: [
         {"name": "slow", "basis": M.FOREGROUND_BASIS},
         {"name": "browser", "basis": "executor.phaseGateOnly"},

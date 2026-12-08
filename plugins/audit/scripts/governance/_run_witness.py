@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """
-The one spelling of a gate step a writer's run left to the phase gate for the
-Bash tool's foreground bound: the recorder's `--leave-out` flag, the basis its
-record lists such a step under, and the reader of those steps off a run.
+The one reader of a gate step a run was recorded as leaving to the phase gate
+for the Bash tool's foreground bound: the basis such an entry is listed under
+and `foreground_left`, which reads those steps back off a run's
+`leftToPhaseGate`.
 
-WHY IT STILL EXISTS. A writer session is no longer handed the recorded gate,
-so nothing hands out `--leave-out` any more and the drive takes no writer's
-run as a gate. `run-test-gate.py` still accepts the flag and spells it through
-`LEAVE_OUT_FLAG` and `FOREGROUND_BASIS`, so this module holds those names until
-the flag goes from the recorder; the witness of a writer's stream that lived
-here is gone. A recorded row carrying the basis still reads as it was written.
+WHY IT STILL EXISTS. The recorder no longer takes a flag that writes such an
+entry, and a writer session is handed no recorded gate. A row an earlier
+release recorded still carries the basis, and it must read as it was written,
+so the spelling of that basis stays in one place.
 
 Stdlib only, Python 3.8 compatible.
 """
@@ -39,7 +38,6 @@ import _output  # noqa: E402  (the anchor: install_path, py_files, safe_stdio)
 _output.install_path()
 
 
-LEAVE_OUT_FLAG = "--leave-out"
 FOREGROUND_BASIS = "the Bash tool's foreground bound"
 # `_evidence_io.LEFT_TO_PHASE_GATE_KEY`, spelled here because this module
 # reaches `_output` alone; its suite holds the two spellings equal.
