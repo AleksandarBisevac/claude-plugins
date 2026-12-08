@@ -1985,6 +1985,34 @@ def _driven_prompt_cases(check):
           and not any(ln.startswith("- ") for ln in _items_of(none_added)))
 
 
+def _driven_no_command_cases(check):
+    """(wp21) A suite no declared command can run has no command to list: the
+    driven prompt says why as a sentence of its own, and the `- ` bullets
+    under the list head stay commands to run."""
+    mjs = "tools/ui-tests/calendar.test.mjs"
+    py = "tests/test_refund.py"
+    man = _wp_manifest(gate=("lint",), add=("%s: renders" % (mjs,),
+                                            "%s: sums" % (py,)))
+    driven = _driven(man)
+    at = (driven.index("Before you finish, check that everything passes:")
+          if driven else -1)
+    below = driven[at + 1:at + 3] if driven else []
+    check("wp21 a suite with no derivable command is named with its reason as "
+          "an unbulleted sentence under the list head, never as a `- ` line, "
+          "once per suite: %r" % (below,),
+          len(below) == 2
+          and all(ln.startswith(path + ": no command") and not ln.startswith("-")
+                  for ln, path in zip(below, (mjs, py)))
+          and not any(mjs in ln or py in ln for ln in _items_of(driven)
+                      if ln.startswith("- ")))
+    # THE OTHER DIRECTION: a suite that does get a command stays a bullet.
+    got = _driven(_wp_manifest(gate=("selftests", "lint")))
+    check("wp22 a suite with a derivable command is still a `- ` line: %r"
+          % (_items_of(got),),
+          "- python3 tools/sweep-selftests.py tests/test_refund.py"
+          in _items_of(got))
+
+
 def _gate_command_refused_cases(check):
     """(al1) `--gate-command` is no option of `audit-lookup brief` any more:
     the drive hands a writer no recorder command, so the flag is refused as
@@ -2127,6 +2155,7 @@ def _writer_prompt_cases(check):
     one closing line asking for an answer per acceptance clause."""
     _phase_gate_only_own_suite_cases(check)
     _driven_prompt_cases(check)
+    _driven_no_command_cases(check)
     _affected_brief_cases(check)
     _gate_command_refused_cases(check)
     man = _wp_manifest()

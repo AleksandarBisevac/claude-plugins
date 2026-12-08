@@ -36,7 +36,8 @@
         "severity": "low",
         "file": "plugins/audit/scripts/status/audit-lookup.py:965-980",
         "issue": "`own_suite_lines` renders `command or basis` as a `- ` bullet. When `own_suites` has no command (several runners, or a suite no step can run), the prose reason is bulleted under 'check that everything passes:' as if it were a command. The task asked for commands to run bare in the foreground. The plain composition keeps such reasons in `unrun_lines`, outside the command list. The driven branch drops `unrun_lines`, so the reason surfaces only as a bullet.",
-        "resolution": "Emit the reason as an unbulleted sentence, as `unrun_lines` does, or skip the line. Keep `- ` bullets for commands only. Add a case for a suite with no derivable command."
+        "resolution": "Emit the reason as an unbulleted sentence, as `unrun_lines` does, or skip the line. Keep `- ` bullets for commands only. Add a case for a suite with no derivable command.",
+        "fixTask": "P203.5-u1a"
       },
       {
         "id": "P203-R3",
@@ -57,7 +58,8 @@
         "severity": "med",
         "file": "plugins/audit/scripts/governance/_run_witness.py:1-55",
         "issue": "contradicts task clause (4): \"Delete plugins/audit/scripts/governance/_run_witness.py and tests/test__run_witness.py, drop its row in tools/lints/_deps.py LAYERS\". The diff keeps all three, slimmed. This is forced, because `run-test-gate.py:175` still imports `_run_witness as _rw`, and the same task text leaves the recorder's `--leave-out` flag to the next task. The task text conflicts with itself here. The slim module, its `rw23`/`rw24` cases, the LAYERS row and the guide section are consistent with each other and nothing dangles. The deletion is deferred, and nothing in the plan records that.",
-        "resolution": "Give P203.4 an explicit duty to delete `_run_witness.py`, `tests/test__run_witness.py`, the `_deps.LAYERS` row and the guide's tree line and section once the import in `run-test-gate.py` goes."
+        "resolution": "Give P203.4 an explicit duty to delete `_run_witness.py`, `tests/test__run_witness.py`, the `_deps.LAYERS` row and the guide's tree line and section once the import in `run-test-gate.py` goes.",
+        "fixTask": "P203.7-u1a"
       }
     ],
     "outcome": "[findings: 5 - 0 high, 2 med, 3 low; 0 with a recorded fix commit]"
@@ -1943,7 +1945,7 @@
     {
       "id": "P203.4-u1a",
       "title": "run-test-gate no longer takes --leave-out; a recorded row that left steps to the phase gate still loads",
-      "status": "in_progress",
+      "status": "done",
       "description": "The --leave-out flag of plugins/audit/scripts/governance/run-test-gate.py existed only so a writer session could run the recorded gate inside the Bash tool's foreground bound; the previous task stops handing the writer the recorded gate, so the flag has no caller. Remove the argument, its parsing and validation, the _rw (_run_witness) import if still present, and the writer of the leftToPhaseGate FOREGROUND basis. Readers of leftToPhaseGate (_evidence_io.LEFT_TO_PHASE_GATE_KEY users, the panel, the report, the verdict binding that reads it as part of the declaration, see COMPATIBILITY.md) must keep loading, rendering and validating old rows that carry it. executor.phaseGateOnly basis is separate and stays. Check COMPATIBILITY.md promises nothing about the flag. Update the docs that mention --leave-out (grep PLUGIN-BUILD-GUIDE.md, plugins/audit/reference/*.md, plugins/audit/commands/*.md) and write a changelog.d fragment.",
       "files": [
         "plugins/audit/scripts/governance/run-test-gate.py",
@@ -1979,14 +1981,17 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "e817e3288d98",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P203.4-u1a.removed.md, plugins/audit/scripts/governance/_run_witness.py, plugins/audit/scripts/governance/run-test-gate.py, tests/test__run_witness.py, tests/test_run_test_gate.py, tools/lints/_deps.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P203.4-u1a written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-08T12:12:38Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-08T12:31:37Z",
+      "verifiedBy": [
+        "tests/test_run_test_gate.py: run-test-gate.py with --leave-out x exits 2 as an unknown flag (red at HEAD)",
+        "tests/test_run_test_gate.py: a recorded row carrying leftToPhaseGate with the foreground basis still loads and validates"
+      ],
       "notes": [
         {
           "at": "2026-12-08T12:12:15Z",
@@ -2145,17 +2150,30 @@
             "ms": 80634,
             "basis": "durationMs in run 2026-12-08T12:31:27Z.887031's record (run-test-gate --record)",
             "runId": "2026-12-08T12:31:27Z.887031"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline not run (reused, key e895b224aa23ec89, recorded at 2026-12-08T12:20:12Z), task 56.25 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 72860,
+            "startedAt": "2026-12-08T12:26:21Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 3 run(s), timed by the drive and added up, commit e817e3288d98",
+            "kind": "commit",
+            "ms": 4445,
+            "startedAt": "2026-12-08T12:29:43Z"
+          },
+          {
+            "basis": "durationMs in run 2026-12-08T12:22:37Z.cd39ad",
+            "kind": "base",
+            "ms": 62186,
+            "runId": "2026-12-08T12:22:37Z.cd39ad",
+            "startedAt": "2026-12-08T12:21:35Z"
           }
         ],
         "firstStartedAt": "2026-12-08T12:12:38Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-08T12:12:38Z",
-        "dirtyPaths": 3,
-        "record": "e3f1f536c93e9caebe6e987ec02c4847"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -2404,6 +2422,481 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "e817e3288d98",
+        "at": "2026-12-08T12:31:37Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-08T12:27:33Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_run_test_gate.py` in a throwaway tree at HEAD exited 1 with 1 of 871 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - lo1 (house FAIL): SELFTEST FAILED: 870/871 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case lo1 sits in _leave_out_cases, which no STAGES row names, so it could not be placed in one block (in tests/test_run_test_gate.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:7ae76c223f529894c52b4a6c8969c180d26d2c8467c23a3433cece9173459638; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-08T12:29:23Z.8ddf9a, held for this start, ran the proof's command `python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__run_witness.py tests/test__deps.py` whole as step `python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__run_witness.py tests/test__deps.py`, a gate entry the proof ran cut to the task's own suites, printing tests/test__deps.py: 322 case(s), tests/test__run_witness.py: 4 case(s), tests/test_run_test_gate.py: 871 case(s), exit 0 over 1197 check(s) - no fewer than the task leg's 871 collected - and named tests/test__deps.py, tests/test__run_witness.py, tests/test_run_test_gate.py, its recorded digest of the declared files matching them as filed",
+        "fixLeg": "task-gate",
+        "head": "7249859d65f6b34df6301f754fb0179124e3864e",
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__deps.py",
+              "sha256": "sha256:81c03c2bfebf3e4b170d617766c94a979ca49012750fefbed527c5cca316df5c"
+            },
+            {
+              "path": "tests/test__run_witness.py",
+              "sha256": "sha256:2a163472dd2aa448295122aa0a542385ccda95c342e41e5c23d7b47b0858637e"
+            },
+            {
+              "path": "tests/test_run_test_gate.py",
+              "sha256": "sha256:76d37dbd8ddbc76c533f152c913ec7bb57ffcb11e6d78b79fe0d08d0f511c05e"
+            }
+          ],
+          "sha256": "sha256:bb74dae84bad37fa886f7296938f894263491a92bc387787689e3074c75192a4"
+        },
+        "fixLegRunId": "2026-12-08T12:29:23Z.8ddf9a"
+      }
+    },
+    {
+      "id": "P203.5-u1a",
+      "title": "fix P203-R2: `own_suite_lines` renders `command or basis` as a `- ` bullet. W...",
+      "status": "in_progress",
+      "description": "`own_suite_lines` renders `command or basis` as a `- ` bullet. When `own_suites` has no command (several runners, or a suite no step can run), the prose reason is bulleted under 'check that everything passes:' as if it were a command. The task asked for commands to run bare in the foreground. The plain composition keeps such reasons in `unrun_lines`, outside the command list. The driven branch drops `unrun_lines`, so the reason surfaces only as a bullet.\n\nResolution asked: Emit the reason as an unbulleted sentence, as `unrun_lines` does, or skip the line. Keep `- ` bullets for commands only. Add a case for a suite with no derivable command.",
+      "files": [
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "tests/test_audit_lookup.py",
+        "PLUGIN-BUILD-GUIDE.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_lookup.py: Emit the reason as an unbulleted sentence, as `unrun_lines` does, or skip the line"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_lookup.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-08T12:34:47Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-08T12:33:40Z",
+          "text": "scope: plugins/audit/scripts/status/audit-lookup.py, every path the finding(s) P203-R2 name"
+        },
+        {
+          "at": "2026-12-08T12:33:40Z",
+          "text": "scope: tests/test_audit_lookup.py, the suite that tests plugins/audit/scripts/status/audit-lookup.py (python: its import closure reaches plugins/audit/scripts/status/audit-lookup.py)"
+        },
+        {
+          "at": "2026-12-08T12:34:28Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/status/audit-lookup.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-08T12:34:59Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-08T12:34:47Z over scope a597b7ec2e3f"
+        },
+        {
+          "at": "2026-12-08T12:39:22Z",
+          "text": "writer session 5c83ceb5-5473-44e2-9842-f18e678af9d0 round 0: total_cost_usd=0.40413250000000006 (from its own result; stream P203.5-u1a.writer.20261208T123527Z.49008.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-08T12:41:10Z",
+          "text": "drive mark: measured for the start of 2026-12-08T12:34:47Z: \"2026\\u002d12\\u002d08T12\\u003a41\\u003a08Z.8f98c1\\u003asha256\\u002d3554c51471a9ee6c5d4bf356451d0115\""
+        },
+        {
+          "at": "2026-12-08T12:41:32Z",
+          "text": "drive mark: integrated for the start of 2026-12-08T12:34:47Z: {\"followers\":[],\"over\":\"2026\\u002d12\\u002d08T12\\u003a41\\u003a08Z.8f98c1\",\"regate\":false}"
+        }
+      ],
+      "fixes": [
+        "P203-R2"
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P203.5-u1a.20261208T123447Z.0.jsonl",
+            "kind": "wait",
+            "ms": 27000,
+            "startedAt": "2026-12-08T12:35:00Z"
+          },
+          {
+            "basis": "durationMs in session record P203.5-u1a.20261208T123447Z.0.jsonl",
+            "kind": "writer",
+            "ms": 189107,
+            "round": 1,
+            "startedAt": "2026-12-08T12:35:27Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-08T12:40:12Z",
+            "ms": 23356,
+            "basis": "selectionMs in run 2026-12-08T12:41:08Z.8f98c1's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-08T12:41:08Z.8f98c1"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-08T12:40:36Z",
+            "ms": 31528,
+            "basis": "durationMs in run 2026-12-08T12:41:08Z.8f98c1's record (run-test-gate --record)",
+            "runId": "2026-12-08T12:41:08Z.8f98c1"
+          }
+        ],
+        "firstStartedAt": "2026-12-08T12:34:47Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-08T12:34:47Z",
+        "dirtyPaths": 3,
+        "record": "f4520dd0e02d92b0019ff1adfeff7695"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261208T123447Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "5c83ceb5-5473-44e2-9842-f18e678af9d0",
+          "record": ".claude/state/sessions/drive/P203.5-u1a.20261208T123447Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.40413250000000006,
+          "stream": ".claude/state/sessions/P203.5-u1a.writer.20261208T123527Z.49008.jsonl",
+          "head": "e817e3288d98b468da92209c395c171287a81cab",
+          "startedAt": "2026-12-08T12:35:27Z",
+          "ms": 189107
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-08T12:41:08Z.8f98c1",
+        "status": "passed",
+        "durationMs": 31528,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_audit_lookup.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test_audit_lookup.py"
+          ],
+          "coverageBasis": "the runner named 7 path(s); the work under test declares 3 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 1/1 and 2 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/status/audit-lookup.py; breadth: the run named 2 suite path(s) and this task declares 3 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": false,
+        "gateReach": {
+          "gaps": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            }
+          ]
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:9b6aac4871a28d931b7aee7cc25ea05d855515b34084175eef867926ca828ed7",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          "tests/test__affected_tests.py",
+          "tests/test__config.py",
+          "tests/test__deps.py",
+          "tests/test__evidence_io.py",
+          "tests/test__filed_returns.py",
+          "tests/test__gate_derive.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py",
+          "tests/test__impact.py",
+          "tests/test__invariants.py",
+          "tests/test__journal_io.py",
+          "tests/test__loader.py",
+          "tests/test__manifest_io.py",
+          "tests/test__manifest_phases.py",
+          "tests/test__manifest_vocab.py",
+          "tests/test__output.py",
+          "tests/test__output_lints.py",
+          "tests/test__panel_composition.py",
+          "tests/test__proc_group.py",
+          "tests/test__refs.py",
+          "tests/test__report_usage.py",
+          "tests/test__scoped_commit.py",
+          "tests/test__suite_command.py",
+          "tests/test__worktrees.py",
+          "tests/test_audit_status.py",
+          "tests/test_audit_task.py",
+          "tests/test_close_phase.py",
+          "tests/test_commit_task_work.py",
+          "tests/test_derive_phase_gate.py",
+          "tests/test_detect_plan_skip.py",
+          "tests/test_drive_phase.py",
+          "tests/test_drive_without_model.py",
+          "tests/test_full_gate.py",
+          "tests/test_gen_demo_manifest.py",
+          "tests/test_gen_demo_usage.py",
+          "tests/test_panel_server.py",
+          "tests/test_render_report.py",
+          "tests/test_run_agent_session.py"
+        ],
+        "deferredDropped": 16,
+        "reuseKey": "1:sha256:1bfd50e201e0186c1c0a3a8aeab7fe5f9b3805a8bba2635f1eaae7fc44bdaefe",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-08T12:40:36Z",
+        "selectionMs": 23356,
+        "at": "2026-12-08T12:41:08Z",
+        "testedState": {
+          "head": "e817e328",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:80da39595bdd0b6d5c5c65b0dd226704efad9b2ea330d1e762a7c9ff70c81988",
+          "scopeBasis": "3 declared file(s); 3 read, 0 missing",
+          "scopeListDigest": "sha256:a4d54cb4639537bcf5ef1cc83e83c538166325619fbe09137ecbe199ce2bac10",
+          "dirtyDigest": "sha256:fd979b0553883765050c6d9436567418f31998291671c55c6a2406b93f437902",
+          "dirtyBasis": "git described the tree before the run; 3 dirty path(s)",
+          "treeKey": "618960063f9a"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 22700,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test_audit_lookup.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 8778,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 201,
+              "files": [
+                {
+                  "path": "tests/test_audit_lookup.py",
+                  "cases": 201,
+                  "seconds": 8.6
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_audit_lookup.py 8.6s",
+            "command": "python3 tools/sweep-selftests.py tests/test_audit_lookup.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-08T12:41:08Z.8f98c1",
+        "status": "passed",
+        "at": "2026-12-08T12:41:08Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-08T12:34:47Z",
+        "round": 1,
+        "at": "2026-12-08T12:41:25Z",
+        "scopeDigest": "sha256:80da39595bdd0b6d5c5c65b0dd226704efad9b2ea330d1e762a7c9ff70c81988",
+        "scope": [
+          "plugins/audit/scripts/status/audit-lookup.py",
+          "tests/test_audit_lookup.py",
+          "PLUGIN-BUILD-GUIDE.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/status/audit-lookup.py, tests/test_audit_lookup.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P203.5-u1a written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_audit_lookup.py: Emit the reason as an unbulleted sentence, as `unrun_lines` does, or skip the line"
+          ],
+          "redFirst": {
+            "at": "2026-12-08T12:40:07Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_audit_lookup.py` in a throwaway tree at HEAD exited 1 with 1 of 201 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - wp21 (house FAIL): SELFTEST FAILED: 200/201 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test_audit_lookup.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:3105ff324b1a683070f775d7a9f0b39725b6c746579ecccb5df019d3ba3c2673; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-08T12:41:08Z.8f98c1, held for this start, ran the proof's command `python3 tools/sweep-selftests.py tests/test_audit_lookup.py` as a step of its own, exit 0 over 201 check(s) - no fewer than the task leg's 201 collected - and named tests/test_audit_lookup.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "e817e3288d98b468da92209c395c171287a81cab",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test_audit_lookup.py",
+                  "sha256": "sha256:9feefc900faf11718e0ed052e20ce234e1bb050172fb67c58b39ec59c4412667"
+                }
+              ],
+              "sha256": "sha256:796f4d773fb248b491956e9e096fb61495c41c06285d546a78a97313e340af40"
+            },
+            "fixLegRunId": "2026-12-08T12:41:08Z.8f98c1"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:7f5de77ea78cc9a3430eedbb8e0a03013201dff9c30c81aab4194ad734c4d020\",\"dirtyDigest\":\"sha256:fd979b0553883765050c6d9436567418f31998291671c55c6a2406b93f437902\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"ad570e74a74eb0f6\",\"plugins/audit/scripts/status/audit-lookup.py\":\"b2ad21e953d592f8\",\"tests/test_audit_lookup.py\":\"9feefc900faf1171\"},\"head\":\"e817e328\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"plugins/audit/scripts/status/audit-lookup.py\",\"tests/test_audit_lookup.py\"],\"scopeDigest\":\"sha256:80da39595bdd0b6d5c5c65b0dd226704efad9b2ea330d1e762a7c9ff70c81988\",\"v\":2}",
+          "writerClaim": "`own_suite_lines` now bullets only commands. A suite with no derivable command gets its reason as a plain sentence under the \"check that everything passes:\" head. `tests/test_audit_lookup.py` passes (201 cases), and both pre-gate lints report 0 findings. I did not run any other suite or the full sweep.\n\nThe change is in `audit-lookup.py`, `PLUGIN-BUILD-GUIDE.md` and `tests/test_audit_lookup.py`:\n- **Code:** `own_suite_lines` returns `- <command>` for a suite that has a command and the bare reason otherwise. It drops repeated lines. A new helper `_bulleted_commands` reads back only the bulleted lines, so the \"already listed\" check for affected commands never mistakes a reason for a command.\n- **Guide:** the driven-writer paragraph now says a suite with no derivable command is named with its reason and no bullet, so a `- ` line is always a command.\n- **Tests:** `wp21` uses a `.mjs` suite and a `.py` suite with only a lint gate, so neither gets a command. It checks that each reason is an unbulleted sentence and that no `- ` line names either suite. `wp22` is the opposite direction: a suite with a derivable command is still a `- ` line. I restored the old `command or basis` bullet to check `wp21`: it went red, and with the fix it is green again.\n\nI did not touch the plain composition. Its `unrun_lines` still bullet their reasons as they did before, so the driven prompt now differs from it there, as the task asked.\n\nDependants:\n- **`audit-lookup.py` importers** (`test__evidence_io.py`, `test__filed_returns.py`, `test__suite_command.py`, `test_drive_phase.py`, `remind-tdd.py`): still correct. Only the line shape `own_suite_lines` returns for a suite with no command changed, and none of them calls it. I did not run their suites.\n- **`test_audit_lookup.py` as an importer, and its `_brief_context`, `_diff_lines`, `_diff_read`, `_render_human` helpers:** still correct. I did not touch them, and the suite passes.\n- **`docs/research/pipeline-cost-design.md`:** still correct. It refers to the file by path and nothing it relies on changed.\n- **Prose names `executor.runsGate`, `executor.phaseGateOnly`, `review.perTask`** (`PLUGIN-BUILD-GUIDE.md`, `plugins/audit/README.md`, `COMPATIBILITY.md`): still correct. No config key or its meaning changed, and the prose-number lint found nothing.\n- **`test_audit_lookup.py` dependants** (`sweep-costs.json`, `tools/affected.py`, `execute-task.md`, `test__suite_command.py`, `test_audit_task.py`): still correct. I added two cases, which `sweep-costs.json` may weigh slightly low, but it only sets timeouts. I did not re-record it.\n- **`PLUGIN-BUILD-GUIDE.md` dependants** (the evals, case files, `_doctor_hygiene.py`, the `tests/test__*.py` suites): still correct. I added one clause to a single paragraph, and no enumeration, tree line or heading changed.\n\nclaims: the \"reason is a bullet\" defect is closed at the single point that renders it; wp21 was seen red against the old bullet and green against the fix, and wp22 covers the other direction; the guide sentence states the unbulleted-reason rule and carries no number.\n\n```json\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_audit_lookup.py\", \"line\": 2162}}\n```",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "plugins/audit/scripts/status/audit-lookup.py",
+            "tests/test_audit_lookup.py"
+          ],
+          "reproofs": [],
+          "claims": "claims: the \"reason is a bullet\" defect is closed at the single point that renders it; wp21 was seen red against the old bullet and green against the fix, and wp22 covers the other direction; the guide sentence states the unbulleted-reason rule and carries no number.",
+          "testsAddGaps": [
+            "tests/test_audit_lookup.py: Emit the reason as an unbulleted sentence, as `unrun_lines` does, or skip the line - no case id bound (`casesAdded[0]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      }
+    },
+    {
+      "id": "P203.6-u1a",
+      "title": "fix P203-R3: When `_suite_command.own_suites` returns no command for a suite,...",
+      "status": "cancelled",
+      "description": "When `_suite_command.own_suites` returns no command for a suite, `own_suite_lines` appends `- <basis>`. That is a prose sentence such as 'the suites ... go to more than one runner' or 'no tests.add file ... is read as a suite'. It is listed as a bullet under 'Before you finish, check that everything passes:', where every other bullet is a command. A writer can read the sentence as something to run. No case pins this branch: wp1 to wp3 only cover suites that do get a command.\n\nResolution asked: Render a suite with no command as a prose line instead of a `- ` bullet, for example 'No command runs <path> alone: <basis>'. Add a case for a task whose added suites go to two runners, and assert that no bullet holds the basis text.",
+      "files": [
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "tests/test_audit_lookup.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_lookup.py: Render a suite with no command as a prose line instead of a `- ` bullet, for example 'No command runs <path> alone: <basis>'"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_lookup.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": "Cancelled: duplicate of P203.5-u1a: the same own_suite_lines branch bulleting a prose basis as a command"
+      },
+      "startedAt": null,
+      "completedAt": "2026-12-08T12:34:15Z",
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-08T12:33:48Z",
+          "text": "scope: plugins/audit/scripts/status/audit-lookup.py, every path the finding(s) P203-R3 name"
+        },
+        {
+          "at": "2026-12-08T12:33:48Z",
+          "text": "scope: tests/test_audit_lookup.py, the suite that tests plugins/audit/scripts/status/audit-lookup.py (python: its import closure reaches plugins/audit/scripts/status/audit-lookup.py)"
+        }
+      ],
+      "fixes": [
+        "P203-R3"
+      ]
+    },
+    {
+      "id": "P203.7-u1a",
+      "title": "fix P203-R5: contradicts task clause (4): \"Delete plugins/audit/scripts/gover...",
+      "status": "in_progress",
+      "description": "contradicts task clause (4): \"Delete plugins/audit/scripts/governance/_run_witness.py and tests/test__run_witness.py, drop its row in tools/lints/_deps.py LAYERS\". The diff keeps all three, slimmed. This is forced, because `run-test-gate.py:175` still imports `_run_witness as _rw`, and the same task text leaves the recorder's `--leave-out` flag to the next task. The task text conflicts with itself here. The slim module, its `rw23`/`rw24` cases, the LAYERS row and the guide section are consistent with each other and nothing dangles. The deletion is deferred, and nothing in the plan records that.\n\nResolution asked: Give P203.4 an explicit duty to delete `_run_witness.py`, `tests/test__run_witness.py`, the `_deps.LAYERS` row and the guide's tree line and section once the import in `run-test-gate.py` goes.",
+      "files": [
+        "plugins/audit/scripts/governance/_run_witness.py",
+        "tests/test__run_witness.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__deps.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__run_witness.py: Give P203.4 an explicit duty to delete `_run_witness.py`, `tests/test__run_witness.py`, the `_deps.LAYERS` row and the guide's tree line and section once the ..."
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__run_witness.py tests/test__deps.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-08T12:35:02Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-08T12:33:58Z",
+          "text": "scope: plugins/audit/scripts/governance/_run_witness.py, tests/test__run_witness.py, every path the finding(s) P203-R5 name"
+        },
+        {
+          "at": "2026-12-08T12:33:58Z",
+          "text": "scope: tests/test__run_witness.py, the suite that tests plugins/audit/scripts/governance/_run_witness.py (python: its import closure reaches plugins/audit/scripts/governance/_run_witness.py)"
+        },
+        {
+          "at": "2026-12-08T12:33:58Z",
+          "text": "no test runner in this task's gate for the test P203-R5 asks for: the gate is ['python3 tools/sweep-selftests.py tests/test__run_witness.py'], derived as narrowed to this task's tests.add paths, in the spelling meta.phaseGate.derived.spelling records; name the runner with `retarget --gate-set`, or the test will have nothing that runs it"
+        },
+        {
+          "at": "2026-12-08T12:34:31Z",
+          "text": "Owner decision for this fix: DELETE plugins/audit/scripts/governance/_run_witness.py and tests/test__run_witness.py outright, drop the _run_witness row in tools/lints/_deps.py LAYERS, and remove its PLUGIN-BUILD-GUIDE.md tree line and section. Nothing in plugins/, tools/ or tests/ calls foreground_left or FOREGROUND_BASIS any more (grep at e817e328), so the module's stated reason - old rows must read as written - holds through _evidence_io's leftToPhaseGate readers, not through it; a module no one imports is dead code. Also write the phase's changelog fragments, which no task of this phase has: changelog.d/P203.7-u1a.removed.md stating, for a plugin user, that a writer session is no longer handed the recorded gate and the drive's gate run is the task's one gate run; that audit-lookup's --gate-command option and run-test-gate's --leave-out flag are gone; and that the witnessed-run path, with the null-count proof added earlier in this phase, is removed. Check it with python3 tools/release.py changelog-check."
+        },
+        {
+          "at": "2026-12-08T12:34:33Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/_run_witness.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/_run_witness.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-08T12:34:42Z",
+          "text": "Correction to the previous note: the deletion is the orchestrator's decision under the standing autonomous mandate, not a decision the owner stated."
+        },
+        {
+          "at": "2026-12-08T12:35:13Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-08T12:35:02Z over scope bd11c4bfca42"
+        }
+      ],
+      "fixes": [
+        "P203-R5"
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-08T12:35:02Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-08T12:35:02Z",
+        "dirtyPaths": 3,
+        "record": "ed6b4e1f3817093dc2297ded8b46f730"
       }
     }
   ],
@@ -2423,32 +2916,265 @@
   "startedAt": "2026-12-08T08:56:10Z",
   "drive": {
     "stop": {
-      "at": "2026-12-08T12:22:40Z",
-      "decision": "gate-red-writer",
-      "subject": "P203.4-u1a",
-      "basis": "GATE RED: python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/tes; red the task introduced: python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/tes...; session e0a1af86, round 1/2",
+      "at": "2026-12-08T12:33:23Z",
+      "decision": "triage",
+      "subject": "P203",
+      "basis": "no phase review is due; 4 finding(s) open",
       "options": [
-        "resume",
-        "retry",
-        "rerun",
-        "block"
+        "sign-off",
+        "fix",
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
       ]
     },
     "answer": {
-      "word": "resume",
+      "word": "fix",
       "reason": "",
-      "at": "2026-12-08T12:23:01Z"
+      "at": "2026-12-08T12:33:29Z"
     },
     "signOff": {
       "continued": [
         "P203.3-u1a intent diverges: both med findings are deferred work, not defects: the run-test-gate import forced keeping a slimmed _run_witness.py; the next task now carries its deletion and the changelog fragment for both removals"
+      ],
+      "leftOpen": {
+        "P203-R1": "moot: the code it names (the null-count proof in drive-phase.py) was deleted with its only caller later in this phase"
+      }
+    },
+    "waves": 1,
+    "wave": {
+      "id": "P203-w1",
+      "base": "e817e3288d98b468da92209c395c171287a81cab",
+      "tasks": [
+        "P203.5-u1a",
+        "P203.7-u1a"
+      ],
+      "width": 3,
+      "widthBasis": "executor.waveWidth 3",
+      "held": [
+        "P203.5-u1a",
+        "P203.7-u1a"
+      ],
+      "records": [
+        "docs/audit/audit-plan.json",
+        "docs/audit/phases/P203.json",
+        "docs/audit/phases/P1.json",
+        "docs/audit/phases/P2.json",
+        "docs/audit/phases/P3.json",
+        "docs/audit/phases/P4.json",
+        "docs/audit/phases/P5.json",
+        "docs/audit/phases/P6.json",
+        "docs/audit/phases/P7.json",
+        "docs/audit/phases/P8.json",
+        "docs/audit/phases/P9.json",
+        "docs/audit/phases/P10.json",
+        "docs/audit/phases/P11.json",
+        "docs/audit/phases/P12.json",
+        "docs/audit/phases/P13.json",
+        "docs/audit/phases/P14.json",
+        "docs/audit/phases/BF1.json",
+        "docs/audit/phases/BF2.json",
+        "docs/audit/phases/P15.json",
+        "docs/audit/phases/P16.json",
+        "docs/audit/phases/P17.json",
+        "docs/audit/phases/P18.json",
+        "docs/audit/phases/P19.json",
+        "docs/audit/phases/P20.json",
+        "docs/audit/phases/P21.json",
+        "docs/audit/phases/P22.json",
+        "docs/audit/phases/P23.json",
+        "docs/audit/phases/P24.json",
+        "docs/audit/phases/P25.json",
+        "docs/audit/phases/P26.json",
+        "docs/audit/phases/P27.json",
+        "docs/audit/phases/P28.json",
+        "docs/audit/phases/P29.json",
+        "docs/audit/phases/P31.json",
+        "docs/audit/phases/P32.json",
+        "docs/audit/phases/P33.json",
+        "docs/audit/phases/P34.json",
+        "docs/audit/phases/P35.json",
+        "docs/audit/phases/P36.json",
+        "docs/audit/phases/P37.json",
+        "docs/audit/phases/P38.json",
+        "docs/audit/phases/P39.json",
+        "docs/audit/phases/P40.json",
+        "docs/audit/phases/P41.json",
+        "docs/audit/phases/P42.json",
+        "docs/audit/phases/P43.json",
+        "docs/audit/phases/P44.json",
+        "docs/audit/phases/P45.json",
+        "docs/audit/phases/P46.json",
+        "docs/audit/phases/P47.json",
+        "docs/audit/phases/P48.json",
+        "docs/audit/phases/P49.json",
+        "docs/audit/phases/P50.json",
+        "docs/audit/phases/P51.json",
+        "docs/audit/phases/P52.json",
+        "docs/audit/phases/P53.json",
+        "docs/audit/phases/P54.json",
+        "docs/audit/phases/P55.json",
+        "docs/audit/phases/P56.json",
+        "docs/audit/phases/P57.json",
+        "docs/audit/phases/P58.json",
+        "docs/audit/phases/P59.json",
+        "docs/audit/phases/P60.json",
+        "docs/audit/phases/P61.json",
+        "docs/audit/phases/P62.json",
+        "docs/audit/phases/P63.json",
+        "docs/audit/phases/P64.json",
+        "docs/audit/phases/P65.json",
+        "docs/audit/phases/P66.json",
+        "docs/audit/phases/P67.json",
+        "docs/audit/phases/P68.json",
+        "docs/audit/phases/P69.json",
+        "docs/audit/phases/P70.json",
+        "docs/audit/phases/P71.json",
+        "docs/audit/phases/P72.json",
+        "docs/audit/phases/P73.json",
+        "docs/audit/phases/P74.json",
+        "docs/audit/phases/P75.json",
+        "docs/audit/phases/P76.json",
+        "docs/audit/phases/P77.json",
+        "docs/audit/phases/P78.json",
+        "docs/audit/phases/P79.json",
+        "docs/audit/phases/P80.json",
+        "docs/audit/phases/P81.json",
+        "docs/audit/phases/P82.json",
+        "docs/audit/phases/P83.json",
+        "docs/audit/phases/P85.json",
+        "docs/audit/phases/P86.json",
+        "docs/audit/phases/P84.json",
+        "docs/audit/phases/P87.json",
+        "docs/audit/phases/P88.json",
+        "docs/audit/phases/P89.json",
+        "docs/audit/phases/P90.json",
+        "docs/audit/phases/P91.json",
+        "docs/audit/phases/P92.json",
+        "docs/audit/phases/P93.json",
+        "docs/audit/phases/P94.json",
+        "docs/audit/phases/P95.json",
+        "docs/audit/phases/P96.json",
+        "docs/audit/phases/P97.json",
+        "docs/audit/phases/P98.json",
+        "docs/audit/phases/P99.json",
+        "docs/audit/phases/P100.json",
+        "docs/audit/phases/P101.json",
+        "docs/audit/phases/P102.json",
+        "docs/audit/phases/P103.json",
+        "docs/audit/phases/P104.json",
+        "docs/audit/phases/P105.json",
+        "docs/audit/phases/P106.json",
+        "docs/audit/phases/P107.json",
+        "docs/audit/phases/P108.json",
+        "docs/audit/phases/P109.json",
+        "docs/audit/phases/P110.json",
+        "docs/audit/phases/P111.json",
+        "docs/audit/phases/P112.json",
+        "docs/audit/phases/P113.json",
+        "docs/audit/phases/P114.json",
+        "docs/audit/phases/P115.json",
+        "docs/audit/phases/P116.json",
+        "docs/audit/phases/P117.json",
+        "docs/audit/phases/P118.json",
+        "docs/audit/phases/P119.json",
+        "docs/audit/phases/P120.json",
+        "docs/audit/phases/P121.json",
+        "docs/audit/phases/P122.json",
+        "docs/audit/phases/P123.json",
+        "docs/audit/phases/P124.json",
+        "docs/audit/phases/P126.json",
+        "docs/audit/phases/P127.json",
+        "docs/audit/phases/P125.json",
+        "docs/audit/phases/P128.json",
+        "docs/audit/phases/P129.json",
+        "docs/audit/phases/P130.json",
+        "docs/audit/phases/BF3.json",
+        "docs/audit/phases/BF4.json",
+        "docs/audit/phases/P131.json",
+        "docs/audit/phases/P132.json",
+        "docs/audit/phases/P133.json",
+        "docs/audit/phases/P134.json",
+        "docs/audit/phases/P135.json",
+        "docs/audit/phases/P136.json",
+        "docs/audit/phases/P137.json",
+        "docs/audit/phases/P138.json",
+        "docs/audit/phases/P139.json",
+        "docs/audit/phases/P140.json",
+        "docs/audit/phases/P141.json",
+        "docs/audit/phases/P142.json",
+        "docs/audit/phases/P143.json",
+        "docs/audit/phases/P144.json",
+        "docs/audit/phases/P145.json",
+        "docs/audit/phases/P146.json",
+        "docs/audit/phases/P147.json",
+        "docs/audit/phases/P148.json",
+        "docs/audit/phases/P149.json",
+        "docs/audit/phases/P150.json",
+        "docs/audit/phases/P151.json",
+        "docs/audit/phases/P152.json",
+        "docs/audit/phases/P153.json",
+        "docs/audit/phases/P154.json",
+        "docs/audit/phases/P155.json",
+        "docs/audit/phases/P156.json",
+        "docs/audit/phases/P157.json",
+        "docs/audit/phases/P158.json",
+        "docs/audit/phases/P159.json",
+        "docs/audit/phases/P160.json",
+        "docs/audit/phases/P161.json",
+        "docs/audit/phases/P162.json",
+        "docs/audit/phases/P163.json",
+        "docs/audit/phases/P164.json",
+        "docs/audit/phases/P165.json",
+        "docs/audit/phases/P166.json",
+        "docs/audit/phases/P167.json",
+        "docs/audit/phases/P168.json",
+        "docs/audit/phases/P169.json",
+        "docs/audit/phases/P170.json",
+        "docs/audit/phases/P171.json",
+        "docs/audit/phases/P172.json",
+        "docs/audit/phases/P173.json",
+        "docs/audit/phases/P174.json",
+        "docs/audit/phases/P175.json",
+        "docs/audit/phases/P176.json",
+        "docs/audit/phases/P177.json",
+        "docs/audit/phases/P178.json",
+        "docs/audit/phases/P179.json",
+        "docs/audit/phases/P180.json",
+        "docs/audit/phases/P181.json",
+        "docs/audit/phases/P182.json",
+        "docs/audit/phases/P183.json",
+        "docs/audit/phases/P184.json",
+        "docs/audit/phases/P185.json",
+        "docs/audit/phases/P186.json",
+        "docs/audit/phases/P187.json",
+        "docs/audit/phases/P188.json",
+        "docs/audit/phases/P189.json",
+        "docs/audit/phases/P190.json",
+        "docs/audit/phases/P191.json",
+        "docs/audit/phases/P192.json",
+        "docs/audit/phases/P193.json",
+        "docs/audit/phases/P194.json",
+        "docs/audit/phases/P195.json",
+        "docs/audit/phases/P196.json",
+        "docs/audit/phases/P197.json",
+        "docs/audit/phases/P198.json",
+        "docs/audit/phases/P199.json",
+        "docs/audit/phases/P200.json",
+        "docs/audit/phases/P201.json",
+        "docs/audit/phases/P202.json",
+        "docs/audit/journal",
+        "docs/audit/evidence/returns"
       ]
     }
   },
   "ci": {
-    "runId": "48031812567",
-    "sha": "b17284d0244973da4548c233e3268c6428bc7169",
-    "at": "2026-12-08T12:11:36Z",
-    "conclusion": "success"
+    "runId": "48057140470",
+    "sha": "7249859d65f6b34df6301f754fb0179124e3864e",
+    "at": "2026-12-08T12:31:39Z",
+    "conclusion": "failure",
+    "supersedes": "48031812567"
   }
 }

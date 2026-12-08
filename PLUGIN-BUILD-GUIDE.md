@@ -3958,7 +3958,7 @@ no command. That list is the plain composition, the one the measurement's plain 
 writer the drive dispatches (`brief --role writer`, `compose_writer_prompt`'s `driven`) is handed
 no command of the gate and no recorded gate run: its list holds one line per suite the task adds,
 spelled path-scoped (`own_suite_lines` - `_suite_command.own_suites` asked of that one suite, so
-a whole-tree step is never a line), then the suites the task's declared files can break
+a whole-tree step is never a line; a suite no command can be derived for is named with its reason as a sentence with no bullet, so a `- ` line is always a command), then the suites the task's declared files can break
 (`affected_commands`, `_affected_tests.select` over those files) when that selection answers and
 the task's own gate does not leave it to the phase gate - a selection that raised lists none and
 says so (`AFFECTED_UNREAD`, naming the exception) - and then `DRIVE_MEASURES_LINE`: the drive

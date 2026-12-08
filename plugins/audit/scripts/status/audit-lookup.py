@@ -973,17 +973,26 @@ def own_suite_lines(manifest, phase, task):
     entries, a bare basename read as the path the gate names), in order: the
     command that runs that suite alone, spelled path-scoped -
     `_suite_command.own_suites` asked of the task with that one file added,
-    so the cut or the derived spelling is the suite plan's own reading - or,
-    when there is none, the reason it gives. A whole-tree step is never such a command: the reading
-    cuts only a command naming the suite, and derives one for it otherwise."""
+    so the cut or the derived spelling is the suite plan's own reading - as a
+    `- ` bullet, or, when there is none, the reason it gives as a sentence of
+    its own with no bullet: the bullets under the list head are the commands to
+    run bare, and a reason bulleted there reads as one. A whole-tree step is
+    never such a command: the reading cuts only a command naming the suite, and
+    derives one for it otherwise."""
     tests = task.get("tests") if isinstance(task.get("tests"), dict) else {}
     lines = []
     for path in _unique(e["suite"] for e in
                         _suites.suite_plan(manifest, phase, task)["entries"]):
         command, _how, basis = _suites.own_suites(
             manifest, phase, dict(task, tests=dict(tests, add=[path])))
-        lines.append("- %s" % (command or basis,))
-    return lines
+        lines.append("- %s" % (command,) if command else basis)
+    return _unique(lines)
+
+
+def _bulleted_commands(lines):
+    """The commands among `own_suite_lines`' lines - the bulleted ones, bullet
+    removed; a reason is a sentence with no bullet and names no command."""
+    return [ln[2:] for ln in lines if ln.startswith("- ")]
 
 
 def affected_commands(ctx, manifest, phase, task):
@@ -1130,7 +1139,7 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     lines += ["", "Before you finish, check that everything passes:"]
     if driven:
         own = own_suite_lines(manifest, phase, task)
-        listed = [ln[2:] for ln in own]
+        listed = _bulleted_commands(own)
         lines += own + ["- %s (%s)" % (c, AFFECTED_NOTE) for c in _unique(affected)
                         if c not in listed]
         lines += [AFFECTED_UNREAD % (affected_unread,)] if affected_unread else []
