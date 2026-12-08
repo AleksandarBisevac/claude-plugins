@@ -181,7 +181,6 @@ claude-plugins/                           # this repo (personal, public)
           _evidence_io.py                 # the test-evidence record: where it lives, what a row may say, and the chain over it
           _gate_derive.py                 # the gate helpers' one home (is_shared_key/path_scoped_sibling/repointed) and a pure derive() for a phase's sign-off gate
           _suite_command.py               # which command runs the suites a task adds, derived from the commands the plan spells
-          _run_witness.py                 # the reader of a step a recorded run left out for the foreground bound, on the rows an earlier release wrote
           _affected_tests.py              # which suites a task's change can break, by arm (related listing, Python imports, tree walks, e2e listing, e2e widening) - a pure selection, plus the one gathering of the facts it reads; run-test-gate adds them to a task's run - less, for a task whose gate runs its own tests.add suite, what the phase's sign-off gate runs, which it names as left to the phase gate - and reads from the same facts which declared files that run reaches
           audit-journal.py                # the CLI over both records: append/verify/show/archive, plus merge and sessions
           _invariants.py                  # the orchestrator's rules, re-derived from git + shard + journal + ledger
@@ -4902,15 +4901,6 @@ the answers come from the plan and the strings handed in. Cases:
 `tests/test__suite_command.py` for the functions and the `sp` cases holding the
 prompt to `suite_plan`'s entries, the `ws` cases in
 `tests/test_audit_lookup.py` for the prompt.
-
-### `plugins/audit/scripts/governance/_run_witness.py`
-The one reader of a gate step a run was recorded as leaving to the phase gate for
-the Bash tool's foreground bound: the `FOREGROUND_BASIS` such an entry is listed
-under, and `foreground_left`, which reads those steps back off a run's
-`leftToPhaseGate`. The recorder no longer takes the flag that wrote them
-(`--leave-out` is an unknown flag), and a writer is handed no recorded gate
-(`audit-lookup.compose_writer_prompt`); a row an earlier release recorded still
-carries the basis and still loads. Cases: `tests/test__run_witness.py`.
 
 ### `plugins/audit/scripts/governance/_gate_derive.py`
 The gate helpers' one home, and a pure `derive()`.

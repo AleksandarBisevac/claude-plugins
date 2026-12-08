@@ -282,10 +282,6 @@ LAYERS = (
      # nothing on the hook path reaches it, and a path rule is not vocabulary.
      # It reaches nothing but `_output` and `fnmatch`.
      "_task_outputs",
-     # `_run_witness` holds the one reader of a gate step a recorded run left
-     # to the phase gate for the foreground bound, which rows an earlier
-     # release wrote still carry. It reaches `_output` alone.
-     "_run_witness",
      # `_task_timing` builds, grades and sums a task's `timing` record. The
      # validator one layer up grades every record through it, and the verbs
      # and status surfaces above that write and print one, so a stage is

@@ -93,6 +93,23 @@ def _layer_graph_cases(check):
           "stale entry: %r" % (real_violations,),
           not by_what("not assigned a layer") and not by_what("stale table entry"))
     check("r4 every real scripts/*.py file parses: %r" % (real_broken,), not real_broken)
+    # r3 reads the table through `layer_violations()`. This reads it off the disk
+    # directly, so a row for a deleted module is caught even if that function's own
+    # staleness arm were ever weakened; the second leg is the red side, one row for a
+    # module that is not there.
+    def _rows_without_a_file(layers):
+        on_disk = set(os.path.splitext(_f)[0]
+                      for _r, _d, _fs in os.walk(M._output.SCRIPTS_DIR)
+                      for _f in _fs if _f.endswith(".py"))
+        return sorted(_n for _layer in layers for _n in _layer if _n not in on_disk)
+
+    check("r3b no LAYERS row names a module missing from scripts/: %r"
+          % (_rows_without_a_file(M.LAYERS),),
+          _rows_without_a_file(M.LAYERS) == [])
+    check("r3c the same read goes red for a row naming a module that does not exist: %r"
+          % (_rows_without_a_file(M.LAYERS + (("_no_such_module_here",),)),),
+          "_no_such_module_here"
+          in _rows_without_a_file(M.LAYERS + (("_no_such_module_here",),)))
 
     # Read the RAW hooks scan directly as well as through layer_violations(). The raw list
     # is what NAMES an offender; the filtered one is what a build reads. They were two
