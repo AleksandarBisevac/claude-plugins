@@ -1,7 +1,7 @@
 {
   "id": "P203",
   "title": "A writer's witnessed gate run stands for the task gate on a gate with non-suite steps",
-  "status": "in_progress",
+  "status": "done",
   "description": "Measurement at 86e92d41 showed every task running its gate twice: the writer ran the recorded gate, and the drive refused that run and measured again (about 0.48 of the wall ratio). Two refusals stack. (1) named_suites_proof in plugins/audit/scripts/governance/drive-phase.py refuses a null-count run at the first gate step that names no suite, and validate, plugin-validate, gate, report and lint never name one; on a gate where some step prints a count the run is accepted with no suite naming at all, so the rule is asymmetric. (2) _run_witness.witness accepts only a foreground, byte-exact Bash call of the handed command, and writers in every recorded stream appended `2>&1 | tail -N` or ran the long sweep in the background with a redirect (0 of 7 recorded writer gate calls would pass). Fixing (1) alone saves nothing here; both are needed. Prior art (Gradle task outputs, skip-duplicate-actions tree hash, Bazel cached test results): reuse is keyed on the content identity and a successful outcome, and none asks every step to prove it ran something; this phase keeps that shape: the identity, digest and declared commands anchor the run, at least one step must name a suite, and the task's own suites must be among them.",
   "desiredOutcome": "On this repo's gate (validate, plugin-validate, gate, selftests, report, lint) a writer's recorded, witnessed, green gate run is taken as the task gate, so the drive does not run the gate a second time, while a run that ran nothing or did not run the task's own suites is still measured again",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "86e92d41194de05be1c8bb2987e493578985c57d",
   "branch": "audit/p203-a-writer-s-witnessed-gate-run",
-  "mergedAt": null,
+  "mergedAt": "2026-12-08T16:50:02Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -6932,5 +6932,6 @@
     "runId": "2026-12-08T16:34:01Z.8d44bc",
     "status": "passed",
     "at": "2026-12-08T16:34:01Z"
-  }
+  },
+  "mergedHead": "175062598ca1a943ec9d81cce9e2daeee0cd5adc"
 }
