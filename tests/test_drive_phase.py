@@ -14444,6 +14444,135 @@ def _gate_digest(root, mpath, task_id="P1.1"):
             if rows else None)
 
 
+# --- the writer's answer survives a later result that holds none ---------------
+# A session that backgrounds a command is woken by its notice after answering,
+# and that stretch ends in a result event of its own with no JSON object in it.
+_WAN_SESSION = "7d2c1f00-0000-4000-8000-00000000a0a1"
+_WAN_ANSWER = json.dumps({"1": {"delivered": True, "file": "src/f1.txt",
+                                "line": 1}})
+_WAN_EARLY = json.dumps({"1": {"delivered": False, "reason": "not yet"}})
+_WAN_NOTICE = "The background command finished; nothing more to do."
+
+
+def _wan_stream(where, name, results, reads=0):
+    """A saved stream at `where/name`: per entry of `results`, one stretch -
+    an `init`, an assistant event (carrying `reads` Read calls in the first
+    stretch) and a result event whose text is the entry. Its path."""
+    path = os.path.join(where, name)
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        for n, text in enumerate(results):
+            fh.write(json.dumps({"type": "system", "subtype": "init",
+                                 "session_id": _WAN_SESSION}) + "\n")
+            fh.write(json.dumps({"type": "assistant", "message": {
+                "role": "assistant", "content": [
+                    {"type": "tool_use", "id": "t%d" % k, "name": "Read",
+                     "input": {"file_path": "x"}}
+                    for k in range(reads if n == 0 else 0)]}}) + "\n")
+            fh.write(json.dumps({"type": "result", "subtype": "success",
+                                 "session_id": _WAN_SESSION, "result": text})
+                     + "\n")
+    return path
+
+
+def _wan_rig(M, rounds, role="writer"):
+    """`(ctx, task)`: a task whose current start ran one session in
+    `len(rounds)` dispatches (round n is seq n, all one session id, as a resume
+    keeps it), each dispatch's record naming a stream of its own holding the
+    results its entry of `rounds` lists."""
+    ctx = _scratch_step_ctx()
+    task = _step_task(tests={"mode": "tdd", "gate": ["true"],
+                             "add": ["tests/test_f1.py: case one"],
+                             "expectRedFirst": True})
+    entries = []
+    for seq, results in enumerate(rounds):
+        stream = _wan_stream(ctx["project"], "s%d.jsonl" % seq, results, reads=1)
+        record = M.session_record(ctx, task, seq, role)
+        os.makedirs(os.path.dirname(record), exist_ok=True)
+        with open(record, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps({"exit": 0, "line": (
+                "session=%s subtype=success is_error=false total_cost_usd=0.1 "
+                "exit=0 stream=%s" % (_WAN_SESSION, stream))}) + "\n")
+        entries.append({"role": role, "seq": seq, "round": seq,
+                        "sessionId": _WAN_SESSION, "start": M.start_key(task),
+                        "record": record})
+    task[M.SESSIONS_KEY] = entries
+    return ctx, task
+
+
+def _wan_covered(M, task, claim):
+    """`_clause_coverage.check` over the task's clauses and `claim`, the diff
+    touching the file the answer cites."""
+    return M._cc.check(M._cc.task_clauses(task), claim, ["src/f1.txt"])
+
+
+def _writer_answer_cases(check):
+    """The writer's answer is the newest result of its round holding a readable
+    JSON object, and a later result with none does not retract it."""
+    M, why = _unit_driver("drive_phase_writer_answer")
+    if M is None:
+        check("wan1 the driver loads", False, why)
+        return
+    ctx, task = _wan_rig(M, [[_WAN_ANSWER, _WAN_NOTICE]])
+    claim, said = M.writer_claim(ctx, task)
+    covered = _wan_covered(M, task, claim)
+    # Red before: the last result alone was read, the notice, so `no-json`.
+    check("wan1 a stream whose first result holds the writer's JSON answer and "
+          "whose second, later result replies to a background notice with no "
+          "JSON is read as answered - the claim is the answer, and every clause "
+          "is covered: %r" % ((claim, said, covered),),
+          claim == _WAN_ANSWER and said is None and covered["covered"]
+          and covered["owed"] == 1 and not covered["gaps"])
+
+    # Newest, not first: two readable answers before the notice. The fixture's
+    # two answers disagree (declined, delivered), so taking the first reads
+    # as a declined clause.
+    ctx, task = _wan_rig(M, [[_WAN_EARLY, _WAN_ANSWER, _WAN_NOTICE]])
+    claim, said = M.writer_claim(ctx, task)
+    covered = _wan_covered(M, task, claim)
+    check("wan2 of several results holding an answer, the NEWEST is the "
+          "writer's answer - not the first the stream holds: %r"
+          % ((claim, covered),),
+          claim == _WAN_ANSWER and covered["covered"]
+          and covered["declined"] == [])
+
+    # A round that answered nothing: the fallback is the LAST result, and the
+    # reader names every clause `no-json`. The two texts differ so the
+    # fallback's choice is seen.
+    ctx, task = _wan_rig(M, [["I could not finish.", _WAN_NOTICE]])
+    claim, said = M.writer_claim(ctx, task)
+    covered = _wan_covered(M, task, claim)
+    check("wan3 a round whose results hold no JSON at all still reads as "
+          "no-json: the claim is its last result, and the one clause is a "
+          "no-json gap: %r" % ((claim, covered),),
+          claim == _WAN_NOTICE and said is None and not covered["covered"]
+          and [g.get("reason") for g in covered["gaps"]] == ["no-json"])
+
+    # An earlier round's answer is not this round's: round 0 answered, round 1
+    # (the resume, a stream of its own) answered nothing.
+    ctx, task = _wan_rig(M, [[_WAN_ANSWER], ["Done, see above.", _WAN_NOTICE]])
+    claim, said = M.writer_claim(ctx, task)
+    covered = _wan_covered(M, task, claim)
+    check("wan4 an answer from an earlier round is not taken for this round: "
+          "round 0's stream holds the JSON answer, round 1's holds none, and "
+          "the claim is round 1's last result, a no-json gap: %r"
+          % ((claim, covered),),
+          claim == _WAN_NOTICE and _WAN_ANSWER != claim
+          and not covered["covered"]
+          and [g.get("reason") for g in covered["gaps"]] == ["no-json"])
+
+    # The reviewer's reading goes through the same reader, with its own reader
+    # of an answer (`return_object`): its review is not retracted by a notice.
+    review = json.dumps({"findings": [], "verdict": "approve"})
+    _ctx, held_task = _wan_rig(M, [[review, _WAN_NOTICE]], role="reviewer")
+    entry = held_task[M.SESSIONS_KEY][0]
+    kind, what = M.session_outcome({"dispatches": [{"record": entry["record"]}]})
+    text = what[1] if kind == "read" else None
+    check("wan5 a reviewer session whose review is followed by a background "
+          "notice's reply reads as its review: %r" % ((kind, text),),
+          kind == "read" and text == review
+          and M.return_object(text) == json.loads(review))
+
+
 def _writer_claim_round_cases(check):
     """A fix round's claims are what gets committed. A return used to be filed
     once per start, so a second round in the same start was refused and the
@@ -29155,6 +29284,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("dl-block", "_lock_stop_cases"),
           ("ds-block", "_submit_cases"),
           ("wcr-block", "_writer_claim_round_cases"),
+          ("wan-block", "_writer_answer_cases"),
           ("e2e-signoff", "_e2e_signoff_cases"),
           ("sr2-block", "_redispatch_wave_cases"),
           ("lp-block", "_lint_probe_cases"),

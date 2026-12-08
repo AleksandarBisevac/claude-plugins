@@ -1290,6 +1290,12 @@
       "title": "A writer's witnessed gate run stands for the task gate on a gate with non-suite steps",
       "status": "done",
       "shard": "phases/P203.json"
+    },
+    {
+      "id": "P204",
+      "title": "A writer's answer survives a late background notice, its prompt names a runnable suite, and a red in the plan's own records is not blamed on the base",
+      "status": "in_progress",
+      "shard": "phases/P204.json"
     }
   ],
   "fileIndex": {
@@ -2600,7 +2606,10 @@
       "P203.5-u1a",
       "P203.7-u1a",
       "P203.8-u1a",
-      "P203.10-u1a"
+      "P203.10-u1a",
+      "P204.1",
+      "P204.2",
+      "P204.3"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -7488,7 +7497,8 @@
       "P203.3-u1a",
       "P203.5-u1a",
       "P203.6-u1a",
-      "P203.10-u1a"
+      "P203.10-u1a",
+      "P204.2"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -12683,7 +12693,9 @@
       "P202.5-4cu",
       "P203.1",
       "P203.3-u1a",
-      "P203.10-u1a"
+      "P203.10-u1a",
+      "P204.1",
+      "P204.3"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -15075,7 +15087,8 @@
       "P203.3-u1a",
       "P203.5-u1a",
       "P203.6-u1a",
-      "P203.10-u1a"
+      "P203.10-u1a",
+      "P204.2"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -15586,7 +15599,9 @@
       "P203.1",
       "P203.3-u1a",
       "P203.10-u1a",
-      "P203.12-u1a"
+      "P203.12-u1a",
+      "P204.1",
+      "P204.3"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -17167,6 +17182,9 @@
     "changelog.d/P203.9-u1a.removed.md": [
       "P203.9-u1a",
       "P203.11-u1a"
+    ],
+    "changelog.d/P204.1.fixed.md": [
+      "P204.1"
     ]
   },
   "bugs": [

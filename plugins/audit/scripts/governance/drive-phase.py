@@ -4105,7 +4105,9 @@ def session_outcome(held):
       `unread`      the stream holds no tool call - a review of nothing
                     opened; `what` is the run;
       `read`        the session opened something; `what` is `(run, text)`,
-                    `text` its last message, None when the stream holds none."""
+                    `text` its answer - the newest result holding a JSON object
+                    `return_object` reads, else its last message - None when
+                    the stream holds none."""
     last = held["dispatches"][-1]
     runs = read_sessions(last["record"])
     if not runs:
@@ -4118,7 +4120,8 @@ def session_outcome(held):
         return "uncountable", (run, why)
     if calls == 0:
         return "unread", run
-    text, _why = session_last_message(run["stream"])
+    text, _why = session_last_message(
+        run["stream"], lambda said: return_object(said) is not None)
     return "read", (run, text)
 
 
@@ -6983,22 +6986,36 @@ def writer_test_command(manifest, phase, task):
                       % (", ".join(added), exc))
 
 
-def session_last_message(stream):
-    """`(text, None)` - the `result` text of the last result event the session's
-    stream holds, as the session wrote it - or `(None, why)`."""
+def session_last_message(stream, answered):
+    """`(text, None)` - the session's answer, as the session wrote it - or
+    `(None, why)`. The answer is the `result` text of the NEWEST result event
+    the stream holds whose text `answered` (the caller's own reader of an
+    answer, a predicate over the text) accepts; when none does, it is the last
+    result event's text, so a round that answered nothing still reads as the
+    message it ended on and the caller's reader names the gap.
+
+    The newest result is not simply the answer: a session that backgrounds a
+    command is woken by the command's notice after it has answered, and that
+    stretch ends in a result event of its own, holding a reply to the notice
+    and no answer. Taking it would read a session that answered as one that
+    did not. The stream is one run of the session runner, so every result in
+    it is this round's: a resumed session is a second stream
+    (`run-agent-session.py`), and an earlier round's answer is never in it."""
     try:
         with open(stream, "r", encoding="utf-8") as fh:
             raw = fh.read()
     except (OSError, TypeError) as exc:
         return None, "its stream could not be read (%s)" % (exc.__class__.__name__,)
-    text = None
+    texts = []
     for line in raw.splitlines():
         try:
             event = json.loads(line)
         except ValueError:
             continue
         if isinstance(event, dict) and event.get("type") == "result":
-            text = event.get("result")
+            texts.append(event.get("result"))
+    readable = [t for t in texts if isinstance(t, str) and answered(t)]
+    text = readable[-1] if readable else (texts[-1] if texts else None)
     if not isinstance(text, str):
         return None, "its stream holds no result text"
     return text, None
@@ -9505,11 +9522,15 @@ def plugin_owned_paths(ctx, paths):
 
 
 def writer_claim(ctx, task):
-    """`(text, None)` - the last session's final message, the writer's claim -
-    or `(None, why)`. The session is the task's record's; its stream is read
-    from the record recomputed for it (`session_stream`)."""
+    """`(text, None)` - the last session's answer, the writer's claim - or
+    `(None, why)`. The session is the task's record's; its stream is read from
+    the record recomputed for it (`session_stream`), and the answer is the
+    newest of its results whose JSON object clause coverage reads
+    (`_clause_coverage.parse_answer`), the last result when none holds one."""
     ran = [e for e in task_sessions(task, "writer") if e.get("sessionId")]
-    return session_last_message(session_stream(ctx, task, ran[-1]) if ran else None)
+    return session_last_message(
+        session_stream(ctx, task, ran[-1]) if ran else None,
+        lambda said: _cc.parse_answer(said)[0] is not None)
 
 
 def aside_specs(ctx, plan_paths):

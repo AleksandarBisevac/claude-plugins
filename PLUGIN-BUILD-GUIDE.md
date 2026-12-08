@@ -6158,7 +6158,8 @@ changed path that the task text or the diff names - because a stream with no too
 a review of nothing, and the brief in the prompt does not change that. The same rule is the phase
 reviewer session's, so it also says the session runs no submit block: the phase brief ends on one
 and the drive files the return. The session files
-nothing, and the drive files the JSON object its last message ends with itself
+nothing, and the drive files the JSON object its answer ends with itself - the newest result
+holding one, not a later reply to a background notice -
 (`reviewer_session_step`), once the saved stream shows the session opened something. A writer runs
 on `executor.writerModel` when it is set, else on its task's own `model` resolved through
 `_config_rules.MODEL_TABLE` (`task_writer`), and the dispatch line prints that basis beside the
@@ -7565,6 +7566,16 @@ decision, whose `resume` sends `resume_text` to the session and counts as a resu
 rounds are spent, it is the plain `clauses-uncovered` - as a red the helper
 will not grade is `red-refused` rather than `red-refused-writer` then. Its cases are
 `tests/test__clause_coverage.py`.
+
+The message `check` reads is picked out of the session's saved stream by `drive-phase.py`'s
+`session_last_message`: the newest result event whose text `parse_answer` reads, and the last
+result only when none does, so a round that answered nothing still reads as `no-json`. The last
+result alone is not the answer because a session that backgrounds a command is woken by the
+command's notice after it has answered, and that stretch ends on a result of its own holding a
+reply to the notice and no object. The stream is one run of the session runner - a resumed session
+writes a second one - so an earlier round's answer is never read for the current round. The
+reviewer's return is picked by the same reader, with `return_object` deciding what counts as an
+answer. The `wan-block` stage of `tests/test_drive_phase.py` holds both.
 
 ### `plugins/audit/scripts/governance/_tree_stamp.py`
 Which tree was this, and is it still that one.
