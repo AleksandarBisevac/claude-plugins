@@ -19136,6 +19136,38 @@
       "taskId": null,
       "fixedIn": null,
       "notes": null
+    },
+    {
+      "id": "BUG-110-4on",
+      "title": "Widening a task's files after its writer claim is filed leaves a claim the commit verb refuses forever",
+      "status": "open",
+      "severity": "med",
+      "reportedAt": "2026-12-08T19:06:02Z",
+      "reportedBy": null,
+      "description": "On P204.2 the writer filed its claim, then the drive's undeclared-change decision was answered widen (the task's changelog fragment), which changed the declared-work digest. The commit verb then refuses: 'the writer's claim record ... was stamped on a tree whose declared-work digest is X, and the gate run ... graded Y - submit the return again over the tree as it stands', and the drive offers only rerun (refused again identically) or block. Nothing re-stamps or re-files the claim, so the task's work can only be saved, the task cancelled and the work redone. Widen should re-file the claim over the widened tree (or the commit decision should offer a resume that re-files), so a widen answer never strands a green task.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-111-4on",
+      "title": "test__scoped_commit sc-ct4 (the hook's own child dies with it) went red once inside a full phase sweep under load",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-08T20:37:40Z",
+      "reportedBy": null,
+      "description": "P204's phase gate run 2026-12-08T20:36:01Z.225d21 failed only on tests/test__scoped_commit.py sc-ct4 (the hook's OWN child dies with it, read from a pid file the hook wrote). P204 does not touch the suite or its module; the suite alone was green three times in a row right after, and CI 48152086790 on the same head b8aa8671 was green. A kill-timing case that depends on machine load; widen its wait or make the death observable by event rather than by a timed poll.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {
