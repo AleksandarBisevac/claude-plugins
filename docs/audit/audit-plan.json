@@ -1296,6 +1296,12 @@
       "title": "A writer's answer survives a late background notice, its prompt names a runnable suite, and a red in the plan's own records is not blamed on the base",
       "status": "done",
       "shard": "phases/P204.json"
+    },
+    {
+      "id": "P205",
+      "title": "The drive's records carry no backslash-escaped text a path scanner reads as a machine path, and a widen answer never strands a green task",
+      "status": "in_progress",
+      "shard": "phases/P205.json"
     }
   ],
   "fileIndex": {
@@ -2612,7 +2618,8 @@
       "P204.3",
       "P204.4-4on",
       "P204.5-4on",
-      "P204.6-4on"
+      "P204.6-4on",
+      "P205.2"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -12701,7 +12708,8 @@
       "P203.10-u1a",
       "P204.1",
       "P204.3",
-      "P204.6-4on"
+      "P204.6-4on",
+      "P205.2"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -12895,7 +12903,8 @@
       "P199.16",
       "P199.24-qq3",
       "P200.5",
-      "P200.6"
+      "P200.6",
+      "P205.1"
     ],
     "plugins/audit/tests/test__filed_returns.py": [
       "P118.3",
@@ -14432,7 +14441,8 @@
       "P200.6",
       "P200.7",
       "P200.8-vww",
-      "P200.10-vww"
+      "P200.10-vww",
+      "P205.1"
     ],
     "tests/test__fmt.py": [
       "P131.1"
@@ -15610,7 +15620,8 @@
       "P203.12-u1a",
       "P204.1",
       "P204.3",
-      "P204.6-4on"
+      "P204.6-4on",
+      "P205.2"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -17211,6 +17222,12 @@
     ],
     "changelog.d/P204.6-4on.fixed.md": [
       "P204.6-4on"
+    ],
+    "changelog.d/P205.1.fixed.md": [
+      "P205.1"
+    ],
+    "changelog.d/P205.2.fixed.md": [
+      "P205.2"
     ]
   },
   "bugs": [
