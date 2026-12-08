@@ -1,7 +1,7 @@
 {
   "id": "P204",
   "title": "A writer's answer survives a late background notice, its prompt names a runnable suite, and a red in the plan's own records is not blamed on the base",
-  "status": "in_progress",
+  "status": "done",
   "description": "Probe run k10h (P123.14, plugin 1ef78c86) stopped on gate-red-base although the writer's work was green. Chain: (1) the driven prompt told the writer its suite has no command it can run ('none is a single command known to take suite paths'), so the writer improvised and ran `sweep-selftests.py --fast` in the background; (2) that background task's late notice produced a second result event without the JSON answer, and drive-phase.session_last_message reads only the last result event, so the drive decided clauses-uncovered-writer (no-json) after a GREEN gate and resumed the writer; (3) the second gate on the same start read the drive's own mark notes in the plan files, which the subject's older PII lint misreads, went red, and the base run - which keeps the recorder's writes in place - was red too, so the drive blamed the base commit although every failing line was in a record path. k10l/k10y never hit it because each ran the gate once, before any mark existed.",
   "desiredOutcome": "On probe run k10h's shape (writer backgrounds a sweep, a late task notice ends the stream, the task's suite has no path-taking gate command), the drive reads the writer's JSON answer, files it over the green gate and goes to review without resuming the writer; and a red whose every failing line is in the plan's own record paths is reported as such, not as the base commit's",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "1ef78c86e4484ba64e1fe0a84668279644065faa",
   "branch": "audit/p204-a-writer-s-answer-survives-a-l",
-  "mergedAt": null,
+  "mergedAt": "2026-12-08T21:15:32Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -3134,5 +3134,6 @@
     "runId": "2026-12-08T21:13:23Z.88ab60",
     "status": "passed",
     "at": "2026-12-08T21:13:23Z"
-  }
+  },
+  "mergedHead": "64117c5727a9908325bedf43ebb229506338a7f0"
 }
