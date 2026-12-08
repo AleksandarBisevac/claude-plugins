@@ -34221,6 +34221,37 @@ def _records_red_cases(check):
           and "every failing case red at base too" in block
           and "the plan's own records" not in block + did)
 
+    # The line reports a source file at a line number, and its description
+    # quotes a record path as a fixture it reads: the record is no location of
+    # the failure, so the red stays the base commit's. Run through a reading
+    # that took every path-shaped word, only the record would be left.
+    quoted = _RR_RECORD_LINES[:1] + [
+        "%s: FAIL q12 scan.py:41 raised while reading the fixture "
+        "docs/audit/journal/2026-12.a.jsonl" % (_RR_SUITE,)]
+    pending, block, did = _rr_decide(M, "drive-brr-quoted-", quoted)
+    check("brr4 a red at base whose failing line reports a source file but "
+          "whose case description quotes a record path is still "
+          "gate-red-base on the base commit: no records named, the line says "
+          "every failing case red at base too: %r" % ((pending, block, did),),
+          pending.get("decision") == "gate-red-base"
+          and getattr(M, "RECORDS_KEY", "records") not in pending
+          and "every failing case red at base too" in block
+          and "the plan's own records" not in block + did)
+
+    # THE TWIN, the over-fire direction: a description quoting a path outside
+    # the records beside a reported record path must not turn a records' red
+    # into the base commit's.
+    twin = _RR_RECORD_LINES[:1] + [
+        "%s: FAIL q13 docs/audit/journal/2026-12.a.jsonl:7 is read the way "
+        "src/app.py is" % (_RR_SUITE,)]
+    pending, block, did = _rr_decide(M, "drive-brr-twin-", twin)
+    check("brr5 a failing line reporting only a record path, whose description "
+          "quotes a path outside the records, is still the records' red: %r"
+          % ((pending, block, did),),
+          pending.get(getattr(M, "RECORDS_KEY", "records")) == [
+              "docs/audit/journal/2026-12.a.jsonl"]
+          and "the plan's own records" in did)
+
 
 def _bi_unmeasurable_case(check, M):
     """A mark whose base could not be measured at all is no mark to another

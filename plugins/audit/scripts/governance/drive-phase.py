@@ -5553,23 +5553,40 @@ def under_recorded(path, recorded):
                for r in recorded)
 
 
-# A path a failing line names, as the project spells it: a relative path of
-# two parts or more, a leading `./` dropped. A path opening with `/` or `~` is
-# left out - in a failing line an absolute path is what a scan REPORTS (a
-# machine path found in a file), never where the failure lies - and so is the
+# A path a failing line REPORTS, as the project spells it. A path is where the
+# failure lies only when the line puts it in a location slot: `path:LINE`, or
+# the `FOUND path` field a scan prints. Any other path-shaped word is the case
+# description talking about a fixture - several suites quote
+# `docs/audit/phases/P1.json` there - and says nothing of where the red is, so
+# it is not read. A path is a relative one of two parts or more, or a single
+# dotted name (`app.py`); a leading `./` is dropped. A path opening with `/` or
+# `~` is left out - in a failing line an absolute path is what a scan REPORTS
+# (a machine path found in a file), never where the failure lies - and so is the
 # suite the line is a case of (`records_red`), which is the check that failed
 # rather than what it failed on.
-_NAMED_PATH = re.compile(r"(?<![\w./~\\-])((?:[\w.-]+/)+[\w.-]*[\w-])")
-# What a gate-red-base decision carries when every failing line names only
+_PATH_SHAPE = r"((?:[\w.-]+/)+[\w.-]*[\w-]|[\w-]+(?:\.[\w-]+)+)"
+_REPORTED_AT = re.compile(r"(?<![\w./~\\-])" + _PATH_SHAPE + r":\d+")
+_REPORTED_FOUND = re.compile(r"\bFOUND (?![/~])" + _PATH_SHAPE)
+# What a gate-red-base decision carries when every failing line reports only
 # the plan's own records (`records_red`): those paths, sorted.
 RECORDS_KEY = "records"
 
 
+def reported_paths(line):
+    """The paths the failing `line` reports as where it failed - `path:LINE`
+    or `FOUND path` - in the order they appear, a path once; never a path the
+    case description merely quotes."""
+    hits = sorted((m.start(1), m.group(1))
+                  for rx in (_REPORTED_AT, _REPORTED_FOUND)
+                  for m in rx.finditer(line))
+    return list(dict.fromkeys(path for _, path in hits))
+
+
 def records_red(ctx, row):
-    """The record paths a red run's failing lines name, sorted - when every
-    failing line of every red step of `row` (its ledger row) names at least one
-    path, and every path it names lies in the plan's own records
-    (`_evidence_io.recorded_paths`). Else [], which says the red is not shown
+    """The record paths a red run's failing lines report, sorted - when every
+    failing line of every red step of `row` (its ledger row) reports at least
+    one path (`reported_paths`), and every path it reports lies in the plan's
+    own records (`_evidence_io.recorded_paths`). Else [], which says the red is not shown
     to be the records' and is attributed as it always was.
 
     WHY IT IS ASKED. A base run carries the recorder's writes in place, so a
@@ -5578,7 +5595,7 @@ def records_red(ctx, row):
     base commit's code is green. Charging that red to the base commit names
     the wrong thing to fix; no writer session edits the records either.
 
-    EVERY LINE OR NONE. A line naming no path, a red step with no failing
+    EVERY LINE OR NONE. A line reporting no path, a red step with no failing
     line, a list cut at its bound (`_evidence_io.LIST_CUT`), or no row at all
     is a red not shown to be the records', so the answer is []. A line cut at
     its value bound is read by the paths it still shows."""
@@ -5598,7 +5615,7 @@ def records_red(ctx, row):
         for line in lines:
             own = suites | set([str(line).partition(": FAIL ")[0].strip()])
             named = [p for p in (n[2:] if n.startswith("./") else n
-                                 for n in _NAMED_PATH.findall(str(line)))
+                                 for n in reported_paths(str(line)))
                      if p not in own]
             if not named or not all(under_recorded(p, recorded)
                                     for p in named):

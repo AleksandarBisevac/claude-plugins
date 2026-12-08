@@ -6700,16 +6700,20 @@ again is `base-only` the decision is `gate-red-base`, which sends no writer sess
 their own act. `bm1`-`bm4` drive it. A base run carries the recorder's writes in place, so a check
 reading the plan's records can be red at the base while the base commit's code is green. Before
 it decides `gate-red-base`, the drive reads the red's own row (`records_red`). If every failing
-line of every red step names at least one path, and every path it names lies in the plan's own
-records (`_evidence_io.recorded_paths`, tested by `under_recorded`, the predicate `code_moved` asks
+line of every red step reports at least one path (`reported_paths`: a `path:LINE`, or the `FOUND
+path` a scan prints - never a path the case description merely quotes), and every path it reports
+lies in the plan's own records (`_evidence_io.recorded_paths`, tested by `under_recorded`, the predicate `code_moved` asks
 too), the decision carries those paths under `records`. Its line and its did-line then say the
 red is in the plan's own records, not the base commit's (`RECORDS_RED_STEP`, `records_said`). Its
 signal and answers stay `gate-red-base`'s, because no writer session edits what the drive
-recorded. A line naming no path, a line naming any path outside the records, a failing list cut
+recorded. A line reporting no path, a line reporting any path outside the records, a failing list cut
 at its bound, or a red with no row keeps the base-commit wording. An absolute path in a line is
 what a scan reported, so it is not counted, and neither is the suite the line is a case of.
 `brr1` drives the records' red; `brr2` and `brr3` are the twins that stay on the base commit, a
-line naming a path outside the records beside a record path, and a line naming none. A base nobody can know - the run left no reading, failed, or
+line reporting a path outside the records beside a record path, and a line reporting none; `brr4` is
+the line reporting a source file whose description quotes a record path, and `brr5` the converse,
+a description quoting a path outside the records beside a reported record path, which stays the
+records' red. A base nobody can know - the run left no reading, failed, or
 was killed, or its reading names no base run (`base_behind`) - is
 `gate-red-base-unknown`, which sends no writer session either and offers `rerun`, `measure-base`
 (the start's mark dropped, so the base is measured again) and `block`, names the owner's
