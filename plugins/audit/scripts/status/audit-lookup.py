@@ -988,6 +988,15 @@ _ARGV_OPTION = re.compile(r"""(['"])(--[A-Za-z0-9][\w-]*)\1\s+in\s+sys\.argv""")
 # suite it runs - its `run_one` starts `[interpreter, file, "--selftest"]` - so
 # a suite that sweep runs is run here the way the sweep runs it.
 SWEEP_SUITE_ARGS = ("--selftest",)
+# A main block handing its command line to `_harness.staged_main`, the staged
+# suites' entry point: it answers `--selftest` and prints usage, exit 2, to
+# anything else, so the option is the block's requirement though the block
+# names it nowhere.
+_STAGED_MAIN = re.compile(r"\bstaged_main\s*\(")
+# The `py` launcher's own version selector (`-3`, `-3.11`, `-3.11-64`,
+# `-V:3.11`), taken before Python's options; it leaves the next word the
+# program.
+_PY_LAUNCHER_VERSION = re.compile(r"^-(?:[0-9]+(?:\.[0-9]+)?(?:-(?:32|64))?|V:\S+)$")
 
 
 def _main_block(text):
@@ -1011,48 +1020,113 @@ def _gate_words(manifest, phase, task):
             for words in _phases.gate_entry_commands(step["raw"]) if words]
 
 
+def _interpreter_prefix(words):
+    """The words of one simple command that start Python - the interpreter and
+    every option in front of the program it runs (`py -3`, `python3 -X utf8
+    -u`) - or None when the command does not start a Python interpreter. The
+    prefix stops at the first word that is not such an option, so `-m` and
+    `-c`, which make the next word something other than a program, end it."""
+    if not words or not _phases._is_python_runner(words[0]):
+        return None
+    launcher = _phases._runner_name(words[0]) == "py"
+    at = 1
+    while at < len(words):
+        word = words[at] or ""
+        if launcher and at == 1 and _PY_LAUNCHER_VERSION.match(word):
+            at += 1
+        elif _phases._PLAIN_INTERPRETER_FLAGS.match(word):
+            at += 1
+        elif word in _phases._ARGUMENT_FLAGS and at + 1 < len(words):
+            at += 2
+        elif word[:2] in _phases._ARGUMENT_FLAGS and len(word) > 2:
+            at += 1
+        else:
+            break
+    return list(words[:at])
+
+
 def _runs_sweep(words):
     """Whether one simple command is an interpreter running the project's own
-    sweep (`_runner_collects.SWEEP_SCRIPT`)."""
+    sweep (`_runner_collects.SWEEP_SCRIPT`) as its program - the word after
+    `_interpreter_prefix`, whatever options the interpreter carries."""
+    prefix = _interpreter_prefix(words)
+    if prefix is None or len(words) <= len(prefix):
+        return False
+    program = (words[len(prefix)] or "").replace("\\", "/")
     sweep = _collects.SWEEP_SCRIPT
-    return _phases._is_python_runner(words[0]) and any(
-        (w or "").replace("\\", "/") in (sweep, "./" + sweep)
-        or (w or "").replace("\\", "/").endswith("/" + sweep) for w in words[1:2])
+    return program in (sweep, "./" + sweep) or program.endswith("/" + sweep)
 
 
-def self_running_command(manifest, phase, task, project, suite):
+def _sweep_runs(project, suite, gate):
+    """Whether the project's own sweep runs `suite`: the gate starts it, or
+    the project's sweep reads `suite` as one of its files
+    (`_runner_collects.collects`, from its `SWEEP_DIRS`) - the convention a
+    gate run through a wrapper (`sh tools/verify.sh`) leaves unspelled."""
+    if any(_runs_sweep(w) for w in gate):
+        return True
+    answer = _collects.collects(suite, _collects.SWEEP, project)
+    return answer["answer"] == _collects.COLLECTED
+
+
+def self_running_command(manifest, phase, task, project, suite,
+                         phase_gate_only=()):
     """The command that runs `suite` as its own program, or None.
 
-    A suite runs itself when it is a Python file the suite plan reads as a
-    suite (`_manifest_phases.is_suite_path`) and, read from `project`, holds a
-    top-level `if __name__ == "__main__":` block: run with the interpreter the
-    task's gate starts first (`python3` when no step starts one), and with
-    the options its cases need - `SWEEP_SUITE_ARGS` when the gate runs the
-    project's own sweep, which hands every suite those, else each option the
-    main block compares with `sys.argv`. A file that is not there yet, cannot
-    be read, or has no such block is None: what it would do when run is not
-    known, so no command is claimed for it. Whether the block runs CASES is
-    not read - a `__main__` is taken as the file's own way of running."""
+    Only a Python file the suite plan reads as a suite
+    (`_manifest_phases.is_suite_path`) is asked about, and only with a
+    `project` to read; None reads nothing and claims nothing. Read from
+    `project`, the file runs itself when it holds a top-level
+    `if __name__ == "__main__":` block. A file not on disk yet - the suite
+    the task adds - has no bytes to read, so it is decided from the
+    convention instead: it runs itself when the project's own sweep runs it
+    (`_sweep_runs`), since that sweep starts every suite as its own program.
+    A file that is there with no such block, or cannot be read, or an absent
+    one no sweep runs, is None: what it would do when run is not known.
+
+    The command starts with the interpreter prefix the gate itself uses
+    (`_interpreter_prefix` of the step running the sweep, else of the first
+    step starting Python; `python3` when none does), then the suite, then
+    the options its cases need: `SWEEP_SUITE_ARGS` when the sweep runs it or
+    its main block hands its command line to `staged_main`, else each option
+    the main block compares with `sys.argv`. A command
+    `executor.phaseGateOnly` (`phase_gate_only`) names is None too, by the
+    setting's own matcher (`_config_rules.phase_gate_only_match`): the
+    writer is never handed a command the prompt leaves to the phase gate.
+    Whether the block runs CASES is not read - a `__main__` is taken as the
+    file's own way of running."""
     if not project or not suite.endswith(".py") or not _phases.is_suite_path(suite):
         return None
-    try:
-        with open(os.path.join(project, suite), encoding="utf-8",
-                  errors="replace") as fh:
-            block = _main_block(fh.read())
-    except OSError:
-        return None
-    if block is None:
-        return None
     gate = _gate_words(manifest, phase, task)
-    interpreter = next((w[0] for w in gate if _phases._is_python_runner(w[0])),
-                       "python3")
-    options = (list(SWEEP_SUITE_ARGS) if any(_runs_sweep(w) for w in gate)
-               else _unique(m.group(2) for m in _ARGV_OPTION.finditer(block)))
-    command = " ".join(shlex.quote(w) for w in [interpreter, suite] + options)
-    return _evio.resolved_commands(manifest, [command])[0][1]
+    full = os.path.join(project, suite)
+    if os.path.exists(full):
+        try:
+            with open(full, encoding="utf-8", errors="replace") as fh:
+                block = _main_block(fh.read())
+        except OSError:
+            return None
+        if block is None:
+            return None
+        swept = _sweep_runs(project, suite, gate)
+    else:
+        block, swept = None, _sweep_runs(project, suite, gate)
+        if not swept:
+            return None
+    prefixes = [_interpreter_prefix(w) for w in gate if _runs_sweep(w)]
+    prefixes += [p for p in (_interpreter_prefix(w) for w in gate) if p]
+    interpreter = prefixes[0] if prefixes else ["python3"]
+    if swept or _STAGED_MAIN.search(block or ""):
+        options = list(SWEEP_SUITE_ARGS)
+    else:
+        options = _unique(m.group(2) for m in _ARGV_OPTION.finditer(block))
+    command = " ".join(shlex.quote(w) for w in interpreter + [suite] + options)
+    command = _evio.resolved_commands(manifest, [command])[0][1]
+    if _config_rules.phase_gate_only_match(command, phase_gate_only):
+        return None
+    return command
 
 
-def own_suite_lines(manifest, phase, task, entries, project=None):
+def own_suite_lines(manifest, phase, task, entries, project=None,
+                    phase_gate_only=()):
     """One line per suite file `task` adds that the writer runs or that nobody
     can, the commands first - `entries` is `_suite_command.suite_plan`'s
     answer, asked with the project's `executor.phaseGateOnly` and the ledger's
@@ -1062,7 +1136,8 @@ def own_suite_lines(manifest, phase, task, entries, project=None):
     asked of the task with that one file added, so the cut or the derived
     spelling is the suite plan's own reading - or, when that reading has none,
     the suite run as its own program (`self_running_command`, read from
-    `project`), as a `- ` bullet. Only a suite with neither gets the reason
+    `project`, and never a command `phase_gate_only` names), as a `- `
+    bullet. Only a suite with neither gets the reason
     `own_suites` gives, as a sentence of its own with no bullet, after every
     bullet: the bullets under the list head are the commands to run bare, and
     a reason bulleted there reads as one. A `WHO_DRIVE` or `WHO_PHASE` entry
@@ -1076,14 +1151,13 @@ def own_suite_lines(manifest, phase, task, entries, project=None):
     for path in _unique(e["suite"] for e in entries if e["who"] in mine):
         command, _how, basis = _suites.own_suites(
             manifest, phase, dict(task, tests=dict(tests, add=[path])))
-        command = command or self_running_command(manifest, phase, task,
-                                                  project, path)
+        command = command or self_running_command(
+            manifest, phase, task, project, path, phase_gate_only)
         if command:
             commands.append("- %s" % (command,))
         else:
             reasons.append(basis)
     return _unique(commands) + _unique(reasons)
-
 
 
 def _bulleted_commands(lines):
@@ -1199,8 +1273,10 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     writer`): no command of the gate is listed and no recorder run is handed,
     since the drive measures the gate itself after the session. In their
     place it lists, to run bare in the foreground, the command of each suite
-    the task adds (`own_suite_lines`, a suite running itself read from
-    `project`; None reads no file) and `affected` - the commands
+    the task adds (`own_suite_lines`; whether a suite runs itself is read
+    against `project` - its file, or for one not written yet the project's
+    sweep convention - and None reads nothing and claims no such command)
+    and `affected` - the commands
     `affected_commands` read, each once and not already listed - then, below
     every command, the reason of each suite no command could be given for,
     then `AFFECTED_UNREAD` when `affected_unread` says the selection could not
@@ -1248,7 +1324,8 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
         lines += ["", pre_gate_unusable_line(pre_problem)]
     lines += ["", "Before you finish, check that everything passes:"]
     if driven:
-        own = own_suite_lines(manifest, phase, task, entries, project)
+        own = own_suite_lines(manifest, phase, task, entries, project,
+                              phase_gate_only)
         listed = _bulleted_commands(own)
         lines += ["- %s" % (c,) for c in listed]
         lines += ["- %s (%s)" % (c, AFFECTED_NOTE) for c in _unique(affected)

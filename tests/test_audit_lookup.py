@@ -2120,6 +2120,122 @@ def _driven_self_running_cases(check):
           and not any(mjs in items[i] or other in items[i] for i in marks))
 
 
+# A staged suite's main block, the shape `_harness.staged_main` takes: it
+# hands the command line on and names no option, yet answers only
+# `--selftest` and prints usage, exit 2, to anything else.
+_SR_STAGED = ('import sys\n\nimport _harness\n\nSTAGES = ()\n\n\n'
+              'if __name__ == "__main__":\n'
+              '    raise SystemExit(_harness.staged_main(sys.argv[1:], STAGES, '
+              'globals(), "x"))\n')
+
+
+def _own_bullets(manifest, files, step=None, **kw):
+    """The bulleted and the unbulleted lines under the driven prompt's list
+    head, for the fixture with `files` on disk and, when `step` is
+    `(name, command)`, that step as the gate's first with the sweep handed no
+    suite anywhere in the plan."""
+    if step is not None:
+        name, command = step
+        manifest["meta"]["buildCommands"][name] = command
+    manifest["meta"]["buildCommands"].pop("onesuite", None)
+    root = _sr_project(files)
+    try:
+        got = _driven(manifest, project=root, **kw)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    items = _items_of(got)
+    return ([ln for ln in items if ln.startswith("- ")],
+            [ln for ln in items if not ln.startswith("- ")], got)
+
+
+def _own_suite_command_cases(check):
+    """(wp26-wp29) The command handed for the suite a task adds reaches a
+    suite not written yet, keeps the interpreter prefix the gate itself uses,
+    carries the option a staged suite's main block requires, and is never a
+    command `executor.phaseGateOnly` leaves to the phase gate."""
+    want = "- python3 tests/test_refund.py --selftest"
+    # The suite is not on disk: the task creates it. The gate's sweep runs
+    # every suite as its own program, so that is how this one will run.
+    bullets, rest, _ = _own_bullets(_wp_manifest(gate=("selftests", "lint")),
+                                    {"README.md": "x\n"})
+    check("wp26 a task whose tests.add names a suite not yet on disk, on a "
+          "gate running the project's sweep, gets the suite as its own "
+          "program, once, and no reason line: %r" % ((bullets, rest),),
+          bullets == [want]
+          and not any("tests/test_refund.py: no command" in ln for ln in rest))
+    # THE OTHER DIRECTION: no sweep runs it and there are no bytes to read,
+    # so nothing is known of what it does when run; the reason stays.
+    bullets, rest, _ = _own_bullets(_wp_manifest(gate=("lint", "py311")),
+                                    {"README.md": "x\n"},
+                                    ("py311", "python3.11 tools/check.py"))
+    check("wp26b THE OTHER DIRECTION: a suite not on disk that no sweep runs "
+          "gets no command and keeps its reason: %r" % ((bullets, rest),),
+          bullets == []
+          and len([ln for ln in rest
+                   if ln.startswith("tests/test_refund.py: no command")]) == 1)
+    # The interpreter prefix is the gate's own, up to the script: the `py`
+    # launcher's version selector and Python's `-X utf8` both stay.
+    for label, command, expect in (
+            ("wp27", "py -3 tools/sweep-selftests.py",
+             "- py -3 tests/test_refund.py --selftest"),
+            ("wp27b", "python3 -X utf8 -u tools/sweep-selftests.py",
+             "- python3 -X utf8 -u tests/test_refund.py --selftest")):
+        bullets, _rest, _ = _own_bullets(
+            _wp_manifest(gate=("selftests", "lint")),
+            {"tests/test_refund.py": _SR_HANDS_ON}, ("selftests", command))
+        check("%s a gate spelled %r keeps its interpreter prefix in the "
+              "handed command, and the sweep's option: %r"
+              % (label, command, bullets), bullets == [expect])
+    # A gate run through a wrapper names no sweep, yet the project's sweep
+    # reads the suite as one of its files: that is the convention it runs by.
+    sweep = {"tools/sweep-selftests.py": "SWEEP_DIRS = ['tests']\n",
+             "tests/test_refund.py": _SR_HANDS_ON}
+    bullets, _rest, _ = _own_bullets(_wp_manifest(gate=("verify", "lint")),
+                                     sweep, ("verify", "sh tools/verify.sh"))
+    check("wp27c a gate run through 'sh tools/verify.sh' hands the suite the "
+          "option the project's own sweep runs it with: %r" % (bullets,),
+          bullets == [want])
+    # THE OTHER DIRECTION: a sweep whose roots hold no such suite gives no
+    # option, and the main block names none.
+    sweep["tools/sweep-selftests.py"] = "SWEEP_DIRS = ['tools']\n"
+    bullets, _rest, _ = _own_bullets(_wp_manifest(gate=("verify", "lint")),
+                                     sweep, ("verify", "sh tools/verify.sh"))
+    check("wp27d THE OTHER DIRECTION: a sweep that does not read the suite "
+          "adds no option: %r" % (bullets,),
+          bullets == ["- python3 tests/test_refund.py"])
+    # A staged suite, no sweep anywhere: its main block's own requirement.
+    bullets, _rest, _ = _own_bullets(_wp_manifest(gate=("lint", "py311")),
+                                     {"tests/test_refund.py": _SR_STAGED},
+                                     ("py311", "python3.11 tools/check.py"))
+    check("wp28 a staged suite's command carries --selftest, the one option "
+          "its main block answers: %r" % (bullets,),
+          bullets == ["- python3.11 tests/test_refund.py --selftest"])
+    # phaseGateOnly holding the sweep: the suite's own program is handed, the
+    # sweep itself is not, and its "Do not run" sentence is said once.
+    held = "Do not run python3 tools/sweep-selftests.py: left to the phase gate."
+    bullets, _rest, got = _own_bullets(
+        _wp_manifest(gate=("selftests", "lint")),
+        {"tests/test_refund.py": _SR_HANDS_ON},
+        phase_gate_only=("tools/sweep-selftests.py",))
+    check("wp29 a sweep held for the phase gate is never handed beside its "
+          "own \"Do not run\" sentence; the suite's own program is: %r"
+          % ((bullets, got.count(held)),),
+          bullets == [want] and got.count(held) == 1
+          and not any("sweep-selftests" in ln for ln in bullets))
+    # THE OTHER DIRECTION: a phaseGateOnly entry naming the suite holds its
+    # own program too - read by the setting's own matcher - so it is not
+    # handed and the reason stays.
+    bullets, rest, got = _own_bullets(
+        _wp_manifest(gate=("selftests", "lint")),
+        {"tests/test_refund.py": _SR_HANDS_ON},
+        phase_gate_only=("tests/test_refund.py",))
+    check("wp29b THE OTHER DIRECTION: a command phaseGateOnly names is not "
+          "handed: %r" % ((bullets, rest),),
+          bullets == []
+          and len([ln for ln in rest
+                   if ln.startswith("tests/test_refund.py: no command")]) == 1)
+
+
 def _driven_phase_gate_only_cases(check):
     """(wp17d, wp19d) The driven twins of wp17 and wp19: a suite whose only
     command `executor.phaseGateOnly` leaves to the phase gate is the drive's
@@ -2322,6 +2438,7 @@ def _writer_prompt_cases(check):
     _driven_prompt_cases(check)
     _driven_no_command_cases(check)
     _driven_self_running_cases(check)
+    _own_suite_command_cases(check)
     _driven_phase_gate_only_cases(check)
     _affected_brief_cases(check)
     _gate_command_refused_cases(check)

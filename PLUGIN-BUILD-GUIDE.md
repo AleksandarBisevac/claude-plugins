@@ -3959,10 +3959,12 @@ no command of the gate and no recorded gate run: its list holds one line per sui
 that the writer runs, spelled path-scoped (`own_suite_lines` over `suite_plan`'s entries -
 `_suite_command.own_suites` asked of that one suite, so a whole-tree step is never a line; a suite
 that reading derives no command for but that runs itself - a Python suite whose file, read from
-the project, has a top-level `__main__` block - is run as its own program
-(`self_running_command`: the interpreter the task's gate starts, with `SWEEP_SUITE_ARGS` when the
-gate runs the project's own sweep, else the options that block compares with `sys.argv`); a suite
-with neither is named with its reason as a sentence with no bullet, below every command, so a `- `
+the project, has a top-level `__main__` block, or one the task has not written yet that the
+project's own sweep runs, by the gate starting it or by its `SWEEP_DIRS` - is run as its own
+program (`self_running_command`: the interpreter prefix the task's gate uses up to its script,
+`py -3` and `-X utf8` included, with `SWEEP_SUITE_ARGS` when the project's sweep runs the suite
+or its main block hands its command line to `staged_main`, else the options that block compares
+with `sys.argv`; a command `executor.phaseGateOnly` names is not handed); a suite with neither is named with its reason as a sentence with no bullet, below every command, so a `- `
 line is always a command; a suite whose only command the drive runs for red-first, or the phase
 gate holds, gets no bullet - its `DRIVE_RUNS_LINE` or the "Do not run" sentence is its one
 line), then the suites the task's declared files can break (`affected_commands`,

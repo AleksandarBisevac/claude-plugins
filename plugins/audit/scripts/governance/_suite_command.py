@@ -752,9 +752,15 @@ def suite_plan(manifest, phase, task, phase_gate_only=(), slow=()):
     move it. `binding` is the resolved command of every step naming an added
     suite, whose recorded run may stand for red-first's fix leg.
 
-    The writer's prompt renders its suite lines from `entries` and nothing
-    else, so it cannot tell the writer a command red-first does not run, or
-    run a command it also says is left to the phase gate."""
+    The writer's prompt takes WHO runs each suite from `entries` alone: it
+    hands no command for a `WHO_DRIVE` or `WHO_PHASE` entry, so it cannot
+    tell the writer to run a command red-first runs, or one it also says is
+    left to the phase gate. The commands it hands are not all in `entries`:
+    for a `WHO_WRITER` or `WHO_NONE` entry no plan command reaches, the
+    driven prompt hands the suite run as its own program
+    (`audit-lookup.self_running_command`), a command this answer never
+    holds - and one `executor.phaseGateOnly` names is not handed, by that
+    setting's own matcher."""
     steps = gate_steps(manifest, phase, task, phase_gate_only, slow)
     pairs = [(s["name"], s["raw"]) for s in steps]
     mine, how, basis, sources = _red(manifest, pairs, task)
