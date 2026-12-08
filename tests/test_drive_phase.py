@@ -5514,17 +5514,25 @@ def _ucp_writer_gate(M, ctx, manifest, phase, task, run, where):
 
 def _unknown_count_cases(check):
     """(ucp) A writer's witnessed run whose runners printed no check count
-    (`ranTotal` null) stands for the task gate when every gate step exited 0
-    naming the suites it ran and the task's own suites are among them - the
-    drive repeats it and measures nothing a second time. The same run is
-    refused for a task whose suites none of its steps name, a step naming
-    nothing is refused, and a positive count is accepted as before; the
-    basis says which proof was taken.
+    (`ranTotal` null) stands for the task gate when every gate step exited 0,
+    at least one named a suite it ran, and the task's own suites are among
+    the named with no sweep row of zero cases - the drive repeats it and
+    measures nothing a second time. A step naming no suite (a linter beside
+    the sweep) passes on its exit 0 and is listed in the proof; what it ran
+    is held by `declared_step_refusal`, which `writer_run` calls right after
+    the proof (ucp10 pins that pairing end to end). The same run is refused
+    for a task whose suites none of its steps name, a run none of whose
+    steps names a suite is refused, and a positive count is accepted as
+    before; the basis says which proof was taken.
 
-    RED-FIRST, BOTH DIRECTIONS: `run_measured` accepting any null-count run
-    turns ucp2, ucp3 and ucp6 red; requiring the count again turns ucp1 and
-    ucp5 red - each mutation reddens other cases beside those, by wording. The two tasks differ only in the suite `tests.add` names, so
-    the run handed to both is byte for byte the same."""
+    RED-FIRST, BOTH DIRECTIONS: `run_measured` accepting any exit-0
+    null-count run turns ucp2, ucp6, ucp8 and ucp11 red; requiring the count
+    again turns ucp1, ucp3, ucp5 and ucp9 red; refusing a step that names
+    nothing, as the proof once did, turns ucp3 and ucp9 red; dropping the
+    `cases > 0` reading of a sweep row turns ucp11 red; `writer_run` skipping
+    `declared_step_refusal` turns ucp10 red - each mutation reddens other
+    cases beside those, by wording. The two tasks differ only in the suite `tests.add` names, so the run
+    handed to both is byte for byte the same."""
     M, why = _load("drive_phase_unknown_count")
     if M is None:
         check("ucp1 the driver loads", False, why)
@@ -5567,9 +5575,30 @@ def _unknown_count_cases(check):
                                             "ruff check src", "exit": 0,
                                             "ran": None}])
     why, proof = M.run_measured(silent, mine)
-    check("ucp3 a step that prints no count and names no suite it ran is "
-          "refused, as before - by name: %r" % ((why, proof),),
-          proof is None and why is not None and "step lint names no suite" in why)
+    check("ucp3 a sweep step naming the task's own suite beside a lint step "
+          "naming none, all exiting 0, is accepted, and its proof lists lint "
+          "as a step that named nothing, in text with no did-line clause "
+          "separator: %r" % ((why, proof),),
+          why is None and proof is not None
+          and "step(s) lint named no suite" in proof
+          and "tests/test_mine.py" in proof and "; " not in proof)
+    linters = dict(run, steps=[{"name": "lint", "command": "ruff check src",
+                                "exit": 0, "ran": None},
+                               {"name": "validate", "command":
+                                "python3 validate.py", "exit": 0, "ran": None}])
+    why, proof = M.run_measured(linters, mine)
+    check("ucp8 a run whose gate steps are only lint and validate, every one "
+          "exiting 0 with no count, is still refused - no gate step names a "
+          "suite it ran: %r" % ((why, proof),),
+          proof is None and why is not None
+          and "no gate step names a suite it ran (lint, validate)" in why)
+    zeroed = dict(run, steps=[dict(sweep, sweepCases={"total": 0, "files": [
+        {"path": "tests/test_mine.py", "cases": 0}]}), dict(derived)])
+    why, proof = M.run_measured(zeroed, mine)
+    check("ucp11 an own suite whose sweep row shows zero cases does not count "
+          "as run, though the sweep's command names it: %r" % ((why, proof),),
+          proof is None and why is not None
+          and "tests/test_mine.py ran zero cases" in why)
     counted = dict(run, observations={"ranTotal": 3, "treeMutated": []},
                    steps=[{"name": "lint", "exit": 0, "ran": 3}])
     why, proof = M.run_measured(counted, theirs)
@@ -5602,8 +5631,59 @@ def _unknown_count_cases(check):
               got is None and calls == []
               and sum(1 for c in did if "measured by the drive" in c
                       and "tests/test_theirs.py" in c) == 1)
+        _ucp_linted_cases(check, M, ctx, sweep, where)
     finally:
         shutil.rmtree(where, ignore_errors=True)
+
+
+def _ucp_linted_cases(check, M, ctx, sweep, where):
+    """(ucp9-10) `writer_gate` over a null-count sweep+lint run whose gate
+    declares both steps: the lint step names no suite, so the proof does not
+    read what it ran - `declared_step_refusal`, called by `writer_run` right
+    after the proof, does. The run whose lint ran the declared command is
+    repeated; the same run whose lint ran another command is measured
+    again, the did-line naming the command, not the proof, as the reason."""
+    manifest = {"meta": {"version": 2, "buildCommands": {
+        "sweep": "python3 sweep.py tests/test_mine.py",
+        "lint": "ruff check src"}},
+        "phases": [{"id": "P1", "testGate": ["sweep", "lint"], "tasks": [
+            {"id": "P1.1", "status": "in_progress",
+             "tests": {"gate": ["sweep", "lint"],
+                       "add": ["tests/test_mine.py: the new case"]}}]}]}
+    phase = manifest["phases"][0]
+    task = phase["tasks"][0]
+    run = {"runId": "2026-12-07T10:00:00Z.ucp009", "status": M.GATE_PASSED,
+           "observations": {"ranTotal": None, "treeMutated": []},
+           "steps": [dict(sweep), {"name": "lint", "command": "ruff check src",
+                                   "exit": 0, "ran": None}]}
+    got, calls, did = _ucp_writer_gate(M, ctx, manifest, phase, dict(task),
+                                       run, where)
+    argv = [a for s_, a in calls if s_ == "run-test-gate.py"]
+    check("ucp9 writer_gate takes a null-count sweep+lint run, lint naming no "
+          "suite, as the gate: one recorder call, carrying `--reuse-only` "
+          "once, and the did-line lists lint as a step that named nothing: %r"
+          % ((argv, did),),
+          got is not None and len(argv) == 1
+          and argv[0].count("--reuse-only") == 1
+          and "--no-reuse" not in argv[0]
+          and sum(1 for c in did if "witnessed run %s" % (run["runId"],) in c
+                  and "step(s) lint named no suite" in c) == 1)
+    other = dict(run, runId="2026-12-07T10:00:00Z.ucp010",
+                 steps=[dict(sweep), {"name": "lint", "command":
+                                      "ruff check other", "exit": 0,
+                                      "ran": None}])
+    why, proof = M.run_measured(other, task)
+    got, calls, did = _ucp_writer_gate(M, ctx, manifest, phase, dict(task),
+                                       other, where)
+    check("ucp10 THE PAIRING: the same run with lint running another command "
+          "than the gate declares passes the proof (it does not read a "
+          "nameless step's command) and is still measured again - no "
+          "recorder call repeats it, and the did-line names the other "
+          "command: %r" % ((why, got, calls, did),),
+          why is None and got is None and calls == []
+          and sum(1 for c in did if "measured by the drive" in c
+                  and "step lint ran another command than the gate declares"
+                  in c) == 1)
 
 
 def _writer_gate_cases(check):

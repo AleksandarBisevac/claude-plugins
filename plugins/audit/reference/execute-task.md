@@ -414,12 +414,18 @@ verb writes and refuses, and what the run commands leave behind, is
      A printed check count is one proof that the run ran something, not the only one
      (`drive-phase.run_measured`). A positive `ranTotal` is that proof, and a count of no
      check is refused. Where no runner printed a count (`ranTotal` null), the run is proved
-     non-empty when every gate step exited 0 naming the suites it ran - a derived step's
-     listed suites, the files a sweep printed a row for, the suite paths its kept command
-     names - and the task's own suites (its `tests.add` files and the suites its declared
-     files selected) are among them (`drive-phase.named_suites_proof`). A step that prints
-     no count and names nothing is still refused. The drive's line for the task says which
-     proof it took, or why it refused and measured the gate itself.
+     non-empty when every gate step exited 0, at least one named a suite it ran - a derived
+     step's listed suites, the files a sweep printed a row for, the suite paths its kept
+     command names - and the task's own suites (its `tests.add` files and the suites its
+     declared files selected) are among the named, none of them a sweep row of zero cases
+     (`drive-phase.named_suites_proof`). A step that names no suite, such as a validator or
+     linter beside the sweep, passes on its exit 0 and the proof lists it as one that named
+     nothing; a run none of whose steps names a suite is still refused. The proof does not
+     read what such a step ran: the declared-step check that follows it
+     (`drive-phase.declared_step_refusal`) holds every declared step to the command the
+     gate declares, so a step that ran another command is measured by the drive. The
+     drive's line for the task says which proof it took, or why it refused and measured
+     the gate itself.
 
      It needs no `--project-dir`: with none it records into the project the manifest is in —
      its git toplevel, or its nearest `.claude/` outside its `docs/audit` directory

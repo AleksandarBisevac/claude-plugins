@@ -1284,6 +1284,12 @@
       "title": "A gate verdict does not change under the plugin's own writes, and the writer's recorded run counts on a subject that prints no check count",
       "status": "done",
       "shard": "phases/P202.json"
+    },
+    {
+      "id": "P203",
+      "title": "A writer's witnessed gate run stands for the task gate on a gate with non-suite steps",
+      "status": "in_progress",
+      "shard": "phases/P203.json"
     }
   ],
   "fileIndex": {
@@ -2586,7 +2592,8 @@
       "P202.1",
       "P202.2",
       "P202.4-4cu",
-      "P202.5-4cu"
+      "P202.5-4cu",
+      "P203.1"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -4296,7 +4303,9 @@
       "P202.1",
       "P202.2",
       "P202.4-4cu",
-      "P202.5-4cu"
+      "P202.5-4cu",
+      "P203.1",
+      "P203.2"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -7464,7 +7473,8 @@
       "P201.3",
       "P201.6-zs2",
       "P201.9-zs2",
-      "P201.17-zs2"
+      "P201.17-zs2",
+      "P203.2"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -12656,7 +12666,8 @@
       "P202.1",
       "P202.2",
       "P202.4-4cu",
-      "P202.5-4cu"
+      "P202.5-4cu",
+      "P203.1"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -15035,7 +15046,8 @@
       "P201.3",
       "P201.6-zs2",
       "P201.9-zs2",
-      "P201.17-zs2"
+      "P201.17-zs2",
+      "P203.2"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -15542,7 +15554,8 @@
       "P202.1",
       "P202.2",
       "P202.4-4cu",
-      "P202.5-4cu"
+      "P202.5-4cu",
+      "P203.1"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -17046,7 +17059,8 @@
     "tests/test__run_witness.py": [
       "P201.9-zs2",
       "P201.17-zs2",
-      "P202.2"
+      "P202.2",
+      "P203.2"
     ],
     "changelog.d/P201.7-zs2.changed.md": [
       "P201.7-zs2"
@@ -17078,7 +17092,8 @@
     "plugins/audit/scripts/governance/_run_witness.py": [
       "P201.9-zs2",
       "P201.17-zs2",
-      "P202.2"
+      "P202.2",
+      "P203.2"
     ],
     "changelog.d/P201.17-zs2.fixed.md": [
       "P201.17-zs2"

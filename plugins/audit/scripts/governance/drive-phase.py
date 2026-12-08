@@ -8711,8 +8711,16 @@ def run_measured(run, task):
     is a count of nothing, or not a count at all, is refused as it always was.
     A `ranTotal` of None says only that no runner printed a count it could be
     read from, which is no evidence of an empty run - so the run is then held
-    to `named_suites_proof`: every gate step exited 0 naming what it ran, and
-    the task's own suites are among what they named."""
+    to `named_suites_proof`: every gate step exited 0, at least one named a
+    suite it ran, and the task's own suites are among what they named, none
+    of them a row of zero cases.
+
+    A STEP NAMING NO SUITE IS NOT CHECKED HERE FOR WHAT IT RAN. That proof
+    lets a validator or linter beside the sweep pass on its exit 0, and
+    leans on `writer_run` calling `declared_step_refusal` right after this
+    function: that call holds every step the gate declares to the command
+    the gate declares for it. A caller of this function that skips it
+    accepts a step that ran any command at all."""
     if run.get("status") != GATE_PASSED:
         return "it is %s, not %s" % (run.get("status") or "of no status",
                                      GATE_PASSED), None
@@ -8776,21 +8784,30 @@ def _suite_among(suite, named):
 def named_suites_proof(run, task):
     """`(why, proof)` - the proof that `run`, whose runners printed no check
     count, still ran something: `(None, proof)` when every step of its gate
-    exited 0 naming the suites it ran (`step_named_suites`) and `task`'s own
-    suites are among them, else `(why, None)`.
+    exited 0, at least one named a suite it ran (`step_named_suites`), and
+    `task`'s own suites are among the named with no sweep row of zero cases,
+    else `(why, None)`.
 
     THE GATE'S STEPS ARE THE ONES `_evidence_io.declared_steps` READS AS THE
     GATE: a leading pre-gate step and the red-first steps after it ran ahead of
     the gate and are none of its steps, so they owe this proof nothing. Every
-    other step owes it - a step that prints no count and names nothing stays
-    refused, because nothing on the record says it ran anything.
+    other step owes its exit 0. A step that names no suite - a validator, a
+    linter - passes on that exit alone and is listed in the proof as one that
+    named nothing; a run none of whose steps names a suite is refused,
+    because nothing on the record says it ran anything.
+
+    WHAT A STEP NAMING NOTHING RAN IS NOT READ HERE. It is held by
+    `declared_step_refusal`, which `writer_run` calls right after
+    `run_measured`: every step the gate declares must have run the command
+    the gate declares for it. This proof is sound only beside that call.
 
     THE TASK'S OWN SUITES are the files its `tests.add` declares and the
     suites the run's derived steps list - the selection its declared files
     make is gathered inside the run, so the record is where it is written,
-    and those suites are named by the steps that list them. What that half
-    adds is only that the task holds at least one suite; a task holding none
-    has nothing to find among the named, so the run is refused."""
+    and those suites are named by the steps that list them. A task holding
+    none has nothing to find among the named, so the run is refused. An own
+    suite a sweep printed a row of zero cases for, and no row of more, did
+    not run a case, so it is not counted as run."""
     steps = [st for st in run.get("steps") or [] if isinstance(st, dict)]
     while steps and str(steps[0].get("name")) == _evio.PRE_GATE_STEP:
         steps = steps[1:]
@@ -8799,16 +8816,20 @@ def named_suites_proof(run, task):
         steps = steps[1:]
     if not steps:
         return "it holds no gate step to name what it ran", None
+    failed = [step for step in steps if step.get("exit") != 0]
+    if failed:
+        return "its step %s exited %r, not 0" % (failed[0].get("name"),
+                                                 failed[0].get("exit")), None
     named = []
+    silent = []
     for step in steps:
-        if step.get("exit") != 0:
-            return "its step %s exited %r, not 0" % (step.get("name"),
-                                                     step.get("exit")), None
         suites = step_named_suites(step)
         if not suites:
-            return ("its step %s names no suite it ran, so nothing says it ran "
-                    "anything" % (step.get("name"),)), None
+            silent.append(str(step.get("name")))
         named += [path for path in suites if path not in named]
+    if not named:
+        return ("no gate step names a suite it ran (%s), so nothing says it "
+                "ran anything" % (", ".join(silent),)), None
     own = []
     for path in _fr.tests_add_files(task) + [
             path for step in steps
@@ -8822,9 +8843,20 @@ def named_suites_proof(run, task):
     if missing:
         return ("no step names the task's own suite(s) %s among the ones they "
                 "ran (%s)" % (", ".join(missing), ", ".join(named))), None
-    return None, ("no runner printed a check count, and every gate step exited 0 "
-                  "naming the suites it ran, the task's own %s among them"
-                  % (", ".join(own),))
+    rows = [item for step in steps
+            for item in _evio.sweep_file_cases(step).items()]
+    counted = [path for path, cases in rows if cases > 0]
+    zeroed = [path for path, cases in rows
+              if cases == 0 and path not in counted]
+    empty = [path for path in own if _suite_among(path, zeroed)]
+    if empty:
+        return ("the task's own suite(s) %s ran zero cases by the sweep's row"
+                % (", ".join(empty),)), None
+    return None, ("no runner printed a check count, and every gate step exited "
+                  "0, the task's own %s among the suites they named%s"
+                  % (", ".join(own),
+                     " - step(s) %s named no suite" % (", ".join(silent),)
+                     if silent else ""))
 
 
 def declared_step_refusal(ctx, manifest, phase, task, run):

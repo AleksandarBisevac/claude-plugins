@@ -4916,12 +4916,17 @@ and lines that witnessed.
 The witness is asked only of a run the drive has already read as a green
 measurement (`drive-phase.run_measured`), and that reading owes a proof the run
 ran something. A positive `ranTotal` is one proof. A run whose runners printed no
-count is not therefore empty: it stands when every gate step exited 0 naming the
-suites it ran (`drive-phase.step_named_suites` - a derived step's listed suites, the
-files a sweep printed a row for, the suite paths its kept command names) and the
-task's own suites are among them (`drive-phase.named_suites_proof`). A step that
-names nothing and prints no count is refused, and the drive's line names the proof
-it took or the reason it measured the gate itself.
+count is not therefore empty: it stands when every gate step exited 0, at least one
+named a suite it ran (`drive-phase.step_named_suites` - a derived step's listed
+suites, the files a sweep printed a row for, the suite paths its kept command
+names), and the task's own suites are among the named (`drive-phase.named_suites_proof`)
+with no sweep row of zero cases. A step that names no suite - a validator or linter
+beside the sweep - passes on its exit 0 and is listed in the proof as one that named
+nothing; a run none of whose steps names a suite is refused. What such a step ran is
+not read by the proof: `drive-phase.writer_run` calls `declared_step_refusal` right
+after it, which holds every declared step to the command the gate declares, so a
+linter that ran another command still sends the gate to the drive. The drive's line
+names the proof it took or the reason it measured the gate itself.
 
 It also holds the one spelling of a step the writer's prompt leaves to the phase
 gate because its recorded mean outlives the Bash tool's foreground bound:
