@@ -1,7 +1,7 @@
 {
   "id": "P205",
   "title": "The drive's records carry no backslash-escaped text a path scanner reads as a machine path, and a widen answer never strands a green task",
-  "status": "in_progress",
+  "status": "done",
   "description": "Probe run k14i (P124.12, plugin 4218b9d0) stopped on gate-red-base. Its first gate was green; after a legitimate review send-back and a commit refusal, a second gate on the same start ran over the plan, shard and journal files the drive had written its mark notes into. _filed_returns._UNSPELLED / _stable_json (~1316-1340, used by mark_note_text, called at drive-phase.py ~6753 and ~8757) spell '-' and ':' as doubled backslash-u escapes, and the subject's committed-artifact PII scan (a UNC-path pattern of the shape this repo used before bb48485f) reads them as machine paths. The plain side writes no marks, so this is a plugin cost: any repo with a path-shaped scanner over committed files meets it on any second gate. Separately, P204.2 was stranded when a widen answer changed the declared-work digest after the writer's claim was filed (BUG-110-4on).",
   "desiredOutcome": "On probe run k14i's shape (a green first gate, a review send-back, a commit refusal and a second gate on the same start), the second gate does not go red on the drive's own mark notes under a committed-artifact path scanner of the shape the subject repo carries; and a task whose files are widened after its writer claim is filed commits without being cancelled and redone",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "4218b9d01e91588c246515c79f15de1afe6a569c",
   "branch": "audit/p205-the-drive-s-records-carry-no-b",
-  "mergedAt": null,
+  "mergedAt": "2026-12-09T04:14:30Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -4283,5 +4283,6 @@
     "runId": "2026-12-09T03:58:41Z.d08654",
     "status": "passed",
     "at": "2026-12-09T03:58:41Z"
-  }
+  },
+  "mergedHead": "8cb66fe773457826c4234476368dd32caa2a4a94"
 }
