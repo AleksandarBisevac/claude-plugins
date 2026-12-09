@@ -1295,13 +1295,25 @@ def run_current(task, run_id):
 # is never read as this one's; notes are append-only, so the newest of a kind is
 # the last one.
 #
-# THE VALUE SURVIVES THE SAVE'S SCRUB BY CONSTRUCTION. A note's text is free text,
-# and the save rewrites every machine path in it; run over JSON, that rewrite
-# could take a closing quote with the path and leave a value that no longer
-# parses. So the value's strings are scrubbed FIRST (`scrubbed_values`, the
-# save's own walk), and every character a path is spelled with is written as an
-# escape (`_stable_json`), leaving the scrub nothing to match. A value that
-# still does not parse is a named error (`MarkUnreadable`), never read as text.
+# THE VALUE SURVIVES THE SAVE'S SCRUB, AND THAT IS CHECKED, NOT ASSUMED. A
+# note's text is free text, and the save rewrites every machine path in it
+# (`_machine_paths.scrubbed_values` over every string, the walk the plan's save
+# and the journal's both run); run over JSON, that rewrite could take a closing
+# quote with the path and leave a value that no longer parses. So the value's
+# strings are scrubbed FIRST, with that same walk, and the value is spelled as
+# plain JSON (`_plain_json`), kept only when the save's scrub hands the whole
+# note back byte for byte. A value it would still rewrite - a path in a dict
+# key, which `scrubbed_values` leaves alone - is spelled the older way instead
+# (`_escaped_json`): every character a path is spelled with written as a
+# `\uXXXX` escape, so the scrub has nothing to match.
+#
+# THE ESCAPED SPELLING IS THE FALLBACK, NOT THE DEFAULT, because it was the
+# only spelling once and a committed file showed what it costs: a run of
+# escapes, doubled at a JSON string's escaping depth, is a UNC share to a
+# path-shaped scanner, and a timestamp's dashes and colons were enough to make
+# one. Notes written that way stay in committed plans and journals; both
+# spellings read back through `json.loads`, so they read the same. A value
+# that does not parse is a named error (`MarkUnreadable`), never read as text.
 MARK_NOTE_PREFIX = "drive mark: "
 # The human's words beside `--answer retry`, noted on the start the retry began:
 # what that attempt's brief quotes (`audit-lookup.py`'s `retry_reason`).
@@ -1312,7 +1324,8 @@ _MARK_NOTE_RE = re.compile(r"^drive mark: ([A-Za-z][\w-]*) for the start of "
 
 # The characters a machine path is spelled with - its separators, a drive's
 # colon, a home's tilde, a percent-escape's sign and a slug's dash - each written
-# inside a mark's strings as a JSON escape, so no path shape can be read there.
+# inside a mark's strings as a JSON escape by `_escaped_json`, so no path shape
+# can be read there.
 _UNSPELLED = dict((c, "\\u%04x" % (ord(c),)) for c in "/\\:~%-")
 
 
@@ -1321,33 +1334,47 @@ class MarkUnreadable(ValueError):
     lost, and no reader goes on as if it had read one."""
 
 
-def _stable_json(value):
+def _plain_json(value):
+    """`value` as one line of plain JSON, keys sorted and no character escaped
+    that JSON lets stand as itself - non-ASCII included, since a `\\uXXXX`
+    run is the shape this spelling exists to keep out of committed files."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False)
+
+
+def _escaped_json(value):
     """`value` as one line of JSON whose strings hold no character a path is
     spelled with (`_UNSPELLED`), keys sorted - which `json.loads` reads back as
-    written."""
+    written. The fallback spelling (`mark_note_text`)."""
     if isinstance(value, str):
         return '"%s"' % ("".join(_UNSPELLED.get(c) or json.dumps(c)[1:-1]
                                  for c in value),)
     if isinstance(value, dict):
-        return "{%s}" % (",".join("%s:%s" % (_stable_json(str(k)), _stable_json(v))
+        return "{%s}" % (",".join("%s:%s" % (_escaped_json(str(k)), _escaped_json(v))
                                   for k, v in sorted(value.items(),
                                                      key=lambda kv: str(kv[0]))),)
     if isinstance(value, (list, tuple)):
-        return "[%s]" % (",".join(_stable_json(v) for v in value),)
+        return "[%s]" % (",".join(_escaped_json(v) for v in value),)
     return json.dumps(value)
 
 
 def mark_note_text(project, task, kind, value=None):
     """The note recording `kind` for `task`'s current start, `value` - any
     JSON - after it, its strings scrubbed of machine paths under `project`
-    before it is written (`_stable_json`); a value of None or True writes
-    none."""
+    first; a value of None or True writes none.
+
+    Plain JSON when the save's scrub leaves the whole note as written, else
+    the escaped spelling (`_escaped_json`) - the one the save could rewrite
+    is never handed to it."""
     text = "%s%s for the start of %s" % (MARK_NOTE_PREFIX, kind,
                                         (task or {}).get("startedAt"))
     if value is None or value is True:
         return text
-    return "%s: %s" % (text, _stable_json(_machine_paths.scrubbed_values(
-        project, value)))
+    scrubbed = _machine_paths.scrubbed_values(project, value)
+    plain = "%s: %s" % (text, _plain_json(scrubbed))
+    if _machine_paths.redacted_free_text(project, plain) == plain:
+        return plain
+    return "%s: %s" % (text, _escaped_json(scrubbed))
 
 
 def _mark_value(kind, start, raw):

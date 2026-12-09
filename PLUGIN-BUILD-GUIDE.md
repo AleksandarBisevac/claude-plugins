@@ -2561,10 +2561,15 @@ value)` writes `drive mark: <kind> for the start of <startedAt>: <JSON>`, and `s
 `start_mark`/`mark_order` read back the current start's notes of a kind, oldest first, a note of
 an earlier start never read as this one's (`mn1`, `mn2`); `marks_any_start` reads a kind across
 starts, for the one mark a later start reads (a review hand-back). The JSON is stable under the
-save's scrub by construction: the value's strings are scrubbed of machine paths first
-(`_machine_paths.scrubbed_values`), and every character the scrub reads a path by is spelled as a
-`\uXXXX` escape (`_stable_json`), so the save leaves the text as written and it reads back as the
-value (`mn4`). A note that does not parse is `MarkUnreadable`, naming the mark - never a value
+save's scrub, and that is checked rather than assumed: the value's strings are scrubbed of machine
+paths first (`_machine_paths.scrubbed_values`), the value is spelled as plain JSON
+(`_plain_json`), and that spelling is kept only when the save's scrub hands the note back as
+written; a value it would still rewrite (a machine path in a dict key) falls back to spelling every
+character a path is made of as a `\uXXXX` escape (`_escaped_json`), so it too reads back as the
+value (`mn4`). Plain is the default because the escaped spelling, doubled at a JSON string's depth
+in a committed file, is the shape of a UNC share to a path scanner - a timestamp was enough
+(`mn5`) - and a note written that way by an older plugin reads to the same values through every
+reader (`mn6`). A note that does not parse is `MarkUnreadable`, naming the mark - never a value
 taken from the raw text (`mn3`); the drive stops on it, and the brief says the retry reason is not
 known rather than "none recorded". `RETRY_REASON_MARK` is the one `audit-lookup.py
 brief` reads, the reason a `retry` was answered with. `drive-phase.py` notes only a human's

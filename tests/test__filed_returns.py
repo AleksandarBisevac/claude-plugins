@@ -1323,7 +1323,11 @@ def _mark_note_cases(check):
     values = {"quoted home": {"words": 'refused: "%s/x/y.py" moved' % (home,)},
               "windows": {"words": 'at "C:\\Users\\a\\b.py" and C:/x'},
               "unc": ["\\\\host\\share\\f", "~/notes", "%2Fetc"],
-              "plain": {"n": -3, "ok": True, "s": "a-b: c/d \u00e9 \U0001f600\n"}}
+              "plain": {"n": -3, "ok": True, "s": "a-b: c/d \u00e9 \U0001f600\n"},
+              # A path in a dict KEY, which the value scrub leaves alone: the
+              # plain spelling would be rewritten by the save, so this is the
+              # one that takes the escaped fallback.
+              "key path": {"%s/k" % (home,): 1}}
     root = _harness.fixture_root("mn4")
     survived = {}
     for label, value in values.items():
@@ -1345,7 +1349,48 @@ def _mark_note_cases(check):
           and isinstance(survived["quoted home"][1], dict)
           and home not in json.dumps(survived["quoted home"][1])
           and isinstance(survived["windows"][1], dict)
-          and isinstance(survived["unc"][1], list))
+          and isinstance(survived["unc"][1], list)
+          and isinstance(survived["key path"][1], dict))
+
+    # The plain spelling, and the reason it is the default: the escaped one,
+    # doubled at a JSON string's depth in a committed file, matched this UNC
+    # shape - the commit-time detector's own before its path-scanner fix, and
+    # still the shape of any third-party scanner written that way.
+    old_unc = re.compile(r"\\{2,4}[A-Za-z0-9._-]+\\{1,2}[A-Za-z0-9._$-]+\\")
+    record = {"at": "2026-12-08T18:35:41Z", "words": "a-b: c-d \u00e9"}
+    plain = M.mark_note_text(root, task, "y", record)
+    keyed = M.mark_note_text(root, task, "y", values["key path"])
+    # Spelled the way the plan's writer spells a document (`ensure_ascii`
+    # off), so the bytes checked are the bytes a plan or a shard would hold.
+    landed = json.dumps({"notes": [{"text": plain}]}, ensure_ascii=False)
+    check("mn5 a mark of a record holding '-' and ':' is plain JSON: no "
+          "backslash in the note, no match of the old UNC shape where it lands "
+          "in a JSON file, and it reads back as the record - while a value the "
+          "save would rewrite (a path in a key) still takes the escaped "
+          "fallback: %r" % ((plain, landed, old_unc.findall(landed), keyed),),
+          plain.count("\\") == 0
+          and old_unc.findall(landed) == []
+          and M.start_mark({"startedAt": _START,
+                            "notes": [{"text": plain}]}, "y") == record
+          and "\\u002f" in keyed)
+
+    # A note as an older plugin wrote it into committed plans and journals,
+    # spelled here by hand rather than by `_escaped_json`, so the case pins
+    # the bytes those files hold and not whatever the fallback writes today.
+    old = ('drive mark: y for the start of %s: {"at":"2026\\u002d12\\u002d08T18'
+           '\\u003a35\\u003a41Z","words":"a\\u002db\\u003a c\\u002dd \\u00e9"}'
+           % (_START,))
+
+    def readers(text):
+        on = {"id": "P1.1", "startedAt": _START, "notes": [{"at": "z", "text": text}]}
+        return (M.start_marks(on, "y"), M.mark_order(on, ("y",)),
+                M.marks_any_start(on, "y"))
+    check("mn6 a mark written the old escaped way reads, through every "
+          "reader, to the same values as the plain spelling of that record: "
+          "%r" % ((readers(old), readers(plain)),),
+          old_unc.findall(json.dumps(old)) != []
+          and readers(old) == readers(plain)
+          and readers(old)[0] == [record])
 
 
 def _reviewer_record_cases(check):
