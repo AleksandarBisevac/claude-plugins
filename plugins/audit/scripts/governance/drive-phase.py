@@ -12327,8 +12327,13 @@ def integrate_member(ctx, phase, task):
         # A widened scope is a change to what the gate covered, so it re-gates.
         regate = True if word.get("answer") == "widen" or followers \
             else answer.get("regate")
+        # `head` and `paths` are what a later re-filing asks the phase tree
+        # against (`integration_explains`): the HEAD this merge stood on, and
+        # the paths it wrote.
         held = {"regate": regate, "followers": [f["path"] for f in followers],
-                "over": newest_run_id(plan_task(ctx, task))}
+                "over": newest_run_id(plan_task(ctx, task)),
+                "head": answer.get("headBefore"),
+                "paths": [str(p) for p in answer.get("paths") or []]}
         stop = note_mark(ctx, task, INTEGRATED, held)
         if stop is not None:
             return stop
@@ -14084,6 +14089,66 @@ def _integration_merge(head, base, mine):
     return (out, True) if code == 0 else (None, False)
 
 
+def _foreign_commits(ctx, since, ats):
+    """`(shas, why)` - the commits after `since` and up to HEAD that changed
+    one of `ats` (git-root relative) and that the drive did not make, oldest
+    last; `shas is None` when that cannot be read: `since` no ancestor of HEAD
+    (a rebase or a reset since), or git or the journal would not answer.
+
+    A commit the drive made carries, in its last paragraph, the trailer of a
+    journal row no withdrawal took back (`_invariants.trailer_carriers`), under
+    a state or index header or the header of one of the phase's tasks: those
+    are the only commits the drive lands while a member waits to close."""
+    code, _out, _err = _git_literal(ctx["gitRoot"], ["merge-base", "--is-ancestor",
+                                                     since, "HEAD"])
+    if code != 0:
+        return None, ("the HEAD the integration merged on (%s) is no ancestor of "
+                      "HEAD now" % (str(since)[:12],))
+    code, out, _err = _git_literal(ctx["gitRoot"], ["rev-list", "%s..HEAD" % (since,),
+                                                    "--"] + list(ats))
+    if code != 0:
+        return None, "git would not list the commits since the integration"
+    shas = out.decode("utf-8", "replace").split()
+    if not shas:
+        return [], ""
+    rows = journal_rows(ctx)
+    if rows is None:
+        return None, "the journal could not be read to tell the drive's commits"
+    withdrawn = _invariants.withdrawn_nonces(rows)
+    nonces = [str((r.get("details") or {}).get(_invariants.NONCE_KEY) or "")
+              for r in rows if isinstance(r, dict)
+              and isinstance(r.get("details"), dict)]
+    carried, why = _invariants.trailer_carriers(
+        ctx["gitRoot"], [n for n in nonces if n and n not in withdrawn])
+    if carried is None:
+        return None, why
+    ids = [t["id"] for t in _tasks(load_phase(ctx)[1])]
+    drive = set(c["sha"] for found in carried.values() for c in found
+                if c["inLast"] and (
+                    c["subject"].startswith((_invariants.STATE_HEADER,
+                                             _invariants.INDEX_HEADER))
+                    or any(_opens_task_header(c["subject"], t) for t in ids)))
+    return [sha for sha in shas if sha not in drive], ""
+
+
+def _uncommitted_sibling(ctx, task, rel, at):
+    """The id of another task of the phase whose integration this start wrote
+    `rel` (`at` git-root relative) into the phase tree and which has no commit
+    yet - bytes the working copy holds and HEAD does not - or None. A mark
+    written before it recorded its paths is read through the declared files."""
+    for other in _tasks(load_phase(ctx)[1]):
+        if other["id"] == task["id"] or other.get("commit"):
+            continue
+        mark = _fr.start_mark(other, INTEGRATED)
+        if not isinstance(mark, dict):
+            continue
+        paths = mark.get("paths")
+        if at in (paths or []) or (paths is None and any(
+                _task_outputs.covers(d, rel) for d in other.get("files") or [])):
+            return other["id"]
+    return None
+
+
 def integration_explains(ctx, task, own, scope):
     """`(True, "")` when, at every file of the claim's `scope`, the phase tree
     holds exactly what the integration of `own` (the member's tree) writes
@@ -14092,32 +14157,55 @@ def integration_explains(ctx, task, own, scope):
     the member's tree by the lines the integration merged and by nothing else.
     `(False, why)` when one file holds anything else: a hand edit in the phase
     tree since the integration, or bytes some act other than this integration
-    put there. `(None, why)` when it cannot be read exactly - no base, a
-    directory in the scope, a side git or the disk would not give, a merge
-    that does not come clean. Only `True` lets a claim be re-filed over the
+    put there. `(None, why)` when it cannot be read exactly - no base, no
+    record of the HEAD the integration merged on, a commit since it that the
+    drive did not make, a directory in the scope, a side git or the disk would
+    not give, a merge that does not come clean, a sibling's integration still
+    uncommitted at the file. Only `True` lets a claim be re-filed over the
     phase tree; the other two leave it to the commit's refusal.
 
-    Asked of HEAD rather than of the tree the integration found: a sibling's
-    integration the phase tree committed since is in HEAD on both readings,
-    and one still uncommitted is bytes this reading cannot attribute, so it
-    refuses."""
+    ASKED OF THE HEAD THE INTEGRATION MERGED ON. The merge is taken again
+    against HEAD now, which answers for the integration only while HEAD is the
+    one the integration's mark records (`head`), or moved since by commits the
+    drive made (`_foreign_commits`) - a sibling's close carries the bytes its
+    integration wrote. Any other commit that changed a claimed file - a hand
+    edit committed on the phase branch - is bytes the writer never wrote,
+    which a merge against HEAD now would read as the integration's own.
+
+    AND OF A WORKING COPY HEAD DOES NOT HOLD. `integrate-task.py` merges
+    against the phase tree as it stands, which may hold a sibling's integration
+    not yet committed; this reading rebuilds from HEAD, so where such a
+    sibling wrote a file that does not match, the bytes cannot be attributed
+    either way, and the answer is None naming the sibling - never a hand
+    edit."""
     base = member_base(ctx, task)
     if not base:
         return None, "the member's tree records no base"
     head = git_head(ctx)
     if not head:
         return None, "the phase tree's HEAD could not be read"
+    mark = task_mark(ctx, task, INTEGRATED)
+    merged_on = mark.get("head") if isinstance(mark, dict) else None
+    if not merged_on:
+        return None, "the integration recorded no HEAD it merged on"
     excluded, _dropped = _evio.recorded_paths(ctx["project"], ctx["manifest"],
                                               ctx.get("config"))
     drop = _tree_stamp._outside(excluded)
     offset = os.path.relpath(ctx["project"], ctx["gitRoot"]).replace(os.sep, "/")
-    for rel in _tree_stamp.declared_scope(scope):
-        if drop(rel):
-            continue
+    rels = [rel for rel in _tree_stamp.declared_scope(scope) if not drop(rel)]
+    ats = [rel if offset == "." else "%s/%s" % (offset, rel) for rel in rels]
+    if head != merged_on:
+        foreign, why = _foreign_commits(ctx, merged_on, ats)
+        if foreign is None:
+            return None, why
+        if foreign:
+            return None, ("a commit the drive did not make (%s) changed a claimed "
+                          "file since the integration merged on %s"
+                          % (", ".join(s[:12] for s in foreign), merged_on[:12]))
+    for rel, at in zip(rels, ats):
         if any(os.path.isdir(os.path.join(root, *rel.split("/")))
                for root in (ctx["project"], member_project(ctx, own))):
             return None, "%s is a directory, read whole by no merge" % (rel,)
-        at = rel if offset == "." else "%s/%s" % (offset, rel)
         mine, here = _file_bytes(own, at), _file_bytes(ctx["gitRoot"], at)
         was, read_was = _bytes_at(ctx, base, at)
         now, read_now = _bytes_at(ctx, head, at)
@@ -14128,6 +14216,12 @@ def integration_explains(ctx, task, own, scope):
             return None, "%s does not merge cleanly the way the integration " \
                 "merges it" % (rel,)
         if merged != here:
+            sibling = _uncommitted_sibling(ctx, task, rel, at)
+            if sibling:
+                return None, ("uncommitted sibling integration: %s holds bytes "
+                              "%s's integration wrote and no commit holds yet, "
+                              "which a merge from HEAD cannot attribute"
+                              % (rel, sibling))
             return False, ("%s in the phase tree holds bytes the integration did "
                            "not write: the member's own merged with HEAD over "
                            "the member's base gives other bytes" % (rel,))
@@ -14167,9 +14261,12 @@ def refile_moved_claim(ctx, task):
     on, where a hand edit to a claimed file and a green rerun would otherwise
     have the claim filed over bytes the writer never wrote. So the phase tree
     must hold, at every claimed file, exactly what the integration writes
-    there (`integration_explains`); anything else, or a file that cannot be
-    read that exactly, leaves the record as it is, the did-line says why, and
-    the commit's refusal is the answer. Files a widen added beyond the
+    there (`integration_explains`), asked against the HEAD the integration
+    merged on or one only the drive's own commits moved since; anything else,
+    a file that cannot be read that exactly, or a sibling's integration still
+    uncommitted at a claimed file, leaves the record as it is, the did-line
+    says why, and the commit's refusal is the answer. Only an explicit True
+    re-files: a check that cannot read is no explanation. Files a widen added beyond the
     record's own are not asked of either tree: the claim was never about them,
     and the gate run that graded the tree is what binds them."""
     fresh, why = current_task(ctx, task)

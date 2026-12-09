@@ -11996,7 +11996,7 @@ _RF_OWN = "A\nb\nc\nd\ne\nf\n"
 _RF_SIBLING = "a\nb\nc\nd\ne\nF\n"
 
 
-def _refile_wave(M, prefix, moved=None, hand=None):
+def _refile_wave(M, prefix, moved=None, hand=None, commit_hand=False):
     """A two-member wave whose P1.1 also edits P1.2's file and P1.2 also writes
     an undeclared `notes.txt`, every undeclared-change answered `widen`, the
     drive stepped until P1.2 is closed or stops at another decision. P1.2's
@@ -12007,7 +12007,8 @@ def _refile_wave(M, prefix, moved=None, hand=None):
     undeclared-change is asked - the writer's own bytes moved after its claim.
     `hand`, when given, is what P1.2's file holds in the PHASE tree from the
     moment P1.2's integration lands, before the re-gate on the phase tree
-    measures it green - an edit by hand that no integration wrote.
+    measures it green - an edit by hand that no integration wrote; with
+    `commit_hand`, that edit is committed on the phase branch by hand too.
     `(root, mpath, prints, answered)`."""
     root, mpath = _wave_repo(prefix, 2)
     real_run = M.run_verb
@@ -12017,6 +12018,9 @@ def _refile_wave(M, prefix, moved=None, hand=None):
         if script == "integrate-task.py" and "P1.2" in args and code == 0 \
                 and "--refresh-records" not in args:
             _write_lf(os.path.join(root, "src", "f2.txt"), hand)
+            if commit_hand:
+                _harness.git(root, "commit", "-qm", "a hand edit",
+                             "--", os.path.join("src", "f2.txt"))
         return code, out, err
     if hand is not None:
         M.run_verb = by_hand
@@ -12167,6 +12171,141 @@ def _refile_widen_cases(check):
           and "P1.2 writer's claim not re-filed: src/f2.txt in the phase tree "
           "holds bytes the integration did not write" in said
           and "decide commit-refused P1.2:" in said)
+    # THE HEAD THE INTEGRATION MERGED ON: the same hand edit, committed on the
+    # phase branch, puts it in HEAD, and a merge taken against HEAD now reads
+    # it as the integration's own - the edit keeps both merged lines, so the
+    # member's line merges into it cleanly and gives the phase tree's bytes.
+    root, mpath, prints, _answered = _refile_wave(
+        M, "refile-hand-commit", hand="A\nb\nc\nX\ne\nF\n", commit_hand=True)
+    task = tasks_of(mpath).get("P1.2", {})
+    record = task.get(_fr.WRITER_CLAIM_FIELD) or {}
+    rows = [r for r in _journal_io.read_all(root) if isinstance(r, dict)
+            and r.get("action") == M.TASK_CLAIM_REFILED
+            and (r.get("details") or {}).get("taskId") == "P1.2"]
+    said = "\n".join(prints)
+    check("rfw5 an integrated member whose claimed file is edited by hand and "
+          "committed on the phase branch after its integration, the re-gate "
+          "then green, is NOT re-filed - the did-line names the commit the "
+          "drive did not make - and nothing of P1.2's is committed as the "
+          "task's: %r" % ((task.get("status"), task.get("commit"),
+                           record.get("round"), len(rows), said[-1200:]),),
+          task.get("status") == "in_progress" and not task.get("commit")
+          and record.get("round") == 1 and rows == []
+          and "P1.2 writer's claim not re-filed: a commit the drive did not "
+          "make (" in said)
+    # FAIL-CLOSED: a check that cannot read its merge is no explanation, so
+    # only an explicit True files the claim again. The merge is made to come
+    # out unclean in the rfw1 flow, which re-files when it reads.
+    real_merge = M._integration_merge
+    M._integration_merge = lambda head, base, mine: (None, False)
+    try:
+        root, mpath, prints, _answered = _refile_wave(M, "refile-unread")
+    finally:
+        M._integration_merge = real_merge
+    task = tasks_of(mpath).get("P1.2", {})
+    record = task.get(_fr.WRITER_CLAIM_FIELD) or {}
+    rows = [r for r in _journal_io.read_all(root) if isinstance(r, dict)
+            and r.get("action") == M.TASK_CLAIM_REFILED
+            and (r.get("details") or {}).get("taskId") == "P1.2"]
+    said = "\n".join(prints)
+    check("rfw6 a re-filing check that cannot read its merge (one that does "
+          "not come clean) refuses: the claim is NOT re-filed, the did-line "
+          "says why, and nothing of P1.2's is committed: %r"
+          % ((task.get("status"), task.get("commit"), record.get("round"),
+              len(rows), said[-1200:]),),
+          task.get("status") == "in_progress" and not task.get("commit")
+          and record.get("round") == 1 and rows == []
+          and "P1.2 writer's claim not re-filed: src/f2.txt does not merge "
+          "cleanly the way the integration merges it" in said)
+    _refile_sibling_cases(check, M)
+    _foreign_commit_cases(check, M)
+
+
+def _foreign_commit_cases(check, M):
+    """`_foreign_commits` over a real repository: after the commit an
+    integration merged on, a task commit the drive made (its header, and the
+    trailer of a journal row in its last paragraph) and a hand commit both
+    change the claimed file, and only the hand commit is named; a commit that
+    changed no claimed file is named by neither reading."""
+    root = tempfile.mkdtemp(prefix="refile-foreign-")
+    saved = dict((n, getattr(M, n)) for n in ("journal_rows", "load_phase"))
+    try:
+        _harness.git(root, "init", "-q")
+        _write_lf(os.path.join(root, "f.txt"), "a\n")
+        _write_lf(os.path.join(root, "g.txt"), "a\n")
+        _harness.git(root, "add", "-A")
+        _harness.git(root, "commit", "-qm", "base")
+        since = _harness.git(root, "rev-parse", "HEAD").strip()
+        _write_lf(os.path.join(root, "f.txt"), "b\n")
+        _harness.git(root, "commit", "-qam",
+                     "feat(P1.1): the sibling's work\n\nAudit-Row: n0nce1")
+        _write_lf(os.path.join(root, "g.txt"), "b\n")
+        _harness.git(root, "commit", "-qam", "an unrelated hand commit")
+        _write_lf(os.path.join(root, "f.txt"), "c\n")
+        _harness.git(root, "commit", "-qam", "a hand edit")
+        hand = _harness.git(root, "rev-parse", "HEAD").strip()
+        M.journal_rows = lambda ctx_: [{"action": "task.commit", "details": {
+            "taskId": "P1.1", M._invariants.NONCE_KEY: "n0nce1"}}]
+        M.load_phase = lambda ctx_: ({}, {"tasks": [{"id": "P1.1"},
+                                                    {"id": "P1.2"}]})
+        ctx = {"gitRoot": root, "project": root}
+        named = M._foreign_commits(ctx, since, ["f.txt"])
+        none = M._foreign_commits(ctx, since, ["g.txt.absent"])
+    finally:
+        for name, value in saved.items():
+            setattr(M, name, value)
+        shutil.rmtree(root, ignore_errors=True)
+    check("rfw9 of the commits since the integration that changed a claimed "
+          "file, the drive's own task commit is allowed and the hand commit "
+          "alone is named: %r" % ((named, hand),),
+          named == ([hand], ""))
+    check("rfw10 commits that changed no claimed file name nothing: %r"
+          % (none,), none == ([], ""))
+
+
+def _refile_sibling_cases(check, M):
+    """`integration_explains` over a file whose phase-tree bytes the merge from
+    HEAD does not give: a sibling's integration still uncommitted there is
+    named as such and answers None; the twin, the same sibling committed, is
+    the hand edit it always was (False). Every reader it asks is stubbed, so
+    the two differ by the sibling's commit alone."""
+    scratch = tempfile.mkdtemp(prefix="refile-sibling-")
+    own = os.path.join(scratch, "own")
+    ctx = {"project": scratch, "gitRoot": scratch, "manifest": "", "config": None}
+    task = {"id": "P1.2", "files": ["src/f2.txt"]}
+    saved = dict((n, getattr(M, n)) for n in (
+        "member_base", "git_head", "task_mark", "member_project", "_file_bytes",
+        "_bytes_at", "load_phase", "_evio", "_fr"))
+    seen = {}
+    try:
+        M.member_base = lambda ctx_, task_: "b" * 40
+        M.git_head = lambda ctx_: "h" * 40
+        M.task_mark = lambda ctx_, task_, kind: {"head": "h" * 40}
+        M.member_project = lambda ctx_, tree: tree
+        M._file_bytes = lambda root, at: b"mine\n" if root == own else b"here\n"
+        M._bytes_at = lambda ctx_, rev, at: (b"base\n", True)
+        M._evio = types.SimpleNamespace(recorded_paths=lambda *a: ([], []))
+        M._fr = types.SimpleNamespace(
+            start_mark=lambda task_, kind: task_.get("mark"))
+        for label, commit in (("open", None), ("committed", "c" * 12)):
+            sibling = {"id": "P1.1", "files": ["src/f2.txt"], "commit": commit,
+                       "mark": {"head": "h" * 40, "paths": ["src/f2.txt"]}}
+            M.load_phase = lambda ctx_, s=sibling: ({}, {"tasks": [task, s]})
+            seen[label] = M.integration_explains(ctx, task, own, ["src/f2.txt"])
+    finally:
+        for name, value in saved.items():
+            setattr(M, name, value)
+        shutil.rmtree(scratch, ignore_errors=True)
+    check("rfw7 a claimed file whose phase-tree bytes a sibling's uncommitted "
+          "integration wrote is named as that, None - no hand edit: %r"
+          % (seen["open"],),
+          seen["open"][0] is None
+          and seen["open"][1].startswith("uncommitted sibling integration: "
+                                         "src/f2.txt holds bytes P1.1's"))
+    check("rfw8 THE TWIN: the same file with the sibling committed is a hand "
+          "edit, False: %r" % (seen["committed"],),
+          seen["committed"][0] is False
+          and "holds bytes the integration did not write" in seen["committed"][1])
 
 
 # A gate the base fails and the phase fixes later: it passes only where the
@@ -25147,7 +25286,8 @@ def _crash_units(check):
           and len(carried) == 1 and rows == ["task.integrated"]
           and _fr.start_mark(task_u, M.INTEGRATED) == {
               "regate": False, "followers": [],
-              "over": M.newest_run_id(task_u)})
+              "over": M.newest_run_id(task_u), "head": _HEAD_B,
+              "paths": ["src/f2.txt"]})
     M.close_task = real_close
     del calls[:]
     again = _caught(M.advance, _step_ctx(), _step_plan(phase), phase,

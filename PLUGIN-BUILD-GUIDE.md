@@ -7113,7 +7113,16 @@ phase tree's HEAD over the member's base, `integrate-task.py`'s own merge taken 
 merged and by nothing else. A hand edit to a claimed file in the phase tree, a green rerun after
 it, or a file that cannot be read that exactly (no base, a directory, a merge that does not come
 clean) is no re-filing: the did-line says which file, and the commit's refusal is the answer
-(`rfw4`). For a widen, only the files the claim was filed over are asked against its digest; the
+(`rfw4`, and `rfw6` for the merge that cannot be read - only an explicit yes re-files). The
+merge is taken against HEAD now, which answers for the integration only while HEAD is the one
+the integration merged on - `integrate-task.py`'s `headBefore`, kept on the integration's mark -
+or moved since by commits the drive made: a task or state commit carrying the trailer of a
+journal row (`_foreign_commits`). Any other commit that changed a claimed file, a hand edit
+committed on the phase branch included, is no re-filing either, and the did-line names it
+(`rfw5`, `rfw9`). And because the integration merges against the phase tree's working copy
+while this reading rebuilds from HEAD, a claimed file a sibling's integration wrote and nothing
+has committed yet is named as an `uncommitted sibling integration`, not as a hand edit (`rfw7`,
+its twin `rfw8`). For a widen, only the files the claim was filed over are asked against its digest; the
 files the widen added are not part of any claim the writer made, and what binds them is the gate
 run that graded the tree as it stands, alone.
 
