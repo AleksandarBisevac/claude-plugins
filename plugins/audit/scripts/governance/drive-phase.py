@@ -10414,16 +10414,12 @@ def close_task(ctx, phase, task, intent_basis=None):
     # proves and gates again between two runs, and that gate is a stage of
     # its own, so a span around both counted it twice.
     # AN OVERRIDE IS ONE ASK'S: a human's reason for committing over a refused
-    # verdict goes to this commit only - it is spent on the start before the
-    # commit is asked with it, so neither a refusal that follows nor a commit
-    # a stop cut short is ever carried by a reason given for another.
+    # verdict goes to this commit only - it is spent on the start before
+    # anything else is asked, so neither a refusal that follows, nor a
+    # decision the re-filing below asks (a resume has the writer answer again,
+    # over code the human never saw), nor a commit a stop cut short is ever
+    # carried by a reason given for another.
     refused = refused_commit(ctx, task)
-    if refused is not None:
-        return refused
-    # A claim the drive's own act moved off the commit's tree is filed again
-    # before the commit is asked, so the commit never refuses it on a digest
-    # nothing but the writer's answer could change.
-    refused = refile_moved_claim(ctx, task)
     if refused is not None:
         return refused
     order = _fr.mark_order(plan_task(ctx, task), (COMMIT_REFUSAL, COMMIT_OVERRIDE))
@@ -10433,6 +10429,12 @@ def close_task(ctx, phase, task, intent_basis=None):
         stop = note_mark(ctx, task, COMMIT_OVERRIDE, False)
         if stop is not None:
             return stop
+    # A claim the drive's own act moved off the commit's tree is filed again
+    # before the commit is asked, so the commit never refuses it on a digest
+    # nothing but the writer's answer could change.
+    refused = refile_moved_claim(ctx, task)
+    if refused is not None:
+        return refused
     began, ctx[COMMIT_MS] = _utc_stamp(), []
     if route == "writer-commit":
         sha, stop = writer_commit(ctx, phase, task, override)
@@ -13994,9 +13996,10 @@ def rebind_claim(ctx, task, tree, head, act):
 # question of the same record. So before the commit is asked, the drive files
 # the record again over the tree as it stands (`refile_moved_claim`) - when the
 # files the record was taken over still hash to its digest in the tree the
-# writer wrote, which is what keeps the claims the writer's - and records the
-# re-filing in the journal (`TASK_CLAIM_REFILED`) beside the filing verb's own
-# row. When they do not, the writer's own bytes moved too, no re-filing the
+# writer wrote, which is what keeps the claims the writer's, and, for an
+# integrated member, when the phase tree holds at those files exactly what the
+# integration wrote there - and records the re-filing in the journal
+# (`TASK_CLAIM_REFILED`) beside the filing verb's own row. When they do not, the writer's own bytes moved too, no re-filing the
 # drive could make is about the claims the writer made, and the decision is
 # `claim-unbound-writer`, whose resume has the session answer again.
 TASK_CLAIM_REFILED = "task.writerClaim.refiled"
@@ -14028,6 +14031,109 @@ def claim_moved_by(ctx, fresh, record):
     return "; ".join(words), added, integrated
 
 
+def _bytes_at(ctx, rev, rel):
+    """`(content, True)` - what `rel` (git-root relative) holds at commit `rev`
+    of the project's repository, read the way `_file_bytes` reads a tree: a
+    link's target as `("link", target)`, a file's bytes, None when no entry
+    stands there - or `(None, False)` when git would not say, or the entry is
+    neither a file nor a link."""
+    code, out, _err = _git_literal(ctx["gitRoot"], ["ls-tree", "-z", rev, "--", rel])
+    if code != 0:
+        return None, False
+    if not out.strip(b"\0"):
+        return None, True
+    mode, kind, sha = out.split(b"\t", 1)[0].decode("utf-8", "replace").split()
+    if kind != "blob":
+        return None, False
+    code, body, _err = _git_literal(ctx["gitRoot"], ["cat-file", "blob", sha])
+    if code != 0:
+        return None, False
+    if mode == "120000":
+        return ("link", body.decode("utf-8", "surrogateescape")), True
+    return body, True
+
+
+def _integration_merge(head, base, mine):
+    """`(content, True)` - what carrying `mine` into a tree holding `head`, over
+    `base`, writes: `integrate-task.py`'s `merge_bytes` taken again - equal
+    sides, a side equal to the base, else a clean `git merge-file` - or `(None,
+    False)` for a merge that verb would refuse or that cannot be run here. A
+    reading of that verb's merge it no longer makes can only refuse a
+    re-filing, never allow one: an answer that differs is a tree the drive
+    does not explain."""
+    if head == mine or head == base:
+        return mine, True
+    if mine == base:
+        return head, True
+    if not isinstance(head, bytes) or not isinstance(mine, bytes) \
+            or not isinstance(base, (bytes, type(None))):
+        return None, False
+    scratch = tempfile.mkdtemp(prefix="drive-refile-")
+    try:
+        names = []
+        for name, body in (("current", head), ("base", base or b""),
+                           ("other", mine)):
+            names.append(os.path.join(scratch, name))
+            with open(names[-1], "wb") as fh:
+                fh.write(body)
+        code, out, _why = _git_run(scratch, ["merge-file", "-p"] + names)
+    except OSError:
+        return None, False
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    return (out, True) if code == 0 else (None, False)
+
+
+def integration_explains(ctx, task, own, scope):
+    """`(True, "")` when, at every file of the claim's `scope`, the phase tree
+    holds exactly what the integration of `own` (the member's tree) writes
+    there - the member's bytes merged three-way with the phase tree's HEAD over
+    the member's base (`_integration_merge`) - so the phase tree differs from
+    the member's tree by the lines the integration merged and by nothing else.
+    `(False, why)` when one file holds anything else: a hand edit in the phase
+    tree since the integration, or bytes some act other than this integration
+    put there. `(None, why)` when it cannot be read exactly - no base, a
+    directory in the scope, a side git or the disk would not give, a merge
+    that does not come clean. Only `True` lets a claim be re-filed over the
+    phase tree; the other two leave it to the commit's refusal.
+
+    Asked of HEAD rather than of the tree the integration found: a sibling's
+    integration the phase tree committed since is in HEAD on both readings,
+    and one still uncommitted is bytes this reading cannot attribute, so it
+    refuses."""
+    base = member_base(ctx, task)
+    if not base:
+        return None, "the member's tree records no base"
+    head = git_head(ctx)
+    if not head:
+        return None, "the phase tree's HEAD could not be read"
+    excluded, _dropped = _evio.recorded_paths(ctx["project"], ctx["manifest"],
+                                              ctx.get("config"))
+    drop = _tree_stamp._outside(excluded)
+    offset = os.path.relpath(ctx["project"], ctx["gitRoot"]).replace(os.sep, "/")
+    for rel in _tree_stamp.declared_scope(scope):
+        if drop(rel):
+            continue
+        if any(os.path.isdir(os.path.join(root, *rel.split("/")))
+               for root in (ctx["project"], member_project(ctx, own))):
+            return None, "%s is a directory, read whole by no merge" % (rel,)
+        at = rel if offset == "." else "%s/%s" % (offset, rel)
+        mine, here = _file_bytes(own, at), _file_bytes(ctx["gitRoot"], at)
+        was, read_was = _bytes_at(ctx, base, at)
+        now, read_now = _bytes_at(ctx, head, at)
+        if not (read_was and read_now):
+            return None, "git would not give %s at the base or at HEAD" % (rel,)
+        merged, clean = _integration_merge(now, was, mine)
+        if not clean:
+            return None, "%s does not merge cleanly the way the integration " \
+                "merges it" % (rel,)
+        if merged != here:
+            return False, ("%s in the phase tree holds bytes the integration did "
+                           "not write: the member's own merged with HEAD over "
+                           "the member's base gives other bytes" % (rel,))
+    return True, ""
+
+
 def refile_moved_claim(ctx, task):
     """None, or the decision or stop: the writer's claim record for `task`'s
     current start filed again over the tree the commit stands on, when an act of
@@ -14054,7 +14160,18 @@ def refile_moved_claim(ctx, task):
     graded the tree, and a `TASK_CLAIM_REFILED` journal row says it. Otherwise
     the writer's own bytes moved too, or the member's tree no longer stands to
     tell, and the decision is `claim-unbound-writer` while a resume round is
-    left; with none left, None, and the commit's refusal is the answer."""
+    left; with none left, None, and the commit's refusal is the answer.
+
+    AN INTEGRATED MEMBER'S PHASE TREE ANSWERS TOO: the member's own tree
+    holding the claimed bytes says nothing of the phase tree the commit stands
+    on, where a hand edit to a claimed file and a green rerun would otherwise
+    have the claim filed over bytes the writer never wrote. So the phase tree
+    must hold, at every claimed file, exactly what the integration writes
+    there (`integration_explains`); anything else, or a file that cannot be
+    read that exactly, leaves the record as it is, the did-line says why, and
+    the commit's refusal is the answer. Files a widen added beyond the
+    record's own are not asked of either tree: the claim was never about them,
+    and the gate run that graded the tree is what binds them."""
     fresh, why = current_task(ctx, task)
     if why:
         return None
@@ -14095,6 +14212,12 @@ def refile_moved_claim(ctx, task):
                 "failing": [act, found, "Check your work in the tree as it "
                             "stands and answer again for every acceptance "
                             "clause; the drive files your return anew."]})
+    if own:
+        explained, why = integration_explains(ctx, fresh, own, scope)
+        if explained is not True:
+            ctx["did"].append("%s writer's claim not re-filed: %s; the "
+                              "commit's own check answers it" % (task["id"], why))
+            return None
     reason = ("the drive moved the declared-work digest, not the writer: the "
               "files the claim was filed over still hash to its digest in the "
               "tree the writer wrote")

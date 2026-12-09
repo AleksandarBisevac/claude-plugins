@@ -11996,7 +11996,7 @@ _RF_OWN = "A\nb\nc\nd\ne\nf\n"
 _RF_SIBLING = "a\nb\nc\nd\ne\nF\n"
 
 
-def _refile_wave(M, prefix, moved=None):
+def _refile_wave(M, prefix, moved=None, hand=None):
     """A two-member wave whose P1.1 also edits P1.2's file and P1.2 also writes
     an undeclared `notes.txt`, every undeclared-change answered `widen`, the
     drive stepped until P1.2 is closed or stops at another decision. P1.2's
@@ -12005,8 +12005,29 @@ def _refile_wave(M, prefix, moved=None):
     no longer holds the bytes the claim was stamped over. `moved`, when given,
     is what P1.2's own file holds in its tree from the moment its
     undeclared-change is asked - the writer's own bytes moved after its claim.
+    `hand`, when given, is what P1.2's file holds in the PHASE tree from the
+    moment P1.2's integration lands, before the re-gate on the phase tree
+    measures it green - an edit by hand that no integration wrote.
     `(root, mpath, prints, answered)`."""
     root, mpath = _wave_repo(prefix, 2)
+    real_run = M.run_verb
+
+    def by_hand(ctx, script, args, stdin=None):
+        code, out, err = real_run(ctx, script, args, stdin=stdin)
+        if script == "integrate-task.py" and "P1.2" in args and code == 0 \
+                and "--refresh-records" not in args:
+            _write_lf(os.path.join(root, "src", "f2.txt"), hand)
+        return code, out, err
+    if hand is not None:
+        M.run_verb = by_hand
+    try:
+        return _refile_wave_drive(M, root, mpath, moved)
+    finally:
+        M.run_verb = real_run
+
+
+def _refile_wave_drive(M, root, mpath, moved):
+    """`_refile_wave`'s steps over its repository."""
 
     def edit(plan):
         for task in plan["phases"][0]["tasks"]:
@@ -12124,6 +12145,28 @@ def _refile_widen_cases(check):
           and details[0].get("mode") == "widen"
           and details[0].get("to") == record.get("scopeDigest")
           and "src/f2.txt" in str(rebound.get("act")))
+    # THE PHASE TREE ANSWERS TOO: the member's own tree still holds the claimed
+    # bytes, so a check of that tree alone files the claim over a hand edit.
+    # The edit sits two lines from both merged ones, so it reads as neither.
+    root, mpath, prints, _answered = _refile_wave(
+        M, "refile-hand", hand="A\nb\nc\nX\ne\nF\n")
+    task = tasks_of(mpath).get("P1.2", {})
+    record = task.get(_fr.WRITER_CLAIM_FIELD) or {}
+    rows = [r for r in _journal_io.read_all(root) if isinstance(r, dict)
+            and r.get("action") == M.TASK_CLAIM_REFILED
+            and (r.get("details") or {}).get("taskId") == "P1.2"]
+    said = "\n".join(prints)
+    check("rfw4 an integrated member whose claimed file is edited in the phase "
+          "tree outside what the integration merged, the re-gate then green, is "
+          "NOT re-filed - the did-line names the file - and its commit is "
+          "refused: nothing of P1.2's committed, round 1 kept, no re-filing "
+          "row: %r" % ((task.get("status"), task.get("commit"),
+                        record.get("round"), len(rows), said[-1200:]),),
+          task.get("status") == "in_progress" and not task.get("commit")
+          and record.get("round") == 1 and rows == []
+          and "P1.2 writer's claim not re-filed: src/f2.txt in the phase tree "
+          "holds bytes the integration did not write" in said
+          and "decide commit-refused P1.2:" in said)
 
 
 # A gate the base fails and the phase fixes later: it passes only where the
@@ -27387,6 +27430,36 @@ def _commit_refused_cases(check):
           "as the reason never reaching the verb: %r" % (ran_m,),
           len(ran_m) == 2
           and not [a for a in ran_m[1] if a.startswith("--override-verdict")])
+
+    # AN OVERRIDE IS SPENT BY THE ASK IT ANSWERED: the close after it re-files
+    # the writer's claim first, and when that asks claim-unbound-writer
+    # instead, the resume has the writer answer again over code the human
+    # never saw - so the commit a later close asks carries no override.
+    mode["now"] = (1, refusal, "")
+    M, calls, _w = drive("drive_phase_commit_override_unbound")
+    ctx = _step_ctx()
+    _caught(M.close_task, ctx, phase, task_u)
+    pending = _computed(M)
+    mode["now"] = ok
+    manifest, phase_now = M.load_phase(ctx)
+    _caught(M.apply_answer, ctx, manifest, phase_now, pending, "override",
+            "the red is the base's own")
+    unbound = [(M.E_OK, "decide claim-unbound-writer P1.1: the writer answers "
+                "again")]
+    M.refile_moved_claim = lambda ctx_, task_: unbound.pop() if unbound else None
+    asked = _caught(M.close_task, ctx, phase, task_u)
+    spent = _fr.start_mark(M.plan_task(ctx, task_u), M.COMMIT_OVERRIDE)
+    _caught(M.close_task, ctx, phase, task_u)
+    ran = _commit_calls(calls)
+    check("cf5u an override answered for a refused commit is not applied to a "
+          "later commit after a claim-unbound-writer resume: the close the "
+          "answer reaches stops at the re-filing's decision with no commit "
+          "asked, the override is spent on that start, and the commit the next "
+          "close asks holds no --override-verdict: %r"
+          % ((asked, spent, ran, _scripts(calls)[-1:]),),
+          _text_of(asked).startswith("decide claim-unbound-writer")
+          and not spent and len(ran) == 2
+          and not [a for a in ran[1] if a.startswith("--override-verdict")])
 
     # block: the task is stopped with the human's reason, nothing is committed.
     mode["now"] = (1, refusal, "")

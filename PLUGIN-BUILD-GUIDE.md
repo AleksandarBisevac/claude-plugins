@@ -2567,8 +2567,9 @@ paths first (`_machine_paths.scrubbed_values`), the value is spelled as plain JS
 written; a value it would still rewrite (a machine path in a dict key) falls back to spelling every
 character a path is made of as a `\uXXXX` escape (`_escaped_json`), so it too reads back as the
 value (`mn4`). Plain is the default because the escaped spelling, doubled at a JSON string's depth
-in a committed file, is the shape of a UNC share to a path scanner - a timestamp was enough
-(`mn5`) - and a note written that way by an older plugin reads to the same values through every
+in a committed file, is the shape a path scanner that reads escapes as path characters takes for
+a UNC share - this repository's own (`tools/check-committed-pii.py`) read it so before its fix,
+and scanners of that shape elsewhere still do; a timestamp was enough (`mn5`) - and a note written that way by an older plugin reads to the same values through every
 reader (`mn6`). A note that does not parse is `MarkUnreadable`, naming the mark - never a value
 taken from the raw text (`mn3`); the drive stops on it, and the brief says the retry reason is not
 known rather than "none recorded". `RETRY_REASON_MARK` is the one `audit-lookup.py
@@ -7104,7 +7105,22 @@ stands, the writer's own bytes are not known to be the ones it claimed, so the d
 round and no attempt, and `block` keeps the task; no rerun is offered (`rfw2`). With no resume
 round left the commit is asked as before and its refusal is the answer. A tree that moved since
 its gate ran is left to the commit too: its verdict refuses first, and a claim re-filed over bytes
-no gate measured would be bound to nothing (`lm1r`).
+no gate measured would be bound to nothing (`lm1r`). For an integrated member the member's own
+tree is not the only tree asked: the phase tree must hold, at every file the claim was filed
+over, exactly what the integration writes there - the member's bytes merged three-way with the
+phase tree's HEAD over the member's base, `integrate-task.py`'s own merge taken again
+(`integration_explains`) - so it differs from the member's tree by the lines the integration
+merged and by nothing else. A hand edit to a claimed file in the phase tree, a green rerun after
+it, or a file that cannot be read that exactly (no base, a directory, a merge that does not come
+clean) is no re-filing: the did-line says which file, and the commit's refusal is the answer
+(`rfw4`). For a widen, only the files the claim was filed over are asked against its digest; the
+files the widen added are not part of any claim the writer made, and what binds them is the gate
+run that graded the tree as it stands, alone.
+
+**An override answers the one commit ask it was given for.** A human's `override` reason is
+spent on the start before the close asks anything else - before the re-filing above, whose
+`claim-unbound-writer` resume has the writer answer again over code the human never saw - so the
+commit a later close asks carries no `--override-verdict` from an earlier answer (`cf5u`).
 
 **One remover, and it keeps a tree on any doubt.** `remove_task_tree` is the only place the drive
 force-removes a task tree; the recut's kept tree, the recut tree a refused redo undoes, and

@@ -1309,9 +1309,10 @@ def run_current(task, run_id):
 #
 # THE ESCAPED SPELLING IS THE FALLBACK, NOT THE DEFAULT, because it was the
 # only spelling once and a committed file showed what it costs: a run of
-# escapes, doubled at a JSON string's escaping depth, is a UNC share to a
-# path-shaped scanner, and a timestamp's dashes and colons were enough to make
-# one. Notes written that way stay in committed plans and journals; both
+# escapes, doubled at a JSON string's escaping depth, is the shape a scanner
+# that reads escapes as path characters takes for a UNC share - this
+# repository's own did before its fix, and scanners of that shape elsewhere
+# still do - and a timestamp's dashes and colons were enough to make one. Notes written that way stay in committed plans and journals; both
 # spellings read back through `json.loads`, so they read the same. A value
 # that does not parse is a named error (`MarkUnreadable`), never read as text.
 MARK_NOTE_PREFIX = "drive mark: "
