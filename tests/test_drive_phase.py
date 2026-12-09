@@ -12254,7 +12254,7 @@ def _foreign_commit_cases(check, M):
     finally:
         for name, value in saved.items():
             setattr(M, name, value)
-        shutil.rmtree(root, ignore_errors=True)
+        _harness.remove_tree(root)
     check("rfw9 of the commits since the integration that changed a claimed "
           "file, the drive's own task commit is allowed and the hand commit "
           "alone is named: %r" % ((named, hand),),
@@ -12292,6 +12292,18 @@ def _refile_sibling_cases(check, M):
                        "mark": {"head": "h" * 40, "paths": ["src/f2.txt"]}}
             M.load_phase = lambda ctx_, s=sibling: ({}, {"tasks": [task, s]})
             seen[label] = M.integration_explains(ctx, task, own, ["src/f2.txt"])
+        # A mark written before it recorded its paths is read through what the
+        # sibling declares, both halves: one naming the file only through its
+        # `outputs` pattern is a sibling, which a match over its raw `files`
+        # alone reads as a hand edit.
+        for label, files, outputs in (("produced", ["src/f1.txt"], ["src/*.txt"]),
+                                      ("elsewhere", ["src/other.txt"], [])):
+            sibling = {"id": "P1.1", "files": files, "outputs": outputs,
+                       "commit": None, "status": "in_progress",
+                       "mark": {"head": "h" * 40}}
+            plan = {"phases": [{"id": "P1", "tasks": [task, sibling]}]}
+            M.load_phase = lambda ctx_, m=plan: (m, m["phases"][0])
+            seen[label] = M.integration_explains(ctx, task, own, ["src/f2.txt"])
     finally:
         for name, value in saved.items():
             setattr(M, name, value)
@@ -12306,6 +12318,13 @@ def _refile_sibling_cases(check, M):
           "edit, False: %r" % (seen["committed"],),
           seen["committed"][0] is False
           and "holds bytes the integration did not write" in seen["committed"][1])
+    check("rfw11 a sibling whose mark records no paths is read through what it "
+          "declares, its `outputs` pattern included, and one declaring another "
+          "file is no sibling at all: %r"
+          % ((seen["produced"], seen["elsewhere"]),),
+          seen["produced"][0] is None
+          and "P1.1's integration wrote" in seen["produced"][1]
+          and seen["elsewhere"][0] is False)
 
 
 # A gate the base fails and the phase fixes later: it passes only where the

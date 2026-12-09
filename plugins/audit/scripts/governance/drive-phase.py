@@ -14131,20 +14131,34 @@ def _foreign_commits(ctx, since, ats):
     return [sha for sha in shas if sha not in drive], ""
 
 
-def _uncommitted_sibling(ctx, task, rel, at):
+def _uncommitted_sibling(ctx, task, at):
     """The id of another task of the phase whose integration this start wrote
-    `rel` (`at` git-root relative) into the phase tree and which has no commit
+    `at` (git-root relative) into the phase tree and which has no commit
     yet - bytes the working copy holds and HEAD does not - or None. A mark
-    written before it recorded its paths is read through the declared files."""
-    for other in _tasks(load_phase(ctx)[1]):
+    written before it recorded its paths is read through what the sibling
+    declares, in the plan gate's one reading of "declared"
+    (`_config.declared_git_rels`, both halves, spelled from the checkout's
+    top as `at` is): a match over the raw `files` entries alone never asks
+    the `outputs` half, so a sibling that wrote the file as an output was
+    read as a hand edit."""
+    manifest, phase = load_phase(ctx)
+    hc = None
+    for other in _tasks(phase):
         if other["id"] == task["id"] or other.get("commit"):
             continue
         mark = _fr.start_mark(other, INTEGRATED)
         if not isinstance(mark, dict):
             continue
         paths = mark.get("paths")
-        if at in (paths or []) or (paths is None and any(
-                _task_outputs.covers(d, rel) for d in other.get("files") or [])):
+        if at in (paths or []):
+            return other["id"]
+        if paths is not None:
+            continue
+        hc = hc or _loader.load_hooks_config(modname="audit__config")
+        declared = hc.declared_git_rels(manifest, ctx["project"], ctx["gitRoot"],
+                                        also=[other["id"]], only=other["id"],
+                                        changed=[at])
+        if any(_task_outputs.covers(d, at) for d in declared):
             return other["id"]
     return None
 
@@ -14216,7 +14230,7 @@ def integration_explains(ctx, task, own, scope):
             return None, "%s does not merge cleanly the way the integration " \
                 "merges it" % (rel,)
         if merged != here:
-            sibling = _uncommitted_sibling(ctx, task, rel, at)
+            sibling = _uncommitted_sibling(ctx, task, at)
             if sibling:
                 return None, ("uncommitted sibling integration: %s holds bytes "
                               "%s's integration wrote and no commit holds yet, "

@@ -3085,6 +3085,10 @@ OTHER_WRITERS = (
       "_locks._take_over"), _PW_LOCK_FILE),
     ("scripts/governance/_locks.py", "refresh", "_locks._rerecord",
      _PW_LOCK_FILE),
+    ("scripts/governance/drive-phase.py", "_integration_merge", "<write>",
+     "the scratch files `git merge-file` merges a claimed path's three sides "
+     "in, taken again as `integrate-task.py`'s `merge_bytes` takes them - an "
+     "entry point may not load another - and removed after the merge"),
     ("scripts/governance/drive-phase.py", "aside_patch", "<write>", _PW_SCRATCH),
     ("scripts/governance/drive-phase.py", "auto_leave_owed",
      "drive-phase.write_json_atomic", _PW_DRIVE_FILE),
