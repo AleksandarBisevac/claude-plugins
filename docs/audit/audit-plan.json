@@ -19215,6 +19215,22 @@
       "taskId": null,
       "fixedIn": null,
       "notes": null
+    },
+    {
+      "id": "BUG-112-ex3",
+      "title": "CI red on ci/p205 at 2ccc666 (run 48207195136)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-09T02:01:26Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48207195136 of phase P205 on ci/p205 at 2ccc6669cb5bbb98f30e380cbb901577c4fe16ae ended failure. Failed jobs: selftests (linux, stress 2), selftests (linux, plain 2), selftests (linux, floor 1), selftests (windows, plain 5), selftests (windows, plain 3), selftests (linux, floor 2), selftests (windows, cp1252 2), selftests (linux, stress 1), selftests (linux, plain 1), selftests (windows, plain 4). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48207195136 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": "fe4cd88d",
+      "notes": "CI 48207195136 on 2ccc6669 was red on the cross-file lints pw1, dg8-dg10 and s23 and the rfw-block fixture leak; P205.7-ex3 (fe4cd88d) fixed them and CI 48220273749 on fe4cd88d is green"
     }
   ],
   "deferred": {
