@@ -7671,7 +7671,15 @@ is the only answer a model could give it, so `next` and `auto` record the stop a
 through `apply_answer` with `NO_JSON_REASON` (`answered_by_drive`) - the journal holds the
 `drive.stop` and `drive.answer` rows an answered decision leaves - and the round is dispatched with
 the kind `NO_JSON_KIND`, which is how a second `no-json` message on the same start is told apart and
-asked. A readable answer that leaves a clause uncovered is always asked. Its cases are
+asked. **Only a session that ended normally is answered so**: every clause also reads `no-json`
+when the stream holds no result text at all, so `writer_ended_short` reads how the session ended
+off the runner's record (`read_sessions`' `subtype` and `isError`) and anything but `success` -
+the cost cap's `error_max_budget_usd`, a turn limit, an error, a run that left no result - or a
+stream that cannot be read is asked, its did-line naming why. Resuming a capped session would
+reload a context the size of the cap and spend about one more cap nobody asked for. Inside a wave
+walk nothing is answered here: the decision is held for the walk as `park` holds a member's
+(`MEMBER_STEP`), since the phase keeps one stop and a sibling's may be the open one. A readable
+answer that leaves a clause uncovered is always asked. Its cases are
 `tests/test__clause_coverage.py`.
 
 The message `check` reads is picked out of the session's saved stream by `drive-phase.py`'s

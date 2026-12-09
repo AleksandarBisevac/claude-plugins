@@ -304,7 +304,10 @@ gone), it is the plain
 A message with no readable JSON object is not asked the first time on a start:
 the drive answers `resume` itself (`answered_by_drive`), the stop and the answer
 journaled as any answered decision's are, and asks only when a second such
-message comes back or the rounds are spent (`_decide`'s `clause-gap` point).
+message comes back or the rounds are spent (`_decide`'s `clause-gap` point) -
+or when the session did not end on a message of its own (`writer_ended_short`:
+its cost cap, a turn limit, an error, a kill, a stream that cannot be read), or
+inside a wave walk, where the decision is held for the walk as any member's is.
 What the writer wrote stays a claim: only whether each clause was answered and
 whether the cited file changed is checked.
 Without `executor.writerBudgetUsd` nothing is dispatched: the preflight
@@ -3690,8 +3693,11 @@ UNAVAILABLE_FIELD = "skillUnavailable"
 
 def read_sessions(path):
     """Each outcome the runner appended to one record, in order, as `{"session",
-    "cost", "stream", "line", "exit", "declared", "invoked"}` - `session` and
-    `cost` None for an outcome that carries no session; `declared` the names of
+    "cost", "stream", "subtype", "isError", "line", "exit", "declared",
+    "invoked"}` - `session`, `cost`, `stream`, `subtype` and `isError` None for
+    an outcome that carries no session, `subtype` and `isError` the words the
+    runner's line prints for the result's (`absent` when the result carried
+    none); `declared` the names of
     the skills the session was started with (`[]` for none), `invoked` the
     runner's `skillsInvoked`, or None when the line carries no such list. Reading
     stops at a line that does not parse: the runner may be part-way through
@@ -3719,6 +3725,8 @@ def read_sessions(path):
         runs.append({"session": hit.group(1) if hit else None,
                      "cost": hit.group(4) if hit else None,
                      "stream": hit.group(6).strip() if hit else None,
+                     "subtype": hit.group(2) if hit else None,
+                     "isError": hit.group(3) if hit else None,
                      "line": line, "exit": body.get("exit"),
                      "declared": [str(s.get("name")) for s in skills
                                   if isinstance(s, dict) and s.get("name")]
@@ -8000,22 +8008,37 @@ def red_refused(ctx, task, why):
     return decision(ctx, "red-refused", task, _clip(why, 160))
 
 
-def clauses_uncovered(ctx, task, result, clauses, left=()):
+def clauses_uncovered(ctx, task, result, clauses, left=(), short=None):
     """The decision a writer's unanswered clause asks, at a green gate: back to
     the session that wrote it while a round is left - the round counts toward
     `MAX_RESUME_ROUNDS`, as every resume does - else a fresh retry. Nothing is
     filed and the held proof stays. `left` names each carried commit
-    `carried_paths` left out, which the reason carries after the gaps."""
+    `carried_paths` left out, which the reason carries after the gaps.
+
+    `short` is why the writer's session did not end on a message of its own
+    (`writer_ended_short`, or why its last message could not be read), None
+    when it did. Only a session that ended normally is resumed by the drive
+    over a message with no JSON: every clause reads `no-json` too when the
+    stream holds no result text at all - a session stopped at its cost cap or
+    its turn limit, killed, or with a stream that cannot be read - and
+    resuming a capped session reloads a context the size of the cap and spends
+    about one more cap that nobody asked for. Such a gap is asked, and a
+    did-line names why."""
     why = _clip(_cc.gap_summary(result), 160)
     if left:
         why = "%s; carried commit(s) left out: %s" % (why, _clip("; ".join(left), 160))
     session = recorded_session(task)
     held = writer_state(ctx, task)
+    no_json = bool(result["gaps"]) and all(
+        g.get("reason") == "no-json" for g in result["gaps"])
+    if no_json and short is not None:
+        ctx["did"].append("%s: clauses-uncovered asked, not resumed by the "
+                          "drive - the writer session did not end on a message "
+                          "of its own: %s" % (task["id"], _clip(short, 200)))
     arm = _decide.decide({
         "point": "clause-gap", "session": bool(session),
         "roundsLeft": held["resumes"] < MAX_RESUME_ROUNDS,
-        "noJson": bool(result["gaps"]) and all(
-            g.get("reason") == "no-json" for g in result["gaps"]),
+        "noJson": no_json and short is None,
         "autoSpent": any(d.get("kind") == NO_JSON_KIND
                          for d in held["dispatches"])})["arm"]
     if arm == "ask":
@@ -8041,14 +8064,63 @@ NO_JSON_REASON = ("the drive's own answer: the writer's last message held no "
                   "readable JSON answer; resumed once on this start")
 
 
+# The runner's word for a result that ended on the session's own message
+# (`run-agent-session.py`'s `result_line`); every other subtype - its cost cap,
+# its turn limit, an error during execution - stopped the session short.
+NORMAL_END = ("success", "false")
+
+
+def writer_ended_short(ctx, task):
+    """Why the last writer session of `task`'s current start did not end on a
+    message of its own, or None when it did: its outcome in the runner's
+    record says subtype `success` with is_error false. Read off the record
+    recomputed for the entry's dispatch (`session_record`), never off the
+    plan. A last entry with no session is a run that left no result - killed,
+    interrupted, or never started - and a record holding no outcome for the
+    session cannot say how it ended, which is not read as a normal end."""
+    ran = task_sessions(task, "writer")
+    if not ran:
+        return "no writer session of this start is recorded"
+    last = ran[-1]
+    if not last.get("sessionId"):
+        return ("its last run left no result - it was killed, interrupted or "
+                "could not run")
+    outcomes = [r for r in read_sessions(session_record(
+        ctx, task, last["seq"], "writer")) if r.get("session") == last["sessionId"]] \
+        if _timing._is_count(last.get("seq")) else []
+    if not outcomes:
+        return ("the runner's record holds no outcome for session %s, so how it "
+                "ended cannot be read" % (last["sessionId"],))
+    end = (outcomes[-1]["subtype"], outcomes[-1]["isError"])
+    if end == NORMAL_END:
+        return None
+    if end[0] == "error_max_budget_usd":
+        return ("session %s stopped at its cost cap (subtype %s), and a resume "
+                "would reload a context the size of the cap"
+                % (last["sessionId"], end[0]))
+    return "session %s ended with subtype %s, is_error %s" % (
+        last["sessionId"], end[0], end[1])
+
+
 def answered_by_drive(ctx, pending, word, reason):
     """Answer `pending` with `word` here, with no model turn: the stop is
     recorded on the phase as `park` records it, then the answer is applied
     through `apply_answer` - so the journal holds the decision and its answer
     as it holds any answered one. A `next` whose own answer was given to this
-    same decision applies that one instead (`answer_meets`)."""
+    same decision applies that one instead (`answer_meets`).
+
+    WHILE A WAVE MEMBER IS STEPPED NOTHING IS ANSWERED HERE: the decision is
+    held for the walk as `park` holds it (`MEMBER_STEP`). The phase keeps one
+    stop, and a sibling's may be the open one: writing this stop over it and
+    applying the answer, whose `unpark` drops the open stop's identity, would
+    lose the decision the sibling is waiting on."""
     if answer_meets(ctx, pending):
         raise AnswerMet(pending)
+    if ctx.get(MEMBER_STEP) is not None:
+        ctx["did"].append("%s: %s held for the wave walk, not answered by the "
+                          "drive - a sibling's stop may be the open one"
+                          % (pending["task"], pending["decision"]))
+        return park(ctx, pending)
     stop = stop_record(ctx, pending, render_decision(ctx, pending))
     write_drive_record(ctx, lambda held: dict(held, stop=kept_stop(
         held.get("stop"), stop)), "the %s stop" % (pending["decision"],))
@@ -8342,6 +8414,7 @@ def file_writer_return(ctx, manifest, phase, task, tree=None):
         return _stopped(ctx, "git could not list what the writer session of %s "
                         "changed, so nothing was filed" % (task["id"],))
     claim, why = writer_claim(ctx, task)
+    short = why if claim is None else writer_ended_short(ctx, task)
     # CLAUSE COVERAGE, after the proof and before the stamp: a clause the
     # writer left unanswered, or answered with a file the diff does not touch,
     # goes back to the session instead of being filed in silence. A message the
@@ -8358,7 +8431,7 @@ def file_writer_return(ctx, manifest, phase, task, tree=None):
     covered = _cc.check(clauses, claim, sorted(set(paths) | set(carried)),
                         root=member_project(ctx, tree) or ctx["project"])
     if not covered["covered"]:
-        return clauses_uncovered(ctx, task, covered, clauses, left)
+        return clauses_uncovered(ctx, task, covered, clauses, left, short)
     if left:
         said = ("clause coverage left out the carried commit(s) %s, so no clause "
                 "was covered by them" % ("; ".join(left),))

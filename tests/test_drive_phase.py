@@ -1258,6 +1258,8 @@ if series:
     result["result"] = series[min(earlier, len(series) - 1)]
 if os.environ.get("WS_DURATION"):
     result["duration_ms"] = int(os.environ["WS_DURATION"])
+if os.environ.get("WS_SUBTYPE"):
+    result.update(subtype=os.environ["WS_SUBTYPE"], is_error=True)
 for event in [{"type": "system", "subtype": "init", "session_id": sid}] + gate_events + [
               {"type": "assistant", "session_id": sid,
                "message": {"role": "assistant",
@@ -1413,7 +1415,8 @@ def _session_ran(project):
 def _stub_environ(bindir, log, cost, session=WRITER_SESSION, mode="ok", edit=None,
                   result=None, commit=False, tools=0, reads=None, duration=None,
                   skills=None, results=None, gate=None, after=None,
-                  gate_command=None, gate_shape=None, gate_background=False):
+                  gate_command=None, gate_shape=None, gate_background=False,
+                  subtype=None):
     """This process's environment with the stub standing for `claude`. `gate`
     has it run the recorder command its prompt lists as the task's gate, or
     `gate_command` when it lists none - `run` with the call and its result in
@@ -1431,7 +1434,9 @@ def _stub_environ(bindir, log, cost, session=WRITER_SESSION, mode="ok", edit=Non
     `skills` names the skills its stream calls through the Skill tool, after
     its reads. `results`, a list, is the last message of each session in the
     order they start: the writer's first, a per-task reviewer's after it; the
-    last one answers any session past its length."""
+    last one answers any session past its length. `subtype` is the result
+    event's subtype, with `is_error` true - a session stopped short, such as
+    at its cost cap; None leaves the stub's `success`."""
     env = dict(os.environ)
     env["PATH"] = bindir + os.pathsep + env.get("PATH", "")
     # A TEMP DIRECTORY OF THE FIXTURE'S, removed with it: the runner makes the
@@ -1450,14 +1455,16 @@ def _stub_environ(bindir, log, cost, session=WRITER_SESSION, mode="ok", edit=Non
                WS_RESULTS=json.dumps(list(results or [])),
                WS_GATE=gate or "", WS_AFTER=json.dumps(after or {}),
                WS_GATE_COMMAND=gate_command or "", WS_GATE_SHAPE=gate_shape or "",
-               WS_GATE_BACKGROUND="1" if gate_background else "")
+               WS_GATE_BACKGROUND="1" if gate_background else "",
+               WS_SUBTYPE=subtype or "")
     return env
 
 
 def _play_session(root, argv, bindir, log, cost, session=WRITER_SESSION,
                   mode="ok", edit=None, result=None, commit=False, tools=0,
                   reads=None, duration=None, skills=None, gate=None, after=None,
-                  gate_command=None, gate_shape=None, gate_background=False):
+                  gate_command=None, gate_shape=None, gate_background=False,
+                  subtype=None):
     """Run the printed session command as the main loop does - its interpreter
     word replaced by this one - with the stub standing for `claude`
     (`_stub_environ` says what each argument makes it do). Returns
@@ -1466,7 +1473,7 @@ def _play_session(root, argv, bindir, log, cost, session=WRITER_SESSION,
                         result=result, commit=commit, tools=tools, reads=reads,
                         duration=duration, skills=skills, gate=gate, after=after,
                         gate_command=gate_command, gate_shape=gate_shape,
-                        gate_background=gate_background)
+                        gate_background=gate_background, subtype=subtype)
     done = subprocess.run([sys.executable] + list(argv[1:]), cwd=root, env=env,
                           capture_output=True, text=True, encoding="utf-8",
                           errors="replace", timeout=120)
@@ -5222,6 +5229,36 @@ def _no_json_clause_cases(check, M, bindir, log, edit):
           and "clause 1:" in said_b and "clause 3:" in said_b
           and "--answer resume|block" in said_b and len(answers_b) == 1
           and _filed_body(bare_path, "P1.1") is None)
+
+    capped, capped_path = _tdd_writer_repo("wc-capstop", (_wf_gate(),),
+                                           _WC_DESCRIPTION)
+    _signal_next(M, capped, capped_path)
+    code_c, line_c = _writer_round(M, capped, capped_path, bindir, log, "0.61",
+                                   edit=edit, result="ran out mid-way",
+                                   subtype="error_max_budget_usd")
+    _c, said_c = _explain_of(M, capped, capped_path, "P1.1")
+    answers_c = [d for d in _event_rows(capped, "drive.answer")
+                 if d.get("decision") == "clauses-uncovered-writer"]
+    # Red before: every clause read `no-json` and the drive resumed the capped
+    # session itself - a dispatch of P1.1 and a drive.answer row naming it.
+    check("wk11 a writer session stopped at its cost cap with no JSON answer is "
+          "asked, not resumed by the drive: the step is the "
+          "`clauses-uncovered-writer` decision, its did-line names the cost cap "
+          "rather than a message with no JSON, no answer is journaled for it, "
+          "nothing is filed: %r" % ((code_c, line_c, answers_c, said_c[-300:]),),
+          code_c == 0 and "clauses-uncovered-writer" in line_c
+          and "stopped at its cost cap" in said_c
+          and "held no readable JSON answer" not in said_c
+          and _signal_head(line_c) != ("dispatch", "P1.1")
+          and "--answer resume|block" in said_c and answers_c == []
+          and _filed_body(capped_path, "P1.1") is None)
+    short = M.writer_ended_short(_drive_ctx(capped, capped_path),
+                                 tasks_of(capped_path).get("P1.1") or {})
+    check("wk12 how the capped session ended is read off the runner's record "
+          "and named as the cost cap, never as a message holding no JSON: %r"
+          % (short,),
+          short is not None and "cost cap" in short
+          and "error_max_budget_usd" in short and "JSON" not in short)
 
 
 def _writer_refused_cases(check, M, bindir, log):
@@ -28010,6 +28047,54 @@ def _drive_record_window_case(M, check):
           and (body.get("drive") or {}).get("answer") == record)
 
 
+def _drive_member_auto_answer_cases(check):
+    """The drive's own answer to a wave member's decision keeps the member
+    hold: the phase holds one stop, and a sibling's may be the open one."""
+    M, why = _unit_driver("drive_phase_member_auto_answer")
+    if M is None:
+        check("dma1 the driver loads", False, why)
+        return
+    member, sibling = _step_task("P1.1"), _step_task("P1.2")
+    _step_rig(M, _step_phase([member, sibling]))
+    sink = _plan_sink()
+    open_stop = {"at": "2026-12-01T00:00:00Z", "decision": "gate-red-writer",
+                 "subject": "P1.2", "basis": "the gate is red",
+                 "options": ["resume", "block"],
+                 M.PARKED_FIELD: {"decision": "gate-red-writer", "task": "P1.2",
+                                  "start": M.start_key(sibling)}}
+    sink.held[None] = {"stop": dict(open_stop)}
+    M.write_drive_record = sink
+    applied = []
+    M.apply_answer = lambda *a, **k: applied.append(a[4]) or None
+    pending = {"decision": "clauses-uncovered-writer", "task": "P1.1",
+               "start": M.start_key(member), "why": "clause 1: no JSON",
+               "kind": M.NO_JSON_KIND, "session": "s-writer",
+               "prompt": "answer", "failing": ["clause 1: x"]}
+    ctx = _step_ctx(**{M.MEMBER_STEP: "P1.1"})
+    _caught(M.answered_by_drive, ctx, dict(pending), "resume", M.NO_JSON_REASON)
+    held = (ctx.get(M.MEMBER_DECISIONS) or {}).get("P1.1")
+    stop = (sink.held.get(None) or {}).get("stop")
+    # Red before: the member's stop was written over the sibling's and the
+    # answer applied, its unpark dropping the open stop's identity.
+    check("dma2 an automatic resume inside a wave walk keeps the member hold - "
+          "the decision is held for the walk under the member, no answer is "
+          "applied - and the sibling's open stop stays as it was: %r"
+          % ((held, applied, stop),),
+          held == pending and applied == [] and stop == open_stop)
+
+    ctx_out = _step_ctx()
+    sink.held[None] = {"stop": dict(open_stop)}
+    del applied[:]
+    _caught(M.answered_by_drive, ctx_out, dict(pending), "resume",
+            M.NO_JSON_REASON)
+    stop_out = (sink.held.get(None) or {}).get("stop") or {}
+    check("dma3 THE TWIN: outside a wave walk the drive answers it - the stop "
+          "written is the member's own and the answer is applied once: %r"
+          % ((applied, stop_out.get(M.PARKED_FIELD)),),
+          applied == ["resume"]
+          and (stop_out.get(M.PARKED_FIELD) or {}).get("task") == "P1.1")
+
+
 def _drive_scrubbed_parked_cases(check):
     """The stop on the phase holds the identity an answer is given to and
     nothing the drive sends on: no line of a writer's, no path. So the drive's
@@ -28239,6 +28324,7 @@ def _drive_record_cases(check):
         return
     _drive_row_cases(unit, check)
     _drive_scrubbed_parked_cases(check)
+    _drive_member_auto_answer_cases(check)
 
     explained = seen[0]["explain"] if seen else (None, "")
     check("dsr5 --explain over the task, with the drive's state file gone, "

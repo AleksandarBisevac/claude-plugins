@@ -37,9 +37,23 @@
         "file": "tests/test__suite_command.py:463",
         "issue": "`_sp_render_gaps` used to compare the prompt against the literal `lookup.DRIVE_RUNS_LINE`. It now compares against `M.drive_runs_line(got, e)`, which is the function the prompt renderer calls. So this check no longer fails if the wrong sentence is chosen. It only checks that the line appears once. Which sentence is chosen is now held only by sr7, sr7b and wp29b.",
         "resolution": "Pass the expected sentence in explicitly. For example, expect `DRIVE_RUNS_SELF_LINE` when `got[\"red\"][1] == M.OWN_SELF` and `DRIVE_RUNS_LINE` otherwise, so the render-gap check does not use the function it grades."
+      },
+      {
+        "id": "P206-R3",
+        "severity": "low",
+        "file": "plugins/audit/scripts/governance/drive-phase.py:~8420 (`short = why if claim is None else writer_ended_short(ctx, task)`) and writer_ended_short",
+        "issue": "A session stopped at its cost cap, as the runner records it, has a result event with no `result` text. The task says that case is why the no-json arm was wrong. For such a session `writer_claim` returns `(None, 'its stream holds no result text')`, so `short` is that string and `writer_ended_short` is never called. The ask is still correct, but the did-line says 'its stream holds no result text'. It does not name the cap, subtype `error_max_budget_usd`, or any other way the session ended short. `writer_ended_short`'s cost-cap and subtype branches are only reached when a session carries both result text and an error subtype. That is the shape the wk11/wk12 stub builds (`WS_SUBTYPE` sets `subtype` and `is_error` on a result that still has text), and I did not confirm that a real capped session has that shape. The test therefore does not cover the path a real cap takes.",
+        "resolution": "Ask the record first: `short = writer_ended_short(ctx, task)`, falling back to `why` only when the record says the session ended normally and the claim is still None. Add a case whose stub emits the capped result with no `result` key, and assert the did-line names the cap."
+      },
+      {
+        "id": "P206-R4",
+        "severity": "low",
+        "file": "plugins/audit/scripts/governance/drive-phase.py (clauses_uncovered docstring), PLUGIN-BUILD-GUIDE.md (clause-coverage paragraph), changelog.d/P206.4-j1a.fixed.md",
+        "issue": "All three state as fact that resuming a capped session 'spends about one more cap' or 'about one more `executor.writerBudgetUsd`'. The executor's own claims block says this came from the phase-review finding and was not measured here. It is a quantitative claim with no basis in a document and a changelog.",
+        "resolution": "Say only that a resume reloads the capped session's context and spends budget nobody asked for. Or carry the measurement or command that supports the 'one more cap' figure."
       }
     ],
-    "outcome": "[findings: 2 - 0 high, 0 med, 2 low; 0 with a recorded fix commit]"
+    "outcome": "[findings: 4 - 0 high, 0 med, 4 low; 0 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -981,7 +995,7 @@
     {
       "id": "P206.3-j1a",
       "title": "Red-first asks the suite plan with the task's tree, so it runs the self-running command the writer is handed",
-      "status": "in_progress",
+      "status": "done",
       "description": "Phase review of P206: the phase's target did not land. drive-phase.py ~7094 (writer_test_text, red-first's reading) calls _suite_command.suite_plan(manifest, phase, task) with NO project, so _red (_suite_command.py ~755) never sees the OWN_SELF answer P206.1 moved there and red-first still reports 'no command to run it is given' - the measured cause of the task reviewer running on every task. Pass the project (the task tree red-first runs in) on every suite_plan call the drive makes for red-first, so a self-running suite's command is the red-first command. Red-first must run it the way its other commands run (the same environment scrubbing and the same per-case red-before/green-after proof, never an exit code alone); say in the return how that holds for a bare `python3 <suite> [--selftest]`. Then: (1) the driven prompt's DRIVE_RUNS_LINE says a self-derived command 'comes from a gate command left to the phase gate' (_suite_command.py ~925-942, ~987; audit-lookup.py ~933, ~1143) - make the line true for an OWN_SELF entry and fix the case wp29b that pins the false text; (2) changelog.d/P206.1.fixed.md and the PLUGIN-BUILD-GUIDE sentence 'writer_test_text asks suite_plan with no project today' must state what is true after this task. Write changelog.d/P206.3.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -1017,14 +1031,17 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "d86c6ef6f7c6",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P206.1.fixed.md, changelog.d/P206.3-j1a.fixed.md, plugins/audit/scripts/governance/_suite_command.py, plugins/audit/scripts/governance/drive-phase.py, plugins/audit/scripts/status/audit-lookup.py, tests/test__suite_command.py, tests/test_audit_lookup.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P206.3-j1a written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-09T07:25:59Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-09T08:07:09Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: red-first for a task adding a self-running suite no gate command names derives and runs that suite's command in the task tree, red before and green after on the new case (red before: no command to run it is given)",
+        "tests/test__suite_command.py: an OWN_SELF entry held for the phase gate is not described as coming from a gate command"
+      ],
       "notes": [
         {
           "at": "2026-12-09T07:25:52Z",
@@ -1122,17 +1139,17 @@
             "ms": 52208,
             "round": 1,
             "startedAt": "2026-12-09T08:03:29Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit d86c6ef6f7c6",
+            "kind": "commit",
+            "ms": 4164,
+            "startedAt": "2026-12-09T08:07:02Z"
           }
         ],
         "firstStartedAt": "2026-12-09T07:25:59Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-09T07:25:59Z",
-        "dirtyPaths": 3,
-        "record": "83e46c4249d2467be73d0ebbe2195675"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -1491,12 +1508,71 @@
             "returnDigest": "sha256:935f29b3d04687b9920a22de2d927f5b293b7f9f914ae630d62c8d7584d48526"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "d86c6ef6f7c6",
+        "at": "2026-12-09T08:07:09Z",
+        "return": "P206.3-j1a `reviewerRecord` (start 2026-12-09T07:25:59Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-09T08:02:59Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__suite_command.py` in a throwaway tree at HEAD: the run timed out after 456 s and its process group was torn down; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case wf4s sits in _self_running_red_first_cases, which no STAGES row names, so it could not be placed in one block (in tests/test_drive_phase.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:7ad2f463785b40d8150628d5e06942cc02bb6efa6aedde62a9ae791830ae3313; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "11022deceec785ce047551f8e8f54a1e80cfe1eb",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "sha256": "sha256:50eafdf7fe9a5f549aff4284397be7850cc193edde48b7afc16b2ec752342339"
+            },
+            {
+              "path": "changelog.d/P206.1.fixed.md",
+              "sha256": "sha256:4f6d24ffabe2de004b5dd3bd0868e4e8ced29859a7df2d4f4bb36d03a01034a3"
+            },
+            {
+              "path": "changelog.d/P206.3-j1a.fixed.md",
+              "sha256": "sha256:725aa278c9b8c42d8bc6b775dfce83d33c74e1164074dda841b7e1a67090102f"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/_suite_command.py",
+              "sha256": "sha256:b68ff1c0e2fc6e991add390f6253cffffede1483a7039b873bd1bba1740b552b"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:013e7e3c92ec9877516c0972f6e54e1c82afd168cd18abc2498027773f465bbc"
+            },
+            {
+              "path": "plugins/audit/scripts/status/audit-lookup.py",
+              "sha256": "sha256:4fd54d3d8f8c7e4396c558fe3c4b3ee9d0815ee651c8d14029e29108173f55aa"
+            }
+          ],
+          "sha256": "sha256:b14961919722df5eb1a50c51511b83606c91e012f94389481ef66b980b5c141a"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__suite_command.py",
+              "sha256": "sha256:b90353dfe170c7121de38ba0cee7913d5d45569bf7217bd38c43137552ed1d34"
+            },
+            {
+              "path": "tests/test_audit_lookup.py",
+              "sha256": "sha256:56730289774218c54e82438ef727e1af307014547ed1c3b2074734ac2dc3130f"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:19943d94ad6b25a30a15412ea0ad7995e873bcbec5207f986410b1649458e18b"
+            }
+          ],
+          "sha256": "sha256:19fb4cab44b5b3907b7010b9c237e95cc04d7f30889a091edff80e1fe9de9e79"
+        }
       }
     },
     {
       "id": "P206.4-j1a",
       "title": "The drive resumes only a writer that ended normally without an answer; a capped, errored or killed session still asks",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Phase review of P206: the drive's automatic resume of a no-json writer round (drive-phase.py ~8003-8005, ~8030) treats every no-json gap alike, but session_last_message returns no-json also when the stream holds no result text at all - a session stopped at its --budget-usd cap (subtype error_max_budget_usd), at max turns, killed, or with an unreadable stream. Resuming a cost-capped session reloads a cap-sized context and spends about one more writerBudgetUsd unasked. Read the runner's result subtype (available through read_sessions / _SESSION_LINE) and resume automatically only when the session ended normally with a message that holds no JSON; a capped, errored or killed session still asks, with its did-line naming why (not 'held no readable JSON answer'). Also: answered_by_drive skips park's wave-member hold (MEMBER_STEP) - in a wave walk an automatic answer must not overwrite a sibling's open stop; keep the member hold. Write changelog.d/P206.4.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -1527,22 +1603,432 @@
       "dependsOn": [
         "P206.3-j1a"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-09T08:07:19Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
         {
           "at": "2026-12-09T07:25:54Z",
           "text": "Write the changelog fragment as changelog.d/P206.4-j1a.fixed.md (the task id)."
+        },
+        {
+          "at": "2026-12-09T08:07:26Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-09T08:07:19Z over scope 9f60de2140dd"
+        },
+        {
+          "at": "2026-12-09T08:13:28Z",
+          "text": "writer session d434d3f5-0356-4538-bbb7-96b146d136c4 round 0: total_cost_usd=2.6456020000000002 (from its own result; stream P206.4-j1a.writer.20261209T080731Z.69453.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-09T08:28:51Z",
+          "text": "drive mark: measured for the start of 2026-12-09T08:07:19Z: \"2026-12-09T08:28:45Z.dcc0ef:sha256-1c01c2bfb424b91cc3144c00af639841\""
+        },
+        {
+          "at": "2026-12-09T08:28:57Z",
+          "text": "drive mark: measured for the start of 2026-12-09T08:07:19Z: \"2026-12-09T08:28:54Z.e0bf94:sha256-c4a98249a267f94493cfbcb4414bc9f1\""
+        },
+        {
+          "at": "2026-12-09T08:37:31Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-09T08:07:19Z over round {\"at\":\"2026-12-09T08:37:23Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-09T08:38:34Z",
+          "text": "reviewer session c6201a63-a53b-4b65-afa6-33d184c6089b round 0: total_cost_usd=0.30304 (from its own result; stream P206.4-j1a.reviewer.20261209T083733Z.21570.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P206.4-j1a.20261209T080719Z.0.jsonl",
+            "kind": "wait",
+            "ms": 4000,
+            "startedAt": "2026-12-09T08:07:27Z"
+          },
+          {
+            "basis": "durationMs in session record P206.4-j1a.20261209T080719Z.0.jsonl",
+            "kind": "writer",
+            "ms": 349919,
+            "round": 1,
+            "startedAt": "2026-12-09T08:07:31Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-09T08:21:54Z",
+            "ms": 20317,
+            "basis": "selectionMs in run 2026-12-09T08:28:45Z.dcc0ef's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-09T08:28:45Z.dcc0ef"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-09T08:22:15Z",
+            "ms": 389146,
+            "basis": "durationMs in run 2026-12-09T08:28:45Z.dcc0ef's record (run-test-gate --record)",
+            "runId": "2026-12-09T08:28:45Z.dcc0ef"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 464.99 s, task 460.00 s, fix not run (the proof stopped before it was made: the run timed out after 460 s and its process group was torn down) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 502128,
+            "startedAt": "2026-12-09T08:13:30Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-09T08:28:45Z.dcc0ef",
+            "kind": "wait",
+            "ms": 0,
+            "startedAt": "2026-12-09T08:21:54Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 459.02 s, task 450.03 s, fix not run (the proof stopped before it was made: the run timed out after 450 s and its process group was torn down) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 500083,
+            "startedAt": "2026-12-09T08:28:59Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P206.4-j1a.20261209T080719Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-09T08:37:32Z"
+          },
+          {
+            "basis": "durationMs in session record P206.4-j1a.20261209T080719Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 53075,
+            "round": 1,
+            "startedAt": "2026-12-09T08:37:33Z"
+          }
+        ],
+        "firstStartedAt": "2026-12-09T08:07:19Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-09T08:07:19Z",
+        "dirtyPaths": 2,
+        "record": "98e1a0c80bf6e5e703cdf14a843c4c02"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261209T080719Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "d434d3f5-0356-4538-bbb7-96b146d136c4",
+          "record": ".claude/state/sessions/drive/P206.4-j1a.20261209T080719Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 2.6456020000000002,
+          "stream": ".claude/state/sessions/P206.4-j1a.writer.20261209T080731Z.69453.jsonl",
+          "head": "d86c6ef6f7c6dbdbb26abc4a5d41321de3404385",
+          "startedAt": "2026-12-09T08:07:31Z",
+          "ms": 349919
+        },
+        {
+          "role": "reviewer",
+          "start": "20261209T080719Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "c6201a63-a53b-4b65-afa6-33d184c6089b",
+          "record": ".claude/state/sessions/drive/P206.4-j1a.20261209T080719Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.30304,
+          "stream": ".claude/state/sessions/P206.4-j1a.reviewer.20261209T083733Z.21570.jsonl",
+          "head": "d86c6ef6f7c6dbdbb26abc4a5d41321de3404385",
+          "startedAt": "2026-12-09T08:37:33Z",
+          "ms": 53075
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-09T08:28:54Z.e0bf94",
+        "status": "passed",
+        "durationMs": 771,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateSource": "task",
+        "gateDigest": "sha256:540201968a8778097427844b2ff7845bf6aa4fb7457eb6529fb7229219c3bd35",
+        "deferredDropped": 157,
+        "reuseKey": "1:sha256:274050cd603e2de20d755ade03b9100da379ed6b2afe6e1975d1dc31ff0ad7c1",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-09T08:28:45Z.dcc0ef",
+          "ts": "2026-12-09T08:28:45Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 153,
+        "at": "2026-12-09T08:28:54Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-09T08:28:45Z.dcc0ef",
+          "startedAt": "2026-12-09T08:22:15Z",
+          "durationMs": 389146,
+          "selectionMs": 20317,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:274050cd603e2de20d755ade03b9100da379ed6b2afe6e1975d1dc31ff0ad7c1",
+          "gateDigest": "sha256:540201968a8778097427844b2ff7845bf6aa4fb7457eb6529fb7229219c3bd35",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            ".claude/hooks/require-claim-block.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__deps.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py"
+          ],
+          "deferredDropped": 157,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-09T08:21:54Z-5205516a",
+          "gateReach": {
+            "gaps": [
+              {
+                "path": "PLUGIN-BUILD-GUIDE.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              }
+            ]
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_drive_phase.py), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test_drive_phase.py"
+            ],
+            "coverageBasis": "the runner named 8 path(s); the work under test declares 4 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 1/1 and 3 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P206.4-j1a.fixed.md, plugins/audit/scripts/governance/drive-phase.py; breadth: the run named 3 suite path(s) and this task declares 4 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-09T08:28:45Z",
+          "testedState": {
+            "head": "d86c6ef6",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:2a1c734500b066273ede233f4c97653e9b2fff55a21ebf8f34d46fb3eb2aabd5",
+            "scopeBasis": "4 declared file(s); 4 read, 0 missing",
+            "scopeListDigest": "sha256:a91a1d90b1205d22582ac744bb8a088687f9b7f5de3133a69e8a72774b8bb66c",
+            "dirtyDigest": "sha256:46b2f0b7051918bf98429825a8bff45d72533057246382ccaba0ec5c72271ea2",
+            "dirtyBasis": "git described the tree before the run; 6 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 18961,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test_drive_phase.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 370129,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 1376,
+                "files": [
+                  {
+                    "path": "tests/test_drive_phase.py",
+                    "cases": 1376,
+                    "seconds": 2803.0
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_drive_phase.py 2803.0s",
+              "command": "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "gateReach",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-09T08:28:45Z.dcc0ef",
+            "launch": "2026-12-09T08:21:54Z-5205516a",
+            "status": "passed",
+            "at": "2026-12-09T08:28:45Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-09T08:28:54Z.e0bf94",
+        "status": "passed",
+        "at": "2026-12-09T08:28:54Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-09T08:07:19Z",
+        "round": 1,
+        "at": "2026-12-09T08:37:23Z",
+        "scopeDigest": "sha256:2a1c734500b066273ede233f4c97653e9b2fff55a21ebf8f34d46fb3eb2aabd5",
+        "scope": [
+          "plugins/audit/scripts/governance/drive-phase.py",
+          "tests/test_drive_phase.py",
+          "PLUGIN-BUILD-GUIDE.md",
+          "changelog.d/P206.4-j1a.fixed.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P206.4-j1a.fixed.md, plugins/audit/scripts/governance/drive-phase.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P206.4-j1a written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_drive_phase.py: a writer session that stopped at its cost cap with no JSON is asked, not resumed automatically (red before)",
+            "tests/test_drive_phase.py: an automatic resume inside a wave walk keeps the member hold and leaves a sibling's open stop in place"
+          ],
+          "redFirst": {
+            "at": "2026-12-09T08:36:59Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD: the run timed out after 450 s and its process group was torn down; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case dma1 sits in _drive_member_auto_answer_cases, which no STAGES row names, so it could not be placed in one block (in tests/test_drive_phase.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:0fd2efba9a4caafd44f12cbb46643bfacca1cddad7929ed19f388e08f6919445; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "head": "d86c6ef6f7c6dbdbb26abc4a5d41321de3404385",
+            "implementationDigest": {
+              "files": [
+                {
+                  "path": "PLUGIN-BUILD-GUIDE.md",
+                  "sha256": "sha256:889be2f759c9e4610132edc364da0b38661b7864dddacb2ba3d3bc51d54d36a0"
+                },
+                {
+                  "path": "changelog.d/P206.4-j1a.fixed.md",
+                  "sha256": "sha256:084cbf63ef1525806378cd8a545035059265ee4d2e7cb33adb44352f8cf134be"
+                },
+                {
+                  "path": "plugins/audit/scripts/governance/drive-phase.py",
+                  "sha256": "sha256:038a0539b3ef2b9c14771ede1392a6031e8cc42f808cd21fb16f05172d19a5fb"
+                }
+              ],
+              "sha256": "sha256:b8c21c5c920fb9680c18b092a97fe422beec110cebd0897839d04bbad2ef03a4"
+            },
+            "source": "red-first-helper",
+            "status": "could-not-prove",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test_drive_phase.py",
+                  "sha256": "sha256:eec577cbaa71df43650a0f88f082c09cd86f43d033d9b3264ca357eb7fc93623"
+                }
+              ],
+              "sha256": "sha256:bd59fb9019d4df69067008a0574428a0bd81b74990d33360cff4fdfca0c5e519"
+            }
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:0e6580d89208548cea6d424ec86279ea416317d0a8172248b80ca5215d3787b0\",\"dirtyDigest\":\"sha256:f8f6496f852ab21cba7cd2f220eec0c41107e3ddf1d51e57ce54256c8c91c5d7\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"889be2f759c9e461\",\"changelog.d/P206.4-j1a.fixed.md\":\"084cbf63ef152580\",\"plugins/audit/scripts/governance/drive-phase.py\":\"038a0539b3ef2b9c\",\"tests/test_drive_phase.py\":\"eec577cbaa71df43\"},\"head\":\"d86c6ef6\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P206.4-j1a.fixed.md\",\"plugins/audit/scripts/governance/drive-phase.py\",\"tests/test_drive_phase.py\"],\"scopeDigest\":\"sha256:2a1c734500b066273ede233f4c97653e9b2fff55a21ebf8f34d46fb3eb2aabd5\",\"v\":2}",
+          "writerClaim": "The drive now resumes a writer by itself only when the session ended normally. A writer that hit its cost cap, a turn limit or an error, was killed, or left a stream that can't be read gets asked instead. Inside a wave walk the drive no longer answers a member's decision itself. The changes are uncommitted for the drive to commit. I ran only the affected test blocks, not the whole of `tests/test_drive_phase.py` (the drive runs that). The pre-gate passed.\n\n**What changed**\n- **Reading how the session ended:** `read_sessions` now also returns the runner's `subtype` and `isError` (two keys added; the existing ones are unchanged). A new function, `writer_ended_short`, returns `None` only when the last writer session ended with `subtype=success` and `is_error=false`. Otherwise it returns the reason: a run that left no result, a record with no outcome for the session, the cost cap (`error_max_budget_usd`), or any other subtype.\n- **The ask:** when every clause reads `no-json`, `clauses_uncovered` resumes automatically only if that function returned `None` and the message was readable. Otherwise the task is asked as `clauses-uncovered-writer`. Its did-line says the session \"did not end on a message of its own\" and gives the reason, not \"held no readable JSON answer\".\n- **Wave walks:** while a wave member is being stepped, `answered_by_drive` now holds the decision for the walk the way `park` does. It writes no stop and applies no answer, so a sibling's open stop stays where it was.\n- **Docs and changelog:** I updated the module docstring and the `PLUGIN-BUILD-GUIDE.md` clause-coverage section. The fragment is named `changelog.d/P206.4-j1a.fixed.md`, the name in the declared file list. The task text said `P206.4.fixed.md`; I followed the declared list.\n\n**Tests**\n- The fake `claude` used by the tests takes a new `subtype` option.\n- **wk11 / wk12:** a writer stopped at its cost cap with no JSON is asked, not resumed; no answer is journaled, nothing is filed, and the `--explain` output says \"stopped at its cost cap\". wk12 checks the reason names the cap and does not mention JSON.\n- **dma2 / dma3:** dma2 checks that inside a wave walk the decision is held under the member, no answer is applied, and the sibling's stop is unchanged. dma3 checks that outside a walk the drive still answers once and writes the member's own stop.\n\n**Checks run**\n- With the two fixes put back the old way, wk11 and dma2 both failed; with the fixes in, they pass (green: wk6, wk8, wk11, wk12, dma2, dma3).\n- Pre-gate (`--register-citations`, `--prose-numbers`): 0 and 0. `ruff` and `vermin -t=3.8-` on both `.py` files: clean. `release.py changelog-check`: passed.\n\n**Dependants**\n- `hooks/drive-without-model.py`, `git/_worktrees.py`, `tests/test__filed_returns.py`, `tests/test__invariants.py`, `tests/test__suite_command.py`, `tests/test__worktrees.py`, `tests/test_audit_lookup.py`, `tests/test_audit_status.py`: still correct. No name they import was renamed or removed. The one signature change, `clauses_uncovered`'s optional `short` argument, has a single caller inside `drive-phase.py`.\n- **Names used elsewhere** (`AnswerMet`, `_advance_plan`, `_answer_turn` in `_decide.py`, `_attempt_start_moment`): unchanged. `_decide.py` is untouched; the drive now passes `noJson` false for a session that ended short, which `_clause_gap_turn` already handles as an ask.\n- **Docs that name drive words** (`README.md`, `PLUGIN-BUILD-GUIDE.md`, `reference/execute-task.md`, `COMPATIBILITY.md`): still correct. No decision name, answer word or config key changed; I edited only the clause-coverage section of `PLUGIN-BUILD-GUIDE.md`.\n- `tests/test_drive_phase.py`'s dependants (`test_drive_without_model.py`, `test_run_test_gate.py`, `test__evidence_io.py`, `test__runner_output.py`, `test_stamp_verification.py`, `sweep-costs.json`, `ci.yml`): still correct. The test helpers only gained a `subtype=None` option at the end, so existing callers work as before.\n- **`PLUGIN-BUILD-GUIDE.md`'s dependants** (`_doctor_hygiene.py`, the eval cases, the lint suites): still correct. The file name and section structure are unchanged, and the new text holds no number and no register id (both lints report 0).\n- `changelog.d/P206.4-j1a.fixed.md`: new, and nothing refers to it.\n- `run-agent-session.py` was only read, not changed. The `success` / `false` words come from its `result_line` / `_word`.\n\n```\nclaims:\n- The cost-cap test fails if the cap check is removed: seen red with `\"noJson\": no_json` restored (the drive dispatched P1.1).\n- The wave test fails without the member hold: seen red with the hold removed (dma2 false; the stop was overwritten and the answer applied).\n- A normal end still auto-resumes: wk6 stays green, so the check is not too broad.\n- NORMAL_END matches what the runner prints: _word gives `success` for the subtype and json.dumps(False) = \"false\" for is_error.\n- \"about one more writerBudgetUsd\" for a resume comes from the phase-review finding and was not measured here.\n- wk12 has not been seen red on its own.\n- No number written in prose: the prose-numbers lint reports 0.\n```\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 5244}, \"2\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 28079}}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P206.4-j1a.fixed.md",
+            "plugins/audit/scripts/governance/drive-phase.py",
+            "tests/test_drive_phase.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n- The cost-cap test fails if the cap check is removed: seen red with `\"noJson\": no_json` restored (the drive dispatched P1.1).\n- The wave test fails without the member hold: seen red with the hold removed (dma2 false; the stop was overwritten and the answer applied).\n- A normal end still auto-resumes: wk6 stays green, so the check is not too broad.\n- NORMAL_END matches what the runner prints: _word gives `success` for the subtype and json.dumps(False) = \"false\" for is_error.\n- \"about one more writerBudgetUsd\" for a resume comes from the phase-review finding and was not measured here.\n- wk12 has not been seen red on its own.\n- No number written in prose: the prose-numbers lint reports 0.",
+          "testsAddGaps": [
+            "tests/test_drive_phase.py: a writer session that stopped at its cost cap with no JSON is asked, not resumed automatically (red before) - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tests/test_drive_phase.py: an automatic resume inside a wave walk keeps the member hold and leaves a sibling's open stop in place - no case id bound (`casesAdded[1]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-09T08:07:19Z",
+        "at": "2026-12-09T08:38:36Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "plugins/audit/scripts/governance/drive-phase.py:~8420 (`short = why if claim is None else writer_ended_short(ctx, task)`) and writer_ended_short",
+              "issue": "A session stopped at its cost cap, as the runner records it, has a result event with no `result` text. The task says that case is why the no-json arm was wrong. For such a session `writer_claim` returns `(None, 'its stream holds no result text')`, so `short` is that string and `writer_ended_short` is never called. The ask is still correct, but the did-line says 'its stream holds no result text'. It does not name the cap, subtype `error_max_budget_usd`, or any other way the session ended short. `writer_ended_short`'s cost-cap and subtype branches are only reached when a session carries both result text and an error subtype. That is the shape the wk11/wk12 stub builds (`WS_SUBTYPE` sets `subtype` and `is_error` on a result that still has text), and I did not confirm that a real capped session has that shape. The test therefore does not cover the path a real cap takes.",
+              "resolution": "Ask the record first: `short = writer_ended_short(ctx, task)`, falling back to `why` only when the record says the session ended normally and the claim is still None. Add a case whose stub emits the capped result with no `result` key, and assert the did-line names the cap."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": "plugins/audit/scripts/governance/drive-phase.py (clauses_uncovered docstring), PLUGIN-BUILD-GUIDE.md (clause-coverage paragraph), changelog.d/P206.4-j1a.fixed.md",
+              "issue": "All three state as fact that resuming a capped session 'spends about one more cap' or 'about one more `executor.writerBudgetUsd`'. The executor's own claims block says this came from the phase-review finding and was not measured here. It is a quantitative claim with no basis in a document and a changelog.",
+              "resolution": "Say only that a resume reloads the capped session's context and spends budget nobody asked for. Or carry the measurement or command that supports the 'one more cap' figure."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Clause: 'resume automatically only when the session ended normally with a message that holds no JSON; a capped, errored or killed session still asks, with its did-line naming why'. The diff does this. `read_sessions` now returns `subtype` and `isError`, and `writer_ended_short` returns None only for ('success','false'). `clauses_uncovered` passes `noJson` as `no_json and short is None` and appends a did-line 'did not end on a message of its own: <why>'. Clause: 'answered_by_drive skips park's wave-member hold (MEMBER_STEP) ... keep the member hold'. The diff does this: when `ctx[MEMBER_STEP]` is set, `answered_by_drive` calls `park(ctx, pending)`, which stores the decision under MEMBER_DECISIONS and writes no stop. The changelog fragment exists as `P206.4-j1a.fixed.md`, the declared name, not the `P206.4.fixed.md` the task text says. The executor's claim matches the diff, with one gap. The did-line names the cost cap only when the stream still carries result text, because a real capped session with no result text takes the `why` branch (finding 1). The claim that wk12 'has not been seen red' is honest. Dependants: `answered_by_drive` and `clauses_uncovered` have one caller each in drive-phase.py. `_decide.py` is untouched and already treats `noJson` false as an ask. The new `read_sessions` keys are additive, so other readers are unaffected. A side effect is that a wave walk no longer auto-resumes a no-json message even after a normal end. That follows from the task's 'keep the member hold'.",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "The filed redFirst is `could-not-prove`. Its basis is that `python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD 'timed out after 450 s and its process group was torn down', and 'case dma1 sits in _drive_member_auto_answer_cases, which no STAGES row names, so it could not be placed in one block'. No red was recorded by the helper. The executor's claim that wk11 and dma2 failed with the fixes reverted is a manual mutation I could not verify, so I do not report `proved`. The new symbol `writer_ended_short` should make wk12 fail with a missing-symbol error on unfixed code.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "The gate is `python3 tools/sweep-selftests.py tests/test_drive_phase.py`, a literal command that selects one file. I read the cases next to the changed code. wk6 asserts that a normal-end no-json message dispatches `--resume` with a journaled answer, and wk8 asserts that a second no-json message is asked. Both would fail if the auto-resume behaviour were deleted. I did not read the rest of that very large file, so this is not a claim about every case in it."
+          },
+          "verdict": "findings",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-09T08:07:19Z",
+            "round": 1,
+            "tag": "2026-12-09T08:07:19Z round 1 sha256:9d89d450cc8bf1d8d3ec097ffd3b2012d8eae773cea6d9b3825b572056592966",
+            "returnDigest": "sha256:9844141d96e6844709002929c775648428ccf347be41012309c3bfa37b7e3514"
+          }
+        }
+      }
     }
   ],
   "request": "ok, nastavi autonomno (owner, 2026-12-08); owner target Q1 and W1 near 1.5 - probe-bd7cac05 ran three tasks done; analysis (overhead-after-p205.md) found red-first never proves and the reviewer runs on every task because of it, and one orchestrator model turn per few tasks on a deterministic resume",
