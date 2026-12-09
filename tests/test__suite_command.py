@@ -7,6 +7,8 @@ answers is held by the `ws` and `wp` cases in `test_audit_lookup.py`.
 
 Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
+import os
+import shutil
 import sys
 
 import _harness                                    # sets sys.path for scripts/ + hooks/
@@ -586,6 +588,172 @@ def _binding_cases(check):
           and a in got["red"][0] and b in got["red"][0])
 
 
+# --- a suite that runs itself: red-first's command and the prompt's --------------
+# A suite that runs its own cases when started as a program, the way this
+# repository's suites do: the main block hands the command line on, naming no
+# option itself, so only the sweep's own argv says what it needs.
+SR_HANDS_ON = ('import sys\n\n\ndef main(argv):\n    return 0\n\n\n'
+               'if __name__ == "__main__":\n'
+               '    raise SystemExit(main(sys.argv[1:]))\n')
+# One that names the option it needs, read when no sweep is in the gate.
+SR_NAMES_OPTION = ('import sys\n\n\nif __name__ == "__main__":\n'
+                   '    if "--run" in sys.argv[1:]:\n'
+                   '        raise SystemExit(0)\n'
+                   '    raise SystemExit(2)\n')
+# A suite with no main block: started as a program it runs nothing.
+SR_NO_MAIN = "def test_split():\n    assert True\n"
+# A staged suite's main block, the shape `_harness.staged_main` takes: it
+# hands the command line on and names no option, yet answers only
+# `--selftest` and prints usage, exit 2, to anything else.
+SR_STAGED = ('import sys\n\nimport _harness\n\nSTAGES = ()\n\n\n'
+             'if __name__ == "__main__":\n'
+             '    raise SystemExit(_harness.staged_main(sys.argv[1:], STAGES, '
+             'globals(), "x"))\n')
+
+
+def sr_project(files):
+    """A scratch project holding `files` (`{path: text}`); the caller removes
+    it, and `_harness.fixture_root` removes it at exit if the caller cannot."""
+    root = _harness.fixture_root("suite-command-sr-")
+    for rel, text in files.items():
+        os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+        with open(os.path.join(root, rel), "w", encoding="utf-8") as fh:
+            fh.write(text)
+    return root
+
+
+def _sr_plan(steps, add=(_SUITE,), mode="tdd"):
+    """A task whose own gate is `steps` (`[(name, command)]`, spelled in
+    `meta.buildCommands`) and whose tests.add is `add`; no command of the plan
+    hands the sweep a suite, so the sweep is not known to take suite paths -
+    the shape of a repository whose gate is the sweep."""
+    task = {"id": "P1.1", "title": "t", "files": ["a.py"],
+            "tests": {"mode": mode, "expectRedFirst": mode == "tdd",
+                      "add": ["%s: a case" % (a,) for a in add],
+                      "gate": [name for name, _c in steps]}}
+    phase = {"id": "P1", "testGate": [name for name, _c in steps], "tasks": [task]}
+    return ({"meta": {"buildCommands": dict(steps)}, "phases": [phase]},
+            phase, task)
+
+
+_SR_SWEEP = ("selftests", _SWEEP)
+_SR_LINT = ("lint", "ruff check plugins")
+
+
+def _sr_red(plan, files, **kw):
+    """`(ok, red)` - `suite_plan`'s red over `plan` with `files` on disk in a
+    scratch project; `ok` False carries the exception, so a `suite_plan`
+    that takes no project is a red case and not a crash."""
+    root = sr_project(files)
+    try:
+        return _harness.attempt(
+            lambda: M.suite_plan(plan[0], plan[1], plan[2], project=root, **kw)["red"])
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def _self_running_red_cases(check):
+    """`suite_plan`'s red for a suite no plan command reaches but that runs
+    itself: the suite as its own program, with the interpreter prefix the
+    gate starts and the options its cases need - the one string red-first
+    runs and the driven writer prompt lists."""
+    import _loader
+    lookup = _loader.load_script("audit-lookup.py", modname="audit_lookup")
+    want = "python3 %s --selftest" % (_SUITE,)
+    plan = _sr_plan([_SR_SWEEP, _SR_LINT])
+    root = sr_project({_SUITE: SR_HANDS_ON})
+    try:
+        ok, red = _harness.attempt(
+            lambda: M.suite_plan(plan[0], plan[1], plan[2], project=root)["red"])
+        prompt = lookup.compose_writer_prompt(plan[0], plan[1], plan[2],
+                                              driven=True, project=root)
+        plain_read = lookup.compose_writer_prompt(plan[0], plan[1], plan[2],
+                                                  project=root)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    bullets = _sp_items(prompt)
+    check("sr1 a task adding a self-running suite on a gate whose sweep takes "
+          "no suite paths gets red-first's command from suite_plan's red - the "
+          "suite as its own program with the sweep's option - and the driven "
+          "prompt lists that same string, once: %r" % ((ok, red, bullets),),
+          ok and red == (want, M.OWN_SELF, None) and bullets == ["- %s" % (want,)])
+    # The plain composition is the measured baseline: a project handed to it
+    # reads no suite file, so its bytes are those of the call with none.
+    plain = lookup.compose_writer_prompt(plan[0], plan[1], plan[2])
+    check("sr1c the plain prompt handed the same project is byte for byte the "
+          "plain prompt handed none - no suite run as its own program in it: %r"
+          % ([ln for ln in plain_read if _SUITE in ln],),
+          plain_read == plain and not any(want in ln for ln in plain_read))
+    # THE OTHER DIRECTION: with no project to read, nothing is known of what
+    # the file does when run, so red-first is given no command and says why.
+    bare = M.suite_plan(plan[0], plan[1], plan[2])["red"]
+    check("sr1b THE OTHER DIRECTION: with no project read the same task's red "
+          "is no command, with the reason that none is given: %r" % (bare,),
+          bare[0] is None and "no command to run it is given" in str(bare[2]))
+    # A staged suite: no sweep in the gate, so the option is the one
+    # `staged_main` answers, and the interpreter prefix is the gate's own,
+    # options included.
+    staged = _sr_plan([_SR_LINT, ("py311", "python3.11 -X utf8 tools/check.py")])
+    ok, red = _sr_red(staged, {_SUITE: SR_STAGED})
+    check("sr2 a staged suite's red-first command carries --selftest and the "
+          "gate's interpreter prefix, -X utf8 included: %r" % ((ok, red),),
+          ok and red[0] == "python3.11 -X utf8 %s --selftest" % (_SUITE,))
+    # THE OTHER DIRECTION: the same gate over a suite naming its own option
+    # gets that option, not the staged one - so sr2's flag is read, not fixed.
+    ok, red = _sr_red(staged, {_SUITE: SR_NAMES_OPTION})
+    check("sr2b THE OTHER DIRECTION: a suite whose main block names --run gets "
+          "--run and no --selftest under the same gate: %r" % ((ok, red),),
+          ok and red[0] == "python3.11 -X utf8 %s --run" % (_SUITE,))
+    # The suite is not on disk: the task creates it. The gate's sweep runs
+    # every suite as its own program, so that is how this one will run.
+    ok, red = _sr_red(plan, {"README.md": "x\n"})
+    check("sr3 a suite not yet on disk, on a gate running the project's sweep, "
+          "is red-first's command as its own program: %r" % ((ok, red),),
+          ok and red[0] == want)
+    # THE OTHER DIRECTION: no sweep runs it and there are no bytes to read.
+    ok, red = _sr_red(staged, {"README.md": "x\n"})
+    check("sr3b THE OTHER DIRECTION: a suite not on disk that no sweep runs has "
+          "no red-first command, and the reason stays: %r" % ((ok, red),),
+          ok and red[0] is None and "no command to run it is given" in str(red[2]))
+    ok, red = _sr_red(plan, {_SUITE: SR_NO_MAIN})
+    check("sr3c a suite on disk with no main block is no command of its own, "
+          "even under the sweep: %r" % ((ok, red),), ok and red[0] is None)
+    # The interpreter prefix is the gate's own, up to the script: the `py`
+    # launcher's version selector and Python's `-X utf8` both stay.
+    for label, command, expect in (
+            ("sr4", "py -3 tools/sweep-selftests.py",
+             "py -3 %s --selftest" % (_SUITE,)),
+            ("sr4b", "python3 -X utf8 -u tools/sweep-selftests.py",
+             "python3 -X utf8 -u %s --selftest" % (_SUITE,))):
+        ok, red = _sr_red(_sr_plan([("selftests", command), _SR_LINT]),
+                          {_SUITE: SR_HANDS_ON})
+        check("%s a gate spelled %r keeps its interpreter prefix in red-first's "
+              "command, and the sweep's option: %r" % (label, command, red),
+              ok and red[0] == expect)
+    # A gate run through a wrapper names no sweep, yet the project's sweep
+    # reads the suite as one of its files: that is the convention it runs by.
+    verify = _sr_plan([("verify", "sh tools/verify.sh"), _SR_LINT])
+    sweep = {"tools/sweep-selftests.py": "SWEEP_DIRS = ['tests']\n",
+             _SUITE: SR_HANDS_ON}
+    ok, red = _sr_red(verify, sweep)
+    check("sr5 a gate run through 'sh tools/verify.sh' gives the suite the "
+          "option the project's own sweep runs it with: %r" % ((ok, red),),
+          ok and red[0] == want)
+    # THE OTHER DIRECTION: a sweep whose roots hold no such suite gives no
+    # option, and the main block names none.
+    sweep["tools/sweep-selftests.py"] = "SWEEP_DIRS = ['tools']\n"
+    ok, red = _sr_red(verify, sweep)
+    check("sr5b THE OTHER DIRECTION: a sweep that does not read the suite adds "
+          "no option: %r" % ((ok, red),),
+          ok and red[0] == "python3 %s" % (_SUITE,))
+    # Two suites are two programs, and red-first grades one run: no command.
+    two = _sr_plan([_SR_SWEEP, _SR_LINT], add=(_SUITE, "tests/test_other.py"))
+    ok, red = _sr_red(two, {_SUITE: SR_HANDS_ON, "tests/test_other.py": SR_HANDS_ON})
+    check("sr6 a task adding two self-running suites gets no red-first command, "
+          "since one run cannot start two programs: %r" % ((ok, red),),
+          ok and red[0] is None)
+
+
 def _cases(check):
     _cut_cases(check)
     _option_value_cases(check)
@@ -596,6 +764,7 @@ def _cases(check):
     _all_suites_cases(check)
     _suite_plan_cases(check)
     _binding_cases(check)
+    _self_running_red_cases(check)
 
 
 def _selftest():

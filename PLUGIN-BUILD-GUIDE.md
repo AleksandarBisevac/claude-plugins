@@ -3962,15 +3962,12 @@ left to the phase gate says so in the list; `none declared` is said only when th
 no command. That list is the plain composition, the one the measurement's plain arm reads. A
 writer the drive dispatches (`brief --role writer`, `compose_writer_prompt`'s `driven`) is handed
 no command of the gate and no recorded gate run: its list holds one line per suite the task adds
-that the writer runs, spelled path-scoped (`own_suite_lines` over `suite_plan`'s entries -
-`_suite_command.own_suites` asked of that one suite, so a whole-tree step is never a line; a suite
-that reading derives no command for but that runs itself - a Python suite whose file, read from
-the project, has a top-level `__main__` block, or one the task has not written yet that the
-project's own sweep runs, by the gate starting it or by its `SWEEP_DIRS` - is run as its own
-program (`self_running_command`: the interpreter prefix the task's gate uses up to its script,
-`py -3` and `-X utf8` included, with `SWEEP_SUITE_ARGS` when the project's sweep runs the suite
-or its main block hands its command line to `staged_main`, else the options that block compares
-with `sys.argv`; a command `executor.phaseGateOnly` names is not handed); a suite with neither is named with its reason as a sentence with no bullet, below every command, so a `- `
+that the writer runs, spelled path-scoped (`own_suite_lines`, which renders `suite_plan`'s
+`alone` answer and derives nothing - the plan's reading of that one suite, so a whole-tree step is
+never a line, else the suite run as its own program, `_suite_command.self_running_command`, read
+from the project; the driven prompt alone hands `suite_plan` the project, so the plain
+composition reads no file; a command `executor.phaseGateOnly` names is not handed); a suite with
+neither is named with its reason as a sentence with no bullet, below every command, so a `- `
 line is always a command; a suite whose only command the drive runs for red-first, or the phase
 gate holds, gets no bullet - its `DRIVE_RUNS_LINE` or the "Do not run" sentence is its one
 line), then the suites the task's declared files can break (`affected_commands`,
@@ -4910,15 +4907,34 @@ command can be given, read against the declared steps). Its `red` is
 itself a line - a listed whole run or a listed step per suite already runs them -
 the entry carries the listed command and records red-first's in its reason.
 
+A suite no plan command reaches can still run as its own program
+(`self_running_command`), read from the `project` `suite_plan` is handed: a Python
+suite whose file has a top-level `__main__` block, or one the task has not written yet
+that the project's own sweep runs, by the gate starting it or by its `SWEEP_DIRS`. Its
+command is the interpreter prefix the task's gate uses up to its script (`py -3` and
+`-X utf8` included), the suite, then `SWEEP_SUITE_ARGS` when the project's sweep runs
+it or its main block hands its command line to `staged_main`, else the options that
+block compares with `sys.argv`. When the plan gives no command, no gate step names the
+suite and the task adds exactly one suite, that command is `red` (`how` `self`) - so
+red-first and the prompt read one string - and a suite entry the writer runs carries
+it; per suite it is the fallback of `alone`, the command that runs that suite alone or
+the reason none can. One `executor.phaseGateOnly` names is never an `alone` command: for
+a task owing red-first its entry is `drive`, and for one owing none the suite keeps its
+reason. With no `project` nothing is read and every answer is the plan's alone.
+
 It sits below the entry points so that more than one of them can read the same
 answer, since an entry point cannot import another. `audit-lookup.py` composes
 the writer's prompt from `suite_plan`, and `drive-phase.py`'s `writer_test_text`
 hands `suite_plan`'s `red` command and basis to red-first, and `gate_binding` reads
 its `binding` - no function of the drive derives a suite command of its own; the rules a reader of that prompt sees are stated
-with `compose_writer_prompt` in `audit-lookup.py`'s section. It runs no command:
-the answers come from the plan and the strings handed in. Cases:
-`tests/test__suite_command.py` for the functions and the `sp` cases holding the
-prompt to `suite_plan`'s entries, the `ws` cases in
+with `compose_writer_prompt` in `audit-lookup.py`'s section. `writer_test_text` asks
+`suite_plan` with no `project` today, so a self-running suite's `red` reaches the
+driven prompt but not red-first until the drive passes the project it already holds. It
+runs no command: the answers come from the plan, the strings handed in and, given a
+`project`, the added suite's own file. Cases:
+`tests/test__suite_command.py` for the functions, the `sp` cases holding the
+prompt to `suite_plan`'s entries and the `sr` cases for a suite run as its own
+program, the `ws` cases in
 `tests/test_audit_lookup.py` for the prompt.
 
 ### `plugins/audit/scripts/governance/_gate_derive.py`

@@ -1302,6 +1302,12 @@
       "title": "The drive's records carry no backslash-escaped text a path scanner reads as a machine path, and a widen answer never strands a green task",
       "status": "done",
       "shard": "phases/P205.json"
+    },
+    {
+      "id": "P206",
+      "title": "Red-first runs the command the writer is handed, and the drive resumes a writer that returned no answer without a model turn",
+      "status": "in_progress",
+      "shard": "phases/P206.json"
     }
   ],
   "fileIndex": {
@@ -2624,7 +2630,9 @@
       "P205.4-ex3",
       "P205.5-ex3",
       "P205.6-ex3",
-      "P205.7-ex3"
+      "P205.7-ex3",
+      "P206.1",
+      "P206.2"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -7515,7 +7523,8 @@
       "P203.10-u1a",
       "P204.2",
       "P204.4-4on",
-      "P204.5-4on"
+      "P204.5-4on",
+      "P206.1"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -12718,7 +12727,8 @@
       "P205.4-ex3",
       "P205.5-ex3",
       "P205.6-ex3",
-      "P205.7-ex3"
+      "P205.7-ex3",
+      "P206.2"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -15122,7 +15132,8 @@
       "P203.10-u1a",
       "P204.2",
       "P204.4-4on",
-      "P204.5-4on"
+      "P204.5-4on",
+      "P206.1"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -15641,7 +15652,8 @@
       "P205.4-ex3",
       "P205.5-ex3",
       "P205.6-ex3",
-      "P205.7-ex3"
+      "P205.7-ex3",
+      "P206.2"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -16706,7 +16718,8 @@
       "P197.13-m4f",
       "P201.1",
       "P201.14-zs2",
-      "P205.2"
+      "P205.2",
+      "P206.2"
     ],
     "tests/test__decide.py": [
       "P177.1",
@@ -17104,7 +17117,8 @@
       "P200.12-vww",
       "P201.3",
       "P201.4",
-      "P204.5-4on"
+      "P204.5-4on",
+      "P206.1"
     ],
     "tests/test__suite_command.py": [
       "P200.4",
@@ -17114,7 +17128,8 @@
       "P200.12-vww",
       "P201.3",
       "P201.4",
-      "P204.5-4on"
+      "P204.5-4on",
+      "P206.1"
     ],
     "changelog.d/P200.4.changed.md": [
       "P200.4"
@@ -17258,6 +17273,12 @@
     ],
     "changelog.d/P205.5-ex3.fixed.md": [
       "P205.5-ex3"
+    ],
+    "changelog.d/P206.1.fixed.md": [
+      "P206.1"
+    ],
+    "changelog.d/P206.2.fixed.md": [
+      "P206.2"
     ]
   },
   "bugs": [

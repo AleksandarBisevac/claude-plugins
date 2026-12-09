@@ -438,6 +438,152 @@ def _coverage(manifest, steps, listed, suites):
     return given, [f for f in unrun if f not in taken], offers, known
 
 
+# --- a suite that runs itself: its own program as its command --------------------
+# A Python file that runs itself: a top-level `__main__` guard, the `if`
+# comparing `__name__` with that string.
+_MAIN_GUARD = re.compile(r"""^if\s+__name__\s*==\s*(['"])__main__\1\s*:[^\n]*\n""", re.M)
+# An option the main block compares with the command line - `"--selftest" in
+# sys.argv[1:]` - which the file then needs to run its cases at all.
+_ARGV_OPTION = re.compile(r"""(['"])(--[A-Za-z0-9][\w-]*)\1\s+in\s+sys\.argv""")
+# What the project's own sweep (`_runner_collects.SWEEP_SCRIPT`) hands every
+# suite it runs - its `run_one` starts `[interpreter, file, "--selftest"]` - so
+# a suite that sweep runs is run here the way the sweep runs it.
+SWEEP_SUITE_ARGS = ("--selftest",)
+# A main block handing its command line to `_harness.staged_main`, the staged
+# suites' entry point: it answers `--selftest` and prints usage, exit 2, to
+# anything else, so the option is the block's requirement though the block
+# names it nowhere.
+_STAGED_MAIN = re.compile(r"\bstaged_main\s*\(")
+# The `py` launcher's own version selector (`-3`, `-3.11`, `-3.11-64`,
+# `-V:3.11`), taken before Python's options; it leaves the next word the
+# program.
+_PY_LAUNCHER_VERSION = re.compile(r"^-(?:[0-9]+(?:\.[0-9]+)?(?:-(?:32|64))?|V:\S+)$")
+
+
+def _main_block(text):
+    """The text of `text`'s top-level `__main__` block - the guard's indented
+    body - or None when the file has no such guard."""
+    found = _MAIN_GUARD.search(text)
+    if found is None:
+        return None
+    body = []
+    for line in text[found.end():].split("\n"):
+        if line.strip() and not line[:1].isspace():
+            break
+        body.append(line)
+    return "\n".join(body)
+
+
+def _gate_words(steps):
+    """Every simple command of `steps` (`[(name, raw)]`, each before
+    `meta.nodePreamble`), as word values."""
+    return [words for _name, raw in steps
+            for words in _phases.gate_entry_commands(raw) if words]
+
+
+def _interpreter_prefix(words):
+    """The words of one simple command that start Python - the interpreter and
+    every option in front of the program it runs (`py -3`, `python3 -X utf8
+    -u`) - or None when the command does not start a Python interpreter. The
+    prefix stops at the first word that is not such an option, so `-m` and
+    `-c`, which make the next word something other than a program, end it."""
+    if not words or not _phases._is_python_runner(words[0]):
+        return None
+    launcher = _phases._runner_name(words[0]) == "py"
+    at = 1
+    while at < len(words):
+        word = words[at] or ""
+        if launcher and at == 1 and _PY_LAUNCHER_VERSION.match(word):
+            at += 1
+        elif _phases._PLAIN_INTERPRETER_FLAGS.match(word):
+            at += 1
+        elif word in _phases._ARGUMENT_FLAGS and at + 1 < len(words):
+            at += 2
+        elif word[:2] in _phases._ARGUMENT_FLAGS and len(word) > 2:
+            at += 1
+        else:
+            break
+    return list(words[:at])
+
+
+def _runs_sweep(words):
+    """Whether one simple command is an interpreter running the project's own
+    sweep (`_runner_collects.SWEEP_SCRIPT`) as its program - the word after
+    `_interpreter_prefix`, whatever options the interpreter carries."""
+    prefix = _interpreter_prefix(words)
+    if prefix is None or len(words) <= len(prefix):
+        return False
+    program = (words[len(prefix)] or "").replace("\\", "/")
+    sweep = _collects.SWEEP_SCRIPT
+    return program in (sweep, "./" + sweep) or program.endswith("/" + sweep)
+
+
+def _sweep_runs(project, suite, gate):
+    """Whether the project's own sweep runs `suite`: the gate starts it, or
+    the project's sweep reads `suite` as one of its files
+    (`_runner_collects.collects`, from its `SWEEP_DIRS`) - the convention a
+    gate run through a wrapper (`sh tools/verify.sh`) leaves unspelled."""
+    if any(_runs_sweep(w) for w in gate):
+        return True
+    answer = _collects.collects(suite, _collects.SWEEP, project)
+    return answer["answer"] == _collects.COLLECTED
+
+
+def self_running_command(manifest, steps, project, suite):
+    """The command that runs `suite` as its own program, or None.
+
+    `steps` is `[(name, raw)]`, the task's gate steps before
+    `meta.nodePreamble`. Only a Python file `_manifest_phases.is_suite_path`
+    reads as a suite is asked about, and only with a `project` to read; None
+    reads nothing and claims nothing. Read from `project`, the file runs
+    itself when it holds a top-level `__main__` guard (`_MAIN_GUARD`). A
+    file not on disk yet - the suite the task adds - has no bytes to read, so
+    it is decided from the convention instead: it runs itself when the
+    project's own sweep runs it (`_sweep_runs`), since that sweep starts every
+    suite as its own program. A file that is there with no such block, or
+    cannot be read, or an absent one no sweep runs, is None: what it would do
+    when run is not known.
+
+    The command starts with the interpreter prefix the gate itself uses
+    (`_interpreter_prefix` of the step running the sweep, else of the first
+    step starting Python; `python3` when none does), then the suite, then
+    the options its cases need: `SWEEP_SUITE_ARGS` when the sweep runs it or
+    its main block hands its command line to `staged_main`, else each option
+    the main block compares with `sys.argv`, and `meta.nodePreamble` goes in
+    front. Whether the block runs CASES is not read - a `__main__` is taken
+    as the file's own way of running. Whether `executor.phaseGateOnly` holds
+    the command is the caller's question, not this reading's."""
+    if not project or not suite.endswith(".py") or not _phases.is_suite_path(suite):
+        return None
+    gate = _gate_words(steps)
+    full = os.path.join(project, suite)
+    if os.path.exists(full):
+        try:
+            with open(full, encoding="utf-8", errors="replace") as fh:
+                block = _main_block(fh.read())
+        except OSError:
+            return None
+        if block is None:
+            return None
+        swept = _sweep_runs(project, suite, gate)
+    else:
+        block, swept = None, _sweep_runs(project, suite, gate)
+        if not swept:
+            return None
+    prefixes = [_interpreter_prefix(w) for w in gate if _runs_sweep(w)]
+    prefixes += [p for p in (_interpreter_prefix(w) for w in gate) if p]
+    interpreter = prefixes[0] if prefixes else ["python3"]
+    if swept or _STAGED_MAIN.search(block or ""):
+        options = list(SWEEP_SUITE_ARGS)
+    else:
+        options = []
+        for found in _ARGV_OPTION.finditer(block):
+            if found.group(2) not in options:
+                options.append(found.group(2))
+    command = " ".join(shlex.quote(w) for w in interpreter + [suite] + options)
+    return _evio.resolved_commands(manifest, [command])[0][1]
+
+
 # --- the one command that runs a task's added suites ------------------------------
 def _paths_ending(command, basename):
     """The paths `command`'s words name that end in `/<basename>`, a word's
@@ -472,8 +618,10 @@ def _added_paths(added, commands):
 
 # How `own_suites` reached its command: the gate command naming a `tests.add`
 # file cut to the task's own suites, that command uncut because no cut is
-# possible, or the one command derived from a declared step.
-OWN_CUT, OWN_NAMED, OWN_GIVEN = "cut", "named", "given"
+# possible, the one command derived from a declared step, or the one suite the
+# task adds run as its own program (`self_running_command`).
+OWN_CUT, OWN_NAMED, OWN_GIVEN, OWN_SELF = "cut", "named", "given", "self"
+SELF_SUITE_NOTE = "the suite this task adds, run as its own program"
 
 
 def _why_uncut(raw, added):
@@ -566,12 +714,12 @@ def naming_steps(steps, task):
             if any(_fr.names_path(raw, f) for f in added)]
 
 
-def own_suites(manifest, phase, task):
+def own_suites(manifest, phase, task, project=None):
     """`(command, how, basis)` - the one command that runs the suites `task`
-    adds, `how` it was reached (`OWN_CUT`, `OWN_NAMED`, `OWN_GIVEN`) and a
-    basis when the answer needs one - or `(None, None, basis)` saying why there
-    is none: `suite_plan`'s `red`, the command red-first runs and the one the
-    writer's prompt takes the same string from.
+    adds, `how` it was reached (`OWN_CUT`, `OWN_NAMED`, `OWN_GIVEN`,
+    `OWN_SELF`) and a basis when the answer needs one - or `(None, None,
+    basis)` saying why there is none: `suite_plan`'s `red`, the command
+    red-first runs and the one the writer's prompt takes the same string from.
 
     First the gate steps naming a `tests.add` file - a bare basename read as
     the one path the steps name for it (`_added_paths`) - each step read
@@ -592,14 +740,34 @@ def own_suites(manifest, phase, task):
     printed count: joining them would need a shell, and would read one exit
     for runs whose counts are separate claims. So the answer is None with a
     basis naming every derived command; the prompt still lists each of them.
-    Otherwise None, with `suite_coverage`'s reason line (`_unrun_line`)."""
+    Otherwise None, with `suite_coverage`'s reason line (`_unrun_line`).
+
+    A SUITE THAT RUNS ITSELF IS ITS OWN COMMAND. When the plan gives none,
+    no gate step names the suite, and the task adds exactly one suite, that
+    suite started as its own program (`self_running_command`, read from
+    `project`) is the answer, `how` `OWN_SELF`. Two such suites are two
+    programs, and red-first grades one run, so they stay None. `project`
+    None reads no file and leaves the plan's answer as it is."""
     steps = [(s["name"], s["raw"]) for s in gate_steps(manifest, phase, task)]
-    return _red(manifest, steps, task)[:3]
+    return _red(manifest, steps, task, project)[:3]
 
 
-def _red(manifest, steps, task):
+def _red(manifest, steps, task, project=None):
     """`own_suites`' answer over `steps` (`[(name, raw)]`), with the names of
-    the steps its command was made from as a fourth item."""
+    the steps its command was made from as a fourth item: the plan's own
+    (`_plan_red`), else the one added suite run as its own program."""
+    answer = _plan_red(manifest, steps, task)
+    if answer[0] is not None or answer[3] or not project:
+        return answer
+    added = _added_paths(_fr.tests_add_files(task), [raw for _n, raw in steps])
+    wanted = [f for f in added if _phases.is_suite_path(f)]
+    own = (self_running_command(manifest, steps, project, wanted[0])
+           if len(wanted) == 1 else None)
+    return (own, OWN_SELF, None, []) if own else answer
+
+
+def _plan_red(manifest, steps, task):
+    """`_red`'s answer from the plan's commands alone - no file is read."""
     added = _added_paths(_fr.tests_add_files(task), [raw for _n, raw in steps])
     naming = [(name, raw) for name, raw in steps if name in naming_steps(steps, task)]
     if naming:
@@ -702,7 +870,7 @@ def _red_entries(task, steps, wanted, red, sources, covering):
                                % (LISTED_NOTE % (c,), mine)))
                     for f, c in cover.items() if c), rest + [
                         f for f in named if not cover[f]]
-    note = OWN_SUITES_NOTE if how == OWN_CUT else GIVEN_SUITES_NOTE
+    note = {OWN_CUT: OWN_SUITES_NOTE, OWN_SELF: SELF_SUITE_NOTE}.get(how, GIVEN_SUITES_NOTE)
     return dict((f, _entry(f, mine, WHO_WRITER, note)) for f in named), rest
 
 
@@ -735,9 +903,45 @@ def _suite_entries(manifest, steps, wanted, covering):
     return entries
 
 
-def suite_plan(manifest, phase, task, phase_gate_only=(), slow=()):
+def _alone(manifest, steps, task, suite, project, phase_gate_only):
+    """`{"suite", "command", "basis"}` - the command that runs `suite` alone:
+    `_plan_red` asked of `task` with that one file added, so a cut or a
+    derived spelling is the plan's own reading and a whole-tree step is never
+    it; else, read from `project`, the suite run as its own program
+    (`self_running_command`) unless `executor.phaseGateOnly`
+    (`phase_gate_only`) names that command, by the setting's own matcher.
+    `command` None carries the plan's reason as `basis`."""
+    tests = task.get("tests") if isinstance(task.get("tests"), dict) else {}
+    command, _how, basis, _src = _plan_red(
+        manifest, steps, dict(task, tests=dict(tests, add=[suite])))
+    if command is None:
+        own = self_running_command(manifest, steps, project, suite)
+        if own and not _config_rules.phase_gate_only_match(own, phase_gate_only):
+            command = own
+    return {"suite": suite, "command": command,
+            "basis": None if command is not None else basis}
+
+
+def _self_held(task, wanted, red, phase_gate_only):
+    """The entries, by suite, when red-first's command is the suite run as its
+    own program and `executor.phaseGateOnly` names it: the drive's run for a
+    task owing red-first; for one that owes none, nothing - no step carries
+    the command, so no "Do not run" sentence could stand for it, and the suite
+    falls to `_suite_entries` with every other. None when the setting does not
+    name the command."""
+    mine, how, _basis = red
+    if how != OWN_SELF or not _config_rules.phase_gate_only_match(mine, phase_gate_only):
+        return None
+    if not _fr.owes_red_first(task):
+        return {}
+    reason = _held_reason({"held": "phase", "command": mine})
+    return dict((f, _entry(f, mine, WHO_DRIVE, reason))
+                for f in wanted if _fr.names_path(mine, f))
+
+
+def suite_plan(manifest, phase, task, phase_gate_only=(), slow=(), project=None):
     """THE ONE ANSWER to which command runs each suite `task` adds and who runs
-    it: `{"steps", "entries", "red", "binding"}`.
+    it: `{"steps", "entries", "red", "binding", "alone"}`.
 
     `steps` is `gate_steps`' reading of the gate. `entries` holds one
     `{"suite", "command", "who", "reason"}` per `tests.add` file read as a
@@ -748,22 +952,27 @@ def suite_plan(manifest, phase, task, phase_gate_only=(), slow=()):
     held for the phase gate, by `executor.phaseGateOnly` or by the foreground
     bound) or `WHO_NONE` (`command` None, `reason` `_unrun_line`'s sentence
     against the declared steps). `red` is `own_suites`' `(command, how,
-    basis)`, read from the plan alone, so `phase_gate_only` and `slow` cannot
-    move it. `binding` is the resolved command of every step naming an added
-    suite, whose recorded run may stand for red-first's fix leg.
+    basis)`, read from the plan and `project` alone, so `phase_gate_only` and
+    `slow` cannot move it. `binding` is the resolved command of every step
+    naming an added suite, whose recorded run may stand for red-first's fix
+    leg. `alone` holds, for each `WHO_WRITER` and `WHO_NONE` entry in order,
+    the command that runs that suite alone or the reason there is none
+    (`_alone`) - the lines the driven prompt hands.
+
+    `project` is where a suite's file is read to decide whether it runs as its
+    own program (`self_running_command`): `red` is then that command when the
+    plan gives none (`own_suites`), and `alone` falls back to it per suite.
+    None reads no file, and the answer is the plan's alone.
 
     The writer's prompt takes WHO runs each suite from `entries` alone: it
     hands no command for a `WHO_DRIVE` or `WHO_PHASE` entry, so it cannot
     tell the writer to run a command red-first runs, or one it also says is
-    left to the phase gate. The commands it hands are not all in `entries`:
-    for a `WHO_WRITER` or `WHO_NONE` entry no plan command reaches, the
-    driven prompt hands the suite run as its own program
-    (`audit-lookup.self_running_command`), a command this answer never
-    holds - and one `executor.phaseGateOnly` names is not handed, by that
-    setting's own matcher."""
+    left to the phase gate. A suite run as its own program that
+    `executor.phaseGateOnly` names is the drive's run for a task owing
+    red-first (`_self_held`), and never an `alone` command."""
     steps = gate_steps(manifest, phase, task, phase_gate_only, slow)
     pairs = [(s["name"], s["raw"]) for s in steps]
-    mine, how, basis, sources = _red(manifest, pairs, task)
+    mine, how, basis, sources = _red(manifest, pairs, task, project)
     added = _added_paths(_fr.tests_add_files(task), [raw for _n, raw in pairs])
     wanted = [f for f in added if _phases.is_suite_path(f)]
     naming = naming_steps(pairs, task)
@@ -775,9 +984,19 @@ def suite_plan(manifest, phase, task, phase_gate_only=(), slow=()):
         return next((s["command"] for s in run if _fr.names_path(s["raw"], f)
                      or _runs_whole_tree(s["raw"], known, f)), None)
 
-    by_suite, rest = ({}, wanted) if mine is None else _red_entries(
-        task, steps, wanted, (mine, how, basis), sources, covering)
+    held = _self_held(task, wanted, (mine, how, basis), phase_gate_only)
+    if held is not None:
+        by_suite, rest = held, [f for f in wanted if f not in held]
+    elif mine is None:
+        by_suite, rest = {}, wanted
+    else:
+        by_suite, rest = _red_entries(task, steps, wanted, (mine, how, basis),
+                                      sources, covering)
     if rest:
         by_suite.update(_suite_entries(manifest, steps, rest, covering))
-    return {"steps": steps, "entries": [by_suite[f] for f in wanted], "red": (mine, how, basis),
-            "binding": binding}
+    entries = [by_suite[f] for f in wanted]
+    mine_or_none = (WHO_WRITER, WHO_NONE)
+    alone = [_alone(manifest, pairs, task, f, project, phase_gate_only)
+             for f in wanted if by_suite[f]["who"] in mine_or_none]
+    return {"steps": steps, "entries": entries, "red": (mine, how, basis),
+            "binding": binding, "alone": alone}

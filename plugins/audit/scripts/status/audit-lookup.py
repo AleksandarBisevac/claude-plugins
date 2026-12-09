@@ -150,8 +150,6 @@ import _scoped_commit  # noqa: E402  (head_sha: the one reader of HEAD)
 import _worktrees  # noqa: E402  (task_trees: which tree a task works in, by its marker)
 import _suite_command as _suites  # noqa: E402  (which command runs a task's suites)
 import _affected_tests as _affected  # noqa: E402  (select: the suites a task's declared files can break)
-import _manifest_phases as _phases  # noqa: E402  (is_suite_path, gate_entry_commands: the suite plan's readings)
-import _runner_collects as _collects  # noqa: E402  (SWEEP_SCRIPT: the project's own sweep)
 
 E_OK = 0
 E_NOMATCH = 1
@@ -979,185 +977,20 @@ def pre_gate_unusable_line(problem):
     return "The plan's %s cannot be run: not listed as a check." % (problem,)
 
 
-# A Python file that runs itself: a top-level `if __name__ == "__main__":`.
-_MAIN_GUARD = re.compile(r"""^if\s+__name__\s*==\s*(['"])__main__\1\s*:[^\n]*\n""", re.M)
-# An option the main block compares with the command line - `"--selftest" in
-# sys.argv[1:]` - which the file then needs to run its cases at all.
-_ARGV_OPTION = re.compile(r"""(['"])(--[A-Za-z0-9][\w-]*)\1\s+in\s+sys\.argv""")
-# What the project's own sweep (`_runner_collects.SWEEP_SCRIPT`) hands every
-# suite it runs - its `run_one` starts `[interpreter, file, "--selftest"]` - so
-# a suite that sweep runs is run here the way the sweep runs it.
-SWEEP_SUITE_ARGS = ("--selftest",)
-# A main block handing its command line to `_harness.staged_main`, the staged
-# suites' entry point: it answers `--selftest` and prints usage, exit 2, to
-# anything else, so the option is the block's requirement though the block
-# names it nowhere.
-_STAGED_MAIN = re.compile(r"\bstaged_main\s*\(")
-# The `py` launcher's own version selector (`-3`, `-3.11`, `-3.11-64`,
-# `-V:3.11`), taken before Python's options; it leaves the next word the
-# program.
-_PY_LAUNCHER_VERSION = re.compile(r"^-(?:[0-9]+(?:\.[0-9]+)?(?:-(?:32|64))?|V:\S+)$")
-
-
-def _main_block(text):
-    """The text of `text`'s top-level `__main__` block - the guard's indented
-    body - or None when the file has no such guard."""
-    found = _MAIN_GUARD.search(text)
-    if found is None:
-        return None
-    body = []
-    for line in text[found.end():].split("\n"):
-        if line.strip() and not line[:1].isspace():
-            break
-        body.append(line)
-    return "\n".join(body)
-
-
-def _gate_words(manifest, phase, task):
-    """Every simple command of the task's gate steps, as word values, before
-    `meta.nodePreamble` - the steps `_suite_command.suite_plan` reads."""
-    return [words for step in _suites.gate_steps(manifest, phase, task)
-            for words in _phases.gate_entry_commands(step["raw"]) if words]
-
-
-def _interpreter_prefix(words):
-    """The words of one simple command that start Python - the interpreter and
-    every option in front of the program it runs (`py -3`, `python3 -X utf8
-    -u`) - or None when the command does not start a Python interpreter. The
-    prefix stops at the first word that is not such an option, so `-m` and
-    `-c`, which make the next word something other than a program, end it."""
-    if not words or not _phases._is_python_runner(words[0]):
-        return None
-    launcher = _phases._runner_name(words[0]) == "py"
-    at = 1
-    while at < len(words):
-        word = words[at] or ""
-        if launcher and at == 1 and _PY_LAUNCHER_VERSION.match(word):
-            at += 1
-        elif _phases._PLAIN_INTERPRETER_FLAGS.match(word):
-            at += 1
-        elif word in _phases._ARGUMENT_FLAGS and at + 1 < len(words):
-            at += 2
-        elif word[:2] in _phases._ARGUMENT_FLAGS and len(word) > 2:
-            at += 1
-        else:
-            break
-    return list(words[:at])
-
-
-def _runs_sweep(words):
-    """Whether one simple command is an interpreter running the project's own
-    sweep (`_runner_collects.SWEEP_SCRIPT`) as its program - the word after
-    `_interpreter_prefix`, whatever options the interpreter carries."""
-    prefix = _interpreter_prefix(words)
-    if prefix is None or len(words) <= len(prefix):
-        return False
-    program = (words[len(prefix)] or "").replace("\\", "/")
-    sweep = _collects.SWEEP_SCRIPT
-    return program in (sweep, "./" + sweep) or program.endswith("/" + sweep)
-
-
-def _sweep_runs(project, suite, gate):
-    """Whether the project's own sweep runs `suite`: the gate starts it, or
-    the project's sweep reads `suite` as one of its files
-    (`_runner_collects.collects`, from its `SWEEP_DIRS`) - the convention a
-    gate run through a wrapper (`sh tools/verify.sh`) leaves unspelled."""
-    if any(_runs_sweep(w) for w in gate):
-        return True
-    answer = _collects.collects(suite, _collects.SWEEP, project)
-    return answer["answer"] == _collects.COLLECTED
-
-
-def self_running_command(manifest, phase, task, project, suite,
-                         phase_gate_only=()):
-    """The command that runs `suite` as its own program, or None.
-
-    Only a Python file the suite plan reads as a suite
-    (`_manifest_phases.is_suite_path`) is asked about, and only with a
-    `project` to read; None reads nothing and claims nothing. Read from
-    `project`, the file runs itself when it holds a top-level
-    `if __name__ == "__main__":` block. A file not on disk yet - the suite
-    the task adds - has no bytes to read, so it is decided from the
-    convention instead: it runs itself when the project's own sweep runs it
-    (`_sweep_runs`), since that sweep starts every suite as its own program.
-    A file that is there with no such block, or cannot be read, or an absent
-    one no sweep runs, is None: what it would do when run is not known.
-
-    The command starts with the interpreter prefix the gate itself uses
-    (`_interpreter_prefix` of the step running the sweep, else of the first
-    step starting Python; `python3` when none does), then the suite, then
-    the options its cases need: `SWEEP_SUITE_ARGS` when the sweep runs it or
-    its main block hands its command line to `staged_main`, else each option
-    the main block compares with `sys.argv`. A command
-    `executor.phaseGateOnly` (`phase_gate_only`) names is None too, by the
-    setting's own matcher (`_config_rules.phase_gate_only_match`): the
-    writer is never handed a command the prompt leaves to the phase gate.
-    Whether the block runs CASES is not read - a `__main__` is taken as the
-    file's own way of running."""
-    if not project or not suite.endswith(".py") or not _phases.is_suite_path(suite):
-        return None
-    gate = _gate_words(manifest, phase, task)
-    full = os.path.join(project, suite)
-    if os.path.exists(full):
-        try:
-            with open(full, encoding="utf-8", errors="replace") as fh:
-                block = _main_block(fh.read())
-        except OSError:
-            return None
-        if block is None:
-            return None
-        swept = _sweep_runs(project, suite, gate)
-    else:
-        block, swept = None, _sweep_runs(project, suite, gate)
-        if not swept:
-            return None
-    prefixes = [_interpreter_prefix(w) for w in gate if _runs_sweep(w)]
-    prefixes += [p for p in (_interpreter_prefix(w) for w in gate) if p]
-    interpreter = prefixes[0] if prefixes else ["python3"]
-    if swept or _STAGED_MAIN.search(block or ""):
-        options = list(SWEEP_SUITE_ARGS)
-    else:
-        options = _unique(m.group(2) for m in _ARGV_OPTION.finditer(block))
-    command = " ".join(shlex.quote(w) for w in interpreter + [suite] + options)
-    command = _evio.resolved_commands(manifest, [command])[0][1]
-    if _config_rules.phase_gate_only_match(command, phase_gate_only):
-        return None
-    return command
-
-
-def own_suite_lines(manifest, phase, task, entries, project=None,
-                    phase_gate_only=()):
-    """One line per suite file `task` adds that the writer runs or that nobody
-    can, the commands first - `entries` is `_suite_command.suite_plan`'s
-    answer, asked with the project's `executor.phaseGateOnly` and the ledger's
-    readings, so no command is bulleted for a suite that answer gives to the
-    drive or the phase gate. A `WHO_WRITER` or `WHO_NONE` entry is the command
-    that runs that suite alone, spelled path-scoped - `_suite_command.own_suites`
-    asked of the task with that one file added, so the cut or the derived
-    spelling is the suite plan's own reading - or, when that reading has none,
-    the suite run as its own program (`self_running_command`, read from
-    `project`, and never a command `phase_gate_only` names), as a `- `
-    bullet. Only a suite with neither gets the reason
-    `own_suites` gives, as a sentence of its own with no bullet, after every
-    bullet: the bullets under the list head are the commands to run bare, and
-    a reason bulleted there reads as one. A `WHO_DRIVE` or `WHO_PHASE` entry
-    adds no line here: its command is the drive's run (`DRIVE_RUNS_LINE`) or
-    is in the "Do not run" sentence already. A whole-tree step is never such
-    a command: the reading cuts only a command naming the suite, and derives
-    one for it otherwise."""
-    tests = task.get("tests") if isinstance(task.get("tests"), dict) else {}
-    mine = (_suites.WHO_WRITER, _suites.WHO_NONE)
-    commands, reasons = [], []
-    for path in _unique(e["suite"] for e in entries if e["who"] in mine):
-        command, _how, basis = _suites.own_suites(
-            manifest, phase, dict(task, tests=dict(tests, add=[path])))
-        command = command or self_running_command(
-            manifest, phase, task, project, path, phase_gate_only)
-        if command:
-            commands.append("- %s" % (command,))
-        else:
-            reasons.append(basis)
-    return _unique(commands) + _unique(reasons)
+def own_suite_lines(alone):
+    """One line per suite file a task adds that the writer runs or that nobody
+    can, the commands first - `alone` is `_suite_command.suite_plan`'s answer
+    of that name, asked with the project's `executor.phaseGateOnly`, the
+    ledger's readings and the project the suite files are read from, so this
+    renders and derives nothing. A suite with a command is that command, as a
+    `- ` bullet; a suite with none is the reason the plan gives, as a sentence
+    of its own with no bullet, after every bullet: the bullets under the list
+    head are the commands to run bare, and a reason bulleted there reads as
+    one. A suite the plan gives to the drive or the phase gate has no `alone`
+    row: its command is the drive's run (`DRIVE_RUNS_LINE`) or is in the "Do
+    not run" sentence already."""
+    commands = _unique("- %s" % (a["command"],) for a in alone if a["command"])
+    return commands + _unique(a["basis"] for a in alone if not a["command"])
 
 
 def _bulleted_commands(lines):
@@ -1287,7 +1120,10 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     tests = task.get("tests") or {}
     files = [f for f in (task.get("files") or []) if isinstance(f, str)]
     added = [a for a in (tests.get("add") or []) if isinstance(a, str) and a.strip()]
-    plan = _suites.suite_plan(manifest, phase, task, phase_gate_only, slow)
+    # The plain composition reads no file: its bytes are the measured
+    # baseline's, and a suite's own program is the driven writer's alone.
+    plan = _suites.suite_plan(manifest, phase, task, phase_gate_only, slow,
+                              project if driven else None)
     steps, entries = plan["steps"], plan["entries"]
     left = [("%s (%s)" % (s["command"], _slow_basis(s["mean_ms"], s["runs"]))
              if s["held"] == "slow" else s["command"]) for s in steps if s["held"]]
@@ -1324,8 +1160,7 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
         lines += ["", pre_gate_unusable_line(pre_problem)]
     lines += ["", "Before you finish, check that everything passes:"]
     if driven:
-        own = own_suite_lines(manifest, phase, task, entries, project,
-                              phase_gate_only)
+        own = own_suite_lines(plan["alone"])
         listed = _bulleted_commands(own)
         lines += ["- %s" % (c,) for c in listed]
         lines += ["- %s (%s)" % (c, AFFECTED_NOTE) for c in _unique(affected)
