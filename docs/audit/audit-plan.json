@@ -1306,7 +1306,7 @@
     {
       "id": "P206",
       "title": "Red-first runs the command the writer is handed, and the drive resumes a writer that returned no answer without a model turn",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P206.json"
     }
   ],

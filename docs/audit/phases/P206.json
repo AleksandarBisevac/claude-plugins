@@ -1,7 +1,7 @@
 {
   "id": "P206",
   "title": "Red-first runs the command the writer is handed, and the drive resumes a writer that returned no answer without a model turn",
-  "status": "in_progress",
+  "status": "done",
   "description": "Measured on probe-bd7cac05 (scratchpad overhead-after-p205.md): red-first was could-not-prove on all three runs - P123.14 and P124.12: 'no command to run it is given - no declared command names it, and none is a single command known to take suite paths' (_suite_command.py ~388), BF4.2: 'no tests.add file is read as a suite'. P204.4/P204.5 taught audit-lookup.own_suite_lines/self_running_command to hand the writer a runnable command for a self-running suite, but red-first reads _suite_command.suite_plan(...)['red'] (drive-phase.py ~7090), which never learned it: two derivations of one question, and they disagree. Because red-first never proves, the task reviewer runs on every task: 73% of the plugin's added cost (0.17-0.29 USD, 30-64 s per task). Separately, on k14k the writer's last message held no JSON; the drive decided clauses-uncovered-writer whose recommended answer is the deterministic resume, and an orchestrator model turn (0.276 USD, 50 s plus 21 s waits) answered it.",
   "desiredOutcome": "On probe runs of the shape of k10k/k14k/k03k (plugin bd7cac05), red-first proves a task that adds a self-running suite by running the same command the driven writer prompt names, so the default review key skips the task reviewer where red-first proved; and a writer round that ends with no readable JSON answer is resumed by the drive itself once, with no orchestrator model turn",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "bd7cac054a2eb7cd0e1f44bd02d758dfa54d4a86",
   "branch": "audit/p206-red-first-runs-the-command-the",
-  "mergedAt": null,
+  "mergedAt": "2026-12-09T09:01:24Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -2806,5 +2806,6 @@
     "runId": "2026-12-09T08:59:18Z.bd3dbd",
     "status": "passed",
     "at": "2026-12-09T08:59:18Z"
-  }
+  },
+  "mergedHead": "60a048a3a6058c8bb6243afdda2858d761a63171"
 }
