@@ -11988,6 +11988,144 @@ def _wave_regate_cases(check):
           and "re-gate" not in false_text)
 
 
+# --- a writer's claim filed again after a widen -------------------------------
+# P1.2's base, its own edit and the sibling's edit of it: three lines apart, so
+# the integration merges them and the phase tree holds bytes neither tree does.
+_RF_BASE = "a\nb\nc\nd\ne\nf\n"
+_RF_OWN = "A\nb\nc\nd\ne\nf\n"
+_RF_SIBLING = "a\nb\nc\nd\ne\nF\n"
+
+
+def _refile_wave(M, prefix, moved=None):
+    """A two-member wave whose P1.1 also edits P1.2's file and P1.2 also writes
+    an undeclared `notes.txt`, every undeclared-change answered `widen`, the
+    drive stepped until P1.2 is closed or stops at another decision. P1.2's
+    claim is filed at its green gate, before its widen; its integration then
+    merges the sibling's line into its file, so the tree its commit stands on
+    no longer holds the bytes the claim was stamped over. `moved`, when given,
+    is what P1.2's own file holds in its tree from the moment its
+    undeclared-change is asked - the writer's own bytes moved after its claim.
+    `(root, mpath, prints, answered)`."""
+    root, mpath = _wave_repo(prefix, 2)
+
+    def edit(plan):
+        for task in plan["phases"][0]["tasks"]:
+            task["tests"]["gate"] = ["true"]
+    _write_lf(os.path.join(root, "src", "f2.txt"), _RF_BASE)
+    _commit_plan(root, mpath, edit, "gates that pass over any tree")
+    _code, first = _next_wave(M, root, mpath)
+    _file_wave_executors(root, mpath, _dispatched(first), texts={"P1.2": _RF_OWN},
+                         thens={"P1.1": lambda tree: _write_lf(
+                             os.path.join(tree, "src", "f2.txt"), _RF_SIBLING),
+                                "P1.2": lambda tree: _write_lf(
+                                    os.path.join(tree, "notes.txt"), "notes\n")})
+    prints, answered, extra = [], [], ()
+    for _ in range(24):
+        _code, text = _next(M, root, mpath, *extra)
+        prints.append(text)
+        if tasks_of(mpath).get("P1.2", {}).get("status") != "in_progress":
+            break
+        asked = re.search(r"^decide undeclared-change (\S+):", text, re.M)
+        extra = ()
+        if asked:
+            answered.append(asked.group(1))
+            if moved is not None and asked.group(1) == "P1.2":
+                _write_lf(os.path.join(_tree_of(root, "P1.2"), "src", "f2.txt"),
+                          moved)
+            extra = ("--answer", "widen")
+        elif instruction(text)[0] == "decide":
+            break
+    return root, mpath, prints, answered
+
+
+def _refile_widen_cases(check):
+    """A writer's claim filed before a widen answer, whose own file the
+    integration then merged a sibling's bytes into, is filed again by the drive
+    over the tree the commit stands on - from the same return, the re-filing
+    in the journal - and the task commits with no cancel and no commit-refused
+    decision; the record's own files still hash to its digest in the member's
+    tree, which is what lets the drive file it as the writer's."""
+    M, why = _load("drive_phase_refile_widen")
+    if M is None:
+        check("rfw1 the driver loads", False, why)
+        return
+    import _journal_io
+    root, mpath, prints, answered = _refile_wave(M, "refile-widen")
+    task = tasks_of(mpath).get("P1.2", {})
+    record = task.get(_fr.WRITER_CLAIM_FIELD) or {}
+    rebound = (record.get("return") or {}).get(_fr.REBOUND_FIELD) or {}
+    # P1.1 was widened too, so its claim is re-filed beside P1.2's: each task's
+    # rows are counted on their own.
+    rows = [r for r in _journal_io.read_all(root) if isinstance(r, dict)
+            and r.get("action") == M.TASK_CLAIM_REFILED
+            and (r.get("details") or {}).get("taskId") == "P1.2"]
+    details = [r.get("details") or {} for r in rows]
+    said = "\n".join(prints)
+    check("rfw1 a claim filed before a widen answer, its file then merged with a "
+          "sibling's line at integration, is re-filed by the drive and the task "
+          "commits - no commit-refused, no cancel - with ONE re-filing row of "
+          "its own in the journal naming the task, the digest it left and the one it took, "
+          "and the act on the record's return: %r"
+          % ((task.get("status"), task.get("commit"), answered, details,
+              rebound, record.get("round"), said[-1500:]),),
+          task.get("status") == "done" and bool(task.get("commit"))
+          and "P1.2" in answered and "commit-refused" not in said
+          and len(rows) == 1 and details[0].get("taskId") == "P1.2"
+          and details[0].get("mode") == "widen"
+          and details[0].get("to") == record.get("scopeDigest")
+          and details[0].get("from") not in (None, record.get("scopeDigest"))
+          and rebound.get("by") == "drive-phase.py"
+          and rebound.get("from") == details[0].get("from")
+          and record.get("round") == rebound.get("round", 0) + 1
+          and _read(os.path.join(root, "src", "f2.txt")) == b"A\nb\nc\nd\ne\nF\n")
+    root, mpath, prints, answered = _refile_wave(M, "refile-moved",
+                                                 moved="A\nB\nc\nd\ne\nf\n")
+    task = tasks_of(mpath).get("P1.2", {})
+    record = task.get(_fr.WRITER_CLAIM_FIELD) or {}
+    rows = [r for r in _journal_io.read_all(root) if isinstance(r, dict)
+            and r.get("action") == M.TASK_CLAIM_REFILED
+            and (r.get("details") or {}).get("taskId") == "P1.2"]
+    last = prints[-1] if prints else ""
+    # THE SECOND DIRECTION: a re-filing made whatever the writer's own bytes
+    # hold would pass rfw1 and file claims about bytes the writer never wrote.
+    check("rfw2 THE TWIN: the same widen with the writer's own file moved in its "
+          "tree after the claim is NOT re-filed by the drive: the decision is "
+          "claim-unbound-writer offering resume and block - no rerun - and "
+          "nothing of P1.2's is committed or written to the journal as a "
+          "re-filing: %r"
+          % ((task.get("status"), task.get("commit"), record.get("round"),
+              len(rows), last[-900:]),),
+          task.get("status") == "in_progress" and not task.get("commit")
+          and record.get("round") == 1 and rows == []
+          and "decide claim-unbound-writer P1.2:" in last
+          and "--answer resume|block" in last and "rerun" not in
+          [ln for ln in last.splitlines() if ln.startswith("answer:")][-1])
+    # A TASK WITH NO TREE OF ITS OWN: the scope widened after the filing and
+    # accepted with `close`, the gate measured again under it - the claim is
+    # filed again over the project, the tree the writer wrote, and said.
+    root, mpath = _repo("refile-plain", task_ids=TASKS[:1], per_task="always")
+    _filed_then_widened(M, root, mpath)
+    _next(M, root, mpath)
+    _next(M, root, mpath, "--answer", "close", "--reason",
+          "the widened file is context only")
+    _file_reviewer(root, mpath, "P1.1")
+    _code, closed = _next(M, root, mpath)
+    task = tasks_of(mpath).get("P1.1", {})
+    record = task.get(_fr.WRITER_CLAIM_FIELD) or {}
+    rebound = (record.get("return") or {}).get(_fr.REBOUND_FIELD) or {}
+    details = [r.get("details") or {} for r in _journal_io.read_all(root)
+               if isinstance(r, dict) and r.get("action") == M.TASK_CLAIM_REFILED]
+    check("rfw3 a task with no tree of its own, its scope widened after the "
+          "claim and accepted with close, has the claim re-filed over the "
+          "project - one re-filing row naming the widen - and closes: %r"
+          % ((task.get("status"), details, rebound, closed[-600:]),),
+          task.get("status") == "done" and len(details) == 1
+          and details[0].get("taskId") == "P1.1"
+          and details[0].get("mode") == "widen"
+          and details[0].get("to") == record.get("scopeDigest")
+          and "src/f2.txt" in str(rebound.get("act")))
+
+
 # A gate the base fails and the phase fixes later: it passes only where the
 # measured tree holds `fixed.txt`, a file no task writes and the phase tree
 # commits after the wave's trees were cut.
@@ -29308,6 +29446,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("vc-block", "_verdict_current_cases"),
           ("ir-block", "_refusal_once_cases"),
           ("wg-block", "_wave_regate_cases"),
+          ("rfw-block", "_refile_widen_cases"),
           ("ab-block", "_wave_advance_cases"),
           ("ar-block", "_recut_refused_move_cases"),
           ("ar5-block", "_recut_crash_staged_cases"),

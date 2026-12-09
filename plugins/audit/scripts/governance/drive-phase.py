@@ -772,6 +772,13 @@ STEPS = {
                 "nothing was filed",
         "rule": ("recommended: resume - the uncovered clauses go to the session "
                  "that wrote it and no attempt is spent; block keeps the task.",)},
+    "decide-claim-unbound-writer": {
+        "line": "decide claim-unbound-writer %(task)s: the writer's claim is bound "
+                "to no tree the commit can stand on (%(why)s)",
+        "rule": ("recommended: resume - the session that wrote it answers again "
+                 "over the tree as it stands, its return is filed anew and no "
+                 "attempt is spent; block keeps the task. No rerun is offered: "
+                 "it would ask the commit over the same record.",)},
     "decide-clauses-uncovered": {
         "line": "decide clauses-uncovered %(task)s: the writer's last message "
                 "leaves acceptance clauses unanswered (%(why)s); nothing was "
@@ -922,6 +929,7 @@ STEP_RULES = frozenset(rule for entry in STEPS.values() for rule in entry["rule"
 RESUME_KINDS = {"gate-red-writer": "red gate",
                 "red-refused-writer": "red-first proof",
                 "clauses-uncovered-writer": "clause coverage",
+                "claim-unbound-writer": "writer's claim",
                 "review-high": "task review"}
 # The decisions whose `resume` is the writer's: the ones above, and a red whose
 # base is unknown, which spends a red gate's round when the owner answers it.
@@ -10412,6 +10420,12 @@ def close_task(ctx, phase, task, intent_basis=None):
     refused = refused_commit(ctx, task)
     if refused is not None:
         return refused
+    # A claim the drive's own act moved off the commit's tree is filed again
+    # before the commit is asked, so the commit never refuses it on a digest
+    # nothing but the writer's answer could change.
+    refused = refile_moved_claim(ctx, task)
+    if refused is not None:
+        return refused
     order = _fr.mark_order(plan_task(ctx, task), (COMMIT_REFUSAL, COMMIT_OVERRIDE))
     override = (order[-1][1] if order and order[-1][0] == COMMIT_OVERRIDE
                 else None) or None
@@ -13967,6 +13981,147 @@ def rebind_claim(ctx, task, tree, head, act):
                       "%s%s" % (task["id"], act.split(":", 1)[0], recorded_round(out),
                                 "" if digest is not None else
                                 " - with no declared-work digest (%s)" % (basis,)))
+    return None
+
+
+# --- a writer's claim filed again over a tree the drive moved ----------------------
+# A widen - the drive's answer, or a scope change the drive applies on a `close`
+# - declares files beside the ones the writer's claim was filed over, and an
+# integration that merged a sibling's bytes into a file the member declares
+# leaves the phase tree holding bytes the member's tree does not. Either moves
+# the declared-work digest of the tree the commit stands on off the record's,
+# and the commit then refused the record on every ask: rerun asked the same
+# question of the same record. So before the commit is asked, the drive files
+# the record again over the tree as it stands (`refile_moved_claim`) - when the
+# files the record was taken over still hash to its digest in the tree the
+# writer wrote, which is what keeps the claims the writer's - and records the
+# re-filing in the journal (`TASK_CLAIM_REFILED`) beside the filing verb's own
+# row. When they do not, the writer's own bytes moved too, no re-filing the
+# drive could make is about the claims the writer made, and the decision is
+# `claim-unbound-writer`, whose resume has the session answer again.
+TASK_CLAIM_REFILED = "task.writerClaim.refiled"
+CLAIM_UNBOUND_HEAD = ("The drive could not file your claim again over the tree "
+                      "the task's commit stands on. What it found:")
+
+
+def claim_moved_by(ctx, fresh, record):
+    """`(act, added, integrated)` - what of the drive's own moved `fresh`'s
+    declared scope since `record` was filed: the files declared since beyond
+    the record's own (`added`, a widening), and whether its tree was carried
+    into the phase tree this start (`integrated`); `act` the words naming
+    them, None when neither did - a scope that dropped one of the record's
+    files is no widening, and its question is the commit's own."""
+    scope = record.get("scope")
+    was = _tree_stamp.declared_scope(scope) if isinstance(scope, list) else None
+    files = _tree_stamp.declared_scope(fresh.get("files") or [])
+    if was is not None and set(was) - set(files):
+        return None, [], False
+    added = sorted(set(files) - set(was)) if was is not None else []
+    integrated = isinstance(task_mark(ctx, fresh, INTEGRATED), dict)
+    if not added and not integrated:
+        return None, added, integrated
+    words = (["widen: the declared files grew by %s after the writer's claim "
+              "was filed" % (", ".join(added),)] * bool(added)
+             + ["%s: the member's tree was carried into the phase tree"
+                % ("integration" if not added else "and its integration",)]
+             * integrated)
+    return "; ".join(words), added, integrated
+
+
+def refile_moved_claim(ctx, task):
+    """None, or the decision or stop: the writer's claim record for `task`'s
+    current start filed again over the tree the commit stands on, when an act of
+    the drive's (`claim_moved_by`) moved that tree's declared-work digest off
+    the record's after the record was filed.
+
+    ONLY OVER A TREE THE GATE GRADED: the task's newest run must record the
+    digest the declared files give now. A tree that moved since the gate ran is
+    the commit's verdict to refuse first - re-filing the claim over bytes no
+    gate measured would bind it to nothing - so it is left to that refusal.
+
+    LEFT AS IT IS, besides: a plan that cannot be read, no record, or one
+    naming no digest; a digest that holds, or that cannot be taken now (the
+    commit says so in its own words); and no act of the drive's - a scope that
+    dropped one of the record's files, or bytes that moved under an unchanged
+    scope of a task never integrated, are the commit's own question.
+
+    FILED AGAIN - from the same session return, nothing of it rewritten but the
+    drive's `_fr.REBOUND_FIELD` block naming the act, who made it, when and why
+    - only when the record's own files hash to its digest in the tree the
+    writer wrote: the member's own tree for a task integrated this start, else
+    the project, the tree a task with none of its own was written in. The
+    re-filing is a new round through the filing verb, filed over the run that
+    graded the tree, and a `TASK_CLAIM_REFILED` journal row says it. Otherwise
+    the writer's own bytes moved too, or the member's tree no longer stands to
+    tell, and the decision is `claim-unbound-writer` while a resume round is
+    left; with none left, None, and the commit's refusal is the answer."""
+    fresh, why = current_task(ctx, task)
+    if why:
+        return None
+    record = _fr.writer_record(fresh)
+    held = (record or {}).get("scopeDigest")
+    if not held:
+        return None
+    now, _basis = claim_digest(ctx, fresh)
+    if now is None or now == held:
+        return None
+    newest = newest_run_id(fresh)
+    _row, measured, _why = held_and_measured(ctx, newest) if newest \
+        else (None, None, None)
+    if ((measured or {}).get("testedState") or {}).get("scopeDigest") != now:
+        return None
+    act, _added, integrated = claim_moved_by(ctx, fresh, record)
+    if act is None:
+        return None
+    scope = record.get("scope")
+    own = member_tree(ctx, fresh["id"]) if integrated else None
+    readable = isinstance(scope, list) and (own or not integrated)
+    then = (claim_digest(ctx, dict(fresh, files=list(scope)), own)[0]
+            if readable else None)
+    if then != held:
+        found = ("the files it was filed over (%s) hash to %s in %s, not to "
+                 "its digest %s" % (", ".join(scope), then, "the member's tree"
+                                    if own else "the project", held)
+                 if readable
+                 else "the record names no files it was filed over"
+                 if not isinstance(scope, list)
+                 else "the member's tree no longer stands to read them in")
+        session = recorded_session(fresh)
+        if not session or writer_state(ctx, fresh)["resumes"] >= MAX_RESUME_ROUNDS:
+            return None
+        return decision(ctx, "claim-unbound-writer", task, _clip(
+            "%s; %s" % (act, found), 160), extra={
+                "session": session, "prompt": CLAIM_UNBOUND_HEAD,
+                "failing": [act, found, "Check your work in the tree as it "
+                            "stands and answer again for every acceptance "
+                            "clause; the drive files your return anew."]})
+    reason = ("the drive moved the declared-work digest, not the writer: the "
+              "files the claim was filed over still hash to its digest in the "
+              "tree the writer wrote")
+    at = _utc_stamp()
+    body = dict(record.get("return") or {})
+    body[_fr.REBOUND_FIELD] = {
+        "act": act, "by": "drive-phase.py", "at": at, "head": git_head(ctx),
+        "from": held, "round": record.get("round"), "why": reason}
+    body[_fr.TREE_DIGEST_FIELD] = now
+    body[_fr.TREE_SCOPE_FIELD] = [str(f) for f in fresh.get("files") or []]
+    # Filed over the newest run, which graded these very bytes.
+    body[_fr.FILED_OVER_FIELD] = newest
+    out, stop = _verb_or_stop(ctx, "audit-task.py", [
+        "file-return", task["id"], "--role", "executor", ctx["manifest"],
+        "--project-dir", ctx["project"]], stdin=json.dumps(body, indent=2) + "\n")
+    if stop is not None:
+        return stop
+    wave_row(ctx, TASK_CLAIM_REFILED, "%s writer's claim re-filed by the drive "
+             "over the tree its commit stands on (%s)" % (task["id"], act), {
+                 "taskId": task["id"], "phaseId": ctx["phase"],
+                 "field": _fr.WRITER_CLAIM_FIELD, "from": held, "to": now,
+                 "mode": act.split(":", 1)[0], "reason": reason,
+                 "basis": "round %s of start %s, re-filed at %s"
+                 % (record.get("round"), record.get("start"), at)})
+    ctx["did"].append("%s writer's claim re-filed by the drive over the tree its "
+                      "commit stands on (%s) as the task's %s"
+                      % (task["id"], act.split(":", 1)[0], recorded_round(out)))
     return None
 
 

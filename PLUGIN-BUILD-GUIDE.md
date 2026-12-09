@@ -7079,6 +7079,27 @@ grades rather than refusing them as claims about bytes that no longer exist (`ar
 record whose digest already holds over the recut tree is left as it is. The re-binding made, the
 note is spent (`false`); a run that dies between the recut and the re-binding, its drive state
 lost, still re-binds at the next step (`ar3l`).
+**A widen or an integration re-files the writer's claim, because the drive moved the digest.** A
+widen - the drive's answer, or a scope change the drive applies on a `close` - declares files
+beside the ones the writer's claim was filed over, and an integration that merged a sibling's
+bytes into a file the member declares leaves the phase tree holding bytes the member's tree does
+not; either moves the declared-work digest of the tree the commit stands on off the record's, and
+the commit refused that record on every ask, with only rerun (refused the same way) or block
+offered. So the close asks `refile_moved_claim` before the commit. When a widening, or this
+start's integration, moved the digest since the filing, and the task's newest gate run graded the
+tree as it stands, the drive files the same return again over that tree - a `reboundByDrive`
+block naming the act, `by`, `at`, the head and the digest it left - as the next round of the
+start, filed over that run, and writes a `task.writerClaim.refiled` journal row naming the task,
+the two digests, the act and why, beside the filing verb's own row (`rfw1` for a wave member,
+`rfw3` for a task with no tree of its own). It does so only when the files the record was filed
+over still hash to its digest in the tree the writer wrote: the member's own tree for a task
+integrated this start, else the project. When they do not, or that member's tree no longer
+stands, the writer's own bytes are not known to be the ones it claimed, so the decision is
+`claim-unbound-writer` - `resume` sends the session back to answer over the tree as it stands, a
+round and no attempt, and `block` keeps the task; no rerun is offered (`rfw2`). With no resume
+round left the commit is asked as before and its refusal is the answer. A tree that moved since
+its gate ran is left to the commit too: its verdict refuses first, and a claim re-filed over bytes
+no gate measured would be bound to nothing (`lm1r`).
 
 **One remover, and it keeps a tree on any doubt.** `remove_task_tree` is the only place the drive
 force-removes a task tree; the recut's kept tree, the recut tree a refused redo undoes, and

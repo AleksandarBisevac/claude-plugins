@@ -112,6 +112,13 @@ DECISIONS = {
     # A green gate over a writer's work whose last message leaves a clause
     # unanswered: back to the session while a round is left, else a fresh retry.
     "clauses-uncovered-writer": (("resume", "block"), ("block",)),
+    # A writer's claim the drive's own act left bound to no tree - a widen, or
+    # an integration that merged a sibling's bytes - whose own files no longer
+    # hash to its digest in the tree the writer wrote: the drive cannot file it
+    # again as the writer's, so the session re-answers over the tree as it
+    # stands (`resume`, a round); `block` keeps the task. No `rerun`: the
+    # commit would be asked over the same record and refused the same way.
+    "claim-unbound-writer": (("resume", "block"), ("block",)),
     "clauses-uncovered": (("retry", "block"), ("block",)),
     # A test file changed after the filed proof the commit is bound to.
     "tests-moved": (("retry", "block"), ("block",)),
@@ -218,6 +225,7 @@ SIGNAL_VERBS = {
     "decide-red-refused": "judge", "decide-tests-moved": "judge",
     "decide-commit-refused": "judge",
     "decide-clauses-uncovered-writer": "judge", "decide-clauses-uncovered": "judge",
+    "decide-claim-unbound-writer": "judge",
     "decide-integration-refused": "judge", "decide-undeclared-change": "judge",
     "decide-tree-behind": "judge", "decide-tree-not-moved": "ask",
     "decide-scope-gap": "judge", "decide-gate-red": "judge",
