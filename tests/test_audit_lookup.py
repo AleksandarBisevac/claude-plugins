@@ -2135,8 +2135,10 @@ def _own_suite_command_cases(check):
         phase_gate_only=("tests/test_refund.py",))
     check("wp29b THE OTHER DIRECTION: a command phaseGateOnly names is not "
           "handed, and for a task owing red-first the drive's run of it is "
-          "said once: %r" % ((bullets, rest),),
-          bullets == [] and got.count(M.DRIVE_RUNS_LINE % (own,)) == 1
+          "said once, as the suite's own program and never as a command "
+          "made from a gate step: %r" % ((bullets, rest),),
+          bullets == [] and got.count(M.DRIVE_RUNS_SELF_LINE % (own,)) == 1
+          and got.count(M.DRIVE_RUNS_LINE % (own,)) == 0
           and not any(ln.startswith("tests/test_refund.py: no command")
                       for ln in rest))
     # A task owing no red-first: nothing runs the command after its session

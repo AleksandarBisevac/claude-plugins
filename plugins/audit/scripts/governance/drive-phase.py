@@ -7074,14 +7074,26 @@ def head_move(ctx, manifest, task, since, now, tree=None):
     return "writer" if hit else "other"
 
 
-def writer_test_text(manifest, phase, task):
+def suite_project(ctx, tree=None):
+    """The project red-first runs the task's suites in, and the one
+    `_suite_command.suite_plan` reads a suite's file from: its directory
+    inside `tree` (`member_project`), else the project itself."""
+    return member_project(ctx, tree) or ctx["project"]
+
+
+def writer_test_text(manifest, phase, task, project=None):
     """`(command, basis)` - the command that runs the task's `tests.add` suites,
     the red half of `_suite_command.suite_plan` (THE ONE ANSWER the writer's
     prompt is rendered from, so the drive derives no command of its own):
     the resolved gate command naming one of them cut to the task's own suites,
-    else the one command derived for them from a declared step - or `(None,
-    basis)` saying why there is none, several derived commands included. A
-    command that could not be cut comes with a basis saying it runs uncut. A task that owes no red-first proof
+    else the one command derived for them from a declared step, else - read
+    from `project` (`suite_project`, the task tree red-first runs in) - the
+    one suite the task adds run as its own program
+    (`_suite_command.self_running_command`), the string the driven writer's
+    prompt hands too - or `(None, basis)` saying why there is none, several
+    derived commands included. `project` None reads no file, so a suite no
+    gate command reaches has no command. A command that could not be cut
+    comes with a basis saying it runs uncut. A task that owes no red-first proof
     (`_filed_returns.owes_red_first`: not `tdd`, or its stored
     `expectRedFirst` false) is `(None, None)`, whatever its `tests.add` names."""
     tests = task.get("tests") if isinstance(task.get("tests"), dict) else {}
@@ -7091,16 +7103,17 @@ def writer_test_text(manifest, phase, task):
     if not added:
         return None, ("%s is %s and its tests.add names no file, so no test "
                       "command could be derived" % (task["id"], tests.get("mode")))
-    command, _how, basis = _suites.suite_plan(manifest, phase, task)["red"]
+    command, _how, basis = _suites.suite_plan(manifest, phase, task,
+                                              project=project)["red"]
     return command, basis
 
 
-def writer_test_command(manifest, phase, task):
+def writer_test_command(manifest, phase, task, project=None):
     """`(argv, basis)` - `writer_test_text`'s command split into words, with
     the basis it carries when the command runs uncut (`basis` None otherwise)
     - or `(None, basis)` as it answers, `(None, None)` for a task owing no
     proof."""
-    cmd, basis = writer_test_text(manifest, phase, task)
+    cmd, basis = writer_test_text(manifest, phase, task, project)
     if cmd is None:
         return None, basis
     added = _fr.tests_add_files(task)
@@ -7307,7 +7320,7 @@ def writer_prove(ctx, manifest, phase, task, tree=None, by_gate=True):
     helper to leave the fix leg to the task gate (`red --fix-by-gate`), which
     the filing binds (`gate_binding`) or, where the gate cannot stand for it,
     makes after all with `by_gate` False (`fix_leg_proof`)."""
-    cmd, basis = writer_test_command(manifest, phase, task)
+    cmd, basis = writer_test_command(manifest, phase, task, suite_project(ctx, tree))
     if cmd is None and basis is None:
         return dict(unowed_red_first(task), at=_utc_stamp(),
                     head=tree_head(ctx, tree)), None, None
@@ -7800,7 +7813,7 @@ def gate_binding(ctx, manifest, phase, task, proof, tree=None):
     paths = proof_test_paths(block)
     if not paths:
         return None, None, "the proof names no test file it was made over"
-    command, why = writer_test_text(manifest, phase, task)
+    command, why = writer_test_text(manifest, phase, task, suite_project(ctx, tree))
     if command is None:
         return None, None, why or "the task owes no red-first proof"
     held = held_run(ctx, task, GATE_PASSED)
@@ -7843,7 +7856,8 @@ def gate_binding(ctx, manifest, phase, task, proof, tree=None):
     # The proof ran the gate entries naming the task's suites cut and joined
     # into one command; the recorded run keeps each entry whole, as a step of
     # its own, and only every one of those steps together ran every suite.
-    binding = _suites.suite_plan(manifest, phase, task)["binding"]
+    binding = _suites.suite_plan(manifest, phase, task,
+                                 project=suite_project(ctx, tree))["binding"]
     if not steps and binding and binding != [command]:
         found = [(entry, [s for s, shape in proof_steps(measured, entry, phase, meta)
                           if shape == STEP_EXACT]) for entry in binding]
@@ -8366,7 +8380,7 @@ def file_writer_return(ctx, manifest, phase, task, tree=None):
     green = held_run(ctx, task, GATE_PASSED)
     if green is not None:
         body[_fr.FILED_OVER_FIELD] = green["runId"]
-    cmd, _basis = writer_test_command(manifest, phase, task)
+    cmd, _basis = writer_test_command(manifest, phase, task, suite_project(ctx, tree))
     printed = proof.get("printed") if cmd else None
     body[_fr.GAPS_FIELD] = case_binding_gaps(task, None, printed, cmd)
     body[_fr.UNCHECKED_FIELD] = (_fr.case_binding_unchecked(task, cmd)

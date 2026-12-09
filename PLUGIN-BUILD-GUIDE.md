@@ -4920,16 +4920,24 @@ red-first and the prompt read one string - and a suite entry the writer runs car
 it; per suite it is the fallback of `alone`, the command that runs that suite alone or
 the reason none can. One `executor.phaseGateOnly` names is never an `alone` command: for
 a task owing red-first its entry is `drive`, and for one owing none the suite keeps its
-reason. With no `project` nothing is read and every answer is the plan's alone.
+reason. The driven prompt says that `drive` entry's run with
+`drive_runs_line`, which names the suite's own program and `executor.phaseGateOnly`
+(`DRIVE_RUNS_SELF_LINE`) rather than a gate command it came from (`DRIVE_RUNS_LINE`, for
+a command made from a held gate step), since no gate step carries it. With no `project`
+nothing is read and every answer is the plan's alone.
 
 It sits below the entry points so that more than one of them can read the same
 answer, since an entry point cannot import another. `audit-lookup.py` composes
 the writer's prompt from `suite_plan`, and `drive-phase.py`'s `writer_test_text`
 hands `suite_plan`'s `red` command and basis to red-first, and `gate_binding` reads
 its `binding` - no function of the drive derives a suite command of its own; the rules a reader of that prompt sees are stated
-with `compose_writer_prompt` in `audit-lookup.py`'s section. `writer_test_text` asks
-`suite_plan` with no `project` today, so a self-running suite's `red` reaches the
-driven prompt but not red-first until the drive passes the project it already holds. It
+with `compose_writer_prompt` in `audit-lookup.py`'s section. Every `suite_plan` call
+the drive makes for red-first (`writer_prove`, `gate_binding`, the filing's case
+binding) passes `project` as `suite_project` - the project's directory inside the task
+tree red-first runs in - so a self-running suite's `red` is red-first's command as it is
+the driven prompt's, and the helper runs it as it runs any other: in its throwaway, with
+the same environment dropped, graded case by case red at HEAD and green on the task's
+implementation (the `wf4s` case in `tests/test_drive_phase.py`). It
 runs no command: the answers come from the plan, the strings handed in and, given a
 `project`, the added suite's own file. Cases:
 `tests/test__suite_command.py` for the functions, the `sp` cases holding the

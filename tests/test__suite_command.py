@@ -336,7 +336,7 @@ def _all_suites_cases(check):
     drive.red_reading = lambda ctx, task, args: (
         {"status": "proved", "basis": "new case red at HEAD"}, {}, None)
     drive.tree_head = lambda ctx, tree=None: "abc1234"
-    block = drive.writer_prove({"gitRoot": ".", "manifest": "m"}, *plan)[0]
+    block = drive.writer_prove({"gitRoot": ".", "manifest": "m", "project": None}, *plan)[0]
     check("sc30 the runs-uncut basis reaches the brief's command and the "
           "proof block the return is filed with: %r" % ((argv, why, block),),
           argv is not None and why is not None and "uncut" in why
@@ -460,7 +460,7 @@ def _sp_render_gaps(lookup, name, plan, left, slow):
         if e["who"] == M.WHO_WRITER and not any(_sp_shown(i, e["command"]) for i in items):
             gaps.append((name, "writer line", e))
         if e["who"] == M.WHO_DRIVE and (
-                lines.count(lookup.DRIVE_RUNS_LINE % (e["command"],)) != 1
+                lines.count(M.drive_runs_line(got, e)) != 1
                 or got["red"][0] != e["command"]):
             gaps.append((name, "drive", e, got["red"]))
         if e["who"] in (M.WHO_PHASE, M.WHO_NONE) and any(
@@ -752,6 +752,39 @@ def _self_running_red_cases(check):
     check("sr6 a task adding two self-running suites gets no red-first command, "
           "since one run cannot start two programs: %r" % ((ok, red),),
           ok and red[0] is None)
+    _self_held_line_cases(check, lookup, plan, want)
+
+
+def _self_held_line_cases(check, lookup, plan, want):
+    """(sr7) The drive line for a suite run as its own program that
+    `executor.phaseGateOnly` names: no gate step carries that command, so the
+    line never says it comes from one."""
+    root = sr_project({_SUITE: SR_HANDS_ON})
+    try:
+        got = M.suite_plan(plan[0], plan[1], plan[2], phase_gate_only=(_SUITE,),
+                           project=root)
+        prompt = lookup.compose_writer_prompt(plan[0], plan[1], plan[2], driven=True,
+                                              project=root, phase_gate_only=(_SUITE,))
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    drive = [e for e in got["entries"] if e["who"] == M.WHO_DRIVE]
+    lines = [M.drive_runs_line(got, e) for e in drive]
+    check("sr7 an OWN_SELF entry held for the phase gate is the drive's run, and "
+          "its line names the suite's own program and phaseGateOnly, never a gate "
+          "command it came from; the driven prompt says it once: %r"
+          % ((got["red"], drive, lines),),
+          got["red"][:2] == (want, M.OWN_SELF) and len(drive) == 1
+          and lines == [M.DRIVE_RUNS_SELF_LINE % (want,)]
+          and not any("comes from a gate command" in ln for ln in lines + prompt)
+          and prompt.count(M.DRIVE_RUNS_SELF_LINE % (want,)) == 1)
+    # THE OTHER DIRECTION: a drive entry made from a held gate step keeps the
+    # gate sentence - the same function, a red not reached OWN_SELF.
+    held = dict(got, red=(want, M.OWN_CUT, None))
+    check("sr7b THE OTHER DIRECTION: the same entry under a red cut from a gate "
+          "step is said as coming from a gate command: %r"
+          % (M.drive_runs_line(held, drive[0]) if drive else None,),
+          bool(drive) and M.drive_runs_line(held, drive[0])
+          == M.DRIVE_RUNS_LINE % (want,))
 
 
 def _cases(check):

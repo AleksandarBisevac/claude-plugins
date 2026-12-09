@@ -838,6 +838,30 @@ def _entry(suite, command, who, reason):
     return {"suite": suite, "command": command, "who": who, "reason": reason}
 
 
+# What the driven prompt says of a command red-first runs after the session and
+# the writer may not: made from a gate step held for the phase gate, or the
+# suite the task adds run as its own program, which no gate step carries and
+# `executor.phaseGateOnly` names (`_self_held`).
+DRIVE_RUNS_LINE = ("The drive runs %s itself after your session, for the "
+                   "red-first proof: it comes from a gate command left to the "
+                   "phase gate, so it is not yours to run.")
+DRIVE_RUNS_SELF_LINE = ("The drive runs %s itself after your session, for the "
+                        "red-first proof: it is the suite this task adds run as "
+                        "its own program, and executor.phaseGateOnly leaves that "
+                        "command to the phase gate, so it is not yours to run.")
+
+
+def drive_runs_line(plan, entry):
+    """The driven prompt's sentence for `entry`, a `WHO_DRIVE` entry of
+    `plan` (`suite_plan`'s answer). A drive entry's command is always
+    red-first's (`_red_entries`, `_self_held`), so it is the suite run as its
+    own program exactly when `plan`'s red was reached `OWN_SELF`; every
+    other drive entry is a command made from a held gate step."""
+    mine, how, _basis = plan["red"]
+    self_run = how == OWN_SELF and entry["command"] == mine
+    return (DRIVE_RUNS_SELF_LINE if self_run else DRIVE_RUNS_LINE) % (entry["command"],)
+
+
 def _red_entries(task, steps, wanted, red, sources, covering):
     """`(entries, rest)` when red-first has one command: `entries` a dict, by
     suite, for every suite that command names, and `rest` the suites left for
@@ -969,7 +993,9 @@ def suite_plan(manifest, phase, task, phase_gate_only=(), slow=(), project=None)
     tell the writer to run a command red-first runs, or one it also says is
     left to the phase gate. A suite run as its own program that
     `executor.phaseGateOnly` names is the drive's run for a task owing
-    red-first (`_self_held`), and never an `alone` command."""
+    red-first (`_self_held`), said as that suite's own program and not as a
+    command made from a gate step (`drive_runs_line`), and never an `alone`
+    command."""
     steps = gate_steps(manifest, phase, task, phase_gate_only, slow)
     pairs = [(s["name"], s["raw"]) for s in steps]
     mine, how, basis, sources = _red(manifest, pairs, task, project)

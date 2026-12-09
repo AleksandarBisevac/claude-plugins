@@ -2632,7 +2632,9 @@
       "P205.6-ex3",
       "P205.7-ex3",
       "P206.1",
-      "P206.2"
+      "P206.2",
+      "P206.3-j1a",
+      "P206.4-j1a"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -7524,7 +7526,8 @@
       "P204.2",
       "P204.4-4on",
       "P204.5-4on",
-      "P206.1"
+      "P206.1",
+      "P206.3-j1a"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -12728,7 +12731,9 @@
       "P205.5-ex3",
       "P205.6-ex3",
       "P205.7-ex3",
-      "P206.2"
+      "P206.2",
+      "P206.3-j1a",
+      "P206.4-j1a"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -15133,7 +15138,8 @@
       "P204.2",
       "P204.4-4on",
       "P204.5-4on",
-      "P206.1"
+      "P206.1",
+      "P206.3-j1a"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -15653,7 +15659,9 @@
       "P205.5-ex3",
       "P205.6-ex3",
       "P205.7-ex3",
-      "P206.2"
+      "P206.2",
+      "P206.3-j1a",
+      "P206.4-j1a"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -17119,7 +17127,8 @@
       "P201.3",
       "P201.4",
       "P204.5-4on",
-      "P206.1"
+      "P206.1",
+      "P206.3-j1a"
     ],
     "tests/test__suite_command.py": [
       "P200.4",
@@ -17130,7 +17139,8 @@
       "P201.3",
       "P201.4",
       "P204.5-4on",
-      "P206.1"
+      "P206.1",
+      "P206.3-j1a"
     ],
     "changelog.d/P200.4.changed.md": [
       "P200.4"
@@ -17276,10 +17286,17 @@
       "P205.5-ex3"
     ],
     "changelog.d/P206.1.fixed.md": [
-      "P206.1"
+      "P206.1",
+      "P206.3-j1a"
     ],
     "changelog.d/P206.2.fixed.md": [
       "P206.2"
+    ],
+    "changelog.d/P206.3-j1a.fixed.md": [
+      "P206.3-j1a"
+    ],
+    "changelog.d/P206.4-j1a.fixed.md": [
+      "P206.4-j1a"
     ]
   },
   "bugs": [

@@ -4322,7 +4322,42 @@ def _writer_files_cases(check):
           red_n.get("status") == "could-not-prove"
           and _WF_TEST in str(red_n.get("basis") or "")
           and "no command to run it is given" in str(red_n.get("basis") or ""))
+    _self_running_red_first_cases(check, M, bindir, log)
     _writer_commit_cases(check, M, bindir, log)
+
+
+def _wf_self_suite(cases):
+    """`_wf_suite`'s cases under a top-level `__main__` guard, so the file
+    runs its cases only when started as its own program - the shape
+    `_suite_command.self_running_command` reads as a suite that runs itself."""
+    body = _wf_suite(cases).splitlines()
+    return "\n".join(['if __name__ == "__main__":'] + ["    " + ln for ln in body]) + "\n"
+
+
+def _self_running_red_first_cases(check, M, bindir, log):
+    """(wf4s) wf4's twin with the suite the writer adds running itself: no gate
+    command names it, yet red-first reads the task tree, derives the suite
+    as its own program - the string the driven prompt hands - and runs it
+    through the helper like any other command, red on HEAD's implementation
+    on the new case and green on the writer's."""
+    root, mpath = _tdd_writer_repo("wf-selfrun", ("true",))
+    _signal_next(M, root, mpath)
+    new = _wf_self_suite([("old1", "mine.v >= 1"), ("new1", "mine.v == 2")])
+    _writer_round(M, root, mpath, bindir, log, "0.33",
+                  edit={_WF_SRC: "v = 2\n", _WF_TEST: new}, result=_said("done"))
+    red = (_filed_body(mpath, "P1.1") or {}).get("redFirst") or {}
+    said = json.dumps(red, sort_keys=True)
+    want = "python3 %s" % (_WF_TEST,)
+    check("wf4s a tdd task whose gate names no tests.add file, adding a suite "
+          "that runs itself, is proved by red-first over that suite's own "
+          "command, read from the task tree - red on HEAD's implementation "
+          "on the new case, green on the writer's - never could-not-prove "
+          "for want of a command: %r" % (red,),
+          red.get("status") == "proved" and red.get("source") == _fr.HELPER_SOURCE
+          and "`%s` in a throwaway tree at HEAD exited 1" % (want,) in said
+          and "new1 (house FAIL)" in said
+          and "each passing with the working tree's implementation" in said
+          and "no command to run it is given" not in said)
 
 
 # --- a writer's edit outside the task's files ---------------------------------
@@ -21778,7 +21813,7 @@ def _proof_stage_units(check):
         "expectRedFirst": True})
     phase = _step_phase([task_u])
     plan_u = _step_plan(phase)
-    M.writer_test_command = lambda manifest, phase_, task_: (["true"], None)
+    M.writer_test_command = lambda manifest, phase_, task_, project=None: (["true"], None)
     M.tree_head = lambda ctx, tree=None: "abc1234"
     results = {}
     for name, answer in (("proved", _slow_answer(_PROOF_PAYLOAD)),
@@ -21821,7 +21856,7 @@ def _proof_stage_units(check):
     # A proof that was not made - a task owing none - has no length to record.
     unowed = _step_task(tests={"mode": "gate-only", "add": [], "gate": ["true"],
                                "expectRedFirst": False})
-    M.writer_test_command = lambda manifest, phase_, task_: (None, None)
+    M.writer_test_command = lambda manifest, phase_, task_, project=None: (None, None)
     M.run_verb, calls_u = _verb_rig()
     ctx_u = _step_ctx()
     _caught(M.prove_and_hold, ctx_u, plan_u, phase, unowed, "r")
@@ -21937,7 +21972,7 @@ def _comment_only_reproof_units(check, M):
         "expectRedFirst": True})
     phase = _step_phase([task_u])
     plan_u = _step_plan(phase)
-    M.writer_test_command = lambda manifest, phase_, task_: (["true"], None)
+    M.writer_test_command = lambda manifest, phase_, task_, project=None: (["true"], None)
     M.tree_head = lambda ctx, tree=None: "abc1234"
     M.tree_since_proof = lambda ctx, task_, tree=None: (
         ["test files changed: %s" % (rel,)], [rel])
@@ -22026,7 +22061,7 @@ def _fix_by_gate_units(check):
         "expectRedFirst": True})
     phase = _step_phase([task_u])
     plan_u = _step_plan(phase)
-    M.writer_test_command = lambda manifest, phase_, task_: (["true"], None)
+    M.writer_test_command = lambda manifest, phase_, task_, project=None: (["true"], None)
     M.tree_head = lambda ctx, tree=None: "abc1234"
     full = json.dumps({"redFirst": {"status": "proved", "basis": "new1 red",
                                     "at": "z"},
@@ -22139,8 +22174,8 @@ def _fix_by_gate_moved_filings(check, M, proj, task_u, phase, plan_u):
     entries, _source = _mio.gate_entries(phase, task_u)
     gate_now = _evio.gate_digest(entries, None)
     M.tree_head = lambda ctx, tree=None: "abc1234"
-    M.writer_test_command = lambda manifest, phase_, task_: (["true"], None)
-    M.writer_test_text = lambda manifest, phase_, task_: ("true", None)
+    M.writer_test_command = lambda manifest, phase_, task_, project=None: (["true"], None)
+    M.writer_test_text = lambda manifest, phase_, task_, project=None: ("true", None)
     M.tree_since_proof = lambda ctx, task_, tree=None: ([], [])
     M.diff_paths = lambda ctx, phase_, tree=None: [src, rel]
     M.writer_claim = lambda state, task_: ("claim", None)
@@ -22262,7 +22297,7 @@ def _fix_by_gate_filing_units(check, M, task_u, phase, plan_u, full):
     M.carried_paths = lambda ctx, phase_, task_, tree=None: ([], [], None)
     # The proof's own command, as the gate entry naming the test file spells
     # it: the step a bound run must hold is the one running exactly this.
-    M.writer_test_text = lambda manifest, phase_, task_: ("true", None)
+    M.writer_test_text = lambda manifest, phase_, task_, project=None: ("true", None)
     M._cc = types.SimpleNamespace(
         task_clauses=lambda task_: [],
         check=lambda *a, **k: {"covered": True, "declined": []})
@@ -22437,7 +22472,7 @@ def _fix_by_gate_joined_units(check, M, filed_over, named, step, held_block,
         "spelling": _FBJ_SPELLING}}})
     bare_plan = _step_plan(phase)
     saved = M.writer_test_text
-    M.writer_test_text = lambda manifest, phase_, task_: (proof_cmd, None)
+    M.writer_test_text = lambda manifest, phase_, task_, project=None: (proof_cmd, None)
     # The task leg swept the proof's one file and graded it red, at the count
     # `owes` gives it.
     # `files: 1` on purpose: the exact shape takes a one-file sweep's total as
@@ -22599,7 +22634,7 @@ def _fix_by_gate_joined_units(check, M, filed_over, named, step, held_block,
         # Two proof files and no file graded red: which file the task leg's
         # count belongs to is not said, so neither file's count can be read
         # against it.
-        M.writer_test_text = lambda manifest, phase_, task_: (
+        M.writer_test_text = lambda manifest, phase_, task_, project=None: (
             "%s %s %s" % (_FBJ_BARE, rel, two), None)
         row = dict(two_named, runId="R58", steps=[dict(
             step, name="%s %s %s + affected/related: %s"
@@ -22620,7 +22655,7 @@ def _fix_by_gate_joined_units(check, M, filed_over, named, step, held_block,
                       and "graded no file red" in d for d in did))
         # A proof made with another runner: the bare sweep is no shape of its
         # command, whatever it printed for the file.
-        M.writer_test_text = lambda manifest, phase_, task_: (
+        M.writer_test_text = lambda manifest, phase_, task_, project=None: (
             "python3 -m pytest " + rel, None)
         out, asked, red, did, count = filed_over(
             bare("R64", [(rel, 2), (other, 38)]), held_block, owes=owes,
@@ -22642,9 +22677,9 @@ def _fix_by_gate_joined_units(check, M, filed_over, named, step, held_block,
         # the real reader comes from a second load of the module.
         real, _why = _unit_driver("drive_phase_fix_by_gate_derived")
         task_u = phase["tasks"][0]
-        M.writer_test_text = lambda manifest, phase_, task_: real.writer_test_text(
+        M.writer_test_text = lambda manifest, phase_, task_, project=None: real.writer_test_text(
             manifest, phase_, dict(task_, tests=dict(task_["tests"],
-                                                     gate=["selftests"])))
+                                                     gate=["selftests"])), project)
         derived_plan = _step_plan(phase, meta={
             "buildCommands": {"selftests": _FBJ_BARE},
             "phaseGate": {"derived": {"spelling": _FBJ_SPELLING}}})
@@ -22944,16 +22979,16 @@ def _whole_entry_binding_units(check):
         row = {"runId": "RW1", "status": M._evio.RUN_PASSED,
                "testedState": {"head": "abc1234"}, "steps": [step],
                "observations": {"coverage": [rel, other]}}
-        M.writer_test_text = lambda manifest, phase, task: (cut, None)
+        M.writer_test_text = lambda manifest, phase, task, project=None: (cut, None)
         M.held_run = lambda ctx, task, status: {"runId": "RW1"}
         M.held_green_moved = lambda ctx, manifest, task, tree=None: None
         M.held_and_measured = lambda ctx, run_id: (row, row, None)
         M._suites = argparse.Namespace(
-            suite_plan=lambda manifest, phase, task: {
+            suite_plan=lambda manifest, phase, task, project=None: {
                 "red": (cut, "cut", None), "binding": [whole]})
         proof = {"head": "abc1234", M.FIX_LEG_OWES: owes, "block": {
             "testDigest": {"files": [{"path": rel, "sha256": "x"}]}}}
-        return _caught(M.gate_binding, {"did": []}, {"meta": {}},
+        return _caught(M.gate_binding, {"did": [], "project": None}, {"meta": {}},
                        {"id": "P1"}, {"id": "P1.1"}, proof)
 
     alone = bound(None)
@@ -23005,17 +23040,17 @@ def _joined_entries_binding_units(check):
         row = {"runId": run_id, "status": M._evio.RUN_PASSED,
                "testedState": {"head": "abc1234"}, "steps": steps,
                "observations": {"coverage": [a, b]}}
-        M.writer_test_text = lambda manifest, phase, task: (joined, None)
+        M.writer_test_text = lambda manifest, phase, task, project=None: (joined, None)
         M.held_run = lambda ctx, task, status: {"runId": run_id}
         M.held_green_moved = lambda ctx, manifest, task, tree=None: None
         M.held_and_measured = lambda ctx, rid: (row, row, None)
         M._suites = argparse.Namespace(
-            suite_plan=lambda manifest, phase, task: {
+            suite_plan=lambda manifest, phase, task, project=None: {
                 "red": (joined, "cut", None), "binding": [entry_a, entry_b]})
         proof = {"head": "abc1234", M.FIX_LEG_OWES: owes, "block": {
             "testDigest": {"files": [{"path": a, "sha256": "x"},
                                      {"path": b, "sha256": "y"}]}}}
-        return _caught(M.gate_binding, {"did": []}, {"meta": {}},
+        return _caught(M.gate_binding, {"did": [], "project": None}, {"meta": {}},
                        {"id": "P1"}, {"id": "P1.1"}, proof)
 
     both = bound("RJ1", [(entry_a, [(a, 2)]), (entry_b, [(b, 3)])])
@@ -23075,7 +23110,7 @@ def _real_binding_units(check):
         proof = {"head": "abc1234", M.FIX_LEG_OWES: owes, "block": {
             "testDigest": {"files": [{"path": a, "sha256": "x"},
                                      {"path": b, "sha256": "y"}]}}}
-        return _caught(M.gate_binding, {"did": []}, plan_u, phase, task_u, proof)
+        return _caught(M.gate_binding, {"did": [], "project": None}, plan_u, phase, task_u, proof)
 
     red = _caught(M.writer_test_text, plan_u, phase, task_u)
     both = bound("RB1", [(entry_a, a, 2), (entry_b, b, 3)])

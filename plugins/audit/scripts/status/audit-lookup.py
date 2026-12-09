@@ -928,11 +928,13 @@ def gate_step_readings(rows, entries):
 # What a command cut down to the task's own suites says beside itself, and what
 # the list says when the gate declares commands and none is left to the writer.
 OWN_SUITES_NOTE = _suites.OWN_SUITES_NOTE
-# What the prompt says of the command red-first runs when it comes from a gate
-# command left to the phase gate: the drive's run, never one asked of the writer.
-DRIVE_RUNS_LINE = ("The drive runs %s itself after your session, for the "
-                   "red-first proof: it comes from a gate command left to the "
-                   "phase gate, so it is not yours to run.")
+# What the prompt says of the command red-first runs when the writer may not run
+# it: the drive's run, never one asked of the writer - `DRIVE_RUNS_LINE` for a
+# command made from a gate step left to the phase gate, `DRIVE_RUNS_SELF_LINE`
+# for the suite run as its own program that executor.phaseGateOnly names.
+# `_suite_command.drive_runs_line` picks one per entry.
+DRIVE_RUNS_LINE = _suites.DRIVE_RUNS_LINE
+DRIVE_RUNS_SELF_LINE = _suites.DRIVE_RUNS_SELF_LINE
 # What a writer the drive dispatches is told in place of the gate's commands
 # (`compose_writer_prompt`'s `driven`): the gate is the drive's measurement,
 # made after the session, and a red of it comes back to this session.
@@ -987,8 +989,8 @@ def own_suite_lines(alone):
     of its own with no bullet, after every bullet: the bullets under the list
     head are the commands to run bare, and a reason bulleted there reads as
     one. A suite the plan gives to the drive or the phase gate has no `alone`
-    row: its command is the drive's run (`DRIVE_RUNS_LINE`) or is in the "Do
-    not run" sentence already."""
+    row: its command is the drive's run (`_suite_command.drive_runs_line`)
+    or is in the "Do not run" sentence already."""
     commands = _unique("- %s" % (a["command"],) for a in alone if a["command"])
     return commands + _unique(a["basis"] for a in alone if not a["command"])
 
@@ -1093,7 +1095,9 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     decides nothing about a suite. A `writer` entry whose command is not a
     listed step is one line under its note (`OWN_SUITES_NOTE` for a cut, the
     given-suites note for a derived command), once however many suites share
-    it; a `drive` entry is `DRIVE_RUNS_LINE`, once per command; a `phase-gate`
+    it; a `drive` entry is `_suite_command.drive_runs_line`'s sentence
+    (`DRIVE_RUNS_LINE`, or `DRIVE_RUNS_SELF_LINE` for the suite run as its own
+    program), once per command; a `phase-gate`
     entry adds nothing, its step being in the "Do not run" sentence already;
     a `none` entry is its reason, a line of its own. The command red-first
     runs is the same answer's `red`, so the line and the proof's command are
@@ -1140,7 +1144,7 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     # A phase-gate entry's step is in the "Do not run" sentence already.
     writer_lines = _unique("- %s (%s)" % (e["command"], e["reason"]) for e in entries
                            if e["who"] == _suites.WHO_WRITER and e["command"] not in ran)
-    drive_lines = _unique(DRIVE_RUNS_LINE % (e["command"],) for e in entries
+    drive_lines = _unique(_suites.drive_runs_line(plan, e) for e in entries
                           if e["who"] == _suites.WHO_DRIVE)
     unrun_lines = _unique("- %s" % (e["reason"],) for e in entries
                           if e["who"] == _suites.WHO_NONE)
