@@ -111,6 +111,8 @@ DECISIONS = {
     "red-refused": (("retry", "block"), ("block",)),
     # A green gate over a writer's work whose last message leaves a clause
     # unanswered: back to the session while a round is left, else a fresh retry.
+    # A message with no readable JSON answer is resumed with no model turn, once
+    # per start (`_clause_gap_turn`); a readable answer's gap is always asked.
     "clauses-uncovered-writer": (("resume", "block"), ("block",)),
     # A writer's claim the drive's own act left bound to no tree - a widen, or
     # an integration that merged a sibling's bytes - whose own files no longer
@@ -357,6 +359,29 @@ def _no_verdict_turn(facts):
     return {"arm": "ask"}
 
 
+def _clause_gap_turn(facts):
+    """A writer's last message that leaves acceptance clauses uncovered at a
+    green gate: `auto-resume` sends it back to the session that wrote it with no
+    model turn, `ask-writer` asks `clauses-uncovered-writer`, `ask` asks the
+    plain `clauses-uncovered`.
+
+    WHY ONE CAUSE IS ANSWERED HERE AND THE OTHER IS ASKED. A message holding no
+    readable JSON answer (`noJson`) has graded nothing - the writer answered no
+    clause at all, most often by ending on prose - and the only answer a model
+    could give that decision is the recommended `resume`. A readable answer
+    that leaves a clause uncovered is a claim the writer made, and whether to
+    send it back is a judgement, so it is still asked. The automatic resume is
+    taken once per start (`autoSpent` once one was dispatched) and inside the
+    writer's resume budget (`session` recorded, `roundsLeft`): a second message
+    with no JSON says the session is not going to produce one, and asking is
+    the way on."""
+    if not (facts["session"] and facts["roundsLeft"]):
+        return {"arm": "ask"}
+    if facts["noJson"] and not facts["autoSpent"]:
+        return {"arm": "auto-resume"}
+    return {"arm": "ask-writer"}
+
+
 # --- an answer and the decision it was given to -----------------------------------
 # A DECISION IS NEVER KEPT AS TRUTH. Every `next` computes the decision from the
 # plan, git and the records as they are; what is recorded of an earlier one - the
@@ -412,7 +437,8 @@ def _answer_turn(facts):
 
 
 POINTS = {"exit": _exit_turn, "status": _status_turn, "gate": _gate_turn,
-          "no-verdict": _no_verdict_turn, "answer": _answer_turn}
+          "no-verdict": _no_verdict_turn, "clause-gap": _clause_gap_turn,
+          "answer": _answer_turn}
 
 
 def decide(facts):

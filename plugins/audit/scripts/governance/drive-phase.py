@@ -301,6 +301,10 @@ sends the uncovered clauses to the session as a round of `MAX_RESUME_ROUNDS`; pa
 them, or with the writer setting no longer reading (`executor.writerBudgetUsd`
 gone), it is the plain
 `clauses-uncovered` (and `red-refused` for the red), whose `retry` is the way on.
+A message with no readable JSON object is not asked the first time on a start:
+the drive answers `resume` itself (`answered_by_drive`), the stop and the answer
+journaled as any answered decision's are, and asks only when a second such
+message comes back or the rounds are spent (`_decide`'s `clause-gap` point).
 What the writer wrote stays a claim: only whether each clause was answered and
 whether the cited file changed is checked.
 Without `executor.writerBudgetUsd` nothing is dispatched: the preflight
@@ -4344,7 +4348,7 @@ def resume_writer(ctx, task, pending, tree=None):
             [("why", exc), ("prompt", prompt)]))
     _record, argv = open_dispatch(ctx, task, round_n, lambda record: writer_argv(
         ctx, task, writer, prompt, record, tree, resume=pending["session"]), tree,
-        kind=RESUME_ROUTES.get(pending["decision"]))
+        kind=pending.get("kind") or RESUME_ROUTES.get(pending["decision"]))
     held = writer_state(ctx, task)
     held["resumes"] = round_n
     keep_writer(ctx, task, "writer", held)
@@ -7992,11 +7996,53 @@ def clauses_uncovered(ctx, task, result, clauses, left=()):
     if left:
         why = "%s; carried commit(s) left out: %s" % (why, _clip("; ".join(left), 160))
     session = recorded_session(task)
-    if (session and writer_state(ctx, task)["resumes"] < MAX_RESUME_ROUNDS):
-        return decision(ctx, "clauses-uncovered-writer", task, why, extra={
-            "session": session, "prompt": CLAUSES_UNCOVERED_HEAD,
-            "failing": _cc.resume_text(result, clauses).splitlines()})
-    return decision(ctx, "clauses-uncovered", task, why)
+    held = writer_state(ctx, task)
+    arm = _decide.decide({
+        "point": "clause-gap", "session": bool(session),
+        "roundsLeft": held["resumes"] < MAX_RESUME_ROUNDS,
+        "noJson": bool(result["gaps"]) and all(
+            g.get("reason") == "no-json" for g in result["gaps"]),
+        "autoSpent": any(d.get("kind") == NO_JSON_KIND
+                         for d in held["dispatches"])})["arm"]
+    if arm == "ask":
+        return decision(ctx, "clauses-uncovered", task, why)
+    extra = {"session": session, "prompt": CLAUSES_UNCOVERED_HEAD,
+             "failing": _cc.resume_text(result, clauses).splitlines()}
+    if arm == "auto-resume":
+        return answered_by_drive(ctx, dict(
+            {"decision": "clauses-uncovered-writer", "task": task["id"],
+             "start": start_key(task), "why": why, "kind": NO_JSON_KIND},
+            **extra), "resume", NO_JSON_REASON)
+    return decision(ctx, "clauses-uncovered-writer", task, why, extra=extra)
+
+
+# The kind of round a resume sent with no model turn is (`clauses_uncovered`):
+# a writer message holding no readable JSON answer. It is read off the start's
+# hand-outs to take that resume once per start, and `cap_note` names it.
+NO_JSON_KIND = "clause coverage, no JSON answer"
+# The reason the drive's own `resume` is recorded with, beside the stop: short
+# enough that the journal's per-value clip (`_journal_io.MAX_VALUE_CHARS`) keeps
+# it whole, since it is the one word on the row saying no model or owner gave it.
+NO_JSON_REASON = ("the drive's own answer: the writer's last message held no "
+                  "readable JSON answer; resumed once on this start")
+
+
+def answered_by_drive(ctx, pending, word, reason):
+    """Answer `pending` with `word` here, with no model turn: the stop is
+    recorded on the phase as `park` records it, then the answer is applied
+    through `apply_answer` - so the journal holds the decision and its answer
+    as it holds any answered one. A `next` whose own answer was given to this
+    same decision applies that one instead (`answer_meets`)."""
+    if answer_meets(ctx, pending):
+        raise AnswerMet(pending)
+    stop = stop_record(ctx, pending, render_decision(ctx, pending))
+    write_drive_record(ctx, lambda held: dict(held, stop=kept_stop(
+        held.get("stop"), stop)), "the %s stop" % (pending["decision"],))
+    manifest, phase = load_phase(ctx)
+    ctx["did"].append("%s: %s answered %s by the drive - the writer's last "
+                      "message held no readable JSON answer"
+                      % (pending["task"], pending["decision"], word))
+    return apply_answer(ctx, manifest, phase, pending, word, reason)
 
 
 TESTS_DRIFT = "test files changed"
@@ -19596,7 +19642,9 @@ def run_brief(args, out):
 # is a `run:` command, repeated until a step needs somebody. It reads the same
 # step result `next --signal` builds, and classifies by `SIGNAL_VERBS` alone
 # (`auto_answer`), so every branch a model took on a `judge` or `ask` stays the
-# model's or the human's: nothing here answers a decision.
+# model's or the human's: nothing here answers a decision. The one decision the
+# drive answers itself (`answered_by_drive`) is answered inside the step, so
+# `next` and `auto` take it alike and neither ever prints it as a decision.
 #
 # EVERY RUN IS A CHILD OF THIS PROCESS IN A GROUP OF ITS OWN, started from an argv
 # split off the printed command and never handed to a shell, with its output in

@@ -48,6 +48,11 @@ def _status(status):
                        "cancelled", "held"))
 
 
+def _gap(no_json=True, session=True, rounds_left=True, auto_spent=False):
+    return _arm("clause-gap", noJson=no_json, session=session,
+                roundsLeft=rounds_left, autoSpent=auto_spent)
+
+
 def _rows():
     """Every row of the table the purity case runs, with what it must answer."""
     return [
@@ -60,6 +65,7 @@ def _rows():
         (lambda: _arm("no-verdict", cancelled=1, replaced=0), "rerun"),
         (lambda: _arm("no-verdict", cancelled=2, replaced=0), "ask"),
         (lambda: M.process_exit("judge"), 0),
+        (lambda: _gap(no_json=True), "auto-resume"),
     ]
 
 
@@ -248,7 +254,30 @@ def _cases(check):
           and "confirm" not in options and tuple(needs) == ("block",)
           and M.verb_of("decide-review-high") == "judge")
 
+    _clause_gap_cases(check)
     _answer_cases(check)
+
+
+def _clause_gap_cases(check):
+    """The `clause-gap` point: which writer clause gaps the drive answers
+    itself. Every combination of the four facts is enumerated, so a rule that
+    resumes on a readable answer, on a second no-JSON message or past the
+    budget answers some row wrongly."""
+    got = dict(((nj, s, r, a), _gap(nj, s, r, a))
+               for nj in (True, False) for s in (True, False)
+               for r in (True, False) for a in (True, False))
+    resumed = sorted(k for k, v in got.items() if v == "auto-resume")
+    asked = sorted(k for k, v in got.items() if v == "ask")
+    check("dc20 only a message with no readable JSON, from a recorded session "
+          "with a round left and no automatic resume yet on this start, is "
+          "resumed by the drive; a readable answer leaving a clause uncovered, "
+          "or a second no-JSON message, is asked of the writer's decision; no "
+          "session or no round left is the plain decision: %r" % (got,),
+          resumed == [(True, True, True, False)]
+          and got[(False, True, True, False)] == "ask-writer"
+          and got[(True, True, True, True)] == "ask-writer"
+          and got[(False, True, True, True)] == "ask-writer"
+          and asked == sorted(k for k in got if not (k[1] and k[2])))
 
 
 def _answer(computed, answered):

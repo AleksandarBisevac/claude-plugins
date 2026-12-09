@@ -5132,15 +5132,60 @@ def _writer_clause_cases(check, M, bindir, log):
           "clauses-uncovered-writer" in said_outside and "src/nowhere.py" in said_outside
           and _filed_body(outside_path, "P1.1") is None)
 
+    _no_json_clause_cases(check, M, bindir, log, edit)
+    readable = [d for d in _event_rows(root, "drive.answer")
+                if d.get("decision") == "clauses-uncovered-writer"]
+    check("wk10 a readable answer that leaves a clause uncovered is still asked: "
+          "wk1's stop waited for `--answer resume`, so the one resume answer the "
+          "journal holds for it is the one given there, not one the drive gave "
+          "itself: %r" % (readable,),
+          len(readable) == 1 and readable[0].get("word") == "resume"
+          and M.NO_JSON_REASON not in str(readable[0].get("reason")))
+
+
+def _no_json_clause_cases(check, M, bindir, log, edit):
+    """A writer's last message with no readable JSON answer has graded nothing,
+    so the drive resumes the session itself, once per start, recording the stop
+    and its `resume` as an answered decision is recorded; a second such message
+    on the same start is asked."""
     bare, bare_path = _tdd_writer_repo("wc-bare", (_wf_gate(),), _WC_DESCRIPTION)
     _signal_next(M, bare, bare_path)
-    _writer_round(M, bare, bare_path, bindir, log, "0.57", edit=edit,
-                  result="done, all of it")
-    _c, said_bare = _explain_of(M, bare, bare_path, "P1.1")
-    check("wk6 a message with no JSON object is a gap of every clause - three "
-          "numbers named, nothing filed: %r" % (said_bare,),
-          "clauses-uncovered-writer" in said_bare and "clause 1:" in said_bare
-          and "clause 2:" in said_bare and "clause 3:" in said_bare
+    code_a, line_a = _writer_round(M, bare, bare_path, bindir, log, "0.57",
+                                   edit=edit, result="done, all of it")
+    argv, fed_text = _clause_prompt(M, bare, bare_path)
+    stops = [d for d in _event_rows(bare, "drive.stop")
+             if d.get("decision") == "clauses-uncovered-writer"]
+    answers = [d for d in _event_rows(bare, "drive.answer")
+               if d.get("decision") == "clauses-uncovered-writer"]
+    # Red before: the step was the `clauses-uncovered-writer` decision and the
+    # journal held its stop with no answer, waiting on a model turn.
+    check("wk6 a message with no JSON object is resumed by the drive itself: the "
+          "step is the writer's resume, not the decision, every clause goes to "
+          "the session, nothing is filed, and the journal holds the stop and "
+          "its `resume` answer once each, the answer naming the drive: %r"
+          % ((code_a, line_a, stops, answers, fed_text[:300]),),
+          code_a == 0 and "clauses-uncovered" not in line_a
+          and _signal_head(line_a) == ("dispatch", "P1.1")
+          and _flag(argv, "--resume") == WRITER_SESSION
+          and "clause 1:" in fed_text and "clause 2:" in fed_text
+          and "clause 3:" in fed_text
+          and _filed_body(bare_path, "P1.1") is None
+          and len(stops) == 1 and len(answers) == 1
+          and answers[0].get("word") == "resume"
+          and answers[0].get("reason") == M.NO_JSON_REASON)
+
+    _code_b, line_b = _writer_round(M, bare, bare_path, bindir, log, "0.58",
+                                    edit={}, result="still all of it, no JSON")
+    _c, said_b = _explain_of(M, bare, bare_path, "P1.1")
+    answers_b = [d for d in _event_rows(bare, "drive.answer")
+                 if d.get("decision") == "clauses-uncovered-writer"]
+    check("wk8 a second message with no JSON on the same start is asked, not "
+          "resumed again: the decision is `clauses-uncovered-writer` with all "
+          "three clauses named, its answers resume and block, and no second "
+          "answer is in the journal: %r" % ((line_b, said_b[-300:], answers_b),),
+          "clauses-uncovered-writer" in line_b
+          and "clause 1:" in said_b and "clause 3:" in said_b
+          and "--answer resume|block" in said_b and len(answers_b) == 1
           and _filed_body(bare_path, "P1.1") is None)
 
 

@@ -7599,7 +7599,10 @@ with; neither set of codes is a compatibility promise. `decide(facts)` answers t
 a status the plan's vocabulary does not hold stops the drive rather than being started), `gate` (a
 gate run's exit: green, red, or the runner's refusal, never read as a red), `no-verdict` (a
 cancelled or replaced run is launched again below `CANCELLED_BOUND` in a row, and asked about at
-it) and `answer` (the decision the drive just computed against the one a recorded answer was given
+it), `clause-gap` (a writer's clause gap at a green gate: `auto-resume` when the message held no
+readable JSON answer, a session is recorded with a resume round left, and no automatic resume was
+dispatched on this start yet; `ask-writer` for any other gap with a round left; `ask` past the
+budget) and `answer` (the decision the drive just computed against the one a recorded answer was given
 to: `ask` it, `apply` the answer, or `not-applied` - the decision handed back is always the
 computed one, and two decisions are one by `IDENTITY`, the decision, its task and its start, read
 by `same_decision`). **It opens no file and starts no process**; the drive gathers the facts at each point and
@@ -7653,7 +7656,14 @@ delivers the clause, which the recorded gate and the reviewer judge. `delivered:
 is an answer, listed as `declined`. A gap at a green gate is the drive's `clauses-uncovered-writer`
 decision, whose `resume` sends `resume_text` to the session and counts as a resume round; once the
 rounds are spent, it is the plain `clauses-uncovered` - as a red the helper
-will not grade is `red-refused` rather than `red-refused-writer` then. Its cases are
+will not grade is `red-refused` rather than `red-refused-writer` then. **A gap whose cause is
+`no-json` is answered by the drive itself**, once per start and inside that budget
+(`_decide`'s `clause-gap` point): a message with no readable object graded nothing, and `resume`
+is the only answer a model could give it, so `next` and `auto` record the stop and apply `resume`
+through `apply_answer` with `NO_JSON_REASON` (`answered_by_drive`) - the journal holds the
+`drive.stop` and `drive.answer` rows an answered decision leaves - and the round is dispatched with
+the kind `NO_JSON_KIND`, which is how a second `no-json` message on the same start is told apart and
+asked. A readable answer that leaves a clause uncovered is always asked. Its cases are
 `tests/test__clause_coverage.py`.
 
 The message `check` reads is picked out of the session's saved stream by `drive-phase.py`'s
