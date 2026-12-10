@@ -15484,7 +15484,7 @@ def _read_back_selection_cases(check):
               and row_c.get("gateReach") is not None)
     finally:
         M._affected.gather_facts = real
-        shutil.rmtree(root, ignore_errors=True)
+        _harness.remove_tree(root)
 
     # EVERY INPUT THE REACH READS BEYOND THE TREE MOVES ITS KEY. The tree, the
     # meta and the code are held fixed, so only the part changed can move it.
@@ -19323,8 +19323,8 @@ def _unattended_mark_cases(check):
     finally:
         if held is not None:
             os.environ[name] = held
-        shutil.rmtree(root, ignore_errors=True)
-        shutil.rmtree(seen, ignore_errors=True)
+        _harness.remove_tree(root)
+        _harness.remove_tree(seen)
 
 
 STAGES = (("swc-block", "_sweep_cases_cases"),

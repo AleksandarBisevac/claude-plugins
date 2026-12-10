@@ -16021,7 +16021,8 @@
       "P203.4-u1a",
       "P207.3",
       "P207.4",
-      "P207.5"
+      "P207.5",
+      "P207.11-wcw"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -17347,7 +17348,11 @@
     ],
     "changelog.d/P207.7.fixed.md": [
       "P207.7-wcw",
-      "P207.10-wcw"
+      "P207.10-wcw",
+      "P207.11-wcw"
+    ],
+    "changelog.d/P207.7-wcw.fixed.md": [
+      "P207.11-wcw"
     ]
   },
   "bugs": [
