@@ -7422,6 +7422,13 @@ comparison). The helper runs for minutes after the gate, so an implementation ed
 window is exactly what the second question sees; a run that does not hold is noted spent
 (`spend_run`) and the gate measured again before anything binds (`regate_moved_green`), a red re-gate
 filing nothing - `fbm1`-`fbm3` hold each arm, `fbm4` the twin that binds the held run untouched.
+That re-measure is asked of every filing, before the proof's status is read, not only of one
+binding a fix leg: a review send-back (`sendback_dispatch`) spends no run, and `stored_green`
+reads no bytes, so a fix round over a could-not-prove or self-fix-leg proof would otherwise be
+filed over round 1's green and refused at the close on `scopeDigest` - `tr7` drives that path to
+a commit over a second gate run. The declared list it compares is the plan's as it stands
+(`plan_task`), not the caller's copy: a follower a red gate owed widens the task before the green
+run, so a copy read before the widening would re-gate a run that read exactly the files declared.
 Past that, the run must hold a step of the proof's own command (`writer_test_text`, matched
 verbatim or by the digest a row keeps for an unpublished command: `proof_steps`) that passed with
 a verdict, unmuted, over at least the task run's collected count, and the run's recorded coverage

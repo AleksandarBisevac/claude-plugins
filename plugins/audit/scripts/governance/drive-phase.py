@@ -7719,9 +7719,13 @@ def held_green_moved(ctx, manifest, task, tree=None):
     measured = _evio.measured_row(rows, _evio.row_by_run(rows, run_id))
     if not isinstance(measured, dict):
         return None
+    # The files as the plan declares them now, not as the caller's `task` was
+    # read: a step that widened the task (`follow_red_gate`) before the run
+    # holds a copy read before the widening, and the run's digest covers the
+    # widened list, so the stale list would read as files edited since.
     answer = _vb.digest_binding(
         ctx["project"], ctx["manifest"], task["id"],
-        list(task.get("files") or []), ctx["config"], measured,
+        list(plan_task(ctx, task).get("files") or []), ctx["config"], measured,
         "run %s" % (run_id,), "the drive measures the gate again",
         digest_root=member_project(ctx, tree) or ctx["project"])
     if answer.get("state") == "bound":
@@ -9076,13 +9080,16 @@ def file_writer_return(ctx, manifest, phase, task, tree=None):
     # goes back to the writer). A proof that left its fix leg to the task gate
     # read no implementation, so a change there is not its drift: it is filed
     # bound to the green gate run that ran its own command, carrying no
-    # implementation digest, or has the helper make the leg first. That run
-    # must hold for the tree being filed - the gate resolving as it did, and
-    # the declared files matching the digest the run recorded - and one that
-    # no longer does (an edit while the helper ran) is measured again before
-    # anything binds (`regate_moved_green`). An undeclared file is
-    # commit-task-work's to refuse, which the writer's close meets by setting
-    # it aside (`settle_aside`).
+    # implementation digest, or has the helper make the leg first. Whatever
+    # the proof's status, the green run a return is filed over must hold for
+    # the tree being filed - the gate resolving as it did, and the declared
+    # files matching the digest the run recorded - and one that no longer does
+    # is measured again before anything is filed (`regate_moved_green`): an
+    # edit while the helper ran, or a round after a review send-back, which
+    # spends no run, so the start's green still answers `stored_green` over a
+    # tree the round replaced. An undeclared file is commit-task-work's to
+    # refuse, which the writer's close meets by setting it aside
+    # (`settle_aside`).
     stop = prove_and_hold(ctx, manifest, phase, task, "before the filing",
                           tree)
     if stop is not None:
@@ -9097,12 +9104,16 @@ def file_writer_return(ctx, manifest, phase, task, tree=None):
     # its id goes on the block (`_filed_returns.fix_leg_problem` refuses the
     # block without one). A run that cannot stand for the leg has the helper
     # make it instead, so the return still files a whole proof.
+    # THE HELD GREEN IS ASKED OF EVERY FILING, not only one binding a fix leg:
+    # `stored_green` reads no file bytes, so the declared-work digest the run
+    # recorded is the only reading that sees a round which changed the tree
+    # without spending the run, and commit-task-work refuses on that digest.
+    stop = regate_moved_green(ctx, manifest, phase, task, tree)
+    if stop is not None:
+        return stop
     bound = said = None
     held_proof = writer_state(ctx, task).get("proof") or {}
     if by_gate_proof(held_proof.get("block")):
-        stop = regate_moved_green(ctx, manifest, phase, task, tree)
-        if stop is not None:
-            return stop
         bound, said, why = gate_binding(ctx, manifest, phase, task,
                                         held_proof, tree)
         if bound is None:
@@ -11407,10 +11418,13 @@ def advance(ctx, manifest, phase, task, tree=None):
         # THE WRITER'S ANSWER IS READ BEFORE THE GATE IS LAUNCHED: one with no
         # readable JSON, or a clause left unanswered, goes back to the session
         # (or is asked) without a full gate run over a tree the resumed round
-        # is about to replace. A resume spends the start's newest run
-        # (`apply_answer`'s `spend_run`), so no green holds past it: the tree
-        # the resumed round leaves, changed or not, is gated below before
-        # anything is filed, and read again at the filing.
+        # is about to replace. A resume of an unreadable answer spends the
+        # start's newest run (`apply_answer`'s `spend_run`); a review
+        # send-back (`sendback_dispatch`) spends none, and `stored_green`
+        # reads no file bytes, so the round-1 green can still hold below over
+        # a tree the fix round replaced. The filing re-measures that green
+        # whenever the declared files no longer match the digest it recorded
+        # (`file_writer_return`'s `regate_moved_green`).
         _answer, stop = writer_answer(ctx, manifest, phase, task, tree)
         if stop is not None:
             return stop

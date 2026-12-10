@@ -6228,7 +6228,57 @@ def _task_review_sendback_cases(check):
           and "review-answer: intent cannot-tell" in line
           and _tr_handouts(root)[0] == 1)
     _harness.remove_tree(root)
+    _tr_unbound_proof_case(check, M, bindir, log)
     _harness.remove_tree(stubs)
+
+
+def _tr_measured_gates(root):
+    """The run ids of the task gate runs the fixture's journal recorded
+    (`task.testEvidence`), in order. The journal, not the ledger: the ledger
+    keeps a task's newest row in place of the one before it, so a second run
+    leaves its count at one."""
+    import _journal_io
+    return [(r.get("details") or {}).get("runId")
+            for r in _journal_io.read_all(root)
+            if isinstance(r, dict) and r.get("action") == "task.testEvidence"]
+
+
+def _tr_unbound_proof_case(check, M, bindir, log):
+    """(tr7) A send-back's fix round over a proof that left no fix leg to the
+    gate: the send-back spends no gate run and `stored_green` reads no file
+    bytes, so only the filing's own question - do the declared files still
+    match the digest the held green recorded - sees the round's edit. Asked
+    only for a fix-by-gate proof, the round was filed over round 1's green and
+    the close refused on that digest."""
+    root, mpath = _tdd_writer_repo("tr-cnp", ("true",))
+    _signal_next(M, root, mpath)
+    _code, line = _writer_round(M, root, mpath, bindir, log, "0.51",
+                                edit={_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST},
+                                result=_WF_CLAIM)
+    red = (_filed_body(mpath, "P1.1") or {}).get("redFirst") or {}
+    before = len(_tr_measured_gates(root))
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    _play_session(root, _run_argv(block) or [], bindir, log, "0.52",
+                  session=RV_SESSIONS[0], result=_tr_review("matches", [_TR_MED])(mpath),
+                  tools=3)
+    _code, sent = _signal_next(M, root, mpath)
+    code, line = _tr_fix_round(M, root, mpath, bindir, log,
+                               _tr_review("matches", []), 2)
+    task = tasks_of(mpath).get("P1.1") or {}
+    gates = _tr_measured_gates(root)
+    check("tr7 a review send-back whose fix round edits the source, over a "
+          "red-first proof that is could-not-prove and leaves no fix leg to the "
+          "gate, measures the gate again before the round is filed and ends done "
+          "with a commit - a second measured gate run, no commit-refused: %r"
+          % ((red.get("status"), red.get(_fr.FIX_LEG_FIELD), before, sent, code,
+              line, task.get("status"), task.get("commit"), gates),),
+          red.get("status") == "could-not-prove"
+          and red.get(_fr.FIX_LEG_FIELD) != _fr.FIX_LEG_BY_GATE
+          and "run-agent-session.py --role writer" in sent
+          and before == 1 and len(gates) == 2 and len(set(gates)) == 2
+          and task.get("status") == "done" and task.get("commit")
+          and "commit-refused" not in line)
+    _harness.remove_tree(root)
 
 
 # --- a review past its send-back still holding a high finding -----------------
