@@ -6481,7 +6481,8 @@ its first line, inside `EXPLAIN_BYTES` (`auto_final_text`). Because the hook pri
 needs-model, what that answer owes is also kept in `.auto-owed.json` beside the explain file
 (`auto_leave_owed`) for the next `next`, which prints it and removes it (`settle_auto_owed`). A
 wait on a child it ran to exit is a named stop, a wait on a command it never started is the
-model's, and a command it has already run `AUTO_REPEAT_BOUND` times with no progress is a named
+model's - the two compared with `--share-cores` left out of both (`auto_command_key`), because a
+wait prints a gate launched beside a proof again without it - and a command it has already run `AUTO_REPEAT_BOUND` times with no progress is a named
 stop; a child's non-zero exit goes to stderr and back through `next`, and a child with no exit
 code is said to be not reaped. SIGTERM, SIGINT and SIGHUP are only flagged (`auto_arm`), the
 child's group torn down and the task left in progress for `next` to resume. The exit answers are
@@ -7556,7 +7557,8 @@ width holds for the gate a proof goes beside because the drive launches that gat
 take every core as well. A gate launched with no proof beside it carries the mark, and so does a
 beside launch printed again alone - relaunched, or reprinted as the `run:` line of the wait a gate
 step prints (`gate_wait_said`), which the step reaches only with no proof child running - since
-both drop the flag; `pb15` reads each command through the gate's own parser and mark, both ways. What
+both drop the flag; `pb15` reads each command through the gate's own parser and mark, both ways,
+and `pb16` asks `auto_answer` about that reprint after a beside launch. What
 is not checked: a command of a shape `pool_runner` does not know is taken as one process per
 leg, and a gate command of such a shape as leaving the cores the sweep leaves. A configuration
 file that turns a pool on, a suite that starts processes of its own, and the suites the gate's

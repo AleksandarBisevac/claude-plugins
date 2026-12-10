@@ -23061,7 +23061,11 @@ def _proof_beside_cores(check, M, task_u, phase, plan_u, state):
     """`pb15`: the gate launched beside a proof leaves it the cores
     `beside_fits` admitted it into. Each launch's own argv, as the drive marks
     it, is read by `run-test-gate.py`'s real parser and set under its real mark,
-    so a flag the two spell apart goes red here as well."""
+    so a flag the two spell apart goes red here as well.
+
+    `pb16`: `auto` reads the wait's flagless reprint as the beside command it
+    ran, so a gate child that left no run is its own named stop - and reads it
+    so only when that gate command is among what it ran."""
     gate = _loader.load_script("run-test-gate.py", "rtg_pb15", cache=False)
     name = gate.UNATTENDED_ENV
     held = os.environ.pop(name, None)
@@ -23083,9 +23087,15 @@ def _proof_beside_cores(check, M, task_u, phase, plan_u, state):
         said = _caught(M.background_gate, _step_ctx(auto=True, stateDir=state),
                        phase, task_u, None)
         said = said[0] if isinstance(said, tuple) else said
-        runs = (((said or {}).get("signal") or {}).get("runs") or [""]) \
-            if isinstance(said, dict) else [""]
-        return shlex.split(runs[0])
+        waits.append(_signal_of(said))
+        return shlex.split((waits[-1].get("runs") or [""])[0])
+
+    def _signal_of(said):
+        said = said[0] if isinstance(said, tuple) else said
+        return ((said or {}).get("signal") or {}) if isinstance(said, dict) \
+            else {}
+
+    waits = []
 
     stub, records = M.gate_args, M.recorded_runs
     # The launch as the real verb would read it: its manifest and phase first.
@@ -23095,8 +23105,9 @@ def _proof_beside_cores(check, M, task_u, phase, plan_u, state):
     try:
         M.spend_launch(_step_ctx(stateDir=state), task_u)
         M.keep_beside(_step_ctx(stateDir=state), task_u, None)
-        _caught(M.launch_beside, _step_ctx(auto=True, stateDir=state), phase,
-                task_u, 9, "round 9", M.AUTO_GATE_WHY)
+        launched = _signal_of(_caught(
+            M.launch_beside, _step_ctx(auto=True, stateDir=state), phase,
+            task_u, 9, "round 9", M.AUTO_GATE_WHY))
         beside = _env_of("beside")
         M.keep_beside(_step_ctx(stateDir=state), task_u, None)
         waited = _env_of("wait", _waited())
@@ -23127,6 +23138,23 @@ def _proof_beside_cores(check, M, task_u, phase, plan_u, state):
           and beside[2].count(M.SHARE_CORES_FLAG) == 1
           and waited[2] == [w for w in beside[2] if w != M.SHARE_CORES_FLAG]
           and M.SHARE_CORES_FLAG not in again[2])
+    wait, runs = (waits or [{}])[0], list(launched.get("runs") or [])
+
+    def _auto(ran):
+        step = wait.get("step")
+        return M.auto_answer({"verb": M.SIGNAL_VERBS.get(step), "step": step,
+                              "runs": list(wait.get("runs") or []),
+                              "prompts": []}, set(ran))
+
+    # The gate's line, then the proof's: the proof alone is not the gate.
+    answers = (_auto(runs), _auto(runs[1:]), _auto([]))
+    check("pb16 the wait after a beside launch whose gate child left no run is "
+          "`auto`'s own `child-exited`, though its reprint drops the flag the "
+          "command it ran carries; with the gate command not among what it ran "
+          "the wait is the model's: %r" % ((wait.get("step"), answers),),
+          len(runs) == 2 and M.SHARE_CORES_FLAG in shlex.split(runs[0])
+          and wait.get("runs") != runs[:1]
+          and answers == ("child-exited", "needs-model", "needs-model"))
 
 
 def _proof_beside_fits(check, M):

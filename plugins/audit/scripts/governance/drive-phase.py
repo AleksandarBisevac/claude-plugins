@@ -11930,7 +11930,10 @@ def background_dispatch(step, subject, argv, lines, basis, why=None,
 def background_wait(step, subject, lines, basis, nxt, argv):
     """The wait on a gate step left to the background, with its command
     printed again as the `run:` line - the one `auto` ran, or the one a
-    killed or never-started run is started with."""
+    killed or never-started run is started with. Not always the same bytes: a
+    gate launched beside a proof is printed again without `SHARE_CORES_FLAG`
+    (`gate_wait_said`), and `auto` still reads it as the command it ran
+    (`auto_command_key`)."""
     command = " ".join(shlex.quote(word) for word in argv)
     return instruction("wait", lines, signal_of(step, subject, basis, nxt,
                                                 runs=[command]))
@@ -20552,6 +20555,13 @@ def auto_member_runs(member):
             and bool(member.get("runs")) and not member.get("prompts"))
 
 
+def auto_command_key(command):
+    """The words of a printed `run:` command as `auto` compares two of them:
+    without `SHARE_CORES_FLAG`, which says how wide the run is and not which
+    run it is."""
+    return tuple(with_shared_cores(shlex.split(command), False))
+
+
 def auto_answer(said, ran):
     """What `auto` does with one step: `done` and `stop` end it; `run` executes
     the step's commands; `needs-model` ends it on a step somebody must act on;
@@ -20574,8 +20584,10 @@ def auto_answer(said, ran):
                     auto_member_runs(m) for m in said["members"])):
             return "needs-model"
         return "run" if said["runs"] and not said["prompts"] else "needs-model"
-    if verb == "wait" and said["runs"] and all(r in ran for r in said["runs"]):
-        return "child-exited"
+    if verb == "wait" and said["runs"]:
+        started = {auto_command_key(command) for command in ran}
+        if all(auto_command_key(r) in started for r in said["runs"]):
+            return "child-exited"
     return "needs-model"
 
 
