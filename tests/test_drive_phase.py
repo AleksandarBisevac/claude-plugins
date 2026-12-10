@@ -5084,8 +5084,8 @@ def _clause_prompt(M, root, mpath):
 
 
 def _writer_clause_cases(check, M, bindir, log):
-    """A green gate does not file a return whose clauses the writer left
-    unanswered: the session is resumed with the uncovered ones, the round counts
+    """A return whose clauses the writer left unanswered is not filed, and is
+    read before the task gate runs: the session is resumed with the uncovered ones, the round counts
     toward the two, and once they are spent the plain decision is asked."""
     edit = {_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST}
     root, mpath = _tdd_writer_repo("wc-gap", (_wf_gate(),), _WC_DESCRIPTION)
@@ -5093,9 +5093,9 @@ def _writer_clause_cases(check, M, bindir, log):
     code, line = _writer_round(M, root, mpath, bindir, log, "0.51", edit=edit,
                                result=_said("done", (1, 3)))
     _c, block = _explain_of(M, root, mpath, "P1.1")
-    check("wk1 the gate is green, yet clause 2 has no answer: nothing is filed "
-          "and the decision going back to the writer names clause 2 and no "
-          "other: %r" % ((code, line, block),),
+    check("wk1 clause 2 has no answer: nothing is filed, and the decision going "
+          "back to the writer names clause 2 and no other: %r"
+          % ((code, line, block),),
           code == 0 and "clauses-uncovered-writer" in line
           and "clause 2" in line and "clause 1" not in line
           and "clause 3" not in line and "--answer resume|block" in block
@@ -5115,7 +5115,7 @@ def _writer_clause_cases(check, M, bindir, log):
                                    result=_said("now all of it", (1, 2, 3)))
     body = _filed_body(mpath, "P1.1") or {}
     check("wk3 the resumed session answers every clause: the gate is measured "
-          "again over its fix, the return is filed with that message as the "
+          "over its fix, the return is filed with that message as the "
           "claim, and the reviewer is next: %r" % ((code_b, line_b, body.get(
               "writerClaim")),),
           code_b == 0 and "reviewer" in line_b
@@ -5135,10 +5135,10 @@ def _writer_clause_cases(check, M, bindir, log):
     _c, regated = _writer_round(M, again, again_path, bindir, log, "0.59",
                                 edit={"bad.flag": "x\n"},
                                 result=_said("all of it", (1, 2, 3)))
-    check("wk7 the green gate that asked for the clause is not the last word: the "
-          "resumed session left what the gate refuses, so the gate is measured "
-          "again over its work - red, going back to the writer - and nothing is "
-          "filed on the strength of the earlier green: %r" % (regated,),
+    check("wk7 a resume that changes the tree is still gated: the clause gap is "
+          "asked before any gate, the resumed session left what the gate "
+          "refuses, and the gate measured over its work is red, going back to "
+          "the writer, with nothing filed: %r" % (regated,),
           "gate-red-writer" in regated and _filed_body(again_path, "P1.1") is None)
 
     capped, capped_path = _tdd_writer_repo("wc-cap", (_wf_gate(),), _WC_DESCRIPTION)
@@ -5185,6 +5185,48 @@ def _writer_clause_cases(check, M, bindir, log):
           and M.NO_JSON_REASON not in str(readable[0].get("reason")))
 
 
+def _gate_rows_before_resume(root):
+    """`(resumed, gate rows)` - whether the journal under `root` holds the
+    drive's own `resume` answer to a `clauses-uncovered-writer` stop, and how
+    many recorded task gate runs (`task.testEvidence` rows) precede the first
+    such answer; `(False, n)` counts every gate row when there is none."""
+    import _journal_io
+    rows = [r for r in _journal_io.read_all(root) if isinstance(r, dict)]
+    gates = 0
+    for row in rows:
+        details = row.get("details") or {}
+        if row.get("action") == "drive.answer" \
+                and details.get("decision") == "clauses-uncovered-writer":
+            return True, gates
+        gates += row.get("action") == "task.testEvidence"
+    return False, gates
+
+
+def _no_json_one_gate_case(check, M, bindir, log, edit):
+    """A resumed round that changes no file and answers every clause is gated
+    once: the one task gate run of the start is the one after the resume."""
+    root, mpath = _tdd_writer_repo("wc-onegate", (_wf_gate(),), _WC_DESCRIPTION)
+    _signal_next(M, root, mpath)
+    _writer_round(M, root, mpath, bindir, log, "0.63", edit=edit,
+                  result="done, all of it")
+    _code, line = _writer_round(M, root, mpath, bindir, log, "0.64", edit={},
+                                result=_said("all of it", (1, 2, 3)))
+    gates = _measured_rows(root, mpath, "P1.1")
+    import _journal_io
+    moved = [r for r in _journal_io.read_all(root) if isinstance(r, dict)
+             and r.get("action") == "task.testEvidence"]
+    body = _filed_body(mpath, "P1.1") or {}
+    # Red before: the gate ran over the first round's tree, was spent by the
+    # resume, and ran again over the identical tree - two runs for one tree.
+    check("wk14 after a resume that changed no file, the task gate is measured "
+          "once for the task, green, and the return is filed over it: %r"
+          % ((line, [(r.get("runId"), r.get("status")) for r in gates],
+              len(moved), body.get("writerClaim")),),
+          len(gates) == 1 and gates[0].get("status") == M.GATE_PASSED
+          and len(moved) == 1
+          and body.get("writerClaim") == _said("all of it", (1, 2, 3)))
+
+
 def _no_json_clause_cases(check, M, bindir, log, edit):
     """A writer's last message with no readable JSON answer has graded nothing,
     so the drive resumes the session itself, once per start, recording the stop
@@ -5215,6 +5257,15 @@ def _no_json_clause_cases(check, M, bindir, log, edit):
           and len(stops) == 1 and len(answers) == 1
           and answers[0].get("word") == "resume"
           and answers[0].get("reason") == M.NO_JSON_REASON)
+    before = _gate_rows_before_resume(bare)
+    # Red before: the task gate ran in full over the writer's tree, its
+    # `task.testEvidence` row journaled, and only then was the answer read and
+    # the session resumed - so the gate ran again over the same tree after it.
+    check("wk13 a message with no JSON is resumed before any task gate runs: the "
+          "journal holds the drive's `resume` answer and no `task.testEvidence` "
+          "row ahead of it: %r" % (before,),
+          before == (True, 0))
+    _no_json_one_gate_case(check, M, bindir, log, edit)
 
     _code_b, line_b = _writer_round(M, bare, bare_path, bindir, log, "0.58",
                                     edit={}, result="still all of it, no JSON")
@@ -31319,9 +31370,14 @@ def _base_measure_repo(M, prefix, base_text, task_text, sleep=None,
     log = os.path.join(stubs, "runs.jsonl")
     _signal_next(M, root, mpath)
     _c, block = _explain_of(M, root, mpath, "P1.1")
+    # The writer's answer is read before the gate is launched, so a `tests.add`
+    # clause is answered with a file the session changes: an answer citing one
+    # it did not is a clause gap asked ahead of the red these cases read.
+    answered = ({"result": _said("done", tuple(range(1, len(tests_add) + 1)),
+                                 path="src/f1.txt")} if tests_add else {})
     _play_session(root, _run_argv(block) or [], bindir, log, WRITER_COSTS[0],
                   edit=dict({"src/f1.txt": "changed by the writer\n"},
-                            **(work or {})))
+                            **(work or {})), **answered)
     if not play_gate:
         return root, mpath, log, None, None
     _code, line = _signal_next(M, root, mpath)

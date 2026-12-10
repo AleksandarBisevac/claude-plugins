@@ -6588,7 +6588,9 @@ under `# --- deciding a step on facts ---`: `_advance_plan`
 decision that may no longer apply, then where the answer routes) and `_close_plan` (findings,
 a moved test digest, the commit route, the commit to close on, a reviewer answer). Every other
 branch on plain values is decided inline where it acts. Among them are `advance`'s file-return arm
-(the stored-green check), the wave member's `integrate_member`, `kept_tree_stop` and the redo
+(the writer's answer read first - `writer_answer`, so a reply with no readable JSON or an
+unanswered clause is resumed or asked before the task gate is launched - then the stored-green
+check and the gate, then the filing), the wave member's `integrate_member`, `kept_tree_stop` and the redo
 patch at the top of `advance`, the writer's wait and settle, the triage's head checks ahead of
 the advance point (`review_due`, `filed_at_head`, `owed_tasks`), `drive_locked`'s refresh of a
 pending triage and its session note, `drive_task`'s status arms, `gate_step`'s exit-code arms,
@@ -7607,7 +7609,7 @@ with; neither set of codes is a compatibility promise. `decide(facts)` answers t
 a status the plan's vocabulary does not hold stops the drive rather than being started), `gate` (a
 gate run's exit: green, red, or the runner's refusal, never read as a red), `no-verdict` (a
 cancelled or replaced run is launched again below `CANCELLED_BOUND` in a row, and asked about at
-it), `clause-gap` (a writer's clause gap at a green gate: `auto-resume` when the message held no
+it), `clause-gap` (a writer's clause gap, read before the task gate is launched: `auto-resume` when the message held no
 readable JSON answer, a session is recorded with a resume round left, and no automatic resume was
 dispatched on this start yet; `ask-writer` for any other gap with a round left; `ask` past the
 budget) and `answer` (the decision the drive just computed against the one a recorded answer was given
@@ -7661,8 +7663,9 @@ every clause at once, `no-json`. **A missing or unparsable object is never cover
 followed by more prose is not the answer, because the closing line asks for it last. The check reads
 whether each clause was answered and whether the cited path changed - never whether the cited line
 delivers the clause, which the recorded gate and the reviewer judge. `delivered: false` with a reason
-is an answer, listed as `declined`. A gap at a green gate is the drive's `clauses-uncovered-writer`
-decision, whose `resume` sends `resume_text` to the session and counts as a resume round; once the
+is an answer, listed as `declined`. A gap - read by `writer_answer` before the task gate is launched, so a resumed round is what
+the gate measures, and again at the filing over the tree filed - is the drive's
+`clauses-uncovered-writer` decision, whose `resume` sends `resume_text` to the session and counts as a resume round; once the
 rounds are spent, it is the plain `clauses-uncovered` - as a red the helper
 will not grade is `red-refused` rather than `red-refused-writer` then. **A gap whose cause is
 `no-json` is answered by the drive itself**, once per start and inside that budget

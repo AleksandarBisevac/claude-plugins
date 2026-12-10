@@ -1308,6 +1308,12 @@
       "title": "Red-first runs the command the writer is handed, and the drive resumes a writer that returned no answer without a model turn",
       "status": "done",
       "shard": "phases/P206.json"
+    },
+    {
+      "id": "P207",
+      "title": "The drive's task gate runs once, beside red-first, on every core, and the writer is told it need not run the sweep",
+      "status": "in_progress",
+      "shard": "phases/P207.json"
     }
   ],
   "fileIndex": {
@@ -2634,7 +2640,12 @@
       "P206.1",
       "P206.2",
       "P206.3-j1a",
-      "P206.4-j1a"
+      "P206.4-j1a",
+      "P207.1",
+      "P207.2",
+      "P207.3",
+      "P207.5",
+      "P207.6"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -5912,7 +5923,10 @@
       "P202.1",
       "P202.4-4cu",
       "P202.5-4cu",
-      "P203.4-u1a"
+      "P203.4-u1a",
+      "P207.3",
+      "P207.4",
+      "P207.5"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
@@ -6250,7 +6264,8 @@
       "P167.2",
       "P168.5",
       "P172.3",
-      "P175.2"
+      "P175.2",
+      "P207.4"
     ],
     "plugins/audit/scripts/manifest/_manifest_rules.py": [
       "P18.2",
@@ -7527,7 +7542,8 @@
       "P204.4-4on",
       "P204.5-4on",
       "P206.1",
-      "P206.3-j1a"
+      "P206.3-j1a",
+      "P207.6"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -10438,7 +10454,8 @@
       "P195.6-fj9",
       "P195.3",
       "P199.2",
-      "P199.12"
+      "P199.12",
+      "P207.5"
     ],
     "tools/ui-tests/evidence-badge.test.mjs": [
       "P32.7",
@@ -12733,7 +12750,9 @@
       "P205.7-ex3",
       "P206.2",
       "P206.3-j1a",
-      "P206.4-j1a"
+      "P206.4-j1a",
+      "P207.1",
+      "P207.2"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -13505,7 +13524,8 @@
       "P172.10-mrj",
       "P173.9",
       "P191.1-9lx",
-      "P191.2-l8h"
+      "P191.2-l8h",
+      "P207.3"
     ],
     "plugins/audit/tests/test__affected_tests.py": [
       "P125.8",
@@ -14124,7 +14144,8 @@
       "P173.9",
       "P191.1-9lx",
       "P191.2-l8h",
-      "P199.12"
+      "P199.12",
+      "P207.3"
     ],
     "tests/test__areas.py": [
       "P131.1",
@@ -14618,7 +14639,8 @@
       "P167.2",
       "P168.5",
       "P172.3",
-      "P175.2"
+      "P175.2",
+      "P207.4"
     ],
     "tests/test__manifest_rules.py": [
       "P131.1",
@@ -15139,7 +15161,8 @@
       "P204.4-4on",
       "P204.5-4on",
       "P206.1",
-      "P206.3-j1a"
+      "P206.3-j1a",
+      "P207.6"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -15661,7 +15684,9 @@
       "P205.7-ex3",
       "P206.2",
       "P206.3-j1a",
-      "P206.4-j1a"
+      "P206.4-j1a",
+      "P207.1",
+      "P207.2"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -15989,7 +16014,10 @@
       "P202.3-4cu",
       "P202.4-4cu",
       "P202.5-4cu",
-      "P203.4-u1a"
+      "P203.4-u1a",
+      "P207.3",
+      "P207.4",
+      "P207.5"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -17128,7 +17156,8 @@
       "P201.4",
       "P204.5-4on",
       "P206.1",
-      "P206.3-j1a"
+      "P206.3-j1a",
+      "P207.6"
     ],
     "tests/test__suite_command.py": [
       "P200.4",
@@ -17140,7 +17169,8 @@
       "P201.4",
       "P204.5-4on",
       "P206.1",
-      "P206.3-j1a"
+      "P206.3-j1a",
+      "P207.6"
     ],
     "changelog.d/P200.4.changed.md": [
       "P200.4"
@@ -17297,6 +17327,9 @@
     ],
     "changelog.d/P206.4-j1a.fixed.md": [
       "P206.4-j1a"
+    ],
+    "changelog.d/P207.1.changed.md": [
+      "P207.1"
     ]
   },
   "bugs": [

@@ -292,10 +292,10 @@ grade. A `claims:` paragraph of that message is filed as `claims` too
 while a test file differs from the locked digest: the filing and its review were
 of other bytes, so `retry` (a new start) is the way on. A file added under a
 declared test directory after the lock is not among the locked paths and is not
-compared. THE LAST MESSAGE IS ALSO READ FOR CLAUSE COVERAGE, at the green gate and
-before the stamp (`_clause_coverage.check`): its closing JSON object must answer every
-clause `task_clauses` numbers, and a `delivered` answer must cite a path the diff
-touches. A gap - an unanswered or malformed clause, a path outside the diff, or no
+compared. THE LAST MESSAGE IS ALSO READ FOR CLAUSE COVERAGE, before the task gate is
+launched and again before the stamp (`writer_answer`, `_clause_coverage.check`):
+its closing JSON object must answer every clause `task_clauses` numbers, and a
+`delivered` answer must cite a path the diff touches. A gap - an unanswered or malformed clause, a path outside the diff, or no
 JSON object at all - files nothing and asks `clauses-uncovered-writer`, whose `resume`
 sends the uncovered clauses to the session as a round of `MAX_RESUME_ROUNDS`; past
 them, or with the writer setting no longer reading (`executor.writerBudgetUsd`
@@ -8009,9 +8009,10 @@ def red_refused(ctx, task, why):
 
 
 def clauses_uncovered(ctx, task, result, clauses, left=(), short=None):
-    """The decision a writer's unanswered clause asks, at a green gate: back to
-    the session that wrote it while a round is left - the round counts toward
-    `MAX_RESUME_ROUNDS`, as every resume does - else a fresh retry. Nothing is
+    """The decision a writer's unanswered clause asks, read before the task
+    gate is launched (`writer_answer`): back to the session that wrote it
+    while a round is left - the round counts toward `MAX_RESUME_ROUNDS`, as
+    every resume does - else a fresh retry. Nothing is
     filed and the held proof stays. `left` names each carried commit
     `carried_paths` left out, which the reason carries after the gaps.
 
@@ -8351,6 +8352,46 @@ def writer_return(task, paths, block, stamp, claim, claim_why, reproofs=()):
     return body
 
 
+def writer_answer(ctx, manifest, phase, task, tree=None):
+    """`(answer, None)` once the writer's last message answers every clause
+    `task` owes - `answer` holding the diff's `paths`, the `claim` and `why`
+    it is absent, the `covered` result and the carried commits `left` out -
+    else `(None, stop)`: the `clauses_uncovered` decision, or a stop when git
+    cannot list the diff or the carried commits.
+
+    Read off the message and the tree alone - the gate's run is no input to
+    it - so `advance` asks it BEFORE THE TASK GATE IS LAUNCHED: an answer that
+    does not read goes back to the session, or is asked, without a full gate
+    run over a tree the resumed round is about to replace. A clause gap is
+    judged the same way wherever it is read; no clause waits on the gate.
+
+    CLAUSE COVERAGE: a clause the writer left unanswered, or answered with a
+    file the diff does not touch, goes back to the session instead of being
+    filed in silence. A message the stream could not give is a gap of every
+    clause, never covered. A re-opened task's clauses are read against the
+    commits it carried that HEAD still holds, as well as this start's diff:
+    what such a commit delivered is its own work. A carried commit HEAD does
+    not hold is named."""
+    paths = diff_paths(ctx, phase, tree)
+    if paths is None:
+        return None, _stopped(ctx, "git could not list what the writer session "
+                              "of %s changed, so nothing was filed" % (task["id"],))
+    claim, why = writer_claim(ctx, task)
+    short = why if claim is None else writer_ended_short(ctx, task)
+    carried, left, why_carried = carried_paths(ctx, phase, task, tree)
+    if carried is None:
+        return None, _stopped(ctx, "%s, so the clauses of %s cannot be read "
+                              "against the commit it carried, and nothing was "
+                              "filed" % (why_carried, task["id"]))
+    clauses = _cc.task_clauses(_fr.described(task, phase, manifest))
+    covered = _cc.check(clauses, claim, sorted(set(paths) | set(carried)),
+                        root=member_project(ctx, tree) or ctx["project"])
+    if not covered["covered"]:
+        return None, clauses_uncovered(ctx, task, covered, clauses, left, short)
+    return {"paths": paths, "claim": claim, "why": why, "covered": covered,
+            "left": left}, None
+
+
 def file_writer_return(ctx, manifest, phase, task, tree=None):
     """Take the stamp and file the writer's return through `audit-task.py
     file-return` with the held proof, once the recorded gate is green; None
@@ -8398,6 +8439,14 @@ def file_writer_return(ctx, manifest, phase, task, tree=None):
     held = writer_state(ctx, task)
     proof = held.get("proof") or {}
     block = proof.get("block") or {}
+    # Read again over the tree being filed: the read before the gate
+    # (`advance`) may stand several calls back when the gate ran in the
+    # background, and a filing names the paths the tree holds now.
+    answer, stop = writer_answer(ctx, manifest, phase, task, tree)
+    if stop is not None:
+        return stop
+    paths, claim, why = answer["paths"], answer["claim"], answer["why"]
+    covered, left = answer["covered"], answer["left"]
     if bound is not None:
         # The bound run is what read the implementation, so a digest of it
         # held from the round the proof was asked in - which `writer_prove`
@@ -8409,29 +8458,6 @@ def file_writer_return(ctx, manifest, phase, task, tree=None):
                      **{_fr.FIX_LEG_RUN_FIELD: bound})
         ctx["did"].append("%s: red-first fix leg bound to the task gate's run %s"
                           % (task["id"], bound))
-    paths = diff_paths(ctx, phase, tree)
-    if paths is None:
-        return _stopped(ctx, "git could not list what the writer session of %s "
-                        "changed, so nothing was filed" % (task["id"],))
-    claim, why = writer_claim(ctx, task)
-    short = why if claim is None else writer_ended_short(ctx, task)
-    # CLAUSE COVERAGE, after the proof and before the stamp: a clause the
-    # writer left unanswered, or answered with a file the diff does not touch,
-    # goes back to the session instead of being filed in silence. A message the
-    # stream could not give is a gap of every clause, never covered. A
-    # re-opened task's clauses are read against the commits it carried that
-    # HEAD still holds, as well as this start's diff: what such a commit
-    # delivered is its own work. A carried commit HEAD does not hold is named.
-    carried, left, why_carried = carried_paths(ctx, phase, task, tree)
-    if carried is None:
-        return _stopped(ctx, "%s, so the clauses of %s cannot be read against the "
-                        "commit it carried, and nothing was filed"
-                        % (why_carried, task["id"]))
-    clauses = _cc.task_clauses(_fr.described(task, phase, manifest))
-    covered = _cc.check(clauses, claim, sorted(set(paths) | set(carried)),
-                        root=member_project(ctx, tree) or ctx["project"])
-    if not covered["covered"]:
-        return clauses_uncovered(ctx, task, covered, clauses, left, short)
     if left:
         said = ("clause coverage left out the carried commit(s) %s, so no clause "
                 "was covered by them" % ("; ".join(left),))
@@ -10705,6 +10731,16 @@ def advance(ctx, manifest, phase, task, tree=None):
         ctx, task, executor, lambda: writer_holds(ctx, task),
         lambda: refile_owed(ctx, task)))
     if turn == "file-return":
+        # THE WRITER'S ANSWER IS READ BEFORE THE GATE IS LAUNCHED: one with no
+        # readable JSON, or a clause left unanswered, goes back to the session
+        # (or is asked) without a full gate run over a tree the resumed round
+        # is about to replace. A resume spends the start's newest run
+        # (`apply_answer`'s `spend_run`), so no green holds past it: the tree
+        # the resumed round leaves, changed or not, is gated below before
+        # anything is filed, and read again at the filing.
+        _answer, stop = writer_answer(ctx, manifest, phase, task, tree)
+        if stop is not None:
+            return stop
         # A WRITER'S RETURN IS FILED AT ITS GREEN GATE, with the proof held
         # since its session: a red gate goes back to the session, and the
         # return then carries the proof of the bytes it is filed with.
@@ -15093,7 +15129,9 @@ def apply_answer(ctx, manifest, phase, pending, answer, reason,
     if answer == "resume" and pending["decision"] in RESUME_ROUTES:
         # The task is not re-started, so no attempt is spent; the gate is not
         # marked as run, so the next `next` measures the session's fix. A
-        # clause gap is asked at a GREEN gate, whose mark is spent here for it.
+        # clause gap is asked before the gate is launched, so a round it
+        # resumes was usually never measured; whatever run stands newest is
+        # spent all the same, and the resumed round is measured afresh.
         stop = spend_run(ctx, task)
         if stop is not None:
             return stop
