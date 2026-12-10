@@ -7484,13 +7484,19 @@ no row of that run is read back for the task, and asks `red_refused` over the ch
 sentence - the decision a proof made ahead of the gate asks. A gate run that ended first, and so recorded
 before the proof refused, is also marked spent on the start under the launch's token
 (`spend_beside_gate`, `SPENT_MARK`), so `held_run` never holds it as the task's verdict. A proof
-that held is found held over the same tree, so nothing runs again. A mark with no outcome is read
+that held is found held over the same tree, so nothing runs again. A proof the step makes after a
+launch - one the child left, or one whose child never started - and that does not hold spends the
+gate the same way before its decision, because the launch is keyed by the task rather than by the
+writer round: left standing, the gate step after the writer's fix would read back a run made over
+the tree the refusal sent back. That spend is read off the launch, not the mark - the step drops the
+mark before it proves, so a drive killed during that proof leaves a launch with no mark, and the
+retry's refusal spends it all the same. A mark with no outcome is read
 by what the child wrote on it when it started (`started`, its `pid`). A child still alive is waited
 on (`beside_wait`), the mark and the gate's launch kept. A child that started and is gone ended
 before it wrote an outcome, and its exit halted the gate as a refusal's does: the gate is spent the
 same way, the proof is made in that step, and the next step launches the gate afresh. A mark the
-child never started on - a decision taken before `auto_run` began the runs - spends nothing: the
-proof is made in the step and the gate's launch is left for the gate step. Under `next` the main loop starts the runs and nothing could
+child never started on - a decision taken before `auto_run` began the runs - spends nothing while
+the proof holds: it is made in the step and the gate's launch is left for the gate step. Under `next` the main loop starts the runs and nothing could
 stop the gate's, so the proof stays ahead of the launch there. THE CORES ARE CAPPED BY
 ADMISSION (`beside_fits`), on what each command's program and flags show (`command_pools`,
 `pool_runner`). Never on a CI runner, where the gate's sweep takes every core. The proof's own
@@ -7502,10 +7508,13 @@ whole; a sweep naming one stays ahead of the gate at its own width, and the step
 with no table the helper runs whole anyway, so the cap costs it nothing. Never for a proof whose
 command starts a pool a runner is known to start - pytest-xdist, jest or vitest without their
 one-process flag, mocha's `--parallel`, `node --test`, `go test` and `cargo test` without theirs,
-and the sweep at any other width. THE CAP MAY COST TIME, NEVER THE VERDICT: a proof at one job that
-ends other than `proved` or `not-attempted` - the helper sizing its deadline off recorded costs and
+and the sweep at any other width. THE CAP MAY COST TIME, NEVER THE VERDICT: a proof whose command the cap changed (`one_job`
+rewrote its argv) that ends other than `proved` or `not-attempted` - the helper sizing its deadline off recorded costs and
 starting no run, or a leg timing out - is not held, the child exits clean so the gate runs on, and
-the next step makes the proof at the command's own width (`proof_outcome`'s `left`). Never beside a gate one of whose resolved commands starts such a
+the next step makes the proof at the command's own width (`proof_outcome`'s `left`). A command
+with no sweep in it is one the cap leaves as it is, so it already ran at its own width: its
+`could-not-prove` is held as the step would hold it, under the same re-proof check, and never made
+a second time over the same argv. Never beside a gate one of whose resolved commands starts such a
 pool other than the sweep. The sweep is the gate's assumed width - every core but two on a
 workstation - and the proof goes only into those idle cores, which hold the `PROOF_WIDTH`
 processes the helper runs at once (its baseline and task legs together, then the fix leg). What
@@ -7515,8 +7524,8 @@ file that turns a pool on, a suite that starts processes of its own, and the sui
 runner joins at run time are not read. The `pb` cases hold the schedule, the refusal over a gate
 run that ended first, a held `could-not-prove` with and without its digests (over the real drift
 reading), a child never started, alive and gone, the halt in both directions, the cap - a real
-derived sweep through the real cap, its staged twin, and a capped proof left to the step - and the
-serial fix leg made up front.
+derived sweep through the real cap, its staged twin, a capped proof left to the step and an uncapped one held, and a
+left proof refused in the step spending the gate, with its mark and without - and the serial fix leg made up front.
 
 ### `plugins/audit/scripts/governance/propose-gates.py`
 A plan proposal that reads what previous runs in THIS repository actually ran and what they

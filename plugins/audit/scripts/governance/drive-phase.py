@@ -8200,14 +8200,30 @@ def note_reproof(ctx, task, when, changed, block, quiet=(), leg=None):
         "" if refused is None else " (not noted: %s)" % (refused,)))
 
 
-def prove_and_hold(ctx, manifest, phase, task, when, tree=None):
+def prove_and_hold(ctx, manifest, phase, task, when, tree=None, beside=False):
     """Prove the work as the tree holds it now and hold that proof - unless it
     is already held over this very tree by a block that covers it (`proof_held`
     says which do). A proof
     that no longer proves what the held one did, or that the helper will not
-    grade, is `red_refused`. None, or the decision."""
+    grade, is `red_refused`. None, or the decision - or the stop spending the
+    gate could not note.
+
+    `beside` says the caller is the step that may have launched a gate beside
+    a proof for this writer round (`proof_step`). There a proof that does not
+    hold spends any gate launch still standing for the task first
+    (`spend_beside_gate`), as a refused child's does - read off the launch
+    itself, not off the beside mark, which the step drops before it proves:
+    a drive killed during that proof leaves the launch with no mark. The
+    launch is keyed by the task, not by the writer round, so a launch left
+    standing would be read back by the gate step after the writer's fix, and
+    the run it started - over the tree the refusal sent back - would stand as
+    the verdict on the new one."""
     why = proof_reading(ctx, manifest, phase, task, when, tree)
-    return None if why is None else red_refused(ctx, task, why)
+    if why is None:
+        return None
+    stop = (spend_beside_gate(ctx, task)
+            if beside and isinstance(read_launch(ctx, task), dict) else None)
+    return red_refused(ctx, task, why) if stop is None else stop
 
 
 def proof_owed(ctx, task, tree=None):
@@ -8294,27 +8310,32 @@ CAPPED_HOLDS = ("proved", "not-attempted")
 
 
 def proof_outcome(ctx, manifest, phase, task, when, tree=None, by_gate=True,
-                  capped=False):
-    """`(why, left)` - `proof_reading`'s answer as `why`, and with `capped`
+                  beside=False):
+    """`(why, left)` - `proof_reading`'s answer as `why`, and with `beside`
     (the proof child beside the task gate, `prove_beside`, where no decision
     may be written) why the proof was LEFT to the next step instead: nothing
     held, nothing refused, the step making it at the command's own width.
 
-    THE CAP MAY COST TIME, NEVER THE VERDICT. Its sweep runs at one job
-    (`one_job_proof`), so a proof that ends `could-not-prove` there - the
-    helper sizing its deadline off recorded costs and starting no run, or a
-    leg timing out - may have the cap to thank rather than the task, and is
+    THE CAP MAY COST TIME, NEVER THE VERDICT. Beside the gate a sweep runs at
+    one job (`one_job_proof`), so a proof that ends `could-not-prove` there -
+    the helper sizing its deadline off recorded costs and starting no run, or
+    a leg timing out - may have the cap to thank rather than the task, and is
     not held: `proof_step` makes it again in the step, as the serial schedule
     would have. A sweep the cap would cost its narrowing is left before any
-    run. A refusal is about the work, not the width, and is returned as
+    run. A command `one_job` leaves as it is - no sweep in it - ran at its own
+    width already, so its `could-not-prove` is held as the step would hold it,
+    asked the same re-proof question; making it again would run the very same
+    argv. A refusal is about the work, not the width, and is returned as
     `why`."""
-    if capped:
-        cmd, _basis = writer_test_command(manifest, phase, task,
-                                          suite_project(ctx, tree))
+    capped = False
+    if beside:
+        project = suite_project(ctx, tree)
+        cmd, _basis = writer_test_command(manifest, phase, task, project)
         if cmd is not None:
-            _argv, unfit = one_job_proof(cmd, suite_project(ctx, tree))
+            _argv, unfit = one_job_proof(cmd, project)
             if unfit is not None:
                 return None, unfit
+            capped = one_job(cmd) != [str(w) for w in cmd]
     held = writer_state(ctx, task)
     proof = held.get("proof")
     drift, changed = tree_since_proof(ctx, task, tree)
@@ -8763,13 +8784,19 @@ def proof_step(ctx, manifest, phase, task, seq, when, tree=None):
     covers it (`proof_held`) and runs nothing; it proves again when the tree
     moved since, or the block recorded nothing to tell. A child that LEFT its
     proof (`left`: the one-job cap may have cost it its verdict) held nothing,
-    so `prove_and_hold` makes it here at the command's own width.
+    so `prove_and_hold` makes it here at the command's own width. Every proof
+    made here is made with `beside`, so one that does not hold spends any gate
+    launch standing for the task as a refused child's does - with a mark or
+    without one, as when a drive killed during the proof made here left the
+    launch and dropped the mark - and the gate step after the writer's fix
+    launches it afresh rather than reading this run back.
 
     A MARK WITH NO OUTCOME IS READ BY THE CHILD'S OWN WORD. One the child never
     marked started is a proof that was never launched - `auto` ended before
     it ran the step's commands, or the main loop ran only the gate's - so the
     mark is dropped, the proof made here, and the gate's launch left as it is
-    for the gate step to wait on or read back: nobody's run is discarded. One
+    for the gate step to wait on or read back while the proof holds: nobody's
+    run is discarded that could still be the verdict. One
     whose child (`pid`) still runs is waited on (`beside_wait`), the mark
     kept. One whose child is gone ended before it wrote an outcome, and its
     exit halted the gate as a refusal's does, so the gate is spent the same
@@ -8787,12 +8814,15 @@ def proof_step(ctx, manifest, phase, task, seq, when, tree=None):
         if done:
             ctx["did"].extend(str(d) for d in mark.get("did") or [])
         if done and not mark.get("refused"):
-            return prove_and_hold(ctx, manifest, phase, task, when, tree)
+            return prove_and_hold(ctx, manifest, phase, task, when, tree,
+                                  beside=True)
         if not done and not mark.get("started"):
             ctx["did"].append("%s: the red-first proof launched beside the gate "
                               "never started; made here, the gate's launch left "
-                              "as it is" % (task["id"],))
-            return prove_and_hold(ctx, manifest, phase, task, when, tree)
+                              "as it is unless the proof does not hold"
+                              % (task["id"],))
+            return prove_and_hold(ctx, manifest, phase, task, when, tree,
+                                  beside=True)
         stop = spend_beside_gate(ctx, task)
         if stop is not None:
             return stop
@@ -8801,12 +8831,13 @@ def proof_step(ctx, manifest, phase, task, seq, when, tree=None):
                       "result - its child (pid %s) ended before it wrote one; "
                       "made here instead, and the gate launched again after it"
                       % (task["id"], mark.get("pid")))
-            return prove_and_hold(ctx, manifest, phase, task, when, tree)
+            return prove_and_hold(ctx, manifest, phase, task, when, tree,
+                                  beside=True)
         return red_refused(ctx, task, str(mark["refused"]))
     why = beside_due(ctx, manifest, phase, task, tree)
     if why is not None:
         return launch_beside(ctx, phase, task, seq, when, why)
-    return prove_and_hold(ctx, manifest, phase, task, when, tree)
+    return prove_and_hold(ctx, manifest, phase, task, when, tree, beside=True)
 
 
 def beside_wait(ctx, task, mark):
@@ -8861,9 +8892,10 @@ def prove_beside(ctx, task_id, token):
     False): beside the gate that leg costs no wall time, and a fix leg left to
     the gate is one the filing must otherwise make after the gate whenever the
     gate's run cannot stand for it (`fix_leg_proof`). Its sweep runs at one job
-    (`proof_outcome` with `capped`), and a proof the cap may have cost its
+    (`proof_outcome` with `beside`), and a proof the cap may have cost its
     verdict is left to the next step, which makes it at the command's own
-    width (`left` on the mark). E_OK when the proof is held or left; E_STOPPED when it did not hold, which is what makes `auto` stop the
+    width (`left` on the mark); a command with no sweep in it ran at its own
+    width, so its `could-not-prove` is held. E_OK when the proof is held or left; E_STOPPED when it did not hold, which is what makes `auto` stop the
     gate; E_USAGE when no such launch is marked or it already ran."""
     manifest, phase = load_phase(ctx)
     task = _mio.tasks_by_id(manifest).get(task_id)
@@ -8880,7 +8912,7 @@ def prove_beside(ctx, task_id, token):
     keep_beside(ctx, task, mark)
     why, left = proof_outcome(ctx, manifest, phase, task,
                               mark.get("when") or "beside the task gate", None,
-                              by_gate=False, capped=True)
+                              by_gate=False, beside=True)
     if left is not None:
         ctx["did"].append("%s: red-first proof not held beside the gate - %s; "
                           "made at the command's own width in the next step"
