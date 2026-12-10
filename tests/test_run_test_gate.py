@@ -15947,6 +15947,80 @@ def _gate_reach_cases(check):
         _harness.remove_tree(root)
 
 
+def _whole_tree_reach_cases(check):
+    """`wtr`: a step that runs the whole tree reaches every suite its runner
+    collects, though it names no path - and only those.
+
+    THE PLAN RECORDS NO PATH-SCOPED SPELLING, so the derivation's `settled`
+    answer can never hold and the path-less sweep is the only thing that runs
+    the suites. `tests/test_m.py` imports `src/m.py` and sits under the
+    fixture sweep's one root; `checks/test_n.py` imports `src/n.py` and sits
+    under none, so a reading that took every suite of a bare step as run -
+    whatever its runner collects - fails wtr3, and one that took none fails
+    wtr1. The suites a gap names are read off the tree, so they carry the paths
+    the fixture put them at."""
+    root = _harness.fixture_root("run-test-gate-whole-reach-")
+    for sub in (("docs", "audit", "phases"), (".claude",), ("src",),
+                ("tests",), ("checks",), ("tools",)):
+        os.makedirs(os.path.join(root, *sub))
+    tally = "%d/%d cases passed" % (1, 1)
+
+    def suite_of(module):
+        return ("import os, sys\n"
+                "sys.path.insert(0, os.path.join(os.getcwd(), 'src'))\n"
+                "import %s\nprint('PASS t1 imports')\nprint(%r)\n"
+                % (module, tally))
+    for rel, body in (("src/m.py", "X = 1\n"), ("src/n.py", "Y = 1\n"),
+                      ("tests/test_m.py", suite_of("m")),
+                      ("checks/test_n.py", suite_of("n")),
+                      ("tools/sweep-selftests.py",
+                       "SWEEP_DIRS = (\"tests\",)\n"),
+                      ("tools/other.py", "print('ok')\n")):
+        with open(os.path.join(root, *rel.split("/")), "w") as fh:
+            fh.write(body)
+    sweep = "python3 tools/sweep-selftests.py"
+    manifest = {"meta": {"version": 3, "buildCommands": {"selftests": sweep}},
+                "phases": [{"id": "P1", "title": "one", "status": "in_progress",
+                            "tasks": [{"id": "P1.1", "title": "whole",
+                                       "status": "in_progress",
+                                       "files": ["src/m.py", "tests/test_m.py",
+                                                 "src/n.py"],
+                                       "tests": {"mode": "regression",
+                                                 "gate": ["selftests"]}}]}]}
+
+    def reach(commands):
+        got = M.gate_reach(root, manifest, "P1", "P1.1", commands, [], {}, {})
+        return dict((g.get("path"), g) for g in (got or {}).get("gaps") or [])
+    try:
+        _harness.git(None, "init", "-q", root, prefix=_PLAIN_GIT)
+        swept = reach([("selftests", sweep)])
+        check("wtr1 a gate whose sweep step takes no paths reports the task's "
+              "selected suites as reached - the module its collected suite "
+              "imports and that suite itself print no gap, where they were "
+              "said to be 'the gate runs none of them': %r" % (swept,),
+              "src/m.py" not in swept and "tests/test_m.py" not in swept)
+        other = reach([("other", "python3 tools/other.py")])
+        narrowed = reach([("selftests", sweep + " --only tests/x")])
+        # SECOND DIRECTION: a bare step that is no suite runner the plan or a
+        # collection rule knows, and the sweep carrying an option that may
+        # select cases, run nothing by this reading - a version that counted
+        # every path-less step as the whole tree passes wtr1 and fails here.
+        check("wtr2 SECOND-DIRECTION CASE: a path-less step that is not a "
+              "known suite runner, or the sweep with an option that may select "
+              "cases, still leaves the module a gap naming its suite at the "
+              "path the tree holds it at: %r" % ((other, narrowed),),
+              all(g.get("src/m.py", {}).get("suites") == ["tests/test_m.py"]
+                  and "runs none of them" in g["src/m.py"].get("why", "")
+                  for g in (other, narrowed)))
+        check("wtr3 ...and the bare sweep reaches only what its own roots "
+              "collect: a suite outside them leaves the module it reads a gap, "
+              "the suite named where it lives: %r" % (swept.get("src/n.py"),),
+              swept.get("src/n.py", {}).get("suites") == ["checks/test_n.py"]
+              and "runs none of them" in swept["src/n.py"].get("why", ""))
+    finally:
+        _harness.remove_tree(root)
+
+
 def _follower_cases(check):
     """A step that owes a follower prints one line; the run records it on the row
     as `followersOwed`, the record the drive regenerates or widens from."""
@@ -19221,6 +19295,7 @@ STAGES = (("swc-block", "_sweep_cases_cases"),
           ("sel-block", "_selection_cache_cases"),
           ("rbs-block", "_read_back_selection_cases"),
           ("grh-block", "_gate_reach_cases"),
+          ("wtr-block", "_whole_tree_reach_cases"),
           ("fo-block", "_follower_cases"),
           ("br-block", "_base_red_cases"),
           ("brc-block", "_base_red_case_cases"),

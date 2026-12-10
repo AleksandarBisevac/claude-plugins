@@ -2737,7 +2737,8 @@ warning here and `audit-task.py`'s list-flag reader; `joined_tests_add_parts(val
 `tests.add` reading, where each part has to be a whole entry, so a bare file name after a
 described `<path>: <text>` part is that part's prose rather than a second entry. `gate_reach_gaps(asked, runs, answers)`
 is the comparison `run-test-gate.py`'s gate-reach reading makes: each declared path no suite the
-run carries reaches, as `{path, why, suites}` - the reason in the affected-test derivation's
+run carries reaches - `runs` holding the suites a whole-tree step runs beside the paths its
+entries name, each suite named as handed in (`gr5`) - as `{path, why, suites}` - the reason in the affected-test derivation's
 terms and the suites it selects as a list beside it, never joined into the reason; a widening's
 own reason is a `cause` beside the fixed `why`, so a writer bounds the varying part alone - and a
 path with no answer named as not asked rather than counted as reached. Also the
@@ -5938,7 +5939,15 @@ for the files its suites read, so a `--task` run with a gate of its own says whi
 declared files no suite of that run reaches - the declared entries, the suites the affected steps
 added, and the phase gate's entries when the selection widened to it. Each declared file is asked
 of `_affected_tests.reach_answers` alone, over the `seen` the run's affected gathering already
-filled, and `_manifest_phases.gate_reach_gaps` compares the answers with `_affected_tests.gate_runs`.
+filled, and `_manifest_phases.gate_reach_gaps` compares the answers with `_affected_tests.gate_runs`
+and with `whole_tree_suites`: a step that calls a suite runner with no path and no option that may
+select cases (`_bare_runner`) names no path, yet runs every suite its runner's own collection rule
+takes - the sweep's `SWEEP_DIRS`, pytest's configuration, each read as text through
+`_runner_collects.collects` with nothing started - and, only where that reading cannot tell, every
+suite of a kind the plan spells the runner with (`_suite_command._runs_whole_tree`). A plan
+recording no path-scoped spelling has no `settled` answer, so without it a bare sweep's suites
+were reported unrun while the same run ran them; a suite outside every sweep root still is
+(`wtr1`-`wtr3`). Suites are named where the derivation read them off the tree, never re-rooted.
 A `files` entry is a literal path whatever characters it holds (`_task_outputs.entry_is_pattern`),
 so `app/[slug]/page.tsx` is asked; a directory is named as not asked. Each gap prints one
 `gate reach: <path> -- <why>: <suites>` line under `covers:`, and the result and the evidence row

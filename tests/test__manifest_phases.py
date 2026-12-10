@@ -1769,6 +1769,22 @@ def _cases(check):
           len(_gr_wide) == 1
           and _gr_wide[0].get("why") == _gr_why.get("src/b.py")
           and _gr_wide[0].get("suites") == _gr_many)
+    # A suite is named and compared at the path the derivation read it at -
+    # where the tree keeps its suites - never re-rooted under a layout this
+    # repository retired: a comparison that re-rooted it would print a path no
+    # run holds, and would miss the run that holds it.
+    _gr_src = "plugins/audit/scripts/git/close-phase.py"
+    _gr_at = {_gr_src: {"suites": ["tests/test_close_phase.py"],
+                        "widen": None, "settled": False}}
+    _gr_named = M.gate_reach_gaps([_gr_src], [], _gr_at)
+    _gr_ran = M.gate_reach_gaps([_gr_src], ["tests/test_close_phase.py"],
+                                _gr_at)
+    check("gr5 a selected suite is named at tests/test_<name>.py, never under "
+          "plugins/audit/tests/, and the gate running it at that path reaches "
+          "the file: %r" % ((_gr_named, _gr_ran),),
+          [g.get("suites") for g in _gr_named] == [["tests/test_close_phase.py"]]
+          and "plugins/audit/tests/" not in repr(_gr_named)
+          and _gr_ran == [])
 
     # --- what a derived gate's slot may be handed ---------------------------
     # Each path beside the kind it is and whether a suite-taking slot and a

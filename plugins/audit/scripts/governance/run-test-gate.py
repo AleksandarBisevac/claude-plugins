@@ -174,6 +174,11 @@ import _invariants  # noqa: E402  (record_rels/is_record_path: the one definitio
 import _manifest_rules as _rules  # noqa: E402  (bound_validator: the plan revalidated with a held full run in place)
 import _config_rules  # noqa: E402  (phase_gate_only_split: the one reading of
 #                                    executor.phaseGateOnly, the writer's too)
+import _suite_command as _suite_cmd  # noqa: E402  (_suite_runner/_selects_cases/
+#                                    _runs_whole_tree: the one reading of a step
+#                                    that calls a suite runner with no path)
+import _runner_collects as _collects  # noqa: E402  (collects: which suites that
+#                                     runner's own collection rule takes)
 
 E_OK, E_FAIL, E_ASK = 0, 1, 2
 # A `--record` run (green or red) whose record in the plan could not be stored -
@@ -3461,6 +3466,71 @@ def _names_one_file(tree, path):
                 or os.path.isdir(os.path.join(tree, *path.split("/"))))
 
 
+# A STEP THAT TAKES NO PATH CAN STILL RUN EVERY SUITE. `gate_runs` reads the
+# paths an entry names, so a sweep called bare names none, and a reach built on
+# that alone reported a suite unrun while the same run's sweep ran it. A plan
+# recording no path-scoped spelling has no `settled` answer to fall back on
+# (`_affected_tests.path_reach`), which is where that report came from.
+def _no_listing(_runner, _project):
+    """A runner listing that lists nothing, so `_runner_collects.collects`
+    answers from the runner's configuration read as text and starts nothing."""
+    return None
+
+
+def _bare_runner(command):
+    """The `_runner_collects` name of the runner `command` calls with no path
+    and no option that may select cases - `sweep` for the project's own sweep,
+    `pytest` for `-m pytest` - or "" for a bare runner that table does not
+    name; None when `command` is not one simple command calling a suite runner
+    bare (`_suite_command._suite_runner`, `_selects_cases`)."""
+    words = _phases.gate_entry_commands(command)
+    read = _suite_cmd._suite_runner(words[0]) if len(words) == 1 else None
+    if (read is None or read[2]
+            or _suite_cmd._selects_cases(words[0], read[1])):
+        return None
+    if _suite_cmd._runs_sweep(words[0]):
+        return _collects.SWEEP
+    return "pytest" if read[0] == ("module", "pytest") else ""
+
+
+def whole_tree_suites(tree, manifest, commands, suites):
+    """The suites of `suites`, in order, once each, that a step of `commands`
+    runs by running the whole tree.
+
+    A step is such a run when it calls a suite runner with no path and no
+    option that may select cases (`_bare_runner`). It runs a suite when that
+    runner's own collection rule, read from `tree` as text, collects it
+    (`_runner_collects.collects`): the sweep's `SWEEP_DIRS`, pytest's
+    configuration. That reading is where the suites live, so a suite outside
+    every sweep root stays unrun however the derivation named it. Only when the
+    reading cannot tell, or the runner is one it does not name, does the plan's
+    own spelling of that runner with suites of the suite's kind decide
+    (`_suite_command._runs_whole_tree`, the premise `left_to_run` states for an
+    unscoped call)."""
+    bare = [(command, _bare_runner(command)) for command in commands or []]
+    bare = [(command, runner) for command, runner in bare if runner is not None]
+    if not bare:
+        return []
+    known = _suite_cmd.suite_taking_runners(manifest)
+    out = []
+    for suite in suites or []:
+        if suite not in out and any(_bare_runs(tree, known, c, r, suite)
+                                    for c, r in bare):
+            out.append(suite)
+    return out
+
+
+def _bare_runs(tree, known, command, runner, suite):
+    """Whether the bare step `command`, calling `runner`, runs `suite` - see
+    `whole_tree_suites` for the order the two readings are asked in."""
+    if runner:
+        answer = _collects.collects(suite, runner, tree,
+                                    lister=_no_listing)["answer"]
+        if answer != _collects.COULD_NOT_TELL:
+            return answer == _collects.COLLECTED
+    return _suite_cmd._runs_whole_tree(command, known, suite)
+
+
 def gate_reach(tree, manifest, phase_id, task_id, commands, extra, info, seen,
                project=None, manifest_path=None):
     """`{gaps}` - `[{path, why, suites}]` for each declared file no suite of the
@@ -3473,7 +3543,9 @@ def gate_reach(tree, manifest, phase_id, task_id, commands, extra, info, seen,
     and - when the selection widened to the phase gate - the phase gate's own
     entries. Each declared file is asked alone (`_affected_tests.reach_answers`)
     over `seen`, the answers the run's affected gathering already holds; the
-    comparison is `_manifest_phases.gate_reach_gaps`.
+    comparison is `_manifest_phases.gate_reach_gaps`. A suite a step of the
+    run reaches by running the whole tree (`whole_tree_suites`) is run, though
+    no entry names its path.
 
     `project` and `manifest_path`, handed together, keep the answers per tree
     identity as the selection is (`kept_answer` under `reach_key`): a task's
@@ -3507,6 +3579,18 @@ def gate_reach(tree, manifest, phase_id, task_id, commands, extra, info, seen,
                        if keyed else None),
         lambda: _affected.reach_answers(tree, meta, phase, entries, runs,
                                         asked, seen))
+    build = meta.get("buildCommands")
+    build = build if isinstance(build, dict) else {}
+    # The run's own steps carry their commands; a phase-gate entry the
+    # widening added above is a name, read through `buildCommands`.
+    steps = [c for _n, c in list(commands) + list(extra or [])]
+    steps += [build.get(e, e) for e in entries[len(names):]
+              if isinstance(build.get(e, e), str)]
+    open_suites = [s for a in (answers or {}).values()
+                   if isinstance(a, dict) and not a.get("settled")
+                   for s in a.get("suites") or []
+                   if isinstance(s, str) and s not in runs]
+    runs = runs + whole_tree_suites(tree, manifest, steps, open_suites)
     return {"gaps": _phases.gate_reach_gaps(files, runs, answers)}
 
 

@@ -1757,7 +1757,11 @@ def gate_reach_gaps(asked, runs, answers):
     reading of which suites reach a path is `_affected_tests.select`'s, made by
     the caller, which hands it in.
 
-    `runs` is the paths the gate runs the cases of (`_affected_tests.gate_runs`).
+    `runs` is the paths the gate runs the cases of: those its entries name
+    (`_affected_tests.gate_runs`), and the suites a step running the whole tree
+    runs (`run-test-gate.py`'s `whole_tree_suites`), which no entry names. The
+    suites are compared and named as the derivation hands them, never re-rooted:
+    the derivation reads them off the tree, so they sit where its suites live.
     `answers[path]` is the derivation's answer for that path alone:
     `{suites, widen, settled}` - the suites it selects, the widening it could
     not answer past, and whether a declared entry is the unscoped call that
