@@ -1312,7 +1312,7 @@
     {
       "id": "P207",
       "title": "The drive's task gate runs once, beside red-first, on every core, and the writer is told it need not run the sweep",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P207.json"
     }
   ],

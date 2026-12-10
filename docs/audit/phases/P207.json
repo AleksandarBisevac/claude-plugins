@@ -1,7 +1,7 @@
 {
   "id": "P207",
   "title": "The drive's task gate runs once, beside red-first, on every core, and the writer is told it need not run the sweep",
-  "status": "in_progress",
+  "status": "done",
   "description": "Measured on probe-904cb085 (scratchpad wall-after-p206.md): over 8 tasks plain wall 4183 s, plugin 7338 s. The drive's task gate is ~2390 s, 98% of it one full sweep per run. (1) BF4.2 and P124.12 ran the full gate twice although the first run was green and the resume changed no byte (gateDigest identical): clauses_uncovered is asked only at a green gate (drive-phase.py ~8011), the drive's no-json resume marks the earlier run spent, and the next launch measures again - 572 s, 24% of gate time. (2) Red-first proofs run serially before the gate (276 s) and again after it over an unchanged tree in 5 tasks (93 s; treeMutated empty). (3) The sweep runs on cores-2 (8 of 10 here) because only CI=true lifts it, though nobody types during a drive-owned gate. (4) Gate selection (affected-test reach) costs 0.3-34 s per run and is recomputed for the launch and for every read-back - 126 s in all. (5) Writers reran the sweep or a slow suite themselves (P122.3 ran a full --jobs 4 sweep, 216 s; P128.38 ran a 130 s suite five times) which the drive then reran. Also seen: k11a's output said 'gate reach ... the gate runs none of them: plugins/audit/tests/test_close_phase.py' while the same run's unscoped sweep ran tests/test_close_phase.py - the reach line ignores a path-less sweep step and names a retired path.",
   "desiredOutcome": "On probe runs of the shape of probe-904cb085 (8 tasks, plugin 904cb085), every task still ends done with the same gate verdicts, and the predicted W1 falls from 1.755 toward 1.5: no task runs its full gate twice because the writer's answer was unreadable, red-first is not on the critical path behind the gate, no re-proof runs over an unchanged tree, the drive's gate sweep uses every core, one reach selection serves a task's launch and read-back, and the driven writer is told the drive runs the full sweep after it",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "904cb0854b45ee3c1cf8e588752af639c0b0d39d",
   "branch": "audit/p207-the-drive-s-task-gate-runs-onc",
-  "mergedAt": null,
+  "mergedAt": "2026-12-10T08:58:39Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -7997,5 +7997,6 @@
     "runId": "2026-12-10T08:55:21Z.5fa7fe",
     "status": "passed",
     "at": "2026-12-10T08:55:21Z"
-  }
+  },
+  "mergedHead": "16d4a00a19be9084c84c28ef2d1e1cca5ba9405d"
 }
