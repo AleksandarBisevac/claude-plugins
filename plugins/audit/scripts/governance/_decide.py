@@ -109,10 +109,11 @@ DECISIONS = {
     # The red-first proof of a writer's work did not hold: back to its session.
     "red-refused-writer": (("resume", "block"), ("block",)),
     "red-refused": (("retry", "block"), ("block",)),
-    # A green gate over a writer's work whose last message leaves a clause
-    # unanswered: back to the session while a round is left, else a fresh retry.
-    # A message with no readable JSON answer is resumed with no model turn, once
-    # per start (`_clause_gap_turn`); a readable answer's gap is always asked.
+    # A writer's last message that leaves a clause unanswered, read before the
+    # task gate is launched and again at the filing (`writer_answer`): back to
+    # the session while a round is left, else a fresh retry. A message with no
+    # readable JSON answer is resumed with no model turn, once per start
+    # (`_clause_gap_turn`); a readable answer's gap is always asked.
     "clauses-uncovered-writer": (("resume", "block"), ("block",)),
     # A writer's claim the drive's own act left bound to no tree - a widen, or
     # an integration that merged a sibling's bytes - whose own files no longer
@@ -360,10 +361,11 @@ def _no_verdict_turn(facts):
 
 
 def _clause_gap_turn(facts):
-    """A writer's last message that leaves acceptance clauses uncovered at a
-    green gate: `auto-resume` sends it back to the session that wrote it with no
-    model turn, `ask-writer` asks `clauses-uncovered-writer`, `ask` asks the
-    plain `clauses-uncovered`.
+    """A writer's last message that leaves acceptance clauses uncovered, read
+    before the task gate is launched and again at the filing (`writer_answer`):
+    `auto-resume` sends it back to the session that wrote it with no model turn,
+    `ask-writer` asks `clauses-uncovered-writer`, `ask` asks the plain
+    `clauses-uncovered`.
 
     WHY ONE CAUSE IS ANSWERED HERE AND THE OTHER IS ASKED. A message holding no
     readable JSON answer (`noJson`) has graded nothing - the writer answered no

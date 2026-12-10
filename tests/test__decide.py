@@ -24,6 +24,7 @@ WHAT IS PINNED, and why each one is here rather than trusted:
 Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
 import builtins
+import inspect
 import io
 import os
 import subprocess
@@ -255,6 +256,7 @@ def _cases(check):
           and M.verb_of("decide-review-high") == "judge")
 
     _clause_gap_cases(check)
+    _clause_gap_prose_cases(check)
     _answer_cases(check)
 
 
@@ -278,6 +280,32 @@ def _clause_gap_cases(check):
           and got[(True, True, True, True)] == "ask-writer"
           and got[(False, True, True, True)] == "ask-writer"
           and asked == sorted(k for k in got if not (k[1] and k[2])))
+
+
+def _comment_above(source, opening):
+    """The `#` block directly above the first line opening with `opening`, as
+    one line of words."""
+    lines = [line.strip() for line in source.splitlines()]
+    end = next(i for i, line in enumerate(lines) if line.startswith(opening))
+    start = end
+    while start and lines[start - 1].startswith("#"):
+        start -= 1
+    return " ".join(" ".join(l.lstrip("#") for l in lines[start:end]).split())
+
+
+def _clause_gap_prose_cases(check):
+    """When the module says a clause gap is read. The drive reads it before it
+    launches the task gate and again at the filing (`writer_answer`), so a
+    sentence placing it at a green gate claims a run that has not happened."""
+    said = (_comment_above(inspect.getsource(M), '"clauses-uncovered-writer":'),
+            " ".join(M._clause_gap_turn.__doc__.split()))
+    wanted = ("read before the task gate is launched",
+              "again at the filing (`writer_answer`)")
+    check("dc21 the decision row's comment and `_clause_gap_turn` both say the "
+          "clause gap is read before the task gate is launched and again at "
+          "the filing, and neither places it at a green gate: %r" % (said,),
+          all(w in s for s in said for w in wanted)
+          and not any("green gate" in s.lower() for s in said))
 
 
 def _answer(computed, answered):
