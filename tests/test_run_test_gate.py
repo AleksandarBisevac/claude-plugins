@@ -19272,6 +19272,61 @@ def _step_time_repeat_cases(check):
 # One row per block, in the order a run in one process printed them; the sweep
 # runs each as a job of its own (the `blocks, not suites` model in
 # tools/sweep-selftests.py), so a block is the unit a Windows leg waits on.
+def _unattended_mark_cases(check):
+    """`um`: the mark a drive's gate run hands every command it starts. The
+    name is a LITERAL here, since a project's runner reads it by that spelling."""
+    name = "AUDIT_GATE_UNATTENDED"
+    root, mp, _shard = _lr_repo()
+    seen = _harness.fixture_root("run-test-gate-unattended-")
+    held = os.environ.pop(name, None)
+    try:
+        said = os.path.join(seen, "said")
+        with open(mp) as fh:
+            plan = json.load(fh)
+        plan["meta"]["buildCommands"]["ok"] = (
+            'printf %%s "${%s-unset}" > %s' % (name, shlex.quote(said)))
+        with open(mp, "w") as fh:
+            json.dump(plan, fh)
+
+        def _carried(*extra):
+            if os.path.exists(said):
+                os.remove(said)
+            code = M.main([mp, "P1", "--project-dir", root, "--record",
+                           "--no-reuse", "--task", "P1.1"] + list(extra),
+                          out=lambda line: None)
+            if not os.path.exists(said):
+                return code, None, os.environ.get(name)
+            with open(said) as fh:
+                return code, fh.read(), os.environ.get(name)
+
+        receipt = os.path.join(seen, "receipt")
+        background = _carried("--launch", "um-tok", "--receipt", receipt)
+        check("um1 a gate the drive launches in the background (`--launch`, "
+              "`--receipt`) carries the unattended mark in its command's "
+              "environment, and the mark ends with the run: %r" % (background,),
+              background == (M.E_OK, "true", None))
+        own = _carried("--receipt", receipt)
+        check("um2 ...and so does the run the drive makes in its own step, "
+              "which names a receipt and no launch: %r" % (own,),
+              own == (M.E_OK, "true", None))
+        # THE SECOND DIRECTION: um1 and um2 pass against a mark set always.
+        hand = _carried()
+        check("um3 a run typed by hand names neither flag and carries no mark: "
+              "%r" % (hand,), hand == (M.E_OK, "unset", None))
+        sweep = _loader.load(os.path.join(_output.REPO_ROOT, "tools",
+                                          "sweep-selftests.py"))
+        read = sweep.default_jobs(14, {M.UNATTENDED_ENV: M.UNATTENDED_VALUE})
+        check("um4 this repository's sweep reads the mark by the name and value "
+              "this module sets: %r" % ((read, sweep.UNATTENDED_ENV),),
+              read == 14 and sweep.UNATTENDED_ENV == M.UNATTENDED_ENV == name
+              and sweep.UNATTENDED_VALUE == M.UNATTENDED_VALUE)
+    finally:
+        if held is not None:
+            os.environ[name] = held
+        shutil.rmtree(root, ignore_errors=True)
+        shutil.rmtree(seen, ignore_errors=True)
+
+
 STAGES = (("swc-block", "_sweep_cases_cases"),
           ("stt-block", "_step_time_cases"),
           ("pgt-block", "_pre_gate_cases"),
@@ -19350,7 +19405,8 @@ STAGES = (("swc-block", "_sweep_cases_cases"),
           ("fro-block", "_full_review_only_cases"),
           ("hrp-block", "_hand_run_project_cases"),
           ("sm-block", "_selection_miss_cases"),
-          ("sc-block", "_selection_code_cases"))
+          ("sc-block", "_selection_code_cases"),
+          ("um-block", "_unattended_mark_cases"))
 
 
 if __name__ == "__main__":

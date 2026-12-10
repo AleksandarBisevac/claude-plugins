@@ -3,7 +3,7 @@
 Run every `--selftest` in the tree, in parallel, under the STRICTEST of the three
 sweeps that used to exist.
 
-    tools/sweep-selftests.py                     # the sweep, all cores but two (every core under CI=true)
+    tools/sweep-selftests.py                     # the sweep, all cores but two (every core under CI=true or an unattended gate)
     tools/sweep-selftests.py PATH [PATH ...]     # only these suites, repo-relative; any other path is refused
     tools/sweep-selftests.py --shard 2/3         # the second of three cost-balanced parts
     tools/sweep-selftests.py --record-costs .github/sweep-costs.json   # write per-file timings
@@ -125,6 +125,14 @@ import _output_lints  # noqa: E402  (selftest_coverage: which modules have a sui
 import _runner_output  # noqa: E402  (plain_text: the one reading of a run's line ends)
 import _loader  # noqa: E402  (load_hooks_config: the writer-session marker's name)
 import _journal_io  # noqa: E402  (DRIVE_ORIGIN_ENV: the drive's origin mark)
+
+# THE UNATTENDED MARK, read by its published name as any project's runner reads
+# it. `run-test-gate.UNATTENDED_ENV` is the source, and it is not loaded here:
+# that import would give every suite reaching this file an edge into the gate
+# runner and all it imports, and the per-task selection reads those edges. The
+# `um` cases in `tests/test_run_test_gate.py` fail when the two part.
+UNATTENDED_ENV = "AUDIT_GATE_UNATTENDED"
+UNATTENDED_VALUE = "true"
 
 
 def child_text(raw):
@@ -469,13 +477,16 @@ def home_env(home):
 # `_journal_io`, which is what reads the mark. The session subject says which task
 # or phase a runner-started session is for, so a sweep typed inside one would hand
 # every hook a suite starts that task; its name is read off the hooks' `_config`.
+# The unattended mark of a drive's gate run is one of the family too: it says who
+# started THIS run, and a suite's own sweep or gate run must not read it.
 # Nothing is allowed through by name:
 # CI's runners carry none of this family, and a suite that needs one of them sets it.
 SESSION_PREFIX = "CLAUDE_"
 SESSION_NAMES = ("CLAUDECODE", "AUDIT_LOCK_TOKENS",
                  _loader.load_hooks_config().WRITER_SESSION_ENV,
                  _loader.load_hooks_config().SESSION_SUBJECT_ENV,
-                 _journal_io.DRIVE_ORIGIN_ENV)
+                 _journal_io.DRIVE_ORIGIN_ENV,
+                 UNATTENDED_ENV)
 
 # AN IDENTITY THE CALLER EXPORTS IS AMBIENT TOO. Refusing git's guess closes only
 # half of it: a developer with one of these exported hands every suite an identity
@@ -1602,15 +1613,22 @@ def grade(rel_path, code, output, debris=()):
 
 # --- the sweep ----------------------------------------------------------------
 def default_jobs(cpus=None, environ=None):
-    """All cores but two on a workstation, every core on a CI runner, never below one.
+    """All cores but two on a workstation, every core on a CI runner or an
+    unattended gate run, never below one.
 
     Two are left for the machine that is also running an editor and a browser gate;
     below one is not a number of workers. A CI runner (`CI=true`, which GitHub
     Actions sets on every job) has nobody typing on it, and keeping two of its four
     cores idle is what made the windows leg print `2 workers` and take twice as long.
+
+    A gate run the plugin marked (`UNATTENDED_ENV`) has nobody
+    typing at it either. The mark moves this count alone: `on_ci` does not read it,
+    so the deadline and whatever else asks for a CI runner stay as they were.
     """
     cpus = cpus if cpus is not None else (os.cpu_count() or 1)
-    if on_ci(environ):
+    environ = os.environ if environ is None else environ
+    marked = environ.get(UNATTENDED_ENV, "") == UNATTENDED_VALUE
+    if marked or on_ci(environ):
         return max(1, cpus)
     return max(1, cpus - 2)
 
@@ -4361,6 +4379,24 @@ def _cases(check):
           "single-core runner still runs",
           default_jobs(14, {}) == 12 and default_jobs(1, {}) == 1
           and default_jobs(2, {}) == 1)
+    # A LITERAL, for the reason se0w's is.
+    _um = {"AUDIT_GATE_UNATTENDED": "true"}
+    check("jm1 the unattended mark of a drive's gate run takes every core with "
+          "CI unset, and moves nothing else CI=true does: no runner, no "
+          "deadline: %r" % ((default_jobs(14, _um), on_ci(_um),
+                             sweep_deadline(_um)),),
+          default_jobs(14, _um) == 14 and not on_ci(_um)
+          and sweep_deadline(_um) is None)
+    # THE SECOND DIRECTION: jm1 passes against a read of the name's presence.
+    check("jm2 ...and a mark that does not say true leaves two cores",
+          default_jobs(14, {"AUDIT_GATE_UNATTENDED": ""}) == 12
+          and default_jobs(14, {"AUDIT_GATE_UNATTENDED": "false"}) == 12)
+    _um_amb = ambient_env({"AUDIT_GATE_UNATTENDED": "true", "PATH": "/bin"})
+    check("se0u the unattended mark is dropped from what a child is handed, so "
+          "no suite's own sweep or gate run reads this run's: %r"
+          % (sorted(_um_amb),),
+          "AUDIT_GATE_UNATTENDED" not in _um_amb
+          and _um_amb.get("PATH") == "/bin")
 
     v = _flag_value(["--jobs", "4"], "--jobs", 99)
     w = _flag_value(["--jobs=4"], "--jobs", 99)

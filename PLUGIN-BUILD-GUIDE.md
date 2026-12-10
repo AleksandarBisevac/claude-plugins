@@ -6054,6 +6054,19 @@ changes what every step reads, and a copy of the project has none of its ignored
 `bc1`-`bc4` and `be1`-`be5` drive the comparison; the `bod` cases the derived step's base; the
 drive's `bm`, `bdr` and `bt` cases drive `--base-of`.
 
+**THE UNATTENDED MARK - a contract a project's runner may read.** A run of this script that is
+passed `--launch` or `--receipt` sets `AUDIT_GATE_UNATTENDED=true` (`UNATTENDED_ENV`,
+`UNATTENDED_VALUE`, the source of both) in its own environment, so every command it
+starts inherits it, and puts the environment back when the run ends. The drive passes those flags
+to a task gate, in the background or in its own step, and to a phase gate it launches in the
+background: nobody is typing at those runs, so a runner may take every core. It says that and
+nothing else - it is not `CI=true`, and nothing asks a runner to change anything else on it. A run
+naming neither flag sets nothing, and leaves a mark the caller exported as it came; that covers a
+hand run that names neither, a `--base-of` measurement and a phase gate the drive runs in its own
+step. This repository's sweep reads it for its job count alone (`default_jobs`) and drops it from
+the children it starts, with the session's other variables. The `um` cases hold the setting in
+both directions.
+
 ### `plugins/audit/scripts/governance/full-gate.py`
 `full-gate.py <manifest> [--project-dir DIR]`, or
 `full-gate.py <manifest> --learn-from RUNID [--project-dir DIR]`, or
@@ -7525,8 +7538,11 @@ with no sweep in it is one the cap leaves as it is, so it already ran at its own
 `could-not-prove` is held as the step would hold it, under the same re-proof check, and never made
 a second time over the same argv. Never beside a gate one of whose resolved commands starts such a
 pool other than the sweep. The sweep is the gate's assumed width - every core but two on a
-workstation - and the proof goes only into those idle cores, which hold the `PROOF_WIDTH`
-processes the helper runs at once (its baseline and task legs together, then the fix leg). What
+workstation - and admission counts those idle cores as holding the `PROOF_WIDTH`
+processes the helper runs at once (its baseline and task legs together, then the fix leg). A
+runner that reads the unattended mark (`run-test-gate.py`, above; this repository's sweep does)
+takes every core in a launched gate, so there the proof shares them: `beside_fits` does not read
+the mark, and what the sharing costs has not been measured. What
 is not checked: a command of a shape `pool_runner` does not know is taken as one process per
 leg, and a gate command of such a shape as leaving the cores the sweep leaves. A configuration
 file that turns a pool on, a suite that starts processes of its own, and the suites the gate's

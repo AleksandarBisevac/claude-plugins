@@ -102,6 +102,7 @@ Exit codes:
 """
 import argparse
 import ast
+import contextlib
 import filecmp
 import json
 import os
@@ -8304,11 +8305,46 @@ def build_parser():
     return _claude_home.attach_usage_hint(p)
 
 
+# THE UNATTENDED MARK, and this is its source. A project's own runner may read it
+# by name, so the name and its value are a published contract
+# (`PLUGIN-BUILD-GUIDE.md`); this repository's sweep is one such reader.
+UNATTENDED_ENV = "AUDIT_GATE_UNATTENDED"
+UNATTENDED_VALUE = "true"
+
+
+@contextlib.contextmanager
+def unattended_mark(unattended):
+    """`UNATTENDED_ENV` set in this process's environment for the block when
+    `unattended`, so every command the run starts inherits it, and put back as
+    it was afterwards. Otherwise the environment is left as it came, a mark the
+    caller exported included."""
+    if not unattended:
+        yield
+        return
+    held = os.environ.get(UNATTENDED_ENV)
+    os.environ[UNATTENDED_ENV] = UNATTENDED_VALUE
+    try:
+        yield
+    finally:
+        if held is None:
+            os.environ.pop(UNATTENDED_ENV, None)
+        else:
+            os.environ[UNATTENDED_ENV] = held
+
+
 def main(argv, out=print):
     try:
         args = build_parser().parse_intermixed_args(argv)
     except SystemExit as exc:
         return E_ASK if exc.code else E_OK
+    # `--launch` and `--receipt` are what the drive passes a gate run it makes,
+    # in the background or in its own step: nobody is typing at that run.
+    with unattended_mark(args.launch is not None or args.receipt is not None):
+        return _answer(args, out)
+
+
+def _answer(args, out):
+    """The exit code of the run `args` asks for, printed through `out`."""
     # THE THIRD ARM, BEFORE ANYTHING ELSE IS ASKED. `--full` asks about the
     # whole product rather than one phase or one task, so a phase positional
     # beside it and a `--task` beside it are both a caller asking two
