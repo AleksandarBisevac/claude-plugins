@@ -2647,7 +2647,9 @@
       "P207.5",
       "P207.6",
       "P207.7-wcw",
-      "P207.4"
+      "P207.4",
+      "P207.12-wcw",
+      "P207.13-wcw"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -5928,7 +5930,8 @@
       "P203.4-u1a",
       "P207.3",
       "P207.4",
-      "P207.5"
+      "P207.5",
+      "P207.12-wcw"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
@@ -12755,7 +12758,9 @@
       "P206.4-j1a",
       "P207.1",
       "P207.2",
-      "P207.7-wcw"
+      "P207.7-wcw",
+      "P207.12-wcw",
+      "P207.13-wcw"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -15690,7 +15695,9 @@
       "P206.4-j1a",
       "P207.1",
       "P207.2",
-      "P207.7-wcw"
+      "P207.7-wcw",
+      "P207.12-wcw",
+      "P207.13-wcw"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -16022,7 +16029,8 @@
       "P207.3",
       "P207.4",
       "P207.5",
-      "P207.11-wcw"
+      "P207.11-wcw",
+      "P207.12-wcw"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -17353,6 +17361,18 @@
     ],
     "changelog.d/P207.7-wcw.fixed.md": [
       "P207.11-wcw"
+    ],
+    "changelog.d/P207.2.changed.md": [
+      "P207.12-wcw"
+    ],
+    "changelog.d/P207.4.fixed.md": [
+      "P207.12-wcw"
+    ],
+    "changelog.d/P207.5.changed.md": [
+      "P207.12-wcw"
+    ],
+    "changelog.d/P207.13-wcw.fixed.md": [
+      "P207.13-wcw"
     ]
   },
   "bugs": [

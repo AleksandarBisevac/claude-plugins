@@ -19313,6 +19313,13 @@ def _unattended_mark_cases(check):
         hand = _carried()
         check("um3 a run typed by hand names neither flag and carries no mark: "
               "%r" % (hand,), hand == (M.E_OK, "unset", None))
+        shared = _carried("--launch", "um-tok", "--receipt", receipt,
+                          M.SHARE_CORES_FLAG)
+        check("um5 a gate the drive launches with a red-first proof beside it "
+              "(`--share-cores` beside `--launch`) carries no mark, so the "
+              "runner keeps its default width: %r" % (shared,),
+              shared == (M.E_OK, "unset", None)
+              and M.SHARE_CORES_FLAG == "--share-cores")
         sweep = _loader.load(os.path.join(_output.REPO_ROOT, "tools",
                                           "sweep-selftests.py"))
         read = sweep.default_jobs(14, {M.UNATTENDED_ENV: M.UNATTENDED_VALUE})

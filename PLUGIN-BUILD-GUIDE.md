@@ -6063,7 +6063,10 @@ background: nobody is typing at those runs, so a runner may take every core. It 
 nothing else - it is not `CI=true`, and nothing asks a runner to change anything else on it. A run
 naming neither flag sets nothing, and leaves a mark the caller exported as it came; that covers a
 hand run that names neither, a `--base-of` measurement and a phase gate the drive runs in its own
-step. This repository's sweep reads it for its job count alone (`default_jobs`) and drops it from
+step. Nor does a run also passed `--share-cores` (`SHARE_CORES_FLAG`, `marks_unattended`): the
+drive passes it to a task gate it launches with a red-first proof beside it, so a runner keeps its
+default width and the cores that leaves idle are the proof's (`drive-phase.py`'s `launch_gate`, below).
+This repository's sweep reads it for its job count alone (`default_jobs`) and drops it from
 the children it starts, with the session's other variables. The `um` cases hold the setting in
 both directions.
 
@@ -7539,10 +7542,14 @@ with no sweep in it is one the cap leaves as it is, so it already ran at its own
 a second time over the same argv. Never beside a gate one of whose resolved commands starts such a
 pool other than the sweep. The sweep is the gate's assumed width - every core but two on a
 workstation - and admission counts those idle cores as holding the `PROOF_WIDTH`
-processes the helper runs at once (its baseline and task legs together, then the fix leg). A
-runner that reads the unattended mark (`run-test-gate.py`, above; this repository's sweep does)
-takes every core in a launched gate, so there the proof shares them: `beside_fits` does not read
-the mark, and what the sharing costs has not been measured. What
+processes the helper runs at once (its baseline and task legs together, then the fix leg). That
+width holds for the gate a proof goes beside because the drive launches that gate with
+`--share-cores` (`launch_gate`, `with_shared_cores`): it carries no unattended mark
+(`run-test-gate.py`, above), which would have a runner reading it - this repository's sweep does -
+take every core as well. A gate launched with no proof beside it carries the mark, and so does a
+beside launch printed again alone - relaunched, or reprinted as the `run:` line of the wait a gate
+step prints (`gate_wait_said`), which the step reaches only with no proof child running - since
+both drop the flag; `pb15` reads each command through the gate's own parser and mark, both ways. What
 is not checked: a command of a shape `pool_runner` does not know is taken as one process per
 leg, and a gate command of such a shape as leaving the cores the sweep leaves. A configuration
 file that turns a pool on, a suite that starts processes of its own, and the suites the gate's

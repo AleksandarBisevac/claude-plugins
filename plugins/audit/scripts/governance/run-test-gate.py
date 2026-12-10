@@ -8266,6 +8266,11 @@ def build_parser():
     # its own, kept on the run's record (`_evidence_io.RECORD_KEY`), so it finds
     # the record of exactly this run rather than of whichever run came last.
     p.add_argument("--launch", dest="launch", default=None, metavar="TOKEN")
+    # A CALLER THAT STARTS ANOTHER PROCESS BESIDE THIS RUN - the drive, for a
+    # red-first proof launched with a task gate - says the cores are shared, so
+    # the run sets no unattended mark (`marks_unattended`) and a runner reading
+    # it keeps its default width.
+    p.add_argument(SHARE_CORES_FLAG, dest="share_cores", action="store_true")
     # The repair a refused pointer names. It runs the ledger against the plan and
     # nothing else - no gate, no subprocess - so it is safe to hand a human who
     # has just been told their pointer did not land.
@@ -8310,6 +8315,20 @@ def build_parser():
 # (`PLUGIN-BUILD-GUIDE.md`); this repository's sweep is one such reader.
 UNATTENDED_ENV = "AUDIT_GATE_UNATTENDED"
 UNATTENDED_VALUE = "true"
+# The flag a caller passes when a process of its own runs beside this one.
+# `drive-phase.py` mirrors the spelling, since an entry point may not import
+# another, and its `pb15` case parses the drive's own launch with this parser.
+SHARE_CORES_FLAG = "--share-cores"
+
+
+def marks_unattended(args):
+    """Whether this run sets `UNATTENDED_ENV`: it was passed `--launch` or
+    `--receipt`, which only the drive passes a gate run it makes - nobody is
+    typing at that run - and not `SHARE_CORES_FLAG`, which the drive passes a
+    gate it launches with a red-first proof beside it, whose processes would
+    otherwise be stacked on a runner that took every core."""
+    drive = args.launch is not None or args.receipt is not None
+    return drive and not args.share_cores
 
 
 @contextlib.contextmanager
@@ -8337,9 +8356,7 @@ def main(argv, out=print):
         args = build_parser().parse_intermixed_args(argv)
     except SystemExit as exc:
         return E_ASK if exc.code else E_OK
-    # `--launch` and `--receipt` are what the drive passes a gate run it makes,
-    # in the background or in its own step: nobody is typing at that run.
-    with unattended_mark(args.launch is not None or args.receipt is not None):
+    with unattended_mark(marks_unattended(args)):
         return _answer(args, out)
 
 

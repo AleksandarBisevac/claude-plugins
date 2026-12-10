@@ -22246,6 +22246,7 @@ def _proof_beside_units(check):
         _proof_beside_left_refused(check, M, task_u, phase, plan_u, state)
         _proof_beside_unmarked(check, M, task_u, phase, plan_u, state)
         _proof_beside_halt(check, M, state)
+        _proof_beside_cores(check, M, task_u, phase, plan_u, state)
     finally:
         _harness.remove_tree(state)
     _proof_beside_fits(check, M)
@@ -23004,6 +23005,78 @@ def _proof_beside_sweep_runs(check, M, task_u, phase, plan_u, proj):
           and isinstance(M.read_launch(ctx2, task_u), dict)
           and ((M.writer_state(ctx2, task_u).get("proof") or {}).get("block")
                or {}).get("status") == "proved")
+
+
+def _proof_beside_cores(check, M, task_u, phase, plan_u, state):
+    """`pb15`: the gate launched beside a proof leaves it the cores
+    `beside_fits` admitted it into. Each launch's own argv, as the drive marks
+    it, is read by `run-test-gate.py`'s real parser and set under its real mark,
+    so a flag the two spell apart goes red here as well."""
+    gate = _loader.load_script("run-test-gate.py", "rtg_pb15", cache=False)
+    name = gate.UNATTENDED_ENV
+    held = os.environ.pop(name, None)
+
+    def _env_of(launch, argv=None):
+        if argv is None:
+            argv = ((M.read_launch(_step_ctx(stateDir=state), task_u) or {})
+                    .get("argv") or [])
+        try:
+            args = gate.build_parser().parse_intermixed_args(argv[2:])
+        except SystemExit:
+            return launch, "unparsed", argv
+        with gate.unattended_mark(gate.marks_unattended(args)):
+            return launch, os.environ.get(name, "unset"), argv
+
+    def _waited():
+        # The wait the gate step prints over that launch while no run of it is
+        # recorded: its `run:` line is what a never-started gate is run with.
+        said = _caught(M.background_gate, _step_ctx(auto=True, stateDir=state),
+                       phase, task_u, None)
+        said = said[0] if isinstance(said, tuple) else said
+        runs = (((said or {}).get("signal") or {}).get("runs") or [""]) \
+            if isinstance(said, dict) else [""]
+        return shlex.split(runs[0])
+
+    stub, records = M.gate_args, M.recorded_runs
+    # The launch as the real verb would read it: its manifest and phase first.
+    M.gate_args = lambda ctx, phase_, task_, tree=None, **_k: [
+        "audit-plan.json", phase_["id"]] + stub(ctx, phase_, task_, tree)
+    M.recorded_runs = lambda ctx: {"rows": []}
+    try:
+        M.spend_launch(_step_ctx(stateDir=state), task_u)
+        M.keep_beside(_step_ctx(stateDir=state), task_u, None)
+        _caught(M.launch_beside, _step_ctx(auto=True, stateDir=state), phase,
+                task_u, 9, "round 9", M.AUTO_GATE_WHY)
+        beside = _env_of("beside")
+        M.keep_beside(_step_ctx(stateDir=state), task_u, None)
+        waited = _env_of("wait", _waited())
+        # A beside launch printed again with no proof beside it: the mark back.
+        stored = list(beside[2])
+        _caught(M.launch_gate, _step_ctx(auto=True, stateDir=state), phase,
+                task_u, None, stored)
+        again = _env_of("again")
+        M.spend_launch(_step_ctx(stateDir=state), task_u)
+        _caught(M.launch_gate, _step_ctx(auto=True, stateDir=state), phase,
+                task_u, None)
+        alone = _env_of("alone")
+    finally:
+        M.gate_args, M.recorded_runs = stub, records
+        M.spend_launch(_step_ctx(stateDir=state), task_u)
+        if held is not None:
+            os.environ[name] = held
+    got = [(launch, env) for launch, env, _argv in (beside, waited, again,
+                                                     alone)]
+    check("pb15 the gate launched beside a red-first proof carries no "
+          "unattended mark in its environment, so the sweep keeps the cores "
+          "the proof was admitted into, while a gate launched alone carries "
+          "it - and so does a beside launch printed again alone, by the wait "
+          "a never-started gate is run from or by a relaunch: %r" % (got,),
+          got == [("beside", "unset"), ("wait", gate.UNATTENDED_VALUE),
+                  ("again", gate.UNATTENDED_VALUE),
+                  ("alone", gate.UNATTENDED_VALUE)]
+          and beside[2].count(M.SHARE_CORES_FLAG) == 1
+          and waited[2] == [w for w in beside[2] if w != M.SHARE_CORES_FLAG]
+          and M.SHARE_CORES_FLAG not in again[2])
 
 
 def _proof_beside_fits(check, M):

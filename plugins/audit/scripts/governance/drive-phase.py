@@ -8670,7 +8670,11 @@ def beside_fits(cmd, gate_commands=(), environ=None, cpus=None):
     gate's assumed width: every core but two on a workstation, every core on a
     CI runner (`default_jobs` in `tools/sweep-selftests.py`, mirrored because
     nothing under scripts/ imports tools/), so the proof is admitted only off
-    CI and only into those idle cores, which hold `PROOF_WIDTH`. WHAT IS NOT:
+    CI and only into those idle cores, which hold `PROOF_WIDTH`. That width
+    holds for the gate admission is asked about because the drive launches a
+    gate beside a proof with `SHARE_CORES_FLAG` (`launch_gate`): that run
+    carries no unattended mark, which would have the sweep take every core
+    too; a gate launched alone carries it. WHAT IS NOT:
     a command of a shape `pool_runner` does not know is taken as one process
     per leg, and a gate command of such a shape as leaving the cores the sweep
     leaves - nothing measures either, and a suite that starts processes of its
@@ -11861,7 +11865,13 @@ def gate_wait_said(ctx, task_id, since, argv, unread=None):
     row yet, with its command printed again as the `run:` line. `unread` is
     `(sentence, deadline, bound, basis)` while the subject's own record
     cannot be read (`unread_launch`): the wait then names that record and
-    when its bound falls."""
+    when its bound falls.
+
+    The `run:` line drops `SHARE_CORES_FLAG` (`with_shared_cores`): a gate
+    step waits only once `proof_step` has no proof child running beside it
+    (it waits on a running one itself, `beside_wait`), so a gate started from
+    this line runs alone and takes the unattended mark."""
+    argv = with_shared_cores(argv, False)
     lines = step_text("wait-gate", task=task_id, since=since)
     basis = "no gate row for %s since %s" % (task_id, since)
     if unread is not None:
@@ -11919,6 +11929,12 @@ def background_wait(step, subject, lines, basis, nxt, argv):
 # before", which a sibling's run of the same subject also is. A relaunch mints
 # a new token, so a cancelled run's token never answers for its successor.
 LAUNCH_FLAG = "--launch"
+# THE CORES A GATE BESIDE A PROOF LEAVES. `run-test-gate.py` marks a run the
+# drive launches unattended, and a runner reading the mark takes every core; a
+# gate launched with a red-first proof beside it is passed this flag instead,
+# so it sets no mark and the sweep keeps the two cores `beside_fits` admits
+# the proof into. Mirrored from `run-test-gate.py`'s `SHARE_CORES_FLAG`.
+SHARE_CORES_FLAG = "--share-cores"
 
 
 def launch_token():
@@ -11934,6 +11950,15 @@ def with_launch(argv, token, receipt=None):
     if receipt is None:
         return out
     return _without_flag(out, RECEIPT_FLAG) + [RECEIPT_FLAG, receipt]
+
+
+def with_shared_cores(argv, shared):
+    """`argv` carrying `SHARE_CORES_FLAG` exactly when `shared` - a NEW list,
+    so a gate printed again from a mark of a beside launch, with no proof
+    beside it now - relaunched (`launch_gate`) or reprinted by a wait
+    (`gate_wait_said`) - takes the unattended mark back."""
+    out = [word for word in argv if word != SHARE_CORES_FLAG]
+    return out + [SHARE_CORES_FLAG] if shared else out
 
 
 def _without_flag(argv, flag):
@@ -12280,14 +12305,17 @@ def launch_gate(ctx, phase, task, tree, argv=None, why=None,
     launch it replaces carried forward (`cancelled_gate`), and `replaced` the
     count of replaced runs in a row (`replaced_gate`). `beside` is the
     `run:` line of a red-first proof launched with it under `token`
-    (`launch_beside`), printed after the gate's own."""
+    (`launch_beside`), printed after the gate's own; the gate then shares
+    the cores with it (`with_shared_cores`), and a gate launched alone does
+    not."""
     spent = argv is None
     if spent:
         argv = ["python3", _loader.script_path("run-test-gate.py")] + gate_args(
             ctx, phase, task, tree, no_reuse=rerun_owed(ctx, task),
             absolute=True)
     token = token or launch_token()
-    argv = with_launch(argv, token, receipt_path(ctx, token))
+    argv = with_shared_cores(with_launch(argv, token, receipt_path(ctx, token)),
+                             beside is not None)
     write_launch(ctx, task, {
         "at": _utc_stamp(), "argv": list(argv), "launch": token,
         CANCELLED_BEFORE: int(cancelled), REPLACED_BEFORE: int(replaced)})
