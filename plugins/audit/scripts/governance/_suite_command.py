@@ -12,6 +12,7 @@ handed in. A command that cannot be derived word for word is not guessed at -
 `own_suite_command` answers None, and `suite_coverage` names the suite with the
 reason.
 """
+import ast
 import os
 import re
 import shlex
@@ -584,6 +585,69 @@ def self_running_command(manifest, steps, project, suite):
     return _evio.resolved_commands(manifest, [command])[0][1]
 
 
+# --- the blocks of a staged suite a task's new cases sit in -----------------------
+def _stage_labels(text):
+    """The labels of the literal `STAGES` table `text` assigns at module level,
+    in order; `[]` when there is none to read."""
+    try:
+        for node in ast.parse(text).body:
+            if isinstance(node, ast.Assign) and any(
+                    getattr(t, "id", None) == "STAGES" for t in node.targets):
+                return [str(row[0]) for row in ast.literal_eval(node.value)]
+    except (SyntaxError, ValueError, TypeError, IndexError, KeyError):
+        return []
+    return []
+
+
+def _says_label(case, label):
+    """Whether `case` names `label` as a whole word. Only a hyphenated label is
+    looked for: a plain word would be found in ordinary prose."""
+    return "-" in label and re.search(
+        r"(?<![\w-])%s(?![\w-])" % re.escape(label), case) is not None
+
+
+def named_stages(task, project, suite):
+    """The blocks of staged `suite` (read from `project`) that `task`'s
+    `tests.add` entries for it name, in the table's order. `[]` - run the suite
+    whole - when the suite is not staged or cannot be read, or when ANY of those
+    entries names no block of the table, since where its case will sit is then
+    unknown."""
+    if not project:
+        return []
+    try:
+        with open(os.path.join(project, suite), encoding="utf-8",
+                  errors="replace") as fh:
+            text = fh.read()
+    except OSError:
+        return []
+    if not _STAGED_MAIN.search(_main_block(text) or ""):
+        return []
+    labels = _stage_labels(text)
+    tests = task.get("tests") if isinstance(task.get("tests"), dict) else {}
+    named = set()
+    for entry in tests.get("add") or []:
+        path, _sep, case = str(entry).partition(":")
+        path = path.strip()
+        if path != suite and not ("/" not in path and suite.endswith("/" + path)):
+            continue
+        hits = [label for label in labels if _says_label(case, label)]
+        if not hits:
+            return []
+        named.update(hits)
+    return [label for label in labels if label in named]
+
+
+def runs_only(command, suites):
+    """Whether every path `command` hands its runner is one of `suites`; False
+    for a command that cannot be read word by word."""
+    simple = _simple_command(command)
+    if simple is None:
+        return False
+    _words, values, _runner, at = simple
+    paths = [values[i] for i in _slots(values, at)]
+    return bool(paths) and all(path in suites for path in paths)
+
+
 # --- the one command that runs a task's added suites ------------------------------
 def _paths_ending(command, basename):
     """The paths `command`'s words name that end in `/<basename>`, a word's
@@ -719,7 +783,8 @@ def own_suites(manifest, phase, task, project=None):
     adds, `how` it was reached (`OWN_CUT`, `OWN_NAMED`, `OWN_GIVEN`,
     `OWN_SELF`) and a basis when the answer needs one - or `(None, None,
     basis)` saying why there is none: `suite_plan`'s `red`, the command
-    red-first runs and the one the writer's prompt takes the same string from.
+    red-first runs and the one the writer's prompt takes the same string from,
+    unless `_alone` cuts a staged suite to its named blocks.
 
     First the gate steps naming a `tests.add` file - a bare basename read as
     the one path the steps name for it (`_added_paths`) - each step read
@@ -798,9 +863,10 @@ LISTED_NOTE = "run by the listed gate command `%s`"
 
 
 def gate_steps(manifest, phase, task, phase_gate_only=(), slow=()):
-    """The task's gate steps in order, each `{"name", "raw", "command", "held",
-    "unheld", "mean_ms", "runs", "read"}`: `raw` the step before
-    `meta.nodePreamble`, `command` after it; `held` "slow" when its recorded
+    """The task's gate steps in order, each `{"name", "raw", "command", "left",
+    "held", "unheld", "mean_ms", "runs", "read"}`: `raw` the step before
+    `meta.nodePreamble`, `command` after it; `left` when
+    `executor.phaseGateOnly` takes it out of the task's run; `held` "slow" when its recorded
     mean outlives the foreground bound, else "phase" when
     `executor.phaseGateOnly` leaves it to the phase gate, else None; `unheld`
     when phaseGateOnly names it but the phase gate does not hold it; `read`
@@ -820,7 +886,7 @@ def gate_steps(manifest, phase, task, phase_gate_only=(), slow=()):
         held = ("slow" if _evio.outlives_foreground(mean_ms)
                 else "phase" if name in to_phase else None)
         out.append({"name": name, "raw": build.get(name, name), "command": command,
-                    "held": held, "unheld": name in unheld, "mean_ms": mean_ms,
+                    "held": held, "unheld": name in unheld, "left": name in to_phase, "mean_ms": mean_ms,
                     "runs": runs, "read": name in readings})
     return out
 
@@ -860,6 +926,33 @@ def drive_runs_line(plan, entry):
     mine, how, _basis = plan["red"]
     self_run = how == OWN_SELF and entry["command"] == mine
     return (DRIVE_RUNS_SELF_LINE if self_run else DRIVE_RUNS_LINE) % (entry["command"],)
+
+
+# What the driven prompt says of the gate steps the drive runs once the session
+# ends, so the writer does not spend the session running them first.
+DRIVE_GATE_LINE = ("After your session the drive runs %s itself, so do not run "
+                   "%s here.")
+
+
+def drive_gate_line(manifest, steps, listed):
+    """`DRIVE_GATE_LINE` over the `steps` (`gate_steps`' answer) the drive's
+    task gate runs and the prompt does not itself list in `listed`, or None
+    when there is no such step. A step `executor.phaseGateOnly` leaves out and
+    a review-only entry are not run by that gate, so neither is named; a step
+    past the foreground bound is run by it, and is."""
+    meta = manifest.get("meta") if isinstance(manifest.get("meta"), dict) else {}
+    build = meta.get("buildCommands")
+    runs = []
+    for step in steps:
+        command = step["command"]
+        if (step["left"] or command in listed or command in runs
+                or _phases.review_only_entry(step["name"], build)):
+            continue
+        runs.append(command)
+    if not runs:
+        return None
+    return DRIVE_GATE_LINE % (" and ".join("`%s`" % (c,) for c in runs),
+                              "it" if len(runs) == 1 else "them")
 
 
 def _red_entries(task, steps, wanted, red, sources, covering):
@@ -928,13 +1021,22 @@ def _suite_entries(manifest, steps, wanted, covering):
 
 
 def _alone(manifest, steps, task, suite, project, phase_gate_only):
-    """`{"suite", "command", "basis"}` - the command that runs `suite` alone:
-    `_plan_red` asked of `task` with that one file added, so a cut or a
+    """`{"suite", "command", "basis", "stages"}` - the narrowest command that
+    runs `suite` alone. A staged suite whose new cases sit in named blocks
+    (`named_stages`) is its own program with one `--stage` per block, `stages`
+    naming them. Otherwise `_plan_red` asked of `task` with that one file added, so a cut or a
     derived spelling is the plan's own reading and a whole-tree step is never
     it; else, read from `project`, the suite run as its own program
     (`self_running_command`) unless `executor.phaseGateOnly`
     (`phase_gate_only`) names that command, by the setting's own matcher.
     `command` None carries the plan's reason as `basis`."""
+    stages = named_stages(task, project, suite)
+    own = self_running_command(manifest, steps, project, suite) if stages else None
+    if own:
+        narrowed = own + "".join(" --stage %s" % (shlex.quote(s),) for s in stages)
+        if not _config_rules.phase_gate_only_match(narrowed, phase_gate_only):
+            return {"suite": suite, "command": narrowed, "basis": None,
+                    "stages": stages}
     tests = task.get("tests") if isinstance(task.get("tests"), dict) else {}
     command, _how, basis, _src = _plan_red(
         manifest, steps, dict(task, tests=dict(tests, add=[suite])))
@@ -943,7 +1045,7 @@ def _alone(manifest, steps, task, suite, project, phase_gate_only):
         if own and not _config_rules.phase_gate_only_match(own, phase_gate_only):
             command = own
     return {"suite": suite, "command": command,
-            "basis": None if command is not None else basis}
+            "basis": None if command is not None else basis, "stages": []}
 
 
 def _self_held(task, wanted, red, phase_gate_only):
@@ -980,8 +1082,9 @@ def suite_plan(manifest, phase, task, phase_gate_only=(), slow=(), project=None)
     `slow` cannot move it. `binding` is the resolved command of every step
     naming an added suite, whose recorded run may stand for red-first's fix
     leg. `alone` holds, for each `WHO_WRITER` and `WHO_NONE` entry in order,
-    the command that runs that suite alone or the reason there is none
-    (`_alone`) - the lines the driven prompt hands.
+    the narrowest command that runs that suite alone - cut to a staged suite's
+    named blocks - or the reason there is none (`_alone`): the lines the driven
+    prompt hands.
 
     `project` is where a suite's file is read to decide whether it runs as its
     own program (`self_running_command`): `red` is then that command when the

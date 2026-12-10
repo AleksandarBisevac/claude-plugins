@@ -787,6 +787,105 @@ def _self_held_line_cases(check, lookup, plan, want):
           == M.DRIVE_RUNS_LINE % (want,))
 
 
+def _gate_line_cases(check, lookup):
+    """(dg) The driven prompt names the gate steps the drive runs after the
+    session and asks the writer not to run them - never one the drive does not
+    run, and never one the prompt itself lists to run."""
+    suite_run = "%s %s" % (_SWEEP, _SUITE)
+    said = "After your session the drive runs `%s` itself, so do not run it here."
+    plan = _sr_plan([("selftests", _SWEEP)])
+
+    def prompt(p, **kw):
+        return lookup.compose_writer_prompt(p[0], p[1], p[2], driven=True, **kw)
+
+    def gate_lines(lines):
+        return [ln for ln in lines if ln.startswith("After your session the drive runs")]
+
+    got = gate_lines(prompt(plan))
+    check("dg1 the driven prompt for a task with a full-sweep gate says the "
+          "drive runs that sweep after the session and asks the writer not to "
+          "run it, once: %r" % (got,), got == [said % (_SWEEP,)])
+    # A slow sweep is still the drive's run: only the writer is spared the wait.
+    got = gate_lines(prompt(plan, slow=(("selftests", _SLOW, 3),)))
+    check("dg2 a sweep past the foreground bound is still said as the drive's "
+          "run: %r" % (got,), got == [said % (_SWEEP,)])
+    # THE OTHER DIRECTION: executor.phaseGateOnly takes the step out of the
+    # drive's task gate, so no sentence may say the drive runs it.
+    lines = prompt(plan, phase_gate_only=("tools/sweep-selftests.py",))
+    check("dg3 THE OTHER DIRECTION: a sweep executor.phaseGateOnly leaves to "
+          "the phase gate is not said as the drive's run: %r" % (gate_lines(lines),),
+          gate_lines(lines) == []
+          and "Do not run %s: left to the phase gate." % (_SWEEP,) in lines)
+    # A step the prompt lists as the writer's own check is not also refused.
+    exact = prompt(_sr_plan([("own", suite_run), _SR_LINT]))
+    check("dg4 a gate step listed as the writer's own check is left out of the "
+          "sentence, the other step stays in it: %r" % (gate_lines(exact),),
+          _sp_items(exact) == ["- %s" % (suite_run,)]
+          and gate_lines(exact) == [said % ("ruff check plugins",)])
+    # The runner says a review-only entry and never runs it.
+    got = gate_lines(prompt(_sr_plan([("selftests", _SWEEP),
+                                      ("docs", "review-only: read the docs")])))
+    check("dg5 a review-only entry is not said as the drive's run: %r" % (got,),
+          got == [said % (_SWEEP,)])
+    # The pre-gate is a check the prompt asks for, so it is not also refused.
+    pre = _sr_plan([("selftests", _SWEEP), ("preGate", "ruff check plugins")])
+    got = gate_lines(prompt(pre))
+    check("dg6 a gate step the prompt asks for as its pre-gate is not said as "
+          "one to leave alone: %r" % (got,), got == [said % (_SWEEP,)])
+
+
+# A staged suite holding two blocks.
+SR_BLOCKS = SR_STAGED.replace(
+    "STAGES = ()", 'STAGES = (("aa-block", "_a"), ("bb-block", "_b"))')
+
+
+def _stage_cases(check, lookup):
+    """(st) A staged suite is handed to the writer narrowed to the blocks the
+    task's `tests.add` entries name, and whole when any entry names none."""
+    base = "python3 %s --selftest" % (_SUITE,)
+
+    def handed(cases, text=SR_BLOCKS, **kw):
+        plan = _sr_plan([_SR_SWEEP, _SR_LINT])
+        plan[2]["tests"]["add"] = ["%s: %s" % (_SUITE, c) for c in cases]
+        root = sr_project({_SUITE: text})
+        try:
+            lines = lookup.compose_writer_prompt(plan[0], plan[1], plan[2],
+                                                 driven=True, project=root, **kw)
+            red = M.suite_plan(plan[0], plan[1], plan[2], project=root)["red"]
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+        return _sp_items(lines), red
+
+    items, red = handed(["a case in bb-block"])
+    check("st1 a staged suite whose new cases sit in a named block is handed "
+          "with --stage <block>, while red-first's command stays the whole "
+          "suite: %r" % ((items, red),),
+          items == ["- %s --stage bb-block" % (base,)] and red[0] == base)
+    items, _red = handed(["in bb-block, one", "in aa-block, two", "bb-block again"])
+    check("st2 two named blocks are each handed once, in the table's order: %r"
+          % (items,),
+          items == ["- %s --stage aa-block --stage bb-block" % (base,)])
+    items, _red = handed(["in bb-block, one", "a case with no block"])
+    check("st3 one entry naming no block hands the whole suite, since where its "
+          "case sits is unknown: %r" % (items,), items == ["- %s" % (base,)])
+    items, _red = handed(["a case in bb-blocks and zz-block"])
+    check("st4 a word that only contains a label, or a label the table lacks, "
+          "narrows nothing: %r" % (items,), items == ["- %s" % (base,)])
+    items, _red = handed(["a case in bb-block"],
+                         text='STAGES = (("bb-block", "_b"),)\n' + SR_HANDS_ON)
+    check("st5 THE OTHER DIRECTION: a suite whose main block is not staged_main's "
+          "is never handed --stage, table or not: %r" % (items,),
+          items == ["- %s" % (base,)])
+    items, _red = handed(["a case in bb-block"],
+                         affected=("%s %s" % (_SWEEP, _SUITE),
+                                   "%s %s tests/test_other.py" % (_SWEEP, _SUITE)))
+    check("st6 an affected command running only the narrowed suite is not listed "
+          "beside it, one running another suite too still is: %r" % (items,),
+          items == ["- %s --stage bb-block" % (base,),
+                    "- %s %s tests/test_other.py (%s)"
+                    % (_SWEEP, _SUITE, lookup.AFFECTED_NOTE)])
+
+
 def _cases(check):
     _cut_cases(check)
     _option_value_cases(check)
@@ -798,6 +897,10 @@ def _cases(check):
     _suite_plan_cases(check)
     _binding_cases(check)
     _self_running_red_cases(check)
+    import _loader
+    lookup = _loader.load_script("audit-lookup.py", modname="audit_lookup")
+    _gate_line_cases(check, lookup)
+    _stage_cases(check, lookup)
 
 
 def _selftest():

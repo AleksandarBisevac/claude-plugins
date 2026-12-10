@@ -1101,7 +1101,8 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     entry adds nothing, its step being in the "Do not run" sentence already;
     a `none` entry is its reason, a line of its own. The command red-first
     runs is the same answer's `red`, so the line and the proof's command are
-    one string, not two derivations agreeing. Only the prompt changes: the
+    one string, not two derivations agreeing - except a driven line narrowed to
+    a staged suite's blocks, which is the writer's check and not the proof. Only the prompt changes: the
     gate the drive runs after the session is the one `_task_gate` reads from
     the plan. `slow` left empty reads no ledger, and the prompt then holds no
     mean.
@@ -1117,8 +1118,10 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     `affected_commands` read, each once and not already listed - then, below
     every command, the reason of each suite no command could be given for,
     then `AFFECTED_UNREAD` when `affected_unread` says the selection could not
-    be read, then `DRIVE_MEASURES_LINE`; with nothing to list there is no list
-    line at all. The pre-gate stays where it is. False - the plain composition the
+    be read, then `DRIVE_MEASURES_LINE`, then `_suite_command.drive_gate_line`:
+    the gate steps the drive runs, which the writer is asked not to run; with
+    nothing to list there is no list line at all. A staged suite handed with
+    `--stage` is dropped from `affected` where a command runs only it. The pre-gate stays where it is. False - the plain composition the
     measurement's plain arm reads - lists the gate's commands, byte for byte
     as before."""
     tests = task.get("tests") or {}
@@ -1167,11 +1170,17 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
         own = own_suite_lines(plan["alone"])
         listed = _bulleted_commands(own)
         lines += ["- %s" % (c,) for c in listed]
-        lines += ["- %s (%s)" % (c, AFFECTED_NOTE) for c in _unique(affected)
-                  if c not in listed]
+        # A suite handed block by block is not handed whole again as affected.
+        narrowed = [a["suite"] for a in plan["alone"] if a["stages"]]
+        beside = [c for c in _unique(affected)
+                  if c not in listed and not _suites.runs_only(c, narrowed)]
+        lines += ["- %s (%s)" % (c, AFFECTED_NOTE) for c in beside]
         lines += [ln for ln in own if not ln.startswith("- ")]
         lines += [AFFECTED_UNREAD % (affected_unread,)] if affected_unread else []
         lines += [DRIVE_MEASURES_LINE]
+        gate_line = _suites.drive_gate_line(manifest, steps,
+                                            listed + beside + [pre_command])
+        lines += [gate_line] if gate_line else []
     else:
         run = ["- %s" % (c,) for c in plain] + writer_lines
         lines += run or ["- %s" % (NOTHING_IN_FOREGROUND if steps else "none declared",)]

@@ -3968,7 +3968,9 @@ never a line, else the suite run as its own program, `_suite_command.self_runnin
 from the project; the driven prompt alone hands `suite_plan` the project, so the plain
 composition reads no file; a command `executor.phaseGateOnly` names is not handed); a suite with
 neither is named with its reason as a sentence with no bullet, below every command, so a `- `
-line is always a command; a suite whose only command the drive runs for red-first, or the phase
+line is always a command; a staged suite whose new cases sit in named blocks is handed with one
+`--stage` per block, and an affected command running only that suite is then not listed;
+a suite whose only command the drive runs for red-first, or the phase
 gate holds, gets no bullet - its `DRIVE_RUNS_LINE` or the "Do not run" sentence is its one
 line), then the suites the task's declared files can break (`affected_commands`,
 `_affected_tests.select` over those files) when that selection answers, the task's own gate does
@@ -3976,7 +3978,8 @@ not already carry every entry of the phase's (`already_wide`) and does not leave
 the phase gate - the answers on which `run-test-gate.affected_steps` joins those suites to the
 recorded task gate; a selection that raised lists none and says so (`AFFECTED_UNREAD`, naming the
 exception) - then the reasons above, and then `DRIVE_MEASURES_LINE`: the drive measures the task's gate after the
-session, and a red comes back to the session with its failing lines. The pre-gate stays where it
+session, and a red comes back to the session with its failing lines. After it, the gate steps that
+run holds are named as not the writer's to run (`_suite_command.drive_gate_line`). The pre-gate stays where it
 is listed. A writer typing the recorder itself, or a hand `/audit:run`, still records a run on the
 task; what holds is that a start with a writer session holds only a run the drive measured
 (`held_run`, `MEASURED_MARK`) - every task gate such a start holds is a run the drive measured.
@@ -4916,7 +4919,7 @@ command is the interpreter prefix the task's gate uses up to its script (`py -3`
 it or its main block hands its command line to `staged_main`, else the options that
 block compares with `sys.argv`. When the plan gives no command, no gate step names the
 suite and the task adds exactly one suite, that command is `red` (`how` `self`) - so
-red-first and the prompt read one string - and a suite entry the writer runs carries
+red-first and the prompt read one string, a hand narrowed to blocks (below) aside - and a suite entry the writer runs carries
 it; per suite it is the fallback of `alone`, the command that runs that suite alone or
 the reason none can. One `executor.phaseGateOnly` names is never an `alone` command: for
 a task owing red-first its entry is `drive`, and for one owing none the suite keeps its
@@ -4925,6 +4928,16 @@ reason. The driven prompt says that `drive` entry's run with
 (`DRIVE_RUNS_SELF_LINE`) rather than a gate command it came from (`DRIVE_RUNS_LINE`, for
 a command made from a held gate step), since no gate step carries it. With no `project`
 nothing is read and every answer is the plan's alone.
+
+The writer's own check is cut to blocks where the task names them. `named_stages` reads the
+`STAGES` table of a suite whose main block calls `staged_main` and the block labels the
+task's `tests.add` entries for that suite name; when every such entry names one, `alone`
+is the suite's own program with a `--stage` per block, and `red` is unchanged. Only a
+hyphenated label is looked for, and an entry naming no block hands the suite whole.
+`runs_only` is how the prompt drops an affected command that would run such a suite whole
+again. `drive_gate_line` is the driven prompt's sentence naming the gate steps the drive
+runs after the session (`DRIVE_GATE_LINE`): not a step `executor.phaseGateOnly` leaves
+out, not a review-only entry, and not a command the prompt itself asks the writer to run.
 
 It sits below the entry points so that more than one of them can read the same
 answer, since an entry point cannot import another. `audit-lookup.py` composes
