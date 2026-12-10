@@ -2254,18 +2254,22 @@ def did_or_warn(ctx, refused, text):
 
 
 def signal_of(step, subject, basis, nxt, prompts=(), subjects=(), runs=(),
-              members=(), notes=()):
+              members=(), notes=(), halts=()):
     """The fields of one signal line: the step (its verb is `SIGNAL_VERBS`'),
     what it is about, the basis, the one command to run next, the prompts a
     dispatch sends, the commands it runs instead (a writer session's), every
     other id `--explain` answers for it, and - a wave's - each member's own
     step, runs and prompts, which is what `auto` reads a wave's members by.
     `notes` are lines `--explain` prints above the runs and the print does
-    not carry, each once."""
-    return {"step": step, "subject": subject, "basis": basis, "next": nxt,
-            "prompts": list(prompts), "subjects": list(subjects),
-            "runs": list(runs), "members": list(members),
-            "notes": list(notes)}
+    not carry, each once. `halts` are the runs whose failure stops the others
+    (`auto_run`); the field is there only when one is named."""
+    fields = {"step": step, "subject": subject, "basis": basis, "next": nxt,
+              "prompts": list(prompts), "subjects": list(subjects),
+              "runs": list(runs), "members": list(members),
+              "notes": list(notes)}
+    if halts:
+        fields["halts"] = list(halts)
+    return fields
 
 
 def drive_target(ctx):
@@ -7318,7 +7322,8 @@ def fix_prove_lines(task):
     return ["Prove each with a case that fails on the code at HEAD."]
 
 
-def writer_prove(ctx, manifest, phase, task, tree=None, by_gate=True):
+def writer_prove(ctx, manifest, phase, task, tree=None, by_gate=True,
+                 capped=False):
     """`(block, payload, None)` - the red-first block for the writer's work: the
     helper's over the derived test command, carrying the digest it was proved
     over and the HEAD its throwaway ran at; `could-not-prove` naming the basis
@@ -7327,7 +7332,9 @@ def writer_prove(ctx, manifest, phase, task, tree=None, by_gate=True):
     helper's own words when it gave no block or refused. `by_gate` asks the
     helper to leave the fix leg to the task gate (`red --fix-by-gate`), which
     the filing binds (`gate_binding`) or, where the gate cannot stand for it,
-    makes after all with `by_gate` False (`fix_leg_proof`)."""
+    makes after all with `by_gate` False (`fix_leg_proof`). `capped` runs the
+    command's sweep at one job (`one_job`), as the proof beside the gate
+    does; the caller has asked `one_job_proof` that the cap costs nothing."""
     cmd, basis = writer_test_command(manifest, phase, task, suite_project(ctx, tree))
     if cmd is None and basis is None:
         return dict(unowed_red_first(task), at=_utc_stamp(),
@@ -7335,6 +7342,8 @@ def writer_prove(ctx, manifest, phase, task, tree=None, by_gate=True):
     if cmd is None:
         return {"status": "could-not-prove", "at": _utc_stamp(),
                 "head": tree_head(ctx, tree), "basis": basis}, None, None
+    if capped:
+        cmd = one_job(cmd)
     ctx.pop(PROOF_STAGE, None)
     block, payload, why = red_reading(ctx, task, red_args(
         tree or ctx["gitRoot"], ctx["manifest"], task["id"], cmd,
@@ -8193,24 +8202,144 @@ def note_reproof(ctx, task, when, changed, block, quiet=(), leg=None):
 
 def prove_and_hold(ctx, manifest, phase, task, when, tree=None):
     """Prove the work as the tree holds it now and hold that proof - unless it
-    is already held over this very tree and proved (or owed none). A proof
+    is already held over this very tree by a block that covers it (`proof_held`
+    says which do). A proof
     that no longer proves what the held one did, or that the helper will not
     grade, is `red_refused`. None, or the decision."""
+    why = proof_reading(ctx, manifest, phase, task, when, tree)
+    return None if why is None else red_refused(ctx, task, why)
+
+
+def proof_owed(ctx, task, tree=None):
+    """Whether `prove_and_hold` would run the helper for `task`: no proof is
+    held that covers the tree (`proof_held`), or the tree moved since the held
+    one was made (`tree_since_proof`)."""
+    proof = writer_state(ctx, task).get("proof")
+    if not proof_held(proof):
+        return True
+    return bool(tree_since_proof(ctx, task, tree)[0])
+
+
+def proof_held(proof):
+    """Whether `proof` (the writer state's `proof`) holds a block that covers
+    the tree it was made over for as long as `tree_since_proof` reads no drift.
+
+    `proved` and `not-attempted` do, as they always did. `could-not-prove`
+    does only when it recorded what `tree_since_proof` compares - the test
+    files' digest, and the implementation's where it made its own fix leg -
+    because the drift reading can only see what the block recorded: a block
+    from `writer_prove`'s no-command arm records neither, so a suite written
+    since at the same HEAD reads as no drift, and that block is proved again.
+    Any other block is proved again."""
+    block = proof.get("block") if isinstance(proof, dict) else None
+    status = block.get("status") if isinstance(block, dict) else None
+    if status in ("proved", "not-attempted"):
+        return True
+    if status != "could-not-prove" or not isinstance(block.get("testDigest"), dict):
+        return False
+    return by_gate_proof(block) or isinstance(proof.get("implementation"), dict)
+
+
+def gate_may_bind(ctx, manifest, phase, task, tree=None):
+    """`(may, why)` - whether a green run of the task's gate could stand for a
+    fix leg the proof leaves to it (`gate_binding`), as far as the plan shows
+    before the gate runs; `why` says why not.
+
+    `gate_binding` binds only a run holding a step of the proof's command in a
+    shape `proof_steps` reads - the command itself, an entry named for it that
+    the runner joins the affected suites to, or the plan's bare recorded
+    spelling when the command is that spelling over a list of paths - or a
+    whole step of every gate entry the command was cut from. A task gate whose
+    entries, as the runner reads them (`task_gate_steps`, less those left to
+    the phase gate), hold none of those can never bind, so a fix leg left to
+    it is one the helper must make after the gate over a tree that did not
+    move (`fix_leg_proof`): the proof makes it up front instead. What only the
+    run shows - a step that repeated another run's measurement, counts short
+    of the task leg's, a run at another HEAD - is still met after the gate."""
+    command, _why = writer_test_text(manifest, phase, task,
+                                     suite_project(ctx, tree))
+    if command is None:
+        return True, None
+    left, _problem = _config_rules.phase_gate_only_setting(ctx.get("config"))
+    names, _joins = task_gate_steps(manifest, phase, task["id"], left)
+    resolved = [c for _n, c in _evio.resolved_commands(manifest, names)]
+    spelled = set(names) | set(resolved)
+    if command in spelled:
+        return True, None
+    meta = (manifest or {}).get("meta")
+    if _affected.entry_paths(command, phase, meta) is not None and any(
+            _affected.is_bare_entry(c, phase, meta) for c in resolved):
+        return True, None
+    binding = _suites.suite_plan(manifest, phase, task,
+                                 project=suite_project(ctx, tree))["binding"]
+    if binding and all(entry in spelled for entry in binding):
+        return True, None
+    return False, ("the task's gate holds no step of the proof's command `%s` - "
+                   "neither the command, nor an entry the runner joins the "
+                   "affected suites to, nor the plan's bare recorded spelling, "
+                   "nor every entry the command was cut from - so no run of it "
+                   "could stand for the fix leg" % (command,))
+
+
+def proof_reading(ctx, manifest, phase, task, when, tree=None, by_gate=True):
+    """`prove_and_hold`'s work with no decision: None once the proof is held -
+    or was already held over this very tree - else why it did not hold, the
+    sentence `red_refused` decides from. `by_gate` is `writer_prove`'s."""
+    return proof_outcome(ctx, manifest, phase, task, when, tree, by_gate)[0]
+
+
+# The statuses a proof at one job is held with beside the gate: any other may be
+# the cap's doing rather than the task's.
+CAPPED_HOLDS = ("proved", "not-attempted")
+
+
+def proof_outcome(ctx, manifest, phase, task, when, tree=None, by_gate=True,
+                  capped=False):
+    """`(why, left)` - `proof_reading`'s answer as `why`, and with `capped`
+    (the proof child beside the task gate, `prove_beside`, where no decision
+    may be written) why the proof was LEFT to the next step instead: nothing
+    held, nothing refused, the step making it at the command's own width.
+
+    THE CAP MAY COST TIME, NEVER THE VERDICT. Its sweep runs at one job
+    (`one_job_proof`), so a proof that ends `could-not-prove` there - the
+    helper sizing its deadline off recorded costs and starting no run, or a
+    leg timing out - may have the cap to thank rather than the task, and is
+    not held: `proof_step` makes it again in the step, as the serial schedule
+    would have. A sweep the cap would cost its narrowing is left before any
+    run. A refusal is about the work, not the width, and is returned as
+    `why`."""
+    if capped:
+        cmd, _basis = writer_test_command(manifest, phase, task,
+                                          suite_project(ctx, tree))
+        if cmd is not None:
+            _argv, unfit = one_job_proof(cmd, suite_project(ctx, tree))
+            if unfit is not None:
+                return None, unfit
     held = writer_state(ctx, task)
     proof = held.get("proof")
     drift, changed = tree_since_proof(ctx, task, tree)
     was = ((proof or {}).get("block") or {}).get("status") \
         if isinstance(proof, dict) else None
-    if isinstance(proof, dict) and not drift and was in ("proved", "not-attempted"):
-        return None
-    block, payload, why = writer_prove(ctx, manifest, phase, task, tree)
+    if proof_held(proof) and not drift:
+        return None, None
+    if by_gate:
+        by_gate, unbound = gate_may_bind(ctx, manifest, phase, task, tree)
+        if not by_gate:
+            ctx["did"].append("%s: red-first fix leg made with the proof, not "
+                              "left to the gate - %s" % (task["id"], unbound))
+    block, payload, why = writer_prove(ctx, manifest, phase, task, tree,
+                                       by_gate=by_gate, capped=capped)
     queue_proof_stage(ctx, task)
     if why is not None:
-        return red_refused(ctx, task, why)
+        return why, None
+    if capped and payload is not None and block.get("status") not in CAPPED_HOLDS:
+        return None, ("the proof at one job ended %s - %s" % (
+            block.get("status"), _clip(" ".join(str(block.get("basis") or "")
+                                                .split()), 300)))
     if was == "proved" and block.get("status") != "proved":
-        return red_refused(ctx, task, "the re-proof (%s) is %s: %s" % (
+        return "the re-proof (%s) is %s: %s" % (
             "; ".join(drift) or "the held tests", block.get("status"),
-            " ".join(str(block.get("basis") or "").split())))
+            " ".join(str(block.get("basis") or "").split())), None
     # Which changed test files moved outside their code is known only now: the
     # helper read the code the task leg was keyed on, and the held proof kept
     # the code it read before (`comment_only`). The drift is worded with it.
@@ -8226,7 +8355,7 @@ def prove_and_hold(ctx, manifest, phase, task, when, tree=None):
                      task_leg_word(payload))
     ctx["did"].append("red-first %s%s" % (block.get("status"), (
         " again (%s)" % ("; ".join(drift),)) if proof else ""))
-    return None
+    return None, None
 
 
 def writer_settle(ctx, manifest, phase, task, tree=None):
@@ -8263,14 +8392,507 @@ def writer_settle(ctx, manifest, phase, task, tree=None):
                         "dispatch" % (now[:12], last["head"][:12]),
                         extra={"head": now})
     if already_filed(ctx, task) is None or refile_owed(ctx, task):
-        stop = prove_and_hold(ctx, manifest, phase, task,
-                              "resume round %d" % (last["round"],), tree)
+        stop = proof_step(ctx, manifest, phase, task, last["seq"],
+                          "resume round %d" % (last["round"],), tree)
         if stop is not None:
             return stop
     held = writer_state(ctx, task)
     held["settled"] = last["seq"]
     keep_writer(ctx, task, "writer", held)
     return None
+
+
+# --- the red-first proof beside the task gate --------------------------------------
+# The proof and the gate share no file: the helper resets a throwaway tree of its
+# own to HEAD and copies the declared files into it, while the gate runs in the
+# task's tree. So the step after a writer round may launch both at once
+# (`launch_beside`) rather than leave the gate waiting out the proof's minutes.
+# Only under `auto`, which runs every `run:` line as a child of its own and waits
+# for all of them before its next step: a proof child that exits non-zero tears
+# the gate's process group down (`auto_run`'s `halts`), so that run ends with no
+# verdict - `run-test-gate.py` records a stop during its steps as `cancelled`,
+# and one before its first step as nothing - and the next step reads what the child left
+# before anything else (`proof_step`). Under `next` the main loop starts the runs
+# and nothing here could stop the gate's, so the proof keeps its place ahead of
+# the launch there. The decision either schedule reaches is the same one.
+# The writer state's key for the mark of a proof launched beside the gate: kept on
+# the writer's hand-out, where the proof itself is held (`keep_writer`).
+BESIDE_FIELD = "beside"
+PROOF_VERB = "prove-beside"
+# How many processes the helper runs at once for one proof: its baseline and
+# task legs run together and the fix leg after both (`stamp-verification.py`'s
+# `_concurrent_legs`), each one process of the proof's command - so this bound
+# holds only for a command that is not itself a pool (`beside_fits`), which is
+# what the proof's sweep is made into beside the gate (`one_job_proof`).
+PROOF_WIDTH = 2
+SWEEP_SCRIPT = "sweep-selftests.py"
+
+
+def read_beside(ctx, task):
+    """The mark of the proof launched beside `task`'s gate, off the writer's
+    hand-out (`BESIDE_FIELD`), or None when none is kept or it is no dict - a
+    mark that cannot be read is no proof held."""
+    mark = writer_state(ctx, task).get(BESIDE_FIELD)
+    return mark if isinstance(mark, dict) else None
+
+
+def keep_beside(ctx, task, mark):
+    """Keep `mark` as the proof's mark on the writer's hand-out, or drop it
+    with `mark` None, the rest of the writer state as it reads now."""
+    held = writer_state(ctx, task)
+    if mark is None:
+        held.pop(BESIDE_FIELD, None)
+    else:
+        held[BESIDE_FIELD] = mark
+    keep_writer(ctx, task, "writer", held)
+
+
+# Words that join two commands on a shell line: each side is read on its own.
+SHELL_JOINS = ("&&", "||", ";", "|")
+# Words that start another program named after them (`npx jest`, `uv run pytest`).
+LAUNCHERS = ("npx", "pnpm", "yarn", "bunx", "uv", "poetry", "pipenv")
+SWEEP_POOL = "the selftest sweep's workers"
+
+
+def command_segments(command):
+    """The word lists of each program `command` runs - a shell string, or an
+    argv (one handed to `sh -c` read as the string it hands the shell) - split
+    at the shell's joining words; None for a string that does not split as
+    POSIX words."""
+    if isinstance(command, (list, tuple)):
+        words = [str(w) for w in command]
+        if len(words) == 3 and os.path.basename(words[0]) in ("sh", "bash") \
+                and words[1] == "-c":
+            return command_segments(words[2])
+    else:
+        try:
+            words = shlex.split(str(command))
+        except ValueError:
+            return None
+    segments, current = [], []
+    for word in words:
+        if word in SHELL_JOINS:
+            segments.append(current)
+            current = []
+        else:
+            current.append(word)
+    return [seg for seg in segments + [current] if seg]
+
+
+def program_words(words):
+    """`(program, rest)` - the basename of the program the simple command
+    `words` runs and the words after it, leading environment assignments and a
+    launcher (`LAUNCHERS`) skipped and `python -m X` read as X - or
+    `(None, [])` for no program."""
+    words = [str(w) for w in words]
+    while words and re.match(r"[A-Za-z_][A-Za-z0-9_]*=", words[0]):
+        words = words[1:]
+    while words and os.path.basename(words[0]) in LAUNCHERS:
+        words = words[1:]
+        if words[:1] in (["run"], ["exec"]):
+            words = words[1:]
+    if not words:
+        return None, []
+    prog, rest = os.path.basename(words[0]), words[1:]
+    if prog.startswith("python") and rest[:1] == ["-m"] and len(rest) > 1:
+        prog, rest = rest[1], rest[2:]
+    return prog, rest
+
+
+def sweep_words(words):
+    """The words after the selftest sweep's script in the simple command
+    `words`, or None when it does not run the sweep."""
+    prog, rest = program_words(words)
+    if prog is None or not prog.startswith("python"):
+        return None
+    at = next((i for i, w in enumerate(rest) if w.endswith(".py")), None)
+    if at is None or os.path.basename(rest[at].replace("\\", "/")) != SWEEP_SCRIPT:
+        return None
+    return rest[at + 1:]
+
+
+def sweep_jobs_given(args):
+    """The `--jobs` the sweep's `args` give it - the last, in either of its
+    two spellings - or None."""
+    given = None
+    for i, arg in enumerate(args):
+        if arg == "--jobs" and i + 1 < len(args):
+            given = args[i + 1]
+        elif arg.startswith("--jobs="):
+            given = arg.split("=", 1)[1]
+    return given
+
+
+def pool_runner(words):
+    """The worker pool the program `words` runs starts - by default, or by the
+    flag it carries - named, or None when it is no runner KNOWN to start one.
+    Leading environment assignments and a launcher (`LAUNCHERS`) are skipped.
+    Reads the program and its flags only: a configuration file that turns a
+    pool on (`addopts = -n auto`, a jest config's `maxWorkers`) is not read,
+    and neither is a script that starts processes of its own. The sweep at
+    `--jobs 1` starts one child at a time - a staged suite's blocks too, the
+    sweep granting it one slot - so it is no pool."""
+    prog, rest = program_words(words)
+    if prog is None:
+        return None
+    if prog.startswith("python"):
+        args = sweep_words(words)
+        if args is None:
+            return None
+        return None if sweep_jobs_given(args) == "1" else SWEEP_POOL
+    if prog in ("pytest", "py.test"):
+        flag = next((w for w in rest if w in ("-n", "--numprocesses", "--dist")
+                     or re.match(r"-n\w|--numprocesses=|--dist=", w)), None)
+        return None if flag is None else "pytest-xdist's workers (%s)" % (flag,)
+    if prog == "jest":
+        return None if ("--runInBand" in rest or "-i" in rest) \
+            else "jest's workers (no --runInBand)"
+    if prog == "vitest":
+        return None if "--no-file-parallelism" in rest \
+            else "vitest's workers (no --no-file-parallelism)"
+    if prog == "mocha":
+        return "mocha's --parallel workers" if ("--parallel" in rest or "-p" in rest) \
+            else None
+    if prog == "node" and "--test" in rest:
+        return None if "--test-concurrency=1" in rest \
+            else "node --test's concurrent files (no --test-concurrency=1)"
+    if prog == "go" and rest[:1] == ["test"]:
+        return None if ("-p=1" in rest or "-p 1" in " ".join(rest)) \
+            else "go test's parallel packages (no -p 1)"
+    if prog == "cargo" and rest[:1] == ["test"]:
+        return None if "--test-threads=1" in rest \
+            else "cargo test's threads (no --test-threads=1)"
+    return None
+
+
+def command_pools(command):
+    """The pools `command` starts, one name per program that starts one
+    (`pool_runner`); a string that does not split as shell words is read as
+    one, since what it runs cannot be read."""
+    segments = command_segments(command)
+    if segments is None:
+        return ["a command that does not split as shell words"]
+    return [p for p in (pool_runner(seg) for seg in segments) if p is not None]
+
+
+def one_job(words):
+    """The argv `words` with every sweep it runs capped at one job: `--jobs 1`
+    right after the sweep's script, any `--jobs` it gave dropped. Words after a
+    shell's joining word belong to the next program and are left as they are;
+    so is a sweep inside an `sh -c` string, which `beside_fits` then still
+    reads as a pool."""
+    out, in_sweep, drop = [], False, False
+    for word in [str(w) for w in words]:
+        if drop:
+            drop = False
+            continue
+        if word in SHELL_JOINS:
+            in_sweep = False
+        elif in_sweep and word == "--jobs":
+            drop = True
+            continue
+        elif in_sweep and word.startswith("--jobs="):
+            continue
+        out.append(word)
+        if os.path.basename(word.replace("\\", "/")) == SWEEP_SCRIPT:
+            in_sweep = True
+            out.extend(["--jobs", "1"])
+    return out
+
+
+def one_job_proof(cmd, project):
+    """`(argv, None)` - the proof's command as it runs beside the gate: a
+    sweep capped at one job (`one_job`), any other command as it is - or
+    `(None, why)` when the cap would cost the proof its narrowing.
+
+    THE HELPER CUTS A SWEEP TO THE BLOCKS HOLDING THE TASK'S NEW CASES only
+    when the sweep names suites and nothing else (`stamp-verification.py`'s
+    `_suite_shape`), so a sweep spelled with `--jobs 1` runs every suite it
+    names whole. For a suite with no `STAGES` table that changes nothing - the
+    helper runs it whole anyway, one process - so the cap only ever costs a
+    staged suite, and a sweep naming one stays ahead of the gate at its own
+    width. Staged is read as `_suite_command` reads it, off the literal
+    `STAGES` table in `project`'s copy; a suite that cannot be read is not
+    known to be unstaged, and is refused the same way."""
+    words = [str(w) for w in cmd]
+    suites = [w for seg in (command_segments(words) or [])
+              for w in (sweep_words(seg) or []) if w.endswith(".py")]
+    if not suites:
+        return words, None
+    for suite in suites:
+        try:
+            with open(os.path.join(project, suite), encoding="utf-8",
+                      errors="replace") as fh:
+                text = fh.read()
+        except OSError as exc:
+            return None, ("the proof's sweep names %s, which could not be read to "
+                          "tell whether it is staged (%s)"
+                          % (suite, type(exc).__name__))
+        if _suites._stage_labels(text):
+            return None, ("the proof's sweep names %s, a staged suite: at one job "
+                          "the helper would run it whole rather than the blocks "
+                          "holding the task's new cases, and at the sweep's own "
+                          "width it would take the cores the gate's run uses"
+                          % (suite,))
+    return one_job(words), None
+
+
+def beside_fits(cmd, gate_commands=(), environ=None, cpus=None):
+    """`(fits, why)`: whether a proof over `cmd` may run beside a task gate of
+    `gate_commands` without the two asking for more cores than the machine has.
+
+    WHAT IS CHECKED is each command's program and flags (`command_pools`):
+    the proof is refused when its command starts a pool a runner is known to
+    start - the selftest sweep, pytest-xdist, jest or vitest without their
+    one-process flag, and the rest `pool_runner` names - and the gate when one
+    of its commands starts such a pool other than the sweep. The sweep is the
+    gate's assumed width: every core but two on a workstation, every core on a
+    CI runner (`default_jobs` in `tools/sweep-selftests.py`, mirrored because
+    nothing under scripts/ imports tools/), so the proof is admitted only off
+    CI and only into those idle cores, which hold `PROOF_WIDTH`. WHAT IS NOT:
+    a command of a shape `pool_runner` does not know is taken as one process
+    per leg, and a gate command of such a shape as leaving the cores the sweep
+    leaves - nothing measures either, and a suite that starts processes of its
+    own breaks both. Suites the gate's runner joins at run time are not read:
+    they are not known before it runs."""
+    environ = os.environ if environ is None else environ
+    cpus = cpus if cpus is not None else (os.cpu_count() or 1)
+    if environ.get("CI", "").strip().lower() == "true":
+        return False, "on a CI runner the gate's sweep takes every core"
+    pools = command_pools(cmd)
+    if pools:
+        return False, ("the proof's command starts %s, which would take the "
+                       "cores the gate's run uses" % (pools[0],))
+    for command in gate_commands:
+        pools = [p for p in command_pools(command) if p != SWEEP_POOL]
+        if pools:
+            return False, ("the gate runs %s, which leaves no core idle for the "
+                           "proof" % (pools[0],))
+    idle = cpus - max(1, cpus - 2)
+    if idle < PROOF_WIDTH:
+        return False, ("%d core(s) left idle by the gate's sweep, and the proof "
+                       "runs %d processes at once" % (idle, PROOF_WIDTH))
+    return True, None
+
+
+def beside_due(ctx, manifest, phase, task, tree=None):
+    """Why the task's gate goes to the background, when the proof the writer's
+    round owes may be launched beside it (`launch_beside`); else None, and the
+    proof is made in this step, ahead of the gate, as it always was.
+
+    BESIDE ONLY WHERE NOTHING BUT THE SCHEDULE MOVES: a serial step under
+    `auto` (`auto_run` is what stops the gate when the proof does not hold); a
+    proof that would run the helper (`proof_owed`) over a command that fits
+    beside the gate (`beside_fits`); and every step `advance` takes between
+    this one and the gate's launch quiet - no stale brief, no launch already
+    marked, no green or red stored for the start, no base measurement pending,
+    and the writer's answer reading whole (`answer_reading`). A decision any of
+    those would ask is then asked after the proof, exactly as before.
+
+    THE CORES ARE READ LAST, so that a proof kept ahead of the gate for them
+    alone says why on the step: the proof's command as it would run beside
+    the gate (`one_job_proof`), then `beside_fits` over it and the gate's
+    resolved commands."""
+    if tree is not None or not ctx.get("auto"):
+        return None
+    if not proof_owed(ctx, task, tree):
+        return None
+    cmd, _basis = writer_test_command(manifest, phase, task,
+                                      suite_project(ctx, tree))
+    if cmd is None:
+        return None
+    left, _problem = _config_rules.phase_gate_only_setting(ctx.get("config"))
+    names, joins = task_gate_steps(manifest, phase, task["id"], left)
+    if stale_brief(task) or isinstance(read_launch(ctx, task), dict):
+        return None
+    if stored_green(ctx, manifest, task, "gated") == _evio.STORED_HOLDS:
+        return None
+    base = base_mark(ctx, task)
+    if isinstance(base, dict) and base.get("background") and not base.get("decided"):
+        return None
+    if stored_red(ctx, manifest, task) is not None:
+        return None
+    if answer_reading(ctx, manifest, phase, task, tree)[0] is None:
+        return None
+    due, why = gate_in_background(ctx, names, joins)
+    if not due:
+        return None
+    capped, unfit = one_job_proof(cmd, suite_project(ctx, tree))
+    if unfit is None:
+        gate_commands = [c for _n, c in _evio.resolved_commands(manifest, names)]
+        _fits, unfit = beside_fits(capped, gate_commands)
+    if unfit is not None:
+        ctx["did"].append("%s: red-first proof made ahead of the gate, not "
+                          "beside it - %s" % (task["id"], unfit))
+        return None
+    return why
+
+
+def proof_argv(ctx, task, token):
+    """The `run:` line of the proof launched beside `task`'s gate under `token`."""
+    return ["python3", _loader.script_path("drive-phase.py"), PROOF_VERB,
+            task["id"], os.path.abspath(ctx["manifest"]), "--project-dir",
+            os.path.abspath(ctx["project"]), "--launch", token]
+
+
+def launch_beside(ctx, phase, task, seq, when, why):
+    """Mark the proof owed for writer dispatch `seq` as launched beside the gate,
+    then launch the gate with the proof's `run:` line after its own, one token
+    for both. The mark is written before the print, as the gate's launch is."""
+    token = launch_token()
+    keep_beside(ctx, task, {"launch": token, "at": _utc_stamp(), "seq": seq,
+                            "when": when})
+    ctx["did"].append("%s: red-first proof launched beside the task gate, in "
+                      "its own throwaway tree at HEAD" % (task["id"],))
+    return launch_gate(ctx, phase, task, None, why=why, token=token,
+                       beside=proof_argv(ctx, task, token))
+
+
+def proof_step(ctx, manifest, phase, task, seq, when, tree=None):
+    """The red-first proof writer dispatch `seq` owes: read back from the child
+    launched beside the gate when one was (`prove_beside`), launched beside the
+    gate when it may be (`beside_due`), else made here (`prove_and_hold`).
+    None once the proof is held, else the decision or the launch's print.
+
+    A CHILD THAT DID NOT HOLD ASKS WHAT A PROOF MADE HERE ASKS: `red_refused`
+    over the child's own sentence, with the gate spent first
+    (`spend_beside_gate`) - its launch, so no row of the run it started is read
+    back, and that run itself when it ended first and recorded - so it never
+    stands as the task's verdict. A child that held leaves its block held,
+    and `prove_and_hold` then finds it held over this very tree when the block
+    covers it (`proof_held`) and runs nothing; it proves again when the tree
+    moved since, or the block recorded nothing to tell. A child that LEFT its
+    proof (`left`: the one-job cap may have cost it its verdict) held nothing,
+    so `prove_and_hold` makes it here at the command's own width.
+
+    A MARK WITH NO OUTCOME IS READ BY THE CHILD'S OWN WORD. One the child never
+    marked started is a proof that was never launched - `auto` ended before
+    it ran the step's commands, or the main loop ran only the gate's - so the
+    mark is dropped, the proof made here, and the gate's launch left as it is
+    for the gate step to wait on or read back: nobody's run is discarded. One
+    whose child (`pid`) still runs is waited on (`beside_wait`), the mark
+    kept. One whose child is gone ended before it wrote an outcome, and its
+    exit halted the gate as a refusal's does, so the gate is spent the same
+    way, the proof made here, and the next step launches the gate afresh. A
+    mark of another dispatch is dropped unread."""
+    mark = read_beside(ctx, task)
+    if isinstance(mark, dict) and mark.get("seq") == seq \
+            and mark.get("done") is not True and mark.get("started") \
+            and _locks.pid_alive(mark.get("pid")):
+        return beside_wait(ctx, task, mark)
+    if mark is not None:
+        keep_beside(ctx, task, None)
+    if isinstance(mark, dict) and mark.get("seq") == seq:
+        done = mark.get("done") is True
+        if done:
+            ctx["did"].extend(str(d) for d in mark.get("did") or [])
+        if done and not mark.get("refused"):
+            return prove_and_hold(ctx, manifest, phase, task, when, tree)
+        if not done and not mark.get("started"):
+            ctx["did"].append("%s: the red-first proof launched beside the gate "
+                              "never started; made here, the gate's launch left "
+                              "as it is" % (task["id"],))
+            return prove_and_hold(ctx, manifest, phase, task, when, tree)
+        stop = spend_beside_gate(ctx, task)
+        if stop is not None:
+            return stop
+        if not done:
+            warn(ctx, "%s: the red-first proof launched beside the gate left no "
+                      "result - its child (pid %s) ended before it wrote one; "
+                      "made here instead, and the gate launched again after it"
+                      % (task["id"], mark.get("pid")))
+            return prove_and_hold(ctx, manifest, phase, task, when, tree)
+        return red_refused(ctx, task, str(mark["refused"]))
+    why = beside_due(ctx, manifest, phase, task, tree)
+    if why is not None:
+        return launch_beside(ctx, phase, task, seq, when, why)
+    return prove_and_hold(ctx, manifest, phase, task, when, tree)
+
+
+def beside_wait(ctx, task, mark):
+    """The wait on a proof child still running beside the gate: its `run:`
+    line printed again, so a main loop that never started it can, and `auto`,
+    which ran it, reads the wait as a child that exited."""
+    lines = ["wait %s: the red-first proof launched beside the gate at %s is "
+             "still running (pid %s); no outcome written yet"
+             % (task["id"], mark.get("at"), mark.get("pid")),
+             "  rule: Started: wait for it to exit, then next. Killed or not "
+             "started: run the run: line --explain prints, in the background."]
+    return background_wait(
+        "wait-gate", task["id"], lines,
+        "no outcome from the proof beside the gate of %s since %s"
+        % (task["id"], mark.get("started")),
+        "wait for the proof to exit, then next %s --signal" % (drive_target(ctx),),
+        proof_argv(ctx, task, mark.get("launch")))
+
+
+def spend_beside_gate(ctx, task):
+    """Spend the gate launched beside a proof that did not hold: its launch
+    hand-out, so no row of its run is read back - and, when that run already
+    recorded, having ended before the proof did, the run itself, marked spent
+    on the start (`SPENT_MARK`), so `held_run` never holds it as the task's
+    verdict. None, or the stop a mark that could not be noted is."""
+    launched = read_launch(ctx, task)
+    found, why = (new_gate_row(ctx, launched, ("task", task["id"]))
+                  if isinstance(launched, dict) else (None, None))
+    spend_launch(ctx, task)
+    run_id = found[0] if found else None
+    if not run_id:
+        ctx["did"].append("%s: the gate launched beside the proof is not read - "
+                          "the proof did not hold%s" % (
+                              task["id"], "" if why is None or found
+                              else "; its runs could not be read (%s)" % (why,)))
+        return None
+    ctx["did"].append("%s: gate run %s, launched beside the proof and ended "
+                      "first, is spent - the proof did not hold"
+                      % (task["id"], run_id))
+    fresh = plan_task(ctx, task)
+    if run_id in _fr.start_marks(fresh, SPENT_MARK):
+        return None
+    return note_mark(ctx, fresh, SPENT_MARK, run_id)
+
+
+def prove_beside(ctx, task_id, token):
+    """`(code, text)` for `prove-beside`: the proof `launch_beside` marked under
+    `token`, made and held as `prove_and_hold` makes it, with its outcome
+    kept on the mark for the drive's next step to decide from
+    (`proof_step`). It decides nothing itself - no decision is written from a
+    child. Its fix leg is the helper's own (`writer_prove` with `by_gate`
+    False): beside the gate that leg costs no wall time, and a fix leg left to
+    the gate is one the filing must otherwise make after the gate whenever the
+    gate's run cannot stand for it (`fix_leg_proof`). Its sweep runs at one job
+    (`proof_outcome` with `capped`), and a proof the cap may have cost its
+    verdict is left to the next step, which makes it at the command's own
+    width (`left` on the mark). E_OK when the proof is held or left; E_STOPPED when it did not hold, which is what makes `auto` stop the
+    gate; E_USAGE when no such launch is marked or it already ran."""
+    manifest, phase = load_phase(ctx)
+    task = _mio.tasks_by_id(manifest).get(task_id)
+    if task is None:
+        return E_USAGE, "%s %s: no task %s" % (PREFIX, ctx["phase"], task_id)
+    mark = read_beside(ctx, task)
+    if not (isinstance(mark, dict) and mark.get("launch") == token
+            and mark.get("done") is not True):
+        return E_USAGE, ("%s %s: no red-first proof of %s is launched beside its "
+                         "gate under launch %s, or it already ran; next launches "
+                         "one" % (PREFIX, ctx["phase"], task_id, token))
+    ctx.setdefault("did", [])
+    mark = dict(mark, started=_utc_stamp(), pid=os.getpid())
+    keep_beside(ctx, task, mark)
+    why, left = proof_outcome(ctx, manifest, phase, task,
+                              mark.get("when") or "beside the task gate", None,
+                              by_gate=False, capped=True)
+    if left is not None:
+        ctx["did"].append("%s: red-first proof not held beside the gate - %s; "
+                          "made at the command's own width in the next step"
+                          % (task_id, left))
+    keep_beside(ctx, task, dict(mark, done=True, refused=why, left=left,
+                                ended=_utc_stamp(), did=list(ctx["did"])))
+    if why is None:
+        return E_OK, ("%s %s: red-first proof of %s %s"
+                      % (PREFIX, ctx["phase"], task_id, "held beside the gate"
+                         if left is None else "left to the next step - " + left))
+    return E_STOPPED, ("%s %s: the red-first proof of %s did not hold - %s"
+                       % (PREFIX, ctx["phase"], task_id, _clip(why, 300)))
 
 
 def refile_owed(ctx, task):
@@ -8372,24 +8994,39 @@ def writer_answer(ctx, manifest, phase, task, tree=None):
     commits it carried that HEAD still holds, as well as this start's diff:
     what such a commit delivered is its own work. A carried commit HEAD does
     not hold is named."""
+    answer, gap, why = answer_reading(ctx, manifest, phase, task, tree)
+    if why is not None:
+        return None, _stopped(ctx, why)
+    if gap is not None:
+        return None, clauses_uncovered(ctx, task, *gap)
+    return answer, None
+
+
+def answer_reading(ctx, manifest, phase, task, tree=None):
+    """`(answer, None, None)` when the writer's last message answers every
+    clause (`writer_answer`'s answer), `(None, gap, None)` when it leaves one -
+    `gap` the arguments `clauses_uncovered` decides from after the task - or
+    `(None, None, why)` when git cannot list the diff or the carried commits.
+    Decides nothing and writes nothing, so a step may ask it to learn whether
+    the answer reads before it launches a gate (`beside_due`)."""
     paths = diff_paths(ctx, phase, tree)
     if paths is None:
-        return None, _stopped(ctx, "git could not list what the writer session "
-                              "of %s changed, so nothing was filed" % (task["id"],))
+        return None, None, ("git could not list what the writer session of %s "
+                            "changed, so nothing was filed" % (task["id"],))
     claim, why = writer_claim(ctx, task)
     short = why if claim is None else writer_ended_short(ctx, task)
     carried, left, why_carried = carried_paths(ctx, phase, task, tree)
     if carried is None:
-        return None, _stopped(ctx, "%s, so the clauses of %s cannot be read "
-                              "against the commit it carried, and nothing was "
-                              "filed" % (why_carried, task["id"]))
+        return None, None, ("%s, so the clauses of %s cannot be read against "
+                            "the commit it carried, and nothing was filed"
+                            % (why_carried, task["id"]))
     clauses = _cc.task_clauses(_fr.described(task, phase, manifest))
     covered = _cc.check(clauses, claim, sorted(set(paths) | set(carried)),
                         root=member_project(ctx, tree) or ctx["project"])
     if not covered["covered"]:
-        return None, clauses_uncovered(ctx, task, covered, clauses, left, short)
+        return None, (covered, clauses, left, short), None
     return {"paths": paths, "claim": claim, "why": why, "covered": covered,
-            "left": left}, None
+            "left": left}, None, None
 
 
 def file_writer_return(ctx, manifest, phase, task, tree=None):
@@ -11171,16 +11808,19 @@ def chosen_task_gate(ctx, phase, task, tree=None, manifest=None):
     return background_gate(ctx, phase, task, tree)
 
 
-def gate_said(ctx, subject, argv, phase_gate=False, why=None):
+def gate_said(ctx, subject, argv, phase_gate=False, why=None, beside=None):
     """The dispatch of `subject`'s recorded gate - a task's, or with
     `phase_gate` the phase's - its command whole as the `run:` line
-    `--explain` prints, and `why` (`gate_in_background`'s reason) under it."""
+    `--explain` prints, and `why` (`gate_in_background`'s reason) under it;
+    with `beside`, the red-first proof's `run:` line after it."""
     scope = subject if phase_gate else "--task %s" % (subject,)
     return background_dispatch(
         "dispatch-gate", subject, argv,
         step_text("dispatch-gate", scope=scope,
                   which="phase" if phase_gate else "task"),
-        "run-test-gate.py %s --record, in the background" % (scope,), why)
+        "run-test-gate.py %s --record, in the background%s" % (
+            scope, "" if beside is None else
+            ", the red-first proof beside it"), why, beside)
 
 
 def gate_wait_said(ctx, task_id, since, argv, unread=None):
@@ -11209,16 +11849,26 @@ def gate_wait_said(ctx, task_id, since, argv, unread=None):
         argv)
 
 
-def background_dispatch(step, subject, argv, lines, basis, why=None):
+def background_dispatch(step, subject, argv, lines, basis, why=None,
+                        beside=None):
     """The one shape of a gate step left to the background - a task's gate,
     the phase's, a red's base: its command whole as the `run:` line the
     signal's `next` names, and `why` it is not run inline under the step's
-    first line."""
+    first line. `beside` is a second command started with it whose failure
+    stops the first (`halts`, which `auto_run` reads)."""
     command = " ".join(shlex.quote(word) for word in argv)
     if why:
         lines = lines[:1] + ["  in the background because %s" % (why,)] + lines[1:]
-    return instruction("dispatch", lines, signal_of(step, subject, basis, command,
-                                                    runs=[command]))
+    if beside is None:
+        return instruction("dispatch", lines, signal_of(
+            step, subject, basis, command, runs=[command]))
+    proof = " ".join(shlex.quote(word) for word in beside)
+    lines = lines[:1] + ["  beside it: the red-first proof, in a throwaway tree "
+                         "of its own at HEAD - its run is the second run: line, "
+                         "and a proof that does not hold stops the gate's run"] \
+        + lines[1:]
+    return instruction("dispatch", lines, signal_of(
+        step, subject, basis, command, runs=[command, proof], halts=[proof]))
 
 
 def background_wait(step, subject, lines, basis, nxt, argv):
@@ -11589,25 +12239,27 @@ def read_back(ctx, run_id, status, repeat, label):
 
 
 def launch_gate(ctx, phase, task, tree, argv=None, why=None,
-                cancelled=0, replaced=0):
+                cancelled=0, replaced=0, token=None, beside=None):
     """Mark the launch of `task`'s gate - the moment, the command and the
     launch token the command carries (`LAUNCH_FLAG`) - and print its dispatch
     with `why` it goes to the background. `argv` is a launch printed again,
     under a token of its own; a first one carries a `rerun` owed over the
     newest run as `--no-reuse` (`rerun_owed`). `cancelled` is the count of cancelled runs in a row the
     launch it replaces carried forward (`cancelled_gate`), and `replaced` the
-    count of replaced runs in a row (`replaced_gate`)."""
+    count of replaced runs in a row (`replaced_gate`). `beside` is the
+    `run:` line of a red-first proof launched with it under `token`
+    (`launch_beside`), printed after the gate's own."""
     spent = argv is None
     if spent:
         argv = ["python3", _loader.script_path("run-test-gate.py")] + gate_args(
             ctx, phase, task, tree, no_reuse=rerun_owed(ctx, task),
             absolute=True)
-    token = launch_token()
+    token = token or launch_token()
     argv = with_launch(argv, token, receipt_path(ctx, token))
     write_launch(ctx, task, {
         "at": _utc_stamp(), "argv": list(argv), "launch": token,
         CANCELLED_BEFORE: int(cancelled), REPLACED_BEFORE: int(replaced)})
-    return gate_said(ctx, task["id"], argv, why=why)
+    return gate_said(ctx, task["id"], argv, why=why, beside=beside)
 
 
 def cancelled_gate(ctx, task, launched, run_id, relaunch):
@@ -19608,7 +20260,7 @@ def signal(ctx, code, said):
     runs = list((fields or {}).get("runs") or [])
     notes = list((fields or {}).get("notes") or [])
     verb = _decide.verb_of(step)
-    return {"line": signal_line(ctx, verb, subject, ctx["did"], basis, nxt),
+    said = {"line": signal_line(ctx, verb, subject, ctx["did"], basis, nxt),
             "step": step, "verb": verb, "subject": subject,
             "prompts": prompts, "runs": runs,
             "subjects": [subject] + list((fields or {}).get("subjects") or []),
@@ -19616,6 +20268,10 @@ def signal(ctx, code, said):
             "warnings": list(ctx.get("warnings") or []),
             "explain": "\n".join([full] + ["prompt: %s" % (p,) for p in prompts]
                                  + notes + ["run: %s" % (r,) for r in runs])}
+    halts = list((fields or {}).get("halts") or [])
+    if halts:
+        said["halts"] = halts
+    return said
 
 
 def names_subject(line, subject):
@@ -19881,11 +20537,15 @@ def auto_log_path(ctx):
     return explain_path(ctx)[:-len(EXPLAIN_SUFFIX)] + AUTO_LOG_SUFFIX
 
 
-def auto_run(ctx, commands, interrupted):
+def auto_run(ctx, commands, interrupted, halts=()):
     """`(results, confirmed)`: `(command, exit code or None, problem or None)`
     for each of `commands`, started together - a wave's members are - each a
     child in its own process group. On a stop signal every group still live is
-    torn down, and `confirmed` is whether each teardown could be confirmed."""
+    torn down, and `confirmed` is whether each teardown could be confirmed. So
+    is every group still live once one of `halts` exits non-zero: a red-first
+    proof launched beside the gate that did not hold (`launch_beside`) stops
+    the gate's run, which then ends with no verdict (`cancelled`, or no row
+    when it was stopped before its first step)."""
     path = auto_log_path(ctx)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     env = dict(os.environ, CLAUDE_PROJECT_DIR=ctx["project"])
@@ -19901,7 +20561,7 @@ def auto_run(ctx, commands, interrupted):
                 children.append((command, None, "could not start: %s" % (exc,)))
         try:
             while any(p is not None and p.poll() is None for _c, p, _w in children):
-                if interrupted:
+                if interrupted or halted(children, halts):
                     break
                 time.sleep(AUTO_POLL_SECONDS)
         finally:
@@ -19910,6 +20570,13 @@ def auto_run(ctx, commands, interrupted):
                     confirmed = _proc_group.tear_down(proc) and confirmed
     return ([(c, p.returncode if p is not None else None, w)
              for c, p, w in children], confirmed)
+
+
+def halted(children, halts):
+    """Whether one of `children` whose command is among `halts` has exited
+    non-zero - or could not start, which is a proof that did not run."""
+    return any(command in halts and (proc is None or proc.poll() not in (None, 0))
+               for command, proc, _why in children)
 
 
 def auto_report(ctx, said, results):
@@ -20045,7 +20712,8 @@ def auto_steps(args, out, interrupted):
                 "%s %s came back with the same command after %d runs of it; %s"
                 % (said["step"], said["subject"], AUTO_REPEAT_BOUND, again)), warned)
         seen[key] = seen.get(key, 0) + 1
-        results, confirmed = auto_run(ctx, said["runs"], interrupted)
+        results, confirmed = auto_run(ctx, said["runs"], interrupted,
+                                      said.get("halts") or ())
         ran.update(said["runs"])
         auto_report(ctx, said, results)
         if interrupted:
@@ -20166,6 +20834,17 @@ def build_parser():
                      help="the manifest (default: the project's configured one)")
     bsr.add_argument("--project-dir", dest="project_dir", default=None)
     bsr.add_argument("--verbose", action="store_true",
+                     help="print each verb's run above the result")
+    prb = sub.add_parser(PROOF_VERB, help="make the red-first proof auto "
+                         "launched beside a task's gate: the second run: line "
+                         "of that dispatch-gate step")
+    prb.add_argument("id", help="the task id the dispatch named")
+    prb.add_argument("manifest", nargs="?", default=None,
+                     help="the manifest (default: the project's configured one)")
+    prb.add_argument("--project-dir", dest="project_dir", default=None)
+    prb.add_argument("--launch", required=True,
+                     help="the launch token the dispatch marked")
+    prb.add_argument("--verbose", action="store_true",
                      help="print each verb's run above the result")
     lch = sub.add_parser(LAUNCH_VERB, help="start the session a dispatch "
                          "handed out: the run: line of a session dispatch")
@@ -20348,6 +21027,27 @@ def run_base_run(args, out):
     return code
 
 
+def run_prove_beside(args, out):
+    """`prove-beside <task>`: `prove_beside` for the one task id the command
+    names."""
+    args.phase, args.task_only = args.id, False
+    try:
+        ctx = context(args)
+    except Exception as exc:                                   # noqa: BLE001
+        sys.stderr.write("drive-phase.py: %s\n" % (exc,))
+        return E_USAGE
+    if ctx["only"] != args.id:
+        out("drive-phase.py: %s takes a task id; %s is a phase"
+            % (PROOF_VERB, args.id))
+        return E_USAGE
+    try:
+        code, text = prove_beside(ctx, args.id, args.launch)
+    except ValueError as exc:
+        code, text = E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], exc)
+    out(text)
+    return code
+
+
 def main(argv, out=print, stdin=None):
     argv = list(argv)
     if "--" in argv:
@@ -20366,6 +21066,8 @@ def main(argv, out=print, stdin=None):
         return run_restore(args, out)
     if args.action == BASE_RUN_VERB:
         return run_base_run(args, out)
+    if args.action == PROOF_VERB:
+        return run_prove_beside(args, out)
     if args.action == "auto":
         return run_auto(args, out)
     if args.action == LAUNCH_VERB:

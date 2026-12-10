@@ -17745,7 +17745,7 @@ def _auto_wave_cases(check):
     _auto_clear(marks)
     real_run = M.auto_run
 
-    def unreaped(_ctx, commands, interrupted):
+    def unreaped(_ctx, commands, interrupted, halts=()):
         interrupted.append("SIGTERM")
         return [(c, None, None) for c in commands], False
     M.auto_run = unreaped
@@ -20577,6 +20577,7 @@ def _steps_unit_cases(check):
     _uncut_basis_filed_units(check)
     _proof_stage_units(check)
     _fix_by_gate_units(check)
+    _proof_beside_units(check)
     _brief_scope_units(check)
     _banner_units(check)
     _preflight_units(check)
@@ -22216,6 +22217,654 @@ def _fix_by_gate_units(check):
     fresh, _w = _unit_driver("drive_phase_fix_by_gate_drift")
     _fix_by_gate_drift_units(check, fresh, task_u, src)
     _fix_by_gate_moved_units(check)
+
+
+def _proof_beside_units(check):
+    """THE RED-FIRST PROOF BESIDE THE TASK GATE (`proof_step`, `prove_beside`,
+    `auto_run`'s `halts`). Under `auto` the step after a writer round launches
+    the gate with the proof as a second run, the proof makes its own fix leg in
+    its throwaway, and the filing after a green gate over the tree the proof
+    held asks the helper nothing more. A proof that does not hold asks the
+    decision a proof made ahead of the gate asks, and the gate's run is torn
+    down and never read back for the task."""
+    M, why = _unit_driver("drive_phase_proof_beside")
+    check("pb0 the driver loads: %r" % (why,), M is not None)
+    if M is None:
+        return
+    rel, src = "tests/test_mine.py", "src/mine.py"
+    task_u = _step_task(files=[src, rel], tests={
+        "mode": "tdd", "add": [rel + ": new1"], "gate": ["true"],
+        "expectRedFirst": True})
+    phase = _step_phase([task_u])
+    plan_u = _step_plan(phase)
+    state = os.path.realpath(_harness.fixture_root("drive-pb-"))
+    try:
+        _beside_stubs(M, plan_u, phase, src, rel)
+        _proof_beside_filing(check, M, task_u, phase, plan_u, state)
+        _proof_beside_refused(check, M, task_u, phase, plan_u, state)
+        _proof_beside_cannot(check, M, task_u, phase, plan_u, state)
+        _proof_beside_halt(check, M, state)
+    finally:
+        _harness.remove_tree(state)
+    _proof_beside_fits(check, M)
+    _proof_beside_sweep(check)
+    _proof_cover_units(check)
+
+
+def _beside_stubs(M, plan_u, phase, src, rel):
+    """Every reading `beside_due` and the filing take, pinned quiet: no launch,
+    green, red or base held, the answer whole, the gate going to the
+    background, the tree as the proof was made over. `beside_fits` is the one
+    reading of the host (its cores, `CI`), pinned to fit here and read on its
+    own in `_proof_beside_fits`."""
+    M.tree_head = lambda ctx, tree=None: "abc1234"
+    M.writer_test_command = lambda manifest, phase_, task_, project=None: (
+        ["true"], None)
+    M.writer_test_text = lambda manifest, phase_, task_, project=None: ("true", None)
+    M.tree_since_proof = lambda ctx, task_, tree=None: ([], [])
+    M.diff_paths = lambda ctx, phase_, tree=None: [src, rel]
+    M.writer_claim = lambda state, task_: ("claim", None)
+    M.carried_paths = lambda ctx, phase_, task_, tree=None: ([], [], None)
+    M._cc = types.SimpleNamespace(
+        task_clauses=lambda task_: [],
+        check=lambda *a, **k: {"covered": True, "declined": []})
+    M.beside_fits = lambda cmd, environ=None, cpus=None: (True, None)
+    M.stale_brief = lambda task_: False
+    M.stored_green = lambda ctx, manifest, task_, kind: None
+    M.stored_red = lambda ctx, manifest, task_: None
+    M.base_mark = lambda ctx, task_: None
+    M.task_gate_steps = lambda manifest, phase_, task_id, left=(): (["true"], None)
+    M.gate_args = lambda ctx, phase_, task_, tree=None, no_reuse=False, \
+        absolute=False, **_k: ["--task", task_["id"], "--record"]
+    M.rerun_owed = lambda ctx, task_: False
+    M.load_phase = lambda ctx: (plan_u, phase)
+    # A unit driver keeps every gate inline; under `auto` the real choice
+    # sends every gate that runs anything to the background.
+    M.gate_in_background = lambda ctx, names, joins=None: (
+        (True, M.AUTO_GATE_WHY) if ctx.get("auto") and names else (False, None))
+
+
+def _proof_beside_filing(check, M, task_u, phase, plan_u, state):
+    """`pb1`: the beside schedule over a tree that does not move after the
+    proof, through a green gate run that cannot stand for a fix leg, to the
+    filing - one helper run in all. `pb2`, the twin: the same filing after a
+    proof that left its fix leg to that gate, the schedule before this one,
+    asks the helper a second time - which is what makes `pb1` able to fail."""
+    whole = json.dumps({"redFirst": {"status": "proved", "basis": "new1 red",
+                                     "at": "z"},
+                        "legs": _PROOF_LEGS, "printed": ["new1 mine.v == 2"]})
+    # Green, but holding no step of the proof's command: a fix leg left to it
+    # could not be bound (`gate_binding`), as in the measured runs.
+    row = {"runId": "R7", "status": _evio.RUN_PASSED, "steps": [
+        {"name": "lint", "command": "ruff check tests/test_mine.py", "exit": 0,
+         "ran": 9, "measured": "checks"}],
+        "observations": {"coverage": ["src/mine.py", "tests/test_mine.py"]},
+        "testedState": {"head": "abc1234"}}
+    M.recorded_runs = lambda ctx: {"rows": [dict(row)]}
+    M.run_verb, calls = _verb_rig({
+        ("stamp-verification.py", "red"): (0, whole, ""),
+        ("stamp-verification.py", "take"): (0, _TAKEN, ""),
+        ("audit-task.py", "file-return"): (0, "filed\n", "")})
+    _memory_writer(M)
+    ctx = _step_ctx(auto=True, stateDir=state)
+    launched = _caught(M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
+    sig = (launched.get("signal") or {}) if isinstance(launched, dict) else {}
+    runs, halts = list(sig.get("runs") or []), list(sig.get("halts") or [])
+    mark = M.read_beside(ctx, task_u) or {}
+    before = len(_red_argv(calls))
+    code, _text = _caught(M.prove_beside, _step_ctx(stateDir=state),
+                          task_u["id"], mark.get("launch")) or (None, None)
+    child = _red_argv(calls)[before:]
+    after = _caught(M.proof_step, _step_ctx(auto=True, stateDir=state), plan_u,
+                    phase, _put_green(task_u, "R7"), 1, "round 1")
+    filed = _caught(M.file_writer_return, _step_ctx(stateDir=state), plan_u,
+                    phase, task_u)
+    asked = _red_argv(calls)
+    bodies = _filed_bodies(calls)
+    red = (bodies[0].get("redFirst") or {}) if len(bodies) == 1 else {}
+    check("pb1 a task whose tree did not change after its red-first proof runs "
+          "no second proof after a green gate: the gate is launched with the "
+          "proof as its second run: line (whose failure halts it), no proof "
+          "made in that step; the proof child makes it whole, its own fix leg "
+          "included; the next step and the filing over the green run ask the "
+          "helper nothing, and the return files that one proof: %r"
+          % ((runs, halts, before, code, child, after, filed, len(asked),
+              red.get("status"), red.get(_fr.FIX_LEG_FIELD)),),
+          len(runs) == 2 and halts == runs[1:] and M.PROOF_VERB in runs[1]
+          and mark.get("launch") in runs[0] and before == 0
+          and code == M.E_OK and len(child) == 1
+          and "--fix-by-gate" not in _helper_flags(child[0])
+          and after is None and filed is None and len(asked) == 1
+          and len(bodies) == 1 and red.get("status") == "proved"
+          and _fr.FIX_LEG_FIELD not in red
+          and M.read_beside(ctx, task_u) is None)
+    # THE TWIN: the schedule before - the proof ahead of the gate, its fix leg
+    # left to the gate - meets the same green run and makes a second proof.
+    M.run_verb, calls2 = _verb_rig({
+        ("stamp-verification.py", "red"): (0, whole, ""),
+        ("stamp-verification.py", "take"): (0, _TAKEN, ""),
+        ("audit-task.py", "file-return"): (0, "filed\n", "")})
+    _memory_writer(M)
+    held = M.writer_state(_step_ctx(), task_u)
+    held["proof"] = {"block": {
+        "status": "proved", "basis": "new1 red; no fix run made here",
+        "at": "y", "head": "abc1234", "source": _fr.HELPER_SOURCE,
+        _fr.FIX_LEG_FIELD: _fr.FIX_LEG_BY_GATE,
+        "testDigest": {"sha256": "sha256:t", "files": [
+            {"path": "tests/test_mine.py", "sha256": "sha256:" + "a" * 64}]}},
+        "head": "abc1234", "printed": ["new1 mine.v == 2"],
+        "implementation": None, "testCode": None,
+        "fixLegOwes": {"collected": 2}}
+    M.keep_writer(_step_ctx(), task_u, "writer", held)
+    twin = _caught(M.file_writer_return, _step_ctx(stateDir=state), plan_u,
+                   phase, task_u)
+    check("pb2 THE TWIN: over the same unchanged tree and green run, a proof "
+          "that left its fix leg to the gate - the schedule before - is followed "
+          "by a second helper run after the gate: %r"
+          % ((twin, _red_argv(calls2)),),
+          twin is None and len(_red_argv(calls2)) == 1)
+    task_u.pop("lastRun", None)
+
+
+def _proof_beside_refused(check, M, task_u, phase, plan_u, state):
+    """`pb3`: a proof that refuses while the gate runs ends in the decision a
+    proof made ahead of the gate asks today, word for word - and the gate's
+    run, which here ended first and recorded a green carrying the launch's
+    token, is spent on the start, so it never stands as the task's verdict.
+    `pb3t`, the twin: with the launch spent and no such mark, that same run
+    WOULD be held as the task's green - which is what makes `pb3` able to
+    fail."""
+    refusal = (2, "", "refused: tests/test_mine.py is not in the tree\n")
+    # `pb1` left its gate's launch marked in the same state directory.
+    M.spend_launch(_step_ctx(stateDir=state), task_u)
+    task_u.pop("lastRun", None)
+    task_u["notes"] = []
+    M.current_task = lambda ctx_, t: (task_u, None)
+    M.recorded_runs = lambda ctx: {"rows": []}
+    M.run_verb = _recording_verbs(M, _verb_rig(
+        {("stamp-verification.py", "red"): refusal})[0], {task_u["id"]: task_u})
+    _memory_writer(M)
+    del M.computed[:]
+    _caught(M.prove_and_hold, _step_ctx(stateDir=state), plan_u, phase, task_u,
+            "round 1")
+    today = [dict(d) for d in M.computed if d.get("task") == task_u["id"]]
+    _memory_writer(M)
+    del M.computed[:]
+    ctx = _step_ctx(auto=True, stateDir=state)
+    _caught(M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
+    token = (M.read_beside(ctx, task_u) or {}).get("launch")
+    # The gate ends first: its run is recorded on the task, carrying the
+    # launch's token, before the proof refuses.
+    row = {"runId": "RG1", "status": _evio.RUN_PASSED, "scope": "task",
+           "taskId": task_u["id"], "phaseId": phase["id"], "ts": _STEP_START,
+           "launch": token, "steps": [], "testedState": {"head": "abc1234"}}
+    M.recorded_runs = lambda ctx_: {"rows": [dict(row)]}
+    _put_green(task_u, "RG1")
+    code, _text = _caught(M.prove_beside, _step_ctx(stateDir=state),
+                          task_u["id"], token) or (None, None)
+    _caught(M.proof_step, _step_ctx(auto=True, stateDir=state), plan_u, phase,
+            task_u, 1, "round 1")
+    beside = [dict(d) for d in M.computed if d.get("task") == task_u["id"]]
+    spent = _fr.start_marks(task_u, M.SPENT_MARK)
+    held = _caught(M.held_run, _step_ctx(stateDir=state), task_u, "passed")
+
+    def word(ds):
+        return [(d.get("decision"), d.get("why")) for d in ds]
+    check("pb3 a red-first proof that refuses while the gate is running ends in "
+          "the same decision as today and records no gate verdict for the task: "
+          "the child exits non-zero (what halts the gate under auto), the next "
+          "step asks exactly the decision a proof ahead of the gate asked, the "
+          "gate's launch is spent, and its run - which ended first and recorded "
+          "a green under the launch's token - is marked spent, so the task holds "
+          "no verdict of it: %r" % ((word(today), word(beside), code, spent,
+                                     held, M.read_launch(ctx, task_u)),),
+          len(today) == 1 and word(beside) == word(today)
+          and today[0].get("decision") in ("red-refused", "red-refused-writer")
+          and code == M.E_STOPPED and token is not None
+          and M.read_launch(ctx, task_u) is None
+          and M.read_beside(ctx, task_u) is None
+          and spent == ["RG1"] and held is None)
+    # THE TWIN: the same recorded run with the launch spent and no spent mark.
+    task_u["notes"] = []
+    twin = _caught(M.held_run, _step_ctx(stateDir=state), task_u, "passed")
+    check("pb3t THE TWIN: with no spent mark, the run that ended first is held "
+          "as the task's green - the verdict `pb3`'s mark keeps it from being: "
+          "%r" % (twin,),
+          isinstance(twin, dict) and twin.get("runId") == "RG1")
+    task_u.pop("lastRun", None)
+    task_u["notes"] = []
+
+
+def _proof_beside_cannot(check, M, task_u, phase, plan_u, state):
+    """`pb7`: a child whose helper answers `could-not-prove` at one job leaves
+    it unheld and exits 0; the next step makes the proof at the command's own
+    width, holds that `could-not-prove`, and over the tree unchanged the filing
+    asks the helper nothing more - two `red` in all, one per width. `pb8`: a child that ended without
+    writing its outcome (its exit halted the gate) leaves no launch marked -
+    the gate is launched afresh after the proof is made in the step."""
+    # A helper run that could not prove still records the digests the drift
+    # reading compares - the test files', and the implementation's for a proof
+    # making its own fix leg - which is what lets it cover the tree (`pb9`
+    # holds the block that records neither).
+    cannot = json.dumps({"redFirst": {
+        "status": "could-not-prove", "at": "z",
+        "basis": "`true` exited 1 with failing cases new1, but the fix run "
+                 "could not be made: the run timed out"},
+        "legs": _PROOF_LEGS, "printed": ["new1 mine.v == 2"],
+        "testDigest": {"sha256": "sha256:t", "files": [
+            {"path": "tests/test_mine.py", "sha256": "sha256:" + "a" * 64}]},
+        "implementationDigest": {"sha256": "sha256:i", "files": [
+            {"path": "src/mine.py", "sha256": "sha256:" + "b" * 64}]}})
+    M.spend_launch(_step_ctx(stateDir=state), task_u)
+    M.recorded_runs = lambda ctx: {"rows": []}
+    M.run_verb, calls = _verb_rig({
+        ("stamp-verification.py", "red"): (0, cannot, ""),
+        ("stamp-verification.py", "take"): (0, _TAKEN, ""),
+        ("audit-task.py", "file-return"): (0, "filed\n", "")})
+    _memory_writer(M)
+    ctx = _step_ctx(auto=True, stateDir=state)
+    _caught(M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
+    token = (M.read_beside(ctx, task_u) or {}).get("launch")
+    code, _text = _caught(M.prove_beside, _step_ctx(stateDir=state),
+                          task_u["id"], token) or (None, None)
+    after = _caught(M.proof_step, _step_ctx(auto=True, stateDir=state), plan_u,
+                    phase, task_u, 1, "round 1")
+    filed = _caught(M.file_writer_return, _step_ctx(stateDir=state), plan_u,
+                    phase, task_u)
+    bodies = _filed_bodies(calls)
+    red = (bodies[0].get("redFirst") or {}) if len(bodies) == 1 else {}
+    check("pb7 a beside proof that ended `could-not-prove` at one job is made "
+          "once more in the step at its own width, and that `could-not-prove`, "
+          "held over a tree that did not move, is not made again by the filing - "
+          "the return files it: %r"
+          % ((code, len(_red_argv(calls)), after, filed, red.get("status")),),
+          code == M.E_OK and len(_red_argv(calls)) == 2 and after is None
+          and filed is None and red.get("status") == "could-not-prove")
+    _proof_beside_unfinished(check, M, task_u, phase, plan_u, state, cannot)
+
+
+def _proof_beside_unfinished(check, M, task_u, phase, plan_u, state, cannot):
+    """A mark with no outcome, read by the child's own word. `pb8`: never
+    started - the proof is made in the step and the gate's launch is left for
+    the gate step, nobody's run discarded. `pb8a`: started, its child still
+    running - the step waits, asking the helper nothing, the mark and the launch
+    kept. `pb8b`: started, its child gone - the gate it halted is spent and the
+    proof made in the step."""
+    def launched_mark(extra):
+        M.spend_launch(_step_ctx(stateDir=state), task_u)
+        M.run_verb, calls = _verb_rig({
+            ("stamp-verification.py", "red"): (0, cannot, "")})
+        _memory_writer(M)
+        ctx = _step_ctx(auto=True, stateDir=state)
+        _caught(M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
+        launched = isinstance(M.read_launch(ctx, task_u), dict)
+        if extra:
+            M.keep_beside(ctx, task_u, dict(M.read_beside(ctx, task_u) or {},
+                                            **extra))
+        ctx2 = _step_ctx(auto=True, stateDir=state)
+        out = _caught(M.proof_step, ctx2, plan_u, phase, task_u, 1, "round 1")
+        return launched, out, ctx2, calls
+    launched, out, ctx2, calls = launched_mark({})
+    check("pb8 a proof launched beside the gate whose child never started is "
+          "made in the step, and the gate's launch is left for the gate step "
+          "to wait on or read back - no run anybody started is spent: %r"
+          % ((launched, out, len(_red_argv(calls)),
+              isinstance(M.read_launch(ctx2, task_u), dict),
+              ctx2.get("warnings")),),
+          launched and out is None and len(_red_argv(calls)) == 1
+          and isinstance(M.read_launch(ctx2, task_u), dict)
+          and not ctx2.get("warnings") and M.read_beside(ctx2, task_u) is None)
+    launched, out, ctx2, calls = launched_mark(
+        {"started": _STEP_START, "pid": os.getpid()})
+    sig = (out.get("signal") or {}) if isinstance(out, dict) else {}
+    check("pb8a a `next` over a proof child still running waits on it: no "
+          "helper run, the mark and the gate's launch kept, the proof's run: "
+          "line printed again: %r" % ((sig.get("step"), sig.get("runs"),
+                                       len(_red_argv(calls))),),
+          launched and isinstance(out, dict) and out.get("kind") == "wait"
+          and len(_red_argv(calls)) == 0 and len(sig.get("runs") or []) == 1
+          and M.PROOF_VERB in (sig.get("runs") or [""])[0]
+          and isinstance(M.read_launch(ctx2, task_u), dict)
+          and isinstance(M.read_beside(ctx2, task_u), dict))
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+    launched, out, ctx2, calls = launched_mark(
+        {"started": _STEP_START, "pid": gone.pid})
+    check("pb8b a proof child that started and is gone without its outcome "
+          "leaves no gate launch marked - the gate it halted is spent, the proof "
+          "is made in the step, and the next step launches the gate afresh: %r"
+          % ((launched, out, M.read_launch(ctx2, task_u) is None,
+              len(_red_argv(calls)), ctx2.get("warnings")),),
+          launched and out is None and M.read_launch(ctx2, task_u) is None
+          and len(_red_argv(calls)) == 1
+          and any("left no result" in w for w in ctx2.get("warnings") or []))
+
+
+def _proof_cover_units(check):
+    """`pb9`: a held `could-not-prove` that recorded no digest - the block
+    `writer_prove` gives when no command can be derived - does not cover the
+    tree, read by the REAL `tree_since_proof`: a suite written since at the
+    same HEAD reads as no drift, and the helper is asked again. `pb9t`, the
+    twin: the same block recording the digests of the files as they stand
+    covers the tree, and the helper is not asked."""
+    M, why = _unit_driver("drive_phase_proof_cover")
+    check("pb9- the driver loads: %r" % (why,), M is not None)
+    if M is None:
+        return
+    rel, src = "tests/test_mine.py", "src/mine.py"
+    task_u = _step_task(files=[src, rel], tests={
+        "mode": "tdd", "add": [rel + ": new1"], "gate": ["true"],
+        "expectRedFirst": True})
+    phase = _step_phase([task_u])
+    plan_u = _step_plan(phase)
+    proj = os.path.realpath(_harness.fixture_root("drive-pb9-"))
+    try:
+        os.makedirs(os.path.join(proj, "src"))
+        with open(os.path.join(proj, src), "w", encoding="utf-8") as fh:
+            fh.write("v = 2\n")
+        ctx = _step_ctx(project=proj, gitRoot=proj)
+        M.tree_head = lambda ctx_, tree=None: "abc1234"
+        M.writer_test_command = lambda manifest, phase_, task_, project=None: (
+            ["true"], None)
+        M.writer_test_text = lambda manifest, phase_, task_, project=None: (
+            "true", None)
+        whole = json.dumps({"redFirst": {"status": "proved", "basis": "new1 red",
+                                         "at": "z"}, "legs": _PROOF_LEGS})
+        _memory_writer(M)
+        M.hold_proof(ctx, task_u, {"status": "could-not-prove", "at": "y",
+                                   "head": "abc1234",
+                                   "basis": "no test command could be derived"})
+        # The resume round writes the suite at the same HEAD.
+        os.makedirs(os.path.join(proj, "tests"))
+        with open(os.path.join(proj, rel), "w", encoding="utf-8") as fh:
+            fh.write("assert False\n")
+        drift = _caught(M.tree_since_proof, ctx, task_u)
+        M.run_verb, calls = _verb_rig({("stamp-verification.py", "red"): (
+            0, whole, "")})
+        out = _caught(M.prove_and_hold, ctx, plan_u, phase, task_u, "round 1")
+        check("pb9 a digest-less `could-not-prove` held over a tree whose suite "
+              "was written since at the same HEAD - which the drift reading "
+              "cannot see - is proved again: %r"
+              % ((drift, out, len(_red_argv(calls))),),
+              drift == ([], []) and out is None and len(_red_argv(calls)) == 1)
+        _memory_writer(M)
+        files = {"files": [{"path": rel, "sha256": "x"}]}
+        impl = {"files": [{"path": src, "sha256": "x"}]}
+        tests_now = M.locked_paths_now(ctx, files, None)
+        impl_now = M.locked_paths_now(ctx, impl, None)
+        M.hold_proof(ctx, task_u, {"status": "could-not-prove", "at": "y",
+                                   "head": "abc1234", "testDigest": tests_now,
+                                   "basis": "the fix run timed out"},
+                     {"implementationDigest": impl_now})
+        M.run_verb, calls = _verb_rig({("stamp-verification.py", "red"): (
+            0, whole, "")})
+        out = _caught(M.prove_and_hold, ctx, plan_u, phase, task_u, "round 1")
+        check("pb9t THE TWIN: the same status recording the digests of the files "
+              "as they stand covers the tree - the helper is not asked: %r"
+              % ((_caught(M.tree_since_proof, ctx, task_u), out,
+                  len(_red_argv(calls))),),
+              out is None and len(_red_argv(calls)) == 0)
+        # The implementation half: a proof that made its own fix leg and kept
+        # no implementation digest cannot see the implementation move.
+        _memory_writer(M)
+        M.hold_proof(ctx, task_u, {"status": "could-not-prove", "at": "y",
+                                   "head": "abc1234", "testDigest": tests_now,
+                                   "basis": "the fix run timed out"})
+        M.run_verb, calls = _verb_rig({("stamp-verification.py", "red"): (
+            0, whole, "")})
+        out = _caught(M.prove_and_hold, ctx, plan_u, phase, task_u, "round 1")
+        check("pb9u a `could-not-prove` that made its own fix leg and kept no "
+              "implementation digest is proved again: %r"
+              % ((out, len(_red_argv(calls))),),
+              out is None and len(_red_argv(calls)) == 1)
+        # The test half alone: a block that left its fix leg to the gate needs
+        # no implementation digest, so only the test digest can cover it.
+        _memory_writer(M)
+        M.hold_proof(ctx, task_u, {"status": "could-not-prove", "at": "y",
+                                   "head": "abc1234",
+                                   M._fr.FIX_LEG_FIELD: M._fr.FIX_LEG_BY_GATE,
+                                   "basis": "the gate's run could not stand"})
+        M.run_verb, calls = _verb_rig({("stamp-verification.py", "red"): (
+            0, whole, "")})
+        out = _caught(M.prove_and_hold, ctx, plan_u, phase, task_u, "round 1")
+        check("pb9v a `could-not-prove` that left its fix leg to the gate and "
+              "kept no test digest is proved again: %r"
+              % ((out, len(_red_argv(calls))),),
+              out is None and len(_red_argv(calls)) == 1)
+    finally:
+        _harness.remove_tree(proj)
+    _serial_fix_leg_units(check)
+
+
+def _serial_fix_leg_units(check):
+    """`pb10`: on the serial schedule, a task gate holding no step of the
+    proof's command in any shape `gate_binding` reads can never stand for a
+    fix leg left to it, so the proof makes its own fix leg up front - one
+    helper run with no --fix-by-gate, said on the step - and nothing is left
+    to make after the gate. `pb10t`, the twin: a gate holding the proof's
+    command still has the leg left to it."""
+    M, why = _unit_driver("drive_phase_serial_fix_leg")
+    check("pb10- the driver loads: %r" % (why,), M is not None)
+    if M is None:
+        return
+    rel, src = "tests/test_mine.py", "src/mine.py"
+    cmd = "python3 tests/test_mine.py --selftest"
+    M.tree_head = lambda ctx_, tree=None: "abc1234"
+    M.tree_since_proof = lambda ctx_, task_, tree=None: ([], [])
+    M.writer_test_command = lambda manifest, phase_, task_, project=None: (
+        shlex.split(cmd), None)
+    M.writer_test_text = lambda manifest, phase_, task_, project=None: (cmd, None)
+    M._suites = types.SimpleNamespace(
+        suite_plan=lambda *a, **k: {"binding": []})
+    whole = json.dumps({"redFirst": {"status": "proved", "basis": "new1 red",
+                                     "at": "z"}, "legs": _PROOF_LEGS})
+    results = {}
+    for name, gate in (("unbound", ["ruff check src"]), ("bound", [cmd])):
+        task_u = _step_task(files=[src, rel], tests={
+            "mode": "tdd", "add": [rel + ": new1"], "gate": gate,
+            "expectRedFirst": True})
+        phase = _step_phase([task_u], testGate=gate)
+        plan_u = _step_plan(phase)
+        _memory_writer(M)
+        M.run_verb, calls = _verb_rig({("stamp-verification.py", "red"): (
+            0, whole, "")})
+        ctx = _step_ctx()
+        out = _caught(M.prove_and_hold, ctx, plan_u, phase, task_u, "round 1")
+        asked = _red_argv(calls)
+        results[name] = (out, [("--fix-by-gate" in _helper_flags(a)) for a in asked],
+                         any("fix leg made with the proof" in d
+                             for d in ctx.get("did") or []))
+    check("pb10 a serial proof whose task gate holds no step of its command "
+          "makes its own fix leg up front - one helper run, no --fix-by-gate, "
+          "said on the step - so no fix leg is left to make after the gate: %r"
+          % (results["unbound"],),
+          results["unbound"] == (None, [False], True))
+    check("pb10t THE TWIN: a gate holding the proof's command still has the fix "
+          "leg left to it: %r" % (results["bound"],),
+          results["bound"] == (None, [True], False))
+
+
+def _proof_beside_halt(check, M, state):
+    """`pb4`: `auto_run` stops the other children once a run it was told
+    halts them exits non-zero - the gate's run, torn down long before it would
+    end. `pb5`, the twin: a halting run that exits 0 stops nothing."""
+    sleeper = "python3 -c %s" % (shlex.quote("import time; time.sleep(60)"),)
+    quick = "python3 -c %s" % (shlex.quote("import time; time.sleep(1)"),)
+    fails = "python3 -c %s" % (shlex.quote("raise SystemExit(1)"),)
+    passes = "python3 -c %s" % (shlex.quote("pass"),)
+    ctx = _step_ctx(stateDir=state, project=state)
+    began = time.monotonic()
+    results, _ok = M.auto_run(ctx, [sleeper, fails], [], halts=[fails])
+    took = time.monotonic() - began
+    codes = dict((c, code) for c, code, _w in results)
+    check("pb4 a halting run that exits non-zero tears the gate's run down: "
+          "%r" % ((codes, round(took, 1)),),
+          took < 30 and codes.get(fails) == 1 and codes.get(sleeper) != 0)
+    results, _ok = M.auto_run(ctx, [quick, passes], [], halts=[passes])
+    codes = dict((c, code) for c, code, _w in results)
+    check("pb5 THE TWIN, for a halt on any exit: a halting run that exits 0 "
+          "leaves the gate's run to end on its own: %r" % (codes,),
+          codes.get(quick) == 0 and codes.get(passes) == 0)
+
+
+def _proof_beside_sweep(check):
+    """`pb11`: a real derived proof command - the selftest sweep over a suite
+    with no `STAGES` table - goes beside the gate through the REAL
+    `one_job_proof` and `beside_fits` (the host pinned: off CI, ten cores),
+    and the child hands the helper that sweep at one job. `pb11t`, the twin: a
+    sweep naming a staged suite, which the cap would cost its narrowing, is
+    made in the step at its own width and the step says why. `pb12`: a proof
+    at one job that ends `could-not-prove` is not held - the gate is not
+    halted - and the next step makes it at the command's own width."""
+    M, why = _unit_driver("drive_phase_beside_sweep")
+    check("pb11- the driver loads: %r" % (why,), M is not None)
+    if M is None:
+        return
+    rel, src = "tests/test_mine.py", "src/mine.py"
+    task_u = _step_task(files=[src, rel], tests={
+        "mode": "tdd", "add": [rel + ": new1"], "gate": ["true"],
+        "expectRedFirst": True})
+    phase = _step_phase([task_u])
+    plan_u = _step_plan(phase)
+    real_fits = M.beside_fits
+    _beside_stubs(M, plan_u, phase, src, rel)
+    M.beside_fits = lambda cmd, gate=(), environ=None, cpus=None: real_fits(
+        cmd, gate, {}, 10)
+    proj = os.path.realpath(_harness.fixture_root("drive-pb11-"))
+    try:
+        os.makedirs(os.path.join(proj, "tests"))
+        with open(os.path.join(proj, "tests", "test_flat.py"), "w",
+                  encoding="utf-8") as fh:
+            fh.write("if __name__ == '__main__':\n    pass\n")
+        with open(os.path.join(proj, "tests", "test_staged.py"), "w",
+                  encoding="utf-8") as fh:
+            fh.write("STAGES = [('a-block', 'f')]\n\nif __name__ == '__main__':\n"
+                     "    staged_main(sys.argv, STAGES, globals(), 'x')\n")
+        _proof_beside_sweep_runs(check, M, task_u, phase, plan_u, proj)
+    finally:
+        _harness.remove_tree(proj)
+
+
+def _sweep_command(argv):
+    """The test command of one helper `red` argument list: the words after `--`."""
+    return argv[argv.index("--") + 1:] if "--" in argv else []
+
+
+def _proof_beside_sweep_runs(check, M, task_u, phase, plan_u, proj):
+    """`pb11`, `pb11t` and `pb12` over the scratch project `proj`."""
+    sweep = ["python3", "tools/sweep-selftests.py"]
+    whole = json.dumps({"redFirst": {"status": "proved", "basis": "new1 red",
+                                     "at": "z"},
+                        "legs": _PROOF_LEGS, "printed": ["new1 mine.v == 2"]})
+    cannot = json.dumps({"redFirst": {"status": "could-not-prove", "at": "z",
+                                      "basis": "no run was started: the runs "
+                                               "need about 900s"},
+                         "legs": [], "printed": []})
+
+    def schedule(suite, answers):
+        M.writer_test_command = lambda manifest, phase_, task_, project=None: (
+            sweep + [suite], None)
+        M.writer_test_text = lambda manifest, phase_, task_, project=None: (
+            " ".join(sweep + [suite]), None)
+        M.run_verb, calls = _verb_rig({("stamp-verification.py", "red"):
+                                       lambda args: answers.pop(0)})
+        _memory_writer(M)
+        ctx = _step_ctx(auto=True, project=proj, gitRoot=proj, stateDir=proj)
+        M.spend_launch(ctx, task_u)
+        out = _caught(M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
+        mark = M.read_beside(ctx, task_u) or {}
+        code = None
+        if mark.get("launch"):
+            code, _t = _caught(M.prove_beside, _step_ctx(project=proj,
+                                                         gitRoot=proj,
+                                                         stateDir=proj),
+                               task_u["id"], mark["launch"]) or (None, None)
+        return ctx, out, mark, code, calls
+    ctx, out, mark, code, calls = schedule("tests/test_flat.py", [(0, whole, "")])
+    asked = [_sweep_command(a) for a in _red_argv(calls)]
+    sig = (out.get("signal") or {}) if isinstance(out, dict) else {}
+    check("pb11 a proof command the plan derives - the selftest sweep over a "
+          "suite with no STAGES table - goes beside the gate through the real "
+          "cap, and the child hands the helper that sweep at one job: %r"
+          % ((len(sig.get("runs") or []), code, asked,
+              M.writer_state(ctx, task_u).get("proof", {}).get("block", {})
+              .get("status")),),
+          len(sig.get("runs") or []) == 2 and code == M.E_OK
+          and asked == [sweep + ["--jobs", "1", "tests/test_flat.py"]]
+          and ((M.writer_state(_step_ctx(stateDir=proj), task_u).get("proof")
+                or {}).get("block") or {}).get("status") == "proved")
+    ctx, out, mark, code, calls = schedule("tests/test_staged.py",
+                                           [(0, whole, "")])
+    asked = [_sweep_command(a) for a in _red_argv(calls)]
+    check("pb11t THE TWIN: a sweep naming a staged suite - which at one job the "
+          "helper would run whole, not cut to the new blocks - is made in the "
+          "step at its own width, and the step says why: %r"
+          % ((out, mark, asked, ctx.get("did")),),
+          out is None and not mark and asked == [sweep + ["tests/test_staged.py"]]
+          and any("not beside it - the proof's sweep names tests/test_staged.py, "
+                  "a staged suite" in d for d in ctx.get("did") or []))
+    ctx, out, mark, code, calls = schedule(
+        "tests/test_flat.py", [(0, cannot, ""), (0, whole, "")])
+    left = M.read_beside(_step_ctx(stateDir=proj), task_u) or {}
+    held_then = (M.writer_state(_step_ctx(stateDir=proj), task_u).get("proof")
+                 or {}).get("block")
+    ctx2 = _step_ctx(auto=True, project=proj, gitRoot=proj, stateDir=proj)
+    after = _caught(M.proof_step, ctx2, plan_u, phase, task_u, 1, "round 1")
+    asked = [_sweep_command(a) for a in _red_argv(calls)]
+    check("pb12 a proof at one job that ends could-not-prove is left, not held - "
+          "the child exits clean, so the gate runs on - and the next step makes "
+          "it at the command's own width, the gate's launch kept: %r"
+          % ((code, left.get("left"), held_then, after, asked),),
+          code == M.E_OK and bool(left.get("left")) and held_then is None
+          and after is None and asked == [
+              sweep + ["--jobs", "1", "tests/test_flat.py"],
+              sweep + ["tests/test_flat.py"]]
+          and isinstance(M.read_launch(ctx2, task_u), dict)
+          and ((M.writer_state(ctx2, task_u).get("proof") or {}).get("block")
+               or {}).get("status") == "proved")
+
+
+def _proof_beside_fits(check, M):
+    """`pb6`: the core cap. Beside the gate only into the cores the gate's
+    sweep leaves idle, and only for a proof that is not itself a pool."""
+    real = _unit_driver("drive_phase_beside_fits")[0]
+    if real is None:
+        check("pb6 the driver loads for the core cap", False)
+        return
+    one = ["python3", "tests/test_mine.py", "--selftest"]
+    sweep = ["python3", "tools/sweep-selftests.py", "tests/test_mine.py"]
+    gate = ["python3 tools/sweep-selftests.py", "ruff check src && vermin src"]
+    fits = real.beside_fits
+    cases = [("one", fits(one, gate, {}, 10)[0], True),
+             ("ci", fits(one, gate, {"CI": "true"}, 10)[0], False),
+             ("sweep", fits(sweep, gate, {}, 10)[0], False),
+             ("cores", fits(one, gate, {}, 2)[0], False),
+             ("xdist", fits(["pytest", "-n", "auto", "t.py"], gate, {}, 10)[0],
+              False),
+             ("xdist=", fits(["python3", "-m", "pytest", "-nauto"], gate, {},
+                             10)[0], False),
+             ("jest", fits(["npx", "jest", "t.test.js"], gate, {}, 10)[0], False),
+             ("jest-i", fits(["npx", "jest", "--runInBand"], gate, {}, 10)[0],
+              True),
+             ("vitest", fits(["sh", "-c", "CI=1 npx vitest run t"], gate, {},
+                             10)[0], False),
+             ("gate-pool", fits(one, gate + ["pytest -n 4"], {}, 10)[0], False),
+             ("gate-jest", fits(one, ["npm ci && npx jest"], {}, 10)[0], False),
+             # The sweep at one job starts one child at a time: no pool.
+             ("sweep-1", fits(real.one_job(sweep), gate, {}, 10)[0], True),
+             ("sweep-4-1", fits(real.one_job(sweep[:2] + ["--jobs", "4"]
+                                             + sweep[2:]), gate, {}, 10)[0], True),
+             ("sweep-4", fits(sweep[:2] + ["--jobs", "4"] + sweep[2:], gate, {},
+                              10)[0], False),
+             ("sweep-sh", fits(real.one_job(["sh", "-c", " ".join(sweep)]), gate,
+                               {}, 10)[0], False)]
+    check("pb6 the proof goes beside the gate on a workstation with the two "
+          "cores the sweep leaves idle, never on a CI runner (every core the "
+          "sweep's), never for a proof command that starts a pool - the sweep, "
+          "pytest-xdist, jest or vitest without their one-process flag - nor "
+          "beside a gate one of whose commands starts a pool other than the "
+          "sweep, never where fewer than two cores are idle: %r" % (cases,),
+          all(got == want for _n, got, want in cases))
 
 
 def _fix_by_gate_moved_units(check):

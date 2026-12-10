@@ -6603,7 +6603,8 @@ a moved test digest, the commit route, the commit to close on, a reviewer answer
 branch on plain values is decided inline where it acts. Among them are `advance`'s file-return arm
 (the writer's answer read first - `writer_answer`, so a reply with no readable JSON or an
 unanswered clause is resumed or asked before the task gate is launched - then the stored-green
-check and the gate, then the filing), the wave member's `integrate_member`, `kept_tree_stop` and the redo
+check and the gate, then the filing; under `auto` the red-first proof may run beside that gate
+rather than ahead of it, `proof_step`), the wave member's `integrate_member`, `kept_tree_stop` and the redo
 patch at the top of `advance`, the writer's wait and settle, the triage's head checks ahead of
 the advance point (`review_due`, `filed_at_head`, `owed_tasks`), `drive_locked`'s refresh of a
 pending triage and its session note, `drive_task`'s status arms, `gate_step`'s exit-code arms,
@@ -7369,7 +7370,8 @@ replaced bytes on every rerun. `up5b` holds the planner's two arms and `wl7` dri
 path, red after the filing to a commit over round 2.
 
 **The writer path leaves the fix leg to the task gate.** `writer_prove` asks for
-`red --fix-by-gate` (`red_args`' `fix_by_gate`, which the first proof never sets), so the held proof
+`red --fix-by-gate` (`red_args`' `fix_by_gate`, which the first proof never sets) - but for a proof
+made beside the gate under `auto`, which makes its own fix leg (below) - so the held proof
 made the baseline and the task's run only, and keeps the helper's `fixLegOwes` - the task run's
 collected count and each file a sweep graded red - beside it. `file_writer_return` files it bound
 to the green run the return is filed over - the run `held_run` reads, read back from the ledger -
@@ -7430,6 +7432,77 @@ moved as its drift (`by_gate_proof`); the bound run's digest check above is wher
 read. The `fbg` cases hold the ask, the binding, each fallback
 and both directions of the drift reading; `wi7` drives the bound path end to end, over a suite
 printing what pytest prints, where `wi4`'s house suite takes the fallback.
+
+**Under `auto` the proof runs beside the task gate, not ahead of it.** The proof and the gate share
+no file - the helper resets a throwaway tree of its own to HEAD, the gate runs in the task's tree -
+so the step after a writer round may launch both at once: `writer_settle` asks `proof_step`, which
+launches the gate with the proof as its second `run:` line, both under one launch token
+(`launch_beside`, the verb `drive-phase.py prove-beside`), when `beside_due` allows it. Without
+that, the proof is made in the step, ahead of the gate, as before. `beside_due` allows it only
+where nothing but the schedule moves:
+a serial step under `auto`, a proof the helper would run (`proof_owed`), a command that fits
+beside the gate, and every step `advance` takes between this one and the launch quiet - no stale
+brief, no launch marked, no green or red stored for the start, no base measurement pending, and
+the writer's answer reading whole (`answer_reading`, which decides nothing). A decision any of
+those would ask is then asked after the proof, as before. The child (`prove_beside`) makes the
+proof as `prove_and_hold` does, through `proof_reading`, decides nothing, and writes its outcome
+on a mark kept on the writer's hand-out beside the proof it holds (`keep_beside`); it asks the helper for the fix leg
+itself (`writer_prove` without `by_gate`), since beside the gate that leg costs no wall time, and
+a fix leg left to the gate is what the filing has to make after the gate whenever the gate's run
+cannot stand for it (`fix_leg_proof`). That was the second proof the measured runs made after a
+green gate that had mutated nothing - the fix leg the run could not be bound to, which ran
+none of the proof's command in a shape `proof_steps` reads, or repeated another run's
+measurement. On the serial schedule the proof makes that leg up front when the task's gate can
+predictably never stand for it (`gate_may_bind`): no step of the gate is the proof's command, the
+command joined with the affected suites, or the plan's bare recorded spelling, read off the plan
+alone, and the step says so. What only a run shows - a step that repeated another run's
+measurement - is still read after the gate, and the fix leg is made then. A held proof over a tree
+that did not move is not made again (`proof_held`, read by `proof_owed` and `proof_reading`) when
+it is `proved` or `not-attempted`, or a `could-not-prove` that recorded what `tree_since_proof`
+compares - the test files' digest, and the implementation's when it made its own fix leg. A
+`could-not-prove` from `writer_prove`'s no-command arm records neither, so a suite written since at
+the same HEAD reads as no drift, and that block is proved again. `auto_run` stops the gate when the proof does not hold: the dispatch names the
+proof's run under `halts`, and a halting run that exits non-zero tears every other child's
+process group down, so the gate's run ends with no verdict - `run-test-gate.py` records a stop
+during its steps as `cancelled`, and one before its first step as nothing. The next step reads the
+mark before anything else (`proof_step`): a proof that did not hold spends the gate's launch, so
+no row of that run is read back for the task, and asks `red_refused` over the child's own
+sentence - the decision a proof made ahead of the gate asks. A gate run that ended first, and so recorded
+before the proof refused, is also marked spent on the start under the launch's token
+(`spend_beside_gate`, `SPENT_MARK`), so `held_run` never holds it as the task's verdict. A proof
+that held is found held over the same tree, so nothing runs again. A mark with no outcome is read
+by what the child wrote on it when it started (`started`, its `pid`). A child still alive is waited
+on (`beside_wait`), the mark and the gate's launch kept. A child that started and is gone ended
+before it wrote an outcome, and its exit halted the gate as a refusal's does: the gate is spent the
+same way, the proof is made in that step, and the next step launches the gate afresh. A mark the
+child never started on - a decision taken before `auto_run` began the runs - spends nothing: the
+proof is made in the step and the gate's launch is left for the gate step. Under `next` the main loop starts the runs and nothing could
+stop the gate's, so the proof stays ahead of the launch there. THE CORES ARE CAPPED BY
+ADMISSION (`beside_fits`), on what each command's program and flags show (`command_pools`,
+`pool_runner`). Never on a CI runner, where the gate's sweep takes every core. The proof's own
+command is read as it would run beside the gate (`one_job_proof`): a selftest sweep is capped at
+one job (`one_job`, `--jobs 1`), which starts one child at a time and so is no pool - but only over
+suites with no `STAGES` table. The helper cuts a sweep to the blocks holding the task's new cases
+only when the sweep names suites and nothing else, so `--jobs 1` would have it run a staged suite
+whole; a sweep naming one stays ahead of the gate at its own width, and the step says so. A suite
+with no table the helper runs whole anyway, so the cap costs it nothing. Never for a proof whose
+command starts a pool a runner is known to start - pytest-xdist, jest or vitest without their
+one-process flag, mocha's `--parallel`, `node --test`, `go test` and `cargo test` without theirs,
+and the sweep at any other width. THE CAP MAY COST TIME, NEVER THE VERDICT: a proof at one job that
+ends other than `proved` or `not-attempted` - the helper sizing its deadline off recorded costs and
+starting no run, or a leg timing out - is not held, the child exits clean so the gate runs on, and
+the next step makes the proof at the command's own width (`proof_outcome`'s `left`). Never beside a gate one of whose resolved commands starts such a
+pool other than the sweep. The sweep is the gate's assumed width - every core but two on a
+workstation - and the proof goes only into those idle cores, which hold the `PROOF_WIDTH`
+processes the helper runs at once (its baseline and task legs together, then the fix leg). What
+is not checked: a command of a shape `pool_runner` does not know is taken as one process per
+leg, and a gate command of such a shape as leaving the cores the sweep leaves. A configuration
+file that turns a pool on, a suite that starts processes of its own, and the suites the gate's
+runner joins at run time are not read. The `pb` cases hold the schedule, the refusal over a gate
+run that ended first, a held `could-not-prove` with and without its digests (over the real drift
+reading), a child never started, alive and gone, the halt in both directions, the cap - a real
+derived sweep through the real cap, its staged twin, and a capped proof left to the step - and the
+serial fix leg made up front.
 
 ### `plugins/audit/scripts/governance/propose-gates.py`
 A plan proposal that reads what previous runs in THIS repository actually ran and what they
