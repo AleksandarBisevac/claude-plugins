@@ -15398,6 +15398,127 @@ def _selection_cache_cases(check):
         M._affected.gather_facts = real
 
 
+def _drop_kept(root):
+    """Remove every answer `root`'s clone keeps (`selection_store`), for a case
+    about a derivation that runs over a tree an earlier run already kept its
+    selection and its reach for."""
+    store = M._affected.selection_store(root)
+    if store:
+        shutil.rmtree(store, ignore_errors=True)
+
+
+def _read_back_selection_cases(check):
+    """`rbs`: one reach selection serves a task's gate launch and its read-back.
+
+    The read-back here is the drive's: the same call over the same tree, naming
+    the launch's run (`--reuse-only`), in a gate holding an entry that names the
+    plan - so the read-back MEASURES that entry and reads the reach again. The
+    derivation is counted through `gather_facts`, the one function every
+    listing, file list and source reading of a selection or a reach goes
+    through; the launch's count is the baseline, and the read-back adds to it
+    only what it derived itself.
+
+    THE FIXTURE TELLS CONTENT FROM PATHS: the file changed for `rbs3` is no
+    declared file, so the changed set the selection is asked about stays what
+    it was, and only a key that holds the tree's content moves."""
+    root = _harness.fixture_root("run-test-gate-read-back-")
+    mpath, _manifest, _commands = _selection_fixture(root)
+    shard = os.path.join(root, "docs", "audit", "phases", "P1.json")
+    with open(shard) as fh:
+        phase = json.load(fh)
+    # The entry naming the plan: the identity leaves the plan out, so this
+    # entry is measured on every run, the read-back included.
+    phase["tasks"][0]["tests"]["gate"] = ["sh tests/i18n_test.sh",
+                                          "cat docs/audit/audit-plan.json"]
+    with open(shard, "w") as fh:
+        json.dump(phase, fh)
+    gathered = []
+    real = M._affected.gather_facts
+
+    def counting(project, meta, changed, seen=None, sources=True):
+        gathered.append(list(changed))
+        return real(project, meta, changed, seen=seen, sources=sources)
+
+    def gate(*extra):
+        lines = []
+        code = M.main([mpath, "P1", "--task", "P1.2", "--project-dir", root,
+                       "--record"] + list(extra), out=lines.append)
+        return code, lines, _task_run(os.path.join(root, "docs", "audit",
+                                                   "evidence"), "P1.2")
+
+    M._affected.gather_facts = counting
+    try:
+        code_l, _lines_l, row_l = gate()
+        launched = len(gathered)
+        code_b, lines_b, row_b = gate(*_held_names(root, mpath))
+        read_back = len(gathered) - launched
+        measured = any("which this identity leaves out" in ln for ln in lines_b)
+        check("rbs1 A READ-BACK OVER THE SAME TREE CONTENT DERIVES NOTHING: the "
+              "launch gathered its selection and its reach, and the read-back - "
+              "measuring the entry that names the plan - reads both back, so "
+              "the derivation ran once in all, and the read-back's reach is the "
+              "launch's: launch=%r read-back=%r measured=%r reach=%r / %r"
+              % (launched, read_back, measured, row_l.get("gateReach"),
+                 row_b.get("gateReach")),
+              code_l == M.E_OK and code_b == M.E_OK and launched > 0
+              and read_back == 0 and measured
+              and row_b.get("runId") != row_l.get("runId")
+              and row_b.get("gateReach") is not None
+              and row_b.get("gateReach") == row_l.get("gateReach"))
+
+        # A FILE NO TASK DECLARES, with other bytes: the changed set is the
+        # declared files' and does not move, the content does.
+        with open(os.path.join(root, "tests", "smoke_test.sh"), "a") as fh:
+            fh.write("# moved after the launch\n")
+        mark = len(gathered)
+        _code_c, _lines_c, row_c = gate(*_held_names(root, mpath))
+        again = gathered[mark:]
+        check("rbs2 A CHANGED FILE UNDER THE TREE INVALIDATES THE REUSED "
+              "SELECTION: the same task, plan and changed set over other "
+              "content gathers its selection again - the whole changed set "
+              "once - and its reach again, path by path: %r"
+              % (again,),
+              [sorted(c) for c in again].count(["app/more.tsx",
+                                                "app/new.tsx"]) == 1
+              and any(len(c) == 1 for c in again)
+              and row_c.get("gateReach") is not None)
+    finally:
+        M._affected.gather_facts = real
+        shutil.rmtree(root, ignore_errors=True)
+
+    # EVERY INPUT THE REACH READS BEYOND THE TREE MOVES ITS KEY. The tree, the
+    # meta and the code are held fixed, so only the part changed can move it.
+    real_digest = M._tree_stamp.content_digest
+    real_recorded = M._ev.recorded_paths
+    M._tree_stamp.content_digest = lambda tree, excluded=None: ("c0", "basis")
+    M._ev.recorded_paths = lambda project, manifest_path: ([], [])
+    try:
+        parts = {"entries": ["unit"], "runs": ["tests/a.py"],
+                 "asked": ["src/a.py"],
+                 "spelling": ((["run {paths}"], "spelling", {}), None)}
+
+        def keyed(**over):
+            got = dict(parts, **over)
+            return M.reach_key("p", "m", "t", {}, got["entries"], got["runs"],
+                               got["asked"], got["spelling"])
+        base = keyed()
+        moved = {"entries": keyed(entries=["unit", "lint"]),
+                 "runs": keyed(runs=["tests/a.py", "tests/b.py"]),
+                 "asked": keyed(asked=["src/b.py"]),
+                 "spelling": keyed(spelling=((["other {paths}"], "P1.1", {}),
+                                             None))}
+    finally:
+        M._tree_stamp.content_digest = real_digest
+        M._ev.recorded_paths = real_recorded
+    check("rbs3 THE REACH'S KEY MOVES WITH EVERY INPUT IT READS BEYOND THE "
+          "TREE - the entries, the suites they run, the declared files asked "
+          "and the phase's spelling: base %r / "
+          "parts whose change the key did not see: %r"
+          % (base, sorted(k for k, v in moved.items() if v == base)),
+          base is not None and None not in moved.values()
+          and all(v != base for v in moved.values()))
+
+
 def _gate_reach_cases(check):
     """`grh`: a task's measured run says which declared files no suite it runs
     reaches, beside the verdict and on the row it records.
@@ -15557,6 +15678,9 @@ def _gate_reach_cases(check):
             heard.append(signal.getsignal(signal.SIGTERM))
             return real(project, meta, command, timeout)
         M._affected.run_listing = recorded
+        # The run above kept its selection and its reach for this very tree,
+        # and this case is about listings that run: the kept answers go first.
+        _drop_kept(root)
         try:
             run("P1.1", ("--no-reuse",))
         finally:
@@ -15757,6 +15881,9 @@ def _gate_reach_cases(check):
                              "widen": widen if p == "CHANGELOG.md"
                              else endless}) for p in paths)
         M._affected.reach_answers = widened
+        # The reach the run above kept for this tree would be served in place
+        # of the reading this case words: the kept answers go first.
+        _drop_kept(root)
         try:
             _code_w, lines_w, row_w = run("P1.1", ("--no-reuse",))
         finally:
@@ -19092,6 +19219,7 @@ STAGES = (("swc-block", "_sweep_cases_cases"),
           ("sfc-block", "_shared_facts_cases"),
           ("srn-block", "_shared_runner_cases"),
           ("sel-block", "_selection_cache_cases"),
+          ("rbs-block", "_read_back_selection_cases"),
           ("grh-block", "_gate_reach_cases"),
           ("fo-block", "_follower_cases"),
           ("br-block", "_base_red_cases"),

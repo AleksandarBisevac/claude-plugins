@@ -1909,11 +1909,17 @@ def gather_facts(project, meta, changed, seen=None, sources=True):
 # ignore list and no record, and is shared by every worktree of one clone, as
 # `_locks.lock_dir`'s directory is. THE KEY IS THE CALLER'S: this section holds
 # what was measured under it, and reads one back only when the file names that
-# very key.
+# very key. `run-test-gate.py` keeps two answers per task run here - the
+# affected selection and the gate reach - each under a key of its own label
+# (`run-test-gate.kept_key`), so a read-back over the launch's content reads
+# both.
 SELECTION_DIR = "audit-selection"
 # Entries kept: the newest by write time, so a long-lived clone's directory
-# holds the asks of its recent trees and no more.
-SELECTION_KEEP = 8
+# holds the asks of its recent trees and no more. Doubled when a task run
+# began keeping its reach beside its selection, so as many runs fit as
+# before; a bound that evicted a launch's answers before its read-back costs
+# the read-back its measurement again, never a wrong answer.
+SELECTION_KEEP = 16
 # A temp file this old is a killed writer's: `_mio.atomic_write_text` names one
 # per call and removes it on every ordinary exit, so only a writer that never
 # got to its `finally` leaves one, and a live writer's is seconds old at most.

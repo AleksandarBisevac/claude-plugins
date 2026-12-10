@@ -2645,7 +2645,8 @@
       "P207.2",
       "P207.3",
       "P207.5",
-      "P207.6"
+      "P207.6",
+      "P207.7-wcw"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -17335,6 +17336,9 @@
     ],
     "changelog.d/P207.6.changed.md": [
       "P207.6"
+    ],
+    "changelog.d/P207.3.changed.md": [
+      "P207.3"
     ]
   },
   "bugs": [

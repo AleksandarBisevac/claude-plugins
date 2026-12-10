@@ -3217,9 +3217,10 @@ def _affected_facts(tree, meta, changed, seen=None):
     return _affected.gather_facts(tree, meta, changed, seen=seen)
 
 
-# THE MODULES WHOSE CODE IS PART OF A KEPT SELECTION'S KEY: the answer is a
-# function of them as much as of the tree, so a plugin upgraded between two asks
-# is asked again rather than read a selection the old code made.
+# THE MODULES WHOSE CODE IS PART OF A KEPT ANSWER'S KEY - the selection's and
+# the gate reach's (`kept_key`): the answer is a function of them as much as of
+# the tree, so a plugin upgraded between two asks is asked again rather than
+# read an answer the old code made.
 #
 # THE LIST IS THE MODULES THAT DECIDE, NOT EVERY MODULE IMPORTED. Beside the
 # selection's own three and this file: the one that reads what a runner
@@ -3230,7 +3231,7 @@ def _affected_facts(tree, meta, changed, seen=None):
 # `SELECTION_HOOK_CODE` is the part that lives under `hooks/`, which
 # `_loader.script_path` does not search. A module added to either decides
 # nothing until it is named here, and a name that resolves to no file would
-# leave the key untaken (`selection_key` returns None), so the keeping would be
+# leave the key untaken (`kept_key` returns None), so the keeping would be
 # off without a word - `scd2` asks every listed name to be a file.
 SELECTION_CODE = ("_affected_tests.py", "_gate_derive.py", "_manifest_phases.py",
                   "_runner_collects.py", "_manifest_vocab.py", "_evidence_io.py",
@@ -3246,53 +3247,85 @@ def selection_code_paths():
                for name in SELECTION_HOOK_CODE])
 
 
-def selection_key(project, manifest_path, tree, manifest, changed, names):
-    """The identity a task's affected selection is kept under, or None when one
-    cannot be taken - and then nothing is kept or read.
+def kept_key(project, manifest_path, tree, manifest, label, parts):
+    """The identity an answer about `tree` is kept under (`label`, then
+    `parts`), or None when one cannot be taken - and then nothing is kept or
+    read.
 
     THE TREE'S IDENTITY IS THE REUSE IDENTITY'S: `_tree_stamp.content_digest`
     over the tree the commands run in, the project's recorder paths left out
     (`_evidence_io.recorded_paths`), hashed with `identity_of` - so a run the
     recorder itself wrote between two asks is not a move of the tree, and a
-    change to any other file is. Over it, what the selection reads that the
-    tree does not hold: the paths it is asked about (a task's declared files
-    decide them, so they are in the key through here), the plan's meta as the
-    reuse key holds it (`meta_part`, which is where `meta.phaseGate` is), the
-    names of the task's own gate entries (what `select` leaves out), and the
-    bytes of the modules that make the selection (`SELECTION_CODE`, and the
-    hooks' one in `SELECTION_HOOK_CODE`). The
-    selection reads nothing of the phase and the task but those.
+    change to any other file is. Beside it, what every kept answer reads that
+    the tree does not hold: the plan's meta as the reuse key holds it
+    (`meta_part`, which is where `meta.phaseGate` is), and the bytes of the
+    modules that make the answer (`SELECTION_CODE`, and the hooks' one in
+    `SELECTION_HOOK_CODE`). `parts` is what the one answer reads besides.
 
-    WHAT IT DOES NOT REACH is `_tree_stamp.CONTENT_LIMIT`'s: a listing that
-    answers from the network, the clock or a package outside the tree answers
-    the same here as it did when it was kept."""
+    CONTENT, NEVER TIME: no clock and no run id is in it, so a kept answer is
+    served exactly when every input it was measured over reads the same, and a
+    key that moved is a miss that measures. WHAT IT DOES NOT REACH is
+    `_tree_stamp.CONTENT_LIMIT`'s: a listing that answers from the network, the
+    clock or a package outside the tree answers the same here as it did when it
+    was kept."""
     excluded, _unexcluded = _ev.recorded_paths(project, manifest_path)
     content, _basis = _tree_stamp.content_digest(tree, excluded=excluded)
     code = [_journal_io.file_hash(path) for path in selection_code_paths()]
     if content is None or None in code:
         return None
-    return _tree_stamp.identity_of(["selection", content, list(changed),
-                                    meta_part(manifest), list(names), code])
+    return _tree_stamp.identity_of([label, content, meta_part(manifest), code]
+                                   + [list(part) for part in parts])
+
+
+def selection_key(project, manifest_path, tree, manifest, changed, names):
+    """The identity a task's affected selection is kept under (`kept_key`), or
+    None. Beside the tree, the meta and the code, the selection reads the paths
+    it is asked about (a task's declared files decide them, so they are in the
+    key through here) and the names of the task's own gate entries (what
+    `select` leaves out) - and nothing else of the phase or the task."""
+    return kept_key(project, manifest_path, tree, manifest, "selection",
+                    [changed, names])
+
+
+def reach_key(project, manifest_path, tree, manifest, entries, runs, asked,
+              spelling):
+    """The identity a task's gate reach is kept under (`kept_key`), or None.
+    Beside the tree, the meta and the code, the reach reads the entries the run
+    carries, the suites they run (`runs`), the declared files it asks about
+    (`asked`, already told from directories on disk) and the phase's
+    path-scoped spelling (`_affected_tests._spelling`, the one thing of the
+    phase `path_reach` reads, through `steps_for`) - so a sibling task's entry
+    that changes the spelling moves the key, and a status or a note does not."""
+    return kept_key(project, manifest_path, tree, manifest, "reach",
+                    [entries, runs, asked, list(spelling)])
+
+
+def kept_answer(tree, key_of, measure):
+    """`measure()`'s answer: read from the one kept under `key_of()` when there
+    is one, else measured and kept - but only when the identity read after the
+    measurement is the one read before it, because an answer measured while the
+    tree moved says nothing about either tree. A `key_of()` of None measures
+    every time and keeps nothing."""
+    key = key_of()
+    held = _affected.read_selection(tree, key)
+    if held is not None:
+        return held
+    answer = measure()
+    if key is not None and key == key_of():
+        _affected.write_selection(tree, key, answer)
+    return answer
 
 
 def kept_selection(project, manifest_path, tree, manifest, changed, names, own,
                    meta, facts_for):
-    """`select(changed, ...)`'s answer: read from the one kept under this tree's
-    identity when there is one, else measured (`facts_for()` is the gathering)
-    and kept - but only when the identity read after the measurement is the one
-    read before it, because an answer measured while the tree moved says
-    nothing about either tree. No `project` or no plan to take the identity
-    over measures every time."""
-    key = (selection_key(project, manifest_path, tree, manifest, changed, names)
-           if project and manifest_path else None)
-    held = _affected.read_selection(tree, key)
-    if held is not None:
-        return held
-    info = _affected.select(changed, meta, facts_for(), exclude=own)
-    if key is not None and key == selection_key(project, manifest_path, tree,
-                                                manifest, changed, names):
-        _affected.write_selection(tree, key, info)
-    return info
+    """`select(changed, ...)`'s answer, kept per tree identity (`kept_answer`
+    under `selection_key`); `facts_for()` is the gathering. No `project` or no
+    plan to take the identity over measures every time."""
+    return kept_answer(
+        tree, lambda: (selection_key(project, manifest_path, tree, manifest,
+                                     changed, names)
+                       if project and manifest_path else None),
+        lambda: _affected.select(changed, meta, facts_for(), exclude=own))
 
 
 def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
@@ -3428,7 +3461,8 @@ def _names_one_file(tree, path):
                 or os.path.isdir(os.path.join(tree, *path.split("/"))))
 
 
-def gate_reach(tree, manifest, phase_id, task_id, commands, extra, info, seen):
+def gate_reach(tree, manifest, phase_id, task_id, commands, extra, info, seen,
+               project=None, manifest_path=None):
     """`{gaps}` - `[{path, why, suites}]` for each declared file no suite of the
     steps this run carries reaches; None when the task declares no file. A
     directory is handed over unanswered and named as not asked. The step names
@@ -3439,7 +3473,12 @@ def gate_reach(tree, manifest, phase_id, task_id, commands, extra, info, seen):
     and - when the selection widened to the phase gate - the phase gate's own
     entries. Each declared file is asked alone (`_affected_tests.reach_answers`)
     over `seen`, the answers the run's affected gathering already holds; the
-    comparison is `_manifest_phases.gate_reach_gaps`."""
+    comparison is `_manifest_phases.gate_reach_gaps`.
+
+    `project` and `manifest_path`, handed together, keep the answers per tree
+    identity as the selection is (`kept_answer` under `reach_key`): a task's
+    read-back measuring an entry that names the plan reads the reach its
+    launch read over the same content, and gathers nothing."""
     meta = manifest.get("meta") if isinstance(manifest.get("meta"), dict) else {}
     phase = _phase_by_id(manifest, phase_id) or {}
     task = ([t for t in (phase.get("tasks") or [])
@@ -3460,8 +3499,14 @@ def gate_reach(tree, manifest, phase_id, task_id, commands, extra, info, seen):
     runs = _affected.gate_runs(entries)
     runs += [p for p in joined if p not in runs]
     asked = [p for p in files if p not in runs and _names_one_file(tree, p)]
-    answers = _affected.reach_answers(tree, meta, phase, entries, runs, asked,
-                                      seen)
+    keyed = bool(asked and project and manifest_path)
+    answers = kept_answer(
+        tree, lambda: (reach_key(project, manifest_path, tree, manifest,
+                                 entries, runs, asked,
+                                 _affected._spelling(phase, meta))
+                       if keyed else None),
+        lambda: _affected.reach_answers(tree, meta, phase, entries, runs,
+                                        asked, seen))
     return {"gaps": _phases.gate_reach_gaps(files, runs, answers)}
 
 
@@ -8389,7 +8434,8 @@ def main(argv, out=print):
         finally:
             _disarm_interrupt(previous)
         reach_args = (tree or project, manifest, args.phase, args.task,
-                      commands, extra, affected_info, seen)
+                      commands, extra, affected_info, seen, project,
+                      args.manifest)
         commands = commands + extra
         if not args.as_json:
             for line in affected_lines(affected_info):

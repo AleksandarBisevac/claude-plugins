@@ -5198,8 +5198,9 @@ listed suites taken out, is the red step's own.
 
 The selection is gathered once per tree identity. `write_selection()` and `read_selection()` keep a
 selection's answer in `<common git dir>/audit-selection` (`selection_store()`), the newest
-`SELECTION_KEEP` of them, under a key the caller hands in; the key is `run-test-gate.py`'s
-`selection_key()`. The directory is git's own so that keeping an answer cannot move the tree's
+`SELECTION_KEEP` of them, under a key the caller hands in; the keys are `run-test-gate.py`'s
+`selection_key()` and `reach_key()`, which keep a task run's selection and its gate reach side by side
+in the one store. The directory is git's own so that keeping an answer cannot move the tree's
 content identity or what `git status` reports. A file that is missing, unparseable or names another
 key reads as nothing kept, and an answer JSON would not give back as written is not kept.
 
@@ -5918,6 +5919,19 @@ identity - a read-back of a recorded green is one - gathers no listing; a change
 asks again, and a write the recorder itself makes does not. An answer is kept only when the key read after
 its gathering is the one read before it, so a selection measured while the tree moved is never filed under
 either tree. A caller that names no project and no plan has no key and gathers every time.
+
+**The gate reach is kept beside it, under the same tree identity** (`reach_key()`). Both keys are
+`kept_key()`'s: the content digest, `meta_part` and the selection modules' bytes, under a label of
+their own, then what the one answer reads besides. For the reach that is the entries the run carries,
+the suites they run, the declared files it asks about (already told from directories on disk) and the
+phase's path-scoped spelling (`_affected_tests._spelling`), the one thing of the phase `path_reach`
+reads - so a sibling's entry that changes the spelling moves the key, and a status or a note written
+into the phase does not. `kept_answer()` is the one keep-or-measure step both go through. This is what
+lets a drive's read-back that measures an entry naming the plan - an entry the reuse identity leaves
+out, so it is measured on every run - read the launch's selection and reach over the same content and
+gather nothing (`rbs1`); a file under the tree with other bytes moves both keys and both are gathered
+again (`rbs2`). The key holds content and no clock, so a kept answer cannot outlive a change to any
+input it was measured over.
 
 **Which declared files a task's run reaches** (`gate_reach`). A passed gate run is evidence only
 for the files its suites read, so a `--task` run with a gate of its own says which of the task's
