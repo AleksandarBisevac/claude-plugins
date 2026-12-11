@@ -4968,12 +4968,18 @@ binding) passes `project` as `suite_project` - the project's directory inside th
 tree red-first runs in - so a self-running suite's `red` is red-first's command as it is
 the driven prompt's, and the helper runs it as it runs any other: in its throwaway, with
 the same environment dropped, graded case by case red at HEAD and green on the task's
-implementation (the `wf4s` case in `tests/test_drive_phase.py`). It
-runs no command: the answers come from the plan, the strings handed in and, given a
-`project`, the added suite's own file. Cases:
+implementation (the `wf4s` case in `tests/test_drive_phase.py`). It also holds the
+red-first helper's cut of a staged suite to the blocks holding a task's new cases
+(`narrow_command`, with `split_scope`, `stage_rows`, `new_check_calls` and `SuiteRuns`), and
+the reading of where it finds a task's test files (`project_offset`, `checkout_task`,
+`expand_declared`, `red_split`), which `stamp-verification.py` names rather than copies: the
+drive asks the same question, over the same inputs, before it decides whether that helper's
+proof may run beside a task gate (`proof_cut`). It runs one command, the git listing a declared
+directory is read as (`expand_declared`); otherwise the answers come from the plan, the strings
+handed in and, given a `project`, the added suite's own file. Cases:
 `tests/test__suite_command.py` for the functions, the `sp` cases holding the
 prompt to `suite_plan`'s entries and the `sr` cases for a suite run as its own
-program, the `ws` cases in
+program, the `nc` cases for the cut below, the `ws` cases in
 `tests/test_audit_lookup.py` for the prompt.
 
 ### `plugins/audit/scripts/governance/_gate_derive.py`
@@ -7576,8 +7582,16 @@ command is read as it would run beside the gate (`one_job_proof`): a selftest sw
 one job (`one_job`, `--jobs 1`), which starts one child at a time and so is no pool - but only over
 suites with no `STAGES` table. The helper cuts a sweep to the blocks holding the task's new cases
 only when the sweep names suites and nothing else, so `--jobs 1` would have it run a staged suite
-whole; a sweep naming one stays ahead of the gate at its own width, and the step says so. A suite
-with no table the helper runs whole anyway, so the cap costs it nothing. Never for a proof whose
+whole. A sweep naming one is therefore never capped: the drive asks the helper's own
+`_suite_command.narrow_command` what it will run (`proof_cut`, over the helper's own inputs: the
+tree it is handed, the task's entries prefixed with the project's place under the checkout
+(`project_offset`, `checkout_task`), each declared directory as the files git lists in it
+(`red_split`), and those files' working-tree text and HEAD's), and when that is the suites cut
+to their blocks - one process per suite, the shape the fix leg below already goes beside in - the
+sweep is handed over as it is and the cut command is what admission reads. A staged sweep the
+helper would run whole stays ahead of the gate at its own width, and the step says why, the
+helper's own reason included. A suite with no table the helper runs whole anyway, so the cap
+costs it nothing. Never for a proof whose
 command starts a pool a runner is known to start - pytest-xdist, jest or vitest without their
 one-process flag, mocha's `--parallel`, `node --test`, `go test` and `cargo test` without theirs,
 and the sweep at any other width. THE CAP MAY COST TIME, NEVER THE VERDICT: a proof whose command the cap changed (`one_job`
@@ -7608,8 +7622,8 @@ derived sweep through the real cap, its staged twin, a capped proof left to the 
 left proof refused in the step spending the gate, with its mark and without - and the serial fix leg made up front.
 
 **A fix leg the proof left to the gate runs beside the gate, too.** A proof made ahead of the gate
-- a staged suite's sweep above, which the helper cuts to its blocks only when it runs it at its
-own width - leaves its fix leg to the gate, and whether the gate's run can stand for that leg is
+- a staged suite's sweep above that the helper runs whole, or any command that does not fit - leaves
+its fix leg to the gate, and whether the gate's run can stand for that leg is
 known only once it has run (`gate_binding`: a step that repeated another run's measurement
 cannot), so the leg used to be made after the gate, on the critical path. The held proof now keeps
 the command the helper's own runs were made with (`RAN_FIELD`, the payload's `run.argv`: the
@@ -7626,9 +7640,19 @@ implementation it read (`fix_made_beside`); a refusal, a child that never finish
 that moved since is dropped and the helper asked at the filing, as before. A gate run that stands
 for the leg binds the filing exactly as it would have with nothing beside it, and the answer is
 dropped unread - so no verdict moves, only when the leg ran. A leg whose command does not fit
-stays with the gate and says why in the same journal row. `rfa2` holds the schedule and the filing
-that asks the helper nothing after the gate's run, `rfa2t` the twin over a sweep's pool, and
-`rfa2m` a leg taken over an implementation that moved since.
+stays with the gate and says why in the same journal row. A round already filed owes the leg
+nothing - the filing bound it to the gate it was filed over or made it (`fix_leg_proof`) - so a
+later gate of that round, the one integration re-runs, runs alone (`round_filed`: the writer's
+record for the start filed after the newest writer dispatch was handed out). It is read off the
+dispatch, not the proof: a send-back keeps the held proof, and a by-gate proof reads no
+implementation, so an implementation-only fix round makes no new one; that round's dispatch is
+handed out after the filing, so it reads unfiled and its leg still goes beside. `rfa2` holds the schedule and
+the filing that asks the helper nothing after the gate's run, `rfa2t` the twin over a sweep's
+pool, `rfa2m` a leg taken over an implementation that moved since, `rfa2f` a filed round
+re-gating alone and `rfa2s` its send-back twin keeping the older proof; `rfa4` a narrow selected
+gate over a staged suite whose proof goes beside it cut to its block, and the twins the helper
+runs whole, each kept ahead - `rfa4t` a case outside every block, `rfa4n` a project nested under
+its checkout, `rfa4d` a declared test directory.
 
 **Under `auto` the task reviewer runs beside the task gate, too.** A reviewer due for a writer
 round reads the return the drive filed and the tree the gate measures, and the gate reads nothing

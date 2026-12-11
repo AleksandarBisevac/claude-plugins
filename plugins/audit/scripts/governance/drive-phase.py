@@ -8425,9 +8425,9 @@ def proof_outcome(ctx, manifest, phase, task, when, tree=None, by_gate=True,
     the helper sizing its deadline off recorded costs and starting no run, or
     a leg timing out - may have the cap to thank rather than the task, and is
     not held: `proof_step` makes it again in the step, as the serial schedule
-    would have. A sweep the cap would cost its narrowing is left before any
-    run. A command `one_job` leaves as it is - no sweep in it - ran at its own
-    width already, so its `could-not-prove` is held as the step would hold it,
+    would have. A staged sweep the helper would run whole is left before any
+    run. A command handed over as it is - no sweep in it, or a staged sweep
+    the helper cuts to its blocks - ran at its own width already, so its `could-not-prove` is held as the step would hold it,
     asked the same re-proof question; making it again would run the very same
     argv. A refusal is about the work, not the width, and is returned as
     `why`."""
@@ -8436,10 +8436,12 @@ def proof_outcome(ctx, manifest, phase, task, when, tree=None, by_gate=True,
         project = suite_project(ctx, tree)
         cmd, _basis = writer_test_command(manifest, phase, task, project)
         if cmd is not None:
-            _argv, unfit = one_job_proof(cmd, project)
+            argv, _ran, unfit = one_job_proof(cmd, project, task,
+                                              tree or ctx["gitRoot"],
+                                              ctx["manifest"])
             if unfit is not None:
                 return None, unfit
-            capped = one_job(cmd) != [str(w) for w in cmd]
+            capped = argv != [str(w) for w in cmd]
     held = writer_state(ctx, task)
     proof = held.get("proof")
     drift, changed = tree_since_proof(ctx, task, tree)
@@ -8548,9 +8550,10 @@ PROOF_VERB = "prove-beside"
 # task legs run together and the fix leg after both (`stamp-verification.py`'s
 # `_concurrent_legs`), each one process of the proof's command - so this bound
 # holds only for a command that is not itself a pool (`beside_fits`), which is
-# what the proof's sweep is made into beside the gate (`one_job_proof`).
+# what the proof's command is made into beside the gate: a sweep capped at one
+# job, or a staged sweep the helper cuts to its blocks (`one_job_proof`).
 PROOF_WIDTH = 2
-SWEEP_SCRIPT = "sweep-selftests.py"
+SWEEP_SCRIPT = _suites.SWEEP_BASENAME
 
 
 def read_beside(ctx, task, field=BESIDE_FIELD):
@@ -8727,41 +8730,113 @@ def one_job(words):
     return out
 
 
-def one_job_proof(cmd, project):
-    """`(argv, None)` - the proof's command as it runs beside the gate: a
-    sweep capped at one job (`one_job`), any other command as it is - or
-    `(None, why)` when the cap would cost the proof its narrowing.
+def proof_cut(words, task, root, manifest_path):
+    """`(cut, None)` - the command `stamp-verification.py red` will run for the
+    proof's `words` when it cuts them to the blocks holding `task`'s new cases
+    - or `(None, why)` when it runs them whole. Asked of the helper's own
+    function (`_suite_command.narrow_command`) over the helper's own inputs:
+    `root`, the tree the drive hands it (`writer_prove`), the task's entries
+    in the checkout's spelling (`project_offset`, `checkout_task`, under the
+    plan at `manifest_path`), each declared directory as the files git lists
+    in it (`red_split`), those present at `root`, their text there and HEAD's.
+    So a project nested under its checkout, whose derived command names the
+    suite project-relative while the helper's keys carry the offset, reads
+    "whole" here as it does there.
 
-    THE HELPER CUTS A SWEEP TO THE BLOCKS HOLDING THE TASK'S NEW CASES only
-    when the sweep names suites and nothing else (`stamp-verification.py`'s
-    `_suite_shape`), so a sweep spelled with `--jobs 1` runs every suite it
-    names whole. For a suite with no `STAGES` table that changes nothing - the
-    helper runs it whole anyway, one process - so the cap only ever costs a
-    staged suite, and a sweep naming one stays ahead of the gate at its own
-    width. Staged is read as `_suite_command` reads it, off the literal
-    `STAGES` table in `project`'s copy; a suite that cannot be read is not
-    known to be unstaged, and is refused the same way."""
+    WHAT IT CANNOT SEE: the helper reads its inputs when it runs, after this
+    answer; a test file edited in between changes the cut. That moves where
+    the proof runs, never its verdict, which is the helper's alone."""
+    offset = _suites.project_offset(root, manifest_path)
+    _impl, tests = _suites.red_split(
+        root, _suites.checkout_task(task, offset))
+    present = [t for t in tests
+               if os.path.isfile(os.path.join(root, *t.split("/")))]
+    if not present:
+        return None, ("none of %s's declared test files is in the tree"
+                      % (task.get("id"),))
+    wt_texts = {}
+    for rel in present:
+        try:
+            with open(os.path.join(root, *rel.split("/")), encoding="utf-8",
+                      errors="replace") as fh:
+                wt_texts[rel] = fh.read()
+        except OSError:
+            wt_texts[rel] = ""
+    narrowing = _suites.narrow_command(words, head_test_texts(root, present),
+                                       wt_texts)
+    if not narrowing.get("narrowed"):
+        return None, (narrowing.get("clause") or "").replace(
+            "; ran the whole command: ", "", 1) or "it is not a command the "\
+            "helper cuts"
+    return narrowing["cmd"], None
+
+
+def head_test_texts(root, rels):
+    """`{rel: HEAD's text}` of each of `rels` - checkout-relative, `root` the
+    checkout's top - that HEAD holds; one it does not is left out, as the
+    helper leaves it. None when git cannot say, which the cut reads as HEAD
+    unread."""
+    code, out, _err = _git_literal(root, ["ls-tree", "--full-name",
+                                          "--name-only", "HEAD", "--"]
+                                   + list(rels))
+    if code != 0:
+        return None
+    held = set(out.decode("utf-8", "replace").splitlines())
+    texts = {}
+    for rel in rels:
+        if rel not in held:
+            continue
+        code, body, _err = _git_literal(root, ["show", "HEAD:" + rel])
+        if code != 0:
+            return None
+        texts[rel] = body.decode("utf-8", "replace")
+    return texts
+
+
+def one_job_proof(cmd, project, task, root, manifest_path):
+    """`(argv, ran, None)` - the proof's command as the drive hands it to the
+    helper beside the gate, and the words the helper will then run for it -
+    or `(None, None, why)` when what it would run cannot go beside the gate.
+
+    A SWEEP OF SUITES WITH NO `STAGES` TABLE is capped at one job (`one_job`):
+    the helper runs it whole either way, one process per suite. A SWEEP NAMING
+    A STAGED SUITE is never capped - the helper cuts a sweep to the blocks
+    holding the task's new cases only when it names suites and nothing else
+    (`_suite_command.narrow_command`), so `--jobs 1` would cost that cut - and
+    is handed over as it is when the helper will cut it (`proof_cut`), since
+    the cut runs each suite as one process, the shape the fix leg already goes
+    beside the gate in; `root` and `manifest_path` are what the helper is
+    handed, read as it reads them. A staged sweep the helper would run whole
+    stays ahead of the gate at its own width. Staged is read as `_suite_command` reads it,
+    off the literal `STAGES` table in `project`'s copy; a suite that cannot be
+    read is not known to be unstaged, and is refused the same way. Any other
+    command is handed over as it is."""
     words = [str(w) for w in cmd]
     suites = [w for seg in (command_segments(words) or [])
               for w in (sweep_words(seg) or []) if w.endswith(".py")]
-    if not suites:
-        return words, None
+    staged = []
     for suite in suites:
         try:
             with open(os.path.join(project, suite), encoding="utf-8",
                       errors="replace") as fh:
                 text = fh.read()
         except OSError as exc:
-            return None, ("the proof's sweep names %s, which could not be read to "
-                          "tell whether it is staged (%s)"
-                          % (suite, type(exc).__name__))
+            return None, None, ("the proof's sweep names %s, which could not be "
+                                "read to tell whether it is staged (%s)"
+                                % (suite, type(exc).__name__))
         if _suites._stage_labels(text):
-            return None, ("the proof's sweep names %s, a staged suite: at one job "
-                          "the helper would run it whole rather than the blocks "
-                          "holding the task's new cases, and at the sweep's own "
-                          "width it would take the cores the gate's run uses"
-                          % (suite,))
-    return one_job(words), None
+            staged.append(suite)
+    if not staged:
+        capped = one_job(words)
+        return capped, capped, None
+    cut, whole = proof_cut(words, task, root, manifest_path)
+    if cut is None:
+        return None, None, ("the proof's sweep names %s, a staged suite the "
+                            "helper would run whole - %s - so at one job it "
+                            "would run every block, and at the sweep's own "
+                            "width it would take the cores the gate's run uses"
+                            % (staged[0], whole))
+    return words, cut, None
 
 
 def beside_fits(cmd, gate_commands=(), environ=None, cpus=None):
@@ -8869,10 +8944,11 @@ def beside_reading(ctx, manifest, phase, task, tree=None):
     due, why = gate_in_background(ctx, names, joins)
     if not due:
         return None, "the task's gate runs no step, so there is no run to go beside"
-    capped, unfit = one_job_proof(cmd, suite_project(ctx, tree))
+    _argv, ran, unfit = one_job_proof(cmd, suite_project(ctx, tree), task,
+                                      tree or ctx["gitRoot"], ctx["manifest"])
     if unfit is None:
         gate_commands = [c for _n, c in _evio.resolved_commands(manifest, names)]
-        _fits, unfit = beside_fits(capped, gate_commands)
+        _fits, unfit = beside_fits(ran, gate_commands)
     if unfit is not None:
         return None, unfit
     return why, None
@@ -9130,8 +9206,14 @@ def fix_beside_due(ctx, manifest, phase, task, names, tree=None):
     proof under `auto` whose leg cannot go beside says why (`proof_ahead`)."""
     if tree is not None or not ctx.get("auto"):
         return False
-    proof = writer_state(ctx, task).get("proof")
+    held = writer_state(ctx, task)
+    proof = held.get("proof")
     if not isinstance(proof, dict) or not by_gate_proof(proof.get("block")):
+        return False
+    # The filing already settled the leg - bound to the gate it was filed over,
+    # or made by `fix_leg_proof` - so a later gate of the same round (the one
+    # integration re-runs) owes it nothing and runs alone.
+    if round_filed(ctx, task, held):
         return False
     ran = proof.get(RAN_FIELD)
     if not ran:
@@ -9145,6 +9227,31 @@ def fix_beside_due(ctx, manifest, phase, task, names, tree=None):
         proof_ahead(ctx, task, unfit, leg="fix leg")
         return False
     return True
+
+
+def round_filed(ctx, task, held):
+    """Whether the writer round now running is filed: the plan holds a writer
+    record for the task's current start (`_fr.writer_record`) filed after the
+    newest writer dispatch `held` (`writer_state`) names was handed out.
+
+    DECIDED BY THE DISPATCH, NOT THE PROOF: a send-back keeps the held proof
+    for the next round, and a by-gate proof reads no implementation, so a
+    round that only edits implementation is made no new proof - the proof's
+    stamp stays older than the filing before it, and would read that round
+    as filed. The send-back's dispatch is handed out after that filing, so
+    the round reads unfiled here until its own filing. Strictly after: a
+    dispatch in the very second of the filing - stamps are whole seconds -
+    reads unfiled, and so does a plan that cannot be read, a dispatch with no
+    hand-out stamp, or no dispatch at all; each leaves the leg going beside
+    the gate as before, which moves time, never a verdict."""
+    fresh, why = current_task(ctx, task)
+    if why:
+        return False
+    record = _fr.writer_record(fresh)
+    dispatches = held.get("dispatches") or []
+    filed_at = _usage_core.parse_ts((record or {}).get("at"))
+    handed = _usage_core.parse_ts(dispatches[-1].get("at")) if dispatches else None
+    return filed_at is not None and handed is not None and filed_at > handed
 
 
 def fix_argv(ctx, task, token):

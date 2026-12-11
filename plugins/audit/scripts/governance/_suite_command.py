@@ -7,16 +7,20 @@ A module of its own, below the entry points: `audit-lookup.py` composes the
 writer's prompt from these answers, and an entry point cannot import another
 one, so a second reader of the same question could only have copied them.
 
-Nothing here runs a command: the answers come from the plan and the strings
-handed in. A command that cannot be derived word for word is not guessed at -
+Nothing here runs a command but one: the answers come from the plan and the
+strings handed in, except that a declared DIRECTORY is read as the files git
+lists under it (`expand_declared`, through `_tree_stamp`), as the red-first
+helper reads it. A command that cannot be derived word for word is not guessed at -
 `own_suite_command` answers None, and `suite_coverage` names the suite with the
 reason.
 """
 import ast
 import os
 import re
+import posixpath
 import shlex
 import sys
+import warnings
 
 # The path bootstrap: byte-identical in every `.py` under `scripts/`, counted by
 # `_output.path_preamble_violations()`. It walks UP to the directory holding
@@ -46,6 +50,8 @@ import _evidence_io as _evio  # noqa: E402  (resolved_commands: `meta.nodePreamb
 import _filed_returns as _fr  # noqa: E402  (names_path: whether a command names a file)
 import _runner_collects as _collects  # noqa: E402  (which language a runner reads)
 import _config_rules  # noqa: E402  (phase_gate_only_split: which steps the writer may run)
+import _task_outputs  # noqa: E402  (covers: whether a declared entry names a test file)
+import _tree_stamp  # noqa: E402  (_files_under: the files git lists under a declared directory)
 
 
 # --- one command, read word by word ----------------------------------------------
@@ -1235,3 +1241,406 @@ def suite_plan(manifest, phase, task, phase_gate_only=(), slow=(), project=None)
              for f in wanted if by_suite[f]["who"] in mine_or_none]
     return {"steps": steps, "entries": entries, "red": (mine, how, basis),
             "binding": binding, "alone": alone}
+
+
+# --- the cut the red-first helper makes: a staged suite run as its new blocks ---
+# `stamp-verification.py red` runs a command that is one or more staged suites
+# as the blocks holding the task's new cases (`narrow_command`). The drive asks
+# the same question before it schedules that proof - a cut command is one
+# process per suite, so it may run beside a task gate where the sweep's pool
+# could not - so the reading lives here, once, and the helper names it.
+SWEEP_BASENAME = posixpath.basename(_collects.SWEEP_SCRIPT)
+
+# A task's declared file is a TEST file when `tests.add` names it or its path has
+# the conventional test shape; everything else it declares is implementation and
+# stays at HEAD in the red-first helper's throwaway. The helper prints the split
+# with every run, because it decides what the red is a red OF; the drive reads
+# it to hand `narrow_command` the same test files the helper will.
+_TEST_DIRS = ("tests", "test", "__tests__", "spec")
+_TEST_NAME = re.compile(r"^(test_.+|.+_test\.[^.]+|.+\.(test|spec)\.[^.]+)$")
+
+
+def _is_test_path(rel, named):
+    parts = rel.replace("\\", "/").split("/")
+    return (any(_task_outputs.covers(n, rel) for n in named)
+            or any(p in _TEST_DIRS for p in parts[:-1])
+            or bool(_TEST_NAME.match(parts[-1])))
+
+
+def split_scope(task):
+    """`(implementation, tests)` - the task's declared files, in declared order."""
+    files = [f for f in (task.get("files") or []) if isinstance(f, str)]
+    adds = (task.get("tests") or {}).get("add") or []
+    named = set(str(a).split(":", 1)[0].strip() for a in adds if isinstance(a, str))
+    tests = [f for f in files if _is_test_path(f, named)]
+    return [f for f in files if f not in tests], tests
+
+
+def _parse(text):
+    """The module ast of `text`, or None; a warning the parse raises (an
+    invalid escape in a file this reads) is not printed."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        try:
+            return ast.parse(text or "")
+        except (SyntaxError, ValueError):
+            return None
+
+
+def _sweep_args(cmd):
+    """The arguments after the sweep's own script in `cmd`, forward-slashed, or
+    None when the command does not run the sweep."""
+    args = [str(a).replace("\\", "/") for a in cmd or ()]
+    starts = [i for i, a in enumerate(args) if a.rsplit("/", 1)[-1] == SWEEP_BASENAME]
+    return args[starts[0] + 1:] if starts else None
+
+
+def sweep_suites(cmd):
+    """The suites a sweep-shaped command names - repo-relative, forward-slashed,
+    each once, in the order given - or None when the command is not the sweep or
+    names no suite (a whole-tree sweep has no list to size a budget from)."""
+    args = _sweep_args(cmd)
+    if args is None:
+        return None
+    suites = []
+    for arg in args:
+        rel = posixpath.normpath(arg)
+        if arg.endswith(".py") and rel not in suites:
+            suites.append(rel)
+    return suites or None
+
+
+# --- a staged suite: only the blocks holding the task's new cases ---
+# A staged suite is a module-level `STAGES` table of `(label, function name)`
+# rows run through `_harness.staged_main`, which takes `--selftest --stage LABEL
+# ...`. The proof is about the cases the task adds, so its cost should scale
+# with them and not with the suite: a sweep over a suite with many blocks cannot
+# run twice inside the host's Bash limit whatever the cost table says.
+# So when the command is one suite - a sweep naming it, or the suite run with
+# `--selftest` - and every new case of the task's test files sits in a
+# function a `STAGES` row names, the legs run `--stage` for those rows alone.
+# Read statically, never by running the suite: a case is a string literal that
+# is the first argument of a `check(...)` call, and it is new when its top-level
+# function holds more such calls in the working-tree copy than in HEAD's.
+# Anything this cannot place leaves the whole command to run, and says why.
+STAGES_NAME = "STAGES"
+CHECK_NAME = "check"
+BUILT_AT_RUN = "(a label built when the case runs)"
+
+
+def stage_rows(text):
+    """`[(label, function name)]` of the module-level `STAGES` table `text`
+    defines, or None when it does not parse, defines none, or holds a row that
+    is not two string literals - a table this cannot read is no table."""
+    tree = _parse(text)
+    if tree is None:
+        return None
+    for node in tree.body:
+        if not (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)
+                and node.targets[0].id == STAGES_NAME
+                and isinstance(node.value, (ast.Tuple, ast.List))):
+            continue
+        rows = []
+        for row in node.value.elts:
+            if not (isinstance(row, (ast.Tuple, ast.List)) and len(row.elts) == 2
+                    and all(isinstance(e, ast.Constant) and isinstance(e.value, str)
+                            for e in row.elts)):
+                return None
+            rows.append((row.elts[0].value, row.elts[1].value))
+        return rows or None
+    return None
+
+
+def _label_literal(node):
+    """The string literal a `check(...)` label starts with - a `%` format or a
+    `+` concatenation reads its leftmost operand - or None for a label built
+    any other way."""
+    while isinstance(node, ast.BinOp):
+        node = node.left
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    return None
+
+
+def check_calls(text):
+    """`{(top-level function or None, literal or None): count}` of the
+    `check(...)` calls of a module's text, or None when it does not parse. The
+    function is the top-level `def` the call sits in (None at module level or
+    in a class), the literal its label's (`_label_literal`)."""
+    tree = _parse(text)
+    if tree is None:
+        return None
+    found = {}
+    for top in tree.body:
+        scope = top.name if isinstance(top, (ast.FunctionDef,
+                                             ast.AsyncFunctionDef)) else None
+        for node in ast.walk(top):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) \
+                    and node.func.id == CHECK_NAME:
+                key = (scope, _label_literal(node.args[0]) if node.args else None)
+                found[key] = found.get(key, 0) + 1
+    return found
+
+
+def new_check_calls(head_text, wt_text):
+    """The `(function, literal)` keys whose `check(...)` calls are more in the
+    working-tree copy than in HEAD's, sorted, or None when either does not
+    parse. A file with no HEAD copy (`head_text` None) has every call new."""
+    now = check_calls(wt_text)
+    before = {} if head_text is None else check_calls(head_text)
+    if now is None or before is None:
+        return None
+    return sorted((k for k in now if now[k] > before.get(k, 0)),
+                  key=lambda k: (k[0] or "", k[1] or ""))
+
+
+def _case_id(literal):
+    """The id a `check(...)` label names: its first word."""
+    words = (literal or "").split()
+    return words[0] if words else BUILT_AT_RUN
+
+
+def _suite_shape(cmd):
+    """`(interpreter words, [suites], None)` for a command that is one or more
+    suites - the sweep naming suites and nothing else, or the suite run with
+    `--selftest` alone - else `(None, None, why)`, or `(None, None, None)` when
+    the command is neither shape and narrowing was never in question."""
+    args = [str(a) for a in cmd or ()]
+    swept = _sweep_args(cmd)
+    if swept is not None:
+        interp = args[:len(args) - len(swept) - 1]
+        others = [a for a in swept if not a.replace("\\", "/").endswith(".py")]
+        suites = sweep_suites(cmd)
+        if others or not suites:
+            return None, None, ("the sweep names %s, not suites alone"
+                                % ("options (%s)" % ", ".join(others) if others
+                                   else "no suite"))
+        if not interp:
+            return None, None, "the sweep is not run through an interpreter"
+        return interp, suites, None
+    if len(args) >= 3 and args[-1] == "--selftest" and args[-2].endswith(".py") \
+            and not any(a == "--stage" for a in args):
+        return args[:-2], [posixpath.normpath(args[-2].replace("\\", "/"))], None
+    return None, None, None
+
+
+# What a leg that runs several suites is handed as its command: the suites'
+# argvs run one after the other, one list of words for every reader that reads
+# a command by its words (a `--selftest` named once or twice is the one house
+# runner either way) and `parts` for the runner that starts them. A list
+# subclass rather than a second parameter, because every caller of the legs
+# passes the command and one of them would have to learn a second argument.
+class SuiteRuns(list):
+    """The words of several argvs joined, with `parts` the argvs themselves."""
+
+    def __init__(self, argvs):
+        list.__init__(self, [w for argv in argvs for w in argv])
+        self.parts = [list(argv) for argv in argvs]
+
+
+def suite_argvs(cmd):
+    """The argvs a leg runs for `cmd`: each part of a `SuiteRuns`, else the
+    command itself as the one."""
+    return [list(p) for p in getattr(cmd, "parts", None) or [cmd]]
+
+
+def _declared_clause(suites):
+    return ("%s is not one of the task's declared test files" % (suites[0],)
+            if len(suites) == 1 else
+            "none of %s is one of the task's declared test files"
+            % (", ".join(suites),))
+
+
+def _suite_blocks(suite, rows, cases):
+    """`(blocks, ids, None)` of one suite - the `STAGES` labels whose function
+    holds a case of `cases` (`[(function, literal)]`) in table order, and the
+    cases' ids - or `(None, None, why)` for a case no row names a function of."""
+    labels, ids = set(), []
+    for fn, literal in cases:
+        named = [label for label, row_fn in rows if row_fn == fn]
+        if not named:
+            return None, None, (
+                "case %s sits in %s, which no STAGES row names, so it could not "
+                "be placed in one block (in %s)"
+                % (_case_id(literal), fn or "the module's top level", suite))
+        labels.update(named)
+        ids.append(_case_id(literal))
+    return [label for label, _fn in rows if label in labels], ids, None
+
+
+def narrow_command(cmd, head_texts, wt_texts):
+    """`{"cmd", "narrowed", "clause"}` - the command the legs run, whether it is
+    narrowed to blocks, and the basis clause saying which - plus `"runs"`
+    (`[{"suite", "argv", "blocks"}]`, one per suite run) and `"blocks"` (all of
+    theirs) when narrowed. `head_texts` is HEAD's text of each declared test
+    file (None when unread), `wt_texts` the working tree's. `clause` is empty
+    for a command that is neither a sweep of suites nor a suite run alone:
+    there was nothing to narrow.
+
+    A suite the command names that holds no new case is not run; every suite
+    that holds one runs its own blocks - one of the task's declared test files
+    the command does not name included, added after the command's own suites.
+    If any of those cannot be placed - a
+    helper several blocks call, a suite that is not staged, one new at HEAD -
+    the whole command runs and the clause names the suite that forced it."""
+    interp, suites, why = _suite_shape(cmd)
+    if interp is None and why is None:
+        return {"cmd": cmd, "narrowed": False, "clause": ""}
+
+    def whole(reason):
+        return {"cmd": cmd, "narrowed": False,
+                "clause": "; ran the whole command: %s" % (reason,)}
+    if interp is None:
+        return whole(why)
+    if head_texts is None:
+        return whole("HEAD's test files could not be read, so which cases are "
+                     "new is not known")
+    if not any(s in (wt_texts or {}) for s in suites):
+        return whole(_declared_clause(suites))
+    added = {}
+    for rel in sorted(wt_texts):
+        new = new_check_calls(head_texts.get(rel), wt_texts[rel])
+        if new is None:
+            return whole("%s does not parse, here or at HEAD, so its new cases "
+                         "cannot be read" % (rel,))
+        if new:
+            added[rel] = new
+    if not added:
+        return whole("the task's test files add no check(...) case to read")
+    # A suite the command does not name but the task declares (`wt_texts` holds
+    # only declared files) and that holds new cases is one more run, after the
+    # command's own: leaving it out would run the whole command for one file.
+    extra = [rel for rel in sorted(added) if rel not in suites]
+    runs, pieces = [], []
+    for suite in [s for s in suites if s in added] + extra:
+        rows = stage_rows(wt_texts[suite])
+        if rows is None:
+            return whole("%s holds no STAGES table this can read" % (suite,))
+        if suite not in head_texts:
+            return whole("%s is new at HEAD, so every case in it is the task's"
+                         % (suite,))
+        blocks, ids, problem = _suite_blocks(suite, rows, added[suite])
+        if problem is not None:
+            return whole(problem)
+        argv = list(interp) + [suite, "--selftest"]
+        for label in blocks:
+            argv += ["--stage", label]
+        runs.append({"suite": suite, "argv": argv, "blocks": blocks})
+        pieces.append("blocks %s of %s, the blocks holding the task's new cases "
+                      "%s%s" % (", ".join(blocks), suite,
+                                ", ".join(sorted(set(ids))),
+                                ", added because it holds new cases the command "
+                                "did not name" if suite in extra else ""))
+    skipped = [s for s in suites if s not in added]
+    return {"cmd": SuiteRuns([r["argv"] for r in runs]), "narrowed": True,
+            "runs": runs, "blocks": [b for r in runs for b in r["blocks"]],
+            "clause": "; ran %s%s" % ("; ran ".join(pieces),
+                                      "; not run, holding no new case: %s"
+                                      % (", ".join(skipped),) if skipped else "")}
+
+
+# --- where the helper reads a task's test files: the checkout, and directories ---
+# The helper runs at the checkout's top, so a task's project-relative entries are
+# prefixed with the project's place under it (`project_offset`, `checkout_task`),
+# and a declared directory stands for the files git lists under it
+# (`expand_declared`). The drive asks these with the helper's own root and
+# manifest, so the keys it hands `narrow_command` are the helper's keys.
+def _checkout_top_above(start):
+    """The nearest directory at or above `start` holding a `.git` entry - a
+    directory, or the file a linked worktree carries - or None."""
+    here = os.path.abspath(start)
+    while True:
+        if os.path.exists(os.path.join(here, ".git")):
+            return here
+        up = os.path.dirname(here)
+        if up == here:
+            return None
+        here = up
+
+
+def project_offset(project, manifest):
+    """The place of `manifest`'s project under its checkout's top, spelled with
+    "/" - "" for a project that IS its checkout, for no manifest, for no
+    checkout above the manifest, and when `project` is not a checkout's top.
+
+    A task's `files` are PROJECT-relative, while a stamp digests, copies and
+    names CHECKOUT-relative paths, so `project` (the tree the stamp reads) is
+    asked first: handed the project directory itself, or a directory below the
+    top, its paths are already the project's and nothing is prefixed. The
+    manifest may sit in another checkout than `project` - a member's worktree is
+    a checkout of the same repository - which is why the offset is measured
+    where the manifest is and applied where the stamp reads."""
+    if not manifest or _checkout_top_above(project) != os.path.abspath(project):
+        return ""
+    path = os.path.abspath(manifest)
+    top = _checkout_top_above(os.path.dirname(path))
+    if top is None:
+        return ""
+    rel = _output.posix_rel(os.path.realpath(_output.project_of_manifest(path)),
+                            os.path.realpath(top))
+    return "" if rel == "." or rel == ".." or rel.startswith("../") else rel
+
+
+def _checkout_entry(offset, entry):
+    """`entry`, a project-relative declared path, as the checkout spells it."""
+    if not offset or not isinstance(entry, str) or os.path.isabs(entry):
+        return entry
+    return posixpath.join(offset, entry.replace("\\", "/"))
+
+
+def checkout_task(task, offset):
+    """`task` with its declared `files`, and the path part of each `tests.add`
+    entry, prefixed with `offset` - the one place a task's project-relative
+    entries become the checkout-relative form the stamp and the throwaway read.
+    The same task back when `offset` is empty, so a project that is its git
+    root is read exactly as before."""
+    if not offset:
+        return task
+    tests = task.get("tests") if isinstance(task.get("tests"), dict) else {}
+    adds = [a if not isinstance(a, str) else ":".join(
+        [_checkout_entry(offset, a.split(":", 1)[0])] + a.split(":", 1)[1:])
+        for a in tests.get("add") or []]
+    return dict(task,
+                files=[_checkout_entry(offset, f) for f in task.get("files") or []],
+                tests=dict(tests, add=adds))
+
+
+def _declares_directory(task):
+    """Whether any declared entry could name a directory: one without a file
+    extension, or spelled with a trailing slash. Decided from the spelling, for
+    it runs before git has been asked where the tree is."""
+    return any(isinstance(f, str) and (f.endswith(("/", "\\"))
+                                       or "." not in posixpath.basename(f))
+               for f in (task.get("files") or []))
+
+
+def expand_declared(root, files):
+    """The declared `files` with each DIRECTORY replaced by the files under it.
+
+    A directory has no bytes to copy, so `_lay_over` skipped it and HEAD's copy
+    of the fix stayed in the fix tree. The members are what git lists
+    (`_tree_stamp._files_under`, the reading `scope_digest` already uses), so
+    both agree on which files a directory means. An entry that is a file, is
+    absent from the working tree, or that git will not list stays as declared;
+    the result keeps declared order, without repeats."""
+    out = []
+    for entry in files or []:
+        if not isinstance(entry, str):
+            continue
+        bare = entry.replace("\\", "/").rstrip("/")
+        under = None
+        if bare and os.path.isdir(os.path.join(root, *bare.split("/"))):
+            under = _tree_stamp._files_under(root, bare)
+        for item in (under if under else [entry]):
+            if item not in out:
+                out.append(item)
+    return out
+
+
+def red_split(root, task):
+    """`(implementation, tests)` - `task`'s declared files as the helper splits
+    them at `root`: each declared directory replaced by its files first
+    (`expand_declared`), then `split_scope`. `task` is already in the
+    checkout's spelling (`checkout_task`)."""
+    return split_scope(dict(task, files=expand_declared(root, task.get("files"))))

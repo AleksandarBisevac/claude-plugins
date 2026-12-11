@@ -1032,8 +1032,44 @@ def _stage_cases(check, lookup):
                     % (_SWEEP, _SUITE, lookup.AFFECTED_NOTE)])
 
 
+def _helper_cut_cases(check):
+    """`narrow_command`: the red-first helper's cut of a staged suite to the
+    blocks holding a task's new cases, which the drive asks before it lets
+    that proof run beside a task gate."""
+    import _loader
+    helper = _loader.load_script("stamp-verification.py",
+                                 modname="stamp_verification_nc")
+    shared = ("narrow_command", "split_scope", "stage_rows", "new_check_calls",
+              "check_calls", "SuiteRuns", "suite_argvs", "sweep_suites",
+              "project_offset", "checkout_task", "expand_declared", "red_split")
+    copies = [n for n in shared if getattr(helper, n, None) is not getattr(M, n)]
+    check("nc1 the helper names this module's cut rather than copying it - each "
+          "shared name is the same object in both: %r" % (copies,), copies == [])
+    rel = "tests/test_staged.py"
+    head = ("STAGES = [('a-block', 'f'), ('b-block', 'g')]\n\n\n"
+            "def f(check):\n    check('old1 a', True)\n\n\n"
+            "def g(check):\n    check('old2 b', True)\n")
+    now = head.replace("    check('old2 b', True)\n",
+                       "    check('old2 b', True)\n    check('new1 c', True)\n")
+    sweep = ["python3", "tools/sweep-selftests.py"]
+    got = M.narrow_command(sweep + [rel], {rel: head}, {rel: now})
+    check("nc2 a sweep naming one staged suite whose new case sits in one block "
+          "is cut to that block alone, one argv: %r" % (got,),
+          got["narrowed"] is True and got["blocks"] == ["b-block"]
+          and getattr(got["cmd"], "parts", None) == [
+              ["python3", rel, "--selftest", "--stage", "b-block"]])
+    # The twin the drive's cap would make: `--jobs 1` is an option, and a sweep
+    # naming anything but suites runs whole.
+    capped = M.narrow_command(sweep + ["--jobs", "1", rel], {rel: head},
+                              {rel: now})
+    check("nc2t THE TWIN: the same sweep capped with --jobs 1 runs whole, and "
+          "says the sweep names options: %r" % (capped,),
+          capped["narrowed"] is False and "options (--jobs, 1)" in capped["clause"])
+
+
 def _cases(check):
     _cut_cases(check)
+    _helper_cut_cases(check)
     _option_value_cases(check)
     _coverage_cases(check)
     _naming_cases(check)

@@ -22375,6 +22375,7 @@ def _proof_beside_units(check):
     _proof_beside_fits(check, M)
     _proof_beside_sweep(check)
     _proof_ahead_row(check)
+    _proof_beside_cut(check)
     _fix_leg_beside(check)
     _proof_cover_units(check)
 
@@ -23721,6 +23722,133 @@ def _proof_ahead_row(check):
               for _k, child, r, lines, word in fell))
 
 
+# A staged suite at HEAD and the task's copy of it: the task adds one case, in
+# the function the `a-block` row names, so the helper cuts the sweep to that
+# block alone (`narrow_command`).
+_CUT_HEAD = ("STAGES = [('a-block', 'f'), ('b-block', 'g')]\n\n\n"
+             "def f(check):\n    check('old1 a', True)\n\n\n"
+             "def g(check):\n    check('old2 b', True)\n")
+_CUT_TASK = _CUT_HEAD.replace("    check('old1 a', True)\n",
+                              "    check('old1 a', True)\n"
+                              "    check('new1 c', True)\n")
+
+
+def _proof_beside_cut(check):
+    """`rfa4`: a task whose gate is a narrow selected gate - one sweep command
+    over the staged suite it declares - and whose proof is that sweep, with
+    the task's new case in one block, runs its proof BESIDE the gate: the
+    helper will cut the sweep to that block (`narrow_command`, asked through
+    the real `one_job_proof` over a committed repository), each suite one
+    process, so it is admitted, and the child hands the helper the sweep
+    UNCAPPED, since `--jobs 1` would cost it the cut. The twins are shapes
+    the helper runs whole, each kept ahead with the helper's reason: `rfa4t`
+    a new case in a function no STAGES row names; `rfa4n` a project nested
+    under its checkout, whose helper keys carry the project's offset while
+    the command names the suite project-relative; `rfa4d` a declared test
+    DIRECTORY holding a suite with a new case and no STAGES table, which the
+    helper expands and the drive must too."""
+    rows = []
+    M, _why = _unit_driver("drive_phase_beside_cut")
+    check("rfa4- the driver loads", M is not None)
+    if M is None:
+        return
+    rel, src = "tests/test_staged.py", "src/mine.py"
+    real_fits = M.beside_fits
+    sweep = ["python3", "tools/sweep-selftests.py"]
+    narrow = [" ".join(sweep + [rel])]
+    whole = json.dumps({"redFirst": {"status": "proved", "basis": "new1 red",
+                                     "at": "z"},
+                        "legs": _PROOF_LEGS, "printed": ["new1 mine.v == 2"]})
+    flat_head = "def t(check):\n    check('old3 e', True)\n"
+    flat_now = flat_head + "    check('new3 f', True)\n"
+    # shape: (task's declared files, project under the checkout, the staged
+    # suite's working-tree text, [(other checkout path, HEAD, now)])
+    shapes = (
+        ("cut", [src, rel], "", _CUT_TASK, []),
+        ("twin", [src, rel], "", _CUT_TASK + "\n\ndef h(check):\n"
+                                             "    check('new2 d', True)\n", []),
+        ("nested", [src, rel], "sub", _CUT_TASK,
+         [("sub/.claude/keep", "", "")]),
+        ("dir", [src, rel, "tests/more"], "", _CUT_TASK,
+         [("tests/more/test_flat.py", flat_head, flat_now)]))
+    got = []
+    for shape, files, sub, task_text, others in shapes:
+        task_u = _step_task(files=files, tests={
+            "mode": "tdd", "add": [rel + ": new1"], "gate": ["true"],
+            "expectRedFirst": True})
+        phase = _step_phase([task_u])
+        plan_u = _step_plan(phase)
+        _beside_stubs(M, plan_u, phase, src, rel)
+        M.beside_fits = lambda cmd, gate=(), environ=None, cpus=None: real_fits(
+            cmd, gate, {}, 10)
+        M.wave_row = lambda ctx, action, summary, details: rows.append(
+            (action, dict(details)))
+        M.task_gate_steps = lambda manifest, phase_, task_id, left=(): (
+            list(narrow), None)
+        M.writer_test_command = lambda manifest, phase_, task_, project=None: (
+            sweep + [rel], None)
+        M.writer_test_text = lambda manifest, phase_, task_, project=None: (
+            " ".join(sweep + [rel]), None)
+        top = os.path.realpath(_harness.fixture_root("drive-pa4-"))
+        proj = os.path.join(top, sub) if sub else top
+        at = (lambda r: sub + "/" + r) if sub else (lambda r: r)
+        try:
+            _build_repo(top, [(at(rel), _CUT_HEAD, "\n")]
+                        + [(p, h, "\n") for p, h, _n in others])
+            for path, text in [(at(rel), task_text)] + [
+                    (p, n) for p, _h, n in others if n]:
+                with open(os.path.join(top, *path.split("/")), "w",
+                          encoding="utf-8", newline="\n") as fh:
+                    fh.write(text)
+            del rows[:]
+            M.run_verb, calls = _verb_rig({("stamp-verification.py", "red"):
+                                           (0, whole, "")})
+            _memory_writer(M)
+            where = dict(project=proj, gitRoot=top, stateDir=top,
+                         manifest=os.path.join(proj, "docs", "audit",
+                                               "audit-plan.json"))
+            ctx = _step_ctx(auto=True, **where)
+            M.spend_launch(ctx, task_u)
+            out = _caught(M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
+            sig = (out.get("signal") or {}) if isinstance(out, dict) else {}
+            mark = M.read_beside(ctx, task_u) or {}
+            code = None
+            if mark.get("launch"):
+                code, _t = _caught(M.prove_beside, _step_ctx(**where),
+                                   task_u["id"], mark["launch"]) or (None, None)
+            asked = [_sweep_command(a) for a in _red_argv(calls)]
+            said = [d for d in ctx.get("did") or [] if "not beside it" in d]
+            got.append((shape, len(sig.get("runs") or []), code, asked,
+                        [r[0] for r in rows], said))
+        finally:
+            _harness.remove_tree(top)
+    cut = [g for g in got if g[0] == "cut"]
+    check("rfa4 a narrow selected gate over a staged suite whose new case sits in "
+          "one block runs its red-first proof BESIDE the gate - two run: lines, "
+          "the child asking the helper once with the sweep uncapped, no line or "
+          "row saying it was kept ahead: %r" % (got,),
+          len(cut) == 1 and cut[0][1] == 2 and cut[0][2] == M.E_OK
+          and cut[0][3] == [sweep + [rel]] and cut[0][4] == []
+          and cut[0][5] == [])
+    for shape, label, words in (
+            ("twin", "rfa4t a new case in a function no STAGES row names",
+             "no STAGES row names"),
+            ("nested", "rfa4n a project nested under its checkout - the "
+             "helper's keys carry the offset, the command does not",
+             "is not one of the task's declared test files"),
+            ("dir", "rfa4d a declared test directory holding a suite with a new "
+             "case and no STAGES table", "holds no STAGES table")):
+        one = [g for g in got if g[0] == shape]
+        check("%s: the helper runs the sweep whole, so the proof stays ahead of "
+              "the gate, made in the step at its own width, and says the "
+              "helper's reason: %r" % (label, one),
+              len(one) == 1 and one[0][1] == 0 and one[0][2] is None
+              and one[0][3] == [sweep + [rel]]
+              and one[0][4] == [getattr(M, "PROOF_AHEAD", None)]
+              and len(one[0][5]) == 1 and "run whole" in one[0][5][0]
+              and words in one[0][5][0])
+
+
 def _proof_fell_back(M, task_u, phase, plan_u, proj, rows, sweep, whole):
     """`[(kind, rows from the child, rows from the step after it, its
     'not beside it' lines, the word its reason must hold)]` for a proof
@@ -23801,9 +23929,17 @@ def _fix_leg_beside(check):
         "testedState": {"head": "abc1234"}}
     M.recorded_runs = lambda ctx: {"rows": [dict(row)]}
     state = os.path.realpath(_harness.fixture_root("drive-pa2-"))
+    real_current = M.current_task
 
-    def schedule(ran, now=None):
+    def schedule(ran, now=None, filed=None):
+        # `filed`: `(the writer dispatches' hand-out stamps, the writer record's
+        # stamp)` - the plan then holds a claim record for the start filed at
+        # the second, and the held proof was made before both, as a send-back
+        # that kept it finds it.
         del rows[:]
+        M.current_task = real_current if filed is None else (
+            lambda ctx_, t, at=filed[1]: (dict(t, **{_fr.WRITER_CLAIM_FIELD: {
+                "start": t.get("startedAt"), "round": 1, "at": at}}), None))
         M.locked_paths_now = lambda ctx, lock, tree=None: (
             lock if now is None else now)
         M.run_verb, calls = _verb_rig({
@@ -23815,11 +23951,16 @@ def _fix_leg_beside(check):
         held = M.writer_state(_step_ctx(), task_u)
         held["proof"] = {"block": {
             "status": "proved", "basis": "new1 red; no fix run made here",
-            "at": "y", "head": "abc1234", "source": _fr.HELPER_SOURCE,
+            "at": "y" if filed is None else "2026-12-01T09:59:30Z",
+            "head": "abc1234",
+            "source": _fr.HELPER_SOURCE,
             _fr.FIX_LEG_FIELD: _fr.FIX_LEG_BY_GATE, "testDigest": tests_d},
             "head": "abc1234", "printed": ["new1 mine.v == 2"],
             "implementation": None, "testCode": None,
             "fixLegOwes": {"collected": 2}, getattr(M, "RAN_FIELD", "ran"): ran}
+        if filed is not None:
+            held["dispatches"] = [{"seq": n, "round": 0, "at": at}
+                                  for n, at in enumerate(filed[0])]
         M.keep_writer(_step_ctx(), task_u, "writer", held)
         ctx = _step_ctx(auto=True, stateDir=state)
         M.spend_launch(ctx, task_u)
@@ -23850,7 +23991,13 @@ def _fix_leg_beside(check):
                          "tests/test_staged.py"])
         pa2m = schedule(cut, now={"sha256": "sha256:j", "files": [
             {"path": "src/mine.py", "sha256": "sha256:" + "c" * 64}]})
+        pa2f = schedule(cut, filed=(["2026-12-01T10:00:00Z"],
+                                    "2026-12-01T10:05:00Z"))
+        pa2s = schedule(cut, filed=(["2026-12-01T10:00:00Z",
+                                     "2026-12-01T10:06:00Z"],
+                                    "2026-12-01T10:05:00Z"))
     finally:
+        M.current_task = real_current
         _harness.remove_tree(state)
     runs, halts, child, before, after, filed, flags, status, leg, jr = pa2
     check("rfa2 a fix leg left to the gate runs BESIDE the gate, not after its "
@@ -23875,6 +24022,22 @@ def _fix_leg_beside(check):
           "moved since is not read - the helper is asked at the filing: %r"
           % (pa2m,),
           len(runs) == 2 and before == 1 and after == 1 and filed is None)
+    runs, halts, child, before, _a, _f, _fl, _st, _lg, jr = pa2f
+    check("rfa2f a FILED round holding a by-gate proof - the writer's record "
+          "for the start filed after the round's dispatch, as an integration "
+          "re-gate finds it - re-gates with a single run: no fix leg beside "
+          "it, no child, no row saying it was kept ahead: %r" % (pa2f,),
+          len(runs) == 1 and halts == [] and child is None and before == 0
+          and jr == [])
+    # The second direction: a send-back dispatched after the filing keeps the
+    # SAME older by-gate proof (an implementation-only fix round makes none),
+    # and that round is not filed yet, so its fix leg still goes beside. A
+    # reading by the proof's stamp would call it filed.
+    runs, halts, child, before, _a, _f, _fl, _st, _lg, jr = pa2s
+    check("rfa2s THE TWIN: a send-back round dispatched after the filing, still "
+          "holding the older by-gate proof, is unfiled and launches its fix leg "
+          "beside the gate - two run: lines: %r" % (pa2s,),
+          len(runs) == 2 and child is not None and before == 1)
 
 
 def _sweep_command(argv):
