@@ -91,7 +91,7 @@ def _cases(check):
     check("usage facts carry no prompt content — only dimensions and counts",
           list(u["fields"]) == ["ts", "phase", "task", "model", "author",
                                 "agent", "attr", "tokens", "cost", "msgs",
-                                "unpriced"]
+                                "unpriced", "basis"]
           and all(len(f) == len(u["fields"]) for f in u["facts"]))
     # --- one manifest read per /api/usage ---------------------------------------
     # The payload answers five questions about ONE document (titles/taskMeta/
@@ -375,6 +375,10 @@ def _cases(check):
           "so a key added to the shape reaches it without anyone remembering "
           "to add it twice: %r" % (_up_differs,),
           set(_up_differs) <= {"enabled", "ledgerDir", "showCost", "bands"})
+    check("up3b ...and on that branch `factBasis` is None unless the journal "
+          "could not be read, so an empty tab never reads as 'no usage' when "
+          "it is 'journal not read': %r" % (_up_empty["factBasis"],),
+          _up_empty["factBasis"] is None)
     _up_ok, _up_msg = _harness.attempt(M._usage_shape, phaseTitle={})
     check("up4 _usage_shape REFUSES a key the payload has no room for - a "
           "typo'd override is the exact defect it exists to prevent, and "
@@ -399,7 +403,7 @@ def _cases(check):
           M._usage_shape()["phaseTitles"] == {}
           and M._usage_shape()["counts"]["phases"] == 0)
     check("up7 `fields` is the one key whose VALUE legitimately differs "
-          "between the branches: the ten column names beside the facts, and "
+          "between the branches: the column names beside the facts, and "
           "[] when there are no rows to read against them. Same key, so the "
           "client never reads undefined; different value, so it can still "
           "tell the two apart",
@@ -452,8 +456,114 @@ def _cases(check):
 
     _read_time_pricing_cases(check, tmp, _atomic_write_json)
     _cli_cost_cases(check, tmp, _atomic_write_json)
+    _journal_basis_cases(check, tmp, _atomic_write_json)
+    _journal_unreadable_cases(check, tmp, _atomic_write_json)
 
     shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _journal_basis_cases(check, tmp, write_json):
+    """Who spent it where the ledger holds no row: the ledger's author A, a
+    journal `session.ran` row by B for a session the ledger never saw, and a
+    journal row for A's own session, which must not count twice."""
+    import _journal_io
+    proj = os.path.join(tmp, "journal-proj")
+    led = os.path.join(proj, ".claude", "usage")
+    os.makedirs(led)
+    write_json(_paths._config_path(proj), {})
+    mpath = _paths._manifest_path(proj, _paths.read_config(proj))
+    os.makedirs(os.path.dirname(mpath), exist_ok=True)
+    write_json(mpath, {"meta": {"version": 2}, "phases": []})
+    with open(os.path.join(led, "2026-12.jsonl"), "w", encoding="utf-8") as fh:
+        fh.write(json.dumps({
+            "ts": "2026-12-02T10", "sessionId": "sa", "phaseId": None,
+            "taskId": None, "attr": "unattributed", "model": "claude-opus-5-5",
+            "author": "a@x.io", "agentType": "orchestrator", "msgs": 3,
+            "in": 100, "out": 200, "cacheW5m": 0, "cacheW1h": 0, "cacheR": 0,
+            "costUSD": 0.5}) + "\n")
+    whole = {"in": 1000, "out": 2000, "cacheW5m": 0, "cacheW1h": 0, "cacheR": 0}
+
+    def ran(session, author, tokens):
+        return _journal_io.append(proj, {
+            "action": _journal_io.SESSION_RAN_ACTION, "target": None,
+            "actor": {"author": author, "sessionId": session, "via": "event"},
+            "details": {"session": session, "taskId": "P9.1",
+                        "modelTokens": {"claude-opus-5-5": tokens}}})
+
+    before = M.usage_state(proj)
+    ok = [ran("sb", "b@x.io", whole), ran("sa", "a@x.io", whole)]
+    got = M.usage_state(proj)
+    cols = dict((name, at) for at, name in enumerate(got["fields"]))
+    by = {}
+    for fact in got["facts"]:
+        by.setdefault(fact[cols["author"]], []).append(fact)
+    check("jb0 the journal fixture was written (a red here is the fixture, not "
+          "the code): %r" % (ok,), all(ok))
+    check("jb1 a ledger author A and a journal session.ran row by B give facts "
+          "for BOTH, B's carrying the journal basis and A's the ledger one, and "
+          "a session in both appears once, from the ledger: %r"
+          % (sorted((a, [f[cols["basis"]] for f in v], sum(f[cols["tokens"]] for f in v))
+                    for a, v in by.items()),),
+          before["counts"]["authors"] == 1 and sorted(by) == ["a@x.io", "b@x.io"]
+          and [f[cols["basis"]] for f in by["b@x.io"]] == ["journal"]
+          and by["b@x.io"][0][cols["tokens"]] == 3000
+          and [f[cols["basis"]] for f in by["a@x.io"]] == ["ledger"]
+          and by["a@x.io"][0][cols["tokens"]] == 300
+          and got["counts"]["authors"] == 2)
+    check("jb2 a journal fact says what it is - no agent split it never had - "
+          "and the payload words each basis and counts the sessions of each: %r"
+          % (got["factBasis"],),
+          by["b@x.io"][0][cols["agent"]] == "session"
+          and set(got["factBasis"]["words"]) == {"ledger", "journal"}
+          and got["factBasis"]["readError"] is None
+          and "1 session(s) from the ledger, 1 from the journal"
+          in got["factBasis"]["sessions"])
+    only = os.path.join(tmp, "journal-only")
+    os.makedirs(os.path.join(only, ".claude"))
+    write_json(_paths._config_path(only), {})
+    omp = _paths._manifest_path(only, _paths.read_config(only))
+    os.makedirs(os.path.dirname(omp), exist_ok=True)
+    write_json(omp, {"meta": {"version": 2}, "phases": []})
+    _journal_io.append(only, {
+        "action": _journal_io.SESSION_RAN_ACTION, "target": None,
+        "actor": {"author": "c@x.io", "sessionId": "sc", "via": "event"},
+        "details": {"session": "sc", "modelTokens": {"claude-opus-5-5": whole}}})
+    alone = M.usage_state(only)
+    check("jb3 SECOND DIRECTION: with no ledger file at all, a journal session "
+          "still gives its author facts: %r" % (alone["counts"],),
+          alone["counts"]["authors"] == 1 and len(alone["facts"]) == 1
+          and alone["facts"][0][alone["fields"].index("basis")] == "journal")
+
+
+def _journal_unreadable_cases(check, tmp, write_json):
+    """A journal that raises on read: the ledger's rows still ship, and the
+    payload says why the journal was not read - on the populated exit and on
+    the empty one, which has no rows to carry the fact."""
+    proj = os.path.join(tmp, "journal-proj")      # holds a ledger row (jb cases)
+    bare = os.path.join(tmp, "journal-unreadable-bare")
+    os.makedirs(os.path.join(bare, ".claude"))
+    write_json(_paths._config_path(bare), {})
+    real = M._trail_audit.journal_rows
+
+    def boom(manifest_path, project_dir=None):
+        raise IOError("journal directory is not readable")
+
+    M._trail_audit.journal_rows = boom
+    try:
+        full, empty = M.usage_state(proj), M.usage_state(bare)
+    finally:
+        M._trail_audit.journal_rows = real
+    check("jr1 an unreadable journal ships the ledger's own facts and a "
+          "readError naming why, with no sessions sentence: %r"
+          % (full["factBasis"],),
+          len(full["facts"]) == 1 and full["factBasis"]["sessions"] is None
+          and "journal directory is not readable"
+          in full["factBasis"]["readError"])
+    check("jr2 ...and the empty exit carries it too, since an empty tab would "
+          "otherwise read as 'no usage' when it is 'journal not read': %r"
+          % (empty["factBasis"],),
+          empty["facts"] == []
+          and "not readable" in (empty["factBasis"] or {}).get("readError", ""))
 
 
 def _cli_cost_cases(check, tmp, write_json):

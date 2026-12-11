@@ -38,6 +38,7 @@ import _areas                 # noqa: E402  (meta.areas registry + shared resolu
 import _evidence_io           # noqa: E402  (the ledger's own gate tally)
 import _manifest_vocab        # noqa: E402  (the ledger-read sentence the evidence tab uses)
 import _panel_paths as _paths  # noqa: E402  (the shared base)
+import _trail_audit               # noqa: E402  (journal sessions: who spent it where the ledger has no row)
 
 # Carried by module-level alias so every body below reads exactly as it did in
 # `_panel_state`, where these were siblings rather than imports.
@@ -64,8 +65,21 @@ _MAX_FACTS = 20000
 # `unpriced` is the tokens of the fact no rate covers: their `cost` is 0.0
 # because nothing priced them, and the client must be able to tell that apart
 # from a priced zero. Appended last so every index before it stays where it was.
+# `basis` is where the fact's figure was read from: `ledger` (per-turn metering)
+# or `journal` (one total per session and model off a `session.ran` row, with ONE
+# timestamp and no per-turn split). Appended after `unpriced` for the same reason.
 _FACT_FIELDS = ("ts", "phase", "task", "model", "author", "agent", "attr",
-                "tokens", "cost", "msgs", "unpriced")
+                "tokens", "cost", "msgs", "unpriced", "basis")
+
+# What each basis is, in the words the tab prints beside a person's figure. Served
+# in the payload so the client shows them as written here.
+_BASIS_WORDS = {
+    _trail_audit.LEDGER_BASIS: "the usage ledger: metered per turn on a machine "
+                               "that ran the session",
+    _trail_audit.JOURNAL_BASIS: "the journal's session.ran rows: one total per "
+                                "session and model, one timestamp, no per-turn "
+                                "split",
+}
 
 
 def _usage_shape(**overrides):
@@ -138,6 +152,10 @@ def _usage_shape(**overrides):
         "cliCost": [],
         # Why `cliCost` is None when the comparison raised; None otherwise.
         "cliCostReason": None,
+        # Which sessions the facts came from, by basis: `{"words": {basis:
+        # phrase}, "sessions": the combiner's sentence, "readError": None | why
+        # the journal could not be read}`. None where no facts were built.
+        "factBasis": None,
     }
     unknown = sorted(k for k in overrides if k not in shape)
     if unknown:
@@ -191,10 +209,18 @@ def _usage_facts(rows, token_keys, rolled):
     for r in rows:
         seen += 1
         ts = r.get("ts") or ""
+        # `basis` is part of the key so a ledger fact and a journal fact that
+        # agree on everything else stay two facts, each with its own basis. A
+        # journal row has no agent type: it reads `session`, never the
+        # `orchestrator` a ledger row without one is taken to be.
+        basis = r.get("basis") or _trail_audit.LEDGER_BASIS
         key = (ts[:10] if rolled else ts, r.get("phaseId") or "--",
                r.get("taskId") or "--", r.get("model") or "unknown",
-               r.get("author") or "unknown", r.get("agentType") or "orchestrator",
-               r.get("attr") or "unattributed")
+               r.get("author") or "unknown",
+               r.get("agentType")
+               or ("session" if basis == _trail_audit.JOURNAL_BASIS
+                   else "orchestrator"),
+               r.get("attr") or "unattributed", basis)
         slot = facts.get(key)
         if slot is None:
             slot = facts[key] = [0, 0.0, 0, 0]
@@ -205,8 +231,28 @@ def _usage_facts(rows, token_keys, rolled):
         # `priced_at_read`'s marker, the same one `_usage_core.totals` sums.
         if r.get("unpriced"):
             slot[3] += tokens
-    return ([list(k) + [v[0], round(v[1], 6), v[2], v[3]]
+    return ([list(k[:7]) + [v[0], round(v[1], 6), v[2], v[3], k[7]]
              for k, v in sorted(facts.items())], seen)
+
+
+def _with_journal(project, manifest_path, rows):
+    """`(rows, fact_basis)` - the ledger's rows plus ledger-shaped rows for the
+    sessions only the journal's `session.ran` rows hold
+    (`_trail_audit.with_journal_sessions`), each row carrying its `basis`.
+
+    A session in both is counted once, from the ledger. A journal that cannot be
+    read gives the ledger's rows unchanged and the reason in `readError`: the
+    tab then says the journal was not read rather than showing a ledger-only
+    figure as if it were the whole one. Never raises."""
+    try:
+        records = _trail_audit.journal_sessions(
+            _trail_audit.journal_rows(manifest_path, project))
+        got = _trail_audit.with_journal_sessions(rows, records)
+    except Exception as exc:
+        return (rows, {"words": dict(_BASIS_WORDS), "sessions": None,
+                       "readError": "%s: %s" % (type(exc).__name__, exc)})
+    return (got["rows"], {"words": dict(_BASIS_WORDS),
+                          "sessions": got["basis"], "readError": None})
 
 
 def _usage_manifest_slice(manifest):
@@ -449,11 +495,19 @@ def usage_state(project):
                 "gateCatches": _gate_catches_payload(project, config)}
     try:
         ul = _load("audit_usage_ledger", "usage_ledger.py")
-        rows = ul.read_ledger(ledger_dir)
+        ledger_rows = ul.read_ledger(ledger_dir)
     except Exception:
         return _usage_shape(**declared)
+    # The journal's own sessions join here, before anything is priced or folded,
+    # so a person who metered nothing on this machine still has facts.
+    rows, fact_basis = _with_journal(
+        project, _manifest_path(project, config), ledger_rows)
     if not rows:
-        return _usage_shape(**declared)
+        # Nothing to show either way. The basis rides only when the journal
+        # could not be read: an empty tab that hid that would read as "no
+        # usage" when it is "usage not read".
+        return _usage_shape(**dict(
+            declared, factBasis=fact_basis if fact_basis["readError"] else None))
 
     # ONE read for the five consumers below. They each used to call
     # `load_manifest_safe(mpath)` for themselves, which on a sharded manifest is
@@ -489,8 +543,12 @@ def usage_state(project):
     # show. `showCost` is honoured where it was always meant to be - by what
     # the tab DRAWS and by what a save-to-disk export carries out of the page.
     payload = dict(declared)
-    payload.update(_usage_derived(ul, manifest, rows, pricing["table"]))
-    cli_cost, cli_cost_reason = _cli_cost_payload(ul, ledger_dir, rows)
+    # The derived blocks and the CLI comparison read per-turn facts (context,
+    # attempts per tier, the CLI's per-session figure) a journal row does not
+    # carry, so they stay over the ledger's own rows.
+    metered = [r for r in rows if r.get("basis") != _trail_audit.JOURNAL_BASIS]
+    payload.update(_usage_derived(ul, manifest, metered, pricing["table"]))
+    cli_cost, cli_cost_reason = _cli_cost_payload(ul, ledger_dir, metered)
     payload.update({
         "pricingBasis": {k: pricing[k] for k in
                          ("basis", "asOf", "source", "pricedWhenWritten")
@@ -501,7 +559,8 @@ def usage_state(project):
     payload.update({"fields": list(_FACT_FIELDS), "facts": facts,
                     "phaseTitles": titles, "taskMeta": task_meta,
                     "phaseBudgets": budgets, "counts": _ledger_counts(rows),
-                    "rolled": rolled, "totalRows": seen})
+                    "rolled": rolled, "totalRows": seen,
+                    "factBasis": fact_basis})
     return _usage_shape(**payload)
 
 

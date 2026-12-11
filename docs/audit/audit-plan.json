@@ -13473,7 +13473,8 @@
     "plugins/audit/scripts/ui/panel/usage-model.js": [
       "P123.32",
       "P125.75-0h5",
-      "P131.2"
+      "P131.2",
+      "P211.6"
     ],
     "plugins/audit/hooks": [
       "P123.46-64p",

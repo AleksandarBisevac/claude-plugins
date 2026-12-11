@@ -66,6 +66,10 @@ function renderUsage(){closeCombo();const c=$('#usage');
    el('div',{class:'mut',style:'margin-top:var(--sp-0)'},
      'ledger: '+((USAGE||{}).ledgerDir||'-'),' · ',
      settingsLink('change where it is written','usage.ledgerDir')));
+  // Nothing to show is not the same as nothing recorded when the journal that
+  // could have held it was not read.
+  const emptyNote=uBasisNote();
+  if(emptyNote)card.append(emptyNote);
   done();return;}
 
  // context line: the shape of the ledger, at zero card weight
@@ -90,6 +94,8 @@ function renderUsage(){closeCombo();const c=$('#usage');
  if(USAGE.showCost&&pb.basis==='config'&&!pb.asOf)ctx.append(' - ',
    settingsLink('date them in Settings','usage.pricingAsOf'));
  card.append(ctx);
+ const basisNote=uBasisNote();
+ if(basisNote)card.append(basisNote);
  // The CLI's own per-session figure beside the plugin's, wherever they differ,
  // right under the basis the plugin's side is priced at. The browse dialog's
  // note is the one rendering of it: a model is what both sides price, so it is
@@ -252,6 +258,7 @@ function renderUsage(){closeCombo();const c=$('#usage');
  card.append(filt);
 
  card.append(...uPerson());
+ card.append(...uPersonBasis());
 
  const facts=uFiltered();
  const days=[...new Set(facts.map(f=>f[F.ts].slice(0,10)))].sort();
@@ -356,7 +363,12 @@ function renderUsage(){closeCombo();const c=$('#usage');
  card.append(...uBars(facts,'author','By author'));
  card.append(...uBars(facts,'task','By task'));
  card.append(...uMonthly(facts));
- card.append(...uHeatmap(facts));
+ // The hour-by-day views draw only what has an hour: a journal fact has one
+ // timestamp per session, so it is left out there and the note says so.
+ const hourly=uHourFacts(facts);
+ card.append(...uHeatmap(hourly.facts));
+ const hourNote=uHourNote(hourly.left,tot[0]);
+ if(hourNote)card.append(hourNote);
 
  // economics - the same honesty caveats the report carries
  card.append(el('h2',{},'Unit economics'));

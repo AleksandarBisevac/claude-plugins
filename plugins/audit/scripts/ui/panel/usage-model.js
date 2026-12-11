@@ -121,13 +121,15 @@ const SHOWN={phase:8,model:8,author:8,task:8};
  * The column of a `UsageFact` by name. The payload ships its own `fields` list
  * in the same order; this is the client's index into it.
  * `unpriced` is the fact's tokens no rate covers: its `cost` leaves them out,
- * so a cost of 0 beside them is not a price.
+ * so a cost of 0 beside them is not a price. `basis` is where the fact was
+ * read from: `ledger` (metered per turn) or `journal` (one total per session,
+ * one timestamp, no per-turn split).
  * @type {{ts: number, phase: number, task: number, model: number,
  *   author: number, agent: number, attr: number, tokens: number,
- *   cost: number, msgs: number, unpriced: number}}
+ *   cost: number, msgs: number, unpriced: number, basis: number}}
  */
 const F={ts:0,phase:1,task:2,model:3,author:4,agent:5,attr:6,tokens:7,cost:8,msgs:9,
- unpriced:10};
+ unpriced:10,basis:11};
 
 /** Risk bands, worst first, so an `indexOf` on this sorts by severity. */
 const RISKS=['high','med','low','unrated'];
