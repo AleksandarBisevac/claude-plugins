@@ -40,6 +40,7 @@ import _evidence_io                                # noqa: E402
 import _filed_returns                              # noqa: E402
 import _journal_io                                 # noqa: E402
 import _trail_audit as M                           # noqa: E402
+import _usage_core                                 # noqa: E402
 
 SESSION = "1f7a1312-639b-4f5c-a35e-7c58ba5095b8"
 OTHER = "0c3d2f8e-5a1b-4c7d-9e2f-3b4a5c6d7e8f"
@@ -457,8 +458,100 @@ def _cases(check):
           and got["sessions"] == 0 and "unknown" in got["basis"])
 
 
+def _tokens(seed):
+    """One model's counts under the ledger's own token fields, each distinct,
+    so a row built from the wrong model or the wrong session reads apart."""
+    return dict((key, seed * 10 + at)
+                for at, key in enumerate(_usage_core.TOKEN_KEYS))
+
+
+def _ran_by(ts, session, author=None, tokens=None, cost=None, **place):
+    details = dict(place or {"taskId": "P9.1"}, session=session)
+    if tokens is not None:
+        details["modelTokens"] = tokens
+    if cost is not None:
+        details["costUsd"] = cost
+    return {"action": _journal_io.SESSION_RAN_ACTION, "ts": ts,
+            "actor": {"author": author, "sessionId": None, "via": "event"},
+            "details": details}
+
+
+def _who_cases(check):
+    """Who spent it: the journal's per-session records, and the combiner that
+    adds them to the ledger for the sessions the ledger does not hold."""
+    two = {"claude-opus-5-5": _tokens(1), "claude-haiku-5-5": _tokens(2)}
+    rows = [_ran_by("2026-12-02T17:00:00Z", OTHER, "b@example.test",
+                    {"claude-opus-5-5": _tokens(3)}, 0.75),
+            _ran_by("2026-12-02T16:00:00Z", OTHER, "b@example.test",
+                    {"claude-opus-5-5": _tokens(9)}, 0.25),
+            _ran_by("2026-12-02T16:30:00Z", SESSION, "a@example.test", two, 1.5,
+                    phaseId="P9"),
+            {"action": _journal_io.FULL_RUN_ACTION, "ts": "2026-12-02T18:00:00Z",
+             "details": {"session": "not-a-session-row"}}]
+    got = M.journal_sessions(rows)
+    check("ws1 one record per session, read off its LAST row by moment, carrying "
+          "who, the tokens per model, the cost, when and where: %r" % (got,),
+          got == [{"sessionId": OTHER, "author": "b@example.test",
+                   "tokens": {"claude-opus-5-5": _tokens(3)}, "costUsd": 0.75,
+                   "ts": "2026-12-02T17:00:00Z", "taskId": "P9.1",
+                   "phaseId": None},
+                  {"sessionId": SESSION, "author": "a@example.test",
+                   "tokens": two, "costUsd": 1.5, "ts": "2026-12-02T16:30:00Z",
+                   "taskId": None, "phaseId": "P9"}])
+
+    ledger = [{"ts": "2026-12-02T16", "author": "a@example.test",
+               "sessionId": SESSION, "model": "claude-opus-5-5", "attr": "phase",
+               "phaseId": "P9", "taskId": None, "in": 1, "out": 2, "cacheW5m": 3,
+               "cacheW1h": 4, "cacheR": 5}]
+    both = M.with_journal_sessions(ledger, got)
+    ours = [row for row in both["rows"] if row.get("sessionId") == SESSION]
+    theirs = [row for row in both["rows"] if row.get("sessionId") == OTHER]
+    check("ws2 a session in both counts once, from the ledger, and one only the "
+          "journal holds gives ledger-shaped rows, each row marked with its "
+          "basis: %r" % (both,),
+          ours == [dict(ledger[0], basis=M.LEDGER_BASIS)]
+          and len(theirs) == 1 and len(both["rows"]) == 2
+          and theirs[0]["basis"] == M.JOURNAL_BASIS
+          and theirs[0]["author"] == "b@example.test"
+          and theirs[0]["model"] == "claude-opus-5-5"
+          and theirs[0]["ts"] == "2026-12-02T17"
+          and theirs[0]["taskId"] == "P9.1" and theirs[0]["attr"] == "session"
+          and all(theirs[0][key] == _tokens(3)[key]
+                  for key in _usage_core.TOKEN_KEYS)
+          and both["fromJournal"] == [OTHER]
+          and both["noAuthor"] == [] and both["noTokens"] == []
+          and ledger[0].get("basis") is None)
+
+    alone = M.with_journal_sessions([], got)
+    per_model = sorted(row["model"] for row in alone["rows"]
+                       if row["sessionId"] == SESSION)
+    check("ws3 SECOND DIRECTION: with no ledger row of it, the session the "
+          "first case took from the ledger is built from the journal, one row "
+          "per model: %r" % (per_model,),
+          per_model == ["claude-haiku-5-5", "claude-opus-5-5"]
+          and alone["fromJournal"] == [OTHER, SESSION])
+
+    nameless = M.journal_sessions(
+        [_ran_by("2026-12-02T16:00:00Z", "nameless", None, two),
+         _ran_by("2026-12-02T16:00:00Z", "tokenless", "c@example.test"),
+         _ran_by("2026-12-02T16:00:00Z", "partial", "c@example.test",
+                 {"claude-opus-5-5": {"in": 4}})])
+    got = M.with_journal_sessions([], nameless)
+    check("ws4 a session with no author keeps its rows with author null - never "
+          "a default name - and is counted; one with no whole token figure adds "
+          "no row and is counted: %r" % (got,),
+          got["noAuthor"] == ["nameless"]
+          and got["noTokens"] == ["partial", "tokenless"]
+          and sorted(set(row["sessionId"] for row in got["rows"])) == ["nameless"]
+          and all(row["author"] is None for row in got["rows"])
+          and "no author" in got["basis"] and "no whole token" in got["basis"])
+
+
 def _selftest():
-    return _harness.run(_cases)
+    def body(check):
+        _cases(check)
+        _who_cases(check)
+    return _harness.run(body)
 
 
 if __name__ == "__main__":

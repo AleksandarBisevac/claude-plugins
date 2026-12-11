@@ -2145,6 +2145,8 @@ def _row_cases(check, M, root, bindir):
           "exit code: %r %r" % (run[0], run[2][-300:]),
           run[0] == 4 and "session.ran row did not land" in run[2])
 
+    _who_cases(check, root, bindir, project)
+
     def broken(*_args):
         raise RuntimeError("a defect q81z")
     where = project("sr11")
@@ -2162,6 +2164,72 @@ def _row_cases(check, M, root, bindir):
           "nobody returned, and is not swallowed: %r %r" % (raised, det),
           len(rows) == 1 and det.get("exitReason") == "could-not-run"
           and "exit" not in det and "a defect q81z" in repr(raised))
+
+
+# A result event's `modelUsage` for two models, every count distinct, so a
+# count read into the wrong field or under the wrong model reads apart.
+MODEL_USAGE = {
+    "claude-opus-5-5": {"inputTokens": 1201, "outputTokens": 3402,
+                        "cacheReadInputTokens": 560003,
+                        "cacheCreationInputTokens": 40004,
+                        "webSearchRequests": 0, "costUSD": 1.1,
+                        "contextWindow": 200000},
+    "claude-haiku-5-5": {"inputTokens": 71, "outputTokens": 82,
+                         "cacheReadInputTokens": 93,
+                         "cacheCreationInputTokens": 14,
+                         "webSearchRequests": 0, "costUSD": 0.15,
+                         "contextWindow": 200000}}
+# The same counts under the ledger's own token fields: cache creation arrives
+# with no TTL breakdown, which the ledger bills as the 5-minute tier.
+MODEL_TOKENS = {
+    "claude-opus-5-5": {"in": 1201, "out": 3402, "cacheR": 560003,
+                        "cacheW5m": 40004, "cacheW1h": 0},
+    "claude-haiku-5-5": {"in": 71, "out": 82, "cacheR": 93, "cacheW5m": 14,
+                         "cacheW1h": 0}}
+AUTHOR = "author-q81z@example.test"
+
+
+def _who_cases(check, root, bindir, project):
+    """The row says who ran the session and what it spent per model: the author
+    `usage_ledger.resolve_author` gives under `usage.authorMode`, and the
+    result event's `modelUsage` in the ledger's own token fields."""
+    spent = {"STUB_STRETCHES": "single", "STUB_LAST": "1.25",
+             "STUB_TIMING": json.dumps(dict(TIMING, modelUsage=MODEL_USAGE))}
+
+    def ran(tag, config=None):
+        where = project(tag)
+        _harness.git(where, "init", "-q")
+        _harness.git(where, "config", "user.email", AUTHOR)
+        if config is not None:
+            os.makedirs(os.path.join(where, ".claude"))
+            with open(os.path.join(where, ".claude", "audit.config.json"), "w",
+                      encoding="utf-8") as fh:
+                json.dump(config, fh)
+        run = _run(root, bindir, "writer", tag=tag, env_extra=spent,
+                   extra=["--project", where])
+        rows = _session_rows(where)
+        row = rows[0] if len(rows) == 1 else {}
+        return run, rows, row.get("actor") or {}, row.get("details") or {}
+
+    run, rows, actor, det = ran("sw1")
+    check("sw1 a session whose result names two models leaves a row holding "
+          "both models' token counts in the ledger's own fields, and the author "
+          "the ledger resolves for the project: %r %r %r"
+          % (run[2][-300:], actor, det.get("modelTokens")),
+          run[0] == 0 and len(rows) == 1 and actor.get("author") == AUTHOR
+          and det.get("modelTokens") == MODEL_TOKENS
+          and det.get("costUsd") == 1.25)
+    run, rows, actor, det = ran("sw2", {"usage": {"authorMode": "none"}})
+    check("sw2 ALLOW: under usage.authorMode none the row's author is null and "
+          "the tokens are still kept: %r %r" % (actor, det.get("modelTokens")),
+          run[0] == 0 and len(rows) == 1 and "author" in actor
+          and actor["author"] is None
+          and det.get("modelTokens") == MODEL_TOKENS)
+    run, rows, actor, det = ran("sw3", {"usage": {"authorMode": "hash"}})
+    check("sw3 the mode is the project's: under hash the author is the ledger's "
+          "pseudonym, not the address: %r" % (actor,),
+          len(rows) == 1 and str(actor.get("author")).startswith("anon-")
+          and AUTHOR not in json.dumps(rows[0]))
 
 
 def _selftest():

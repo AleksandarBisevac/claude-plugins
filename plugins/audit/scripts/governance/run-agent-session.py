@@ -228,9 +228,11 @@ _output.install_path()
 import _claude_home  # noqa: E402  (attach_usage_hint: a usage error names the install; claude_home: the user's skills)
 import _help         # noqa: E402  (front_matter: the one frontmatter parser)
 import _journal_io   # noqa: E402  (append_event: the one builder of a session.ran row)
+import _loader       # noqa: E402  (load_hooks_config: usage_cfg, the merged usage block)
 import _manifest_io  # noqa: E402  (checkout_of: is a directory inside a git checkout)
 import _proc_group   # noqa: E402  (group_kwargs, tear_down, the interrupt pair)
 import _skill_places  # noqa: E402  (resolve_skill, plugin_name: where a named skill lives, shared with doctor)
+import usage_ledger  # noqa: E402  (resolve_author, _usage_counts: the ledger's own who and token fields)
 
 E_OK, E_SESSION, E_USAGE, E_COULD_NOT_RUN, E_BUDGET, E_IO = 0, 1, 2, 3, 4, 5
 
@@ -1115,6 +1117,60 @@ def exit_reason(code, ran):
     return {E_USAGE: "refused", E_IO: "io-error"}.get(code, "could-not-run")
 
 
+# The counts one `modelUsage` block carries, against the transcript
+# `usage` field the ledger's `_usage_counts` reads each from.
+_MODEL_USAGE_FIELDS = (("inputTokens", "input_tokens"),
+                       ("outputTokens", "output_tokens"),
+                       ("cacheReadInputTokens", "cache_read_input_tokens"),
+                       ("cacheCreationInputTokens", "cache_creation_input_tokens"))
+
+
+def model_tokens(result):
+    """`{model: {<_usage_core.TOKEN_KEYS>: int}}` read off the result event's
+    `modelUsage`, or None when it carries none.
+
+    Each block goes through the ledger's own `usage_ledger._usage_counts`, so
+    the counts land in the ledger's own fields by the ledger's own rule:
+    `modelUsage` gives cache creation as one total with no TTL breakdown, and
+    that rule bills a missing breakdown as the 5-minute tier - so `cacheW1h`
+    reads 0 here because nothing told it otherwise, not because a session
+    wrote nothing for an hour. A block missing one of those counts, or
+    holding a non-number there, is left out rather than read as zero.
+
+    WHETHER `modelUsage` FOLDS IN SUBAGENT SPEND IS INFERRED, NOT MEASURED:
+    `usage_ledger.read_cost_state` states the one observation behind the
+    inference and the measurement that would settle it, which has not been
+    made. So a figure read here is the session's as the CLI reports it, and
+    no reader may take it as known to include, or to exclude, its subagents."""
+    usage = (result or {}).get("modelUsage")
+    if not isinstance(usage, dict):
+        return None
+
+    def readable(block):
+        return isinstance(block, dict) and all(
+            isinstance(block.get(name), (int, float))
+            and not isinstance(block.get(name), bool)
+            for name, _field in _MODEL_USAGE_FIELDS)
+    tokens = dict((str(model), usage_ledger._usage_counts(dict(
+        (field, block[name]) for name, field in _MODEL_USAGE_FIELDS)))
+        for model, block in usage.items() if readable(block))
+    return tokens or None
+
+
+def session_author(project, config):
+    """`actor.author` for the run's row: `usage_ledger.resolve_author` under
+    `usage.authorMode`, the call the ledger and the journal-writes hook make,
+    so one person carries one name across the ledger and the trail. None
+    under mode `none`, and None when it cannot be asked - never a stand-in
+    name, since a wrong author would be counted as somebody's spend."""
+    try:
+        usage = _loader.load_hooks_config().usage_cfg(config) or {}
+        return usage_ledger.resolve_author(str(project),
+                                           usage.get("authorMode") or "email")
+    except Exception:  # noqa: BLE001 - an advisory row, written without a name
+        return None
+
+
 def session_event(args, code, ran):
     """`(ids, details)` of the run's `session.ran` row, holding only what the run
     was told or learned.
@@ -1135,7 +1191,8 @@ def session_event(args, code, ran):
         ("durationMs", figures.get("durationMs")),
         ("numTurns", figures.get("numTurns")),
         ("record", os.path.abspath(args.record) if args.record else None),
-        ("resumed", args.resume), ("lastMessage", heard.get("result")))
+        ("resumed", args.resume), ("lastMessage", heard.get("result")),
+        ("modelTokens", model_tokens(result)))
     return ids, dict((key, value) for key, value in facts if value is not None)
 
 
@@ -1149,9 +1206,12 @@ def log_session(args, code, ran):
             return "no --project was given and the cwd is in no git checkout"
         if not os.path.isdir(project):
             return "--project %s is not a directory" % project
+        project = os.path.abspath(project)
+        config = _journal_io.load_config(project)
         ids, details = session_event(args, code, ran)
         path, why = _journal_io.append_event(
-            os.path.abspath(project), _journal_io.SESSION_RAN_ACTION, ids, details)
+            project, _journal_io.SESSION_RAN_ACTION, ids, details, config=config,
+            author=session_author(project, config))
         return None if path else why
     except Exception as exc:  # noqa: BLE001 - said by the caller, never swallowed
         return "%s: %s" % (type(exc).__name__, exc)

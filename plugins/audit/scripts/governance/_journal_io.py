@@ -338,6 +338,13 @@ DETAILS_VERSION = 2
 # `failTail` are quoted output and can repeat whatever it said. They are here
 # because a verdict nobody can read is lost; they are redacted for machine paths
 # like any value, and that redaction does not look for secrets.
+# `modelTokens` is the one NESTED value a session row carries: the session's
+# tokens per model, `{model: {<_usage_core.TOKEN_KEYS>: int}}`. It passes the
+# first test as `costUsd` does - what the work consumed - and the second by
+# its own bound (`_model_tokens`): at most `_MAX_TOKEN_MODELS` models, each name
+# clipped like a value, each count a non-negative int under the ledger's own
+# token field names, and any other nested key dropped as an unknown top-level
+# key is. It quotes nothing, so the third test does not arise.
 DETAILS_KEYS = ("changes", "taskId", "phaseId", "field", "from", "to", "commit",
                 "completedAt", "mergedAt", "fromId", "toId", "fromPhase",
                 "toPhase", "reason", "truncated", "commandSha256", "commandBytes",
@@ -348,7 +355,7 @@ DETAILS_KEYS = ("changes", "taskId", "phaseId", "field", "from", "to", "commit",
                 "durationMs", "numTurns", "record", "resumed", "lastMessage",
                 "status", "failed", "failTail", "gateDigest", "scope", "head",
                 "conclusion", "decision", "word", "subject", "options",
-                "toBefore", "toGraded")
+                "toBefore", "toGraded", "modelTokens")
 # The actions of the rows `append_event` writes, and the whole list it accepts.
 SESSION_RAN_ACTION = "session.ran"
 FULL_RUN_ACTION = "full.run"
@@ -370,6 +377,7 @@ CHANGE_KEYS = ("id", "field", "from", "to")
 # `test__journal_io.py` accepts exactly this key and no spelling of it.
 _COMMAND_DETAILS_KEY = "command"
 MAX_CHANGES = 12            # a diff bigger than this is a rewrite, not an edit
+_MAX_TOKEN_MODELS = 12      # models one session's `modelTokens` may name
 MAX_VALUE_CHARS = 120       # a value is evidence, not a payload
 # ...EXCEPT A QUOTED TOOL OUTPUT. A value carrying `_excerpt`'s elision marker is
 # already bounded by `_excerpt.MAX_CHARS` and is the evidence -- its two ends and
@@ -1558,6 +1566,36 @@ def _clip_quoted(text):
     return _clip(text, _excerpt.MAX_CHARS)
 
 
+def _token_count(value):
+    """A token count as a row keeps it: a non-negative int, else None. A bool
+    is not a count, though Python calls it an int."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
+def _model_tokens(value):
+    """`modelTokens` as a row keeps it, or None when nothing in it is a count.
+
+    A model whose block is not a dict, or holds no count under one of
+    `_usage_core.TOKEN_KEYS`, is dropped; so is every other key inside a block.
+    Models are taken in name order, so which ones a cut at `_MAX_TOKEN_MODELS`
+    keeps does not depend on the order the writer's dict happened to hold."""
+    if not isinstance(value, dict):
+        return None
+    kept = {}
+    for model in sorted(value, key=str):
+        block = value[model]
+        if not isinstance(block, dict):
+            continue
+        counts = dict((key, _token_count(block.get(key)))
+                      for key in _usage_core.TOKEN_KEYS)
+        counts = dict((key, n) for key, n in counts.items() if n is not None)
+        if counts and len(kept) < _MAX_TOKEN_MODELS:
+            kept[_clip(str(model))] = counts
+    return kept or None
+
+
 def normalise_details(details, project=None):
     """The v2 `details` block: allow-listed keys only, every value bounded, the
     whole block capped. Returns None when there is nothing worth keeping -- the
@@ -1600,6 +1638,10 @@ def normalise_details(details, project=None):
         elif key == "truncated":
             if val is True:
                 out["truncated"] = True
+        elif key == "modelTokens":
+            tokens = _model_tokens(val)
+            if tokens is not None:
+                out[key] = tokens
         elif key == "cwd":
             # REDACT, THEN BOUND, and never the other way round. A clip at
             # MAX_VALUE_CHARS landing mid-path leaves a prefix of somebody's home
@@ -1874,14 +1916,21 @@ def append_from_cli_why(project, entry, config=None):
     return path, why
 
 
-def append_event(project, action, ids, details, config=None):
+def append_event(project, action, ids, details, config=None, author=None):
     """The one builder of a session, gate, CI, drive or trail-boundary event row: `(path, None)`
     or `(False, reason)`, and it never raises.
 
     `action` is one of EVENT_ACTIONS. `ids` names what the event is about
     (`phaseId`, `taskId`, `runId`) and wins over the same key in `details`;
     both pass `normalise_details`, so an unlisted key is dropped. The target is
-    the task, else the phase."""
+    the task, else the phase.
+
+    `author` is the row's `actor.author`, RESOLVED BY THE CALLER: the identity
+    is `usage_ledger.resolve_author`'s under `usage.authorMode`, and that
+    module sits layers above this one, so a caller that has it passes the
+    answer down rather than this file learning a second way to ask git. None
+    - every caller that passes nothing, and mode `none` - leaves it null, and
+    `_normalise` keeps nothing but a string there."""
     if action not in EVENT_ACTIONS:
         return False, redacted_text(project, "not an event action: %r" % (action,))
     ids = {} if ids is None else ids
@@ -1893,7 +1942,8 @@ def append_event(project, action, ids, details, config=None):
     words = [action] + [str(ids[key]) for key in sorted(ids, key=str) if ids[key]]
     return append_from_cli_why(project, {
         "action": action,
-        "actor": {"sessionId": env_session_id(), "via": EVENT_VIA},
+        "actor": {"author": author, "sessionId": env_session_id(),
+                  "via": EVENT_VIA},
         "target": str(ids.get("taskId") or ids.get("phaseId") or ""),
         "summary": " ".join(words),
         "details": merged}, config=config)
