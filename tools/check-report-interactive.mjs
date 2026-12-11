@@ -331,8 +331,21 @@ try {
   process.exit(2);
 }
 
+// Where this run's time went, one line per check group as it closes: the wall
+// seconds and the documents loaded off disk while it ran. Printed on every run,
+// so a CI log carries the figures and nobody has to re-instrument to get them.
+const timing = { group: 'first load', since: Date.now(), loads: 0, started: Date.now() };
+const countLoads = (p) => p.on('load', () => { if (p.url().startsWith('file:')) timing.loads++; });
+function lap(next) {
+  const now = Date.now();
+  console.log(`timing ${((now - timing.since) / 1000).toFixed(1).padStart(6)} s  `
+    + `${String(timing.loads).padStart(3)} load(s)  ${timing.group}`);
+  Object.assign(timing, { group: next, since: now, loads: 0 });
+}
+
 const page = await browser.newPage({ viewport: { width: 1512, height: 945 } });
 const pageErrors = [];
+countLoads(page);
 page.on('pageerror', (e) => pageErrors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) pageErrors.push(m.text()); });
 
@@ -474,6 +487,7 @@ const seg0 = await page.evaluate(() => {
     legacyToggle: !!document.getElementById('audit-arch'),
   };
 });
+lap('segment order and views');
 // --- the segment order the report must render in -----------------------------------
 
 const SEG_ORDER = ['active', 'pending', 'archived'];
@@ -1248,6 +1262,7 @@ if (seg0.defaultView === 'active' && seg0.archived > 0) {
 const banner = await page.$('#audit-nojs');
 expect('the no-script banner is removed once the script runs', banner === null, true);
 
+lap('click, expand, filter');
 // 1. A click on the phase TITLE — where a reader actually clicks, not the <tr>.
 await page.click('table.phases tbody tr.phase strong');
 await page.waitForTimeout(150);
@@ -1430,6 +1445,7 @@ if (termInfo.term === null) {
 // term matching some of a phase's tasks and not the phase's own heading — a term
 // the heading carries makes every task a match, and "3 of 3" is deliberately not
 // drawn. Found in the document rather than hard-coded, so this works on any report.
+lap('partial matches and status chips');
 // --- partial matches, and the chip state they imply --------------------------------
 
 const partial = await page.evaluate(() => {
@@ -1527,6 +1543,7 @@ if (chips.length) {
 //    rather than clicked, because clicking a selector that is not there buys a
 //    30-second Playwright timeout and a stack, which reads as the report being
 //    dead when it is the checker that could not find its footing.
+lap('More-filters panel parts');
 // --- the panel's parts, as the report shows them -----------------------------------
 
 const panelParts = [];
@@ -1649,6 +1666,7 @@ if (await page.$('#audit-authors .fchip')) {
 //     Clear filters restores the hidden phases and takes a= out of the URL.
 //     The a= regex anchors on [!&] on purpose: /a=/ alone also matches au=,
 //     and would read the author fragment as this one.
+lap('area chips and the checks after them');
 // --- the area chips ----------------------------------------------------------------
 
 const areaParts = [];
@@ -2462,6 +2480,7 @@ if (await page.$('#ready') && !(await page.$('dl.ready'))) {
   }
 }
 
+lap('paper');
 // 7. Paper — the one output nobody looks at before shipping, and the only part
 //    of the report a string pin genuinely cannot check: whether the print rules
 //    FIRE, and which way round the sheet is allowed to be.
@@ -2613,6 +2632,7 @@ if (!portrait || !landscape) {
 // node — and "should" is the word every silent page rebuild was written under.
 await stillLive('after the print and PDF block, before the polish checks');
 
+lap('polish and pinned selections');
 // 8. Back to a clean document for the polish checks below — the print block above
 //    deliberately leaves it filtered down to nothing.
 const clearAll = async () => {
@@ -2682,6 +2702,7 @@ expect(`stuck against the top bar it reads as a layer over the rows it filters `
 await page.evaluate(() => window.scrollTo(0, 0));
 await page.waitForTimeout(400);
 
+lap('phone');
 // 9. A phone. The More-filters panel is hung out of flow at `min-width:32rem`, and
 //    min-width BEATS max-width — so the `max-width:calc(100vw - 2rem)` written to
 //    cap it to the viewport capped nothing. Measured at 390px before the fix: a
@@ -2768,6 +2789,7 @@ if (await page.$('.fdetails > summary') && !(await page.$('.filterpanel'))) {
   await page.waitForTimeout(150);
 } else notes.push('ok   (this plan records no models or dates — phone panel check skipped)');
 
+lap('layout matrix');
 // --- the layout matrix: every measured size, in every state, in two fonts -----
 //
 // ONE method for one question - what the pinned chrome costs a reader of the
@@ -3415,6 +3437,7 @@ const FONT_PASSES = [];
   await page.waitForTimeout(200);
 }
 
+lap('recorded layout and print rules');
 // --- the relative arm: what this document's layout was recorded at ------------
 //
 // The stack check above is ABSOLUTE: shut or open, no layer but the ones its
@@ -3456,6 +3479,7 @@ expect('...nor the panel inside it', onPaper.panel, true);
 expect('...nor the phases table\'s head, whose Sort and expand-all do nothing on paper '
   + `(the head rendered: ${onPaper.head})`, onPaper.head && onPaper.headGone, true);
 
+lap('interaction states');
 // --- interaction states: each control's own box ------------------------------
 //
 // A rest-state snapshot cannot see a hover or focus rule that stopped matching,
@@ -3611,6 +3635,7 @@ expect('...nor the phases table\'s head, whose Sort and expand-all do nothing on
   await page.waitForTimeout(150);
 }
 
+lap('responsive contract');
 // 10. The responsive contract, at every width either side of a breakpoint
 //     the report's or the panel's stylesheet declares. What existed before this was two
 //     widths — 390 and 688 — and only `.gfilters` and `.filterpanel` at them:
@@ -4146,6 +4171,7 @@ expect('...nor the phases table\'s head, whose Sort and expand-all do nothing on
       .filter(Boolean).join('; ') || 'none', 'none');
 }
 
+lap('full-run line and long-print stress');
 // --- the full-run line: the third place's verdict, as a reader gets it -------
 // `_report_html._verified_line` is pinned string by string in Python, and no
 // browser had ever looked at what it paints: a stylesheet rule hiding the chip,
@@ -4261,6 +4287,7 @@ if (!STRESS) {
   const STRESS_BOUND_MS = 300000;
   const ctx = await browser.newContext({ viewport: { width: 1512, height: 945 } });
   const sp = await ctx.newPage();
+  countLoads(sp);
   let died = null;
   const crashed = new Promise((r) => { died = r; });
   sp.on('crash', () => died('the renderer crashed'));
@@ -4338,8 +4365,9 @@ if (!STRESS) {
   await Promise.race([ctx.close(), new Promise((r) => setTimeout(r, 5000))]);
 }
 
+lap('Clear lifts every axis');
 // --- Clear lifts every axis, derived from the page ----------------------------
-// Each filter control is turned on ALONE on a fresh load, Clear is pressed, and
+// Each filter control is turned on ALONE on a page as it opens, Clear is pressed, and
 // the page has to be back where it opened - nothing pressed, no count on More
 // filters, nothing in the link or the stored view, every phase back - and still
 // so after a reload. The controls are read off the DOM by KIND (every pressable
@@ -4355,6 +4383,7 @@ if (!STRESS) {
   const wiredAttrs = WIRED_CHIP_ATTRS;
   const cctx = await browser.newContext({ viewport: { width: 1512, height: 945 } });
   const cp = await cctx.newPage();
+  countLoads(cp);
   const clErrors = [];
   cp.on('pageerror', (e) => clErrors.push(e.message));
   const fresh = async () => {
@@ -4421,9 +4450,10 @@ if (!STRESS) {
       const label = attr ? attr + '=' + el.getAttribute(attr)
         : el.id ? '#' + el.id : el.tagName.toLowerCase();
       const d = el.closest('details');
+      const openedDetails = !!d && !d.open;
       if (d) d.open = true;
       const tf = el.closest('tr.taskfilter');
-      return { label, attr: attr || '', tag: el.tagName, type: el.type || '',
+      return { label, openedDetails, attr: attr || '', tag: el.tagName, type: el.type || '',
                tfPhase: tf ? tf.getAttribute('data-phase') : '',
                min: el.min || '', max: el.max || '',
                opt: el.tagName === 'SELECT'
@@ -4432,21 +4462,32 @@ if (!STRESS) {
     // The page's own querySelectorAll order, the one `i` was counted in.
     const handle = (await cp.evaluateHandle(({ all, i }) => document.querySelectorAll(all)[i],
       { all: CL_ALL, i })).asElement();
+    let rowClicked = false;
     if (prep.tfPhase) {
       const row = await cp.$(`tr.phase[data-phase="${prep.tfPhase}"] strong`);
-      if (row && await row.isVisible()) await row.click();
+      if (row && await row.isVisible()) { await row.click(); rowClicked = true; }
     }
+    // For a control that was only looked at: the next one shares this load
+    // when the page is still where it opened. The disclosure opened to look is
+    // shut again; a clicked phase row, or anything the snapshot reads
+    // differently, buys a fresh load.
+    const leaveUnpressed = async () => {
+      if (prep.openedDetails) await handle.evaluate((e) => { e.closest('details').open = false; });
+      if (rowClicked || JSON.stringify(await clSnap()) !== JSON.stringify(atLoad)) {
+        await dropStored(); await fresh();
+      }
+    };
     if (!(await handle.isVisible())) {
       unseen.push(prep.label + ' (not on screen in the default view)');
-      await dropStored(); await fresh(); continue;
+      await leaveUnpressed(); continue;
     }
     const before = await clSnap();
     if (prep.tag === 'SELECT') {
-      if (!prep.opt) { unseen.push(prep.label + ' (no option to pick)'); await dropStored(); await fresh(); continue; }
+      if (!prep.opt) { unseen.push(prep.label + ' (no option to pick)'); await leaveUnpressed(); continue; }
       await handle.selectOption(prep.opt);
     } else if (prep.type === 'date') {
       const v = /to$/.test(prep.label) ? prep.min : prep.max;
-      if (!v) { unseen.push(prep.label + ' (no min or max to pick a date from)'); await dropStored(); await fresh(); continue; }
+      if (!v) { unseen.push(prep.label + ' (no min or max to pick a date from)'); await leaveUnpressed(); continue; }
       await handle.evaluate((e, val) => { e.value = val; e.dispatchEvent(new Event('change', { bubbles: true })); }, v);
     } else if (prep.tag === 'INPUT') {
       const term = await cp.evaluate(() => {
@@ -4532,6 +4573,7 @@ if (!STRESS) {
       + `(not exercised, not passed): ${notExercised.join(', ')}` : ''));
 }
 
+lap('a link restores');
 // --- a link restores only what a control can show -----------------------------
 // A filtered view is a link, and a link is typed by whoever sends it. A value
 // no control offers - an area the plan has no tag for, a model nobody ran, a
@@ -4554,6 +4596,7 @@ if (!STRESS) {
   const HR_BOGUS_DATE = ['notadate', '2026-02-30', 'constructor'];
   const hctx = await browser.newContext({ viewport: { width: 1512, height: 945 } });
   const hp = await hctx.newPage();
+  countLoads(hp);
   const hrErrors = [];
   hp.on('pageerror', (e) => hrErrors.push(e.message));
   const openAt = async (frag) => {
@@ -4668,6 +4711,7 @@ if (!STRESS) {
   await hctx.close();
 }
 
+lap('side-nav jumps');
 // --- a side-nav jump lights the section it lands on ----------------------------
 // The nav's links are plain anchors and the marker is a script, so the two
 // decide "which section is this" separately: the jump by the scroll-margin the
@@ -4683,6 +4727,7 @@ if (!STRESS) {
 {
   const sctx = await browser.newContext({ viewport: { width: 1512, height: 945 } });
   const snp = await sctx.newPage();
+  countLoads(snp);
   const snErrors = [];
   snp.on('pageerror', (e) => snErrors.push(e.message));
   const wrong = [];
@@ -4963,6 +5008,7 @@ await browser.close();
 for (const n of notes) console.log(n);
 for (const f of failures) console.log(f);
 
+lap('end');
 // --- blessing a layout move, the one thing this tool may WRITE ----------------
 //
 // EASY TO BLESS: the command is printed under the finding that asks for it, and it
