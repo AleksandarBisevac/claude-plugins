@@ -72,9 +72,44 @@
         "file": "plugins/audit/scripts/panel/_panel_usage.py:262-276",
         "issue": "`_plan_start` is a second implementation of `_usage_load.plan_start`. It walks `_mio.iter_tasks` and calls `hour_bucket` on the raw string. The report version uses `_report_html._tasks_by_id`, where the last duplicate id wins, and `_iso_day` on the epoch. The two answer the same on the one fixture in `tests/test__panel_usage.py`. A plan with duplicate task ids, or a `startedAt` carrying a non-UTC offset, is not covered.",
         "resolution": "Extend the parity case with a duplicate task id and an offset `startedAt` string."
+      },
+      {
+        "id": "P211-R8",
+        "severity": "low",
+        "file": "plugins/audit/scripts/ui/panel/usage-view.js:360-365",
+        "issue": "The wiring that gives the heatmap `hourly.facts` and appends `hourNote` is tested by no case. The writer says `renderUsage` is unreachable from the sandbox. Reverting this call to `uHeatmap(facts)` leaves all four vitest cases green, so the task clause 'the hourly and heatmap views must not treat them as if they had one' is only pinned at the helper level. The writer's third mutation (dropping the `USAGE.rolled` condition) failed all four cases at once, which points to a load error. The rolled-ledger branch of `uHourNote` is untested.",
+        "resolution": "Add a substring pin in the assembled-output suite that `uHeatmap(hourly.facts)` is the call. Add a vitest case for `uHourNote` with `USAGE.rolled=true` that expects null."
+      },
+      {
+        "id": "P211-R9",
+        "severity": "low",
+        "file": "plugins/audit/scripts/ui/panel/usage-cards.js:~351 (untouched file, shape crossing a boundary)",
+        "issue": "`uPerson` now sums journal facts into the person header but still prints 'All time, whole ledger - this header does not follow the filters'. The figure is now ledger plus journal. The new Basis line sits directly under it, so the two sentences disagree. The CSV export (`uCsvText`) also drops the `basis` column, so an exported file mixes journal rows, with one hour-bucketed timestamp per session, and ledger rows with no way to tell them apart. The writer acknowledges the CSV limit.",
+        "resolution": "Reword the crumb to 'whole ledger and journal', or derive it from the basis split. Either add the basis to the CSV or state the omission in the export toast or filename."
+      },
+      {
+        "id": "P211-R10",
+        "severity": "low",
+        "file": "plugins/audit/scripts/usage/audit-usage.py:placement_plan (claimed = session_subjects result)",
+        "issue": "`_trail_audit.session_subjects` leaves out a session that two places in the plan or journal claim. `placement_plan` treats such a session as unclaimed, so a stream file can place it. The task says to skip sessions the plan's sessions[] or journal 'already claim'. The 'claimed by two places' reason is only reported for two stream files that name different places, never for a plan or journal conflict.",
+        "resolution": "Skip a session that the plan or journal claim at all, using the claimed-sessions map before its single-place filter. Or report it with CLAIMED_TWICE and leave it unplaced. Add a case for it."
+      },
+      {
+        "id": "P211-R11",
+        "severity": "low",
+        "file": "plugins/audit/scripts/usage/audit-usage.py:place_sessions (months set minus 'unknown')",
+        "issue": "A session whose unattributed rows all lack a usable `ts` is left in place, because the 'unknown' month is excluded. It is not named in the output either. The run reports 'placed nothing ... no unattributed row ... left to place', which is false for those rows. No case covers it.",
+        "resolution": "Name those sessions with a reason such as 'rows carry no timestamp', or word the head line so it does not claim no unattributed row is left."
+      },
+      {
+        "id": "P211-R12",
+        "severity": "low",
+        "file": "changelog.d/ (no P211.4 fragment in the diff)",
+        "issue": "The repo rule says a task writes a changelog fragment, `changelog.d/<task-id>.<kind>.md`, for a user-visible change. The task adds a user-facing flag and the diff has no fragment. The `README.md` row edit is outside the task text but mirrors the argument-hint, so it is acceptable.",
+        "resolution": "Add `changelog.d/P211.4.<kind>.md` describing `--place-sessions`, then run `python3 tools/release.py changelog-check`."
       }
     ],
-    "outcome": "[findings: 7 - 0 high, 1 med, 6 low; 0 with a recorded fix commit]"
+    "outcome": "[findings: 12 - 0 high, 1 med, 11 low; 0 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -1538,7 +1573,7 @@
     {
       "id": "P211.3",
       "title": "A plugin-run session's committed row carries who ran it and its tokens per model",
-      "status": "in_progress",
+      "status": "done",
       "description": "session.ran rows are committed and already carry costUsd, but actor.author is null (_journal_io.append_event ~1877 builds actor with sessionId and via only) and no token counts are kept (run-agent-session.py session_event ~1118-1156; normalise_details drops any key not in DETAILS_KEYS ~341). Make the row carry: actor.author, resolved under usage.authorMode exactly as the ledger and the journal-writes hook do (usage_ledger.resolve_author; mode none leaves it null); and a details key holding per-model token counts in the ledger's own token fields (input, output, cache read, cache creation), read from the result event's modelUsage. State in the docstring that whether modelUsage folds in subagent spend is inferred, not measured (usage_ledger.py ~1077 says so). If _deps.LAYERS forbids governance from importing the ledger module, the caller resolves the author and passes it to append_event; do not copy resolve_author. Add the shared reader the author views need, in governance/_trail_audit.py beside the existing session-cost section: from journal rows, one record per session (session id, author, per-model tokens, costUsd, ts, taskId/phaseId), and a combiner taking ledger rows plus those records and returning ledger-shaped rows for the sessions the ledger does not hold, each marked with its basis (journal), so a session present in both counts once, from the ledger. A row with no author or no tokens contributes nothing to a per-person figure and is counted as such, never given a default author. Update README's event table row for session.ran (~1373). The config switch is a separate task (its key file is held by a running phase); do not edit SECURITY.md - its 'What it records' paragraph already names the resolved author and the ledger's dimensions - and do not edit PLUGIN-BUILD-GUIDE.md.",
       "files": [
         "plugins/audit/scripts/governance/run-agent-session.py",
@@ -1575,14 +1610,19 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "950c2652afef",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches plugins/audit/README.md, plugins/audit/scripts/governance/_journal_io.py, plugins/audit/scripts/governance/_trail_audit.py, plugins/audit/scripts/governance/run-agent-session.py, tests/test__journal_io.py, tests/test__trail_audit.py, tests/test_run_agent_session.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P211.3 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-11T19:07:36Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-11T20:42:57Z",
+      "verifiedBy": [
+        "tests/test_run_agent_session.py: a session whose result event carries modelUsage for two models logs a session.ran row whose details hold both models' token counts and whose actor.author is the resolved author (red before: no token key and author null)",
+        "tests/test_run_agent_session.py: with usage.authorMode none the row's actor.author is null and the tokens are still kept (allow case)",
+        "tests/test__journal_io.py: the per-model token key survives normalise_details and an unknown nested key inside it is dropped (red before: the whole key dropped)",
+        "tests/test__trail_audit.py: combining ledger rows for session A with journal records for A and B yields A's ledger rows plus one journal-based row set for B, each marked with its basis (red before: no combiner)"
+      ],
       "notes": [
         {
           "at": "2026-12-11T19:06:38Z",
@@ -1663,17 +1703,23 @@
             "ms": 34831,
             "basis": "durationMs in run 2026-12-11T19:50:29Z.263603's record (run-test-gate --record)",
             "runId": "2026-12-11T19:50:29Z.263603"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 67.69 s, task 69.08 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 90237,
+            "startedAt": "2026-12-11T19:47:50Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 950c2652afef",
+            "kind": "commit",
+            "ms": 3784,
+            "startedAt": "2026-12-11T20:42:50Z"
           }
         ],
         "firstStartedAt": "2026-12-11T19:07:36Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-11T19:07:36Z",
-        "dirtyPaths": 3,
-        "record": "06cbc3e7d33db24c428832b4760b8fca"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -1960,19 +2006,53 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "950c2652afef",
+        "at": "2026-12-11T20:42:57Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-11T19:49:19Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_run_agent_session.py tests/test__journal_io.py tests/test__trail_audit.py` in a throwaway tree at HEAD exited 1 with 3 of 153 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - sw1 (house FAIL), sw2 (house FAIL), sw3 (house FAIL): SELFTEST FAILED: 150/153 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test_run_agent_session.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:2f59604922fb25859c59761dd00ef6272733617ac0e4533293fd75c64125719d; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-11T19:50:29Z.263603, held for this start as run 2026-12-11T19:50:43Z.7392cb, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test_run_agent_session.py tests/test__journal_io.py tests/test__trail_audit.py` as a step of its own, exit 0 over 497 check(s) - no fewer than the task leg's 153 collected - and named tests/test__journal_io.py, tests/test__trail_audit.py, tests/test_run_agent_session.py, its recorded digest of the declared files matching them as filed",
+        "fixLeg": "task-gate",
+        "head": "a2cff90ac7e642710e4ff71a104ede3177595436",
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__journal_io.py",
+              "sha256": "sha256:c63bae95e795e896a62d8616b62efb59d3f3939d1d015edbd712479128379568"
+            },
+            {
+              "path": "tests/test__trail_audit.py",
+              "sha256": "sha256:aef21c2ede8bd6a77dd4a4e691ca4f9cc6e8417f80e4cbfc8d776405bdc0572c"
+            },
+            {
+              "path": "tests/test_run_agent_session.py",
+              "sha256": "sha256:0de7d788ff53b90c57b5ddd17c0da03ea3efa02ea5f79e304d5b40d200aa6b69"
+            }
+          ],
+          "sha256": "sha256:456af0a8fc10210f351db91b5d24d246f3b7464d9de80fb38f03cef104805be2"
+        },
+        "fixLegRunId": "2026-12-11T19:50:29Z.263603"
       }
     },
     {
       "id": "P211.4",
       "title": "Sessions run by plugin 3.6-3.9 can be placed on their tasks once, and the command says what it placed",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Plugin 3.6.0 through 3.9.0 wrote no session.ran row; each writer or reviewer session left only a stream file under <stateDir>/sessions/ named <task>.<role>.<stamp>.<pid>.jsonl (run-agent-session.py _stream_path at that version), whose events carry session_id. So their ledger rows stay unattributed, and _trail_audit.placed_for cannot place them because nothing names their session. Add a flag to the existing usage verb (usage/audit-usage.py, e.g. --place-sessions) that reads those stream files, maps each session id to its subject (the task id in the file name, its phase from the plan; a phase-review stream's subject is a phase id), skips sessions the plan's sessions[] or the journal already claim (session_subjects), and rewrites the matching unattributed ledger rows the way _trail_audit.placed_rows shapes them (phaseId, taskId, attr session). It rewrites under the existing backfill lock with the existing atomic month rewrite (usage_ledger.py ~1805), never a second writer. Read the 3.6-3.9 name format with its own small parser and say in a comment that it reads a frozen historical format; do not import the current run-agent-session.py. Print what it did: per task, the sessions, rows and tokens placed, and every stream it could not place with the reason (no session_id in the stream, task not in the plan, session claimed by two places, no ledger rows for it). It must be idempotent: a second run places nothing and says so. Exit non-zero when a month file is not rewritten cleanly, like --backfill. Document the flag in commands/usage.md (argument-hint and body). Use _trail_audit and usage/_usage_core read-only (other tasks and a running phase hold them), and do not edit PLUGIN-BUILD-GUIDE.md.",
       "files": [
         "plugins/audit/scripts/usage/audit-usage.py",
         "plugins/audit/scripts/usage/usage_ledger.py",
         "plugins/audit/commands/usage.md",
         "tests/test_audit_usage.py",
-        "tests/test_usage_ledger.py"
+        "tests/test_usage_ledger.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "plugins/audit/README.md"
       ],
       "tests": {
         "mode": "tdd",
@@ -1998,21 +2078,506 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-11T20:44:02Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-11T20:43:36Z",
+          "text": "quotes a guide passage about another subsystem; this task edits only the audit-usage.py section",
+          "waives": "tests/test__affected_tests.py"
+        },
+        {
+          "at": "2026-12-11T20:43:36Z",
+          "text": "quotes a guide passage about another subsystem; this task edits only the audit-usage.py section",
+          "waives": "tests/test__doctor_trail.py"
+        },
+        {
+          "at": "2026-12-11T20:43:36Z",
+          "text": "quotes a guide passage about another subsystem; this task edits only the audit-usage.py section",
+          "waives": "tests/test_drive_phase.py"
+        },
+        {
+          "at": "2026-12-11T20:43:36Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/usage/audit-usage.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/usage/audit-usage.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-11T20:43:55Z",
+          "text": "quotes a guide passage about scope spelling; this task edits only the audit-usage.py section",
+          "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-11T20:44:14Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-11T20:44:02Z over scope f37484d67d51"
+        },
+        {
+          "at": "2026-12-11T21:00:31Z",
+          "text": "writer session d3f26130-424a-458c-b49f-b0a401e53a01 round 0: total_cost_usd=2.7994620000000014 (from its own result; stream P211.4.writer.20261211T204529Z.70793.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass, running-resumable-sync-jobs"
+        },
+        {
+          "at": "2026-12-11T21:06:49Z",
+          "text": "drive mark: measured for the start of 2026-12-11T20:44:02Z: \"2026-12-11T21:06:36Z.001143:sha256-1f34784f730128b65eb607731bab19ce\""
+        },
+        {
+          "at": "2026-12-11T21:06:58Z",
+          "text": "drive mark: measured for the start of 2026-12-11T20:44:02Z: \"2026-12-11T21:06:52Z.af3c8b:sha256-b1742a2bf37c16c3c9826f20fabef157\""
+        },
+        {
+          "at": "2026-12-11T21:07:31Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-11T20:44:02Z over round {\"at\":\"2026-12-11T21:07:17Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-11T21:10:07Z",
+          "text": "reviewer session 44b514e2-9772-4908-8f49-cc109ef6d955 round 0: total_cost_usd=0.3152755 (from its own result; stream P211.4.reviewer.20261211T210910Z.41898.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass, running-resumable-sync-jobs"
+        },
+        {
+          "at": "2026-12-11T21:17:44Z",
+          "text": "drive mark: confirmed for the start of 2026-12-11T20:44:02Z"
+        },
+        {
+          "at": "2026-12-11T21:18:50Z",
+          "text": "drive mark: undeclared for the start of 2026-12-11T20:44:02Z: {\"answer\":\"widen\",\"paths\":[\"plugins/audit/README.md\"]}"
+        },
+        {
+          "at": "2026-12-11T21:19:00Z",
+          "text": "files widened by plugins/audit/README.md: widened by the integration answer"
+        },
+        {
+          "at": "2026-12-11T21:19:02Z",
+          "text": "drive mark: scopeAccepted for the start of 2026-12-11T20:44:02Z: {\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"plugins/audit/README.md\",\"plugins/audit/commands/usage.md\",\"plugins/audit/scripts/usage/audit-usage.py\",\"plugins/audit/scripts/usage/usage_ledger.py\",\"tests/test_audit_usage.py\",\"tests/test_usage_ledger.py\"],\"why\":\"widened by the integration answer\"}"
+        },
+        {
+          "at": "2026-12-11T21:19:05Z",
+          "text": "drive mark: integrated for the start of 2026-12-11T20:44:02Z: {\"followers\":[],\"head\":\"950c2652afefe95491f3e610c496b0587b7c23a3\",\"over\":\"2026-12-11T21:06:52Z.af3c8b\",\"paths\":[\"plugins/audit/README.md\",\"plugins/audit/commands/usage.md\",\"plugins/audit/scripts/usage/audit-usage.py\",\"plugins/audit/scripts/usage/usage_ledger.py\",\"tests/test_audit_usage.py\"],\"regate\":true}"
+        },
+        {
+          "at": "2026-12-11T21:19:57Z",
+          "text": "drive mark: measured for the start of 2026-12-11T20:44:02Z: \"2026-12-11T21:19:54Z.e2d7e2:sha256-6f0fdae10715919461a6505f6f519fc8\""
+        }
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P211.4.20261211T204402Z.0.jsonl",
+            "kind": "wait",
+            "ms": 74000,
+            "startedAt": "2026-12-11T20:44:15Z"
+          },
+          {
+            "basis": "durationMs in session record P211.4.20261211T204402Z.0.jsonl",
+            "kind": "writer",
+            "ms": 627053,
+            "round": 1,
+            "startedAt": "2026-12-11T20:45:29Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-11T21:04:25Z",
+            "ms": 72224,
+            "basis": "selectionMs in run 2026-12-11T21:06:36Z.001143's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-11T21:06:36Z.001143"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-11T21:05:38Z",
+            "ms": 57990,
+            "basis": "durationMs in run 2026-12-11T21:06:36Z.001143's record (run-test-gate --record)",
+            "runId": "2026-12-11T21:06:36Z.001143"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 27.74 s, task 28.65 s, fix not run (not owed: it follows a task run that showed a red over a sound baseline, and this one did not) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 116985,
+            "startedAt": "2026-12-11T21:00:49Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-11T21:06:36Z.001143",
+            "kind": "wait",
+            "ms": 71000,
+            "startedAt": "2026-12-11T21:03:14Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P211.4.20261211T204402Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 98000,
+            "startedAt": "2026-12-11T21:07:32Z"
+          },
+          {
+            "basis": "durationMs in session record P211.4.20261211T204402Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 40083,
+            "round": 1,
+            "startedAt": "2026-12-11T21:09:10Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-11T21:19:09Z",
+            "ms": 10922,
+            "basis": "selectionMs in run 2026-12-11T21:19:54Z.e2d7e2's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-11T21:19:54Z.e2d7e2"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-11T21:19:20Z",
+            "ms": 33983,
+            "basis": "durationMs in run 2026-12-11T21:19:54Z.e2d7e2's record (run-test-gate --record)",
+            "runId": "2026-12-11T21:19:54Z.e2d7e2"
+          }
+        ],
+        "firstStartedAt": "2026-12-11T20:44:02Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-11T20:44:02Z",
+        "dirtyPaths": 3,
+        "record": "2e4d98d532bb24b8fdceb18db1514f43"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261211T204402Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "d3f26130-424a-458c-b49f-b0a401e53a01",
+          "record": ".claude/state/sessions/drive/P211.4.20261211T204402Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 2.7994620000000014,
+          "stream": ".claude/state/sessions/P211.4.writer.20261211T204529Z.70793.jsonl",
+          "head": "950c2652afefe95491f3e610c496b0587b7c23a3",
+          "startedAt": "2026-12-11T20:45:29Z",
+          "ms": 627053
+        },
+        {
+          "role": "reviewer",
+          "start": "20261211T204402Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "44b514e2-9772-4908-8f49-cc109ef6d955",
+          "record": ".claude/state/sessions/drive/P211.4.20261211T204402Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.3152755,
+          "stream": ".claude/state/sessions/P211.4.reviewer.20261211T210910Z.41898.jsonl",
+          "head": "950c2652afefe95491f3e610c496b0587b7c23a3",
+          "startedAt": "2026-12-11T21:09:10Z",
+          "ms": 40083
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-11T21:19:54Z.e2d7e2",
+        "status": "passed",
+        "durationMs": 33983,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_audit_usage.py tests/test_usage_ledger.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test_audit_usage.py",
+            "tests/test_usage_ledger.py"
+          ],
+          "coverageBasis": "the runner named 8 path(s); the work under test declares 7 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 2/2 and 3 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, plugins/audit/README.md, plugins/audit/commands/usage.md, plugins/audit/scripts/usage/audit-usage.py and 1 more; breadth: the run named 3 suite path(s) and this task declares 7 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": [
+            {
+              "path": "plugins/audit/commands/usage.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            },
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            },
+            {
+              "path": "plugins/audit/README.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            }
+          ]
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:26a467abf28a65c1ad90c19febeba8266a30c79ef74a233c559e4b236ff6ff38",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          "tests/test__ado_connect.py",
+          "tests/test__ado_conventions.py",
+          "tests/test__ado_drift.py",
+          "tests/test__ado_fetch.py",
+          "tests/test__ado_fields.py",
+          "tests/test__ado_parent.py",
+          "tests/test__ado_tracked.py",
+          "tests/test__affected_tests.py",
+          "tests/test__areas.py",
+          "tests/test__branch.py",
+          "tests/test__claude_home.py",
+          "tests/test__clause_coverage.py",
+          "tests/test__cli_fmt.py",
+          "tests/test__commit_trail.py",
+          "tests/test__config.py",
+          "tests/test__config_rules.py",
+          "tests/test__config_rules_lints.py",
+          "tests/test__decide.py",
+          "tests/test__demo_cast.py",
+          "tests/test__deps.py",
+          "tests/test__doctor_ado.py",
+          "tests/test__doctor_completions.py",
+          "tests/test__doctor_hygiene.py",
+          "tests/test__doctor_policy.py",
+          "tests/test__doctor_report.py",
+          "tests/test__doctor_setup.py",
+          "tests/test__doctor_trail.py",
+          "tests/test__evidence_io.py",
+          "tests/test__evidence_view.py",
+          "tests/test__excerpt.py",
+          "tests/test__filed_returns.py",
+          "tests/test__fmt.py",
+          "tests/test__gate_derive.py",
+          "tests/test__gate_feed.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py",
+          "tests/test__id_refs.py",
+          "tests/test__id_shape.py"
+        ],
+        "deferredDropped": 154,
+        "reuseKey": "1:sha256:0acb1024a8a8327962a48fedab71812f4c9b27e249ff8e5da00167ac00047cf3",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-11T21:19:20Z",
+        "selectionMs": 10922,
+        "at": "2026-12-11T21:19:54Z",
+        "testedState": {
+          "head": "950c2652",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:d4cd9614814ec988a8476a68bef53e47d0d8d49a3c039d041c7ae6c1af2bd6c8",
+          "scopeBasis": "7 declared file(s); 7 read, 0 missing",
+          "scopeListDigest": "sha256:8416a356eae33ac90081354b96c9d6df99ae5a27e2ed5a3c55e3a7fdc61306af",
+          "dirtyDigest": "sha256:2528613e47aec5d77e75246c0d9a4eb4dcb3018210b85a60d27081625e0cd12f",
+          "dirtyBasis": "git described the tree before the run; 8 dirty path(s)"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 19543,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test_audit_usage.py tests/test_usage_ledger.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 14380,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 352,
+              "files": [
+                {
+                  "path": "tests/test_audit_usage.py",
+                  "cases": 198,
+                  "seconds": 14.2
+                },
+                {
+                  "path": "tests/test_usage_ledger.py",
+                  "cases": 154,
+                  "seconds": 1.5
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (2 timed); tests/test_audit_usage.py 14.2s; tests/test_usage_ledger.py 1.5s",
+            "command": "python3 tools/sweep-selftests.py tests/test_audit_usage.py tests/test_usage_ledger.py"
+          }
+        ],
+        "machine": "this run had the machine to itself",
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-11T21:06:36Z.001143",
+            "launch": "2026-12-11T21:03:14Z-2aa1875e",
+            "status": "passed",
+            "at": "2026-12-11T21:06:36Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-11T21:19:54Z.e2d7e2",
+        "status": "passed",
+        "at": "2026-12-11T21:19:54Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-11T20:44:02Z",
+        "round": 2,
+        "at": "2026-12-11T21:20:04Z",
+        "scopeDigest": "sha256:d4cd9614814ec988a8476a68bef53e47d0d8d49a3c039d041c7ae6c1af2bd6c8",
+        "scope": [
+          "plugins/audit/scripts/usage/audit-usage.py",
+          "plugins/audit/scripts/usage/usage_ledger.py",
+          "plugins/audit/commands/usage.md",
+          "tests/test_audit_usage.py",
+          "tests/test_usage_ledger.py",
+          "PLUGIN-BUILD-GUIDE.md",
+          "plugins/audit/README.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches plugins/audit/README.md, plugins/audit/commands/usage.md, plugins/audit/scripts/usage/audit-usage.py, plugins/audit/scripts/usage/usage_ledger.py, tests/test_audit_usage.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P211.4 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_audit_usage.py: a fixture state dir holding a 3.9-format stream for task P1.2 with session S, and unattributed ledger rows of S, ends with those rows placed on P1.2 (attr session) and a line naming P1.2 with its rows and tokens (red before: the flag does not exist)",
+            "tests/test_audit_usage.py: a second run places nothing and says so, and the ledger bytes are unchanged (red before: n/a - fails on the missing flag)",
+            "tests/test_audit_usage.py: a stream whose task is not in the plan, and one with no session_id, are each named with their reason and their rows stay unattributed (allow case: proves placement is not by file presence alone)",
+            "tests/test_audit_usage.py: a session the journal already claims is skipped and its rows are not rewritten (allow case)"
+          ],
+          "redFirst": {
+            "at": "2026-12-11T21:02:43Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_audit_usage.py` in a throwaway tree at HEAD exited 1, but its output carries no test tally this command reads, so an assertion failure cannot be told from a crash - no test is known to have been collected: no tally or error reader matched its output, so no line of it is quoted as decisive; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test_audit_usage.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:92ae21405b4aee466fa18c5b64112878b9aa105f9d4bed5d083c85afeb4b8fb6; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "head": "950c2652afefe95491f3e610c496b0587b7c23a3",
+            "implementationDigest": {
+              "files": [
+                {
+                  "path": "PLUGIN-BUILD-GUIDE.md",
+                  "sha256": "sha256:b25931cdd7eeeb061c9c9b0f26b2e6ffd56ae6e2b93fa24ce2f5e41c626939ba"
+                },
+                {
+                  "path": "plugins/audit/commands/usage.md",
+                  "sha256": "sha256:a9b19ea3a7ca4d4108c6173d24d0fc36781580edf88a8d065cd2dcdf2cd73cc3"
+                },
+                {
+                  "path": "plugins/audit/scripts/usage/audit-usage.py",
+                  "sha256": "sha256:6f37c243798fb883b68f7c5fc474327aeda77ad5c38f0b5982bdc6eb58eeaaed"
+                },
+                {
+                  "path": "plugins/audit/scripts/usage/usage_ledger.py",
+                  "sha256": "sha256:50ef0153d1b4f2067bfa436137d05d8e3ba1c534473a1fc8b94d450d67ea70ca"
+                }
+              ],
+              "sha256": "sha256:f393d1424a360cdf4cc44f691b9e413901209a653ff2d1b2ed1b2db6a8458139"
+            },
+            "source": "red-first-helper",
+            "status": "could-not-prove",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test_audit_usage.py",
+                  "sha256": "sha256:39dbbe96b65e94cd643a3dd255453162737331935d842d73f9def101d11bd51e"
+                },
+                {
+                  "path": "tests/test_usage_ledger.py",
+                  "sha256": "sha256:bae2c8c7f732d19a2d59818010537a886600160d41136298fc4e80a3c35f52cc"
+                }
+              ],
+              "sha256": "sha256:c0a1196f0e3065464a523b79c9f82a9fca95806522b7ad8e008f7165fa28a432"
+            }
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:8af4b1fb17681d4ca93450a15114dd4abcdbb5d731fabe17828a11b3d6b57fad\",\"dirtyDigest\":\"sha256:4b54e48c2f78b50359887d3f4914d70bff80519b6d26dd777af3ef32a70a35cc\",\"dirtyPaths\":{\"plugins/audit/README.md\":\"ac8b5c75cc36f798\",\"plugins/audit/commands/usage.md\":\"a9b19ea3a7ca4d41\",\"plugins/audit/scripts/usage/audit-usage.py\":\"6f37c243798fb883\",\"plugins/audit/scripts/usage/usage_ledger.py\":\"50ef0153d1b4f206\",\"tests/test_audit_usage.py\":\"39dbbe96b65e94cd\"},\"head\":\"950c2652\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"plugins/audit/commands/usage.md\",\"plugins/audit/scripts/usage/audit-usage.py\",\"plugins/audit/scripts/usage/usage_ledger.py\",\"tests/test_audit_usage.py\",\"tests/test_usage_ledger.py\"],\"scopeDigest\":\"sha256:804bdb412a5d0938863bcf655bdc4b2f88e178aef427e856c5771256a22b455b\",\"v\":2}",
+          "writerClaim": "That notification was the `.py` lint run I'd already read back: house style, path preamble, `__file__` reads, entry guard and prose numbers all came back with nothing. So my last message still stands and the changes are uncommitted for the drive.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_audit_usage.py\", \"line\": 2167}, \"2\": {\"delivered\": true, \"file\": \"tests/test_audit_usage.py\", \"line\": 2182}, \"3\": {\"delivered\": true, \"file\": \"tests/test_audit_usage.py\", \"line\": 2190}, \"4\": {\"delivered\": true, \"file\": \"tests/test_audit_usage.py\", \"line\": 2200}}",
+          "diffPaths": [
+            "plugins/audit/README.md",
+            "plugins/audit/commands/usage.md",
+            "plugins/audit/scripts/usage/audit-usage.py",
+            "plugins/audit/scripts/usage/usage_ledger.py",
+            "tests/test_audit_usage.py"
+          ],
+          "reproofs": [],
+          "testsAddGaps": [
+            "tests/test_audit_usage.py: a fixture state dir holding a 3.9-format stream for task P1.2 with session S, and unattributed ledger rows of S, ends with those rows placed on P1.2 (attr session) and a line naming P1.2 with its rows and tokens (red before: the flag does not exist) - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tests/test_audit_usage.py: a second run places nothing and says so, and the ledger bytes are unchanged (red before: n/a - fails on the missing flag) - no case id bound (`casesAdded[1]` is absent or not an id)",
+            "tests/test_audit_usage.py: a stream whose task is not in the plan, and one with no session_id, are each named with their reason and their rows stay unattributed (allow case: proves placement is not by file presence alone) - no case id bound (`casesAdded[2]` is absent or not an id)",
+            "tests/test_audit_usage.py: a session the journal already claims is skipped and its rows are not rewritten (allow case) - no case id bound (`casesAdded[3]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps",
+          "reboundByDrive": {
+            "act": "widen: the declared files grew by plugins/audit/README.md after the writer's claim was filed; and its integration: the member's tree was carried into the phase tree",
+            "by": "drive-phase.py",
+            "at": "2026-12-11T21:20:03Z",
+            "head": "950c2652afefe95491f3e610c496b0587b7c23a3",
+            "from": "sha256:804bdb412a5d0938863bcf655bdc4b2f88e178aef427e856c5771256a22b455b",
+            "round": 1,
+            "why": "the drive moved the declared-work digest, not the writer: the files the claim was filed over still hash to its digest in the tree the writer wrote"
+          }
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-11T20:44:02Z",
+        "at": "2026-12-11T21:10:08Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "plugins/audit/scripts/usage/audit-usage.py:placement_plan (claimed = session_subjects result)",
+              "issue": "`_trail_audit.session_subjects` leaves out a session that two places in the plan or journal claim. `placement_plan` treats such a session as unclaimed, so a stream file can place it. The task says to skip sessions the plan's sessions[] or journal 'already claim'. The 'claimed by two places' reason is only reported for two stream files that name different places, never for a plan or journal conflict.",
+              "resolution": "Skip a session that the plan or journal claim at all, using the claimed-sessions map before its single-place filter. Or report it with CLAIMED_TWICE and leave it unplaced. Add a case for it."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": "plugins/audit/scripts/usage/audit-usage.py:place_sessions (months set minus 'unknown')",
+              "issue": "A session whose unattributed rows all lack a usable `ts` is left in place, because the 'unknown' month is excluded. It is not named in the output either. The run reports 'placed nothing ... no unattributed row ... left to place', which is false for those rows. No case covers it.",
+              "resolution": "Name those sessions with a reason such as 'rows carry no timestamp', or word the head line so it does not claim no unattributed row is left."
+            },
+            {
+              "id": 3,
+              "severity": "low",
+              "file": "changelog.d/ (no P211.4 fragment in the diff)",
+              "issue": "The repo rule says a task writes a changelog fragment, `changelog.d/<task-id>.<kind>.md`, for a user-visible change. The task adds a user-facing flag and the diff has no fragment. The `README.md` row edit is outside the task text but mirrors the argument-hint, so it is acceptable.",
+              "resolution": "Add `changelog.d/P211.4.<kind>.md` describing `--place-sessions`, then run `python3 tools/release.py changelog-check`."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Each clause is met by the diff. The flag is `--place-sessions` in audit-usage.py, with `--state-dir`. A frozen-format parser, `LEGACY_STREAM_RE`, reads `<task>.<role>.<stamp>.<pid>.jsonl`. Its comment says it reads a frozen historical format, and it does not import run-agent-session.py. A phase-review stream maps to a phase through `plan_places`. Sessions that `_trail_audit.session_subjects` claims from the plan or journal are skipped. Rows are rewritten with `_trail_audit.placed_rows`, which gives phaseId, taskId and attr session. The rewrite runs under `acquire_lock` with `open_month` and `rewrite_month`, one month at a time. The output lists sessions, rows and tokens per task. It names each unplaced stream with one of four reasons: no session_id, task not in the plan, claimed by two places, no ledger rows. It also names three others: an unreadable file, a non-3.6-3.9 file name, and skipped streams. A second run opens no month file and says it placed nothing. A failed month exits 1 and names the month. commands/usage.md has the argument-hint, the flag table rows and a body section. PLUGIN-BUILD-GUIDE.md is untouched. `_trail_audit` and `_usage_core` are used read-only. The only change to usage_ledger.py is a docstring. The filed outcome only lists paths and says 'could-not-prove'. It makes no behavioural claim the diff contradicts, and it describes the changed files accurately. Dependants: usage_ledger's callers are unaffected because it changed by docstring only. audit-usage.py's other readers are unaffected because a new flag branch sits after `--backfill`. tests/test_audit_usage.py runs the new cases through `_session_place_cases`' neighbour in the existing spanning-cases chain.",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "The filed redFirst status is could-not-prove: `python3 tools/sweep-selftests.py tests/test_audit_usage.py` in a throwaway tree at HEAD exited 1, but its output carried no test tally, so no test is known to have been collected and an assertion failure cannot be told from a crash. The basis holds. The flag is new, so the run most likely failed at the missing symbol, but that was not shown. The four declared cases (ps1-ps4) were never seen RED and no case ids are bound to them. The recorded gate run passed.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "Read tests.gate: `python3 tools/sweep-selftests.py tests/test_audit_usage.py tests/test_usage_ledger.py`, which selects those two files. I read the new ps1-ps4 cases at tests/test_audit_usage.py ~2095-2210. Their assertions test the placed rows' attr, taskId and phaseId, the per-task output line, the byte-equality of the ledger on the second run, the reason strings and the skip line. Each would fail if the behaviour were removed. Of the pre-existing tests in the two files, I read only the change's neighbours, so I did not review them all."
+          },
+          "verdict": "findings",
+          "reviewedRecord": {
+            "start": "2026-12-11T20:44:02Z",
+            "round": 1,
+            "tag": "2026-12-11T20:44:02Z round 1 sha256:be52ac99a6d07f3a874938869cd6cc80a8781af9eccdee5b072f9b8eb0b68b2c",
+            "returnDigest": "sha256:0ec5ff8564fcbbe7371ae3430c7a55a722ca5fc63b0debe146bdcb80bd77192e"
+          }
+        }
+      }
     },
     {
       "id": "P211.5",
       "title": "The report's per-person views combine the shared journal with the local ledger, and who did a task is read from git",
-      "status": "pending",
+      "status": "in_progress",
       "description": "The report's author views read only the local ledger's author field: the By author list (report/_report_usage.py ~267 via _usage_overview._ranked), the author chips, the per-author small multiples (report/_usage_detail.py ~77-136, from seriesAuthorModel), worked by (report/_report_html.py ~1236/1294, from taskAuthors built at report/_usage_load.py ~196-214), the global Author select (_report_html._global_filter_row ~1475-1545, fed from byAuthor at report/_report_page.py ~516) and ui/report/authors.js. On a fresh clone they show only the local author. Feed every one of them from the combiner the journal-row task added to governance/_trail_audit.py: ledger rows plus journal-based rows for sessions the ledger does not hold. Label each figure with its basis (metered on this machine / from the shared journal), and when both bases are present, say how much of the figure came from each. Leave the totals, phase and model charts ledger-only and say so in the author section's note. Who did a task: the git author of the task's commit (task.commit, else the commit whose Audit-Task trailer names the task; add the reader to manifest/_commit_trail.py, which already parses that trailer), mapped through usage.authorMode so the identity matches the ledger's and the journal's. When no commit is reachable (none recorded, or a shallow clone), fall back to the ledger's metered authors and state that basis in the cell. Never leave the cell blank where an answer exists, and never invent one. The Markdown twin's By author block reads the same combined data. Do not touch usage/_usage_core.py, _output.py or PLUGIN-BUILD-GUIDE.md (held by running phases); do not re-render committed reports (the render task does).",
       "files": [
         "plugins/audit/scripts/report/_usage_load.py",
@@ -2030,7 +2595,8 @@
         "tests/test__report_usage.py",
         "tests/test__report_html.py",
         "tests/test__report_page.py",
-        "tests/test__commit_trail.py"
+        "tests/test__commit_trail.py",
+        "tests/test__usage_markdown.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -2043,7 +2609,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test__usage_load.py tests/test__commit_trail.py tests/test__report_html.py tests/test__report_page.py tests/test__usage_overview.py tests/test__usage_detail.py tests/test__report_usage.py"
+          "python3 tools/sweep-selftests.py tests/test__usage_load.py tests/test__commit_trail.py tests/test__report_html.py tests/test__report_page.py tests/test__usage_overview.py tests/test__usage_detail.py tests/test__report_usage.py tests/test__usage_markdown.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -2061,21 +2627,431 @@
         "P211.2",
         "P211.3"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-11T20:44:40Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-11T20:44:31Z",
+          "text": "the _usage_load.py section says what it loads; the README's team route (a later task) carries the per-person view this task adds",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
+        },
+        {
+          "at": "2026-12-11T20:44:31Z",
+          "reader": "tests/test__usage_markdown.py",
+          "reads": "plugins/audit/scripts/report/_usage_markdown.py",
+          "text": "declared to answer a reading: tests/test__usage_markdown.py reads plugins/audit/scripts/report/_usage_markdown.py - its own suite"
+        },
+        {
+          "at": "2026-12-11T20:44:51Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-11T20:44:40Z over scope bb5be3a01f5f"
+        },
+        {
+          "at": "2026-12-11T21:03:23Z",
+          "text": "writer session a7ad7605-e9b0-4b05-83d8-e439ec5505bc round 0: total_cost_usd=4.038753800000001 (from its own result; stream P211.5.writer.20261211T204529Z.70794.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: before-you-claim, no-silent-pass, writing-javascript, refactoring-the-assembled-ui"
+        },
+        {
+          "at": "2026-12-11T21:07:42Z",
+          "text": "drive mark: measured for the start of 2026-12-11T20:44:40Z: \"2026-12-11T21:06:28Z.13895f:sha256-2df3459cda02b34ecc7931076ea9add7\""
+        },
+        {
+          "at": "2026-12-11T21:07:51Z",
+          "text": "drive mark: measured for the start of 2026-12-11T20:44:40Z: \"2026-12-11T21:07:46Z.5363a0:sha256-5beacd1459bfed5f7b9c46c7726c4424\""
+        }
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P211.5.20261211T204440Z.0.jsonl",
+            "kind": "wait",
+            "ms": 37000,
+            "startedAt": "2026-12-11T20:44:52Z"
+          },
+          {
+            "basis": "durationMs in session record P211.5.20261211T204440Z.0.jsonl",
+            "kind": "writer",
+            "ms": 864425,
+            "round": 1,
+            "startedAt": "2026-12-11T20:45:29Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-11T21:04:25Z",
+            "ms": 73156,
+            "basis": "selectionMs in run 2026-12-11T21:06:28Z.13895f's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-11T21:06:28Z.13895f"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-11T21:05:39Z",
+            "ms": 48990,
+            "basis": "durationMs in run 2026-12-11T21:06:28Z.13895f's record (run-test-gate --record)",
+            "runId": "2026-12-11T21:06:28Z.13895f"
+          }
+        ],
+        "firstStartedAt": "2026-12-11T20:44:40Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-11T20:44:40Z",
+        "dirtyPaths": 3,
+        "record": "dc8e6ca0f969022414108d78aca4541a"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261211T204440Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "a7ad7605-e9b0-4b05-83d8-e439ec5505bc",
+          "record": ".claude/state/sessions/drive/P211.5.20261211T204440Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 4.038753800000001,
+          "stream": ".claude/state/sessions/P211.5.writer.20261211T204529Z.70794.jsonl",
+          "head": "950c2652afefe95491f3e610c496b0587b7c23a3",
+          "startedAt": "2026-12-11T20:45:29Z",
+          "ms": 864425
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-11T21:07:46Z.5363a0",
+        "status": "passed",
+        "durationMs": 1196,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:2e443dd02db09e8066ab9dfa866b92ede9dd7ce7a7c5a40f77c9e5721def64ab",
+        "deferredDropped": 148,
+        "reuseKey": "1:sha256:1235c4dc173ceb635be42d43e2d60479d82d6f5e96f3d7c2fc522a74394e2015",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-11T21:06:28Z.13895f",
+          "ts": "2026-12-11T21:06:28Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 293,
+        "at": "2026-12-11T21:07:46Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-11T21:06:28Z.13895f",
+          "startedAt": "2026-12-11T21:05:39Z",
+          "durationMs": 48990,
+          "selectionMs": 73156,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:1235c4dc173ceb635be42d43e2d60479d82d6f5e96f3d7c2fc522a74394e2015",
+          "gateDigest": "sha256:2e443dd02db09e8066ab9dfa866b92ede9dd7ce7a7c5a40f77c9e5721def64ab",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__deps.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py",
+            "tests/test__id_refs.py",
+            "tests/test__id_shape.py",
+            "tests/test__impact.py"
+          ],
+          "deferredDropped": 148,
+          "banners": [],
+          "machine": "1 other gate run(s) shared this window (2026-12-11T21:06:25Z.267680). A full suite takes the cores, the ports and the scratch directories, so a red here may be the crowd rather than the work",
+          "launch": "2026-12-11T21:04:07Z-7ab12a0c",
+          "gateReach": {
+            "gaps": []
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 1 more), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__commit_trail.py",
+              "tests/test__report_html.py",
+              "tests/test__report_page.py",
+              "tests/test__report_usage.py",
+              "tests/test__usage_detail.py",
+              "tests/test__usage_load.py",
+              "tests/test__usage_markdown.py",
+              "tests/test__usage_overview.py"
+            ],
+            "coverageBasis": "the runner named 14 path(s); the work under test declares 17 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 8/8 and 9 more; declared but not named by the run: plugins/audit/scripts/manifest/_commit_trail.py, plugins/audit/scripts/report/_report_html.py, plugins/audit/scripts/report/_report_page.py and 6 more; breadth: the run named 9 suite path(s) and this task declares 17 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": false,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-11T21:06:28Z",
+          "testedState": {
+            "head": "950c2652",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:5cd562399799accad253395fd8a0b37bcdd9024e8b0dc354016199d3633cc44b",
+            "scopeBasis": "17 declared file(s); 17 read, 0 missing",
+            "scopeListDigest": "sha256:cfbe93efea48e6319988145c2bb8acd9657d06f4f6d0fe4d95efbefe1d3c0726",
+            "dirtyDigest": "sha256:cf96c46219d1b8d87c8db6a57e4acbc18bd3ed38a993a28616bfc9de1a7f35e7",
+            "dirtyBasis": "git described the tree before the run; 16 dirty path(s)",
+            "treeKey": "2d38cc227169"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 42768,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test__usage_load.py tests/test__commit_trail.py tests/test__report_html.py tests/test__report_page.py tests/test__usage_overview.py tests/test__usage_detail.py tests/test__report_usage.py tests/test__usage_markdown.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 6151,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 586,
+                "files": [
+                  {
+                    "path": "tests/test__commit_trail.py",
+                    "cases": 64,
+                    "seconds": 5.8
+                  },
+                  {
+                    "path": "tests/test__report_html.py",
+                    "cases": 191,
+                    "seconds": 1.1
+                  },
+                  {
+                    "path": "tests/test__report_page.py",
+                    "cases": 34,
+                    "seconds": 1.1
+                  },
+                  {
+                    "path": "tests/test__usage_load.py",
+                    "cases": 42,
+                    "seconds": 1.3
+                  },
+                  {
+                    "path": "tests/test__report_usage.py",
+                    "cases": 111,
+                    "seconds": 1.0
+                  },
+                  {
+                    "path": "tests/test__usage_detail.py",
+                    "cases": 60,
+                    "seconds": 2.0
+                  },
+                  {
+                    "path": "tests/test__usage_markdown.py",
+                    "cases": 38,
+                    "seconds": 0.8
+                  },
+                  {
+                    "path": "tests/test__usage_overview.py",
+                    "cases": 46,
+                    "seconds": 0.9
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (8 timed); tests/test__commit_trail.py 5.8s; tests/test__usage_detail.py 2.0s; tests/test__usage_load.py 1.3s",
+              "command": "python3 tools/sweep-selftests.py tests/test__usage_load.py tests/test__commit_trail.py tests/test__report_html.py tests/test__report_page.py tests/test__usage_overview.py tests/test__usage_detail.py tests/test__report_usage.py tests/test__usage_markdown.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-11T21:06:28Z.13895f",
+            "launch": "2026-12-11T21:04:07Z-7ab12a0c",
+            "status": "passed",
+            "at": "2026-12-11T21:06:28Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-11T21:07:46Z.5363a0",
+        "status": "passed",
+        "at": "2026-12-11T21:07:46Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-11T20:44:40Z",
+        "round": 1,
+        "at": "2026-12-11T21:08:20Z",
+        "scopeDigest": "sha256:5cd562399799accad253395fd8a0b37bcdd9024e8b0dc354016199d3633cc44b",
+        "scope": [
+          "plugins/audit/scripts/report/_usage_load.py",
+          "plugins/audit/scripts/report/_usage_overview.py",
+          "plugins/audit/scripts/report/_usage_detail.py",
+          "plugins/audit/scripts/report/_usage_markdown.py",
+          "plugins/audit/scripts/report/_report_usage.py",
+          "plugins/audit/scripts/report/_report_html.py",
+          "plugins/audit/scripts/report/_report_page.py",
+          "plugins/audit/scripts/ui/report/authors.js",
+          "plugins/audit/scripts/manifest/_commit_trail.py",
+          "tests/test__usage_load.py",
+          "tests/test__usage_overview.py",
+          "tests/test__usage_detail.py",
+          "tests/test__report_usage.py",
+          "tests/test__report_html.py",
+          "tests/test__report_page.py",
+          "tests/test__commit_trail.py",
+          "tests/test__usage_markdown.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches plugins/audit/scripts/manifest/_commit_trail.py, plugins/audit/scripts/report/_report_html.py, plugins/audit/scripts/report/_report_page.py, plugins/audit/scripts/report/_report_usage.py, plugins/audit/scripts/report/_usage_detail.py, plugins/audit/scripts/report/_usage_load.py, plugins/audit/scripts/report/_usage_markdown.py, plugins/audit/scripts/report/_usage_overview.py, plugins/audit/scripts/ui/report/authors.js, tests/test__commit_trail.py, tests/test__report_html.py, tests/test__report_page.py, tests/test__usage_detail.py, tests/test__usage_load.py, tests/test__usage_markdown.py, tests/test__usage_overview.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P211.5 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__usage_load.py: a local ledger holding only author A and a journal with a session.ran row by author B (a session the ledger lacks) yields byAuthor with both A and B, B marked journal-based (red before: only A)",
+            "tests/test__usage_load.py: a session present in both the ledger and the journal is counted once, from the ledger (red before: n/a - counted zero times from the journal before; the case pins the de-duplication)",
+            "tests/test__commit_trail.py: the author of the commit carrying a task's Audit-Task trailer is returned under authorMode email, name and hash as the ledger would spell it (red before: no reader)",
+            "tests/test__report_html.py: worked by names the commit author with a git basis, and a task with no reachable commit names the ledger authors with the ledger basis (red before: ledger authors with no basis)",
+            "tests/test__report_page.py: the global Author select offers the journal-only author (red before: one author, rendered as a statement instead of a select)"
+          ],
+          "redFirst": {
+            "at": "2026-12-11T21:03:59Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test__usage_load.py tests/test__commit_trail.py tests/test__report_html.py tests/test__report_page.py` in a throwaway tree at HEAD exited 1 with 3 of 35 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - wb1 (house FAIL), wb2 (house FAIL), rp-ja1 (house FAIL): SELFTEST FAILED: 34/35 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__usage_load.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:a8007769fc64e494b6d11b18264d780b783e2cbde109baa6e0f53c13c7f2147f; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-11T21:06:28Z.13895f, held for this start as run 2026-12-11T21:07:46Z.5363a0, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test__usage_load.py tests/test__commit_trail.py tests/test__report_html.py tests/test__report_page.py tests/test__usage_overview.py tests/test__usage_detail.py tests/test__report_usage.py tests/test__usage_markdown.py` whole as step `python3 tools/sweep-selftests.py tests/test__usage_load.py tests/test__commit_trail.py tests/test__report_html.py tests/test__report_page.py tests/test__usage_overview.py tests/test__usage_detail.py tests/test__report_usage.py tests/test__usage_markdown.py`, a gate entry the proof ran cut to the task's own suites, printing tests/test__commit_trail.py: 64 case(s), tests/test__report_html.py: 191 case(s), tests/test__report_page.py: 34 case(s), tests/test__report_usage.py: 111 case(s), tests/test__usage_detail.py: 60 case(s), tests/test__usage_load.py: 42 case(s), tests/test__usage_markdown.py: 38 case(s), tests/test__usage_overview.py: 46 case(s), exit 0 over 586 check(s) - no fewer than the task leg's 35 collected - and named tests/test__commit_trail.py, tests/test__report_html.py, tests/test__report_page.py, tests/test__report_usage.py, tests/test__usage_detail.py, tests/test__usage_load.py, tests/test__usage_markdown.py, tests/test__usage_overview.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "950c2652afefe95491f3e610c496b0587b7c23a3",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__commit_trail.py",
+                  "sha256": "sha256:bb4d95c2ca806cdf9d7e809ee4e42499630277ca6f1e3f2df595d6960857f552"
+                },
+                {
+                  "path": "tests/test__report_html.py",
+                  "sha256": "sha256:3f32fab3f478f9ab6d27d81457b83d237c7fc8986a8eb059a771fb541e7d5bcb"
+                },
+                {
+                  "path": "tests/test__report_page.py",
+                  "sha256": "sha256:60d3e01c1d09d6bd6158325a7cc8172ff59960dbb5cd77e9572f93b7b4f09872"
+                },
+                {
+                  "path": "tests/test__report_usage.py",
+                  "sha256": "sha256:c1c61b889108f1905c04b3f22243b09cccf0d9b073203f082945a2f57b4db2b0"
+                },
+                {
+                  "path": "tests/test__usage_detail.py",
+                  "sha256": "sha256:6d51ec785295a76bc842b8b4ecacef3a3faa3c649028c562272bb0939d2ad3ae"
+                },
+                {
+                  "path": "tests/test__usage_load.py",
+                  "sha256": "sha256:630a42410eaac27a4fbde3dca6e801d0d08107c7968df9c3fe3764a2de10f4ca"
+                },
+                {
+                  "path": "tests/test__usage_markdown.py",
+                  "sha256": "sha256:b3473ed084722aa7af38a4df08528265cff2668eac94ffb547433c79affb1a07"
+                },
+                {
+                  "path": "tests/test__usage_overview.py",
+                  "sha256": "sha256:dd3c26d4883b9fc8fc036be58de8808ecb67e88bd6eb6d2e1edc9fcf68dea1b3"
+                }
+              ],
+              "sha256": "sha256:638f5f2243c865cb87721c4c66e15577cec113ac66d1e4fd86dd250f70c8cb1e"
+            },
+            "fixLegRunId": "2026-12-11T21:06:28Z.13895f"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:a34bce2c6188da7a5e1d43408ccbcd98ba59a94ac0f4119252de1c5c6adce539\",\"dirtyDigest\":\"sha256:cf96c46219d1b8d87c8db6a57e4acbc18bd3ed38a993a28616bfc9de1a7f35e7\",\"dirtyPaths\":{\"plugins/audit/scripts/manifest/_commit_trail.py\":\"de883bc2a3e775a3\",\"plugins/audit/scripts/report/_report_html.py\":\"01d67adf12e645ca\",\"plugins/audit/scripts/report/_report_page.py\":\"242b60511f08655a\",\"plugins/audit/scripts/report/_report_usage.py\":\"d500152a7c35df0a\",\"plugins/audit/scripts/report/_usage_detail.py\":\"abc641daacbff197\",\"plugins/audit/scripts/report/_usage_load.py\":\"79af7ddd7fc22e30\",\"plugins/audit/scripts/report/_usage_markdown.py\":\"27785dfdb9e18c19\",\"plugins/audit/scripts/report/_usage_overview.py\":\"248b014707de5f1e\",\"plugins/audit/scripts/ui/report/authors.js\":\"29a5f00a42030e31\",\"tests/test__commit_trail.py\":\"bb4d95c2ca806cdf\",\"tests/test__report_html.py\":\"3f32fab3f478f9ab\",\"tests/test__report_page.py\":\"60d3e01c1d09d6bd\",\"tests/test__usage_detail.py\":\"6d51ec785295a76b\",\"tests/test__usage_load.py\":\"630a42410eaac27a\",\"tests/test__usage_markdown.py\":\"b3473ed084722aa7\",\"tests/test__usage_overview.py\":\"dd3c26d4883b9fc8\"},\"head\":\"950c2652\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"plugins/audit/scripts/manifest/_commit_trail.py\",\"plugins/audit/scripts/report/_report_html.py\",\"plugins/audit/scripts/report/_report_page.py\",\"plugins/audit/scripts/report/_report_usage.py\",\"plugins/audit/scripts/report/_usage_detail.py\",\"plugins/audit/scripts/report/_usage_load.py\",\"plugins/audit/scripts/report/_usage_markdown.py\",\"plugins/audit/scripts/report/_usage_overview.py\",\"plugins/audit/scripts/ui/report/authors.js\",\"tests/test__commit_trail.py\",\"tests/test__report_html.py\",\"tests/test__report_page.py\",\"tests/test__report_usage.py\",\"tests/test__usage_detail.py\",\"tests/test__usage_load.py\",\"tests/test__usage_markdown.py\",\"tests/test__usage_overview.py\"],\"scopeDigest\":\"sha256:5cd562399799accad253395fd8a0b37bcdd9024e8b0dc354016199d3633cc44b\",\"v\":2}",
+          "writerClaim": "I've implemented the task and left it uncommitted. The per-author views now read this machine's ledger plus the shared journal's sessions it lacks, and \"worked by\" is read from git.\n\n**What changed**\n- **Who did a task** (`_commit_trail.py`): a new reader, `task_commit_authors`, finds the git author of the task's commit. It uses `task.commit`, or else the commit whose `Audit-Task` trailer names the task. It spells the person through `ledger_identity`, using the same rule the ledger uses for each `authorMode`. When git has no name it returns nothing rather than falling back to `$USER`.\n- **The load** (`_usage_load.py`):\n  - The journal is read once. It now does two jobs: placing unattributed ledger rows (as before), and feeding `person_rows`, which adds the journal sessions the ledger lacks using the existing combiner.\n  - All the author views read from that one set: By author, the chips, each author by model, and the Author select.\n  - Each author carries a basis label: \"metered on this machine\", \"from the shared journal\", or how much came from each.\n  - Journal sessions with no author count toward no person.\n  - Totals, trend, phase and model charts are still ledger-only, and the author section's note says so, along with the session counts.\n- **The \"worked by\" cell**: shows the git author with \"git author of its commit `<sha>`\". With no reachable commit it shows the ledger's metered authors and why git gave nothing (no commit, or a recorded commit missing from this clone). If the ledger has none either, it uses the journal's authors. If nothing names anyone, the cell is left out.\n- **Labels on every author figure**:\n  - The Author select titles each option with its basis.\n  - A By author row fed by the journal is marked \"journal\", and its hover gives the full basis.\n  - The chips carry the basis, and `authors.js` adds it to the summary note.\n  - Each panel in \"each author by model\" shows its basis.\n  - The Markdown twin's By author table gets a basis column and the same note.\n\n**Checks**\n- The four required suites passed in the sweep runner, plus `test_render_report.py`. The other four suites in the drive's list passed when run on their own.\n- Seven dependant suites passed: panel_usage, usage_core, audit_usage, usage_viz, report_md, evidence_view, trail_audit.\n- The pre-gate found 0 register citations and 0 prose-number claims. Ruff, vermin, the house-style and path-preamble lints, and a syntax check of the assembled report script are all clean.\n- I made ul31 and ul32 fail on purpose by mutating the combiner call, then restored it. The other new cases fail on the old code by construction: there was no reader, the cell had no basis, and there was only one author.\n- `layer_violations()` reports `panel/_panel_state.py` loading `render-report` from a lower layer. That predates this change and neither file was touched.\n\n**Limitations**\n- `_usage_load._git_root` repeats `_invariants.git_root_for`'s two-line rule, because a module may not import another in its own layer. No test pins the two together.\n- `load_usage` still returns nothing when there is no ledger at all. So a clone that has never been metered shows no Usage section, and in that case the journal-only authors aren't shown either.\n\n**Dependants**\n- `_report_usage.py`: changed. It now also exposes and renders `_author_note`; its `_usage_payload` is unchanged.\n- `tests/test__panel_usage.py`, `test__usage_core.py`, `test_audit_usage.py`: still correct. `_cli_cost`, `_project_pricing`, `_hourly` and `_iso_day` are unchanged, and all three suites pass.\n- `test__usage_load.py`, `test__usage_markdown.py`, `test__usage_overview.py`: changed. ul30 now reads the new `taskAuthors` shape (`{authors, basis, says}`), and new cases were added.\n- `PLUGIN-BUILD-GUIDE.md`: still correct and not touched, as required. No file was added, renamed or moved.\n- Files that name `usage.pricing` (COMPATIBILITY.md, the research doc, README.md, `_help.py`): still correct, because pricing is untouched. The journal rows are priced at read through the same resolved table.\n- `_usage_detail.py`: changed. `_small_multiples` now shows each author's basis. The other aliases are unchanged.\n- `_report_html.py` and its importers (`_panel_state`, `_evidence_view`, `_report_md`, `_report_page`, `_usage_load`, `_usage_viz`, `render-report`, `tests/_harness`): still correct. The only changes are `_detail_row`, which now reads the dict shape whose only producer is `_usage_load`, and `_global_filter_row`, which gained an optional `basis` argument.\n- Files that name the status words (README.md, status.md, orchestrator.md, `run-test-gate.py`): still correct, because those words are unchanged.\n- `_report_page.py` and its importers (`render-report`, `test__evidence_view`, `test__report_page`, `tools/where.py`, `audit-task.py`, `_report_md`, `test__report_usage`): changed only in passing `basis` to the filter row. All their tests pass.\n- Files that name `_report_page`'s words (status.md, PLUGIN-BUILD-GUIDE.md, the changelog.d fragment, COMPATIBILITY.md): still correct, because those words are unchanged.\n- `authors.js`, and `_report_ui.py`, `_ui_theme_lints.py` and `ui/report/README.md`, which name it: still correct. The file keeps its name and its place in the order; it only adds an optional basis to the note.\n- `_commit_trail.py` and its importers (`_invariants`, `commit-task-work`, `drive-phase`, `audit-task`, `repair-commits`, `_panel_state`, `_evidence_view`, `_doctor_completions`, and the rest): still correct. The change only adds functions and the `hashlib` import, and the existing 59 cases still pass.\n- `_usage_overview.py`: changed. It adds `_author_says` and `_author_note`, the chips carry `data-basis`, and the By author rows show a basis.\n- `_usage_markdown.py`: changed. The By author table gets a basis column and the note; the twin's other tables are unchanged.\n- `.github/sweep-costs.json`: still correct. The per-file costs grow slightly, which is a recording matter, not a failure.\n\nclaims:\n- `ledger_identity` gives the same name as `usage_ledger.resolve_author` under email, name and hash — au1-* compares the two on one real repo.\n- A session held in both the ledger and the journal counts once, from the ledger — ul32 uses a journal figure 22 times larger, so a double count would show; it was made to fail by passing an empty ledger to the combiner.\n- Totals, phase and model charts stay ledger-only — checked by ul33.\n- The \"worked by\" cell never invents a name: a task that git, the ledger and the journal all leave unnamed has no entry and no cell (au3 checks the git side; `task_authors` builds no entry otherwise).\n\n```json\n{\"1\": {\"delivered\": true, \"file\": \"tests/test__usage_load.py\", \"line\": 454}, \"2\": {\"delivered\": true, \"file\": \"tests/test__usage_load.py\", \"line\": 464}, \"3\": {\"delivered\": true, \"file\": \"tests/test__commit_trail.py\", \"line\": 717}, \"4\": {\"delivered\": true, \"file\": \"tests/test__report_html.py\", \"line\": 1345}, \"5\": {\"delivered\": true, \"file\": \"tests/test__report_page.py\", \"line\": 535}}\n```",
+          "diffPaths": [
+            "plugins/audit/scripts/manifest/_commit_trail.py",
+            "plugins/audit/scripts/report/_report_html.py",
+            "plugins/audit/scripts/report/_report_page.py",
+            "plugins/audit/scripts/report/_report_usage.py",
+            "plugins/audit/scripts/report/_usage_detail.py",
+            "plugins/audit/scripts/report/_usage_load.py",
+            "plugins/audit/scripts/report/_usage_markdown.py",
+            "plugins/audit/scripts/report/_usage_overview.py",
+            "plugins/audit/scripts/ui/report/authors.js",
+            "tests/test__commit_trail.py",
+            "tests/test__report_html.py",
+            "tests/test__report_page.py",
+            "tests/test__usage_detail.py",
+            "tests/test__usage_load.py",
+            "tests/test__usage_markdown.py",
+            "tests/test__usage_overview.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n- `ledger_identity` gives the same name as `usage_ledger.resolve_author` under email, name and hash — au1-* compares the two on one real repo.\n- A session held in both the ledger and the journal counts once, from the ledger — ul32 uses a journal figure 22 times larger, so a double count would show; it was made to fail by passing an empty ledger to the combiner.\n- Totals, phase and model charts stay ledger-only — checked by ul33.\n- The \"worked by\" cell never invents a name: a task that git, the ledger and the journal all leave unnamed has no entry and no cell (au3 checks the git side; `task_authors` builds no entry otherwise).",
+          "testsAddGaps": [
+            "tests/test__usage_load.py: a local ledger holding only author A and a journal with a session.ran row by author B (a session the ledger lacks) yields byAuthor with both A and B, B marked journal-based (red before: only A) - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tests/test__usage_load.py: a session present in both the ledger and the journal is counted once, from the ledger (red before: n/a - counted zero times from the journal before; the case pins the de-duplication) - no case id bound (`casesAdded[1]` is absent or not an id)",
+            "tests/test__commit_trail.py: the author of the commit carrying a task's Audit-Task trailer is returned under authorMode email, name and hash as the ledger would spell it (red before: no reader) - no case id bound (`casesAdded[2]` is absent or not an id)",
+            "tests/test__report_html.py: worked by names the commit author with a git basis, and a task with no reachable commit names the ledger authors with the ledger basis (red before: ledger authors with no basis) - no case id bound (`casesAdded[3]` is absent or not an id)",
+            "tests/test__report_page.py: the global Author select offers the journal-only author (red before: one author, rendered as a statement instead of a select) - no case id bound (`casesAdded[4]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      }
     },
     {
       "id": "P211.6",
       "title": "The panel's author drill-down reaches authors from the shared journal, labelled with their basis",
-      "status": "pending",
+      "status": "in_progress",
       "description": "The panel builds its usage facts from the local ledger only (panel/_panel_usage.py ~192: author per row), so its By author bars, author filter and person header show only whoever metered on this machine - the same defect as the report's author views, on the other surface. Append facts from the journal-row task's combiner (governance/_trail_audit.py) for sessions the ledger does not hold, carrying a basis field. Show that basis in the person header and the author tooltip, and when both bases are present, say how much of the figure came from each. A session in both counts once, from the ledger. Journal-based facts have one timestamp per session and no per-turn split: the hourly and heatmap views must not treat them as if they had one; exclude them there and say so in a note. Read writing-javascript and refactoring-the-assembled-ui; run tools/count-ui-pins.py before starting. Do not edit ui/panel/settings.js (held by a running phase) or PLUGIN-BUILD-GUIDE.md.",
       "files": [
         "plugins/audit/scripts/panel/_panel_usage.py",
@@ -2111,16 +3087,474 @@
         "P211.2",
         "P211.3"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-11T20:45:16Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-11T20:45:06Z",
+          "text": "the _panel_usage.py section says what the module serves; P211.4 holds the guide in this wave and P211.8 documents the per-person route",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
+        },
+        {
+          "at": "2026-12-11T20:45:26Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-11T20:45:16Z over scope 975a668d0023"
+        },
+        {
+          "at": "2026-12-11T21:04:14Z",
+          "text": "writer session fefe3ad8-b6ed-4b9e-95b3-c7e1d60179d9 round 0: total_cost_usd=1.3390814999999998 (from its own result; stream P211.6.writer.20261211T204529Z.70797.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-11T21:08:38Z",
+          "text": "drive mark: measured for the start of 2026-12-11T20:45:16Z: \"2026-12-11T21:06:25Z.267680:sha256-e731dea55deb57b623464034501166c0\""
+        },
+        {
+          "at": "2026-12-11T21:08:44Z",
+          "text": "drive mark: measured for the start of 2026-12-11T20:45:16Z: \"2026-12-11T21:08:40Z.146134:sha256-e1c320b94291837f865b9bbeed72f868\""
+        },
+        {
+          "at": "2026-12-11T21:09:07Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-11T20:45:16Z over round {\"at\":\"2026-12-11T21:08:59Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-11T21:10:23Z",
+          "text": "reviewer session 3068aa3a-2511-4166-a96d-8a1d755407a9 round 0: total_cost_usd=0.3986413 (from its own result; stream P211.6.reviewer.20261211T210910Z.41899.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass, writing-javascript, refactoring-the-assembled-ui"
+        },
+        {
+          "at": "2026-12-11T21:10:33Z",
+          "text": "drive mark: reviewSentBack for the start of 2026-12-11T20:45:16Z: {\"findings\":1,\"intent\":\"\",\"resumed\":\"fefe3ad8-b6ed-4b9e-95b3-c7e1d60179d9\",\"said\":\"P211.6's task review (med plugins/audit/scripts/panel/_panel_usage.py:~145-160, ~480-486; plugins/audit/scripts/ui/panel/usage-metrics.js (no reader)) go to a resume of session fefe3ad8-b6ed-4b9e-95b3-c7e1d60179d9 (session fefe3ad8 was last active 14 min ago; the cache lives 60 min)\"}"
+        },
+        {
+          "at": "2026-12-11T21:13:57Z",
+          "text": "writer session fefe3ad8-b6ed-4b9e-95b3-c7e1d60179d9 round 0: total_cost_usd=1.6018711999999995 (from its own result; stream P211.6.writer.20261211T211035Z.43323.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-11T21:14:20Z",
+          "text": "drive mark: spent for the start of 2026-12-11T20:45:16Z: \"2026-12-11T21:08:40Z.146134\""
+        },
+        {
+          "at": "2026-12-11T21:15:28Z",
+          "text": "drive mark: measured for the start of 2026-12-11T20:45:16Z: \"2026-12-11T21:15:24Z.c41fff:sha256-418288ff1aca252f63b2e97643a90ab1\""
+        },
+        {
+          "at": "2026-12-11T21:15:46Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-11T20:45:16Z over round {\"at\":\"2026-12-11T21:15:34Z\",\"round\":2}"
+        },
+        {
+          "at": "2026-12-11T21:17:04Z",
+          "text": "reviewer session cc24c46d-5822-4841-b746-d23835d816b2 round 0: total_cost_usd=0.4324053 (from its own result; stream P211.6.reviewer.20261211T211548Z.2755.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass, writing-javascript, refactoring-the-assembled-ui"
+        }
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P211.6.20261211T204516Z.0.jsonl",
+            "kind": "wait",
+            "ms": 2000,
+            "startedAt": "2026-12-11T20:45:27Z"
+          },
+          {
+            "basis": "durationMs in session record P211.6.20261211T204516Z.0.jsonl",
+            "kind": "writer",
+            "ms": 630332,
+            "round": 1,
+            "startedAt": "2026-12-11T20:45:29Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-11T21:04:25Z",
+            "ms": 72217,
+            "basis": "selectionMs in run 2026-12-11T21:06:25Z.267680's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-11T21:06:25Z.267680"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-11T21:05:38Z",
+            "ms": 46619,
+            "basis": "durationMs in run 2026-12-11T21:06:25Z.267680's record (run-test-gate --record)",
+            "runId": "2026-12-11T21:06:25Z.267680"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-11T21:06:25Z.267680",
+            "kind": "wait",
+            "ms": 2000,
+            "startedAt": "2026-12-11T21:04:23Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P211.6.20261211T204516Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 2000,
+            "startedAt": "2026-12-11T21:09:08Z"
+          },
+          {
+            "basis": "durationMs in session record P211.6.20261211T204516Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 48277,
+            "round": 1,
+            "startedAt": "2026-12-11T21:09:10Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P211.6.20261211T204516Z.1.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-11T21:10:34Z"
+          },
+          {
+            "basis": "durationMs in session record P211.6.20261211T204516Z.1.jsonl",
+            "kind": "writer",
+            "ms": 168406,
+            "round": 1,
+            "startedAt": "2026-12-11T21:10:35Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-11T21:14:24Z",
+            "ms": 32484,
+            "basis": "selectionMs in run 2026-12-11T21:15:24Z.c41fff's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-11T21:15:24Z.c41fff"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-11T21:14:57Z",
+            "ms": 27051,
+            "basis": "durationMs in run 2026-12-11T21:15:24Z.c41fff's record (run-test-gate --record)",
+            "runId": "2026-12-11T21:15:24Z.c41fff"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P211.6.20261211T204516Z.reviewer.1.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-11T21:15:47Z"
+          },
+          {
+            "basis": "durationMs in session record P211.6.20261211T204516Z.reviewer.1.jsonl",
+            "kind": "reviewer",
+            "ms": 51858,
+            "round": 2,
+            "startedAt": "2026-12-11T21:15:48Z"
+          }
+        ],
+        "firstStartedAt": "2026-12-11T20:45:16Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-11T20:45:16Z",
+        "dirtyPaths": 3,
+        "record": "ab2e25377db66ae987359cf4be877f50"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261211T204516Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "fefe3ad8-b6ed-4b9e-95b3-c7e1d60179d9",
+          "record": ".claude/state/sessions/drive/P211.6.20261211T204516Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 1.3390814999999998,
+          "stream": ".claude/state/sessions/P211.6.writer.20261211T204529Z.70797.jsonl",
+          "head": "950c2652afefe95491f3e610c496b0587b7c23a3",
+          "startedAt": "2026-12-11T20:45:29Z",
+          "ms": 630332
+        },
+        {
+          "role": "reviewer",
+          "start": "20261211T204516Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "3068aa3a-2511-4166-a96d-8a1d755407a9",
+          "record": ".claude/state/sessions/drive/P211.6.20261211T204516Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.3986413,
+          "stream": ".claude/state/sessions/P211.6.reviewer.20261211T210910Z.41899.jsonl",
+          "head": "950c2652afefe95491f3e610c496b0587b7c23a3",
+          "startedAt": "2026-12-11T21:09:10Z",
+          "ms": 48277
+        },
+        {
+          "role": "writer",
+          "start": "20261211T204516Z",
+          "seq": 1,
+          "round": 0,
+          "sessionId": "fefe3ad8-b6ed-4b9e-95b3-c7e1d60179d9",
+          "record": ".claude/state/sessions/drive/P211.6.20261211T204516Z.1.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 1.6018711999999995,
+          "stream": ".claude/state/sessions/P211.6.writer.20261211T211035Z.43323.jsonl",
+          "head": "950c2652afefe95491f3e610c496b0587b7c23a3",
+          "startedAt": "2026-12-11T21:10:35Z",
+          "ms": 168406
+        },
+        {
+          "role": "reviewer",
+          "start": "20261211T204516Z",
+          "seq": 1,
+          "round": 0,
+          "sessionId": "cc24c46d-5822-4841-b746-d23835d816b2",
+          "record": ".claude/state/sessions/drive/P211.6.20261211T204516Z.reviewer.1.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.4324053,
+          "stream": ".claude/state/sessions/P211.6.reviewer.20261211T211548Z.2755.jsonl",
+          "head": "950c2652afefe95491f3e610c496b0587b7c23a3",
+          "startedAt": "2026-12-11T21:15:48Z",
+          "ms": 51858
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-11T21:15:24Z.c41fff",
+        "status": "passed",
+        "durationMs": 27051,
+        "failed": [],
+        "observations": {
+          "ranTotal": 9,
+          "countsBasis": "1 of 3 step(s) printed a summary this reader counted; pre-gate/preGate, python3 tools/sweep-selftests.py tests/test__panel_usage.py did not, so this total is a floor and not a size",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test__panel_usage.py",
+            "tools/ui-tests/usage-authors.test.mjs"
+          ],
+          "coverageBasis": "the runner named 9 path(s); the work under test declares 5 file(s); 1 of them are test paths, matched to the files they are named after; among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 5 more; declared but not named by the run: plugins/audit/scripts/panel/_panel_usage.py, plugins/audit/scripts/ui/panel/usage-metrics.js, plugins/audit/scripts/ui/panel/usage-view.js; breadth: the run named 3 suite path(s) and this task declares 5 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": false,
+        "gateReach": {
+          "gaps": [
+            {
+              "path": "plugins/audit/scripts/ui/panel/usage-view.js",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__panel_page.py",
+                "tests/test__panel_ui.py",
+                "tests/test__refs.py",
+                "tests/test_panel_server.py"
+              ]
+            },
+            {
+              "path": "plugins/audit/scripts/ui/panel/usage-metrics.js",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__panel_page.py",
+                "tests/test__panel_ui.py",
+                "tests/test__refs.py",
+                "tests/test_panel_server.py"
+              ]
+            }
+          ]
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:c025c8ba77e22fdbec9ec10b70de04f0be96295eecdbdd4d40ff96face3e5490",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          "tests/test__ado_connect.py",
+          "tests/test__ado_conventions.py",
+          "tests/test__ado_drift.py",
+          "tests/test__ado_fetch.py",
+          "tests/test__ado_fields.py",
+          "tests/test__ado_parent.py",
+          "tests/test__ado_tracked.py",
+          "tests/test__affected_tests.py",
+          "tests/test__areas.py",
+          "tests/test__branch.py",
+          "tests/test__claude_home.py",
+          "tests/test__clause_coverage.py",
+          "tests/test__cli_fmt.py",
+          "tests/test__commit_trail.py",
+          "tests/test__config.py",
+          "tests/test__config_rules.py",
+          "tests/test__config_rules_lints.py",
+          "tests/test__decide.py",
+          "tests/test__demo_cast.py",
+          "tests/test__deps.py",
+          "tests/test__doctor_ado.py",
+          "tests/test__doctor_completions.py",
+          "tests/test__doctor_hygiene.py",
+          "tests/test__doctor_policy.py",
+          "tests/test__doctor_report.py",
+          "tests/test__doctor_setup.py",
+          "tests/test__doctor_trail.py",
+          "tests/test__evidence_io.py",
+          "tests/test__evidence_view.py",
+          "tests/test__excerpt.py",
+          "tests/test__filed_returns.py",
+          "tests/test__fmt.py",
+          "tests/test__gate_derive.py",
+          "tests/test__gate_feed.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py",
+          "tests/test__id_refs.py",
+          "tests/test__id_shape.py"
+        ],
+        "deferredDropped": 155,
+        "reuseKey": "1:sha256:fe1d3693e8fc2d5b884c1efb757a77fe1ab849bfde87ef54d7e94e1db809aa0d",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-11T21:14:57Z",
+        "selectionMs": 32484,
+        "at": "2026-12-11T21:15:24Z",
+        "testedState": {
+          "head": "950c2652",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:4f6be7364cda8ecf78d81697f05a6b93b343d250216980ae2b3cd7d6e366a7ac",
+          "scopeBasis": "5 declared file(s); 5 read, 0 missing",
+          "scopeListDigest": "sha256:ce9b3cd1b5719353725371a59ee9dbbdb8e212764d70f562b7fde2811a3cc0dc",
+          "dirtyDigest": "sha256:df7b7b888c0938349d5c21fa56a35780aecdabdc994bd889ad3e77ac76e87d43",
+          "dirtyBasis": "git described the tree before the run; 6 dirty path(s)",
+          "treeKey": "e3a88a190faf"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 24462,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test__panel_usage.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 1198,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 52,
+              "files": [
+                {
+                  "path": "tests/test__panel_usage.py",
+                  "cases": 52,
+                  "seconds": 0.9
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test__panel_usage.py 0.9s",
+            "command": "python3 tools/sweep-selftests.py tests/test__panel_usage.py"
+          },
+          {
+            "name": "npx vitest run tools/ui-tests/usage-authors.test.mjs",
+            "exit": 0,
+            "ran": 9,
+            "measured": "checks",
+            "durationMs": 1335,
+            "suiteReader": "vitest",
+            "command": "npx vitest run tools/ui-tests/usage-authors.test.mjs"
+          }
+        ],
+        "machine": "this run had the machine to itself",
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-11T21:06:25Z.267680",
+            "launch": "2026-12-11T21:04:23Z-b97f9681",
+            "status": "passed",
+            "at": "2026-12-11T21:06:25Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-11T21:15:24Z.c41fff",
+        "status": "passed",
+        "at": "2026-12-11T21:15:24Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-11T20:45:16Z",
+        "round": 2,
+        "at": "2026-12-11T21:15:34Z",
+        "scopeDigest": "sha256:4f6be7364cda8ecf78d81697f05a6b93b343d250216980ae2b3cd7d6e366a7ac",
+        "scope": [
+          "plugins/audit/scripts/panel/_panel_usage.py",
+          "plugins/audit/scripts/ui/panel/usage-view.js",
+          "plugins/audit/scripts/ui/panel/usage-metrics.js",
+          "tests/test__panel_usage.py",
+          "tools/ui-tests/usage-authors.test.mjs"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches plugins/audit/scripts/panel/_panel_usage.py, plugins/audit/scripts/ui/panel/usage-metrics.js, plugins/audit/scripts/ui/panel/usage-model.js, plugins/audit/scripts/ui/panel/usage-view.js, tests/test__panel_usage.py, tools/ui-tests/usage-authors.test.mjs; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P211.6 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__panel_usage.py: a ledger with author A and a journal session.ran row by B yields facts for both, B's carrying the journal basis, and a session in both appears once (red before: only A)",
+            "tools/ui-tests/usage-authors.test.mjs: the By author bars include the journal-based author and the hourly series excludes its facts (red before: the author absent)"
+          ],
+          "redFirst": {
+            "at": "2026-12-11T21:14:07Z",
+            "basis": "no one command runs every suite the task adds (tests/test__panel_usage.py, tools/ui-tests/usage-authors.test.mjs), and red-first grades one run, so tests/test__panel_usage.py, tools/ui-tests/usage-authors.test.mjs would go unrun: `python3 tools/sweep-selftests.py tests/test__panel_usage.py` names tests/test__panel_usage.py; `npx vitest run tools/ui-tests/usage-authors.test.mjs` names tools/ui-tests/usage-authors.test.mjs",
+            "head": "950c2652afefe95491f3e610c496b0587b7c23a3",
+            "status": "could-not-prove"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:e937b0689c73f38e975925a2b3d6ad26164df2171e2124a46f29eb12a4527f3c\",\"dirtyDigest\":\"sha256:df7b7b888c0938349d5c21fa56a35780aecdabdc994bd889ad3e77ac76e87d43\",\"dirtyPaths\":{\"plugins/audit/scripts/panel/_panel_usage.py\":\"ab0ed71470e70803\",\"plugins/audit/scripts/ui/panel/usage-metrics.js\":\"913606ee94b3da19\",\"plugins/audit/scripts/ui/panel/usage-model.js\":\"bfdb316fc602093d\",\"plugins/audit/scripts/ui/panel/usage-view.js\":\"3e6946cf96656be6\",\"tests/test__panel_usage.py\":\"924c718b210f49e0\",\"tools/ui-tests/usage-authors.test.mjs\":\"c4222fc3181f6dc5\"},\"head\":\"950c2652\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"plugins/audit/scripts/panel/_panel_usage.py\",\"plugins/audit/scripts/ui/panel/usage-metrics.js\",\"plugins/audit/scripts/ui/panel/usage-view.js\",\"tests/test__panel_usage.py\",\"tools/ui-tests/usage-authors.test.mjs\"],\"scopeDigest\":\"sha256:4f6be7364cda8ecf78d81697f05a6b93b343d250216980ae2b3cd7d6e366a7ac\",\"v\":2}",
+          "writerClaim": "The tab now says so when the journal could not be read, and the combiner's session sentence reaches the reader too. The two checks you asked for are in, and the suites pass.\n\n**What changed**\n- **`uBasisNote()`** (`usage-metrics.js`) draws one line from `factBasis`:\n  - On a read failure it says the journal could not be read, gives the reason, and says the figures are the ledger's alone. It also says a \"ledger\" basis is not the whole of the spend.\n  - On a clean read it prints \"Sessions by basis: …\", which carries the no-author and no-token counts the combiner writes.\n  - It returns nothing when no `factBasis` was served.\n- **`renderUsage`** (`usage-view.js`) shows that line under the context line. On the empty exit it also shows it under the \"No usage recorded yet\" block, which is where the empty-ledger case needed it.\n- **`readError` and `sessions`** now have a reader, so the `_with_journal` docstring's promise holds. I left the docstring as it was.\n\n**Tests added**\n- **Python** (`_journal_unreadable_cases`, in `tests/test__panel_usage.py`):\n  - `jr1` forces `journal_rows` to raise. It asserts the ledger's facts still ship, and that `readError` names the failure and `sessions` is None.\n  - `jr2` makes the same raise on a project with no ledger and asserts the empty exit still carries `readError`.\n- **Vitest** (`tools/ui-tests/usage-authors.test.mjs`):\n  - Direct cases on `uBasisNote` cover the error line, the sessions sentence with its no-author count, and the no-payload case.\n  - Two cases drive `renderUsage` itself: the empty exit, and the populated tab for both an error and a clean read.\n\n**Red-first, checked**\n- Removing either `renderUsage` call site fails exactly one vitest case.\n- Dropping the `readError` write from `_with_journal` turns the Python suite red.\n- Everything was restored afterwards.\n\n**Results**\n- `tests/test__panel_usage.py` passes 52/52, and the sweep also passes `tests/test__panel_page.py`.\n- Full vitest passes: 60 files, 884 tests.\n- The pre-gate is clean, with no register citations and no prose-number claims.\n\n```json\n{\n  \"1\": {\"delivered\": true, \"file\": \"tests/test__panel_usage.py\", \"line\": 463},\n  \"2\": {\"delivered\": true, \"file\": \"tools/ui-tests/usage-authors.test.mjs\", \"line\": 71}\n}\n```",
+          "diffPaths": [
+            "plugins/audit/scripts/panel/_panel_usage.py",
+            "plugins/audit/scripts/ui/panel/usage-metrics.js",
+            "plugins/audit/scripts/ui/panel/usage-model.js",
+            "plugins/audit/scripts/ui/panel/usage-view.js",
+            "tests/test__panel_usage.py",
+            "tools/ui-tests/usage-authors.test.mjs"
+          ],
+          "reproofs": [],
+          "testsAddGaps": [
+            "tests/test__panel_usage.py: a ledger with author A and a journal session.ran row by B yields facts for both, B's carrying the journal basis, and a session in both appears once (red before: only A) - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tools/ui-tests/usage-authors.test.mjs: the By author bars include the journal-based author and the hourly series excludes its facts (red before: the author absent) - no case id bound (`casesAdded[1]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-11T20:45:16Z",
+        "at": "2026-12-11T21:17:07Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "tools/ui-tests/usage-authors.test.mjs:116-129; plugins/audit/scripts/ui/panel/usage-view.js:366-371",
+              "issue": "The task says the hourly and heatmap views must exclude journal facts and say so in a note. The test named for that exercises only `uHourFacts` and `uHourNote` in isolation. Nothing renders `renderUsage` and checks that `uHeatmap` receives `hourly.facts` or that the note is appended. The same holds for the `uPersonBasis()` call in `renderUsage`. Reverting `uHeatmap(hourly.facts)` to `uHeatmap(facts)` would leave every vitest case green. The `renderUsage` cases cover only the `uBasisNote` call sites.",
+              "resolution": "Add a render-level case. Drive `renderUsage` with a journal fact and a ledger fact, then assert that the heatmap input holds no journal fact and that the `data-hournote` element is present. Assert the `data-pbasis` line with an author filter on."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": "plugins/audit/scripts/ui/panel/usage-metrics.js:313-326 (uCsvText)",
+              "issue": "The CSV export writes journal facts with an hour-bucket `ts` and agent `session`, but the header has no `basis` column. A saved file therefore mixes per-turn ledger rows and per-session journal totals with nothing to tell them apart. That is the unlabelled-basis problem this task fixes on screen.",
+              "resolution": "Append a `basis` column to the CSV head and rows (F.basis exists now), or say in the export name or toast that journal facts are included."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Task clause \"Append facts from the journal-row task's combiner ... for sessions the ledger does not hold, carrying a basis field\": `_with_journal` calls `_trail_audit.journal_sessions` and `with_journal_sessions`, and `_usage_facts` keys on `basis`. `_FACT_FIELDS` gains `basis` last, and `usage-model.js` adds `F.basis=11` (that file is in diffPaths but not in the brief's diff; I read it). Clause \"A session in both counts once, from the ledger\": the combiner's held-session rule gives this, and jb1 asserts it. Clause \"Show that basis in the person header and the author tooltip, and ... how much of the figure came from each\": `uPersonBasis` and the `uBars` tooltip show the split through `uBasisShort`. A fact with no basis reads as 'not recorded' and is never counted as ledger. Clause \"exclude them there and say so in a note\": `uHourFacts` filters journal facts out of `uHeatmap` and `uHourNote` states what was left out. Journal facts still count in the day views, uSeries and uMonthly, which is correct because the journal timestamp is an hour bucket of one session. `_usage_derived` and the CLI cost comparison run over metered rows only, which is sound because journal rows carry no context or attempt data. I did not touch `ui/panel/settings.js` or PLUGIN-BUILD-GUIDE.md, and the diff doesn't either. The filed `outcome` is generic ('written by a headless writer session'). The writerClaim describes only the later `uBasisNote` iteration and its `jr1`/`jr2`/render cases, which are in the diff. It says nothing of the earlier basis plumbing, but nothing in it contradicts the diff. The writer's gate figures (52/52, 884 tests) were not re-run by me. Dependants: `_panel_state.py`, `overview.js` and the lints that read these files by basename see a shape that only grew (an appended fact column, new functions). `test__panel_usage.py` itself moved the pinned field list to include `basis`. I found no other pin on `unpriced:10`.",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "The executor filed could-not-prove, quoting: \"no one command runs every suite the task adds (tests/test__panel_usage.py, tools/ui-tests/usage-authors.test.mjs), and red-first grades one run, so ... would go unrun\". That reason is stated verbatim and holds; no red run was handed. The new cases would plausibly fail on the unfixed code, but that is not proof, so I do not report proved.",
+            "inheritedTests": "flagged",
+            "inheritedTestsBasis": "Read `python3 tools/sweep-selftests.py tests/test__panel_usage.py`, which selects tests/test__panel_usage.py, and `npx vitest run tools/ui-tests/usage-authors.test.mjs`, which selects that one file. In the vitest file, the case named for excluding journal facts from the hourly view (usage-authors.test.mjs:116-129) tests the helpers only, not `renderUsage`'s use of them. It would still pass if `renderUsage` stopped excluding journal facts from the heatmap (usage-view.js:369). The person-header case (:102) has the same gap for the `uPersonBasis()` call. Both are in finding 1. I found nothing else in the selected Python suite that would survive deleting the journal behaviour."
+          },
+          "verdict": "findings",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-11T20:45:16Z",
+            "round": 2,
+            "tag": "2026-12-11T20:45:16Z round 2 sha256:139f04012d88bead2831898a46204f32f21a66dec028ade000683d191e7e3934",
+            "returnDigest": "sha256:1ea22c4336c2c6f7d3a4fb70b48104a767c9a9542d85b7beaaa19d8a7c87f2ef"
+          }
+        }
+      }
     },
     {
       "id": "P211.7",
@@ -2332,20 +3766,21 @@
   ],
   "drive": {
     "stop": {
-      "at": "2026-12-11T20:42:09Z",
-      "decision": "high-risk",
-      "subject": "P211.3",
-      "basis": "decide high-risk P211.3: risk is high, so a human confirms before its commit",
+      "at": "2026-12-11T21:18:03Z",
+      "decision": "undeclared-change",
+      "subject": "P211.4",
+      "basis": "plugins/audit/README.md",
       "options": [
-        "confirm",
+        "widen",
+        "discard",
         "block"
       ]
     },
-    "waves": 1,
+    "waves": 2,
     "answer": {
-      "word": "confirm",
-      "reason": "standing high-risk approval (owner, 2026-10-14)",
-      "at": "2026-12-11T20:42:35Z"
+      "word": "widen",
+      "reason": "the README's /audit:usage row names the new flag; no task in this wave holds the README",
+      "at": "2026-12-11T21:18:47Z"
     },
     "signOff": {
       "continued": [
@@ -2353,19 +3788,19 @@
       ]
     },
     "wave": {
-      "id": "P211-w1",
-      "base": "a2cff90ac7e642710e4ff71a104ede3177595436",
+      "id": "P211-w2",
+      "base": "950c2652afefe95491f3e610c496b0587b7c23a3",
       "tasks": [
-        "P211.1",
-        "P211.2",
-        "P211.3"
+        "P211.4",
+        "P211.5",
+        "P211.6"
       ],
       "width": 3,
       "widthBasis": "executor.waveWidth 3",
       "held": [
-        "P211.1",
-        "P211.2",
-        "P211.3"
+        "P211.4",
+        "P211.5",
+        "P211.6"
       ],
       "records": [
         "docs/audit/audit-plan.json",
@@ -2582,10 +4017,6 @@
         "docs/audit/phases/P207.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
-      ],
-      "retired": [
-        "P211.1",
-        "P211.2"
       ]
     }
   },

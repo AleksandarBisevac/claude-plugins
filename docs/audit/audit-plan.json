@@ -2657,7 +2657,8 @@
       "P207.12-wcw",
       "P207.13-wcw",
       "P207.14-wcw",
-      "P211.3"
+      "P211.3",
+      "P211.4"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -3268,7 +3269,8 @@
       "P201.10-zs2",
       "P211.3",
       "P211.7",
-      "P211.8"
+      "P211.8",
+      "P211.4"
     ],
     "plugins/audit/SECURITY.md": [
       "P72.1"
@@ -15076,7 +15078,8 @@
     ],
     "tests/test__usage_markdown.py": [
       "P131.1",
-      "P211.2"
+      "P211.2",
+      "P211.5"
     ],
     "tests/test__usage_overview.py": [
       "P131.1",

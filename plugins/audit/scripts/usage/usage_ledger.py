@@ -1802,7 +1802,8 @@ def _close_tail(tail):
 
 
 def rewrite_month(ledger_dir, month, rows, tail=None):
-    """Replace one monthly file atomically. Used only by `--backfill`.
+    """Replace one monthly file atomically. Used only by `audit-usage.py`'s
+    `--backfill` and `--place-sessions`.
 
     The replace is made under the month's lock (`lock_month`), which every
     `append_rows` holds across its open-write-close: while it is held no such

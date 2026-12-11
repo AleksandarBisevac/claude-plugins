@@ -1,7 +1,7 @@
 ---
 description: 'Audit pipeline: token spend attributed by phase, task, model, author and time — with cache economics, cost-per-task and a usage trend. Read-only (never mutates the manifest).'
 disable-model-invocation: true
-argument-hint: '[--by phase|task|model|author|agent|attr|branch|session|hour|day|month] [--phase <id>] [--author <who>] [--area <tag>] [--since 7d] [--format md|ascii] [--json] [--backfill]'
+argument-hint: '[--by phase|task|model|author|agent|attr|branch|session|hour|day|month] [--phase <id>] [--author <who>] [--area <tag>] [--since 7d] [--format md|ascii] [--json] [--backfill] [--place-sessions]'
 allowed-tools: Bash
 ---
 
@@ -29,8 +29,9 @@ The only thing worth adding is a single line of interpretation when something in
 genuinely notable — a phase that cost several times its peers, a cache hit rate that collapsed, a
 model routed somewhere it shouldn't be. Otherwise say nothing.
 
-Read-only: this never takes the audit lock and never touches the manifest. The one exception is
-`--backfill`, which rewrites the monthly ledger files and takes the shared `usage` lock for the
+Read-only: this never takes the audit lock and never touches the manifest. The exceptions are
+`--place-sessions` (below), which rewrites the month files holding the rows it places under the
+same lock, and `--backfill`, which rewrites the monthly ledger files and takes the shared `usage` lock for the
 duration — the same claim, in the same place, that `audit-lock.py status` and `/audit:doctor`
 report. That lock excludes only another backfill. The metering hook runs on every turn and never
 takes it. What it takes instead is the month's own lock, across each append's open, write and
@@ -88,6 +89,29 @@ Pass `$ARGUMENTS` through unchanged. Nothing here needs interpreting on your sid
 | `--color auto\|always\|never` | ANSI color for humans at a real terminal (`auto` = TTY with `NO_COLOR` unset; this chat surface is a pipe, so it stays plain; `md` never colors) |
 | `--json` | machine-readable, for CI - keeps the cost fields beside `showCost`, which the payload carries at top level, rather than withholding either |
 | `--backfill` | re-read every transcript and rebuild the ledger |
+| `--place-sessions` | place, once, the unattributed rows of sessions plugin 3.6-3.9 ran on the task their stream file names (see below) |
+| `--state-dir <dir>` | where `--place-sessions` looks for `sessions/` - by default the config's `stateDir` |
+
+## Placing sessions run by plugin 3.6-3.9
+
+Plugin 3.6.0 through 3.9.0 recorded no `session.ran` row for a writer or reviewer session it
+started, so that spend sits in `unattributed` and nothing at read time can place it. What each
+such session did leave is its stream, `<stateDir>/sessions/<task>.<role>.<stamp>.<pid>.jsonl`,
+whose events carry the session id. `--place-sessions` reads those files and rewrites the
+session's unattributed ledger rows onto the task the file names, and onto its phase from the
+plan; a phase review's stream names a phase. The rows carry attribution `session`, the same
+shape the read-time placement gives a session the plan does record.
+
+- A session the plan's `sessions[]` or the journal already claim is skipped: it is placed at
+  read time already, and a stream file does not overrule the record.
+- Every stream it could not place is named with the reason: no `session_id` in the stream, the
+  task not in the plan, the session claimed by two places, no ledger rows for it, or a file
+  name that is not the 3.6-3.9 format.
+- It prints, per task, the sessions, rows and tokens it placed. A second run finds those rows
+  placed, opens no month file and says it placed nothing.
+- It rewrites under the same `usage` lock and the same month-at-a-time replace as `--backfill`,
+  and exits non-zero, naming the month, when a month file was not rewritten cleanly. Run it
+  again.
 
 ## What the numbers mean
 

@@ -15,20 +15,25 @@ follows so it reads in any terminal.
                    [--area TAG] [--attr task|phase|window|unattributed]
                    [--since 7d|YYYY-MM-DD] [--until YYYY-MM-DD]
                    [--top N] [--no-cost] [--json]
-                   [--backfill] [--project-dir DIR] [--ledger-dir DIR]
+                   [--backfill] [--place-sessions [--state-dir DIR]]
+                   [--project-dir DIR] [--ledger-dir DIR]
 
 With `--by`, one focused table. Without it, the full dashboard.
 
 `--backfill` re-reads every transcript for this project from offset 0 and rebuilds
 the affected monthly files. It is the repair path for a lost cursor or a drifted
-ledger, and it is idempotent — running it twice leaves identical totals. It is also
-the ONLY path that rewrites, and the backfill lock it takes excludes only another
-backfill. The metering hook appends under a per-month lock that a rewrite holds
+ledger, and it is idempotent — running it twice leaves identical totals. It and
+`--place-sessions` are the only paths that rewrite, and the backfill lock both take
+excludes only another rewrite. The metering hook appends under a per-month lock that a rewrite holds
 only across its replace, so appending goes on during the rebuild and each month's
 rewrite carries the rows appended to it meanwhile (`usage_ledger.rewrite_month`).
 
-Exit codes: 0 ok - 1 a backfill left a month file not rewritten cleanly -
-2 usage error / unreadable ledger.
+`--place-sessions` places the unattributed rows of sessions plugin 3.6-3.9 ran,
+which wrote no `session.ran` row, on the task their stream file under
+`<stateDir>/sessions/` names - once; a second run places nothing and says so.
+
+Exit codes: 0 ok - 1 a backfill or a placement left a month file not rewritten
+cleanly - 2 usage error / unreadable ledger.
 
 This module carries no `--selftest` of its own any more; its cases live in
 `tests/test_audit_usage.py`, byte-identical labels and all - see
@@ -37,6 +42,7 @@ This module carries no `--selftest` of its own any more; its cases live in
 import argparse
 import json
 import os
+import pathlib
 import re
 import sys
 import time
@@ -1187,6 +1193,244 @@ def backfill(args, project, ledger_dir, manifest, pricing, pricing_as_of=None,
                    "".join("\n     note: %s" % (n,) for n in notes)))
 
 
+# --- placing sessions run by plugin 3.6-3.9 ----------------------------------------
+# A FROZEN HISTORICAL FORMAT. Plugin 3.6.0 through 3.9.0 wrote no `session.ran` row:
+# a writer or reviewer session left only its stream, named
+# `<task>.<role>.<stamp>.<pid>.jsonl` under `<stateDir>/sessions/`
+# (`run-agent-session.py` `_stream_path` at those tags), the task id with every
+# character outside `[A-Za-z0-9._-]` turned into `_`. This parser reads that shape
+# and nothing else. It does not import the current `run-agent-session.py`: that
+# file's naming is free to change, and these files already exist and will not.
+LEGACY_ROLES = ("writer", "reviewer")
+LEGACY_STREAM_RE = re.compile(
+    r"^(?P<subject>.+)\.(?P<role>%s)\.(?P<stamp>\d{8}T\d{6}Z)\.(?P<pid>\d+)\.jsonl$"
+    % "|".join(LEGACY_ROLES))
+
+NO_SESSION_ID = "no session_id in the stream"
+NOT_IN_PLAN = "task not in the plan"
+CLAIMED_TWICE = "session claimed by two places"
+NO_LEDGER_ROWS = "no ledger rows for it"
+UNREADABLE = "the stream could not be read"
+NOT_LEGACY_NAME = "name is not the 3.6-3.9 stream format"
+
+
+def parse_legacy_stream_name(name):
+    """`{"subject", "role", "stamp", "pid"}` for a 3.6-3.9 stream file name, else
+    None. Read from the right, because a task id holds dots of its own."""
+    found = LEGACY_STREAM_RE.match(name)
+    return found.groupdict() if found else None
+
+
+def stream_session_ids(path):
+    """The `session_id`s a stream's events carry -> `(sorted ids, None)`, or
+    `(None, reason)` when the file cannot be read. A line that is not a JSON
+    object is skipped: the CLI's stream may end on a torn line."""
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            lines = fh.read().splitlines()
+    except OSError as exc:
+        return None, "%s (%s)" % (UNREADABLE, exc)
+    ids = set()
+    for line in lines:
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict) and isinstance(event.get("session_id"), str) \
+                and event["session_id"]:
+            ids.add(event["session_id"])
+    return sorted(ids), None
+
+
+def plan_places(manifest):
+    """`{id: (phaseId, taskId)}` for every phase and task the plan holds - a
+    phase's own entry carries taskId None, which is the subject of a
+    phase-review stream."""
+    places = {}
+    for phase in (manifest or {}).get("phases") or []:
+        if not isinstance(phase, dict):
+            continue
+        pid = str(phase.get("id"))
+        places[pid] = (pid, None)
+        for task in phase.get("tasks") or []:
+            if isinstance(task, dict):
+                places[str(task.get("id"))] = (pid, str(task.get("id")))
+    return places
+
+
+def read_legacy_streams(sessions_dir, places):
+    """Every `*.jsonl` under `sessions_dir` -> `{"claims": {sessionId: set of
+    (place, file)}, "unplaced": [(file, reason)], "read": n}`. A file the 3.6-3.9
+    format does not name, one naming no place in the plan and one carrying no
+    session id are each named with that reason rather than skipped."""
+    try:
+        names = sorted(n for n in os.listdir(sessions_dir) if n.endswith(".jsonl"))
+    except OSError:
+        names = []
+    claims, unplaced = {}, []
+    for name in names:
+        parsed = parse_legacy_stream_name(name)
+        if parsed is None:
+            unplaced.append((name, NOT_LEGACY_NAME))
+            continue
+        place = places.get(parsed["subject"])
+        if place is None:
+            unplaced.append((name, "%s (%s)" % (NOT_IN_PLAN, parsed["subject"])))
+            continue
+        ids, why = stream_session_ids(os.path.join(sessions_dir, name))
+        if why or not ids:
+            unplaced.append((name, why or NO_SESSION_ID))
+            continue
+        for sid in ids:
+            claims.setdefault(sid, set()).add((place, name))
+    return {"claims": claims, "unplaced": unplaced, "read": len(names)}
+
+
+def placement_plan(streams, claimed, ledger_rows):
+    """What a placement run would do, decided off one ledger read ->
+    `{"subjects": {sessionId: place}, "unplaced": [(file, reason)],
+    "skipped": [file], "settled": [file]}`.
+
+    A session the plan's `sessions[]` or the journal already claim
+    (`_trail_audit.session_subjects`) is skipped: its rows are placed at read time
+    already, and a stream must not argue with the record. A session two streams
+    name for different places is named rather than given to either. `settled`
+    are the streams whose session's rows all carry a place already - the state a
+    second run finds."""
+    by_session = {}
+    for row in ledger_rows:
+        by_session.setdefault(row.get("sessionId"), []).append(row)
+    subjects, unplaced, skipped, settled = {}, [], [], []
+    for sid in sorted(streams["claims"]):
+        entries = streams["claims"][sid]
+        files = sorted(name for _place, name in entries)
+        if sid in claimed:
+            skipped += files
+            continue
+        places = set(place for place, _name in entries)
+        if len(places) > 1:
+            unplaced += [(name, "%s (%s)" % (CLAIMED_TWICE, ", ".join(
+                sorted(p[1] or p[0] for p in places)))) for name in files]
+            continue
+        rows = by_session.get(sid) or []
+        if not rows:
+            unplaced += [(name, NO_LEDGER_ROWS) for name in files]
+            continue
+        if all((r.get("attr") or "unattributed") != "unattributed" for r in rows):
+            settled += files
+            continue
+        subjects[sid] = next(iter(places))
+    return {"subjects": subjects, "unplaced": unplaced, "skipped": skipped,
+            "settled": settled}
+
+
+def _changed(before, after):
+    """The rows `after` placed that `before` held unplaced, in order."""
+    return [new for old, new in zip(before, after) if new is not old]
+
+
+def legacy_sessions_dir(args, project, manifest_path):
+    """`--state-dir`, else the project's configured `stateDir`, resolved by the
+    hooks' own `state_dir` (the one the drive hands `run-agent-session.py`),
+    each with `sessions/` under it."""
+    if args.state_dir:
+        return os.path.join(os.path.abspath(args.state_dir), "sessions")
+    root, config = _evidence_io.project_config_for(
+        manifest_path, project_dir=pricing_root(args, project))
+    hc = _loader.load_hooks_config(modname="audit__config")
+    return os.path.join(str(hc.state_dir(pathlib.Path(root), config)), "sessions")
+
+
+def place_sessions(args, project, ledger_dir, manifest, manifest_path):
+    """Place the unattributed ledger rows of sessions run by plugin 3.6-3.9 on
+    the task (or phase) their stream file names -> `(exit code, message)`.
+
+    Rewritten the way `--backfill` rewrites: under the same backfill lock, one
+    month at a time through `usage_ledger.open_month` / `rewrite_month`, and
+    shaped by `_trail_audit.placed_rows`, the function every reader places a
+    row with at read time. Nothing is dropped from a month: every row of it is
+    read and handed back, the placed ones as their placed copies, so a row the
+    meter appends during the rewrite is carried as it came. A run that finds
+    nothing to place opens no month, so a second run leaves the ledger's bytes
+    as they were."""
+    if not manifest or not manifest_path:
+        return 2, ("place-sessions needs the plan: a session is placed on a task "
+                   "the plan holds, and no plan was resolved")
+    sessions_dir = legacy_sessions_dir(args, project, manifest_path)
+    streams = read_legacy_streams(sessions_dir, plan_places(manifest))
+    journal = _trail_audit.journal_rows(manifest_path, pricing_root(args, project))
+    claimed = _trail_audit.session_subjects([manifest], journal)
+
+    lock, err = acquire_lock(project)
+    if err:
+        return 2, err
+    refused, placed, failed = None, [], []
+    try:
+        ledger = ul.read_ledger(ledger_dir)
+        decided = placement_plan(streams, claimed, ledger)
+        subjects = decided["subjects"]
+        # The read above only decides WHICH months to rewrite, as in
+        # `backfill`; each is re-read through `open_month` just before its
+        # rewrite. A row with no stamp buckets as "unknown", a name no month
+        # file has, so it is left where it is rather than given a new file.
+        months = sorted(set(
+            ul.bucket_month(r.get("ts")) for r in ledger
+            if r.get("sessionId") in subjects
+            and (r.get("attr") or "unattributed") == "unattributed")
+            - {None, "", "unknown"})
+        for month in months:
+            keep, tail = ul.open_month(ledger_dir, month, set())
+            after = _trail_audit.placed_rows(keep, subjects)
+            if ul.rewrite_month(ledger_dir, month, after, tail=tail):
+                placed += _changed(keep, after)
+            else:
+                failed.append(month)
+    finally:
+        refused = release_lock(project, lock)
+    return _placement_answer(streams, decided, placed, failed, sessions_dir,
+                             ledger_dir, [n for n in (lock.get("why"), refused) if n])
+
+
+def _placement_answer(streams, decided, placed, failed, sessions_dir, ledger_dir,
+                      notes):
+    """The message `place_sessions` prints: per task, the sessions, rows and
+    tokens placed; every stream it could not place with the reason; and,
+    when nothing was placed, that sentence rather than an empty table."""
+    by_place = {}
+    for row in placed:
+        by_place.setdefault(row.get("taskId") or row.get("phaseId"), []).append(row)
+    lines = ["  %s  %d session(s), %s row(s), %s tokens" % (
+        subject, len(set(r.get("sessionId") for r in rows)), fmt_int(len(rows)),
+        fmt_tokens(ul.totals(rows)["tokens"]))
+        for subject, rows in sorted(by_place.items())]
+    lines += ["  not placed: %s - %s" % (name, why)
+              for name, why in sorted(decided["unplaced"] + streams["unplaced"])]
+    if decided["skipped"]:
+        lines.append("  skipped %d stream(s): the plan's sessions[] or the journal "
+                     "already claim their session" % (len(decided["skipped"]),))
+    if decided["settled"]:
+        lines.append("  %d stream(s) already placed: their session's rows carry a "
+                     "place" % (len(decided["settled"]),))
+    lines += ["  ledger %s" % (ledger_dir,), "  streams %s" % (sessions_dir,)]
+    lines += ["  note: %s" % (n,) for n in notes]
+    if failed:
+        return 1, ("[FAIL] place-sessions: month file(s) %s were not rewritten "
+                   "cleanly - either left as they were or missing rows carried "
+                   "during the rewrite; their sessions stay unplaced there. Run "
+                   "--place-sessions again.\n%s" % (", ".join(failed),
+                                                    "\n".join(lines)))
+    if not placed:
+        head = ("[OK] place-sessions: placed nothing - %d stream file(s) read, "
+                "no unattributed row of an unclaimed session left to place"
+                % (streams["read"],))
+    else:
+        head = ("[OK] place-sessions: placed %s row(s) of %d session(s), %s tokens"
+                % (fmt_int(len(placed)),
+                   len(set(r.get("sessionId") for r in placed)),
+                   fmt_tokens(ul.totals(placed)["tokens"])))
+    return 0, head + "\n" + "\n".join(lines)
+
+
 # --- main -----------------------------------------------------------------------
 def build_parser():
     p = argparse.ArgumentParser(
@@ -1221,6 +1465,13 @@ def build_parser():
     p.add_argument("--json", action="store_true", dest="as_json")
     p.add_argument("--backfill", action="store_true",
                    help="re-scan all transcripts and rebuild the ledger")
+    p.add_argument("--place-sessions", action="store_true",
+                   help="place the unattributed rows of sessions run by plugin "
+                        "3.6-3.9 on the task their stream file names, and say "
+                        "what was placed")
+    p.add_argument("--state-dir", default=None,
+                   help="where --place-sessions looks for sessions/ (default: "
+                        "the config's stateDir)")
     p.add_argument("--author-mode", default="email",
                    choices=["email", "name", "hash", "none"],
                    help="author attribution for --backfill")
@@ -1266,6 +1517,12 @@ def main(argv):
     if args.backfill:
         code, message = backfill(args, project, ledger_dir, manifest, pricing,
                                  resolved.get("asOf"), resolved.get("source"))
+        (sys.stdout if code == 0 else sys.stderr).write(message + "\n")
+        return code
+
+    if args.place_sessions:
+        code, message = place_sessions(args, project, ledger_dir, manifest,
+                                       manifest_path)
         (sys.stdout if code == 0 else sys.stderr).write(message + "\n")
         return code
 

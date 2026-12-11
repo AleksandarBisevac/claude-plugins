@@ -1973,6 +1973,7 @@ def _bw_spanning_cases(check, root):
     _cli_cost_like_with_like_cases(check)
     _read_time_pricing_cases(check)
     _session_place_cases(check)
+    _place_sessions_cases(check)
 
 
 # --- every printed cost is priced at read time (ua) -----------------------------
@@ -2098,6 +2099,111 @@ def _session_place_cases(check):
               "byTask=%r err=%r" % (code, payload.get("byTask"), err[-300:]),
               code == 0 and sorted(payload.get("byTask") or {}) == ["P1.1"]
               and payload["totals"]["in"] == 10)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+# --- placing sessions run by plugin 3.6-3.9 (ps) ---------------------------------
+def _ps_stream(sessions, name, events):
+    with open(os.path.join(sessions, name), "w", encoding="utf-8") as fh:
+        for event in events:
+            fh.write(json.dumps(event) + "\n")
+
+
+def _ps_ledger_rows(path):
+    with open(path, "r", encoding="utf-8") as fh:
+        return [json.loads(line) for line in fh if line.strip()]
+
+
+def _place_sessions_cases(check):
+    """`--place-sessions` places the unattributed rows of a session a 3.9-format
+    stream names on that stream's task, once, and names every stream it could
+    not place with the reason; a session the journal already claims is left to
+    the journal."""
+    import shutil
+    import tempfile
+    root = tempfile.mkdtemp(prefix="audit-usage-place-sessions-")
+    try:
+        sessions = os.path.join(root, ".claude", "state", "sessions")
+        for d in (".git", os.path.join(".claude", "usage"),
+                  os.path.join("docs", "audit"), sessions):
+            os.makedirs(os.path.join(root, d), exist_ok=True)
+        with open(os.path.join(root, "docs", "audit", "audit-plan.json"), "w",
+                  encoding="utf-8") as fh:
+            json.dump({"meta": {"version": 2, "repo": "x"}, "phases": [
+                {"id": "P1", "title": "P", "status": "done", "tasks": [
+                    {"id": "P1.2", "title": "T", "status": "done"},
+                    {"id": "P1.3", "title": "T", "status": "done"}]}]}, fh)
+        # The 3.9 stream name: <task>.<role>.<stamp>.<pid>.jsonl.
+        _ps_stream(sessions, "P1.2.writer.20261001T100000Z.4242.jsonl",
+                   [{"type": "system", "subtype": "init", "session_id": "S"},
+                    {"type": "result", "session_id": "S"}])
+        _ps_stream(sessions, "P9.9.writer.20261001T110000Z.4243.jsonl",
+                   [{"type": "result", "session_id": "S-orphan"}])
+        _ps_stream(sessions, "P1.3.reviewer.20261001T120000Z.4244.jsonl",
+                   [{"type": "system", "subtype": "init"}])
+        _ps_stream(sessions, "P1.2.writer.20261001T130000Z.4245.jsonl",
+                   [{"type": "result", "session_id": "S-journal"}])
+        wrote = _journal_io.append_event(
+            root, _journal_io.SESSION_RAN_ACTION, {"taskId": "P1.3"},
+            {"session": "S-journal"})[0]
+        month = os.path.join(root, ".claude", "usage", "2026-10.jsonl")
+        with open(month, "w", encoding="utf-8") as fh:
+            for sid, out_tok in (("S", 1000), ("S", 500), ("S-orphan", 70),
+                                 ("S-other", 30), ("S-journal", 9)):
+                fh.write(json.dumps(
+                    {"ts": "2026-10-01T10", "sessionId": sid, "msgs": 1,
+                     "model": "claude-opus-5", "attr": "unattributed", "in": 0,
+                     "out": out_tok, "cacheW5m": 0, "cacheW1h": 0,
+                     "cacheR": 0}) + "\n")
+        argv = ["--project-dir", root, "--place-sessions"]
+        code, out, err = _cp_run_main(argv)
+        rows = _ps_ledger_rows(month)
+        by_sid = {}
+        for row in rows:
+            by_sid.setdefault(row.get("sessionId"), []).append(row)
+        mine = by_sid.get("S") or []
+        p12 = [ln for ln in out.splitlines() if ln.strip().startswith("P1.2 ")]
+        check("ps1 a 3.9-format stream for P1.2 places its session's "
+              "unattributed rows on P1.2 (attr session) and prints one line "
+              "naming P1.2 with its sessions, rows and tokens: code=%r rows=%r "
+              "out=%r err=%r" % (code, mine, out, err[-300:]),
+              code == 0 and wrote and len(mine) == 2
+              and all(r.get("taskId") == "P1.2" and r.get("phaseId") == "P1"
+                      and r.get("attr") == "session" for r in mine)
+              and len(p12) == 1
+              and "1 session(s), 2 row(s), %s tokens" % (M.fmt_tokens(1500),)
+              in p12[0])
+        with open(month, "rb") as fh:
+            before = fh.read()
+        code2, out2, err2 = _cp_run_main(argv)
+        with open(month, "rb") as fh:
+            after = fh.read()
+        check("ps2 a second run places nothing, says so, and leaves the "
+              "ledger's bytes as they were: code=%r out=%r err=%r"
+              % (code2, out2, err2[-300:]),
+              code2 == 0 and "placed nothing" in out2 and before == after
+              and not [ln for ln in out2.splitlines()
+                       if ln.strip().startswith("P1.2 ")])
+        orphan = [ln for ln in out.splitlines() if "P9.9.writer." in ln]
+        no_id = [ln for ln in out.splitlines() if "P1.3.reviewer." in ln]
+        check("ps3 a stream naming a task the plan does not hold and one with "
+              "no session_id are each named with their reason, and their rows "
+              "stay unattributed: orphan=%r no_id=%r rows=%r"
+              % (orphan, no_id, by_sid),
+              len(orphan) == 1 and M.NOT_IN_PLAN in orphan[0]
+              and len(no_id) == 1 and M.NO_SESSION_ID in no_id[0]
+              and all(r.get("attr") == "unattributed" and "taskId" not in r
+                      for sid in ("S-orphan", "S-other")
+                      for r in by_sid.get(sid) or [None]))
+        journal_rows = by_sid.get("S-journal") or []
+        check("ps4 a session the journal already claims is skipped: its row is "
+              "not rewritten and the skip is said: rows=%r out=%r"
+              % (journal_rows, out),
+              len(journal_rows) == 1
+              and journal_rows[0].get("attr") == "unattributed"
+              and "taskId" not in journal_rows[0]
+              and "skipped 1 stream(s)" in out)
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
