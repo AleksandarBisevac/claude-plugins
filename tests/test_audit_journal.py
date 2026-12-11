@@ -2224,6 +2224,7 @@ def _cases(check):
             else:
                 os.environ[M.ENV_SESSION_VAR] = _sx_held
         _evidence_merge_cases(check)
+        _show_cases(check)
     finally:
         _harness.remove_tree(tmp)
 
@@ -2480,6 +2481,148 @@ def _evidence_merge_cases(check):
               code != 0 and "REFUSED:" in txt and "the ours side" in txt
               and ":2:" in txt and "not UTF-8" in txt
               and target_after == target_before, txt)
+    finally:
+        _harness.remove_tree(tmp)
+
+
+# --- show's filters, and a flag no verb reads ---------------------------------
+# What each verb reads, written out here rather than imported: comparing the
+# command to its own table would pass over any table at all.
+_READS = {
+    "append": ("--action", "--target", "--summary", "--details", "--via",
+               "--author", "--session"),
+    "verify": ("--json",),
+    "show": ("--action", "--target", "--task", "--since", "--session",
+             "--limit", "--json"),
+    "archive": ("--before",),
+    "merge": ("--file", "--ours", "--theirs", "--dry-run", "--author",
+              "--session", "--json"),
+    "sessions": ("--json",),
+}
+_VALUES = {"--action": "a", "--target": "t", "--task": "P1.1",
+           "--since": "2026-01-01T00:00:00Z", "--session": "s",
+           "--summary": "s", "--details": "{}", "--via": "cli",
+           "--author": "x", "--before": "2026-01", "--file": "f.jsonl",
+           "--ours": "x", "--theirs": "x", "--limit": "1", "--json": None,
+           "--dry-run": None}
+
+
+def _show_cases(check):
+    tmp = _harness.fixture_root("audit-journal-show-")
+    try:
+        proj = os.path.join(tmp, "show")
+        os.makedirs(proj)
+
+        def row(summary, action="manifest.edit", ts="2026-03-01T10:00:00Z",
+                target="", session="s-one", details=None):
+            M.append(proj, {"action": action, "ts": ts, "target": target,
+                            "summary": summary, "details": details,
+                            "actor": {"sessionId": session, "via": "cli"}})
+
+        def show(*flags):
+            lines = []
+            code = M.main(["show", "--project", proj] + list(flags),
+                          out=lines.append)
+            return code, "\n".join(lines)
+
+        def shown(*flags):
+            """The summaries `show --json` lists for `flags`, in its order."""
+            code, txt = show("--json", *flags)
+            ok, val = _harness.attempt(json.loads, txt)
+            if code != 0 or not ok or not isinstance(val, list):
+                return ["exit %s: %s" % (code, txt)]
+            return [r.get("summary") for r in val]
+
+        row("noted", action="task.note", ts="2026-03-01T10:00:00Z",
+            details={"taskId": "P1.1"})
+        row("hand", ts="2026-03-01T11:00:00Z",
+            details={"changes": [{"id": "P1.1", "field": "status"}]})
+        row("moved", action="task.move", ts="2026-03-01T12:00:00Z",
+            details={"fromId": "P1.1", "toId": "P2.1", "taskId": "P2.1"})
+        row("ran", action="session.ran", ts="2026-03-01T13:00:00Z",
+            target="P1.1", session="s-two", details={"session": "s-child"})
+        row("other", ts="2026-03-01T14:00:00Z", session="s-two",
+            details={"taskId": "P1.10"})
+
+        code, txt = show("--action", "task.note")
+        check("sf1 show --action prints only that action's rows: %r" % (txt,),
+              code == 0 and txt.count("task.note") == 1
+              and "manifest.edit" not in txt and "task.move" not in txt, txt)
+        got = shown("--task", "P1.1")
+        check("sf2 --task keeps the rows naming the task by details.taskId, by "
+              "a change's id, by a move's fromId and by target - and not "
+              "P1.10's: %r" % (got,),
+              got == ["noted", "hand", "moved", "ran"], got)
+        got = shown("--since", "2026-03-01T14:00:00+02:00")
+        check("sf3 --since compares moments, not text (14:00+02:00 is 12:00Z) "
+              "and keeps the row stamped at that moment: %r" % (got,),
+              got == ["moved", "ran", "other"], got)
+        got = shown("--session", "s-two"), shown("--session", "s-child")
+        check("sf4 --session keeps the rows a session wrote, and the record "
+              "of a session's own run: %r" % (got,),
+              got == (["ran", "other"], ["ran"]), got)
+        got = shown("--action", "manifest.edit", "--limit", "1",
+                    "--session", "s-one")
+        check("sf5 the filters apply together and BEFORE --limit: the newest "
+              "row of all matches neither, so a limit taken first would list "
+              "nothing: %r" % (got,), got == ["hand"], got)
+        code, txt = show("--action", "no.such")
+        check("sf6 a filter matching nothing says it was the filter, with the "
+              "journal's own count: %r" % (txt,),
+              code == 0 and "no rows match the filters, out of 5" in txt, txt)
+        for stamp in ("yesterday", "2026-03-01T12:00:00", "2026-02-30T00:00:00Z"):
+            code, txt = show("--since", stamp)
+            check("sf7 --since %s names no moment: refused, exit 2" % stamp,
+                  code == 2 and "--since" in txt and stamp in txt, txt)
+        for flag in ("--action", "--target", "--task", "--since", "--session"):
+            code, txt = show(flag, "")
+            check("sf8 an empty %s is refused rather than listing everything"
+                  % flag, code == 2 and flag in txt, txt)
+        row("undated", ts="not a stamp")
+        code, txt = show("--since", "2026-01-01T00:00:00Z")
+        check("sf9 a row whose ts names no moment is counted as left out by "
+              "--since, not dropped in silence: %r" % (txt,),
+              code == 0 and "1 row(s) whose ts names no moment" in txt
+              and "undated" not in txt, txt)
+        row("cut", details={"changes": [{"id": "P9.%d" % n, "field": "status"}
+                                        for n in range(M.MAX_CHANGES + 1)]})
+        code, txt = show("--task", "P7.7")
+        check("sf10 a row whose list of changes was cut is counted under "
+              "--task, since its dropped ids cannot be matched: %r" % (txt,),
+              code == 0 and "1 row(s) whose list of changes was cut" in txt,
+              txt)
+
+        code, txt = show("--ours", "x")
+        check("vf1 show --ours is refused by name, exit 2, naming the verb "
+              "that reads it: %r" % (txt,),
+              code == 2 and "does not read --ours" in txt and "`merge`" in txt,
+              txt)
+        code, txt = show("--dry-run", "--before", "2026-01")
+        check("vf2 every stray flag is named at once: %r" % (txt,),
+              code == 2 and "does not read --before, --dry-run" in txt, txt)
+        wrong = []
+        for verb in sorted(_READS):
+            for flag in sorted(_VALUES):
+                scratch = os.path.join(tmp, "%s%s" % (verb, flag))
+                os.makedirs(scratch)
+                argv = [verb, "--project", scratch, flag]
+                if _VALUES[flag] is not None:
+                    argv.append(_VALUES[flag])
+                lines = []
+                code = M.main(argv, out=lines.append)
+                refused = "does not read %s" % flag in "\n".join(lines)
+                if refused == (flag in _READS[verb]) or (refused and code != 2):
+                    wrong.append((verb, flag, code))
+        check("vf3 each verb refuses exactly the flags it does not read, and "
+              "takes every one it does: %r" % (wrong,), not wrong, wrong)
+        lines = []
+        code = M.main(["append", "--project", proj, "--action", "x",
+                       "--limit", "20"], out=lines.append)
+        check("vf4 a stray flag spelled with its default value is still "
+              "refused, and no row is written",
+              code == 2 and "x" not in [r.get("action")
+                                        for r in M.read_all(proj)],
+              "\n".join(lines))
     finally:
         _harness.remove_tree(tmp)
 
