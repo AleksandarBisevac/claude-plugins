@@ -10846,7 +10846,8 @@
       "P128.39",
       "P130.8",
       "P131.1",
-      "P131.2"
+      "P131.2",
+      "P210.6-meb"
     ],
     "plugins/audit/tests/test__claude_home.py": [
       "P77.2",
@@ -14196,7 +14197,8 @@
     ],
     "tests/test__claude_home.py": [
       "P131.1",
-      "P109.2"
+      "P109.2",
+      "P210.6-meb"
     ],
     "tests/test__cli_fmt.py": [
       "P131.1"
@@ -14852,7 +14854,8 @@
       "P201.10-zs2",
       "P201.11-zs2",
       "P201.13-zs2",
-      "P201.14-zs2"
+      "P201.14-zs2",
+      "P210.7-meb"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -15726,7 +15729,8 @@
       "P207.7-wcw",
       "P207.12-wcw",
       "P207.13-wcw",
-      "P207.14-wcw"
+      "P207.14-wcw",
+      "P210.7-meb"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -16061,7 +16065,8 @@
       "P207.5",
       "P207.11-wcw",
       "P207.12-wcw",
-      "P210.1"
+      "P210.1",
+      "P210.7-meb"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -19465,6 +19470,38 @@
       "taskId": null,
       "fixedIn": null,
       "notes": "one windows cp1252 cell failed tests/test_stamp_verification.py skb1 (throwaway build timeout, events kill/drain twice, builds 479/478 s); P207 changed neither stamp-verification.py nor its suite; the next run at fc9a9992 (48501168905) is success on every cell; recorded as a one-off flake in the register"
+    },
+    {
+      "id": "BUG-118-meb",
+      "title": "CI red on ci/p210 at 7475bbc (run 48765533187)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-11T12:34:50Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48765533187 of phase P210 on ci/p210 at 7475bbcbcc18b0b605d2d2b28f2c0623f17eca51 ended failure. Failed jobs: selftests (windows, cp1252 1), selftests (linux, floor 2), selftests (linux, stress 2), selftests (windows, plain 4), selftests (linux, plain 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48765533187 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-119-meb",
+      "title": "The task gate charges a suite with no failing line to the task when it shares a red stage with suites red at base",
+      "status": "open",
+      "severity": "med",
+      "reportedAt": "2026-12-11T14:50:16Z",
+      "reportedBy": "owner",
+      "description": "P210.5-meb's gate: the red-first stage ran tests/test__affected_tests.py, tests/test__refs.py and tests/test_drive_phase.py as one command; the sweep named 2 failing checks, both in the two suites red at base; the verdict nevertheless read 'red the task introduced: tests/test__affected_tests.py', which printed no failing line (run alone over the task's tree it exits 0). The grader subtracts base-red suites from the stage's suite list instead of reading which suites failed, so a green suite is charged to the writer, and every rerun repeats it. Three gates (35+ min) spent on it. Fix: 'introduced' names only suites the sweep reports failing (its FAIL lines or per-file exit), never a stage member by elimination; a stage whose only failures are base-red is graded red-at-base.",
+      "repro": "a red-first stage holding one green suite plus suites red at base",
+      "expected": "red at base; nothing charged to the task",
+      "actual": "the green suite named as red the task introduced",
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {
