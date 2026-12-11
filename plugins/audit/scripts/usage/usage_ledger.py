@@ -162,8 +162,8 @@ from _usage_core import (  # noqa: E402,F401  (re-exported, see above)
     PRICING_SOURCE_URL, TOKEN_KEYS, UNTAGGED_AREA, aggregate, aggregate_area,
     bucket_date, bucket_hour, bucket_month, heatmap, hour_bucket, parse_ts, price,
     priced_at_read, pricing_divergences, pricing_provenance_divergences,
-    rate_for_stamp, rates_for, resolve_pricing, rows_for_area, task_index,
-    tiered_model_key, totals)
+    rate_for_stamp, rates_for, resolve_pricing, rows_for_area, stamp_problem,
+    task_index, tiered_model_key, totals)
 from _usage_coverage import (  # noqa: E402,F401  (re-exported, see above)
     MONTHLY_PLAN_KEYS, POOR_COVERAGE_PCT, coverage, monthly_activity)
 from _usage_economics import (  # noqa: E402,F401  (re-exported, see above)
