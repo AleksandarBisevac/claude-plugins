@@ -914,10 +914,11 @@ A task now writes one file per kind of entry:
   `changed`, `deprecated`, `removed`, `fixed`, `security`, `documentation`,
   `compatibility` - each a word this changelog already opens sections with
   (`tools/release.py`'s `KINDS`, which a case checks against `CHANGELOG.md`).
-- **A name that carries no kind** (`P170.1.md`, `notes.md`), **an unknown kind**,
-  an empty file, and a body that writes a `##` or `###` heading of its own are all
-  **refused**, never skipped: a fragment dropped quietly is an entry that vanishes.
-  Dotfiles in the folder are not fragments.
+- **A name that is not a fragment's** (`P170.1.md`, `README.md`), **an unknown
+  kind**, an empty file, a file that cannot be read as UTF-8, a directory, and a
+  body that writes a `##` or `###` heading of its own are all **refused**, never
+  skipped: a fragment dropped quietly is an entry that vanishes. Dotfiles in the
+  folder are not fragments.
 - **What the release does with them:** `release.py run`'s `finalize-changelog`
   step renames `## [Unreleased]` to the version as before and appends the
   fragments to that section **after the text that stood there, which stays exactly
@@ -928,12 +929,25 @@ A task now writes one file per kind of entry:
   after the other. The `commit` step deletes the fragments it assembled and
   stages the deletions, in the one release commit, after checking once more that
   the section still ends with what they assemble to.
+- **The headings of one section:** the text written by hand under
+  `## [Unreleased]` may title a single entry (`### Breaking — <title>`) or open a
+  plain `### <Kind>` group. The assembled part is only ever plain `### <Kind>`
+  groups, untitled, because a fragment writes no heading. It is not merged into a
+  hand-written group of the same word, so one word can open two groups in a
+  released section.
+- **A fragment withdrawn after finalize is refused.** `finalize-changelog` keeps
+  the names and entries it assembled in the run's state file, and `commit` refuses
+  when one of those files is gone while its entry still stands in the section: put
+  the file back, or take the entry out too. `changelog-check` reads no state file,
+  so it does not ask this.
 - **What is checked, and where:** `python3 tools/release.py changelog-check` -
   refuses any fragment the release would refuse - is a row of `tools/verify.sh`'s
   `lint` slice, so a malformed fragment fails on the commit that adds it. With
   `--version X.Y.Z` it also refuses a `## [X.Y.Z]` section that does not end with
   the text the fragments assemble to (edited by hand after finalize), and
-  fragments left beside the section once it exists; that form is a row of
+  fragments left beside the section once it exists - when `v<X.Y.Z>` is already
+  tagged it says the section is released, which is what a run before the version
+  bump meets; that form is a row of
   `verify.sh --release`, and `finalize-changelog` and `commit` ask the same
   question themselves, so a hand edit between the two is refused before anything
   is staged. The text above the assembled part is the owner's and is not compared.
