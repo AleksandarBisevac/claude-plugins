@@ -671,12 +671,11 @@ def _cases(check):
         "far-personal", False, _rs_default)])
     check("rs6 a personal copy found through CLAUDE_CONFIG_DIR while the scan "
           "graded the default home's copy is REFUSED under strict, and the "
-          "basis is the loaded copy's, naming its path - not accepted because "
+          "basis is the loaded copy's - not accepted because "
           "the two paths differ: %r" % (_rs_other_home,),
           _rs_other_home is not None
           and "'far-personal'" in _rs_other_home
-          and _rs_far in _rs_other_home
-          and "home directory" in _rs_other_home)
+          and "a session loads the personal copy at" in _rs_other_home)
     _rs_renamed = _rs_refusal("far-personal", [_rs_entry(
         "far-personal", True, os.path.join(proj, ".claude", "skills",
                                            "other-dir", "SKILL.md"))])
@@ -685,8 +684,10 @@ def _cases(check):
           "'travels' about another file (a front-matter name under another "
           "directory), or that the scan does not list at all: %r"
           % ((_rs_renamed, _rs_unlisted),),
-          _rs_renamed is not None and _rs_far in _rs_renamed
-          and _rs_unlisted is not None and _rs_far in _rs_unlisted)
+          _rs_renamed is not None
+          and "a session loads the personal copy at" in _rs_renamed
+          and _rs_unlisted is not None
+          and "a session loads the personal copy at" in _rs_unlisted)
     # THE OTHER DIRECTION, and it passes on the old code by construction: a
     # mismatch whose LOADED copy travels is accepted. A grading that refused on
     # any mismatch - the overcorrection - fails here and nowhere else.

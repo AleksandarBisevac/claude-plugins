@@ -1533,6 +1533,42 @@ def _intermixed_parser_cases(check):
           and read(top, ["submit", "A1", "--role", "r", "m.json"])[0] is not None)
 
 
+def _some_of_cases(check):
+    """`some_of`: one item is bounded by the budget and says when it was cut."""
+    long_first = "x" * 5000
+    got = M.some_of([long_first, "b"], budget=200)
+    head, _sep, tail = got.rpartition(" and ")
+    check("so1 RED-FIRST: a 5000-character first item is cut to the budget, ends "
+          "in the cut mark so the reader is told, and the tail still counts the "
+          "item left out: %r" % (got[-40:],),
+          len(head) <= 200 and head.endswith(M.CUT_MARK) and tail == "1 more"
+          and "x" * 10 in head)
+    only = M.some_of([long_first], budget=200)
+    check("so2 ...a cut item with nothing after it has no tail, only the mark, "
+          "and the default budget bounds it too: %r / %r"
+          % (only[-24:], len(M.some_of([long_first]))),
+          len(only) <= 200 and only.endswith(M.CUT_MARK)
+          and len(M.some_of([long_first])) <= M.EVIDENCE_BUDGET)
+    exact = "y" * 200
+    fits = M.some_of([exact], budget=200)
+    over = M.some_of(["y" * 201], budget=200)
+    check("so3 the boundary: an item of exactly the budget is whole and unmarked, "
+          "one character more is cut: %r / %r" % (fits == exact, over[-12:]),
+          fits == exact and over != "y" * 201 and over.endswith(M.CUT_MARK))
+    check("so4 ALLOW: items under the budget render byte-identically to the "
+          "plain join, with and without `render=repr`, and the tail is "
+          "unchanged for whole items left out: %r"
+          % (M.some_of(["a", "bb", "ccc"]),),
+          M.some_of(["a", "bb", "ccc"]) == "a, bb, ccc"
+          and M.some_of(["a", ""], render=repr) == "'a', ''"
+          and M.some_of(["a", "bb", "ccc"], budget=5) == "a, bb and 1 more"
+          and M.CUT_MARK not in M.some_of(["a", "bb", "ccc"], budget=5))
+    check("so5 a budget smaller than the mark still yields a marked item rather "
+          "than an exception or an empty string: %r"
+          % (M.some_of([long_first], budget=3),),
+          M.some_of([long_first], budget=3) == M.CUT_MARK)
+
+
 # Every block, in replay order - the order the cases always printed in. A full
 # run starts one process per block, a few at a time, and replays their cases
 # in this order (`_harness.staged_main`); `--stage LABEL` runs only the blocks
@@ -1545,6 +1581,7 @@ STAGES = (
     ("ot-success-line", "_success_line_cases"),
     ("ot-project", "_project_of_manifest_cases"),
     ("ot-intermixed", "_intermixed_parser_cases"),
+    ("ot-some-of", "_some_of_cases"),
 )
 
 

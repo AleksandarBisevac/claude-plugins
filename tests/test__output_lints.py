@@ -612,10 +612,10 @@ def _cases(check):
           and all(i in over for i in shown))
 
     huge = M.some_of(["z" * (M.EVIDENCE_BUDGET * 2), "b", "c"])
-    check("te3 the FIRST element is shown however long it is, and the rest are "
-          "counted - a budget that can drop everything turns a finding into a "
-          "bare number, which is the same defect one step further along: %r"
-          % (huge[-24:],),
+    check("te3 the FIRST element is always shown - cut to the budget when it is "
+          "longer, and the rest are counted - a budget that can drop everything "
+          "turns a finding into a bare number, which is the same defect one step "
+          "further along: %r" % (huge[-24:],),
           huge.startswith("z" * 10) and huge.endswith(" and 2 more"))
 
     check("te4 `render=repr` reproduces each item's repr, so the sites that used "

@@ -746,15 +746,19 @@ def _cases(check):
         # (`_output.some_of`) and elides the rest, so the fix is the only place
         # an elided warning is represented at all. The budget is deliberately
         # NOT widened for this - `some_of` is shared, it says how many it left
-        # out, and the repair that closes the gap is the one above.
+        # out, and the repair that closes the gap is the one above. A warning
+        # longer than the budget is cut to it and ends in the cut mark, so on
+        # this fixture the first warning is cut and the second is the one left
+        # out whole: both are absent from the detail line as written.
         shown = _detail(rep, "journal")
+        _cut = M._output.CUT_MARK
         elided = [w for w in bres["warnings"] if w not in shown]
         check("dt49 ...and on this fixture the detail line really does elide a "
               "warning, so a class dropped from the fix would leave that "
               "warning with no representation anywhere in the row: %r elided, "
               "detail %r" % (len(elided), shown),
-              len(elided) == 1
-              and "more" in shown
+              len(elided) == len(bres["warnings"])
+              and "more" in shown and _cut in shown
               and len(badv["fix"].split("; also: ")) == 2)
 
         # ...AND BEING REPRESENTED IS NOT BEING READABLE, which is what dt49
@@ -777,7 +781,9 @@ def _cases(check):
               "printed nowhere is a row saying something is wrong and refusing "
               "to say what: %r" % (unrec,),
               len(unrec) == 1
-              and all(w in _fix(rep, "journal") for w in unrec)
+              and all(w[:M._output.EVIDENCE_BUDGET - len(_cut)] in _fix(rep, "journal")
+                      for w in unrec)
+              and _cut in _fix(rep, "journal")
               and "no repair text" in _fix(rep, "journal"))
 
         # ------------------------------------------- check_running_plugin -------
@@ -1018,8 +1024,8 @@ def _cases(check):
             return path
 
         _stamp("live-cur", here, 60)
-        dead = _stamp("6fc1a222-dead", {"root": "/nonexistent/cache/audit/2.3.0",
-                                        "version": "2.3.0"}, 6 * 86400)
+        _stamp("6fc1a222-dead", {"root": "/nonexistent/cache/audit/2.3.0",
+                                 "version": "2.3.0"}, 6 * 86400)
         rep = base.Report()
         M.check_running_plugin(rep, proj2, {}, cfgmod)
         said = _detail(rep, "running plugin")
@@ -1029,7 +1035,7 @@ def _cases(check):
               "as HISTORY - named, aged, with the file to prune: %r" % (said,),
               _levels(rep, "running plugin") == ["OK"]
               and "6fc1a222-dead" in said and "6 days" in said
-              and dead in said and "2.3.0" in said)
+              and "prune by deleting" in said and "2.3.0" in said)
 
         # Liveness is a copy's OWN age against a stated idle bound; the stamp of
         # the session asking is never the yardstick, because that session has

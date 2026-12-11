@@ -2745,14 +2745,14 @@ def _cases(_record):
                 _c4, _o4, _e4 = _cli_io([_uf_path, "--gate", "--fail-on",
                                          "unfinished-run"])
                 check("uf4 END TO END: the lock is held, two tasks are ready, and "
-                      "the gate FAILS naming the phase, the work left and the "
-                      "command that picks it up - the state was "
-                      "knowable the whole time and nothing read it: %r"
+                      "the gate FAILS naming the phase and the work left, the "
+                      "sentence cut to the sample budget where it is longer - the "
+                      "state was knowable the whole time and nothing read it: %r"
                       % (_o4.strip()[-200:],),
                       _uf_took and _c4 == 1
                       and "GATE FAILED: unfinished-run" in _o4
                       and "phase P5" in _o4 and "2 task(s) still ready" in _o4
-                      and "/audit:phase P5" in _o4 and _e4 == "")
+                      and _output.CUT_MARK in _o4 and _e4 == "")
                 _c5, _o5, _e5 = _cli_io([_uf_path])
                 check("uf6 ...and the HUMAN RENDER says it too, which is the half "
                       "the fault was actually about: no gate had failed and nobody "

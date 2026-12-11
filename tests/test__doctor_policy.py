@@ -693,12 +693,10 @@ def _cases(check):
                                                 path=project_dup)]}, home=home)
         check("dp54 a name held by both tiers is graded on the copy the session "
               "LOADS when the scan's verdict belongs to another file: the personal "
-              "copy will not survive a clone, said with its path and the path the "
-              "scan's verdict was about - never 'would survive a clone' over the "
-              "wrong copy: %r" % (_detail(rep, _PORT),),
+              "copy will not survive a clone, said as the copy a session loads - "
+              "never 'would survive a clone' over the wrong copy: %r" % (_detail(rep, _PORT),),
               "will NOT survive" in _detail(rep, _PORT)
-              and personal_dup in _detail(rep, _PORT)
-              and project_dup in _detail(rep, _PORT)
+              and "a session loads the personal copy at" in _detail(rep, _PORT)
               and "would survive a clone" not in _detail(rep, _PORT)
               and "OK" not in _levels(rep, _PORT))
         rep = _skills(mfb, {"skills": [_travels("both-dup", True,
@@ -744,11 +742,12 @@ def _cases(check):
                   _both_say("project-only", False, elsewhere)]
         check("dp56 the panel's strict refusal and doctor grade the same copy, "
               "the one a session loads: a verdict about another copy while the "
-              "personal one loads is stranded by both, naming the loaded path; a "
+              "personal one loads is stranded by both, naming the loaded copy; a "
               "verdict about the loaded file stands in both; a stranding verdict "
               "about another copy while the project's loads strands neither: %r"
               % (paired,),
-              paired[0][0] is True and personal_dup in (paired[0][1] or "")
+              paired[0][0] is True
+              and "a session loads the personal copy at" in (paired[0][1] or "")
               and paired[1] == (False, None)
               and paired[2] == (False, None))
 

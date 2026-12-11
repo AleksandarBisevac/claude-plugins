@@ -542,10 +542,14 @@ def kernel_lock_refusal(exc, msvcrt_call=False):
 # nothing about how long the line comes out. A character budget says the thing every
 # one of those caps was reaching for.
 #
-# THE FIRST ELEMENT IS ALWAYS SHOWN, however long it is. A budget that can drop
-# everything turns a finding into a bare number, which is the same defect one step
-# further along.
+# THE FIRST ELEMENT IS ALWAYS SHOWN, and so is none of it past the budget. A budget
+# that can drop everything turns a finding into a bare number, which is the same
+# defect one step further along; a budget the first element can exceed whole is the
+# opposite one - a gate's basis sentence once carried a step name that was the entire
+# sweep command. So an element longer than the budget is cut to it and says so, the
+# way the tail says how many whole elements it left out.
 EVIDENCE_BUDGET = 160
+CUT_MARK = "... [cut]"
 
 
 def some_of(items, budget=None, sep=", ", render=None):
@@ -558,6 +562,10 @@ def some_of(items, budget=None, sep=", ", render=None):
 
     `render` is how one item becomes text: `repr` for the sites that used to hand
     a bounded list straight to `%r`, `str` otherwise.
+
+    One item is bounded as well as the list: text longer than `budget` is cut to it
+    and ends in `CUT_MARK`, so the first item - the one that is always shown - cannot
+    spend a line on its own and the reader is told it is not the whole item.
     """
     show = render if render is not None else str
     limit = budget if budget is not None else EVIDENCE_BUDGET
@@ -565,6 +573,8 @@ def some_of(items, budget=None, sep=", ", render=None):
     shown, used = [], 0
     for item in seq:
         text = show(item)
+        if len(text) > limit:
+            text = text[:max(limit - len(CUT_MARK), 0)] + CUT_MARK
         cost = len(text) + (len(sep) if shown else 0)
         if shown and used + cost > limit:
             break
