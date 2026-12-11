@@ -1314,6 +1314,12 @@
       "title": "The drive's task gate runs once, beside red-first, on every core, and the writer is told it need not run the sweep",
       "status": "done",
       "shard": "phases/P207.json"
+    },
+    {
+      "id": "P211",
+      "title": "Usage and report views say what they measure: headers stick under the bars actually above them, unattributed spend stops setting the phase scale, and per-person figures reach every clone through the journal",
+      "status": "in_progress",
+      "shard": "phases/P211.json"
     }
   ],
   "fileIndex": {
@@ -2650,7 +2656,8 @@
       "P207.4",
       "P207.12-wcw",
       "P207.13-wcw",
-      "P207.14-wcw"
+      "P207.14-wcw",
+      "P211.3"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -2828,7 +2835,8 @@
       "P169.3",
       "P169.35-6l3",
       "P169.40-6l3",
-      "P175.4-i91"
+      "P175.4-i91",
+      "P211.9"
     ],
     "docs/design/audit-concurrency-report.md": [
       "P60.3"
@@ -2903,7 +2911,8 @@
       "P165.5",
       "P165.6-r5e",
       "P169.35-6l3",
-      "P175.4-i91"
+      "P175.4-i91",
+      "P211.9"
     ],
     "docs/screenshots": [
       "P53.9",
@@ -3018,7 +3027,8 @@
       "P154.3-mkf",
       "P163.6-d6t",
       "P169.35-6l3",
-      "P175.4-i91"
+      "P175.4-i91",
+      "P211.9"
     ],
     "examples/acme-store/acme-store-audit.md": [
       "P13.3",
@@ -3040,7 +3050,8 @@
       "P154.3-mkf",
       "P163.6-d6t",
       "P169.35-6l3",
-      "P175.4-i91"
+      "P175.4-i91",
+      "P211.9"
     ],
     "examples/acme-store/audit-plan.json": [
       "P50.3",
@@ -3254,7 +3265,10 @@
       "P199.32-qq3",
       "P199.34-qq3",
       "P200.3",
-      "P201.10-zs2"
+      "P201.10-zs2",
+      "P211.3",
+      "P211.7",
+      "P211.8"
     ],
     "plugins/audit/SECURITY.md": [
       "P72.1"
@@ -3769,7 +3783,8 @@
       "P112.2-uce",
       "P112.8-uce",
       "P118.9",
-      "P121.16-eof"
+      "P121.16-eof",
+      "P211.4"
     ],
     "plugins/audit/commands/version.md": [
       "P67.2",
@@ -3927,7 +3942,8 @@
       "P199.21-qq3",
       "P199.28-qq3",
       "P200.2",
-      "P201.10-zs2"
+      "P201.10-zs2",
+      "P211.7"
     ],
     "plugins/audit/hooks/detect-plan-skip.py": [
       "P1.1",
@@ -4619,7 +4635,8 @@
       "P197.39-m4f",
       "P200.3",
       "P201.9-zs2",
-      "P201.10-zs2"
+      "P201.10-zs2",
+      "P211.7"
     ],
     "plugins/audit/schema/audit-plan.schema.json": [
       "P1.5",
@@ -4932,7 +4949,8 @@
       "P131.2",
       "P165.4",
       "P169.35-6l3",
-      "P175.4-i91"
+      "P175.4-i91",
+      "P211.1"
     ],
     "plugins/audit/scripts/config/_config_rules.py": [
       "P47.1",
@@ -4971,7 +4989,8 @@
       "P197.7-m4f",
       "P197.10-m4f",
       "P197.13-m4f",
-      "P201.10-zs2"
+      "P201.10-zs2",
+      "P211.7"
     ],
     "plugins/audit/scripts/config/_help.py": [
       "P10.2",
@@ -5464,7 +5483,8 @@
       "P199.29-qq3",
       "P199.33-qq3",
       "P199.32-qq3",
-      "P199.34-qq3"
+      "P199.34-qq3",
+      "P211.3"
     ],
     "plugins/audit/scripts/governance/_locks.py": [
       "P22.11",
@@ -6121,7 +6141,8 @@
       "P131.1",
       "P131.2",
       "P169.2",
-      "P169.13-6l3"
+      "P169.13-6l3",
+      "P211.5"
     ],
     "plugins/audit/scripts/manifest/_id_refs.py": [
       "P61.7",
@@ -6888,7 +6909,8 @@
       "P196.1",
       "P196.2",
       "P196.3-mms",
-      "P200.3"
+      "P200.3",
+      "P211.7"
     ],
     "plugins/audit/scripts/panel/_panel_state.py": [
       "P12.3",
@@ -6948,7 +6970,9 @@
       "P130.8",
       "P131.1",
       "P131.2",
-      "P169.16-6l3"
+      "P169.16-6l3",
+      "P211.2",
+      "P211.6"
     ],
     "plugins/audit/scripts/panel/_panel_write.py": [
       "P12.4",
@@ -7079,7 +7103,8 @@
       "P164.1",
       "P164.3-y2u",
       "P164.2-y2u",
-      "P169.35-6l3"
+      "P169.35-6l3",
+      "P211.5"
     ],
     "plugins/audit/scripts/report/_report_md.py": [
       "P51.9",
@@ -7116,7 +7141,8 @@
       "P163.15-d6t",
       "P163.17-d6t",
       "P164.1",
-      "P165.4"
+      "P165.4",
+      "P211.5"
     ],
     "plugins/audit/scripts/report/_report_ui.py": [
       "P11.2",
@@ -7145,7 +7171,8 @@
       "P125.107-0h5",
       "P130.8",
       "P131.1",
-      "P131.2"
+      "P131.2",
+      "P211.5"
     ],
     "plugins/audit/scripts/report/render-report.py": [
       "P3.3",
@@ -7786,7 +7813,8 @@
       "P183.2-7cu",
       "P195.5-fj9",
       "P199.14",
-      "P199.15"
+      "P199.15",
+      "P211.4"
     ],
     "plugins/audit/scripts/usage/usage_ledger.py": [
       "P14.1",
@@ -7834,7 +7862,8 @@
       "P197.5",
       "P197.3",
       "P199.13",
-      "P199.15"
+      "P199.15",
+      "P211.4"
     ],
     "plugins/audit/templates/audit-plan.starter.json": [
       "P1.5"
@@ -7846,7 +7875,8 @@
       "P104.2",
       "P125.2",
       "P125.95-0h5",
-      "P169.9"
+      "P169.9",
+      "P211.7"
     ],
     "plugins/audit/tests/test__areas.py": [
       "P20.6",
@@ -10096,7 +10126,8 @@
       "P165.1",
       "P165.4",
       "P165.5",
-      "P165.6-r5e"
+      "P165.6-r5e",
+      "P211.10"
     ],
     "tools/gate-parity.py": [
       "P19.2",
@@ -12026,7 +12057,8 @@
       "P105.4",
       "P105.8-m32",
       "P124.13-k2x",
-      "P169.9"
+      "P169.9",
+      "P211.7"
     ],
     "tools/ui-tests/config-patch.test.mjs": [
       "P105.4",
@@ -12132,7 +12164,9 @@
       "P130.8",
       "P131.1",
       "P131.2",
-      "P163.3"
+      "P163.3",
+      "P211.2",
+      "P211.5"
     ],
     "plugins/audit/scripts/report/_usage_markdown.py": [
       "P104.4",
@@ -12142,7 +12176,9 @@
       "P125.107-0h5",
       "P130.8",
       "P131.1",
-      "P131.2"
+      "P131.2",
+      "P211.2",
+      "P211.5"
     ],
     "plugins/audit/scripts/report/_usage_detail.py": [
       "P104.4",
@@ -12151,7 +12187,9 @@
       "P130.8",
       "P131.1",
       "P131.2",
-      "P163.6-d6t"
+      "P163.6-d6t",
+      "P211.2",
+      "P211.5"
     ],
     "plugins/audit/tests/test__usage_overview.py": [
       "P104.4",
@@ -12178,14 +12216,17 @@
       "P104.18-tog",
       "P125.75-0h5",
       "P125.129-0h5",
-      "P131.2"
+      "P131.2",
+      "P211.2",
+      "P211.6"
     ],
     "plugins/audit/scripts/ui/panel/usage-view.js": [
       "P104.6",
       "P104.11-tog",
       "P104.15-tog",
       "P125.75-0h5",
-      "P125.107-0h5"
+      "P125.107-0h5",
+      "P211.6"
     ],
     "tools/ui-tests/usage-edges.test.mjs": [
       "P104.6",
@@ -12232,7 +12273,9 @@
       "P130.8",
       "P131.1",
       "P131.2",
-      "P199.14"
+      "P199.14",
+      "P211.2",
+      "P211.5"
     ],
     "plugins/audit/tests/test__usage_load.py": [
       "P104.1",
@@ -13418,7 +13461,8 @@
       "P125.99-0h5",
       "P163.17-d6t",
       "P164.1",
-      "P165.5"
+      "P165.5",
+      "P211.1"
     ],
     "tools/ui-checks/responsive.mjs": [
       "P123.28",
@@ -13699,7 +13743,8 @@
       "P125.81-0h5",
       "P125.130-0h5",
       "P125.140-0h5",
-      "P165.5"
+      "P165.5",
+      "P211.1"
     ],
     "plugins/audit/scripts/ui/panel-css/appearance-table.css": [
       "P125.99-0h5"
@@ -14182,7 +14227,8 @@
     "tests/test__commit_trail.py": [
       "P131.1",
       "P169.2",
-      "P169.13-6l3"
+      "P169.13-6l3",
+      "P211.5"
     ],
     "tests/test__config.py": [
       "P131.1",
@@ -14230,7 +14276,8 @@
       "P200.2",
       "P200.4",
       "P200.6",
-      "P201.10-zs2"
+      "P201.10-zs2",
+      "P211.7"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -14253,7 +14300,8 @@
       "P197.13-m4f",
       "P199.4",
       "P200.3",
-      "P201.10-zs2"
+      "P201.10-zs2",
+      "P211.7"
     ],
     "tests/test__demo_cast.py": [
       "P131.1",
@@ -14341,7 +14389,8 @@
       "P131.1",
       "P148.15-xpz",
       "P161.6-toy",
-      "P161.7-toy"
+      "P161.7-toy",
+      "P211.8"
     ],
     "tests/test__doctor_policy.py": [
       "P131.1",
@@ -14569,7 +14618,8 @@
       "P199.29-qq3",
       "P199.33-qq3",
       "P199.32-qq3",
-      "P199.34-qq3"
+      "P199.34-qq3",
+      "P211.3"
     ],
     "tests/test__json_schema.py": [
       "P131.1",
@@ -14741,7 +14791,8 @@
       "P196.2",
       "P196.3-mms",
       "P200.3",
-      "P201.10-zs2"
+      "P201.10-zs2",
+      "P211.7"
     ],
     "tests/test__panel_state.py": [
       "P131.1",
@@ -14757,7 +14808,9 @@
     ],
     "tests/test__panel_usage.py": [
       "P131.1",
-      "P199.14"
+      "P199.14",
+      "P211.2",
+      "P211.6"
     ],
     "tests/test__panel_viewer.py": [
       "P131.1",
@@ -14848,7 +14901,8 @@
       "P165.1",
       "P165.5",
       "P165.6-r5e",
-      "P169.35-6l3"
+      "P169.35-6l3",
+      "P211.5"
     ],
     "tests/test__report_md.py": [
       "P131.1"
@@ -14868,7 +14922,8 @@
       "P165.1",
       "P165.4",
       "P165.6-r5e",
-      "P165.5"
+      "P165.5",
+      "P211.5"
     ],
     "tests/test__report_ui.py": [
       "P131.1",
@@ -14878,7 +14933,8 @@
     "tests/test__report_usage.py": [
       "P131.1",
       "P199.13",
-      "P199.14"
+      "P199.14",
+      "P211.5"
     ],
     "tests/test__runner_collects.py": [
       "P131.1",
@@ -14983,7 +15039,8 @@
       "P109.1",
       "P165.4",
       "P169.35-6l3",
-      "P175.4-i91"
+      "P175.4-i91",
+      "P211.1"
     ],
     "tests/test__usage_bench.py": [
       "P131.1",
@@ -15003,21 +15060,28 @@
     "tests/test__usage_detail.py": [
       "P131.1",
       "P163.6-d6t",
-      "P199.14"
+      "P199.14",
+      "P211.2",
+      "P211.5"
     ],
     "tests/test__usage_economics.py": [
       "P131.1"
     ],
     "tests/test__usage_load.py": [
       "P131.1",
-      "P199.14"
+      "P199.14",
+      "P211.2",
+      "P211.5"
     ],
     "tests/test__usage_markdown.py": [
-      "P131.1"
+      "P131.1",
+      "P211.2"
     ],
     "tests/test__usage_overview.py": [
       "P131.1",
-      "P199.14"
+      "P199.14",
+      "P211.2",
+      "P211.5"
     ],
     "tests/test__usage_routing.py": [
       "P131.1"
@@ -15308,7 +15372,8 @@
       "P183.2-7cu",
       "P199.13",
       "P199.14",
-      "P199.15"
+      "P199.15",
+      "P211.4"
     ],
     "tests/test_audit_version.py": [
       "P131.1"
@@ -15915,7 +15980,8 @@
       "P165.5",
       "P165.6-r5e",
       "P169.19-6l3",
-      "P169.34-6l3"
+      "P169.34-6l3",
+      "P211.1"
     ],
     "tests/test_repair_commits.py": [
       "P131.1",
@@ -16133,7 +16199,8 @@
       "P197.5",
       "P197.3",
       "P199.13",
-      "P199.15"
+      "P199.15",
+      "P211.4"
     ],
     "tests/test_validate_config.py": [
       "P131.1",
@@ -16236,7 +16303,9 @@
       "P199.4",
       "P199.12",
       "P201.7-zs2",
-      "P201.10-zs2"
+      "P201.10-zs2",
+      "P211.3",
+      "P211.7"
     ],
     "tests/test_run_agent_session.py": [
       "P131.3",
@@ -16265,7 +16334,9 @@
       "P200.1",
       "P200.7",
       "P201.7-zs2",
-      "P201.10-zs2"
+      "P201.10-zs2",
+      "P211.3",
+      "P211.7"
     ],
     "plugins/audit/scripts/governance/_clause_coverage.py": [
       "P131.7",
@@ -16502,7 +16573,8 @@
       "P165.6-r5e"
     ],
     "plugins/audit/scripts/ui/report/authors.js": [
-      "P163.1"
+      "P163.1",
+      "P211.5"
     ],
     "examples": [
       "P163.1",
@@ -16539,7 +16611,8 @@
       "P163.13-d6t",
       "P163.15-d6t",
       "P163.16-d6t",
-      "P165.4"
+      "P165.4",
+      "P211.1"
     ],
     "tools/ui-checks/report-layout-baseline.json": [
       "P163.13-d6t",
@@ -17070,7 +17143,8 @@
       "P199.26-qq3",
       "P199.11",
       "P199.27-qq3",
-      "P199.32-qq3"
+      "P199.32-qq3",
+      "P211.3"
     ],
     "tests/test__trail_audit.py": [
       "P199.10",
@@ -17080,7 +17154,8 @@
       "P199.23-qq3",
       "P199.26-qq3",
       "P199.27-qq3",
-      "P199.32-qq3"
+      "P199.32-qq3",
+      "P211.3"
     ],
     "changelog.d/P199.10.added.md": [
       "P199.10"
@@ -17376,6 +17451,15 @@
     ],
     "changelog.d/P207.13-wcw.fixed.md": [
       "P207.13-wcw"
+    ],
+    "plugins/audit/scripts/ui/panel-css/composition.css": [
+      "P211.1"
+    ],
+    "tools/ui-tests/usage-unattributed.test.mjs": [
+      "P211.2"
+    ],
+    "tools/ui-tests/usage-authors.test.mjs": [
+      "P211.6"
     ]
   },
   "bugs": [

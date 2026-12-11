@@ -167,8 +167,10 @@ TOKEN_CSS = """
   --t-1:1.7rem;--t-2:1.0625rem;--t-3:.875rem;--t-label:.68rem;
   /* ---- the sticky stack ---------------------------------------------------
      Three things pin to the top of this document — the bar, the mobile nav strip
-     and the table's filter row — and a fourth (the column headers) has to pin
-     below all of them. Every one of those offsets used to be a hand-tuned
+     and the table's filter row — and a fourth (the column headers) pins below
+     the bar and the strip always, and below the filter row only where one sits
+     above its table: --sticky-2 for a table with none, --sticky-3 after one.
+     Every one of those offsets used to be a hand-tuned
      constant: 4.1rem for the nav, 3.6rem for the filter bar, 3.5rem for the
      headers, 6.6rem for the filter bar again below 72rem. Four guesses at one
      number, and none of them was right: the bar measures 70px, so the filter bar

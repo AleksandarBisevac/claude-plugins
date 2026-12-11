@@ -198,8 +198,9 @@ describe('the measured fit of a report table', () => {
     const css = readPart('report-css/tables.css').replace(/\/\*[\s\S]*?\*\//g, '');
     const sel = '.tablewrap[' + TABLE_FIT_ATTR + ']';
     expect(css).toContain(sel + '{overflow:visible}');
-    expect(css).toContain(sel + ' thead th{position:sticky;top:var(--sticky-3);'
+    expect(css).toContain(sel + ' thead th{position:sticky;top:var(--sticky-2);'
       + 'z-index:var(--z-thead)}');
+    expect(css).toContain('.sectools ~ ' + sel + ' thead th{top:var(--sticky-3)}');
     // The contained default is the first rule of the sheet's table section, at
     // depth zero: it must hold at every width, with no script.
     const at = css.indexOf('.tablewrap{');
