@@ -52,6 +52,7 @@ _output.install_path()
 import _loader  # noqa: E402  (the one way scripts/ loads a sibling script)
 import _report_html  # noqa: E402  (the task index, aliased rather than re-walked)
 import _trail_audit  # noqa: E402  (places an unattributed row by its session's record)
+import _usage_viz as _viz  # noqa: E402  (the section's token and share wording)
 
 
 # --- the small derivations the load needs --------------------------------------
@@ -100,6 +101,79 @@ def _cli_cost(ul, ledger_dir, rows):
     """`(entries, reason)` from `ul.cli_cost_outcome`, the one wrapper the
     panel shares: None and why, never `[]`, when the comparison raised."""
     return ul.cli_cost_outcome(ledger_dir, rows)
+
+
+# --- the unattributed bucket, stated once ---------------------------------------
+# The spend with no phase behind it is not a phase. Drawn as one it sets the peak
+# every real phase is scaled against, so the real phases shrink to slivers; the
+# renderers leave it out of every bar and out of the scale and print THIS block
+# beside the chart instead. The numbers are data here and the sentence is built
+# once, so the page, the Markdown twin and the panel cannot word it three ways.
+UNATTRIBUTED_POINTER = "/audit:usage --attr unattributed"
+
+
+def plan_start(manifest, ul):
+    """The day (`YYYY-MM-DD`, UTC) of the earliest `startedAt` any task of the
+    plan records, or None when no task records one that reads as a time. Spend
+    dated before it was recorded before the plan began tracking work."""
+    epochs = [ul.parse_ts(t.get("startedAt"))
+              for t in _report_html._tasks_by_id(manifest).values()
+              if isinstance(t, dict)]
+    epochs = [x for x in epochs if x is not None]
+    return _iso_day(min(epochs))[:10] if epochs else None
+
+
+def _unattributed_statement(b):
+    """The one sentence block `unattributed_block` carries as `statement`."""
+    parts = ["Unattributed spend (no phase) is %s tokens, %s of all spend: "
+             "%s in the main loop, %s in subagents."
+             % (_viz._fmt_tokens(b["tokens"]),
+                _viz._hover_share(b["tokens"], b["allTokens"]),
+                _viz._fmt_tokens(b["mainLoopTokens"]),
+                _viz._fmt_tokens(b["subagentTokens"]))]
+    if b.get("backfillTokens"):
+        parts.append("%s of it is dated before %s, the plan's first recorded "
+                     "task start - a first-run backfill of older transcripts."
+                     % (_viz._fmt_tokens(b["backfillTokens"]),
+                        b["backfillBefore"]))
+    parts.append("It is not drawn as a bar, so it does not set the scale. "
+                 "List it with %s." % b["pointer"])
+    return " ".join(parts)
+
+
+def unattributed_block(rows, start_day, ul):
+    """The statement about spend with no phase, as data - None when there is
+    none. `rows` are the ledger rows the rest of the section reads, `start_day`
+    is `plan_start`'s answer.
+
+    `allTokens` is the grand total WITH this bucket in it, because a share here
+    means a share of all spend. The main-loop part is the rows with no `agentId`,
+    the subagent part the rows with one. The backfill part exists only when a
+    row of this bucket predates `start_day`; with no such row, or no start, the
+    keys are absent rather than zero."""
+    def tokens(r):
+        return sum(int(r.get(k) or 0) for k in ul.TOKEN_KEYS)
+
+    mine = [r for r in rows if not r.get("phaseId")]
+    got = sum(tokens(r) for r in mine)
+    if not got:
+        return None
+    block = {"tokens": got,
+             "allTokens": sum(tokens(r) for r in rows),
+             "mainLoopTokens": sum(tokens(r) for r in mine
+                                   if not r.get("agentId")),
+             "subagentTokens": sum(tokens(r) for r in mine
+                                   if r.get("agentId")),
+             "pointer": UNATTRIBUTED_POINTER}
+    block["onlyUnattributed"] = block["tokens"] == block["allTokens"]
+    early = sum(tokens(r) for r in mine if start_day
+                and ul.bucket_date(r.get("ts"))
+                and ul.bucket_date(r.get("ts")) < start_day)
+    if early:
+        block["backfillTokens"] = early
+        block["backfillBefore"] = start_day
+    block["statement"] = _unattributed_statement(block)
+    return block
 
 
 def _hourly(rows, ul):
@@ -239,6 +313,9 @@ def load_usage(manifest, manifest_path, project_dir=None):
         return {
             "totals": ul.totals(rows),
             "byPhase": slim(by_phase),
+            # The '--' bucket of `byPhase`, stated once: the bars leave it out.
+            "unattributed": unattributed_block(rows, plan_start(manifest, ul),
+                                               ul),
             "byModel": slim(by_model),
             "byAuthor": slim(by_author),
             "byAgent": slim(ul.aggregate(rows, "agent")),

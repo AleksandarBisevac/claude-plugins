@@ -36,10 +36,13 @@ import time
 
 import _harness                                    # sets sys.path for scripts/ + hooks/
 from _output import safe_stdio                     # noqa: E402
+import _loader                                     # noqa: E402
 import _usage_load as _load                        # noqa: E402
 import _usage_overview as M                        # noqa: E402
 import _usage_viz as _viz                          # noqa: E402
 import _report_usage as _RU                        # noqa: E402
+
+_UL = _loader.load_script("usage_ledger.py", modname="usage_ledger_for_cases")
 
 
 def _u(**kw):
@@ -314,12 +317,39 @@ def _cases(check):
           "distinguishable past that, so folding is a correctness bound",
           out.count('class="rank"') == M.TOP_N + 1 and "other (4)" in out,
           out.count('class="rank"'))
-    out = M._ranked(_u(byPhase={"--": {"tokens": 5, "costUSD": 0.1,
-                                       "msgs": 1}}), "byPhase", "By phase")
-    check("uo26 ...and the empty bucket wears the shared WORD rather than its "
-          "storage key, the same one the HTML, the Markdown and the CLI use",
-          '<span class="nm">Uncategorized</span>' in out
+    # The unattributed bucket is stated once and never ranked.
+    _rows = [{"ts": "2026-07-01T10", "in": 7000, "msgs": 1},
+             {"ts": "2026-07-01T11", "in": 3000, "msgs": 1, "agentId": "a1"},
+             {"ts": "2026-07-02T10", "in": 100, "msgs": 1, "phaseId": "P0"},
+             {"ts": "2026-07-02T11", "in": 50, "msgs": 1, "phaseId": "P1"}]
+    _un = _load.unattributed_block(_rows, "2026-07-02", _UL)
+    _bp = {"--": {"tokens": 10000, "costUSD": 0.1, "msgs": 2},
+           "P0": {"tokens": 100, "costUSD": 0.1, "msgs": 1},
+           "P1": {"tokens": 50, "costUSD": 0.1, "msgs": 1}}
+    out = M._ranked(_u(byPhase=_bp, unattributed=_un,
+                       phaseTitles={"P0": "a", "P1": "b"}),
+                    "byPhase", "By phase")
+    check("uo26 the By phase list scales among phases: the largest phase is "
+          "drawn at 100%% width and no row is the unattributed bucket, by "
+          "word or by key",
+          out.count('class="rank"') == 2 and "width:100.0%" in out
+          and "width:50.0%" in out and "Uncategorized" not in out
           and '<span class="nm">--</span>' not in out, out)
+    check("uo26b ...and ONE statement follows the bars: tokens, share of ALL "
+          "spend (the grand total keeps the bucket), the main-loop/subagent "
+          "split, and the pointer",
+          out.count('class="muted small unattr"') == 1
+          and "10.0K tokens, 99% of all spend" in out
+          and "7.0K in the main loop, 3.0K in subagents" in out
+          and "/audit:usage --attr unattributed" in out
+          and "of all spend, this included" in out, out)
+    out = M._ranked(_u(byPhase={"--": _bp["--"]},
+                       unattributed=_load.unattributed_block(_rows[:2], None,
+                                                          _UL)),
+                    "byPhase", "By phase")
+    check("uo26c ...and a ledger that is ALL unattributed draws no bar and "
+          "says so, never an empty chart",
+          'class="rank"' not in out and "No phase bars" in out, out)
     out = M._ranked(_u(byPhase={"a": {"tokens": 1, "costUSD": 0.1, "msgs": 1},
                                 "b": {"tokens": 10000, "costUSD": 0.1,
                                       "msgs": 1}}), "byPhase", "By phase")

@@ -51,16 +51,37 @@
         "file": "plugins/audit/scripts/ui/report-css/forced-colors.css:56-61",
         "issue": "The comment sits inside the (max-width:52rem) block and carries the argument that the static .sectools needs no header rule. The sentence 'this is not a forced-colours query, whatever the file is called' sits in the middle of a clause and reads as a patch on the task text.",
         "resolution": "Reword it as one plain sentence stating that this block matches only up to 52rem and the sticky header rules only past 52rem. Drop the aside about the file name."
+      },
+      {
+        "id": "P211-R5",
+        "severity": "low",
+        "file": "plugins/audit/scripts/ui/panel/usage-metrics.js:362-383",
+        "issue": "The panel re-words the unattributed statement in JavaScript, while the report and the Markdown twin build it in `_usage_load._unattributed_statement`. The text has already drifted: the Python all-unattributed lead is 'No phase bars: all spend in this ledger is unattributed.' and the JS lead is 'No phase bars: every row here is unattributed.'. The Python side also adds the tail 'Shares in the list above are of all spend, this included.', which the JS never prints. The pointer string `/audit:usage --attr unattributed` is also written in both languages. Nothing ties the two wordings together. The panel does have to recompute over filtered facts, so the duplication is partly forced.",
+        "resolution": "Add a vitest case that compares the JS note text with `_usage_load._unattributed_statement` over the same numbers. Alternatively, ship the sentence template and pointer from `_panel_usage` so the wording is held in one place. Say the share base next to the panel's list too, as the report does."
+      },
+      {
+        "id": "P211-R6",
+        "severity": "low",
+        "file": "plugins/audit/scripts/ui/panel/usage-metrics.js:403",
+        "issue": "The unattributed phase or task row is no longer a bar, so a reader can no longer click it to set `UF[dim]` to the '--' bucket. No replacement control was added, and the note points only at the CLI. This is the one interaction removed along with the bar.",
+        "resolution": "Make this a deliberate choice and say so in the changelog fragment. Alternatively, put a 'filter to unattributed' link in the note."
+      },
+      {
+        "id": "P211-R7",
+        "severity": "low",
+        "file": "plugins/audit/scripts/panel/_panel_usage.py:262-276",
+        "issue": "`_plan_start` is a second implementation of `_usage_load.plan_start`. It walks `_mio.iter_tasks` and calls `hour_bucket` on the raw string. The report version uses `_report_html._tasks_by_id`, where the last duplicate id wins, and `_iso_day` on the epoch. The two answer the same on the one fixture in `tests/test__panel_usage.py`. A plan with duplicate task ids, or a `startedAt` carrying a non-UTC offset, is not covered.",
+        "resolution": "Extend the parity case with a duplicate task id and an offset `startedAt` string."
       }
     ],
-    "outcome": "[findings: 4 - 0 high, 1 med, 3 low; 0 with a recorded fix commit]"
+    "outcome": "[findings: 7 - 0 high, 1 med, 6 low; 0 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
     {
       "id": "P211.1",
       "title": "A table's sticky header sits under the filter bar only where a filter bar is above it",
-      "status": "in_progress",
+      "status": "done",
       "description": "ui/report-css/tables.css (~25) pins every `.tablewrap[data-fits] thead th` at --sticky-3, but --sticky-3 includes --sectools-h, and the only .sectools is the Phases section's (report/_report_page.py ~701, a sibling immediately before that section's .tablewrap at ~760). Every other fitting table (the bugs table ~978, the usage tables in report/_usage_detail.py ~189/239/352) therefore sticks one filter-bar height too low. Fix: default the header to top:var(--sticky-2) and add `.sectools ~ .tablewrap[data-fits] thead th{top:var(--sticky-3)}` inside the same (width>52rem) block. Handle the same class where a .sectools is present but not pinned: under forced colours `.sectools:has(.fdetails[open]){position:static}` (ui/report-css/forced-colors.css ~56) leaves the Phases header at --sticky-3 over nothing - give that case --sticky-2 too, and say in the comment why. Reword the sticky-stack comment in _ui_theme.py (~167-181: the fourth layer pins below the filter bar only where one is above it) and the tables.css comment (~12-20). Delete the inert `position:sticky;top:0;z-index:1` from `table.comp thead th` in ui/panel-css/composition.css (~24): its frame .comptblwrap is overflow-x:auto and never scrolls vertically, so the rule never engaged - keep the rest of the declaration. Rewrite the pins in tests/test_render_report.py (~839-841 the sticky check, ~2142-2145 the exact _media_rules list, which becomes three rules). Do not re-render committed reports here (the render task does) and do not edit PLUGIN-BUILD-GUIDE.md (held by a running phase; report a stale sentence instead). Read refactoring-the-assembled-ui and writing-css first; run tools/count-ui-pins.py before starting.",
       "files": [
         "plugins/audit/scripts/ui/report-css/tables.css",
@@ -101,14 +122,22 @@
       "dependsOn": [],
       "attempts": 2,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "2fb0ee13cf72",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches plugins/audit/scripts/_ui_theme.py, plugins/audit/scripts/ui/panel-css/composition.css, plugins/audit/scripts/ui/report-css/forced-colors.css, plugins/audit/scripts/ui/report-css/tables.css, tests/test_render_report.py, tools/ui-tests/table-fit.test.mjs; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P211.1 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-11T19:55:59Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-11T20:18:46Z",
+      "verifiedBy": [
+        "tests/test_render_report.py: inside (width>52rem) a fitting frame's header pins at --sticky-2 and only a frame after .sectools pins at --sticky-3 - the exact _media_rules list carries both rules (red before: one rule pinning every frame at --sticky-3)",
+        "tests/test_render_report.py: the forced-colours block gives the header after a static .sectools --sticky-2 (red before: no such rule)",
+        "tests/test_render_report.py: the panel's table.comp header declares no position:sticky (red before: position:sticky;top:0 inside an overflow-x frame)",
+        "plugins/audit/scripts/ui/panel-css/composition.css: .filt interaction-state parity - a clipped snapshot (or a computed-style assertion) of its OWN box in its hover state, not only rest",
+        "plugins/audit/scripts/ui/report-css/tables.css: .dtoggle interaction-state parity - a clipped snapshot (or a computed-style assertion) of its OWN box in its hover state, not only rest",
+        "plugins/audit/scripts/ui/report-css/tables.css: .shacopy interaction-state parity - a clipped snapshot (or a computed-style assertion) of its OWN box in its hover state, not only rest",
+        "plugins/audit/scripts/ui/report-css/tables.css: tr interaction-state parity - a clipped snapshot (or a computed-style assertion) of its OWN box in its hover state, not only rest"
+      ],
       "notes": [
         {
           "at": "2026-12-11T19:04:41Z",
@@ -224,6 +253,14 @@
         {
           "at": "2026-12-11T20:18:36Z",
           "text": "drive mark: integrated for the start of 2026-12-11T19:55:59Z: {\"followers\":[],\"head\":\"a2cff90ac7e642710e4ff71a104ede3177595436\",\"over\":\"2026-12-11T20:16:50Z.c50acf\",\"paths\":[\"plugins/audit/scripts/_ui_theme.py\",\"plugins/audit/scripts/ui/panel-css/composition.css\",\"plugins/audit/scripts/ui/report-css/forced-colors.css\",\"plugins/audit/scripts/ui/report-css/tables.css\",\"tests/test_render_report.py\",\"tools/ui-tests/table-fit.test.mjs\"],\"regate\":false}"
+        },
+        {
+          "at": "2026-12-11T20:18:53Z",
+          "text": "drive mark: reviewAsked for the start of 2026-12-11T19:55:59Z"
+        },
+        {
+          "at": "2026-12-11T20:19:40Z",
+          "text": "drive mark: reviewAsked for the start of 2026-12-11T19:55:59Z: false"
         }
       ],
       "timing": {
@@ -416,17 +453,24 @@
             "ms": 43349,
             "round": 2,
             "startedAt": "2026-12-11T20:17:32Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 2fb0ee13cf72",
+            "kind": "commit",
+            "ms": 3629,
+            "startedAt": "2026-12-11T20:18:40Z"
+          },
+          {
+            "basis": "durationMs in run 2026-12-11T20:07:00Z.0a6786",
+            "kind": "base",
+            "ms": 291,
+            "runId": "2026-12-11T20:07:00Z.0a6786",
+            "startedAt": "2026-12-11T20:07:00Z"
           }
         ],
         "firstStartedAt": "2026-12-11T19:04:56Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-11T19:04:56Z",
-        "dirtyPaths": 3,
-        "record": "43f731ddcf699d0b67ddabeaaffb8119"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -821,6 +865,57 @@
             "returnDigest": "sha256:f448add5a71b0dd633235c86c6ff78dbdf68e04a0cdace06e79645d354aa7018"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "diverges",
+        "commit": "2fb0ee13cf72",
+        "at": "2026-12-11T20:18:46Z",
+        "return": "P211.1 `reviewerRecord` (start 2026-12-11T19:55:59Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-11T20:15:02Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_render_report.py` in a throwaway tree at HEAD: inline suite plugins/audit/scripts/ui/report-css/tables.css (its test file is its implementation file): it is not Python, and an inline suite's test hunks are read from Python definitions; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: plugins/audit/scripts/ui/panel-css/composition.css does not parse, here or at HEAD, so its new cases cannot be read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate)",
+        "head": "a2cff90ac7e642710e4ff71a104ede3177595436",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "plugins/audit/scripts/_ui_theme.py",
+              "sha256": "sha256:7d08a61fba57171434b8db178a8d7335399a8ea5c1839baaa09a99b2be44d706"
+            },
+            {
+              "path": "plugins/audit/scripts/ui/report-css/forced-colors.css",
+              "sha256": "sha256:8de3f3b0408b386b1ceaedfe9d9c254264deb2dae0a40325ce39af8ad1ef51d3"
+            }
+          ],
+          "sha256": "sha256:19df35f8172007af703bcca7c4a1582fcc97fabf9e1c29048bcbdef013e66ae2"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "plugins/audit/scripts/ui/panel-css/composition.css",
+              "sha256": "sha256:0744f8672fd2fccb96e8eab0a1a51f4558865f7736f84a285e92c9e47889181a"
+            },
+            {
+              "path": "plugins/audit/scripts/ui/report-css/tables.css",
+              "sha256": "sha256:25b147bea39d9d40a58ff6bbc91cf13eabd09e10a7d8dda6483b8dc739b94296"
+            },
+            {
+              "path": "tests/test__ui_theme.py",
+              "sha256": "sha256:15823dde79b6f742644179d427cfe58d4cc989618759e2babe98a98db650f61a"
+            },
+            {
+              "path": "tests/test_render_report.py",
+              "sha256": "sha256:441be41ebf4ecb0fb6b8b264c0890b8ecccbe14c5b2888002e35d643f1bbaee9"
+            },
+            {
+              "path": "tools/ui-tests/table-fit.test.mjs",
+              "sha256": "sha256:93f03e40d62d481496649ab9841e1c90ac07f83e71f4b086c954764ec4f6a8ad"
+            }
+          ],
+          "sha256": "sha256:c9dc835caa5d58c047da01b3b1444df726c807576a8ad04ce8eaf412df198869"
+        }
       }
     },
     {
@@ -840,7 +935,9 @@
         "tests/test__usage_detail.py",
         "tests/test__usage_markdown.py",
         "tests/test__panel_usage.py",
-        "tools/ui-tests/usage-unattributed.test.mjs"
+        "tools/ui-tests/usage-unattributed.test.mjs",
+        "changelog.d/P211.2.fixed.md",
+        "tests/test__report_usage.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -892,6 +989,58 @@
         {
           "at": "2026-12-11T19:47:36Z",
           "text": "writer session 654a4dcd-8234-47f9-969b-049d2158a1d5 round 0: total_cost_usd=2.1414566 (from its own result; stream P211.2.writer.20261211T190758Z.75629.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass, writing-javascript, refactoring-the-assembled-ui"
+        },
+        {
+          "at": "2026-12-11T20:20:33Z",
+          "text": "drive stop: named the untrusted edits for the start of 2026-12-11T19:05:53Z (03a385234431)"
+        },
+        {
+          "at": "2026-12-11T20:21:16Z",
+          "text": "writer session 654a4dcd-8234-47f9-969b-049d2158a1d5 round 1: total_cost_usd=2.2017172 (from its own result; stream P211.2.writer.20261211T202040Z.44907.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass, writing-javascript, refactoring-the-assembled-ui"
+        },
+        {
+          "at": "2026-12-11T20:22:21Z",
+          "text": "drive mark: measured for the start of 2026-12-11T19:05:53Z: \"2026-12-11T20:22:10Z.c8cd9d:sha256-4ae6a2630cc3fb2e8919eaab41add698\""
+        },
+        {
+          "at": "2026-12-11T20:22:27Z",
+          "text": "drive mark: measured for the start of 2026-12-11T19:05:53Z: \"2026-12-11T20:22:24Z.281bb8:sha256-2b8ce0db9165eb3e9bf73ae37a452540\""
+        },
+        {
+          "at": "2026-12-11T20:22:48Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-11T19:05:53Z over round {\"at\":\"2026-12-11T20:22:39Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-11T20:24:11Z",
+          "text": "reviewer session df8e9a56-3d88-49d5-8131-8c4ab92b2ae1 round 0: total_cost_usd=0.39761700000000005 (from its own result; stream P211.2.reviewer.20261211T202256Z.46387.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass, writing-javascript, refactoring-the-assembled-ui"
+        },
+        {
+          "at": "2026-12-11T20:26:11Z",
+          "text": "drive mark: undeclared for the start of 2026-12-11T19:05:53Z: {\"answer\":\"widen\",\"paths\":[\"changelog.d/P211.2.fixed.md\",\"tests/test__report_usage.py\"]}"
+        },
+        {
+          "at": "2026-12-11T20:26:57Z",
+          "text": "files widened by changelog.d/P211.2.fixed.md, tests/test__report_usage.py: widened by the integration answer"
+        },
+        {
+          "at": "2026-12-11T20:27:11Z",
+          "text": "drive mark: scopeAccepted for the start of 2026-12-11T19:05:53Z: {\"scope\":[\"changelog.d/P211.2.fixed.md\",\"plugins/audit/scripts/panel/_panel_usage.py\",\"plugins/audit/scripts/report/_usage_detail.py\",\"plugins/audit/scripts/report/_usage_load.py\",\"plugins/audit/scripts/report/_usage_markdown.py\",\"plugins/audit/scripts/report/_usage_overview.py\",\"plugins/audit/scripts/ui/panel/usage-metrics.js\",\"tests/test__panel_usage.py\",\"tests/test__report_usage.py\",\"tests/test__usage_detail.py\",\"tests/test__usage_load.py\",\"tests/test__usage_markdown.py\",\"tests/test__usage_overview.py\",\"tools/ui-tests/usage-unattributed.test.mjs\"],\"why\":\"widened by the integration answer\"}"
+        },
+        {
+          "at": "2026-12-11T20:27:27Z",
+          "text": "drive mark: integrated for the start of 2026-12-11T19:05:53Z: {\"followers\":[],\"head\":\"2fb0ee13cf72ed34a4a4f19fe3d2b2b8dc8accf8\",\"over\":\"2026-12-11T20:22:24Z.281bb8\",\"paths\":[\"changelog.d/P211.2.fixed.md\",\"plugins/audit/scripts/panel/_panel_usage.py\",\"plugins/audit/scripts/report/_usage_detail.py\",\"plugins/audit/scripts/report/_usage_load.py\",\"plugins/audit/scripts/report/_usage_markdown.py\",\"plugins/audit/scripts/report/_usage_overview.py\",\"plugins/audit/scripts/ui/panel/usage-metrics.js\",\"tests/test__panel_usage.py\",\"tests/test__report_usage.py\",\"tests/test__usage_detail.py\",\"tests/test__usage_load.py\",\"tests/test__usage_markdown.py\",\"tests/test__usage_overview.py\",\"tools/ui-tests/usage-unattributed.test.mjs\"],\"regate\":true}"
+        },
+        {
+          "at": "2026-12-11T20:31:51Z",
+          "text": "drive mark: measured for the start of 2026-12-11T19:05:53Z: \"2026-12-11T20:31:38Z.3572f4:sha256-d77f9ea9aece636d12bcdefadf21fd9b\""
+        },
+        {
+          "at": "2026-12-11T20:38:54Z",
+          "text": "drive mark: rerun for the start of 2026-12-11T19:05:53Z: \"2026-12-11T20:31:38Z.3572f4\""
+        },
+        {
+          "at": "2026-12-11T20:41:27Z",
+          "text": "drive mark: measured for the start of 2026-12-11T19:05:53Z: \"2026-12-11T20:41:24Z.340139:sha256-0453025e0b1e527a567a369639d77ec8\""
         }
       ],
       "timing": {
@@ -908,6 +1057,80 @@
             "ms": 1772831,
             "round": 1,
             "startedAt": "2026-12-11T19:07:58Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P211.2.20261211T190553Z.1.jsonl",
+            "kind": "wait",
+            "ms": 13000,
+            "startedAt": "2026-12-11T20:20:27Z"
+          },
+          {
+            "basis": "durationMs in session record P211.2.20261211T190553Z.1.jsonl",
+            "kind": "writer",
+            "ms": 28860,
+            "round": 2,
+            "startedAt": "2026-12-11T20:20:40Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-11T20:21:27Z",
+            "ms": 21056,
+            "basis": "selectionMs in run 2026-12-11T20:22:10Z.c8cd9d's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-11T20:22:10Z.c8cd9d"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-11T20:21:49Z",
+            "ms": 21623,
+            "basis": "durationMs in run 2026-12-11T20:22:10Z.c8cd9d's record (run-test-gate --record)",
+            "runId": "2026-12-11T20:22:10Z.c8cd9d"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-11T20:22:10Z.c8cd9d",
+            "kind": "wait",
+            "ms": 5000,
+            "startedAt": "2026-12-11T20:21:22Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P211.2.20261211T190553Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 6000,
+            "startedAt": "2026-12-11T20:22:50Z"
+          },
+          {
+            "basis": "durationMs in session record P211.2.20261211T190553Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 60813,
+            "round": 1,
+            "startedAt": "2026-12-11T20:22:56Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-11T20:27:46Z",
+            "ms": 109275,
+            "basis": "selectionMs in run 2026-12-11T20:31:38Z.3572f4's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-11T20:31:38Z.3572f4"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-11T20:29:36Z",
+            "ms": 113388,
+            "basis": "durationMs in run 2026-12-11T20:31:38Z.3572f4's record (run-test-gate --record)",
+            "runId": "2026-12-11T20:31:38Z.3572f4"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-11T20:39:21Z",
+            "ms": 98512,
+            "basis": "selectionMs in run 2026-12-11T20:41:24Z.340139's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-11T20:41:24Z.340139"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-11T20:41:00Z",
+            "ms": 24335,
+            "basis": "durationMs in run 2026-12-11T20:41:24Z.340139's record (run-test-gate --record)",
+            "runId": "2026-12-11T20:41:24Z.340139"
           }
         ],
         "firstStartedAt": "2026-12-11T19:05:53Z"
@@ -933,8 +1156,359 @@
           "head": "a2cff90ac7e642710e4ff71a104ede3177595436",
           "startedAt": "2026-12-11T19:07:58Z",
           "ms": 1772831
+        },
+        {
+          "role": "writer",
+          "start": "20261211T190553Z",
+          "seq": 1,
+          "round": 1,
+          "sessionId": "654a4dcd-8234-47f9-969b-049d2158a1d5",
+          "record": ".claude/state/sessions/drive/P211.2.20261211T190553Z.1.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 2.2017172,
+          "stream": ".claude/state/sessions/P211.2.writer.20261211T202040Z.44907.jsonl",
+          "head": "a2cff90ac7e642710e4ff71a104ede3177595436",
+          "startedAt": "2026-12-11T20:20:40Z",
+          "ms": 28860
+        },
+        {
+          "role": "reviewer",
+          "start": "20261211T190553Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "df8e9a56-3d88-49d5-8131-8c4ab92b2ae1",
+          "record": ".claude/state/sessions/drive/P211.2.20261211T190553Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.39761700000000005,
+          "stream": ".claude/state/sessions/P211.2.reviewer.20261211T202256Z.46387.jsonl",
+          "head": "2fb0ee13cf72ed34a4a4f19fe3d2b2b8dc8accf8",
+          "startedAt": "2026-12-11T20:22:56Z",
+          "ms": 60813
         }
-      ]
+      ],
+      "lastRun": {
+        "runId": "2026-12-11T20:41:24Z.340139",
+        "status": "passed",
+        "durationMs": 24335,
+        "failed": [],
+        "observations": {
+          "ranTotal": 5,
+          "countsBasis": "1 of 3 step(s) printed a summary this reader counted; pre-gate/preGate and 1 more did not, so this total is a floor and not a size",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test__panel_usage.py",
+            "tests/test__usage_detail.py",
+            "tests/test__usage_load.py",
+            "tests/test__usage_markdown.py",
+            "tests/test__usage_overview.py",
+            "tools/ui-tests/usage-unattributed.test.mjs"
+          ],
+          "coverageBasis": "the runner named 13 path(s); the work under test declares 14 file(s); 1 of them are test paths, matched to the files they are named after; among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 9 more; declared but not named by the run: changelog.d/P211.2.fixed.md, plugins/audit/scripts/panel/_panel_usage.py, plugins/audit/scripts/report/_usage_detail.py and 5 more; breadth: the run named 7 suite path(s) and this task declares 14 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": false,
+        "gateReach": {
+          "gaps": [
+            {
+              "path": "plugins/audit/scripts/ui/panel/usage-metrics.js",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__panel_page.py",
+                "tests/test__panel_ui.py",
+                "tests/test__refs.py",
+                "tests/test_panel_server.py"
+              ]
+            },
+            {
+              "path": "tests/test__report_usage.py",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__refs.py",
+                "tests/test__report_usage.py",
+                "tests/test__affected_tests.py",
+                "tests/test__deps.py",
+                "tests/test__help_lints.py",
+                "tests/test__output.py",
+                "tests/test__output_lints.py",
+                "tests/test__panel_settings.py",
+                "tests/test_derive_phase_gate.py",
+                "tests/test_drive_phase.py",
+                "tests/test_run_test_gate.py",
+                "tests/test_stamp_verification.py",
+                "tools/_suite.py",
+                "tools/affected.py",
+                "tools/count-ui-pins.py",
+                "tools/sweep-selftests.py"
+              ]
+            }
+          ]
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:0e4aa6e499cd3aca6bb21852b8c11bbd29eb5ecd0d86b6c26dbe7b4730e6341d",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          ".claude/hooks/guard-uncommitted.py",
+          ".claude/hooks/require-claim-block.py",
+          "tests/test__ado_connect.py",
+          "tests/test__ado_conventions.py",
+          "tests/test__ado_drift.py",
+          "tests/test__ado_fetch.py",
+          "tests/test__ado_fields.py",
+          "tests/test__ado_parent.py",
+          "tests/test__ado_tracked.py",
+          "tests/test__affected_tests.py",
+          "tests/test__areas.py",
+          "tests/test__branch.py",
+          "tests/test__claude_home.py",
+          "tests/test__clause_coverage.py",
+          "tests/test__cli_fmt.py",
+          "tests/test__commit_trail.py",
+          "tests/test__config.py",
+          "tests/test__config_rules.py",
+          "tests/test__config_rules_lints.py",
+          "tests/test__decide.py",
+          "tests/test__demo_cast.py",
+          "tests/test__deps.py",
+          "tests/test__doctor_ado.py",
+          "tests/test__doctor_completions.py",
+          "tests/test__doctor_hygiene.py",
+          "tests/test__doctor_policy.py",
+          "tests/test__doctor_report.py",
+          "tests/test__doctor_setup.py",
+          "tests/test__doctor_trail.py",
+          "tests/test__evidence_io.py",
+          "tests/test__evidence_view.py",
+          "tests/test__excerpt.py",
+          "tests/test__filed_returns.py",
+          "tests/test__fmt.py",
+          "tests/test__gate_derive.py",
+          "tests/test__gate_feed.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py"
+        ],
+        "deferredDropped": 153,
+        "reuseKey": "1:sha256:20913d04d3129c665341776dd9228589cc3c8c8737818525844b6901c3c8b899",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-11T20:41:00Z",
+        "selectionMs": 98512,
+        "at": "2026-12-11T20:41:24Z",
+        "testedState": {
+          "head": "2fb0ee13",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:2828c0a6830780f2b31109815c8e3286b9eb6d7fcfdd7684c5f131a97a1aa487",
+          "scopeBasis": "14 declared file(s); 14 read, 0 missing",
+          "scopeListDigest": "sha256:d96548970059a99b9fcde5a81c7480850e7cde7c74e2ef03605d288724c4765b",
+          "dirtyDigest": "sha256:729a42de8f514928dc4a4d2ed197728d65349e4bcd571cf5b13704333938d81a",
+          "dirtyBasis": "git described the tree before the run; 14 dirty path(s)",
+          "treeKey": "f2a22cabdf42"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 22319,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test__usage_detail.py tests/test__usage_overview.py tests/test__usage_load.py tests/test__usage_markdown.py tests/test__panel_usage.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 979,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 221,
+              "files": [
+                {
+                  "path": "tests/test__usage_detail.py",
+                  "cases": 59,
+                  "seconds": 0.8
+                },
+                {
+                  "path": "tests/test__usage_load.py",
+                  "cases": 37,
+                  "seconds": 0.4
+                },
+                {
+                  "path": "tests/test__usage_markdown.py",
+                  "cases": 37,
+                  "seconds": 0.4
+                },
+                {
+                  "path": "tests/test__usage_overview.py",
+                  "cases": 43,
+                  "seconds": 0.4
+                },
+                {
+                  "path": "tests/test__panel_usage.py",
+                  "cases": 45,
+                  "seconds": 0.5
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (5 timed); tests/test__usage_detail.py 0.8s; tests/test__panel_usage.py 0.5s; tests/test__usage_load.py 0.4s",
+            "command": "python3 tools/sweep-selftests.py tests/test__usage_detail.py tests/test__usage_overview.py tests/test__usage_load.py tests/test__usage_markdown.py tests/test__panel_usage.py"
+          },
+          {
+            "name": "npx vitest run tools/ui-tests/usage-unattributed.test.mjs",
+            "exit": 0,
+            "ran": 5,
+            "measured": "checks",
+            "durationMs": 984,
+            "suiteReader": "vitest",
+            "command": "npx vitest run tools/ui-tests/usage-unattributed.test.mjs"
+          }
+        ],
+        "machine": "this run had the machine to itself",
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-11T20:22:10Z.c8cd9d",
+            "launch": "2026-12-11T20:21:22Z-ac008a07",
+            "status": "passed",
+            "at": "2026-12-11T20:22:10Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-11T20:41:24Z.340139",
+        "status": "passed",
+        "at": "2026-12-11T20:41:24Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-11T19:05:53Z",
+        "round": 2,
+        "at": "2026-12-11T20:41:38Z",
+        "scopeDigest": "sha256:2828c0a6830780f2b31109815c8e3286b9eb6d7fcfdd7684c5f131a97a1aa487",
+        "scope": [
+          "plugins/audit/scripts/report/_usage_load.py",
+          "plugins/audit/scripts/report/_usage_overview.py",
+          "plugins/audit/scripts/report/_usage_detail.py",
+          "plugins/audit/scripts/report/_usage_markdown.py",
+          "plugins/audit/scripts/panel/_panel_usage.py",
+          "plugins/audit/scripts/ui/panel/usage-metrics.js",
+          "tests/test__usage_load.py",
+          "tests/test__usage_overview.py",
+          "tests/test__usage_detail.py",
+          "tests/test__usage_markdown.py",
+          "tests/test__panel_usage.py",
+          "tools/ui-tests/usage-unattributed.test.mjs",
+          "changelog.d/P211.2.fixed.md",
+          "tests/test__report_usage.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P211.2.fixed.md, plugins/audit/scripts/panel/_panel_usage.py, plugins/audit/scripts/report/_usage_detail.py, plugins/audit/scripts/report/_usage_load.py, plugins/audit/scripts/report/_usage_markdown.py, plugins/audit/scripts/report/_usage_overview.py, plugins/audit/scripts/ui/panel/usage-metrics.js, tests/test__panel_usage.py, tests/test__report_usage.py, tests/test__usage_detail.py, tests/test__usage_load.py, tests/test__usage_markdown.py, tests/test__usage_overview.py, tools/ui-tests/usage-unattributed.test.mjs; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P211.2 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__usage_detail.py: with a '--' bucket 400x the largest phase, the largest phase's stack is drawn at 100% width and no stack row is labelled with the unattributed word (red before: the largest phase at about 0.25% and an unattributed row)",
+            "tests/test__usage_overview.py: the By phase list scales among phases and prints one unattributed statement carrying tokens, share of all spend, the main-loop/subagent split and the --attr unattributed pointer (red before: an unattributed bar row setting the peak and no statement)",
+            "tests/test__usage_load.py: the unattributed block names the tokens dated before the plan's first task start as a first-run backfill with that date, and carries no backfill part when no row predates it (allow case: proves the part is derived, not always printed)",
+            "tests/test__usage_markdown.py: the By phase table has no unattributed row and the same statement follows it (red before: an unattributed row ranked first)",
+            "tools/ui-tests/usage-unattributed.test.mjs: uBars over phase facts with a dominant '--' draws the largest phase at full width and appends one unattributed note; over model facts nothing is excluded (red before: the largest phase near 0% width)"
+          ],
+          "redFirst": {
+            "at": "2026-12-11T20:22:30Z",
+            "basis": "no one command runs every suite the task adds (tests/test__usage_detail.py, tests/test__usage_overview.py, tests/test__usage_load.py, tests/test__usage_markdown.py, tools/ui-tests/usage-unattributed.test.mjs), and red-first grades one run, so tests/test__usage_detail.py, tests/test__usage_overview.py, tests/test__usage_load.py, tests/test__usage_markdown.py, tools/ui-tests/usage-unattributed.test.mjs would go unrun: `python3 tools/sweep-selftests.py tests/test__usage_detail.py tests/test__usage_overview.py tests/test__usage_load.py tests/test__usage_markdown.py tests/test__panel_usage.py` names tests/test__usage_detail.py, tests/test__usage_overview.py, tests/test__usage_load.py, tests/test__usage_markdown.py; `npx vitest run tools/ui-tests/usage-unattributed.test.mjs` names tools/ui-tests/usage-unattributed.test.mjs",
+            "head": "2fb0ee13cf72ed34a4a4f19fe3d2b2b8dc8accf8",
+            "status": "could-not-prove"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:edbd2a2e0714603a08c9c19e4801db1c2e723384b24aaebe60639e09b9bee2b2\",\"dirtyDigest\":\"sha256:d13d033460caf23a2b34a135022d3dd9f1fa2cd793fa20d7c9f7fc7910cda7a3\",\"dirtyPaths\":{\"changelog.d/P211.2.fixed.md\":\"b304264c61b33e87\",\"plugins/audit/scripts/panel/_panel_usage.py\":\"24bd42771000b85e\",\"plugins/audit/scripts/report/_usage_detail.py\":\"39e4aa01dd3b0d98\",\"plugins/audit/scripts/report/_usage_load.py\":\"6e832c1937073d39\",\"plugins/audit/scripts/report/_usage_markdown.py\":\"e9628ede4febe7eb\",\"plugins/audit/scripts/report/_usage_overview.py\":\"9a73575d742052ca\",\"plugins/audit/scripts/ui/panel/usage-metrics.js\":\"6e218ade15c18349\",\"tests/test__panel_usage.py\":\"221bd1cf16c0a2b7\",\"tests/test__report_usage.py\":\"c1c61b889108f190\",\"tests/test__usage_detail.py\":\"d1d91ecd5bfa34b9\",\"tests/test__usage_load.py\":\"c39c1042b085a405\",\"tests/test__usage_markdown.py\":\"b60a4f3610d99c86\",\"tests/test__usage_overview.py\":\"fe9e41af88f1ed24\",\"tools/ui-tests/usage-unattributed.test.mjs\":\"3e366c391fb51b49\"},\"head\":\"2fb0ee13\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"plugins/audit/scripts/panel/_panel_usage.py\",\"plugins/audit/scripts/report/_usage_detail.py\",\"plugins/audit/scripts/report/_usage_load.py\",\"plugins/audit/scripts/report/_usage_markdown.py\",\"plugins/audit/scripts/report/_usage_overview.py\",\"plugins/audit/scripts/ui/panel/usage-metrics.js\",\"tests/test__panel_usage.py\",\"tests/test__usage_detail.py\",\"tests/test__usage_load.py\",\"tests/test__usage_markdown.py\",\"tests/test__usage_overview.py\",\"tools/ui-tests/usage-unattributed.test.mjs\"],\"scopeDigest\":\"sha256:ca2091496b2b49148696c7928d16c4f6085d5945986430e120870a8c0bea7945\",\"v\":2}",
+          "writerClaim": "All five clauses are delivered, and the full `vitest run` passes. Each one is a test I added. I'm resending the answer because my last message put the JSON before the `claims:` block instead of at the end. The line numbers below are re-read from the files. The load clause is covered by `ul4b` (backfill named, with its date) and `ul4c`/`ul4d` (no backfill part); the line given is `ul4a`, the first case of that group.\n\nclaims:\n- Backfill part: derived, present only when a row of the bucket predates `plan_start`; `ul4c` and `ul4d` cover the case with none.\n- Divide guards: there is no `or 1`; the share goes through `_viz._hover_share` and `uShare`/`uPct`.\n- Red-first: the JS cases were red against HEAD's `usage-metrics.js`, and `ud23`, `ud23b` and `ud23c` were red against HEAD's `_usage_detail.py`. The overview, load and markdown cases were not proven red.\n- Not measured: a full-tree sweep never completed. Two sweeps competing for cores timed out `test__output_lints`. That suite passed on its own run, but the rest of the tree was not swept after my last edits.\n\n```json\n{\n  \"1\": {\"delivered\": true, \"file\": \"tests/test__usage_detail.py\", \"line\": 363},\n  \"2\": {\"delivered\": true, \"file\": \"tests/test__usage_overview.py\", \"line\": 332},\n  \"3\": {\"delivered\": true, \"file\": \"tests/test__usage_load.py\", \"line\": 104},\n  \"4\": {\"delivered\": true, \"file\": \"tests/test__usage_markdown.py\", \"line\": 144},\n  \"5\": {\"delivered\": true, \"file\": \"tools/ui-tests/usage-unattributed.test.mjs\", \"line\": 66}\n}\n```",
+          "diffPaths": [
+            "changelog.d/P211.2.fixed.md",
+            "plugins/audit/scripts/panel/_panel_usage.py",
+            "plugins/audit/scripts/report/_usage_detail.py",
+            "plugins/audit/scripts/report/_usage_load.py",
+            "plugins/audit/scripts/report/_usage_markdown.py",
+            "plugins/audit/scripts/report/_usage_overview.py",
+            "plugins/audit/scripts/ui/panel/usage-metrics.js",
+            "tests/test__panel_usage.py",
+            "tests/test__report_usage.py",
+            "tests/test__usage_detail.py",
+            "tests/test__usage_load.py",
+            "tests/test__usage_markdown.py",
+            "tests/test__usage_overview.py",
+            "tools/ui-tests/usage-unattributed.test.mjs"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n- Backfill part: derived, present only when a row of the bucket predates `plan_start`; `ul4c` and `ul4d` cover the case with none.\n- Divide guards: there is no `or 1`; the share goes through `_viz._hover_share` and `uShare`/`uPct`.\n- Red-first: the JS cases were red against HEAD's `usage-metrics.js`, and `ud23`, `ud23b` and `ud23c` were red against HEAD's `_usage_detail.py`. The overview, load and markdown cases were not proven red.\n- Not measured: a full-tree sweep never completed. Two sweeps competing for cores timed out `test__output_lints`. That suite passed on its own run, but the rest of the tree was not swept after my last edits.",
+          "testsAddGaps": [
+            "tests/test__usage_detail.py: with a '--' bucket 400x the largest phase, the largest phase's stack is drawn at 100% width and no stack row is labelled with the unattributed word (red before: the largest phase at about 0.25% and an unattributed row) - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tests/test__usage_overview.py: the By phase list scales among phases and prints one unattributed statement carrying tokens, share of all spend, the main-loop/subagent split and the --attr unattributed pointer (red before: an unattributed bar row setting the peak and no statement) - no case id bound (`casesAdded[1]` is absent or not an id)",
+            "tests/test__usage_load.py: the unattributed block names the tokens dated before the plan's first task start as a first-run backfill with that date, and carries no backfill part when no row predates it (allow case: proves the part is derived, not always printed) - no case id bound (`casesAdded[2]` is absent or not an id)",
+            "tests/test__usage_markdown.py: the By phase table has no unattributed row and the same statement follows it (red before: an unattributed row ranked first) - no case id bound (`casesAdded[3]` is absent or not an id)",
+            "tools/ui-tests/usage-unattributed.test.mjs: uBars over phase facts with a dominant '--' draws the largest phase at full width and appends one unattributed note; over model facts nothing is excluded (red before: the largest phase near 0% width) - no case id bound (`casesAdded[4]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps",
+          "reboundByDrive": {
+            "act": "widen: the declared files grew by changelog.d/P211.2.fixed.md, tests/test__report_usage.py after the writer's claim was filed; and its integration: the member's tree was carried into the phase tree",
+            "by": "drive-phase.py",
+            "at": "2026-12-11T20:41:37Z",
+            "head": "2fb0ee13cf72ed34a4a4f19fe3d2b2b8dc8accf8",
+            "from": "sha256:ca2091496b2b49148696c7928d16c4f6085d5945986430e120870a8c0bea7945",
+            "round": 1,
+            "why": "the drive moved the declared-work digest, not the writer: the files the claim was filed over still hash to its digest in the tree the writer wrote"
+          }
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-11T19:05:53Z",
+        "at": "2026-12-11T20:24:14Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "plugins/audit/scripts/ui/panel/usage-metrics.js:362-383",
+              "issue": "The panel re-words the unattributed statement in JavaScript, while the report and the Markdown twin build it in `_usage_load._unattributed_statement`. The text has already drifted: the Python all-unattributed lead is 'No phase bars: all spend in this ledger is unattributed.' and the JS lead is 'No phase bars: every row here is unattributed.'. The Python side also adds the tail 'Shares in the list above are of all spend, this included.', which the JS never prints. The pointer string `/audit:usage --attr unattributed` is also written in both languages. Nothing ties the two wordings together. The panel does have to recompute over filtered facts, so the duplication is partly forced.",
+              "resolution": "Add a vitest case that compares the JS note text with `_usage_load._unattributed_statement` over the same numbers. Alternatively, ship the sentence template and pointer from `_panel_usage` so the wording is held in one place. Say the share base next to the panel's list too, as the report does."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": "plugins/audit/scripts/ui/panel/usage-metrics.js:403",
+              "issue": "The unattributed phase or task row is no longer a bar, so a reader can no longer click it to set `UF[dim]` to the '--' bucket. No replacement control was added, and the note points only at the CLI. This is the one interaction removed along with the bar.",
+              "resolution": "Make this a deliberate choice and say so in the changelog fragment. Alternatively, put a 'filter to unattributed' link in the note."
+            },
+            {
+              "id": 3,
+              "severity": "low",
+              "file": "plugins/audit/scripts/panel/_panel_usage.py:262-276",
+              "issue": "`_plan_start` is a second implementation of `_usage_load.plan_start`. It walks `_mio.iter_tasks` and calls `hour_bucket` on the raw string. The report version uses `_report_html._tasks_by_id`, where the last duplicate id wins, and `_iso_day` on the epoch. The two answer the same on the one fixture in `tests/test__panel_usage.py`. A plan with duplicate task ids, or a `startedAt` carrying a non-UTC offset, is not covered.",
+              "resolution": "Extend the parity case with a duplicate task id and an offset `startedAt` string."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Task clause: 'exclude the unattributed bucket from the bars and from the scale on all four, for phase and task alike, and state it once beside the chart.' The diff does this on all four surfaces. `_phase_stacks` filters '--' out before `peak`. `_ranked` filters it for byPhase, and `grand` still counts it so shares stay shares of all spend. The Markdown By phase table drops the row and prints the statement after it. `uBars` filters '--' for the phase and task dimensions. Clause: 'Compute that statement once, as data, in report/_usage_load.py'. `unattributed_block` is added and returned as `unattributed` beside `byPhase`. It carries tokens, `allTokens`, `mainLoopTokens` and `subagentTokens` (rows without vs with `agentId`), `backfillTokens` and `backfillBefore` only when a row predates the plan start, and the pointer. Clause: 'pass it from panel/_panel_usage.py rather than recomputing it in JS'. `planStart` is added to the payload and the JS reads `USAGE.planStart`. The panel splits main loop from subagents on `agent === 'orchestrator'`, as the clause says to. Clause: 'A plan whose ledger is entirely unattributed draws no phase bars and says so'. Cases `ud23c`, `uo26c`, `um12b` and the JS 'draws no bars' case cover it. The clauses 'no `or 1` divide guards' and 'do not touch _usage_core.py or PLUGIN-BUILD-GUIDE.md / do not re-render' hold: the diff touches neither, and the shares go through `_hover_share` and `uShare`. The report has no ranked task list, so 'task alike' applies only to the panel, which is handled. The filed claim describes the diff accurately. The tests the writer said it did not prove red (overview, load and markdown) match the declared gaps. A caveat on this: the writer says the JS and detail cases were red against HEAD, but gives no command or exit code, so I cannot confirm it. I did not run the full-tree sweep. The recorded gate passed. Dependants: `_report_usage.py` reads `u['unattributed']` through `_ranked` and `_usage_md`; `tests/test__report_usage.py` was updated for the new shape. The `_ui_theme` import was removed from three modules. The new `_usage_load` import of `_usage_viz` goes to a lower layer, which `_deps.LAYERS` allows.",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "The drive filed `could-not-prove`, giving as its reason that no single command runs every suite the task adds (the sweep names the four Python suites and vitest names the `.mjs` one), so red-first, which grades one run, would leave suites unrun. That reason holds. The writer's own claim that the JS and `ud23*` cases were red against HEAD quotes no command or exit status, so I do not upgrade it to `proved`. I never saw any of these tests red.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "The gate selects the `tests/test__usage_detail.py`, `tests/test__usage_overview.py`, `tests/test__usage_load.py`, `tests/test__usage_markdown.py` and `tests/test__panel_usage.py` suites through `tools/sweep-selftests.py`, and `tools/ui-tests/usage-unattributed.test.mjs` through vitest. I read the cases the diff adds or rewrites, plus the neighbouring `_ranked`, `_phase_stacks` and `uBars` code. None of them would still pass with the behaviour deleted. Each asserts a rendered width or a statement fragment that the removed code could not produce, and the allow cases (`ul4c`, `ul4d`, the JS model-dimension case and the no-backfill case) check absence. I did not read every unchanged case in those five suites, so this applies to the touched region only."
+          },
+          "verdict": "findings",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-11T19:05:53Z",
+            "round": 1,
+            "tag": "2026-12-11T19:05:53Z round 1 sha256:8938d7c5fdeaaf80fec516ac04d74a2540478ce064822230e4343f6b7d0c93f8",
+            "returnDigest": "sha256:baa20840073c2f778382b9ba3ff63641ab230154151f29e99893eb59f140b24e"
+          }
+        }
+      }
     },
     {
       "id": "P211.3",
@@ -1704,7 +2278,13 @@
       "startedAt": null,
       "completedAt": null,
       "verifiedBy": [],
-      "blockedReason": "waits for phase P209, which edits the same files; unblocked once P209 has landed and this phase is rebased on it"
+      "blockedReason": "waits for phase P209, which edits the same files; unblocked once P209 has landed and this phase is rebased on it",
+      "notes": [
+        {
+          "at": "2026-12-11T20:20:05Z",
+          "text": "Carried from the review of P211.1 (med): the hover-state parity of .filt, .dtoggle, .shacopy and a task row is proved in tests/test_render_report.py only by counting a label string in tools/check-report-interactive.mjs and by a stylesheet-source read, which cannot see a hover rule beaten by specificity or order. This task owns the browser gate: add a real hover probe of each control's own box there, and replace the label-count cases with it."
+        }
+      ]
     }
   ],
   "request": "owner decision 2026-12-11: fix the three med usage/report bugs filed that day - table headers outside the Phases section stick one filter-bar height too low; the documented way to share the usage ledger contradicts doctor and stops at the next month, so per-person views show only the local author; one unattributed usage bucket sets the scale of every phase chart - and add a one-time backfill placing the ledger rows of sessions run by plugin 3.6-3.9 on their tasks. Owner accepted both per-person routes: who did a task from the git author of its commit, and the committed session.ran row carrying the author and per-model tokens, with a config switch",
@@ -1719,17 +2299,28 @@
   ],
   "drive": {
     "stop": {
-      "at": "2026-12-11T20:07:11Z",
-      "decision": "gate-red",
-      "subject": "P211.1",
-      "basis": "GATE RED: python3 tools/sweep-selftests.py tests/test_render_report.py plugins/a; still red after 2 resume rounds, named in the task's notes",
+      "at": "2026-12-11T20:35:21Z",
+      "decision": "gate-red-writer",
+      "subject": "P211.2",
+      "basis": "GATE RED: npx vitest run tools/ui-tests/usage-unattributed.test.mjs; session 654a4dcd, round 2/2",
       "options": [
+        "resume",
         "retry",
         "rerun",
         "block"
       ]
     },
     "waves": 1,
+    "answer": {
+      "word": "rerun",
+      "reason": "vitest passes 5/5 in both the task tree and the phase tree now that the phase tree has node_modules",
+      "at": "2026-12-11T20:38:37Z"
+    },
+    "signOff": {
+      "continued": [
+        "P211.1 intent diverges: the med finding is carried to P211.10, which owns the browser gate; the low is in the phase findings"
+      ]
+    },
     "wave": {
       "id": "P211-w1",
       "base": "a2cff90ac7e642710e4ff71a104ede3177595436",
@@ -1960,12 +2551,10 @@
         "docs/audit/phases/P207.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P211.1"
       ]
-    },
-    "answer": {
-      "word": "resume",
-      "reason": "clauses 5-7 cite tools/check-report-interactive.mjs, which this task does not change; cite the source-level hover cases you added in tests/test_render_report.py instead, and end the message with the JSON object alone",
-      "at": "2026-12-11T20:05:10Z"
     }
   },
   "reviewPerTask": "signals",

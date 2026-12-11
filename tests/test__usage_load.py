@@ -95,6 +95,42 @@ def _cases(check):
           all(len(v) == 24 for v in got.values()))
 
     # --- _pricing_stale, both directions ---
+    # --- the unattributed block ---
+    _rows = [_row("2026-06-20T01", tokens=4000, phaseId=None, taskId=None),
+             _row("2026-07-02T01", tokens=1000, phaseId=None, taskId=None,
+                  agentId="a1"),
+             _row("2026-07-02T02", tokens=500)]
+    _b = M.unattributed_block(_rows, "2026-07-01", _UL)
+    check("ul4a the unattributed block carries the tokens, the grand total WITH "
+          "the bucket in it, and the main-loop / subagent split (rows with no "
+          "agentId vs with one)",
+          _b["tokens"] == 5000 and _b["allTokens"] == 5500
+          and _b["mainLoopTokens"] == 4000 and _b["subagentTokens"] == 1000
+          and _b["pointer"] == "/audit:usage --attr unattributed", _b)
+    check("ul4b ...and the part dated before the plan's first task start is "
+          "named a first-run backfill of older transcripts, with that date as "
+          "its basis",
+          _b["backfillTokens"] == 4000 and _b["backfillBefore"] == "2026-07-01"
+          and "first-run backfill of older transcripts" in _b["statement"]
+          and "dated before 2026-07-01" in _b["statement"], _b["statement"])
+    _c = M.unattributed_block(_rows, "2026-06-01", _UL)
+    check("ul4c ...and with no row before that date there is NO backfill part "
+          "- derived, not always printed",
+          "backfillTokens" not in _c and "backfill" not in _c["statement"], _c)
+    check("ul4d ...nor is one named when the plan records no task start",
+          "backfillTokens" not in M.unattributed_block(_rows, None, _UL))
+    check("ul4e ...and a ledger with no unattributed spend has no block",
+          M.unattributed_block(_rows[2:], "2026-07-01", _UL) is None)
+    _plan = {"phases": [{"id": "P0", "tasks": [
+        {"id": "P0.1", "startedAt": "2026-07-03T10:00:00Z"},
+        {"id": "P0.2", "startedAt": "2026-07-01T09:00:00Z"},
+        {"id": "P0.3", "startedAt": "garbage"}, {"id": "P0.4"}]}]}
+    check("ul4f the plan's start is the EARLIEST readable task start, as a day; "
+          "None when no task records one",
+          M.plan_start(_plan, _UL) == "2026-07-01"
+          and M.plan_start({"phases": [{"id": "P0", "tasks": [
+              {"id": "P0.1"}]}]}, _UL) is None)
+
     check("ul5 a price table more than max_days older than the ledger's "
           "NEWEST day is stale",
           M._pricing_stale("2026-01-01", "2026-07-01") is True)

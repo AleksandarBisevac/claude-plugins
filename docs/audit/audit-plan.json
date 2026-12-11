@@ -14934,7 +14934,8 @@
       "P131.1",
       "P199.13",
       "P199.14",
-      "P211.5"
+      "P211.5",
+      "P211.2"
     ],
     "tests/test__runner_collects.py": [
       "P131.1",
@@ -17460,6 +17461,9 @@
     ],
     "tools/ui-tests/usage-authors.test.mjs": [
       "P211.6"
+    ],
+    "changelog.d/P211.2.fixed.md": [
+      "P211.2"
     ]
   },
   "bugs": [

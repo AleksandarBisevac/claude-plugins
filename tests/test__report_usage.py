@@ -60,7 +60,11 @@ def _cases(check):
                      "b@x.io": {"tokens": 500000, "costUSD": 4.3, "msgs": 12}},
         "byAgent": {}, "phaseTitles": {"P1": "Alpha"},
         "phaseModel": {"P1": {"claude-opus-5": 900000, "claude-haiku-4-5": 100000},
+                       "P2": {"claude-opus-5": 500000},
                        "--": {"claude-haiku-4-5": 500000}},
+        # `_usage_load.unattributed_block`'s shape; its own cases pin the numbers.
+        "unattributed": {"statement": "Unattributed spend (no phase) is "
+                                      "500.0K tokens, 33% of all spend."},
         "daily": {"2026-08-01": 900000, "2026-08-02": 600000},
         "heatmap": [[0] * 24 for _ in range(7)],
         "showCost": True, "pricingAsOf": "2026-08-06",
@@ -85,16 +89,17 @@ def _cases(check):
     uh = M._usage_section(_u)
     um = M._usage_md(_u)
 
-    # uc: the empty bucket is named, not printed as its storage key.
+    # uc: the spend with no phase is no row; the statement carries it.
     _uc_html = M._ranked(_u, "byPhase", "By phase")
-    check("uc the phase with no id is named from the shared label map in the "
-          "ranked list, and its storage key never reaches the page",
-          _theme.UNCATEGORIZED in _uc_html
-          and "-- unattributed" not in _uc_html
-          and ">--<" not in _uc_html)
+    check("uc the phase with no id is not a row of the ranked list - neither by "
+          "its word nor by its storage key - and its statement follows the bars",
+          _theme.UNCATEGORIZED not in _uc_html and ">--<" not in _uc_html
+          and "Unattributed spend (no phase)" in _uc_html)
     _uc_md = M._usage_md(_u)
-    check("uc ...and the Markdown twin says the same word, in the same table",
-          _theme.UNCATEGORIZED in _uc_md and "| -- |" not in _uc_md)
+    check("uc ...and the Markdown twin has no such row in its table and states "
+          "the same sentence",
+          "| -- |" not in _uc_md and _theme.UNCATEGORIZED not in _uc_md
+          and "Unattributed spend (no phase)" in _uc_md)
     check("u3 stat tiles carry compacted totals and equivalent cost",
           "1.5M" in uh and "$12.35" in uh and "equivalent cost" in uh)
     # This case read `"2026-08-06" in uh` for four releases and asserted nothing:

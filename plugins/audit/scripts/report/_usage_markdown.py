@@ -46,7 +46,6 @@ import _output  # noqa: E402  (the anchor: install_path, py_files, safe_stdio)
 
 _output.install_path()
 
-import _ui_theme as _theme  # noqa: E402  (the one place a machine value gets its words)
 
 import _usage_viz as _viz  # noqa: E402  (the section's number formatting and marks)
 from _usage_economics import (  # noqa: E402  (the one coverage sentence, the one rate basis)
@@ -129,28 +128,32 @@ def _usage_md(u):
     if cli:
         lines += [cli[0]] + ["- %s" % line for line in cli[1:]] + [""]
 
-    def block(title, data, key_label):
+    def block(title, data, key_label, by_phase=False):
+        """One table. For the By phase table the spend with no phase is no row:
+        `u["unattributed"]`'s statement follows the table instead, or stands
+        under the heading alone when nothing else is left to rank."""
+        stated = u.get("unattributed") if by_phase else None
+        after = ([stated["statement"], ""] if stated else [])
+        if by_phase:
+            data = {k: v for k, v in (data or {}).items() if k != "--"}
         if not data:
-            return []
+            return (["### %s" % title, ""] + after) if after else []
         cols = "| %s | tokens | %smsgs |" % (key_label, "cost | " if show_cost else "")
         sep = "|---|---:|%s---:|" % ("---:|" if show_cost else "")
         rows = []
         for k, v in sorted(data.items(), key=lambda kv: -kv[1]["tokens"]):
             # One decimal, matching the ranked list this table mirrors. The
             # two-decimal form is the hover affordance, and Markdown has no hover.
-            # uc: the Markdown twin is read by people too — the same
-            # word as the HTML and the CLI, never the storage key.
-            cells = [_theme.UNCATEGORIZED if k == "--" else k,
-                     _fmt_tokens(v["tokens"])]
+            cells = [k, _fmt_tokens(v["tokens"])]
             if show_cost:
                 # The word, not $0.00, for a group no rate covers at all.
                 cells.append("unpriced" if all_unpriced(v)
                              else _fmt_cost(v["costUSD"]))
             cells.append("{:,}".format(v["msgs"]))
             rows.append("| %s |" % " | ".join(_md(c) for c in cells))
-        return ["### %s" % title, "", cols, sep] + rows + [""]
+        return ["### %s" % title, "", cols, sep] + rows + [""] + after
 
-    lines += block("By phase", u["byPhase"], "phase")
+    lines += block("By phase", u["byPhase"], "phase", by_phase=True)
     lines += block("By model", u["byModel"], "model")
     if len(u.get("byAuthor") or {}) > 1:
         lines += block("By author", u["byAuthor"], "author")

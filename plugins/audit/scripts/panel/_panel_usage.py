@@ -108,6 +108,10 @@ def _usage_shape(**overrides):
         "fields": [],
         "phaseTitles": {},
         "taskMeta": {},
+        # The day (`YYYY-MM-DD`) of the plan's first recorded task start, or
+        # None: the client names spend dated before it as a first-run backfill.
+        # Computed here, never again in JavaScript.
+        "planStart": None,
         "phaseBudgets": {},
         "routingAdvice": [],
         "monthlyPlan": {},
@@ -253,6 +257,22 @@ def _usage_manifest_slice(manifest):
     except Exception:
         return ({}, {}, {})
     return (titles, task_meta, budgets)
+
+
+def _plan_start(ul, manifest):
+    """The day (`YYYY-MM-DD`, UTC) of the earliest `startedAt` any task of the
+    plan records, or None when none reads as a time - the rule
+    `_usage_load.plan_start` applies for the report, which sits in this file's
+    own layer and so cannot be imported from here; a case in
+    `tests/test__panel_usage.py` holds the two to one answer. The client names
+    spend dated before it a first-run backfill and never recomputes it."""
+    try:
+        starts = [(ul.parse_ts(t.get("startedAt")), t.get("startedAt"))
+                  for _ph, t in _mio.iter_tasks(manifest)]
+    except Exception:
+        return None
+    starts = [x for x in starts if x[0] is not None]
+    return ul.hour_bucket(min(starts)[1])[:10] if starts else None
 
 
 def _usage_pricing(ul, manifest, config):
@@ -477,6 +497,7 @@ def usage_state(project):
                          + tuple(priced["mix"])},
         "rateBasis": ul.rate_basis_phrase(pricing),
         "cliCost": cli_cost, "cliCostReason": cli_cost_reason})
+    payload["planStart"] = _plan_start(ul, manifest)
     payload.update({"fields": list(_FACT_FIELDS), "facts": facts,
                     "phaseTitles": titles, "taskMeta": task_meta,
                     "phaseBudgets": budgets, "counts": _ledger_counts(rows),

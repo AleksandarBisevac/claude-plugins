@@ -352,10 +352,26 @@ def _cases(check):
           "'By model' list above direct-labels instead",
           '<div class="legend">' not in M._phase_stacks(
               _u(phaseModel={"P0": {"opus": 5}}), {"opus": 1}, ["opus"]))
-    check("ud23 ...and the empty phase bucket wears the shared word rather "
-          "than its storage key",
-          '<span class="nm"><span class="mono">--</span> Uncategorized</span>'
-          in out, out[-300:])
+    check("ud23 ...and the phase with no id is no stack: it wears neither the "
+          "shared word nor its storage key, because it is not drawn at all",
+          "Uncategorized" not in out and '<span class="mono">--</span>' not in out
+          and out.count('class="uphase"') == 1, out[-300:])
+    big = _u(phaseModel={"P0": {"opus": 100}, "P1": {"opus": 40},
+                         "--": {"opus": 40000}},
+             phaseTitles={"P0": "First", "P1": "Second"})
+    out = M._phase_stacks(big, {"opus": 1}, ["opus"])
+    check("ud23b a '--' bucket 400x the largest phase does not set the scale: "
+          "the largest phase's stack is drawn at 100%% width, the next at "
+          "40%%, and no row is labelled with the unattributed word",
+          'class="stack" style="width:100.0%"' in out
+          and 'class="stack" style="width:40.0%"' in out
+          and "Uncategorized" not in out and ">--<" not in out
+          and out.count('class="uphase"') == 2, out)
+    out = M._phase_stacks(_u(phaseModel={"--": {"opus": 50}}),
+                          {"opus": 1}, ["opus"])
+    check("ud23c ...and a ledger that is ALL unattributed draws no stack and "
+          "says so, never an empty chart",
+          'class="uphase"' not in out and "No phase stacks" in out, out)
 
     # --- small multiples ---
     check("ud24 one author renders no small-multiples grid: there is nothing "

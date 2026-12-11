@@ -19,6 +19,7 @@ from _output import safe_stdio                     # noqa: E402
 import _manifest_io as _mio                        # noqa: E402  (as the module imports it)
 import _panel_paths as _paths                     # noqa: E402  (the shared base)
 import _panel_usage as M            # noqa: E402
+import _loader                                     # noqa: E402
 
 
 # --- cases --------------------------------------------------------------------
@@ -67,6 +68,21 @@ def _cases(check):
           len(u["facts"]) == 2 and u["fields"][0] == "ts"
           and len(u["facts"][0]) == len(u["fields"]))
     check("usage_state tolerates a torn ledger line", u["totalRows"] == 2)
+    _ul = M._load("usage_ledger_for_plan_start", "usage_ledger.py")
+    _started = {"phases": [{"id": "P1", "tasks": [
+        {"id": "P1.1", "startedAt": "2026-08-03T10:00:00Z"},
+        {"id": "P1.2", "startedAt": "2026-08-02T23:00:00Z"}]}]}
+    check("usage_state ships the plan's first task start as a day (planStart), "
+          "computed by the report's own rule, and None where no task records "
+          "one - the client names a first-run backfill from it and never "
+          "recomputes it",
+          M._plan_start(_ul, _started) == "2026-08-02"
+          and M._plan_start(_ul, _started)
+          == _loader.load_script("_usage_load.py", modname="usage_load_x")
+          .plan_start(_started, _ul)
+          and u["planStart"] is None
+          and M.usage_state(os.path.join(tmp, "no-such-proj"))["planStart"]
+          is None, u["planStart"])
     check("usage_state carries phase titles for labelling",
           isinstance(u["phaseTitles"], dict))
     check("usage_state does not roll up a small ledger", u["rolled"] is False)

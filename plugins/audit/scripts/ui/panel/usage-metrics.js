@@ -350,6 +350,39 @@ function uExport(facts){
  }catch(e){toast('export failed: '+e,'err');}}
 
 // --- render --------------------------------------------------------------------
+// The dimensions whose unattributed bucket is not drawn as a bar.
+const UNATTR_DIMS=['phase','task'];
+const UNATTR_POINTER='/audit:usage --attr unattributed';
+
+/**
+ * The one sentence that states the spend a ranked list leaves out - the bucket
+ * with no phase (or task) - worded exactly as `_usage_load.unattributed_block`
+ * words it for the report and the Markdown twin, but over the facts the filter
+ * bar has kept. Main loop is the facts whose agent is the orchestrator; the
+ * backfill part needs the plan's first task start, which the server computes
+ * (`USAGE.planStart`) and is left out when there is none or nothing predates it.
+ * @param {UsageFact[]} facts Rows the filter bar has already narrowed.
+ * @param {string} dim 'phase' or 'task'.
+ * @param {boolean} drawn Whether any bar sits above the note.
+ * @returns {HTMLElement|null} null when the bucket holds no tokens.
+ */
+function uUnattrNote(facts,dim,drawn){
+ const sum=a=>a.reduce((n,f)=>n+f[F.tokens],0);
+ const mine=facts.filter(f=>(f[F[dim]]||UNCAT)===UNCAT);
+ const got=sum(mine);if(!got)return null;
+ const main=sum(mine.filter(f=>f[F.agent]==='orchestrator'));
+ const start=USAGE.planStart;
+ const early=start?sum(mine.filter(f=>String(f[F.ts]).slice(0,10)<start)):0;
+ const text=(drawn?'':'No '+dim+' bars: every row here is unattributed. ')
+  +'Unattributed spend (no '+dim+') is '+uTok(got)+' tokens, '
+  +uPct(uShare(got,sum(facts)))+' of all spend: '+uTok(main)
+  +' in the main loop, '+uTok(got-main)+' in subagents. '
+  +(early?uTok(early)+' of it is dated before '+start+', the plan\'s first '
+   +'recorded task start - a first-run backfill of older transcripts. ':'')
+  +'It is not drawn as a bar, so it does not set the scale. List it with '
+  +UNATTR_POINTER+'.';
+ return el('div',{class:'unote mut'},text);}
+
 /**
  * One ranked list: a heading, a bar row per value, and the controls that page or
  * browse the rest.
@@ -363,9 +396,16 @@ function uExport(facts){
  */
 function uBars(facts,dim,title){
  const g=uAgg(facts,dim);if(!g.length)return[];
+ // The spend with no phase (or task) is not a phase: drawn as a bar it sets
+ // the peak and every real row shrinks to a sliver. It is left out of the bars
+ // and of the scale and stated once under them (`uUnattrNote`); `grand` still
+ // counts it, so a share stays a share of ALL spend.
+ const ranked=UNATTR_DIMS.includes(dim)?g.filter(x=>x[0]!==UNCAT):g;
  const grand=g.reduce((a,x)=>a+x[1][0],0);
+ const note=UNATTR_DIMS.includes(dim)?uUnattrNote(facts,dim,!!ranked.length):null;
+ if(!ranked.length)return note?[el('h2',{},title),note]:[];
  const limit=SHOWN[dim]||TOP;
- const head=g.slice(0,limit),tail=g.slice(limit);
+ const head=ranked.slice(0,limit),tail=ranked.slice(limit);
  const peak=Math.max(...head.map(x=>x[1][0]))||1;
  // The tokens no rate covers, per value: a value whose every token is one of
  // them has a cost of 0 that is not a price, and says 'unpriced' instead.
@@ -427,5 +467,6 @@ function uBars(facts,dim,title){
   const bar=el('div',{class:'uctl'});
   ctl.forEach((b,i)=>{if(i)bar.append(el('span',{class:'mut'},'·'));bar.append(b);});
   out.push(bar);}
+ if(note)out.push(note);
  return out;}
 

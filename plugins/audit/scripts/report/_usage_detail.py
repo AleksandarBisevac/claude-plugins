@@ -56,7 +56,6 @@ import _output  # noqa: E402  (the anchor: install_path, py_files, safe_stdio)
 
 _output.install_path()
 
-import _ui_theme as _theme  # noqa: E402  (the one place a machine value gets its words)
 
 import _usage_viz as _viz  # noqa: E402  (the section's number formatting and marks)
 from _usage_economics import coverage_sentence  # noqa: E402  (the one coverage sentence)
@@ -388,10 +387,18 @@ def _band_note(bands):
 def _phase_stacks(u, slots, models):
     """Per-phase stacked bars by model. Segments are emitted in SLOT order so the
     rendered adjacency is the adjacency the palette was validated on."""
-    allp = sorted((u.get("phaseModel") or {}).items(),
+    # The spend with no phase is not a phase, so it is neither a stack nor part
+    # of the scale: `peak` below is the largest REAL phase. The By phase list
+    # above states it once (`u["unattributed"]`).
+    every = [kv for kv in (u.get("phaseModel") or {}).items()]
+    allp = sorted((kv for kv in every if kv[0] != "--"),
                   key=lambda kv: -sum(kv[1].values()))
-    if not allp:
+    if not every:
         return ""
+    if not allp:
+        return ('<h4 class="sub">Phase composition by model</h4>'
+                '<p class="muted small">No phase stacks: no spend in this '
+                'ledger belongs to a phase.</p>')
     phases, hidden = allp[:TOP_N], allp[TOP_N:]
     # No `or 1`; the divide is guarded once, in `_fill_pct`. A stack is a bar with
     # its own total printed beside it, so an unmeasurable width draws an empty
@@ -408,8 +415,7 @@ def _phase_stacks(u, slots, models):
             for m in models))
     for pid, per_model in phases:
         total = sum(per_model.values())
-        label = (_theme.UNCATEGORIZED if pid == "--"
-                 else u["phaseTitles"].get(pid) or "")
+        label = u["phaseTitles"].get(pid) or ""
         segs = "".join(
             '<i class="seg" style="flex:%d 0 0;background:var(--viz-%d)" '
             'title="%s - %s - %s tokens"></i>'
