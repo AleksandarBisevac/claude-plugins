@@ -10499,7 +10499,8 @@
       "P195.3",
       "P199.2",
       "P199.12",
-      "P207.5"
+      "P207.5",
+      "P209.21-eiv"
     ],
     "tools/ui-tests/evidence-badge.test.mjs": [
       "P32.7",
@@ -11896,7 +11897,8 @@
       "P168.8-icj",
       "P168.18-icj",
       "P168.19-icj",
-      "P169.37-6l3"
+      "P169.37-6l3",
+      "P209.21-eiv"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -14197,7 +14199,8 @@
       "P191.1-9lx",
       "P191.2-l8h",
       "P199.12",
-      "P207.3"
+      "P207.3",
+      "P209.21-eiv"
     ],
     "tests/test__areas.py": [
       "P131.1",
@@ -19586,6 +19589,38 @@
       "reportedAt": "2026-12-11T16:51:03Z",
       "reportedBy": "full-gate.py --ci-run",
       "description": "CI run 48826858137 of phase P209 on ci/p209 at 78caf1081ea8c8023c7ad0fae6de05f6a07bd11e ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (linux, plain 2), selftests (windows, plain 4), selftests (linux, floor 2), selftests (linux, stress 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48826858137 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-122-eiv",
+      "title": "CI red on ci/p209 at f25762c (run 48829628030)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-11T18:00:03Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48829628030 of phase P209 on ci/p209 at f25762cc31ed955ebd0eb451e871e204a3cc5f44 ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (linux, plain 2), selftests (linux, stress 2), selftests (linux, floor 2), selftests (windows, plain 4). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48829628030 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-123-eiv",
+      "title": "CI red on ci/p209 at 0e9f824 (run 48842446975)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-11T18:57:20Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48842446975 of phase P209 on ci/p209 at 0e9f824ba6934c5f2581598f0657e16843cbbb3d ended failure. Failed jobs: lint + manifests + e2e (linux). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48842446975 Filed by full-gate.py --ci-run.",
       "repro": null,
       "expected": null,
       "actual": null,
