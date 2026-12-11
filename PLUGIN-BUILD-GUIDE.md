@@ -4930,6 +4930,23 @@ reason. The driven prompt says that `drive` entry's run with
 a command made from a held gate step), since no gate step carries it. With no `project`
 nothing is read and every answer is the plan's alone.
 
+A file whose cases are its own `--selftest` mode is such a suite too, though no test mark,
+`test_` prefix or test directory names it (`tools/gate-parity.py`): `is_selftest_file`
+reads it from the `project`, so `added_suites` hands it to `red`, the entries and `alone`
+beside every file `is_suite_path` reads. The source decides, not the directory: a file on
+disk is one when its top-level `__main__` block accepts `--selftest` (compares it with
+`sys.argv`, or hands the command line to `staged_main`), and a file there whose block
+accepts no such option is not one whatever its entry says; a file the task has not written
+yet is one when its `tests.add` entry names the `--selftest` mode. Where the project has its
+own sweep, a Python file that sweep does not start is never one under either reading - in
+this repository that keeps a shipped module under `plugins/audit/{hooks,scripts}/`, which
+answers no `--selftest`, from being run as one. Its command is the interpreter prefix, the
+file and `--selftest`, nothing else; added beside another suite it is no `red`, and its
+entry names no command and says why (`SELFTEST_UNRUN`). This reading lives here and not in
+`is_suite_path`, which classifies paths a runner printed: such a path carries neither the
+source nor the entry, and a run naming no suite path is read as not knowable, never as
+having run nothing.
+
 The writer's own check is cut to blocks where the task names them. `named_stages` reads the
 `STAGES` table of a suite whose main block calls `staged_main` and the block labels the
 task's `tests.add` entries for that suite name; when every such entry names one, `alone`

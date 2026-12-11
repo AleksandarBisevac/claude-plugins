@@ -1314,6 +1314,12 @@
       "title": "The drive's task gate runs once, beside red-first, on every core, and the writer is told it need not run the sweep",
       "status": "done",
       "shard": "phases/P207.json"
+    },
+    {
+      "id": "P208",
+      "title": "A task's fixed cost stops paying for steps whose result is discarded: inline self-tests prove red-first, a due review runs beside the gate, red-first never waits ahead of it, and a writer starts sooner",
+      "status": "in_progress",
+      "shard": "phases/P208.json"
     }
   ],
   "fileIndex": {
@@ -2650,7 +2656,10 @@
       "P207.4",
       "P207.12-wcw",
       "P207.13-wcw",
-      "P207.14-wcw"
+      "P207.14-wcw",
+      "P208.1",
+      "P208.2",
+      "P208.3"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -4364,7 +4373,8 @@
       "P203.1",
       "P203.2",
       "P203.3-u1a",
-      "P203.10-u1a"
+      "P203.10-u1a",
+      "P208.2"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -6271,7 +6281,8 @@
       "P168.5",
       "P172.3",
       "P175.2",
-      "P207.4"
+      "P207.4",
+      "P208.1"
     ],
     "plugins/audit/scripts/manifest/_manifest_rules.py": [
       "P18.2",
@@ -12762,7 +12773,10 @@
       "P207.7-wcw",
       "P207.12-wcw",
       "P207.13-wcw",
-      "P207.14-wcw"
+      "P207.14-wcw",
+      "P208.2",
+      "P208.3",
+      "P208.4"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14650,7 +14664,8 @@
       "P168.5",
       "P172.3",
       "P175.2",
-      "P207.4"
+      "P207.4",
+      "P208.1"
     ],
     "tests/test__manifest_rules.py": [
       "P131.1",
@@ -15700,7 +15715,10 @@
       "P207.7-wcw",
       "P207.12-wcw",
       "P207.13-wcw",
-      "P207.14-wcw"
+      "P207.14-wcw",
+      "P208.2",
+      "P208.3",
+      "P208.4"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -17177,7 +17195,8 @@
       "P204.5-4on",
       "P206.1",
       "P206.3-j1a",
-      "P207.6"
+      "P207.6",
+      "P208.1"
     ],
     "tests/test__suite_command.py": [
       "P200.4",
@@ -17190,7 +17209,8 @@
       "P204.5-4on",
       "P206.1",
       "P206.3-j1a",
-      "P207.6"
+      "P207.6",
+      "P208.1"
     ],
     "changelog.d/P200.4.changed.md": [
       "P200.4"

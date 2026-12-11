@@ -530,13 +530,88 @@ def _sweep_runs(project, suite, gate):
     return answer["answer"] == _collects.COLLECTED
 
 
-def self_running_command(manifest, steps, project, suite):
+def _accepts_selftest(block):
+    """Whether a main block (`_main_block`'s text) runs a `--selftest` mode:
+    it compares `--selftest` with the command line, or hands the command line
+    to `staged_main`, which answers that option alone."""
+    options = [found.group(2) for found in _ARGV_OPTION.finditer(block)]
+    return SWEEP_SUITE_ARGS[0] in options or bool(_STAGED_MAIN.search(block))
+
+
+def _entry_names_selftest(task, path):
+    """Whether a `tests.add` entry of `task` for `path` - its file half the
+    path, or the path's basename - names the `--selftest` mode in its words."""
+    tests = task.get("tests") if isinstance(task.get("tests"), dict) else {}
+    base = path.rsplit("/", 1)[-1]
+    for entry in tests.get("add") or []:
+        if not isinstance(entry, str):
+            continue
+        head = entry.split(":", 1)[0].strip()
+        if head in (path, base) and SWEEP_SUITE_ARGS[0] in entry.split():
+            return True
+    return False
+
+
+def is_selftest_file(task, project, path):
+    """Whether `path`, a `tests.add` file of `task`, is a file whose cases are
+    its own `--selftest` mode - a suite red-first and the writer may run as
+    `<python> <path> --selftest` though `_manifest_phases.is_suite_path`
+    reads no test in its name or directory (`tools/gate-parity.py`).
+
+    THE SOURCE DECIDES, NOT THE DIRECTORY. A file on disk under `project` is
+    one when its top-level `__main__` block accepts `--selftest`
+    (`_accepts_selftest`); a file there whose block accepts no such option, or
+    that has no block or cannot be read, is not one, whatever the entry says.
+    A file not on disk yet - the task creates it - has no source to read, so
+    the `tests.add` entry naming the `--selftest` mode decides
+    (`_entry_names_selftest`).
+
+    A FILE THE PROJECT'S OWN SWEEP DOES NOT START IS NEVER ONE. Where the
+    project has a sweep (`_runner_collects.SWEEP_SCRIPT`) its roots are where
+    `--selftest` files live, so a Python file the sweep definitely does not
+    collect is refused under both readings. In this repository that is what
+    keeps a shipped module under `plugins/audit/{hooks,scripts}/` - which
+    answers no `--selftest`, its cases being a suite in `tests/` - from ever
+    being run as one, even when an entry names the mode for it; its source
+    naming no `--selftest` refuses it a second time. `project` None reads
+    nothing and answers False. This reading is the suite command's alone: a
+    path a runner printed is classified by `is_suite_path`, which has neither
+    the source nor the entry to read."""
+    if not project or not path.endswith(".py") or _phases.is_suite_path(path):
+        return False
+    swept = _collects.collects(path, _collects.SWEEP, project)
+    if swept["answer"] == _collects.NOT_COLLECTED:
+        return False
+    full = os.path.join(project, path)
+    if not os.path.exists(full):
+        return _entry_names_selftest(task, path)
+    try:
+        with open(full, encoding="utf-8", errors="replace") as fh:
+            block = _main_block(fh.read())
+    except OSError:
+        return False
+    return block is not None and _accepts_selftest(block)
+
+
+def added_suites(task, added, project=None):
+    """The files of `added` (`tests.add` files, read as `_added_paths` reads
+    them) that a suite command is derived for: each `is_suite_path` reads as
+    a suite, and each `is_selftest_file` reads as a file run by its own
+    `--selftest` mode, in `added`'s order."""
+    return [f for f in added if _phases.is_suite_path(f)
+            or is_selftest_file(task, project, f)]
+
+
+def self_running_command(manifest, steps, project, suite, selftest=False):
     """The command that runs `suite` as its own program, or None.
 
     `steps` is `[(name, raw)]`, the task's gate steps before
     `meta.nodePreamble`. Only a Python file `_manifest_phases.is_suite_path`
-    reads as a suite is asked about, and only with a `project` to read; None
-    reads nothing and claims nothing. Read from `project`, the file runs
+    reads as a suite is asked about - or, with `selftest` True, one the
+    caller has read with `is_selftest_file`, whose command is the
+    interpreter prefix, `suite` and `--selftest`, nothing else - and only
+    with a `project` to read; None reads nothing and claims nothing. Read
+    from `project`, the file runs
     itself when it holds a top-level `__main__` guard (`_MAIN_GUARD`). A
     file not on disk yet - the suite the task adds - has no bytes to read, so
     it is decided from the convention instead: it runs itself when the
@@ -554,9 +629,13 @@ def self_running_command(manifest, steps, project, suite):
     front. Whether the block runs CASES is not read - a `__main__` is taken
     as the file's own way of running. Whether `executor.phaseGateOnly` holds
     the command is the caller's question, not this reading's."""
-    if not project or not suite.endswith(".py") or not _phases.is_suite_path(suite):
+    if not project or not suite.endswith(".py"):
         return None
     gate = _gate_words(steps)
+    if not _phases.is_suite_path(suite):
+        if not selftest:
+            return None
+        return _own_program(manifest, gate, suite, list(SWEEP_SUITE_ARGS))
     full = os.path.join(project, suite)
     if os.path.exists(full):
         try:
@@ -571,9 +650,6 @@ def self_running_command(manifest, steps, project, suite):
         block, swept = None, _sweep_runs(project, suite, gate)
         if not swept:
             return None
-    prefixes = [_interpreter_prefix(w) for w in gate if _runs_sweep(w)]
-    prefixes += [p for p in (_interpreter_prefix(w) for w in gate) if p]
-    interpreter = prefixes[0] if prefixes else ["python3"]
     if swept or _STAGED_MAIN.search(block or ""):
         options = list(SWEEP_SUITE_ARGS)
     else:
@@ -581,6 +657,17 @@ def self_running_command(manifest, steps, project, suite):
         for found in _ARGV_OPTION.finditer(block):
             if found.group(2) not in options:
                 options.append(found.group(2))
+    return _own_program(manifest, gate, suite, options)
+
+
+def _own_program(manifest, gate, suite, options):
+    """`suite` started as its own program with `options`, behind the
+    interpreter prefix `gate` (`_gate_words`) uses - the step running the
+    sweep's, else the first step starting Python's, else `python3` - with
+    `meta.nodePreamble` in front."""
+    prefixes = [_interpreter_prefix(w) for w in gate if _runs_sweep(w)]
+    prefixes += [p for p in (_interpreter_prefix(w) for w in gate) if p]
+    interpreter = prefixes[0] if prefixes else ["python3"]
     command = " ".join(shlex.quote(w) for w in interpreter + [suite] + options)
     return _evio.resolved_commands(manifest, [command])[0][1]
 
@@ -686,6 +773,13 @@ def _added_paths(added, commands):
 # task adds run as its own program (`self_running_command`).
 OWN_CUT, OWN_NAMED, OWN_GIVEN, OWN_SELF = "cut", "named", "given", "self"
 SELF_SUITE_NOTE = "the suite this task adds, run as its own program"
+# The reason an entry carries for a file run by its own `--selftest` mode that
+# red-first's one command does not start: no gate step hands it to a runner,
+# and only the one suite a task adds is started as its own program.
+SELFTEST_UNRUN = ("%s: no command to run it is given - its cases are its own "
+                  "--selftest mode, which no gate step runs, and red-first "
+                  "starts a file as its own program only when it is the one "
+                  "suite the task adds")
 
 
 def _why_uncut(raw, added):
@@ -810,9 +904,12 @@ def own_suites(manifest, phase, task, project=None):
     A SUITE THAT RUNS ITSELF IS ITS OWN COMMAND. When the plan gives none,
     no gate step names the suite, and the task adds exactly one suite, that
     suite started as its own program (`self_running_command`, read from
-    `project`) is the answer, `how` `OWN_SELF`. Two such suites are two
-    programs, and red-first grades one run, so they stay None. `project`
-    None reads no file and leaves the plan's answer as it is."""
+    `project`) is the answer, `how` `OWN_SELF`. That suite may be a file
+    whose cases are its own `--selftest` mode (`is_selftest_file`), which no
+    name or directory marks as a test, and its command is then
+    `<python> <file> --selftest`. Two such suites are two programs, and
+    red-first grades one run, so they stay None. `project` None reads no
+    file and leaves the plan's answer as it is."""
     steps = [(s["name"], s["raw"]) for s in gate_steps(manifest, phase, task)]
     return _red(manifest, steps, task, project)[:3]
 
@@ -825,8 +922,9 @@ def _red(manifest, steps, task, project=None):
     if answer[0] is not None or answer[3] or not project:
         return answer
     added = _added_paths(_fr.tests_add_files(task), [raw for _n, raw in steps])
-    wanted = [f for f in added if _phases.is_suite_path(f)]
-    own = (self_running_command(manifest, steps, project, wanted[0])
+    wanted = added_suites(task, added, project)
+    own = (self_running_command(manifest, steps, project, wanted[0],
+                                is_selftest_file(task, project, wanted[0]))
            if len(wanted) == 1 else None)
     return (own, OWN_SELF, None, []) if own else answer
 
@@ -1017,6 +1115,11 @@ def _suite_entries(manifest, steps, wanted, covering):
             entries[f] = _entry(f, command, WHO_PHASE, _held_reason(by_name[name]))
     for f in rest:
         entries[f] = _entry(f, None, WHO_NONE, _unrun_line(f, offers, known))
+    # A file run by its own `--selftest` mode (`is_selftest_file`) is no path
+    # `_coverage` hands a runner, so it reaches here only uncovered.
+    for f in wanted:
+        if f not in entries:
+            entries[f] = _entry(f, None, WHO_NONE, SELFTEST_UNRUN % (f,))
     return entries
 
 
@@ -1041,7 +1144,8 @@ def _alone(manifest, steps, task, suite, project, phase_gate_only):
     command, _how, basis, _src = _plan_red(
         manifest, steps, dict(task, tests=dict(tests, add=[suite])))
     if command is None:
-        own = self_running_command(manifest, steps, project, suite)
+        own = self_running_command(manifest, steps, project, suite,
+                                   is_selftest_file(task, project, suite))
         if own and not _config_rules.phase_gate_only_match(own, phase_gate_only):
             command = own
     return {"suite": suite, "command": command,
@@ -1071,7 +1175,9 @@ def suite_plan(manifest, phase, task, phase_gate_only=(), slow=(), project=None)
 
     `steps` is `gate_steps`' reading of the gate. `entries` holds one
     `{"suite", "command", "who", "reason"}` per `tests.add` file read as a
-    suite (a bare basename read as `_added_paths` reads it, once): `who` is
+    suite (a bare basename read as `_added_paths` reads it, once) - by
+    `is_suite_path`, or, read from `project`, as a file run by its own
+    `--selftest` mode (`added_suites`): `who` is
     `WHO_WRITER` (the writer runs `command`; `reason` its note), `WHO_DRIVE`
     (red-first runs it after the session - only for a task
     `_filed_returns.owes_red_first` names), `WHO_PHASE` (its only command is
@@ -1103,7 +1209,7 @@ def suite_plan(manifest, phase, task, phase_gate_only=(), slow=(), project=None)
     pairs = [(s["name"], s["raw"]) for s in steps]
     mine, how, basis, sources = _red(manifest, pairs, task, project)
     added = _added_paths(_fr.tests_add_files(task), [raw for _n, raw in pairs])
-    wanted = [f for f in added if _phases.is_suite_path(f)]
+    wanted = added_suites(task, added, project)
     naming = naming_steps(pairs, task)
     binding = [s["command"] for s in steps if s["name"] in naming]
     known = suite_taking_runners(manifest) if wanted else {}

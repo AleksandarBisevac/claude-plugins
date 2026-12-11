@@ -1311,6 +1311,15 @@ def is_suite_path(path):
     a bare prefix nor a directory is strong enough to justify that - the plan
     gate's own default `exemptGlobs` already reads `**/test_*.*` as a test file,
     and classifying is the weaker job, so it may read the weaker signal.
+
+    A FILE WHOSE CASES ARE ITS OWN `--selftest` MODE (`tools/gate-parity.py`)
+    is no suite here, and that is deliberate. It carries none of the three
+    signals, so it is recognised from its source or from the `tests.add`
+    entry naming the mode - `_suite_command.is_selftest_file`, where the
+    command red-first and the writer run is derived. Neither is in a path a
+    runner printed, which is all this reading is handed, and the runner-output
+    readers do not need it: one that finds no suite path in a run reads that
+    as not knowable, not as "ran nothing" (`run-test-gate.suite_paths`).
     """
     base = str(path or "").rsplit("/", 1)[-1]
     return (subject_of(path) is not None

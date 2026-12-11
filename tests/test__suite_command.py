@@ -755,6 +755,152 @@ def _self_running_red_cases(check):
     _self_held_line_cases(check, lookup, plan, want)
 
 
+# --- a file whose cases are its own --selftest mode ------------------------------
+# A file whose tests are its own `--selftest` mode, the shape of this
+# repository's `tools/*.py`: no test mark in its name, no test directory, and a
+# main block that runs its cases on `--selftest` and does something else - a
+# `--list` here - on any other command line. `_ST_EXIT` is what its cases exit.
+_ST_EXIT = "_CASES_EXIT"
+SS_SELFTEST_MODE = ('import sys\n\n' + _ST_EXIT + ' = %d\n\n\n'
+                    'def main(argv):\n    return 0\n\n\n'
+                    'if __name__ == "__main__":\n'
+                    '    if "--selftest" in sys.argv[1:]:\n'
+                    '        raise SystemExit(' + _ST_EXIT + ')\n'
+                    '    if "--list" in sys.argv[1:]:\n'
+                    '        raise SystemExit(0)\n'
+                    '    raise SystemExit(main(sys.argv[1:]))\n')
+# A module beside it with a main block that accepts no `--selftest`.
+SS_NO_MODE = ('import sys\n\n\ndef main(argv):\n    return 0\n\n\n'
+              'if __name__ == "__main__":\n'
+              '    if "--list" in sys.argv[1:]:\n'
+              '        raise SystemExit(0)\n'
+              '    raise SystemExit(main(sys.argv[1:]))\n')
+_SS_TOOL = "tools/check-thing.py"
+_SS_PLAIN = "tools/plain-thing.py"
+# A module where this repository ships its own, joined from its parts so the
+# reference lint does not read the fixture as a script that is missing.
+_SS_SHIPPED = "/".join(("plugins", "audit", "scripts", "_thing.py"))
+# The project's own sweep: it starts every `.py` under these roots with
+# `--selftest`, and no file outside them.
+_SS_SWEEP = {"tools/sweep-selftests.py": "SWEEP_DIRS = ('tests', 'tools')\n"}
+
+
+def _ss_plan(path, case="a case"):
+    """A tdd task adding `path` with `case` as the entry's words, on a gate
+    whose steps name no file of it."""
+    plan = _sr_plan([_SR_SWEEP, _SR_LINT], add=(path,))
+    plan[2]["tests"]["add"] = ["%s: %s" % (path, case)]
+    return plan
+
+
+def _ss_run(command, root):
+    """The exit code of `command` (a derived red-first command) run in `root`,
+    its interpreter word swapped for this one so the fixture runs anywhere."""
+    import shlex
+    import subprocess
+    words = shlex.split(command)
+    return subprocess.run([sys.executable] + words[1:], cwd=root,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT).returncode
+
+
+def _selftest_mode_cases(check, lookup):
+    """(ss) A `tests.add` file whose cases are its own `--selftest` mode is a
+    suite red-first and the writer can run: read from its source, or, for a
+    file not on disk yet, from the entry naming the mode."""
+    want = "python3 %s --selftest" % (_SS_TOOL,)
+    plan = _ss_plan(_SS_TOOL)
+    bare = M.suite_plan(plan[0], plan[1], plan[2])["red"]
+    check("ss0 with no project to read, a file run by its own --selftest mode "
+          "is no command and keeps the reason that no tests.add file is read "
+          "as a suite: %r" % (bare,),
+          bare[0] is None and "is read as a suite" in str(bare[2]))
+    files = dict(_SS_SWEEP, **{_SS_TOOL: SS_SELFTEST_MODE % (1,),
+                               _SS_PLAIN: SS_NO_MODE})
+    root = sr_project(files)
+    try:
+        ok, got = _harness.attempt(
+            lambda: M.suite_plan(plan[0], plan[1], plan[2], project=root))
+        prompt = lookup.compose_writer_prompt(plan[0], plan[1], plan[2],
+                                              driven=True, project=root)
+        red_exit = _ss_run(want, root) if ok and got["red"][0] == want else None
+        with open(os.path.join(root, _SS_TOOL), "w", encoding="utf-8") as fh:
+            fh.write(SS_SELFTEST_MODE % (0,))
+        green_exit = _ss_run(want, root) if red_exit is not None else None
+        plain = _ss_plan(_SS_PLAIN)
+        ok_p, plain_red = _harness.attempt(
+            lambda: M.suite_plan(plain[0], plain[1], plain[2], project=root)["red"])
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    red = got["red"] if ok else got
+    check("ss1 a tests.add file whose main block accepts --selftest derives "
+          "'<python> <file> --selftest' as red-first's command, --selftest "
+          "alone though the block reads --list too: %r" % (red,),
+          ok and red == (want, M.OWN_SELF, None))
+    entries = got["entries"] if ok else []
+    check("ss1b the writer's own-suite command is that same string, once, in "
+          "suite_plan's entries and in the driven prompt: %r"
+          % ((entries, _sp_items(prompt)),),
+          [(e["suite"], e["command"], e["who"]) for e in entries]
+          == [(_SS_TOOL, want, M.WHO_WRITER)]
+          and _sp_items(prompt) == ["- %s" % (want,)])
+    check("ss1c the derived command proves red then green: the file's cases "
+          "failing exit 1, the same command over them passing exits 0: %r"
+          % ((red_exit, green_exit),), (red_exit, green_exit) == (1, 0))
+    # THE ALLOW CASE: a module in the same directory whose main block accepts
+    # no --selftest is no suite, so the reading is the source, not the folder.
+    check("ss2 a module beside it whose main block accepts no --selftest "
+          "derives no command and keeps the could-not-prove reason: %r"
+          % ((ok_p, plain_red),),
+          ok_p and plain_red[0] is None and "is read as a suite" in str(plain_red[2]))
+    _selftest_entry_cases(check, want)
+
+
+def _selftest_entry_cases(check, want):
+    """(ss3-ss5) A file not on disk yet is decided by its entry; a file the
+    project's sweep does not start never is one; and a file run by its own
+    mode beside another suite still has its entry."""
+    named = _ss_plan(_SS_TOOL, "a --selftest case for the new check")
+    ok, red = _sr_red(named, dict(_SS_SWEEP))
+    check("ss3 a file not on disk yet whose tests.add entry names the --selftest "
+          "mode derives '<python> <file> --selftest': %r" % ((ok, red),),
+          ok and red[0] == want)
+    ok, red = _sr_red(_ss_plan(_SS_TOOL), dict(_SS_SWEEP))
+    check("ss3b THE OTHER DIRECTION: the same absent file with an entry naming "
+          "no mode derives nothing: %r" % ((ok, red),),
+          ok and red[0] is None and "is read as a suite" in str(red[2]))
+    shipped = _ss_plan(_SS_SHIPPED, "a --selftest case")
+    for label, files in (
+            ("ss4", dict(_SS_SWEEP, **{_SS_SHIPPED: SS_SELFTEST_MODE % (0,)})),
+            ("ss4b", dict(_SS_SWEEP))):
+        ok, red = _sr_red(shipped, files)
+        check("%s a module the project's sweep does not start (%s, %s) is never "
+              "run as --selftest, even with an entry naming the mode: %r"
+              % (label, _SS_SHIPPED, "on disk" if files.get(_SS_SHIPPED)
+                 else "absent", (ok, red)),
+              ok and red[0] is None)
+    # THE OTHER DIRECTION of ss4: the same file and entry under a sweep whose
+    # roots hold it are run - so ss4 is refused by the sweep, not the path.
+    ok, red = _sr_red(shipped, {"tools/sweep-selftests.py":
+                                "SWEEP_DIRS = ('plugins',)\n",
+                                _SS_SHIPPED: SS_SELFTEST_MODE % (0,)})
+    check("ss4c THE OTHER DIRECTION: under a sweep that starts it, that file is "
+          "run by its --selftest mode: %r" % ((ok, red),),
+          ok and red[0] == "python3 %s --selftest" % (_SS_SHIPPED,))
+    two = _sr_plan([_SR_SWEEP, _SR_LINT], add=(_SS_TOOL, _SUITE))
+    root = sr_project(dict(_SS_SWEEP, **{_SS_TOOL: SS_SELFTEST_MODE % (0,),
+                                         _SUITE: SR_HANDS_ON}))
+    try:
+        ok, got = _harness.attempt(
+            lambda: M.suite_plan(two[0], two[1], two[2], project=root))
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    mine = [e for e in got["entries"] if e["suite"] == _SS_TOOL] if ok else got
+    check("ss5 a file run by its own --selftest mode added beside another suite "
+          "has one entry, naming no command and saying why: %r" % (mine,),
+          ok and len(mine) == 1 and mine[0]["command"] is None
+          and "--selftest mode" in str(mine[0]["reason"]))
+
+
 def _self_held_line_cases(check, lookup, plan, want):
     """(sr7) The drive line for a suite run as its own program that
     `executor.phaseGateOnly` names: no gate step carries that command, so the
@@ -901,6 +1047,7 @@ def _cases(check):
     lookup = _loader.load_script("audit-lookup.py", modname="audit_lookup")
     _gate_line_cases(check, lookup)
     _stage_cases(check, lookup)
+    _selftest_mode_cases(check, lookup)
 
 
 def _selftest():
