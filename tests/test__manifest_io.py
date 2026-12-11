@@ -2307,12 +2307,6 @@ _PARSED_OUTSIDE_DOOR = {
         "into a scratch tree that `load_manifest` - the door - then reads; "
         "the parse here only finds the shard files to copy, and a key "
         "written twice is refused by the door's read of the copy",
-    ("_invariants", "_committed_pointers"):
-        "OWED THE DOOR: reads the committed phase file with json.loads to "
-        "check its run-record pointers, read-only, so a key written twice "
-        "there is read as its last copy - `_mio.parse_json_text` with the "
-        "refusal in its `why` list is the fix, outside the files of the task "
-        "that built the door",
     ("_doctor_setup", "_check_shards"):
         "the doctor's shard check, asked after `load_manifest` - the door - "
         "has read the plan and the doctor has printed what it refused; this "

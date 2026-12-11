@@ -2732,6 +2732,100 @@ def _root_below_scope_cases(check):
           and "`test/gen/r.txt` in the plan's spelling" in twin["breaches"][0])
 
 
+def _door_and_torn_cases(check):
+    """The committed plan's pointers are read through the plan's door, and a
+    ledger whose parent ended in a torn line is compared up to its last
+    complete line."""
+    root = os.path.realpath(_harness.fixture_root("invariants-torn-"))
+    audit = os.path.join(root, "docs", "audit")
+    os.makedirs(os.path.join(audit, "evidence"))
+    ident = ("git", "-c", "user.email=fixture@example.com", "-c",
+             "user.name=Fixture", "-c", "commit.gpgsign=false")
+
+    def git(*argv):
+        return _harness.git(root, *argv, prefix=ident).strip()
+
+    def commit(rel, text):
+        _write_exact(os.path.join(root, *rel.split("/")), text)
+        git("add", "-A")
+        git("commit", "-qm", "fixture", "--allow-empty")
+        return git("rev-parse", "HEAD")
+
+    git("init", "-q")
+    shard = "docs/audit/P1.json"
+    twice = ('{"id": "P1", "title": "one", "tasks": [{"id": "P1.1", '
+             '"testEvidence": {"runId": "first"}%s}]}')
+    commit(shard, twice % (', "testEvidence": {"runId": "second"}',))
+    pointers, gaps = _guarded(M._committed_pointers, root, shard)
+    check("dk1 a committed phase file writing a key twice gives "
+          "_committed_pointers one gap naming the file and the key, and no "
+          "pointer read from either copy: %r / %r" % (pointers, gaps),
+          pointers == [] and len(gaps) == 1 and shard in gaps[0]
+          and "/tasks/0/testEvidence" in gaps[0])
+    commit(shard, twice % ("",))
+    pointers, gaps = M._committed_pointers(root, shard)
+    check("dk2 THE ALLOW TWIN: the same file writing it once gives its pointer "
+          "and no gap: %r / %r" % (pointers, gaps),
+          pointers == [("task P1.1", "first", None)] and gaps == [])
+
+    ledger = "docs/audit/evidence/2026-01.jsonl"
+    row = '{"runId": "r%d"}\n'
+    kept, torn = row % 1, '{"runId": "to'
+
+    def appended(before, after):
+        parent = commit(ledger, before)
+        sha = commit(ledger, after)
+        return sha, M.frozen_rows_appended(root, sha, parent, ledger)
+
+    def scope(sha):
+        task = dict(_task("P1.1", "src/a.py"), status="done", commit=sha)
+        return M.commit_scope(_phase("P1", [task]), root, "", shard, None,
+                              "docs/audit/journal", "docs/audit/evidence",
+                              project=root)
+
+    # The old writer opened the file to append and wrote no newline first, so
+    # its first row lands on the torn bytes' own line.
+    sha, read = appended(kept + torn, kept + torn + row % 2 + row % 3)
+    answer = scope(sha)
+    said = " ".join(answer["gaps"])
+    check("tl1 a ledger whose parent ended in a torn line and whose commit "
+          "appends complete rows after it is no breach, and the verdict says "
+          "the parent was torn: %r %r %r %r"
+          % (read, answer["verdict"], answer["breaches"], answer["gaps"]),
+          read and answer["breaches"] == [] and answer["verdict"] == M.PARTIAL
+          and len(answer["gaps"]) == 1 and ledger in said and "torn" in said)
+    _state_row(root, sha)
+    state = M.audit_state_scope(_phase("P1", []), root, root, shard, None,
+                                "docs/audit/journal", "docs/audit/evidence")
+    check("tl2 ...and audit-state-scope says the same of the same commit: "
+          "%r %r %r" % (state["verdict"], state["breaches"], state["gaps"]),
+          state["breaches"] == [] and state["verdict"] == M.PARTIAL
+          and sum("torn" in g for g in state["gaps"]) == 1)
+    shapes = [appended(kept + torn, kept + torn + "\n" + row % 2)[1],
+              appended(kept + torn, kept + row % 2)[1],
+              appended(kept + torn, kept + torn + row % 2)[1],
+              appended(torn, torn + row % 2)[1]]
+    check("tl3 ...whether the torn line was ended first, left out, glued to "
+          "the one row appended, or was the whole parent: %r" % (shapes,),
+          shapes == [True] * 4)
+    # The twins: a prefix rule that forgave more than the torn bytes would
+    # pass tl1 and tl3.
+    refused = [
+        appended(kept + torn, row % 9 + row % 2)[1],
+        appended(kept + torn, kept + torn + "not a row\n" + row % 2)[1],
+        appended(kept + torn, kept)[1],
+        appended(kept + (row % 2).rstrip("\n"), kept + row % 3)[1]]
+    check("tl4 ...while a rewritten complete row, a non-row appended, the torn "
+          "bytes only removed, and a complete last row that merely lacks its "
+          "newline being replaced stay no append: %r" % (refused,),
+          refused == [False] * 4)
+    sha, _read = appended(kept, kept + row % 2)
+    answer = scope(sha)
+    check("tl5 THE QUIET TWIN: a parent ending in a complete line is clean "
+          "with no gap: %r %r" % (answer["verdict"], answer["gaps"]),
+          answer["verdict"] == M.CLEAN and answer["gaps"] == [])
+
+
 def _selftest():
     def body(check):
         _scrubbed_baseline_cases(check)
@@ -2741,6 +2835,7 @@ def _selftest():
         _harness.stage(check, "ns-block", _nested_scope_cases)
         _harness.stage(check, "os-block", _outputs_scope_cases)
         _harness.stage(check, "ob-block", _root_below_scope_cases)
+        _harness.stage(check, "tl-block", _door_and_torn_cases)
     return _harness.run(body)
 
 
