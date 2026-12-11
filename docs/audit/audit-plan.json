@@ -3997,7 +3997,8 @@
       "P131.2",
       "P142.1",
       "P176.1",
-      "P209.9-9dw"
+      "P209.9-9dw",
+      "P209.19-eiv"
     ],
     "plugins/audit/hooks/guard-capabilities.py": [
       "P15.4",
@@ -6706,7 +6707,8 @@
       "P169.30-6l3",
       "P169.32-6l3",
       "P169.37-6l3",
-      "P209.5-9dw"
+      "P209.5-9dw",
+      "P209.19-eiv"
     ],
     "plugins/audit/scripts/manifest/migrate-manifest.py": [
       "P10.3",
@@ -7864,7 +7866,8 @@
       "P197.5",
       "P197.3",
       "P199.13",
-      "P199.15"
+      "P199.15",
+      "P209.20-eiv"
     ],
     "plugins/audit/templates/audit-plan.starter.json": [
       "P1.5"
@@ -15806,7 +15809,8 @@
       "P142.1",
       "P169.9",
       "P176.1",
-      "P199.28-qq3"
+      "P199.28-qq3",
+      "P209.19-eiv"
     ],
     "tests/test_guard_capabilities.py": [
       "P131.1"
@@ -15906,7 +15910,8 @@
       "P169.33-6l3",
       "P169.37-6l3",
       "P169.41-6l3",
-      "P209.5-9dw"
+      "P209.5-9dw",
+      "P209.19-eiv"
     ],
     "tests/test_meter_usage.py": [
       "P131.1",
@@ -16193,7 +16198,8 @@
       "P197.5",
       "P197.3",
       "P199.13",
-      "P199.15"
+      "P199.15",
+      "P209.20-eiv"
     ],
     "tests/test_validate_config.py": [
       "P131.1",
@@ -19509,6 +19515,38 @@
       "taskId": null,
       "fixedIn": null,
       "notes": "one windows cp1252 cell failed tests/test_stamp_verification.py skb1 (throwaway build timeout, events kill/drain twice, builds 479/478 s); P207 changed neither stamp-verification.py nor its suite; the next run at fc9a9992 (48501168905) is success on every cell; recorded as a one-off flake in the register"
+    },
+    {
+      "id": "BUG-118-eiv",
+      "title": "CI red on ci/p209 at 6cc7d23 (run 48768447619)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-11T12:05:01Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48768447619 of phase P209 on ci/p209 at 6cc7d23c446f5f3401657c55fa2ac34d752d7a65 ended failure. Failed jobs: selftests (linux, floor 2), selftests (linux, plain 2), selftests (windows, plain 4), selftests (linux, stress 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48768447619 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-119-eiv",
+      "title": "CI red on ci/p209 at 5821af4 (run 48779071802)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-11T12:32:00Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48779071802 of phase P209 on ci/p209 at 5821af491e77346df799ae0293a215dfc4556f04 ended failure. Failed jobs: selftests (linux, floor 2), selftests (linux, stress 2), selftests (linux, plain 2), selftests (windows, plain 4). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48779071802 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {
