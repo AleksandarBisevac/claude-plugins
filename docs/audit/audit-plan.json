@@ -2943,7 +2943,8 @@
       "P165.1",
       "P165.4",
       "P165.5",
-      "P165.6-r5e"
+      "P165.6-r5e",
+      "P211.11-nnq"
     ],
     "docs/screenshots/captured-at.json": [
       "P63.9",
@@ -10238,7 +10239,8 @@
       "P195.6-fj9",
       "P195.9-fj9",
       "P195.16-fj9",
-      "P195.18-fj9"
+      "P195.18-fj9",
+      "P211.11-nnq"
     ],
     "tools/harvest-worktree.py": [
       "P43.3"
@@ -19521,6 +19523,70 @@
       "taskId": null,
       "fixedIn": null,
       "notes": "one windows cp1252 cell failed tests/test_stamp_verification.py skb1 (throwaway build timeout, events kill/drain twice, builds 479/478 s); P207 changed neither stamp-verification.py nor its suite; the next run at fc9a9992 (48501168905) is success on every cell; recorded as a one-off flake in the register"
+    },
+    {
+      "id": "BUG-118",
+      "title": "A derived task gate hands a JavaScript test file to the Python sweep",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-11T19:03:46Z",
+      "reportedBy": "claude",
+      "description": "When a phase is added from a plan file, the derived tests.gate puts every tests.add path into one sweep-selftests command, including .mjs files the sweep does not run (vitest tests, a node browser check); the drive then stops at scope-gap with no runner to widen.",
+      "repro": "add --from-file a plan whose task tests.add names tools/ui-tests/x.test.mjs; read the task's tests.gate",
+      "expected": "a vitest command for a *.test.mjs entry and a node command for a node check; the sweep command names only files it runs",
+      "actual": "python3 tools/sweep-selftests.py ... tools/ui-tests/x.test.mjs",
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-119-nnq",
+      "title": "A writer's note after its JSON answer reads as no answer at all, and spends the task's last round",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-11T19:56:49Z",
+      "reportedBy": "claude",
+      "description": "parse_answer in governance/_clause_coverage.py reads the answer only when the JSON object ends the message. A writer that added one paragraph after a complete answer had every clause graded no-json; the asked decision showed only no-json, not the parser's reason (the message does not end with a JSON object); with both rounds spent the only way on was a fresh retry that redoes the work. The rule is sound; the reason is missing from the decision line and the resume prompt, so the writer is never told to move its note above the JSON.",
+      "repro": "a writer session whose result is prose, a fenced JSON object answering every clause, then one more paragraph",
+      "expected": "the decision and the resume prompt name the parser's reason",
+      "actual": "clauses-uncovered with every clause no-json; rounds spent; only retry or block offered",
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-120-nnq",
+      "title": "CI red on ci/p211 at 2fb0ee1 (run 48867473572)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-11T20:41:52Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48867473572 of phase P211 on ci/p211 at 2fb0ee13cf72ed34a4a4f19fe3d2b2b8dc8accf8 ended failure. Failed jobs: selftests (linux, plain 2), browser (report), selftests (windows, plain 4), selftests (linux, stress 2), lint + manifests + e2e (linux), selftests (windows, plain 5), selftests (linux, floor 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48867473572 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-121-nnq",
+      "title": "CI red on ci/p211 at 495fdbd (run 48871534543)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-11T21:20:18Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48871534543 of phase P211 on ci/p211 at 495fdbdfa65f1e4a5e7ae0ddbb3056812d2562eb ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (linux, floor 2), browser (panel), selftests (linux, stress 2), selftests (windows, plain 5), selftests (windows, plain 4), selftests (linux, plain 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48871534543 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {
