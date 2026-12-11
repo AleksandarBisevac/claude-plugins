@@ -3143,6 +3143,67 @@ def _doctor_trail_cases(check):
         _harness.remove_tree(tmp)
 
 
+def _run_trail_unread_cases(check):
+    """What would not read qualifies the trail's counts, and the rows read off
+    the plan's meta do not call an unread plan's settings undeclared."""
+    tmp = _harness.fixture_root("doctor-trail-unread-")
+    try:
+        RT = "run trail"
+        root, mpath = _trail_project(tmp, "bad-ledger", record=True,
+                                     ledger_rows=2)
+        ledger = _evidence_io.ledger_files(root)[0]
+        with open(ledger, "wb") as fh:
+            fh.write(b"\xff\xfe not utf-8\n")
+        rep = _run_trail(root)
+        check("dru1 an undecodable ledger file makes the run trail row a "
+              "WARNING naming the file as not read, beside the counts that "
+              "were: %r %r" % (_levels(rep, RT), _detail(rep, RT)),
+              _levels(rep, RT) == ["WARNING"]
+              and os.path.basename(ledger) in _detail(rep, RT)
+              and "could not be read" in _detail(rep, RT)
+              and "1 run record(s) in the plan" in _detail(rep, RT))
+
+        root, mpath = _trail_project(tmp, "bad-plan")
+        with open(mpath, "w", encoding="utf-8") as fh:
+            fh.write('{"meta": {')
+        rep = _run_trail(root)
+        check("dru2 a plan that will not read is never `no run recorded yet`: "
+              "%r %r" % (_levels(rep, RT), _detail(rep, RT)),
+              _levels(rep, RT) == ["WARNING"]
+              and "could not be read" in _detail(rep, RT)
+              and "no run recorded yet" not in _detail(rep, RT))
+        mrel = "docs/audit/audit-plan.json"
+        for name, call in (
+                ("gate economy", lambda r: M.check_gate_economy(
+                    r, root, mrel, None)),
+                ("shadow recall", lambda r: M.check_shadow_recall(
+                    r, root, mrel, None)),
+                ("full run", lambda r: M.check_full_run(
+                    r, root, mrel, None, root)),
+                ("coupling", lambda r: M.check_couplings(
+                    r, root, mrel, None, root))):
+            rep = base.Report()
+            call(rep)
+            check("dru3 the %s row over a plan that will not read says so: "
+                  "%r %r" % (name, _levels(rep, name), _detail(rep, name)),
+                  _levels(rep, name) == ["WARNING"]
+                  and "will not read" in _detail(rep, name))
+        # THE OVER-FIRE: with no plan file at all, nothing "will not read".
+        os.remove(mpath)
+        rep = base.Report()
+        M.check_gate_economy(rep, root, mrel, None)
+        M.check_shadow_recall(rep, root, mrel, None)
+        M.check_full_run(rep, root, mrel, None, root)
+        M.check_couplings(rep, root, mrel, None, root)
+        check("dru4 ...and an ABSENT plan keeps each of those rows at OK, with "
+              "no claim that it will not read: %r"
+              % ([(r["check"], r["level"]) for r in rep.rows],),
+              [r["level"] for r in rep.rows] == ["OK"] * 4
+              and not any("will not read" in r["detail"] for r in rep.rows))
+    finally:
+        _harness.remove_tree(tmp)
+
+
 def _trail_complete_cases(check):
     """`check_trail_complete`: one FINDING per event the plan holds with no row,
     past `meta.trailSince`; older ones counted in one WARNING."""
@@ -3230,6 +3291,7 @@ def _selftest():
         _frozen_trail_cases(check)
         _trail_basis_cases(check)
         _doctor_trail_cases(check)
+        _run_trail_unread_cases(check)
     return _harness.run(body)
 
 

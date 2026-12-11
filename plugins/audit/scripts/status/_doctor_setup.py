@@ -789,26 +789,35 @@ def check_plan_gate(rep, project, cfg, cfg_mod, manifest_rel):
     state = cfg_mod.manifest_state(project, manifest_rel)
     mode = cfg_mod.plan_gate_mode(cfg, state)
     knob = cfg_mod.plan_gate_knob(cfg)
-    if knob:
-        if knob == "observe" and state.get("phaseRunning"):
-            rep.warn("plan gate",
-                     "observe - planGate: \"observe\" is pinned in "
-                     ".claude/audit.config.json while a phase is in_progress, so "
-                     "out-of-plan edits are only recorded - BELOW what the "
-                     "evidence would enforce",
-                     "remove planGate (or set it to \"deny\") to restore "
-                     "enforcement while a phase runs")
-        else:
-            rep.ok("plan gate",
-                   "%s - planGate: \"%s\" is pinned in .claude/audit.config.json, "
-                   "so the tier is fixed regardless of what is running" % (mode,
-                                                                           knob))
+    repair = ("repair the plan file named above by hand "
+              "(validate-manifest.py names every key written twice), then "
+              "run /audit:doctor again")
+    pinned = None
+    if knob == "observe" and state.get("phaseRunning"):
+        rep.warn("plan gate",
+                 "observe - planGate: \"observe\" is pinned in "
+                 ".claude/audit.config.json while a phase is in_progress, so "
+                 "out-of-plan edits are only recorded - BELOW what the "
+                 "evidence would enforce",
+                 "remove planGate (or set it to \"deny\") to restore "
+                 "enforcement while a phase runs")
         return
-    if cfg.get("enforce") is True:
-        rep.ok("plan gate", "deny - enforce:true is set (legacy; planGate: "
-                            "\"deny\" says the same and wins when both are "
-                            "present), so it denies regardless of whether a plan "
-                            "is running")
+    if knob:
+        pinned = ("%s - planGate: \"%s\" is pinned in .claude/audit.config.json, "
+                  "so the tier is fixed regardless of what is running"
+                  % (mode, knob))
+    elif cfg.get("enforce") is True:
+        pinned = ("deny - enforce:true is set (legacy; planGate: \"deny\" says "
+                  "the same and wins when both are present), so it denies "
+                  "regardless of whether a plan is running")
+    if pinned:
+        # A pin chooses the tier and says nothing about the plan under it, so
+        # a plan that will not read is named beside the pin.
+        if state.get("unreadable"):
+            rep.warn("plan gate", "%s; the plan in %s cannot be read: %s"
+                     % (pinned, manifest_rel, state["unreadable"]), repair)
+        else:
+            rep.ok("plan gate", pinned)
         return
     if state.get("unreadable"):
         # A plan that will not read holds no phase this line could name, and
@@ -817,9 +826,7 @@ def check_plan_gate(rep, project, cfg, cfg_mod, manifest_rel):
         rep.warn("plan gate",
                  "%s past the free file - %s" % (
                      mode, cfg_mod.plan_gate_cause(cfg, state, manifest_rel)),
-                 "repair the plan file named above by hand "
-                 "(validate-manifest.py names every key written twice), then "
-                 "run /audit:doctor again")
+                 repair)
         return
     if mode == "observe":
         # The shell-write guard shares this tier and does NOT behave the same way

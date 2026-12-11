@@ -1574,6 +1574,22 @@ def _unreadable_plan_cases(check):
               and "delete by hand" in (row[0]["fix"] or "")
               and "validate-manifest.py" in (row[0]["fix"] or "")
               and "shard refs" not in (row[0]["fix"] or ""))
+        # A PIN chooses the tier; it does not make the plan under it readable.
+        for label, pin in (("planGate deny", {"planGate": "deny"}),
+                           ("planGate warn", {"planGate": "warn"}),
+                           ("planGate observe", {"planGate": "observe"}),
+                           ("enforce", {"enforce": True})):
+            rep = base.Report()
+            M.check_plan_gate(rep, tmp, dict(cfg, **pin), cfg_mod, mrel)
+            said = _detail(rep, "plan gate")
+            check("ds-ur4 %s pinned over a plan that will not read names the "
+                  "unreadable plan beside the pin, as a WARNING: %r %r"
+                  % (label, _levels(rep, "plan gate"), said[:400]),
+                  _levels(rep, "plan gate") == ["WARNING"]
+                  and ("enforce:true" if "enforce" in pin
+                       else "is pinned") in said
+                  and "cannot be read" in said and mrel in said
+                  and "/phases/0/title" in said)
         # THE OVER-FIRE: a plan that will not PARSE keeps the shard hint, and
         # a clean plan's rows are what they were.
         with open(mpath, "w", encoding="utf-8") as fh:
@@ -1592,6 +1608,14 @@ def _unreadable_plan_cases(check):
               and _detail(clean, "plan gate").startswith(
                   "deny past the free file")
               and "cannot be read" not in _detail(clean, "plan gate"))
+        pinned = base.Report()
+        M.check_plan_gate(pinned, tmp, dict(cfg, planGate="deny"), cfg_mod,
+                          mrel)
+        check("ds-ur5 ...and a pin over a plan that reads stays the OK pinned "
+              "line: %r %r" % (_levels(pinned, "plan gate"),
+                               _detail(pinned, "plan gate")),
+              _levels(pinned, "plan gate") == ["OK"]
+              and "cannot be read" not in _detail(pinned, "plan gate"))
     finally:
         _harness.remove_tree(tmp)
 

@@ -178,6 +178,29 @@ def _cases(check):
           "look rather than that something is missing",
           "meta.buildCommands" in _detail(rep, "buildCommands"))
 
+    broken = tempfile.mkdtemp(prefix="doctor-policy-unread-")
+    try:
+        os.makedirs(os.path.join(broken, "docs", "audit"))
+        with open(os.path.join(broken, "docs", "audit", "audit-plan.json"),
+                  "w", encoding="utf-8") as fh:
+            fh.write('{"meta": {')
+        for dp, name, call in (
+                ("dp10c", "buildCommands",
+                 lambda r: M.check_build_commands(r, broken, None)),
+                ("dp10d", "branch naming",
+                 lambda r: M.check_branch_naming(r, broken, None, None))):
+            rep = base.Report()
+            call(rep)
+            said = _detail(rep, name)
+            check("%s a plan that EXISTS and will not read is said as that on "
+                  "the %s row, never as no manifest: %r %r"
+                  % (dp, name, _levels(rep, name), said),
+                  _levels(rep, name) == ["WARNING"]
+                  and "docs/audit/audit-plan.json will not read" in said
+                  and "no manifest" not in said)
+    finally:
+        shutil.rmtree(broken, ignore_errors=True)
+
     # ------------------------------------------------------------ check_areas
     tmp = tempfile.mkdtemp(prefix="doctor-policy-")
     try:
