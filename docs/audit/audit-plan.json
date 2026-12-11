@@ -19551,6 +19551,38 @@
       "taskId": null,
       "fixedIn": null,
       "notes": null
+    },
+    {
+      "id": "BUG-120-eiv",
+      "title": "CI red on ci/p209 at 10a3703 (run 48783268326)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-11T16:36:22Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48783268326 of phase P209 on ci/p209 at 10a3703d67b923a4ce3cefef00488868106bdcc3 ended failure. Failed jobs: selftests (linux, plain 2), selftests (linux, floor 2), selftests (linux, stress 2), selftests (windows, plain 4). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48783268326 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-121-eiv",
+      "title": "CI red on ci/p209 at 78caf10 (run 48826858137)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-11T16:51:03Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48826858137 of phase P209 on ci/p209 at 78caf1081ea8c8023c7ad0fae6de05f6a07bd11e ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (linux, plain 2), selftests (windows, plain 4), selftests (linux, floor 2), selftests (linux, stress 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48826858137 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {
