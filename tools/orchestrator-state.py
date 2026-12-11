@@ -34,6 +34,9 @@ import subprocess
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Bound at import, so a case that points REPO at a fixture still loads the real reader.
+_MANIFEST_IO = os.path.join(REPO, "plugins", "audit", "scripts", "manifest",
+                            "_manifest_io.py")
 
 
 def _git(args, cwd=None):
@@ -64,6 +67,16 @@ def worktrees():
             and (r.get("branch") or "").startswith(("audit/", "p3", "p4"))]
 
 
+def _manifest_io():
+    """The plugin's plan reader, loaded by path as `tools/release.py` loads plugin
+    modules."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("orchstate_manifest_io", _MANIFEST_IO)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def _running(phase):
     """Whether this phase is executing: its own status, OR a task under it that is.
 
@@ -87,22 +100,16 @@ def _running(phase):
 def ready_tasks(manifest):
     """Task ids a RUNNING phase holds that nothing unfinished is waiting on.
 
-    None, not [], when the manifest cannot be read: "nothing is ready" and "nothing
-    could be read" are two different reports, and collapsing them is how an orchestrator
-    reads an unreadable plan as a finished one."""
+    None, not [], when the manifest cannot be read - the index or any shard it names:
+    "nothing is ready" and "nothing could be read" are two different reports, and
+    collapsing them is how an orchestrator reads an unreadable plan as a finished one."""
+    reader = _manifest_io()
     try:
-        plan = json.load(io.open(os.path.join(REPO, manifest), encoding="utf-8"))
+        plan = reader.load_manifest(os.path.join(REPO, manifest))
     except Exception:
         return None
     out = []
-    for entry in plan.get("phases", []):
-        node = entry
-        if entry.get("shard"):
-            try:
-                node = json.load(io.open(
-                    os.path.join(REPO, "docs/audit", entry["shard"]), encoding="utf-8"))
-            except Exception:
-                continue
+    for node in plan.get("phases", []):
         if not _running(node):
             continue
         done = set(t["id"] for t in node.get("tasks", []) if t.get("status") == "done")
@@ -237,6 +244,43 @@ def _cases(check):
         check("s5 an unreadable manifest answers None rather than an empty list, so "
               "'nothing is ready' cannot be read off 'nothing could be read'",
               ready_tasks("audit-plan.json") is None)
+        REPO = box
+        body = {"id": "P1", "title": "t", "status": "in_progress", "tasks": [
+            {"id": "P1.1", "status": "pending", "dependsOn": []}]}
+        other = dict(body, id="P2", tasks=[
+            {"id": "P2.1", "status": "pending", "dependsOn": []}])
+
+        def sharded(where, second):
+            """A two-phase sharded plan under `box/where`, P2's shard being the
+            text `second`; returns the index's path relative to `box`."""
+            home = os.path.join(box, where)
+            os.makedirs(os.path.join(home, "phases"))
+            texts = {"audit-plan.json": json.dumps({"phases": [
+                {"id": p, "shard": "phases/%s.json" % p} for p in ("P1", "P2")]}),
+                "phases/P1.json": json.dumps(body), "phases/P2.json": second}
+            for name, text in texts.items():
+                with io.open(os.path.join(home, name), "w", encoding="utf-8") as fh:
+                    fh.write(text)
+            return os.path.join(where, "audit-plan.json")
+
+        got = ready_tasks(sharded("docs/audit", json.dumps(other)))
+        check("s8 a sharded plan whose shards all read lists the ready tasks of each",
+              got == ["P1.1", "P2.1"], got)
+        moved = dict(other, tasks=[
+            {"id": "P2.9", "status": "pending", "dependsOn": []}])
+        got = ready_tasks(sharded("elsewhere", json.dumps(moved)))
+        check("s9 ...and its shard refs resolve beside the index, wherever it sits",
+              got == ["P1.1", "P2.9"], got)
+        with io.open(os.path.join(box, "docs/audit/phases/P2.json"), "w",
+                     encoding="utf-8") as fh:
+            fh.write(u"{not json")
+        got = ready_tasks("docs/audit/audit-plan.json")
+        check("s10 a shard that will not parse answers None, never a list with that "
+              "phase skipped", got is None, got)
+        twice = json.dumps(other)[:-1] + ', "status": "in_progress"}'
+        got = ready_tasks(sharded("twice", twice))
+        check("s11 ...and a shard writing a key twice is one that will not read",
+              got is None, got)
         import _suite
         gd = os.path.join(box, "gitdir")
         os.makedirs(gd)

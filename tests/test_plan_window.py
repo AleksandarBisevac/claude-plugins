@@ -527,6 +527,62 @@ def _cases(check):
               % (code7, [ln for ln in (out7 + err7).splitlines()
                          if "third-place" in ln]),
               code7 == 0 and "third-place" not in out7 + err7)
+
+        # --- pw: the shards are read through the plan's door ------------------
+        src8 = _write_project(os.path.join(tmp, "proj-8"))
+        base8 = os.path.dirname(src8)
+        with io.open(src8, encoding="utf-8") as fh:
+            stubs8 = json.load(fh)["phases"]
+        plain = {}
+        for stub in stubs8:
+            with io.open(os.path.join(base8, stub["shard"]),
+                         encoding="utf-8") as fh:
+                plain[stub["id"]] = json.load(fh)
+        resolved8 = []
+        real_shard_file = M._manifest_io.shard_file
+        M._manifest_io.shard_file = (lambda base, ref:
+                                     resolved8.append(ref)
+                                     or real_shard_file(base, ref))
+        try:
+            got8 = M.read_shards(base8, stubs8)
+        finally:
+            M._manifest_io.shard_file = real_shard_file
+        check("pw26 on the record-shaped layout, every shard ref resolved "
+              "through `_manifest_io.shard_file` reads the body a plain join "
+              "reads: %d stub(s), resolved %r" % (len(stubs8), resolved8),
+              len(plain) > 0 and got8 == plain
+              and resolved8 == [s["shard"] for s in stubs8])
+        shard8 = os.path.join(base8, "phases", "P1.json")
+        with io.open(shard8, encoding="utf-8") as fh:
+            text8 = fh.read().rstrip()
+        with io.open(shard8, "w", encoding="utf-8") as fh:
+            fh.write(text8[:-1].rstrip() + ',\n  "status": "pending"\n}')
+        try:
+            said8 = "read: %r" % (M.read_shards(base8, stubs8)["P1"]["status"],)
+        except M._manifest_io.DuplicateKeyError as exc:
+            said8 = "refused: %s" % (exc.pointers,)
+        check("pw27 a shard writing a key twice is refused, naming the key, "
+              "never read as its last copy: %s" % (said8,),
+              said8 == "refused: ['/status']")
+        src9 = _write_project(os.path.join(tmp, "proj-9"))
+        with io.open(src9, encoding="utf-8") as fh:
+            text9 = fh.read().rstrip()
+        with io.open(src9, "w", encoding="utf-8") as fh:
+            fh.write(text9[:-1].rstrip() + ',\n  "deferred": []\n}')
+        snap9 = os.path.join(tmp, "snap-9")
+        code9, _out9, err9 = _split(M.main,
+                                    [src9, os.path.join(tmp, "window-9")])
+        try:
+            M.snapshot(src9, snap9)
+            named9 = None
+        except M._manifest_io.DuplicateKeyError as exc:
+            named9 = exc.path
+        check("pw28 an index writing a key twice is refused before anything is "
+              "copied, naming the file the person has to edit and not the "
+              "scratch copy: code=%r named=%r copied=%r err=%r"
+              % (code9, named9, os.path.exists(snap9), err9[-400:]),
+              code9 == 2 and named9 == src9 and src9 in err9
+              and not os.path.exists(snap9))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
