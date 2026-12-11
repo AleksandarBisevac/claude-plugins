@@ -341,9 +341,29 @@ def _budget_block(u):
 
 
 # --- the author chips and the three ranked lists -------------------------------
+def _author_says(u, author):
+    """Where `author`'s per-author figure came from - `_usage_load.
+    basis_phrase`'s sentence, carried in the payload - or None when the
+    payload holds no basis for them."""
+    return ((u.get("authorBasis") or {}).get(author) or {}).get("says")
+
+
+def _author_note(u):
+    """The author section's note: which views read the shared journal beside
+    this machine's ledger, which stay ledger-only, and how many sessions each
+    gave. Empty when there is no author list to annotate."""
+    note = (u.get("authorJournal") or {}).get("note")
+    if not (note and u.get("byAuthor")):
+        return ""
+    return ('<p class="muted small" id="audit-au-basis">%s A By author figure '
+            "marked journal holds spend from the shared journal; hover a row "
+            "for how much.</p>" % (e(note),))
+
+
 def _author_chips(u):
-    """The author chip row — rendered only when the ledger records more than
-    one author, because a set of one has nothing to compare.
+    """The author chip row — rendered only when the per-author views hold
+    more than one author (this machine's ledger and the shared journal's
+    sessions it lacks), because a set of one has nothing to compare.
 
     Honestly scoped: tasks record no author, so these chips must NOT claim the
     task table. They scope this Usage section's per-author views (the By author
@@ -367,11 +387,12 @@ def _author_chips(u):
         share_txt = _fmt.fmt_share(v["tokens"], total)
         chips.append(
             '<button type="button" class="fchip" data-au="%s" data-tokens="%s" '
-            'data-cost="%s" data-msgs="%s" data-share="%s" '
+            'data-cost="%s" data-msgs="%s" data-share="%s" data-basis="%s" '
             'aria-pressed="false">%s</button>'
             % (e(a), e(_fmt_tokens(v["tokens"])),
                e(_fmt_cost(v["costUSD"])) if show_cost else "",
-               "{:,}".format(v["msgs"]), e(share_txt), e(a)))
+               "{:,}".format(v["msgs"]), e(share_txt),
+               e(_author_says(u, a) or ""), e(a)))
     return ('<div class="auchips" id="audit-authors" role="group" '
             'aria-label="Author">%s</div>'
             '<p class="muted small">Author chips scope the per-author views of '
@@ -449,6 +470,12 @@ def _ranked(u, key, title, slots=None, models=None, row_attr=None):
         cost = "unpriced" if all_unpriced(v) else _fmt_cost(v["costUSD"])
         if u.get("showCost", True):
             amt += " &middot; %s" % e(cost)
+        # An author's figure says where it came from: the hover carries the
+        # sentence, and a figure the shared journal fed is marked on the row.
+        says = _author_says(u, k) if key == "byAuthor" else None
+        if key == "byAuthor" \
+                and ((u.get("authorBasis") or {}).get(k) or {}).get("journal"):
+            amt += " &middot; journal"
         attr_bit = (' %s="%s"' % (row_attr, e(k))) \
             if (row_attr and k in data) else ""
         # The bar is a share the eye reads against its neighbours; the hover adds
@@ -469,7 +496,8 @@ def _ranked(u, key, title, slots=None, models=None, row_attr=None):
                 ("tokens", _fmt_tokens(v["tokens"], 2)),
                 ("share", _hover_share(v["tokens"], grand)),
                 ("cost", cost if u.get("showCost", True) else None),
-                ("messages", "{:,}".format(v["msgs"]))]),
+                ("messages", "{:,}".format(v["msgs"])),
+                ("basis", says)]),
                e(label.strip()),
                # Floored: a row at 0.08% of the peak rounds to 0.0% and paints an
                # empty track, which reads as "no data" rather than "a little".

@@ -1295,8 +1295,76 @@ def _cases(check):
           and _ur_phase.count("tevnote") >= 1)
 
 
+def _worked_by_cases(check):
+    """`worked by`, read end to end: the git author of a task's commit with a
+    git basis, and the ledger's metered authors - with the ledger basis - for
+    a task no commit of which is reachable."""
+    import subprocess
+    import _usage_load
+    tmp = _harness.fixture_root("qg-worked-by-")
+    try:
+        def git(*args):
+            return subprocess.run(["git", "-C", tmp] + list(args),
+                                  stdout=subprocess.PIPE,
+                                  stderr=subprocess.DEVNULL).stdout.decode()
+        subprocess.run(["git", "init", "-q", tmp], stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL)
+        git("config", "user.email", "git@person.example")
+        git("config", "user.name", "Git Person")
+        with open(os.path.join(tmp, "work.txt"), "w", encoding="utf-8") as fh:
+            fh.write("w")
+        git("add", "work.txt")
+        git("commit", "-qm", "the work")
+        sha = git("rev-parse", "HEAD").strip()
+        manifest = {"meta": {"version": 2, "repo": "x"}, "phases": [{
+            "id": "P0", "title": "P", "status": "in_progress", "tasks": [
+                {"id": "P0.1", "title": "T", "status": "done", "commit": sha},
+                {"id": "P0.2", "title": "U", "status": "in_progress"}]}]}
+        mdir = os.path.join(tmp, "docs", "audit")
+        ldir = os.path.join(tmp, ".claude", "usage")
+        os.makedirs(mdir)
+        os.makedirs(ldir)
+        mpath = os.path.join(mdir, "audit-plan.json")
+        with open(mpath, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps(manifest))
+        with open(os.path.join(ldir, "2026-07.jsonl"), "w", encoding="utf-8",
+                  newline="\n") as fh:
+            for tid in ("P0.1", "P0.2"):
+                fh.write(json.dumps({
+                    "ts": "2026-07-01T03", "model": "opus", "msgs": 1,
+                    "author": "meter@x.example", "phaseId": "P0",
+                    "taskId": tid, "in": 100, "out": 0,
+                    "costUSD": 0.01}) + "\n")
+        workers = (_usage_load.load_usage(manifest, mpath, tmp) or {}).get(
+            "taskAuthors") or {}
+        phase = manifest["phases"][0]
+        cell = [_visible_text(M._detail_row(t, phase, {}, 6, "active", "P0",
+                                            workers))
+                for t in phase["tasks"]]
+        check("wb1 worked by names the git author of the task's commit, with "
+              "the git basis and the commit it was read off, and not the "
+              "metered author: %r" % (cell[0][:400],),
+              "git@person.example" in cell[0]
+              and "meter@x.example" not in cell[0]
+              and "git author of its commit %s" % (sha[:12],) in cell[0]
+              and 'data-basis="git"' in M._detail_row(
+                  phase["tasks"][0], phase, {}, 6, "active", "P0", workers))
+        check("wb2 ...and a task with no reachable commit names the ledger's "
+              "metered authors, with the ledger basis and why git gave none: "
+              "%r" % (workers.get("P0.2"),),
+              "meter@x.example" in cell[1]
+              and "metered on this machine on this task" in cell[1]
+              and "no commit of it is reachable" in cell[1]
+              and "git@person.example" not in cell[1])
+    finally:
+        _harness.remove_tree(tmp)
+
+
 def _selftest():
-    return _harness.run(_cases)
+    def body(check):
+        _cases(check)
+        _worked_by_cases(check)
+    return _harness.run(body)
 
 
 if __name__ == "__main__":

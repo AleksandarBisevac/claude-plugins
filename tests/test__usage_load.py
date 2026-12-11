@@ -421,11 +421,74 @@ def _cases(check):
         check("ul30 the report's load places an unattributed row on the task "
               "its session.ran row names",
               sorted(got["byPhase"]) == ["P0"]
-              and got["taskAuthors"] == {"P0.1": ["a@x.example"]}
+              and got["taskAuthors"]["P0.1"]["authors"] == ["a@x.example"]
               and got["coverage"]["byAttr"] == {"session": 100.0},
               (got["byPhase"], got["taskAuthors"], got["coverage"]))
     finally:
         shutil.rmtree(root3, ignore_errors=True)
+
+    # --- the per-author views: this ledger plus the journal's sessions ---
+    root4 = tempfile.mkdtemp(prefix="ul-journal-authors-")
+    try:
+        manifest, mpath = _write_project(root4, [_row(
+            "2026-07-01T03", tokens=400, sessionId="s-a")])
+        jdir = os.path.join(root4, "docs", "audit", "journal")
+        os.makedirs(jdir)
+
+        def ran(session, author, tokens):
+            return json.dumps({
+                "action": "session.ran", "ts": "2026-07-02T05:00:00Z",
+                "actor": {"author": author},
+                "details": {"session": session, "taskId": "P0.1",
+                            "modelTokens": {"opus": dict(
+                                (k, tokens if k == "in" else 0)
+                                for k in _UL.TOKEN_KEYS)}}})
+        with io.open(os.path.join(jdir, "2026-07.b.jsonl"), "w",
+                     encoding="utf-8", newline="\n") as fh:
+            # B ran a session this ledger lacks; the second row is A's own
+            # session, which the ledger already holds, told with another
+            # figure so a double count would show in A's tokens.
+            fh.write(ran("s-b", "b@y.example", 250) + "\n")
+            fh.write(ran("s-a", "a@x.example", 9000) + "\n")
+        got = M.load_usage(manifest, mpath, root4)
+        authors = got["byAuthor"]
+        check("ul31 a ledger holding only A and a journal session.ran row by "
+              "B, for a session the ledger lacks, give byAuthor both A and B, "
+              "B marked as from the shared journal and A as metered here: %r"
+              % ((sorted(authors), got["authorBasis"]),),
+              sorted(authors) == ["a@x.example", "b@y.example"]
+              and authors["b@y.example"]["tokens"] == 250
+              and got["authorBasis"]["b@y.example"]["says"] == M.FROM_JOURNAL
+              and got["authorBasis"]["a@x.example"]["says"] == M.METERED_HERE
+              and sorted(got["seriesAuthorModel"])
+              == ["a@x.example", "b@y.example"])
+        check("ul32 a session in both the ledger and the journal counts once, "
+              "from the ledger - A holds its ledger 400 tokens, not the "
+              "journal's 9000 and not their sum: %r" % (authors["a@x.example"],),
+              authors["a@x.example"]["tokens"] == 400
+              and got["authorBasis"]["a@x.example"] == {
+                  "ledger": 400, "journal": 0, "says": M.METERED_HERE})
+        check("ul33 ...and the totals, the phase and the model charts stay "
+              "ledger-only: the journal's session adds nothing to them: %r"
+              % ((got["totals"]["tokens"], got["byPhase"]["P0"]["tokens"]),),
+              got["totals"]["tokens"] == 400
+              and got["byPhase"]["P0"]["tokens"] == 400
+              and got["byModel"]["opus"]["tokens"] == 400
+              and got["authorJournal"]["note"].startswith(M.AUTHOR_SCOPE_NOTE)
+              and "1 from the journal" in got["authorJournal"]["note"])
+        check("ul34 a figure both bases feed says how much came from each",
+              M.basis_phrase(1000, 500).count(M.METERED_HERE) == 1
+              and M.FROM_JOURNAL in M.basis_phrase(1000, 500)
+              and M.basis_phrase(0, 0) is None)
+        check("ul35 with no reachable commit the task's authors are the ledger's "
+              "metered ones, saying so and why git gave none: %r"
+              % (got["taskAuthors"],),
+              got["taskAuthors"]["P0.1"]["authors"] == ["a@x.example"]
+              and got["taskAuthors"]["P0.1"]["basis"] == "ledger"
+              and "no commit of it is reachable"
+              in got["taskAuthors"]["P0.1"]["says"])
+    finally:
+        shutil.rmtree(root4, ignore_errors=True)
 
     # --- the aliases ---
     _names = ("load_usage", "_iso_day", "_pricing_stale", "_hourly")

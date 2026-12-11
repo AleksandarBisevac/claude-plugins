@@ -120,6 +120,19 @@ def _cases(check):
                                              "msgs": 1}}))
     check("um11 ...and two authors do render it - the case that fails if the "
           "gate is dropped or inverted", "### By author" in out_two, "")
+    out_basis = M._usage_md(_u(
+        byAuthor={"a": {"tokens": 6, "costUSD": 0.1, "msgs": 1},
+                  "b": {"tokens": 4, "costUSD": 0.1, "msgs": 1}},
+        authorBasis={"a": {"says": "metered on this machine"},
+                     "b": {"says": "from the shared journal"}},
+        authorJournal={"note": "Per-author views read the journal too."}))
+    check("um11d the twin's By author block reads the same combined data: a "
+          "basis column naming each author's source, and the section's note",
+          "| basis |" in out_basis
+          and out_basis.count("from the shared journal |") == 1
+          and out_basis.count("metered on this machine |") == 1
+          and "Per-author views read the journal too." in out_basis,
+          out_basis)
     out_unp = M._usage_md(_u(byModel={
         "claude-x-1": {"tokens": 400, "costUSD": 0.0, "msgs": 4,
                        "unpricedTokens": 400},

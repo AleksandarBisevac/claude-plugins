@@ -306,6 +306,32 @@ def _cases(check):
           "confident `0%`: no `or 1` fabricating a denominator here either",
           'data-share="?"' in out, out[:200])
 
+    # --- each author's figure carries its basis ---
+    _two = {"a": {"tokens": 3, "costUSD": 0.1, "msgs": 1},
+            "b": {"tokens": 1, "costUSD": 0.1, "msgs": 1}}
+    _basis = {"a": {"ledger": 3, "journal": 0, "says": "metered on this machine"},
+                 "b": {"ledger": 0, "journal": 1,
+                       "says": "from the shared journal"}}
+    _ub = _u(byAuthor=_two, authorBasis=_basis,
+             authorJournal={"note": "Per-author views read both."})
+    out = M._author_chips(_ub)
+    check("uo23b each author chip carries the basis of its figure, so the "
+          "note report.js writes says where it came from",
+          out.count('data-basis="metered on this machine"') == 1
+          and out.count('data-basis="from the shared journal"') == 1, out[:300])
+    out = M._ranked(_ub, "byAuthor", "By author", row_attr="data-author")
+    check("uo23c a By author row the journal fed is marked journal and its "
+          "hover names the basis; a row metered here is not marked: %r"
+          % (out[:600],),
+          out.count("&middot; journal") == 1
+          and "basis\tfrom the shared journal" in out
+          and "basis\tmetered on this machine" in out)
+    out = M._author_note(_ub)
+    check("uo23d the author section's note is rendered from the payload, and "
+          "not at all with no author list to annotate",
+          "Per-author views read both." in out
+          and M._author_note(_u(authorJournal={"note": "x"})) == "")
+
     # --- ranked lists ---
     check("uo24 a ranked list over no data renders nothing",
           M._ranked(_u(), "byPhase", "By phase") == "")

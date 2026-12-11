@@ -695,10 +695,60 @@ def _verdict_cases(check):
         _harness.remove_tree(tmp)
 
 
+def _author_cases(check):
+    """Who made a task's commit, spelled as the ledger spells a person."""
+    import usage_ledger
+    tmp = _harness.fixture_root("qg-authors-")
+    try:
+        repo, shas = _repo(tmp, "au")
+        _git(repo, "config", "user.email", "ana@example.com")
+        _git(repo, "config", "user.name", "Ana Author")
+        carried = _commit(repo, "carried", "feat(P2.1): audit - x\n\n"
+                          "Audit-Task: P2.1\nAudit-Gate: passed\n")
+        plan = {"meta": {"version": 2}, "phases": [{
+            "id": "P2", "title": "t", "status": "in_progress", "tasks": [
+                {"id": "P2.1", "title": "t", "status": "in_progress"},
+                {"id": "P2.2", "title": "t", "status": "done",
+                 "commit": shas[0]},
+                {"id": "P2.3", "title": "t", "status": "pending"}]}]}
+        for mode in ("email", "name", "hash"):
+            found, why = M.task_commit_authors(plan, repo, mode)
+            ledger = usage_ledger.resolve_author(repo, mode, cache=False)
+            got = (found or {}).get("P2.1") or {}
+            check("au1-%s the author of the commit whose Audit-Task trailer "
+                  "names the task is the name the ledger would record for "
+                  "that person under authorMode %s (%r vs the ledger's %r)"
+                  % (mode, mode, got.get("author"), ledger),
+                  got.get("author") == ledger and ledger
+                  and got.get("sha") == carried and got.get("via") == "trailer"
+                  and why == "")
+        found, _why = M.task_commit_authors(plan, repo, "email")
+        check("au2 a recorded task.commit is read before any trailer, and its "
+              "own author is returned: %r" % (found.get("P2.2"),),
+              found.get("P2.2") == {"author": "t@example.com", "sha": shas[0],
+                                    "via": "commit"})
+        check("au3 a task with no recorded commit and no trailer carrier is "
+              "absent rather than given a name: %r" % (sorted(found),),
+              "P2.3" not in found and len(found) == 2)
+        none, why = M.task_commit_authors(plan, repo, "none")
+        check("au4 authorMode none reads no author and says why: %r" % (why,),
+              none == {} and "authorMode is none" in why)
+        check("au5 the identity rule: email before name, name alone, a hash "
+              "of the email, and None when git holds neither part",
+              [M.ledger_identity("a@x", "A", m)
+               for m in ("email", "name", "none")] == ["a@x", "A", None]
+              and M.ledger_identity("", "A", "email") == "A"
+              and M.ledger_identity("", "", "email") is None
+              and M.ledger_identity("a@x", "A", "hash").startswith("anon-"))
+    finally:
+        _harness.remove_tree(tmp)
+
+
 def _selftest():
     def body(check):
         _cases(check)
         _verdict_cases(check)
+        _author_cases(check)
     return _harness.run(body)
 
 

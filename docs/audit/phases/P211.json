@@ -2043,7 +2043,7 @@
     {
       "id": "P211.4",
       "title": "Sessions run by plugin 3.6-3.9 can be placed on their tasks once, and the command says what it placed",
-      "status": "in_progress",
+      "status": "done",
       "description": "Plugin 3.6.0 through 3.9.0 wrote no session.ran row; each writer or reviewer session left only a stream file under <stateDir>/sessions/ named <task>.<role>.<stamp>.<pid>.jsonl (run-agent-session.py _stream_path at that version), whose events carry session_id. So their ledger rows stay unattributed, and _trail_audit.placed_for cannot place them because nothing names their session. Add a flag to the existing usage verb (usage/audit-usage.py, e.g. --place-sessions) that reads those stream files, maps each session id to its subject (the task id in the file name, its phase from the plan; a phase-review stream's subject is a phase id), skips sessions the plan's sessions[] or the journal already claim (session_subjects), and rewrites the matching unattributed ledger rows the way _trail_audit.placed_rows shapes them (phaseId, taskId, attr session). It rewrites under the existing backfill lock with the existing atomic month rewrite (usage_ledger.py ~1805), never a second writer. Read the 3.6-3.9 name format with its own small parser and say in a comment that it reads a frozen historical format; do not import the current run-agent-session.py. Print what it did: per task, the sessions, rows and tokens placed, and every stream it could not place with the reason (no session_id in the stream, task not in the plan, session claimed by two places, no ledger rows for it). It must be idempotent: a second run places nothing and says so. Exit non-zero when a month file is not rewritten cleanly, like --backfill. Document the flag in commands/usage.md (argument-hint and body). Use _trail_audit and usage/_usage_core read-only (other tasks and a running phase hold them), and do not edit PLUGIN-BUILD-GUIDE.md.",
       "files": [
         "plugins/audit/scripts/usage/audit-usage.py",
@@ -2080,14 +2080,19 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "de6dcdb0abdb",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches plugins/audit/README.md, plugins/audit/commands/usage.md, plugins/audit/scripts/usage/audit-usage.py, plugins/audit/scripts/usage/usage_ledger.py, tests/test_audit_usage.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P211.4 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-11T20:44:02Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-11T21:20:12Z",
+      "verifiedBy": [
+        "tests/test_audit_usage.py: a fixture state dir holding a 3.9-format stream for task P1.2 with session S, and unattributed ledger rows of S, ends with those rows placed on P1.2 (attr session) and a line naming P1.2 with its rows and tokens (red before: the flag does not exist)",
+        "tests/test_audit_usage.py: a second run places nothing and says so, and the ledger bytes are unchanged (red before: n/a - fails on the missing flag)",
+        "tests/test_audit_usage.py: a stream whose task is not in the plan, and one with no session_id, are each named with their reason and their rows stay unattributed (allow case: proves placement is not by file presence alone)",
+        "tests/test_audit_usage.py: a session the journal already claims is skipped and its rows are not rewritten (allow case)"
+      ],
       "notes": [
         {
           "at": "2026-12-11T20:43:36Z",
@@ -2231,17 +2236,17 @@
             "ms": 33983,
             "basis": "durationMs in run 2026-12-11T21:19:54Z.e2d7e2's record (run-test-gate --record)",
             "runId": "2026-12-11T21:19:54Z.e2d7e2"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit de6dcdb0abdb",
+            "kind": "commit",
+            "ms": 3600,
+            "startedAt": "2026-12-11T21:20:05Z"
           }
         ],
         "firstStartedAt": "2026-12-11T20:44:02Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-11T20:44:02Z",
-        "dirtyPaths": 3,
-        "record": "2e4d98d532bb24b8fdceb18db1514f43"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -2572,6 +2577,53 @@
             "returnDigest": "sha256:0ec5ff8564fcbbe7371ae3430c7a55a722ca5fc63b0debe146bdcb80bd77192e"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "de6dcdb0abdb",
+        "at": "2026-12-11T21:20:12Z",
+        "return": "P211.4 `reviewerRecord` (start 2026-12-11T20:44:02Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-11T21:02:43Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_audit_usage.py` in a throwaway tree at HEAD exited 1, but its output carries no test tally this command reads, so an assertion failure cannot be told from a crash - no test is known to have been collected: no tally or error reader matched its output, so no line of it is quoted as decisive; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test_audit_usage.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:92ae21405b4aee466fa18c5b64112878b9aa105f9d4bed5d083c85afeb4b8fb6; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "950c2652afefe95491f3e610c496b0587b7c23a3",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "sha256": "sha256:b25931cdd7eeeb061c9c9b0f26b2e6ffd56ae6e2b93fa24ce2f5e41c626939ba"
+            },
+            {
+              "path": "plugins/audit/commands/usage.md",
+              "sha256": "sha256:a9b19ea3a7ca4d4108c6173d24d0fc36781580edf88a8d065cd2dcdf2cd73cc3"
+            },
+            {
+              "path": "plugins/audit/scripts/usage/audit-usage.py",
+              "sha256": "sha256:6f37c243798fb883b68f7c5fc474327aeda77ad5c38f0b5982bdc6eb58eeaaed"
+            },
+            {
+              "path": "plugins/audit/scripts/usage/usage_ledger.py",
+              "sha256": "sha256:50ef0153d1b4f2067bfa436137d05d8e3ba1c534473a1fc8b94d450d67ea70ca"
+            }
+          ],
+          "sha256": "sha256:f393d1424a360cdf4cc44f691b9e413901209a653ff2d1b2ed1b2db6a8458139"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test_audit_usage.py",
+              "sha256": "sha256:39dbbe96b65e94cd643a3dd255453162737331935d842d73f9def101d11bd51e"
+            },
+            {
+              "path": "tests/test_usage_ledger.py",
+              "sha256": "sha256:bae2c8c7f732d19a2d59818010537a886600160d41136298fc4e80a3c35f52cc"
+            }
+          ],
+          "sha256": "sha256:c0a1196f0e3065464a523b79c9f82a9fca95806522b7ad8e008f7165fa28a432"
+        }
       }
     },
     {
@@ -2664,6 +2716,14 @@
         {
           "at": "2026-12-11T21:07:51Z",
           "text": "drive mark: measured for the start of 2026-12-11T20:44:40Z: \"2026-12-11T21:07:46Z.5363a0:sha256-5beacd1459bfed5f7b9c46c7726c4424\""
+        },
+        {
+          "at": "2026-12-11T21:21:52Z",
+          "text": "drive mark: confirmed for the start of 2026-12-11T20:44:40Z"
+        },
+        {
+          "at": "2026-12-11T21:22:00Z",
+          "text": "drive mark: integrated for the start of 2026-12-11T20:44:40Z: {\"followers\":[],\"head\":\"de6dcdb0abdb9406786336cba803cc7b0e2a394b\",\"over\":\"2026-12-11T21:07:46Z.5363a0\",\"paths\":[\"plugins/audit/scripts/manifest/_commit_trail.py\",\"plugins/audit/scripts/report/_report_html.py\",\"plugins/audit/scripts/report/_report_page.py\",\"plugins/audit/scripts/report/_report_usage.py\",\"plugins/audit/scripts/report/_usage_detail.py\",\"plugins/audit/scripts/report/_usage_load.py\",\"plugins/audit/scripts/report/_usage_markdown.py\",\"plugins/audit/scripts/report/_usage_overview.py\",\"plugins/audit/scripts/ui/report/authors.js\",\"tests/test__commit_trail.py\",\"tests/test__report_html.py\",\"tests/test__report_page.py\",\"tests/test__usage_detail.py\",\"tests/test__usage_load.py\",\"tests/test__usage_markdown.py\",\"tests/test__usage_overview.py\"],\"regate\":false}"
         }
       ],
       "timing": {
@@ -3766,21 +3826,20 @@
   ],
   "drive": {
     "stop": {
-      "at": "2026-12-11T21:18:03Z",
-      "decision": "undeclared-change",
-      "subject": "P211.4",
-      "basis": "plugins/audit/README.md",
+      "at": "2026-12-11T21:20:40Z",
+      "decision": "high-risk",
+      "subject": "P211.5",
+      "basis": "decide high-risk P211.5: risk is high, so a human confirms before its commit",
       "options": [
-        "widen",
-        "discard",
+        "confirm",
         "block"
       ]
     },
     "waves": 2,
     "answer": {
-      "word": "widen",
-      "reason": "the README's /audit:usage row names the new flag; no task in this wave holds the README",
-      "at": "2026-12-11T21:18:47Z"
+      "word": "confirm",
+      "reason": "standing high-risk approval (owner, 2026-10-14)",
+      "at": "2026-12-11T21:21:49Z"
     },
     "signOff": {
       "continued": [
@@ -4017,6 +4076,9 @@
         "docs/audit/phases/P207.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P211.4"
       ]
     }
   },
@@ -4028,9 +4090,10 @@
   },
   "startedAt": "2026-12-11T19:04:56Z",
   "ci": {
-    "runId": "48867473572",
-    "sha": "2fb0ee13cf72ed34a4a4f19fe3d2b2b8dc8accf8",
-    "at": "2026-12-11T20:41:48Z",
-    "conclusion": "failure"
+    "runId": "48871534543",
+    "sha": "495fdbdfa65f1e4a5e7ae0ddbb3056812d2562eb",
+    "at": "2026-12-11T21:20:14Z",
+    "conclusion": "failure",
+    "supersedes": "48867473572"
   }
 }

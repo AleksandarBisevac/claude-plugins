@@ -513,6 +513,8 @@ def _topbar_block(manifest, meta, summary, usage, owners):
     # (matching the Usage chips' order), tags first-seen (matching the panel
     # chips), and the date bounds from ALL data actually present — task
     # timestamps and ledger days both, since the one range scopes both surfaces.
+    # The authors are the per-author views' own: this ledger's plus the shared
+    # journal's sessions it does not hold (`_usage_load.person_rows`).
     gauthors = [a for a, v in sorted(
         ((usage or {}).get("byAuthor") or {}).items(),
         key=lambda kv: -kv[1].get("tokens", 0))]
@@ -527,7 +529,8 @@ def _topbar_block(manifest, meta, summary, usage, owners):
                                       _report_html._areas.used_tags(manifest),
                                       min(gdates) if gdates else None,
                                       max(gdates) if gdates else None,
-                                      owners=owners))
+                                      owners=owners,
+                                      basis=(usage or {}).get("authorBasis")))
     parts.append('<div class="shell">@@NAV@@<main class="content">')
     return parts, []
 

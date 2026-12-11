@@ -128,7 +128,7 @@ def _usage_md(u):
     if cli:
         lines += [cli[0]] + ["- %s" % line for line in cli[1:]] + [""]
 
-    def block(title, data, key_label, by_phase=False):
+    def block(title, data, key_label, by_phase=False, basis=None):
         """One table. For the By phase table the spend with no phase is no row:
         `u["unattributed"]`'s statement follows the table instead, or stands
         under the heading alone when nothing else is left to rank."""
@@ -138,8 +138,11 @@ def _usage_md(u):
             data = {k: v for k, v in (data or {}).items() if k != "--"}
         if not data:
             return (["### %s" % title, ""] + after) if after else []
-        cols = "| %s | tokens | %smsgs |" % (key_label, "cost | " if show_cost else "")
-        sep = "|---|---:|%s---:|" % ("---:|" if show_cost else "")
+        cols = "| %s | tokens | %smsgs |%s" % (
+            key_label, "cost | " if show_cost else "",
+            " basis |" if basis is not None else "")
+        sep = "|---|---:|%s---:|%s" % ("---:|" if show_cost else "",
+                                       "---|" if basis is not None else "")
         rows = []
         for k, v in sorted(data.items(), key=lambda kv: -kv[1]["tokens"]):
             # One decimal, matching the ranked list this table mirrors. The
@@ -150,13 +153,22 @@ def _usage_md(u):
                 cells.append("unpriced" if all_unpriced(v)
                              else _fmt_cost(v["costUSD"]))
             cells.append("{:,}".format(v["msgs"]))
+            if basis is not None:
+                # Where the figure came from, as the page words it.
+                cells.append((basis.get(k) or {}).get("says") or "")
             rows.append("| %s |" % " | ".join(_md(c) for c in cells))
         return ["### %s" % title, "", cols, sep] + rows + [""] + after
 
     lines += block("By phase", u["byPhase"], "phase", by_phase=True)
     lines += block("By model", u["byModel"], "model")
     if len(u.get("byAuthor") or {}) > 1:
-        lines += block("By author", u["byAuthor"], "author")
+        # The same combined data the page's per-author views read: this
+        # machine's ledger plus the shared journal's sessions it lacks.
+        lines += block("By author", u["byAuthor"], "author",
+                       basis=u.get("authorBasis") or {})
+        note = (u.get("authorJournal") or {}).get("note")
+        if note:
+            lines += [note, ""]
 
     # The monthly overview, same gate and same derivation note as the HTML —
     # the twin must not know months the page does not, or vice versa.

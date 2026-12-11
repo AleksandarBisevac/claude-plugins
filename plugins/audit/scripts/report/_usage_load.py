@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """
-Everything the Usage section plots, read straight from the ledger.
+Everything the Usage section plots, read straight from the ledger - and, for
+the per-author views alone, from the shared journal's sessions the ledger does
+not hold (`person_rows`), with who did each task read from git
+(`task_authors`).
 
 Split out of `_report_usage.py`. This is the only piece of that file that
 touches a file at all - the other four take the dict this returns and give back
@@ -49,6 +52,8 @@ import _output  # noqa: E402  (the anchor: install_path, py_files, safe_stdio)
 
 _output.install_path()
 
+import _commit_trail  # noqa: E402  (who made a task's commit, spelled as the ledger spells a person)
+import _evidence_io  # noqa: E402  (this manifest's project and config: the git root, usage.authorMode)
 import _loader  # noqa: E402  (the one way scripts/ loads a sibling script)
 import _report_html  # noqa: E402  (the task index, aliased rather than re-walked)
 import _trail_audit  # noqa: E402  (places an unattributed row by its session's record)
@@ -197,6 +202,153 @@ def _hourly(rows, ul):
     return out
 
 
+# --- who spent it: this machine's ledger and the shared journal -----------------
+# The ledger is local and uncommitted, so a fresh clone holds only its own
+# person's rows; the journal's `session.ran` rows are committed with their
+# author and tokens. The per-author views read both, through
+# `_trail_audit.with_journal_sessions` - a session in both counts once, from
+# the ledger - and every per-author figure says which of the two it came from.
+# The totals, the trend and the phase and model charts stay ledger-only: the
+# journal holds one total per session and model, which carries no turn, agent,
+# hour or cache split for those charts to draw.
+METERED_HERE = "metered on this machine"
+FROM_JOURNAL = "from the shared journal"
+AUTHOR_SCOPE_NOTE = (
+    "The per-author views (By author, the author chips, each author by model "
+    "and the Author select) count this machine's ledger and, for every session "
+    "it does not hold, the shared journal's session.ran rows; each figure says "
+    "which. The tiles, the trend and the phase and model charts read this "
+    "machine's ledger only.")
+
+
+def _row_tokens(row, ul):
+    return sum(int(row.get(k) or 0) for k in ul.TOKEN_KEYS)
+
+
+def basis_phrase(ledger, journal):
+    """Which basis a per-author figure came from, and how much of it from each
+    when both are present. None when neither holds a token: a figure of zero
+    has no basis to state."""
+    if ledger and journal:
+        return "%s %s, %s %s" % (_viz._fmt_tokens(ledger), METERED_HERE,
+                                 _viz._fmt_tokens(journal), FROM_JOURNAL)
+    if ledger:
+        return METERED_HERE
+    return FROM_JOURNAL if journal else None
+
+
+def author_basis(rows, ul):
+    """`{author: {"ledger", "journal", "says"}}` over `person_rows`' rows: the
+    tokens each basis gave that author, and `basis_phrase`'s sentence."""
+    split = {}
+    for row in rows:
+        who = row.get("author") or "unknown"
+        held = split.setdefault(who, {"ledger": 0, "journal": 0})
+        key = ("journal" if row.get("basis") == _trail_audit.JOURNAL_BASIS
+               else "ledger")
+        held[key] += _row_tokens(row, ul)
+    return dict((who, dict(n, says=basis_phrase(n["ledger"], n["journal"])))
+                for who, n in split.items())
+
+
+def person_rows(ledger_rows, journal, ul, table):
+    """`(rows, combined)`: the priced ledger rows, each marked with the ledger
+    basis, plus a priced row per model for every journal session the ledger
+    does not hold that names an author - `combined` is
+    `_trail_audit.with_journal_sessions`' answer, which says what it left out.
+    A journal session with no author counts toward no person, so it adds no
+    row here; it is never given the `unknown` bucket a ledger row without an
+    author falls in."""
+    combined = _trail_audit.with_journal_sessions(
+        ledger_rows, _trail_audit.journal_sessions(journal))
+    fresh = [row for row in combined["rows"]
+             if row.get("basis") == _trail_audit.JOURNAL_BASIS
+             and row.get("author")]
+    priced = ul.priced_at_read(fresh, table)["rows"] if fresh else []
+    return ([dict(row, basis=_trail_audit.LEDGER_BASIS)
+             for row in ledger_rows] + priced), combined
+
+
+def _spenders(rows, ul, basis):
+    """`{task id: [author, ...]}` strongest spend first, over the rows of
+    `basis`. Ordered by spend rather than alphabetically: on a task two people
+    touched, the one who did most of it is the one to ask first."""
+    spend = {}
+    for row in rows:
+        tid, who = row.get("taskId"), row.get("author")
+        if tid and who and row.get("basis") == basis:
+            held = spend.setdefault(tid, {})
+            held[who] = held.get(who, 0) + _row_tokens(row, ul)
+    return dict((tid, [who for who, _n in sorted(
+        per.items(), key=lambda kv: (-kv[1], kv[0]))])
+        for tid, per in spend.items())
+
+
+def _no_commit_reason(task):
+    """Why a task's cell falls back from git: its recorded commit is not in
+    this clone, or nothing records one."""
+    sha = task.get("commit") if isinstance(task, dict) else None
+    if sha:
+        return ("its recorded commit %s is not reachable in this clone"
+                % (str(sha)[:12],))
+    return "no commit of it is reachable"
+
+
+def task_authors(manifest, by_git, rows, ul):
+    """`{task id: {"authors", "basis", "says"}}` - who did each task.
+
+    The git author of the task's commit (`by_git`, `_commit_trail.
+    task_commit_authors`' map) when one is reachable, basis `git`. Else the
+    authors this machine's ledger metered on it, basis `ledger`, and else the
+    authors the shared journal records for it, basis `journal` - each saying
+    why git gave no answer. A task none of the three names is absent: the cell
+    is then left out rather than filled with a guess."""
+    metered = _spenders(rows, ul, _trail_audit.LEDGER_BASIS)
+    shared = _spenders(rows, ul, _trail_audit.JOURNAL_BASIS)
+    out = {}
+    for tid, task in _report_html._tasks_by_id(manifest).items():
+        commit = by_git.get(tid)
+        if commit:
+            how = ("the commit carrying its Audit-Task trailer"
+                   if commit["via"] == "trailer" else "its commit")
+            out[tid] = {"authors": [commit["author"]], "basis": "git",
+                        "says": "git author of %s %s"
+                                % (how, commit["sha"][:12])}
+        elif metered.get(tid):
+            out[tid] = {"authors": metered[tid], "basis": "ledger",
+                        "says": "%s on this task; %s"
+                                % (METERED_HERE, _no_commit_reason(task))}
+        elif shared.get(tid):
+            out[tid] = {"authors": shared[tid], "basis": "journal",
+                        "says": "%s on this task; %s"
+                                % (FROM_JOURNAL, _no_commit_reason(task))}
+    return out
+
+
+def _git_root(manifest, project):
+    """Where git runs for this plan: `project`, joined with `meta.gitRoot` when
+    the workspace nests its repository - the rule `_invariants.git_root_for`
+    holds, which this layer may not import."""
+    rel = ((manifest or {}).get("meta") or {}).get("gitRoot") or "."
+    return os.path.abspath(project if rel == "." else os.path.join(project, rel))
+
+
+def commit_authors(manifest, manifest_path, project_dir=None):
+    """`_commit_trail.task_commit_authors` for this plan, under the project's
+    `usage.authorMode` - the mode the ledger and the journal record authors
+    in, so the three spell one person alike. `{}` when nothing could be read:
+    every task then falls back to its metered authors."""
+    if not manifest or not manifest_path:
+        return {}
+    project, config = _evidence_io.project_config_for(manifest_path,
+                                                      project_dir=project_dir)
+    usage = _loader.load_hooks_config().usage_cfg(config) or {}
+    found, _why = _commit_trail.task_commit_authors(
+        manifest, _git_root(manifest, project),
+        usage.get("authorMode") or "email")
+    return found or {}
+
+
 # --- the load ------------------------------------------------------------------
 def load_usage(manifest, manifest_path, project_dir=None):
     """Everything the Usage section plots, read straight from the ledger.
@@ -226,9 +378,14 @@ def load_usage(manifest, manifest_path, project_dir=None):
         rows = ul.read_ledger(ledger_dir)
         if not rows:
             return None
+        # Read once: it places the ledger's unattributed rows and gives the
+        # per-author views the sessions this ledger does not hold.
+        journal = (_trail_audit.journal_rows(manifest_path, project_dir)
+                   if manifest and manifest_path else [])
         # Before every pass below, so each breakdown sees the same place.
-        rows = _trail_audit.placed_for(manifest, manifest_path, rows,
-                                       project_dir)
+        if manifest and manifest_path:
+            rows = _trail_audit.placed_rows(rows, _trail_audit.session_subjects(
+                [manifest], journal))
 
         # Resolved ONCE and shared by every pass below: the table, and which
         # place priced it. Every cost this section sums is `priced_at_read`'s
@@ -251,7 +408,6 @@ def load_usage(manifest, manifest_path, project_dir=None):
         by_day = ul.aggregate(rows, "day")
         by_phase = ul.aggregate(rows, "phase")
         by_model = ul.aggregate(rows, "model")
-        by_author = ul.aggregate(rows, "author")
 
         def slim(agg):
             """The fields a breakdown renders, out of a finished aggregate.
@@ -262,30 +418,9 @@ def load_usage(manifest, manifest_path, project_dir=None):
                         "msgs": v["msgs"], "unpricedTokens": v["unpricedTokens"]}
                     for k, v in agg.items()}
 
-        # Who the LEDGER recorded working on each task, strongest first.
-        #
-        # This is the only per-task identity the plugin actually has. The manifest
-        # carries no assignee, and `_report_html._detail_row` says why inventing
-        # one there would be wrong - it would be a claim the file does not make.
-        # A metered turn, though, records BOTH its author and its taskId, so this
-        # answers "who did this" with evidence instead of with a field somebody
-        # was supposed to remember to fill in.
-        #
-        # Ordered by spend rather than alphabetically: on a task two people
-        # touched, the one who did most of it is the one to ask first.
-        task_spend = {}
-        for r in rows:
-            tid = r.get("taskId")
-            who = r.get("author")
-            if not tid or not who:
-                continue
-            n = sum(int(r.get(k) or 0) for k in ul.TOKEN_KEYS)
-            task_spend.setdefault(tid, {})
-            task_spend[tid][who] = task_spend[tid].get(who, 0) + n
-        task_authors = {}
-        for tid, spend in task_spend.items():
-            ranked = sorted(spend.items(), key=lambda kv: (-kv[1], kv[0]))
-            task_authors[tid] = [who for who, _ in ranked]
+        # Who spent it: this ledger plus the journal's sessions it lacks.
+        people, combined = person_rows(rows, journal, ul, resolved_pricing)
+        by_author = ul.aggregate(people, "author")
 
         phase_model = {}
         for r in rows:
@@ -320,7 +455,19 @@ def load_usage(manifest, manifest_path, project_dir=None):
             "byAuthor": slim(by_author),
             "byAgent": slim(ul.aggregate(rows, "agent")),
             "phaseModel": phase_model,
-            "taskAuthors": task_authors,
+            # Who did each task: its commit's git author, else the metered
+            # authors - each entry carrying its basis (`task_authors`).
+            "taskAuthors": task_authors(
+                manifest, commit_authors(manifest, manifest_path, project_dir),
+                people, ul),
+            # Per author, how much of the figure each basis gave, and what the
+            # journal's sessions left out of every per-person figure.
+            "authorBasis": author_basis(people, ul),
+            "authorJournal": {"basis": combined["basis"],
+                              "noAuthor": combined["noAuthor"],
+                              "noTokens": combined["noTokens"],
+                              "note": "%s Read: %s." % (AUTHOR_SCOPE_NOTE,
+                                                        combined["basis"])},
             "phaseTitles": titles,
             # Through `_report_html._tasks_by_id`, which IS `_manifest_io`'s
             # index (aliased, not copied — a case in that file pins the identity).
@@ -357,9 +504,9 @@ def load_usage(manifest, manifest_path, project_dir=None):
             "coverage": ul.coverage(rows),
             "monthly": ul.monthly_activity(manifest, rows),
             "seriesAuthorModel": {
-                a: ul.series([r for r in rows if (r.get("author") or "unknown") == a],
-                             "model")
-                for a in sorted({r.get("author") or "unknown" for r in rows})},
+                a: ul.series([r for r in people
+                              if (r.get("author") or "unknown") == a], "model")
+                for a in sorted({r.get("author") or "unknown" for r in people})},
             "showCost": bool(meta_usage.get("showCost", True)),
             # Which place priced every cost above, as data: one of
             # `ul.PRICING_BASES`, with that place's date and source, how

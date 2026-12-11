@@ -126,8 +126,13 @@ def _small_multiples(u, slots):
                                for m in sorted(grid[author],
                                                key=lambda y: slots.get(y, 99))))
         marker = ' data-top="1"' if author in shown else " hidden"
+        # Each panel says where its author's spend came from: this machine's
+        # ledger, the shared journal, or how much from each.
+        says = ((u.get("authorBasis") or {}).get(author) or {}).get("says")
+        named = ('%s <span class="muted small">(%s)</span>' % (e(author), e(says))
+                 if says else e(author))
         cells.append('<div class="smcell" data-author="%s"%s><h4>%s</h4>%s</div>'
-                     % (e(author), marker, e(author), panels))
+                     % (e(author), marker, named, panels))
     more = ('<p class="muted small">+%d more author(s) hidden — the top %d by '
             "spend show by default; pick an author chip above to see any one "
             "of them.</p>" % (len(hidden), TOP_N)) if hidden else ""

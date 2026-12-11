@@ -131,6 +131,7 @@ _usage_notices = _over._usage_notices
 _usage_trend = _over._usage_trend
 _budget_block = _over._budget_block
 _author_chips = _over._author_chips
+_author_note = _over._author_note
 _ranked = _over._ranked
 
 _small_multiples = _detail._small_multiples
@@ -269,6 +270,7 @@ def _usage_section(u):
         _ranked(u, "byPhase", "By phase"),
         _ranked(u, "byModel", "By model", slots, models),
         _ranked(u, "byAuthor", "By author", row_attr="data-author")))
+    out.append(_author_note(u))
     out.append(_budget_block(u))
 
     detail = "".join([

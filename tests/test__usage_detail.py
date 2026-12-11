@@ -401,6 +401,16 @@ def _cases(check):
           "paper still shows only the default set",
           out.count('class="smcell"') == 2 and 'data-top="1"' in out, "")
 
+    out = M._small_multiples(_u(seriesAuthorModel=sam, authorBasis={
+        "a": {"says": "metered on this machine"},
+        "b": {"says": "1.0k metered on this machine, 2.0k from the shared "
+                      "journal"}}), slots)
+    check("ud28b ...and each author's panel names where its spend came from, "
+          "how much from each basis when both fed it",
+          out.count("(metered on this machine)") == 1
+          and out.count("(1.0k metered on this machine, 2.0k from the shared "
+                        "journal)") == 1, out[:600])
+
     # --- heatmap ---
     check("ud29 a grid that is not 7 rows renders nothing",
           M._usage_heatmap(_u(heatmap=[[0] * 24] * 3)) == "")

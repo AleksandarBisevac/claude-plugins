@@ -37,6 +37,7 @@ revalidation — this module answers and returns.
 This module carries no `--selftest` of its own; its cases live in
 `tests/test__commit_trail.py`.
 """
+import hashlib
 import os
 import re
 import shutil
@@ -669,6 +670,101 @@ def verdict_trailers(task_id, row=None, override=None):
         if not str(value).strip():
             return [], "the %s value is empty, which reads as nothing" % (name,)
     return ["%s: %s" % (name, str(value).strip()) for name, value in values], None
+
+
+# --- who made a task's commit ---------------------------------------------------
+# A task's author is the git author of the commit its work landed in: the
+# commit the plan records, else the commit whose `Audit-Task` trailer names the
+# task. Spelled as the usage ledger spells a person (`ledger_identity`), so the
+# name a task cell shows is the name the ledger's and the journal's rows carry.
+_AUTHOR_FORMAT = "--format=%H%x1f%ae%x1f%an"
+
+
+def ledger_identity(email, name, mode="email"):
+    """The author `usage_ledger.resolve_author` would record for a person whose
+    git identity is `email` and `name`, under `usage.authorMode` `mode`: the
+    email then the name (`email`), the name alone (`name`), `anon-` and the
+    first twelve hex digits of the email-then-name's sha256 (`hash`), None
+    (`none`). None, too, when git holds neither part: the ledger's `$USER`
+    stand-in names the machine that ran it, not the person who wrote the
+    commit, so it is never borrowed here."""
+    if mode == "none":
+        return None
+    order = [name] if mode == "name" else [email, name]
+    value = next((str(v) for v in order if v), "")
+    if not value:
+        return None
+    if mode == "hash":
+        return "anon-" + hashlib.sha256(value.encode("utf-8")).hexdigest()[:12]
+    return value
+
+
+def _author_records(out):
+    """`{sha: (email, name)}` from a `-z` log in `_AUTHOR_FORMAT`."""
+    found = {}
+    for record in out.split("\x00"):
+        parts = record.strip("\n").split("\x1f")
+        if len(parts) == 3 and parts[0].strip():
+            found[parts[0].strip()] = (parts[1], parts[2])
+    return found
+
+
+def _task_ids(manifest):
+    """`{task id: recorded commit or None}` for every task the plan holds."""
+    return dict((str(task["id"]), str(task["commit"]) if task.get("commit")
+                 else None)
+                for phase in _phase_blocks(manifest)
+                for task in (phase.get("tasks") or [])
+                if isinstance(task, dict) and task.get("id") is not None)
+
+
+def task_commit_authors(manifest, git_root, mode="email"):
+    """`(found, why)` - `{task id: {"author", "sha", "via"}}` for every task of
+    the plan whose commit git holds, `via` `commit` when the plan records the
+    SHA and `trailer` when the commit was found by its `Audit-Task` trailer.
+
+    A task is absent when no commit is reachable - none recorded and none
+    carrying its trailer, a recorded SHA past a shallow clone's cut - or when
+    the commit's author maps to no identity under `mode`. `why` then says what
+    could not be read, and is empty when everything that was asked answered:
+    an absent task is never given a name it was not read off. `found` is None
+    when git could not be asked at all."""
+    tasks = _task_ids(manifest)
+    if not tasks:
+        return {}, ""
+    if mode == "none":
+        return {}, ("usage.authorMode is none, so no author is recorded and "
+                    "no commit's author is read")
+    if not (git_root and shutil.which("git")):
+        return None, ("git is not on PATH or there is no git root, so no "
+                      "task commit's author could be read")
+    via = dict((tid, (sha, "commit")) for tid, sha in tasks.items() if sha)
+    why = []
+    if len(via) < len(tasks):
+        walked, walk_why = task_verdicts(git_root)
+        if walked is None:
+            why.append(walk_why)
+        for tid in tasks:
+            if tid not in via and tid in (walked or {}):
+                via[tid] = (walked[tid]["sha"], "trailer")
+    shas = sorted(set(sha for sha, _how in via.values()))
+    if not shas:
+        return {}, "; ".join(why)
+    code, out = _git(git_root, ["log", "--no-walk=unsorted", "--ignore-missing",
+                                "--stdin", "-z", _AUTHOR_FORMAT],
+                     stdin=("\n".join(shas) + "\n").encode("utf-8"))
+    if code != 0:
+        return None, ("git would not read the task commits' authors in %s"
+                      % (git_root,))
+    people = _author_records(out)
+    found = {}
+    for tid, (asked, how) in sorted(via.items()):
+        held = next((pair for sha, pair in people.items()
+                     if sha.startswith(asked.lower())), None)
+        author = ledger_identity(held[0], held[1], mode) if held else None
+        if author:
+            found[tid] = {"author": author, "sha": asked, "via": how}
+    return found, "; ".join(why)
 
 
 # --- cli ----------------------------------------------------------------------
