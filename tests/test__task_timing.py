@@ -370,6 +370,21 @@ def _run_stage_cases(check):
           and len(len_gaps) == 1 and "durationMs" in len_gaps[0]
           and no_start == [] and len(start_gaps) == 1
           and "startedAt" in start_gaps[0])
+    why = {"2026-11-18T04:04:10": "no zone",
+           "2026-11-31T04:04:10Z": "impossible date",
+           "soon": "unparseable"}
+    got = dict((at, T.run_stages("R-6", at, 8125, 2300, where)) for at in why)
+    check("tt24z a start with no zone, one on a day that does not exist and one "
+          "that is no stamp each give no stage and one gap line naming WHICH it "
+          "is - none is placed as if it were UTC or rolled over: %r" % (got,),
+          all(stages == [] and len(gaps) == 1 and why[at] in gaps[0]
+              and sum(word in gaps[0] for word in why.values()) == 1
+              for at, (stages, gaps) in got.items()))
+    graded = (T.stage_problems(_stage("gate", "2026-11-18T04:04:10", 5))
+              + T.timing_problems({"firstStartedAt": "2026-11-18T04:04:10"}))
+    check("tt24y ...and the grading of a stored record says no zone too, for a "
+          "stage's start and for the first start: %r" % (graded,),
+          len(graded) == 2 and all("no zone" in line for line in graded))
 
     task = {"id": "P0.4", "timing": {"firstStartedAt": "2026-11-18T04:00:00Z",
                                      "stages": [_stage("writer",

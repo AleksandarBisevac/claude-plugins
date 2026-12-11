@@ -473,29 +473,62 @@ _TS_RE = re.compile(
     r"(?:\.(\d+))?(Z|z|[+-]\d{2}:?\d{2})?$")
 
 
-def parse_ts(value):
-    """ISO-8601 -> epoch seconds (float, UTC). None when unparseable."""
-    if not isinstance(value, str):
-        return None
-    m = _TS_RE.match(value.strip())
-    if not m:
-        return None
-    y, mo, d, hh, mm, ss, frac, tz = m.groups()
+# Why a stamp names no moment - the sentences `stamp_problem` answers with.
+_STAMP_UNPARSEABLE = "unparseable: not an ISO-8601 date and time"
+_STAMP_IMPOSSIBLE = "impossible date: the calendar has no such date or time"
+_STAMP_NO_ZONE = ("no zone: it ends in neither Z nor an offset, so it names no "
+                 "one moment")
+
+
+def _is_calendar_moment(fields):
+    """Do `(year, month, day, hour, minute, second)` exist as written?
+
+    `calendar.timegm` rolls an out-of-range field into the next one, so the
+    answer is whether `time.gmtime` gives the same fields back. The trip is made
+    in a year from 2000 on with the same place in the calendar's 400-year cycle,
+    because windows' `gmtime` refuses a moment well before the epoch."""
+    twin = (2000 + fields[0] % 400,) + fields[1:]
     try:
-        epoch = float(calendar.timegm(
-            (int(y), int(mo), int(d), int(hh), int(mm), int(ss), 0, 0, 0)))
-    except (ValueError, OverflowError):
-        return None
+        back = time.gmtime(calendar.timegm(twin + (0, 0, 0)))
+    except ValueError:
+        return False
+    return tuple(back[:6]) == twin
+
+
+def _read_stamp(value):
+    """`(epoch, None)` for a stamp naming a moment, else `(None, why)`."""
+    m = _TS_RE.match(value.strip()) if isinstance(value, str) else None
+    if not m:
+        return None, _STAMP_UNPARSEABLE
+    fields = tuple(int(part) for part in m.groups()[:6])
+    frac, tz = m.groups()[6:]
+    # Year zero has a twin in the cycle and no date of its own.
+    if fields[0] < 1 or not _is_calendar_moment(fields):
+        return None, _STAMP_IMPOSSIBLE
+    if not tz:
+        return None, _STAMP_NO_ZONE
+    epoch = float(calendar.timegm(fields + (0, 0, 0)))
     if frac:
         epoch += float("0." + frac)
-    if tz and tz not in ("Z", "z"):
+    if tz not in ("Z", "z"):
         sign = 1 if tz[0] == "+" else -1
         body = tz[1:].replace(":", "")
-        try:
-            epoch -= sign * (int(body[:2]) * 3600 + int(body[2:4]) * 60)
-        except ValueError:
-            return None
-    return epoch
+        epoch -= sign * (int(body[:2]) * 3600 + int(body[2:4]) * 60)
+    return epoch, None
+
+
+def parse_ts(value):
+    """ISO-8601 with a zone -> epoch seconds (float, UTC). None otherwise, and
+    `stamp_problem` says why. A stamp with no zone is refused rather than read
+    as UTC: set against an offset stamp, that guess moves a window by the whole
+    offset and nothing says so."""
+    return _read_stamp(value)[0]
+
+
+def stamp_problem(value):
+    """The sentence saying why `parse_ts` reads no moment from `value`, or None
+    when it reads one."""
+    return _read_stamp(value)[1]
 
 
 def hour_bucket(value):

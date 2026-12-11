@@ -176,8 +176,10 @@ def run_stages(run_id, started_at, duration_ms, selection_ms, where, kind="gate"
     all (both are placed by it), no length gives no `kind` stage. A selection
     that was never timed is no gap - it is a run from before that figure, or one
     that measured none - and gives no selection stage."""
-    if _usage_core.parse_ts(started_at) is None:
-        return [], ["%s records no readable startedAt (%r)" % (where, started_at)]
+    problem = _usage_core.stamp_problem(started_at)
+    if problem is not None:
+        return [], ["%s records no readable startedAt (%r) - %s"
+                    % (where, started_at, problem)]
     stages, gaps = [], []
     selection = whole_ms(selection_ms)
     if kind == "gate" and selection is not None:
@@ -241,9 +243,10 @@ def stage_problems(stage):
     out = []
     if stage.get("kind") not in KINDS:
         out.append("kind %r is not one of %s" % (stage.get("kind"), list(KINDS)))
-    if _usage_core.parse_ts(stage.get("startedAt")) is None:
-        out.append("startedAt %r is not an ISO timestamp"
-                   % (stage.get("startedAt"),))
+    problem = _usage_core.stamp_problem(stage.get("startedAt"))
+    if problem is not None:
+        out.append("startedAt %r is not a readable timestamp - %s"
+                   % (stage.get("startedAt"), problem))
     ms = stage.get("ms")
     if not _is_whole(ms) or ms < 0:
         out.append("ms %r is not a non-negative integer" % (ms,))
@@ -268,10 +271,11 @@ def timing_problems(timing):
     if not isinstance(timing, dict):
         return ["must be an object, got %s" % (type(timing).__name__,)]
     out = []
-    if "firstStartedAt" in timing \
-            and _usage_core.parse_ts(timing["firstStartedAt"]) is None:
-        out.append("firstStartedAt %r is not an ISO timestamp"
-                   % (timing["firstStartedAt"],))
+    if "firstStartedAt" in timing:
+        problem = _usage_core.stamp_problem(timing["firstStartedAt"])
+        if problem is not None:
+            out.append("firstStartedAt %r is not a readable timestamp - %s"
+                       % (timing["firstStartedAt"], problem))
     stages = timing.get("stages", [])
     if not isinstance(stages, list):
         return out + ["stages must be an array, got %s" % (type(stages).__name__,)]

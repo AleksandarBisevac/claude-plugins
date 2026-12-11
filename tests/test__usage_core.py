@@ -497,6 +497,35 @@ def _cases(check):
           M.parse_ts("2026-08-06T09:20:10+02:00")
           == M.parse_ts("2026-08-06T07:20:10Z"))
     check("ts: garbage -> None", M.parse_ts("not-a-date") is None)
+    # One field out of range each. `calendar.timegm` rolls every one of them
+    # over into a real moment, so only a round trip tells them apart.
+    _impossible = ("2026-01-32T00:00:00Z", "2026-02-29T00:00:00Z",
+                   "2026-13-01T00:00:00Z", "2026-00-10T00:00:00Z",
+                   "2026-01-00T00:00:00Z", "2026-01-01T24:00:00Z",
+                   "2026-01-01T00:60:00Z", "2026-01-01T00:00:60Z",
+                   "0000-01-01T00:00:00Z")
+    _read = [M.parse_ts(s) for s in _impossible]
+    check("ts: a calendar-impossible stamp is None, never rolled over: %r"
+          % (_read,), _read == [None] * len(_impossible))
+    check("ts: ...and stamp_problem names the impossible date for each",
+          [M.stamp_problem(s) for s in _impossible]
+          == [M._STAMP_IMPOSSIBLE] * len(_impossible))
+    # The allow half: a leap day that exists, and a year before the epoch,
+    # which a round trip through the stamp's own year loses on windows.
+    check("ts: a real leap day and a year before the epoch still parse",
+          M.parse_ts("2028-02-29T00:00:00Z") == 1835395200.0
+          and M.parse_ts("1969-12-31T23:59:59Z") == -1.0
+          and M.stamp_problem("2028-02-29T00:00:00Z") is None)
+    _bare = ("2026-01-01T00:00:00", "2026-01-01 00:00:00.5")
+    _read = [M.parse_ts(s) for s in _bare]
+    check("ts: a stamp with no zone is None, not read as UTC: %r" % (_read,),
+          _read == [None, None])
+    check("ts: ...and stamp_problem names 'no zone' for it: %r"
+          % (M.stamp_problem(_bare[0]),),
+          all("no zone" in (M.stamp_problem(s) or "") for s in _bare))
+    check("ts: stamp_problem calls what is no stamp at all unparseable",
+          [M.stamp_problem(v) for v in ("not-a-date", "2026-01-01", None, 7)]
+          == [M._STAMP_UNPARSEABLE] * 4)
     check("ts: hour bucket is UTC-normalized",
           M.hour_bucket("2026-08-06T09:20:10+02:00") == "2026-08-06T07")
     check("ts: bucket_month / bucket_date / bucket_hour",
