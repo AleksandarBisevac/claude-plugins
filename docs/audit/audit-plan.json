@@ -10387,7 +10387,8 @@
       "P200.5",
       "P200.7",
       "P201.2",
-      "P201.6-zs2"
+      "P201.6-zs2",
+      "P210.5-meb"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -15823,7 +15824,8 @@
       "P199.12",
       "P199.20-qq3",
       "P199.21-qq3",
-      "P200.2"
+      "P200.2",
+      "P210.5-meb"
     ],
     "tests/test_import_evidence.py": [
       "P131.1",
@@ -17407,6 +17409,9 @@
     ],
     "plugins/audit/scripts/manifest/_invariants.py": [
       "P210.3"
+    ],
+    "changelog.d/P210.2.changed.md": [
+      "P210.2"
     ]
   },
   "bugs": [

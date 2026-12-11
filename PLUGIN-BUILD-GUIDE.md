@@ -4064,8 +4064,11 @@ cannot see is listed in its docstring. A Python file is also imported by a call 
 how a hyphenated entry point is loaded at all. `owed(root, paths, exclude, regions, readers,
 removed)` is the narrower question a dispatch asks: which of those readers an EDIT to an
 existing declared file can reach — the file's own suite by name, a code file quoting a passage
-of its text within `ANCHOR_WINDOW` lines of its full path, and a document with a Markdown
-heading naming its full path. A reader that only runs or names the path, an importer that is
+of its text within `ANCHOR_WINDOW` lines of its full path, for a `.py` file a Python file with
+one function that holds its full path as a whole string literal and parses source (`parses`:
+`ast.walk`, or a call whose name ends in `parse`), and a document with a Markdown heading naming
+its full path. A path held in a module constant or joined from pieces is not read as `parses`,
+and joining pieces and opening the result does not count as parsing. A reader that only runs or names the path, an importer that is
 not the suite, and a passing basename mention are not demanded: an edit that keeps the path
 cannot break them. The question is bounded by what the task edits: a pin is owed only when its
 passage lies in the file's edit region — the lines `regions` gives it, or for a Markdown

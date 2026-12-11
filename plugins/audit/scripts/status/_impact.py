@@ -40,7 +40,8 @@ chosen and what it leaves out.
 
 WHICH READERS A DISPATCH DEMANDS. `owed` narrows the dependants to the ones an
 edit to the declared file can reach - its own suite, a file quoting its text
-beside its path, a document section headed by its path - bounded by the region
+beside its path, a file parsing it by its path, a document section headed by its
+path - bounded by the region
 of the file the task edits and by which declared files are edits rather than
 answers, plus the importers of a file the task deletes or renames; and
 `audit-task.py start` refuses a task until each is declared or waived. The
@@ -50,7 +51,10 @@ WHAT IT CANNOT SEE. Only `git grep` over TRACKED files is read, so an untracked
 or gitignored file is never a dependant - by design, since neither ships. A
 reference spelled in pieces (`os.path.join("status", name)`), an aliased or
 computed JS/TS import (`@/util`, `import(name)`), or a name reached by `getattr`
-is not on any line in a form this reads, and is not found; a file nothing names
+is not on any line in a form this reads, and is not found. Nor is a parse
+`owed` cannot tie to the path: the path held in a module constant or joined from
+pieces, the parse made in another function or through a name like a bare `walk`,
+or a reader this interpreter cannot parse; a file nothing names
 says what it was searched by, so an empty answer is never wider than the search.
 Prose naming a term outside backticks, a term inside a code string or a
 docstring (a panel's help string) or in a data file (a JSON schema's
@@ -674,6 +678,13 @@ def dependants(root, paths, cap=CAP, exclude=(), git=None, config_roots=()):
 #              full path, a passage of the file's own text: a literal of at least
 #              ANCHOR_MIN characters holding whitespace and naming no path, found
 #              verbatim in the file - the shape of a mutation row or a source pin;
+#   parses   - for a Python file, a Python file with one function that holds the
+#              full path as a whole string literal AND parses source
+#              (`ast.walk`, or a call whose name ends in `parse`, `ast.parse`
+#              among them): it asserts on the file's structure, which it quotes
+#              no line of. A path joined from pieces and then opened is not
+#              read this way: that shape names documents far more than it reads
+#              them;
 #   section  - a document with a Markdown heading naming the file's full path:
 #              prose that describes this file specifically;
 #   import   - for a file the task DELETES OR RENAMES (`removed`) only: a code
@@ -697,8 +708,8 @@ def dependants(root, paths, cap=CAP, exclude=(), git=None, config_roots=()):
 #   whole, the sections whose heading names another declared path - the task
 #   names those sections by declaring the files they describe. A document no
 #   declared path heads, a file with no suffix, and a path `regions` maps to
-#   None are edited anywhere. `suite` and `section` read the file as a whole,
-#   so no region narrows them.
+#   None are edited anywhere. `suite`, `parses` and `section` read the file as a
+#   whole, so no region narrows them.
 #
 #   WHICH declared files - a file declared to ANSWER a reading (`readers`: what
 #   `scope --files +reader` added before the task started) is not an edit seed,
@@ -710,7 +721,7 @@ ANCHOR_MIN = 12
 _QUOTED = re.compile(r'"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\'')
 _PATHISH = re.compile(r"[\w.-]+/[\w.-]|\w\.(?:py|md|json|ya?ml|sh|mjs|cjs|js|"
                       r"ts|tsx|jsx|txt|toml|cfg|ini|html|css)\b")
-OWED_KINDS = ("suite", "text", "section", "import")
+OWED_KINDS = ("suite", "text", "parses", "section", "import")
 _HEADING = re.compile(r"^ {0,3}(#{1,6})(?:\s|$)")
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _MARKDOWN_EXTS = (".md", ".markdown")
@@ -790,6 +801,43 @@ def pinned_passage(reader_text, path, file_text, spans=None):
     return None
 
 
+def _parses_source(node):
+    """Whether a node is a call that parses source: `ast.walk`, or a call whose
+    name ends in `parse`."""
+    if not isinstance(node, ast.Call):
+        return False
+    func = node.func
+    if isinstance(func, ast.Name):
+        return func.id.endswith("parse")
+    if not isinstance(func, ast.Attribute):
+        return False
+    return func.attr.endswith("parse") or (
+        func.attr == "walk" and isinstance(func.value, ast.Name)
+        and func.value.id == "ast")
+
+
+def parsing_function(reader_text, path):
+    """The name of a function of `reader_text` that both holds `path` as a whole
+    string literal and parses source, or None - also for a text that is not
+    Python this interpreter can parse."""
+    if path not in reader_text:
+        return None
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            tree = ast.parse(reader_text)
+    except (SyntaxError, ValueError):
+        return None
+    for func in ast.walk(tree):
+        if not isinstance(func, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        nodes = list(ast.walk(func))
+        if any(_is_str(n) and n.value == path for n in nodes) \
+                and any(_parses_source(n) for n in nodes):
+            return func.name
+    return None
+
+
 def _headings(doc_text):
     """`[(line, level, text)]` - each Markdown ATX heading, 1-based, outside a
     fenced code block: a `#` comment inside a fence is code, not a heading."""
@@ -866,6 +914,11 @@ def _owed_reason(root, path, reader, file_text, read, spans=None):
         shown = passage.strip()
         shown = shown if len(shown) <= 60 else shown[:57] + "..."
         return "text", "quotes its text beside its path: %r" % (shown,)
+    if path.endswith(".py") and reader.endswith(".py"):
+        function = parsing_function(text, path)
+        if function is not None:
+            return "parses", ("names its path and parses source in `%s()`"
+                              % (function,))
     return None
 
 
