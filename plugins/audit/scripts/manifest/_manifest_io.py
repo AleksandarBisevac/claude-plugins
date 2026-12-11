@@ -48,6 +48,7 @@ This module carries no `--selftest` of its own any more; its cases live in
 """
 import json
 import os
+import re
 import sys
 import tempfile
 
@@ -91,9 +92,38 @@ import _machine_paths  # noqa: E402  (what a committed plan may not say, and its
 class DuplicatedKeys(dict):
     """A JSON object a plan file wrote some key of more than once, as the door
     parses it: each key's LAST value, as JSON's own reader keeps it, with
-    `duplicated` naming the keys written twice. A plain dict to every reader
-    but the ones that ask; the door refuses to save over the file it came from."""
+    `duplicated` naming the keys written twice and `escaped` how many copies
+    of each are spelled with escapes. A plain dict to every reader but the ones
+    that ask; the door refuses to save over the file it came from."""
     duplicated = ()
+    escaped = ()
+
+
+class TwicePointer(str):
+    """The JSON pointer of a key written twice - the string itself to every
+    reader - carrying `escaped`, so the count reaches whoever words the finding
+    through callers that only pass pointers along."""
+    escaped = 0
+
+
+def spelled_with_escapes(pointer):
+    """What to add about the copies behind `pointer`, '' when none is spelled
+    with escapes. JSON reads `title` and `\\u0074itle` as one key, and a reader
+    searching the file for the second `title` would not find it."""
+    count = getattr(pointer, "escaped", 0)
+    if not count:
+        return ""
+    return ("one copy is spelled with escapes" if count == 1
+            else "%d copies are spelled with escapes" % count)
+
+
+def _escapes_note(pointers):
+    """The bracketed clause of the door's sentence, naming the key it speaks of
+    when the sentence names several."""
+    said = [(p, spelled_with_escapes(p)) for p in pointers]
+    parts = [text if len(pointers) == 1 else "%s: %s" % (p, text)
+             for p, text in said if text]
+    return " (%s)" % _output.some_of(parts, sep="; ") if parts else ""
 
 
 class DuplicateKeyError(ValueError):
@@ -109,11 +139,12 @@ class DuplicateKeyError(ValueError):
         self.pointers = list(pointers)
         many = len(self.pointers) != 1
         ValueError.__init__(self, (
-            "in %s, %s %s written twice, so %s - delete by hand the copy that "
+            "in %s, %s %s written twice%s, so %s - delete by hand the copy that "
             "is not meant (validate-manifest.py names every key written twice "
             "in the plan), then run this again"
             % (self.path, _output.some_of(self.pointers),
                "are" if many else "is",
+               _escapes_note(self.pointers),
                "saving over it would keep one copy and drop the other - "
                "nothing was written" if writing else
                "which copy is meant is not established and nothing was read "
@@ -141,13 +172,46 @@ def _marking_hook(marked):
     return hook
 
 
+# One backslash escape. JSON holds a backslash only inside a string.
+_ESCAPE = re.compile(r"\\(.)", re.DOTALL)
+
+
+def _unread(match):
+    """The escape written so that JSON's reader hands back its own characters."""
+    char = match.group(1)
+    return "\\\\" + ("\\" if char in '"\\' else "") + char
+
+
+def _escaped_counts(text):
+    """`[{key: copies spelled with escapes}]`, one per object of `text` that
+    writes a key twice, in the order `_marking_hook` marks them. A copy counts
+    when it is not the key as JSON has to spell it, so a quote or a backslash
+    in a key is not by itself an escape. `text` must already have parsed."""
+    found = []
+
+    def hook(pairs):
+        copies = [(json.loads('"%s"' % raw), raw) for raw, _value in pairs]
+        if len(set(key for key, _raw in copies)) == len(copies):
+            return None
+        counts = {}
+        for key, raw in copies:
+            if raw != json.dumps(key, ensure_ascii=False)[1:-1]:
+                counts[key] = counts.get(key, 0) + 1
+        found.append(counts)
+        return None
+    json.loads(_ESCAPE.sub(_unread, text), object_pairs_hook=hook)
+    return found
+
+
 def written_twice_at(value, at=""):
     """The JSON pointer of every key written twice inside `value` (as the door
     parsed it), in document order - [] for a value that writes each once."""
     found = []
     if isinstance(value, DuplicatedKeys):
-        found.extend("%s/%s" % (at, _pointer_token(key))
-                     for key in value.duplicated)
+        for key in value.duplicated:
+            pointer = TwicePointer("%s/%s" % (at, _pointer_token(key)))
+            pointer.escaped = dict(value.escaped).get(key, 0)
+            found.append(pointer)
     if isinstance(value, dict):
         items = value.items()
     elif isinstance(value, list):
@@ -166,7 +230,11 @@ def parse_json_text(text):
     is not JSON."""
     marked = []
     doc = json.loads(text, object_pairs_hook=_marking_hook(marked))
-    return doc, (written_twice_at(doc) if marked else [])
+    if not marked:
+        return doc, []
+    for found, counts in zip(marked, _escaped_counts(text)):
+        found.escaped = counts
+    return doc, written_twice_at(doc)
 
 
 def parse_json_file(path):

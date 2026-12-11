@@ -2479,8 +2479,53 @@ def _door_cases(check):
           and not new_readers and not stale_readers and not stale_writers)
 
 
+def _twice_spelling_cases(check):
+    r"""(kt) The refusal says a copy is spelled with escapes only where one
+    is - JSON reads `title` and `\u0074itle` as one key, and a reader
+    searching the file for the second `title` would not find it."""
+    def said(text):
+        try:
+            M.check_plan_text("p.json", text)
+        except M.DuplicateKeyError as exc:
+            return str(exc)
+        return None
+
+    def plain(subject, note=""):
+        return ("in p.json, %s written twice%s, so saving over it would keep "
+                "one copy and drop the other - nothing was written - delete by "
+                "hand the copy that is not meant (validate-manifest.py names "
+                "every key written twice in the plan), then run this again"
+                % (subject, note))
+
+    # The escape in a VALUE, and the two keys JSON cannot spell without one,
+    # are what a check for a backslash anywhere would answer wrongly.
+    literal = [
+        (said(r'{"title": "\u0041", "title": "b"}'), "/title is"),
+        (said(r'{"a\"b": 1, "a\"b": 2}'), '/a"b is'),
+        (said(r'{"a\\b": 1, "a\\b": 2}'), "/a\\b is"),
+        (said('{"é": 1, "é": 2}'), "/é is"),
+    ]
+    check("kt10 two literal copies of a key get the sentence unchanged - an "
+          "escape in a value, and a key JSON can only spell with one (a quote, "
+          "a backslash), add nothing: %r" % (literal,),
+          all(got == plain(subject) for got, subject in literal))
+    one = said(r'{"title": "a", "\u0074itle": "b"}')
+    check("kt11 RED-FIRST: one literal copy and one escaped says one copy is "
+          "spelled with escapes: %r" % (one,),
+          one == plain("/title is", " (one copy is spelled with escapes)"))
+    # Counted per OBJECT: the literal `title`s of other objects are not
+    # copies of the escaped one.
+    both = said(r'{"a": {"title": 1, "title": 2}, '
+                r'"b": {"\u0074itle": 1, "titl\u0065": 2}}')
+    check("kt12 RED-FIRST: ...counted in the object that writes the key twice, "
+          "naming which key when several are named: %r" % (both,),
+          both == plain("/a/title, /b/title are", " (/b/title: 2 copies are "
+                        "spelled with escapes)"))
+
+
 def _twice_cases(check):
     _twice_parse_cases(check)
+    _twice_spelling_cases(check)
     _twice_read_cases(check)
     _twice_save_cases(check)
     _twice_text_cases(check)

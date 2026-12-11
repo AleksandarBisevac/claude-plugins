@@ -173,9 +173,11 @@ def main(argv):
     twice = _mio.written_twice(paths[0])
     if twice:
         for path, pointer in twice:
-            print("FINDING: %s: %s is written twice - which copy is meant is "
+            spelled = _mio.spelled_with_escapes(pointer)
+            print("FINDING: %s: %s is written twice%s - which copy is meant is "
                   "not established, so no reader answers from the file; "
-                  "delete by hand the copy that is not meant" % (path, pointer))
+                  "delete by hand the copy that is not meant"
+                  % (path, pointer, " (%s)" % spelled if spelled else ""))
         print("\nINVALID: %d finding(s) in %s" % (len(twice), paths[0]))
         return 1
     try:
