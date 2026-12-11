@@ -6701,7 +6701,12 @@ inherits that red until it lands. That run is `_evidence_io.base_run`'s: its tes
 clean (`tested_tree_clean`), so a task gate red on its own uncommitted work is not one, and it is
 no ready task's own run (`red_at_base`); with none recorded nothing is reordered. It is a run of
 the ready tasks' own gates, and only those steps' suites are read (`gate_step_names`) - the filter
-`run-test-gate.base_red` puts on the same question. `bb3` and `bb5` drive it. A base run is
+`run-test-gate.base_red` puts on the same question. `bb3` and `bb5` drive it. The reading is
+taken once per reading of the plan (`ready_red_at_base`, held against the manifest object
+`load_phase` returned): under a wave width above 1 the wave's pick asks it first and, picking
+fewer than two, hands the serial step the same question over the same plan, and each answer is a
+pass over the ledger and every plan record spent before the writer is spawned. `ob1` counts the
+reads of the `next` that starts a task. A base run is
 needed only when a red could predate the task (`base_need`, the table above `OWN_RED_WHY`): none is
 started for a red whose every failing suite is a file the task's `tests.add` created - a regular
 file in the tree the gate ran in (a symlink measures), whose repository path no file of the base

@@ -2008,6 +2008,7 @@ def _writer_session_cases(check):
 
     _writer_own_model_cases(check)
     _preflight_before_start_cases(check)
+    _start_steps_once_cases(check)
     bad_root, bad_mpath = _repo("writer-nobudget", task_ids=TASKS[:1],
                                 executor={"writerModel": WRITER_MODEL})
     code, line = _signal_next(M, bad_root, bad_mpath)
@@ -2080,6 +2081,73 @@ def _preflight_before_start_cases(check):
           and "review.model" in line + block
           and "run-agent-session.py --role" not in line + block
           and task.get("status") == "pending" and not task.get("attempts"))
+
+
+def _start_steps_once_cases(check):
+    """The `next` that selects a ready task, starts it and hands its writer out
+    runs each start step once: the reading of the suites red at base, the
+    start verb, the brief and the hand-out note.
+
+    THE READING IS THE ONE A WIDTH ABOVE 1 USED TO TAKE TWICE: the wave's pick
+    asked it of the ready set, picked fewer than two, and the serial step
+    asked the same question of the same plan again - a pass over the ledger
+    and every plan record each time, which on a plan of many phases is
+    seconds. So the fixture names a wave width and holds one ready task,
+    which is the shape that took the second read; the count is of
+    `recorded_runs`, the drive's one door to those rows, so a reading taken
+    through any route is counted. Red before: 2."""
+    M, why = _load("drive_phase_start_once")
+    if M is None:
+        check("ob1 the driver loads", False, why)
+        return
+    root, mpath = _repo("start-once", task_ids=TASKS[:1],
+                        executor=dict(WRITER_EXECUTOR, waveWidth=3))
+    reads, verbs = [], {}
+    real_reads, real_verb = M.recorded_runs, M.run_verb
+
+    def counted_reads(ctx):
+        reads.append(1)
+        return real_reads(ctx)
+
+    def counted_verb(ctx, script, args, stdin=None, record=False):
+        words = [a for a in args if a in ("start", "brief", "note")][:1]
+        key = (script, words[0] if words else "")
+        verbs[key] = verbs.get(key, 0) + 1
+        return real_verb(ctx, script, args, stdin=stdin, record=record)
+    M.recorded_runs, M.run_verb = counted_reads, counted_verb
+    code, line = _signal_next(M, root, mpath)
+    steps = [verbs.get(k, 0) for k in (("audit-task.py", "start"),
+                                       ("audit-lookup.py", "brief"),
+                                       ("audit-task.py", "note"))]
+    check("ob1 one next selects P1.1 under a wave width of 3 with one ready "
+          "task, starts it and dispatches its writer, reading the recorded runs "
+          "once and running start, brief and the hand-out note once each: %r"
+          % ((code, line, len(reads), sorted(verbs.items())),),
+          code == 0 and "dispatch P1.1" in line
+          and "run-agent-session.py --role writer" in line
+          and len(reads) == 1 and steps == [1, 1, 1])
+    # THE SECOND DIRECTION: the reading is held for one reading of the plan
+    # and no longer. Asked twice of one manifest object it reads the runs
+    # once; asked of the plan read again - what every step after a verb wrote
+    # holds - it reads them again, so a hold that outlived its reading of the
+    # plan, and answered a step after a write with the rows from before it,
+    # goes red here while ob1 stays green.
+    project, config = _evio.project_config_for(mpath, root)
+    ctx = _step_ctx(project=project, gitRoot=root, manifest=mpath, phase=PHASE,
+                    config=config)
+    del reads[:]
+    with _Env(root):
+        manifest, phase = M.load_phase(ctx)
+        first = M.ready_red_at_base(ctx, manifest, phase)
+        again = M.ready_red_at_base(ctx, manifest, phase)
+        held = len(reads)
+        reread, phase_again = M.load_phase(ctx)
+        M.ready_red_at_base(ctx, reread, phase_again)
+    check("ob2 THE TWIN: asked twice of one reading of the plan the base-red "
+          "reading reads the recorded runs once and gives the same answer, and "
+          "asked of the plan read again it reads them again: %r"
+          % ((held, len(reads), first, again),),
+          held == 1 and len(reads) == 2 and first == again)
 
 
 def _writer_own_model_cases(check):

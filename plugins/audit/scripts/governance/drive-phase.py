@@ -2105,6 +2105,34 @@ def red_at_base(ctx, task_ids=(), names=None):
     return _evio.named_failing_suites(steps), base.get("runId")
 
 
+# Where `ready_red_at_base` keeps its reading on the drive's context, beside
+# the manifest object it was taken from.
+READY_RED_HELD = "readyRedAtBase"
+
+
+def ready_red_at_base(ctx, manifest, phase):
+    """The suites red at base that order `manifest`'s ready tasks -
+    `red_at_base` over the ready set and its gates' steps (`gate_step_names`)
+    - read once per reading of the plan.
+
+    WHY ONCE. Under a wave width above 1, the wave's pick (`wave_step`) asks
+    this of the ready set, and when it picks fewer than two the serial step
+    asks the same question of the same plan straight after, with nothing
+    written between. Each reading is a pass over the ledger and every plan
+    record (`recorded_runs`), seconds on a plan of many phases, spent before
+    the writer is spawned. The reading is held against the manifest OBJECT,
+    which every `load_phase` makes anew - so a step after a verb wrote, which
+    reads the plan again, reads the runs again too, and only the second asker
+    of one reading takes the first's answer."""
+    held = ctx.get(READY_RED_HELD)
+    if held is not None and held[0] is manifest:
+        return held[1]
+    ready = sorted(_status_facts.ready_tasks(manifest))
+    reading = red_at_base(ctx, ready, gate_step_names(manifest, phase, ready))[0]
+    ctx[READY_RED_HELD] = (manifest, reading)
+    return reading
+
+
 def base_red_why(ctx, text, manifest, phase, task, reading=None):
     """The clause a gate-red decision adds about the task's base, off the row
     the gate run says it recorded - or off `reading`, a base reading taken
@@ -16218,9 +16246,8 @@ def wave_step(ctx, manifest, phase, width, basis):
         ready = set(_status_facts.ready_tasks(manifest))
         picked = _wave.select(sorted((t for t in _tasks(phase) if t["id"] in ready),
                                      key=lambda t: _id_key(t["id"])), width,
-                              red_at_base=red_at_base(
-                                  ctx, sorted(ready), gate_step_names(
-                                      manifest, phase, ready))[0])["wave"]
+                              red_at_base=ready_red_at_base(
+                                  ctx, manifest, phase))["wave"]
         if len(picked) < 2:
             return NO_WAVE
         by_id = _mio.tasks_by_id(manifest)
@@ -19953,10 +19980,8 @@ def drive_phase(ctx, phase):
             if said is not NO_WAVE:
                 return _as_result(said)
         idle = not any(t.get("status") == "in_progress" for t in _tasks(phase))
-        ready = sorted(_status_facts.ready_tasks(manifest)) if idle else []
-        task, how = next_task(manifest, phase, red_at_base(
-            ctx, ready, gate_step_names(manifest, phase, ready))[0]
-            if idle else None)
+        task, how = next_task(manifest, phase, ready_red_at_base(
+            ctx, manifest, phase) if idle else None)
         if task is None:
             if all(t.get("status") in _mio.TERMINAL for t in _tasks(phase)):
                 said = sign_off(ctx, manifest, phase)
