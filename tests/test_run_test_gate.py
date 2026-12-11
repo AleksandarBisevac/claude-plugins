@@ -19334,6 +19334,180 @@ def _unattended_mark_cases(check):
         _harness.remove_tree(seen)
 
 
+def _landed_cases(check):
+    """`--landed TASK`: the suites the task's COMMIT reaches, run in a clean
+    tree with nothing deferred, recorded as a base run.
+
+    The commit adds the task's own suite and sets `pkg/core.py` to a value
+    `tests/test_core.py` refuses, so a run that reaches that second suite is
+    RED and one that leaves it out is green: the verdict tells them apart.
+    """
+    root = _harness.fixture_root("run-test-gate-landed-")
+    for sub in (("docs", "audit", "phases"), (".claude",), ("tools",),
+                ("tests",), ("pkg",)):
+        os.makedirs(os.path.join(root, *sub))
+    mpath = os.path.join(root, "docs", "audit", "audit-plan.json")
+    shard = os.path.join(root, "docs", "audit", "phases", "P1.json")
+    sweep = "python3 tools/sweep.py"
+    own = sweep + " tests/test_own.py"
+    reach = "import os, sys\nsys.path.insert(0, os.getcwd())\n"
+
+    def put(rel, body):
+        with open(os.path.join(root, rel), "w") as fh:
+            fh.write(body)
+
+    def commit(message):
+        for arg in (["add", "--", "."],
+                    ["-c", "user.email=fixture@example.com",
+                     "-c", "user.name=Fixture", "-c", "commit.gpgsign=false",
+                     "commit", "-qm", message]):
+            _harness.git(root, *arg, prefix=_PLAIN_GIT)
+        return subprocess.check_output(
+            ["git", "-C", root, "rev-parse", "HEAD"]).decode().strip()
+
+    try:
+        put(".claude/audit.config.json",
+            json.dumps({"manifestPath": "docs/audit/audit-plan.json"}))
+        put("docs/audit/audit-plan.json", json.dumps({
+            "meta": {"version": 3,
+                     "buildCommands": {"selftests": sweep},
+                     "phaseGate": {"derived": {
+                         "spelling": sweep + " {paths}",
+                         "listing": {"related": "printf '%s\\n' "
+                                                "tests/test_own.py # {paths}"},
+                         "verifiedOn": {"command": "echo v1",
+                                        "answer": "v1"}}}},
+            "phases": [{"id": "P1", "title": "one",
+                        "shard": "phases/P1.json"}]}))
+        tdd = {"mode": "tdd", "add": ["tests/test_own.py: the task's case"],
+               "gate": [own]}
+        tasks = [{"id": tid, "title": tid, "status": "in_progress",
+                  "files": ["pkg/core.py", "tests/test_own.py"],
+                  "tests": dict(tdd)} for tid in ("P1.1", "P1.2", "P1.3")]
+        phase = {"id": "P1", "title": "one", "status": "in_progress",
+                 "testGate": ["selftests"], "tasks": tasks}
+        put("docs/audit/phases/P1.json", json.dumps(phase))
+        put("tools/sweep.py",
+            "import glob, subprocess, sys\n"
+            "paths = sys.argv[1:] or sorted(glob.glob('tests/test_*.py'))\n"
+            "bad = [p for p in paths\n"
+            "       if subprocess.call([sys.executable, p]) != 0]\n"
+            "sys.exit(1 if bad else 0)\n")
+        put("pkg/__init__.py", "")
+        put("pkg/core.py", "X = 1\n")
+        put("tests/test_core.py",
+            reach + "import pkg.core\nassert pkg.core.X != 3\n")
+        _harness.git(None, "init", "-q", root, prefix=_PLAIN_GIT)
+        commit("fixture")
+
+        def run(*extra):
+            lines = []
+            code = M.main([mpath, "P1", "--project-dir", root, "--record"]
+                          + list(extra), out=lines.append)
+            return code, lines
+
+        def rows():
+            return _ev_io.read_rows(root, manifest_path=mpath)["rows"]
+
+        # The task's own run, over its uncommitted work: green, the second
+        # suite left to the phase gate.
+        put("pkg/core.py", "X = 3\n")
+        put("tests/test_own.py", "pass\n")
+        code, _lines = run("--task", "P1.1")
+        task_row = [r for r in rows() if r.get("taskId") == "P1.1"][-1]
+        deferred = json.dumps(task_row.get(_ev_io.DEFERRED_KEY))
+        check("ldd0 THE FIXTURE'S OTHER HALF: a task run defers the suite the "
+              "change breaks and is green: code=%r deferred=%r"
+              % (code, deferred),
+              code == M.E_OK and "tests/test_core.py" in deferred)
+        landed = commit("work")
+        tasks[0].update(status="done", commit=landed)
+        tasks[2].update(status="done", commit="0" * 40)
+        with open(shard) as fh:
+            held = json.load(fh)
+        for index, task in enumerate(tasks):
+            held["tasks"][index].update(
+                (k, task[k]) for k in ("status", "commit") if k in task)
+        put("docs/audit/phases/P1.json", json.dumps(held))
+        commit("closed")
+
+        code, lines = run("--landed", "P1.2")
+        check("ldd3 NO RECORDED COMMIT IS REFUSED BY NAME, never an empty "
+              "selection read as green, and no row: code=%r %r"
+              % (code, lines),
+              code == M.E_ASK and any("P1.2" in ln and "no commit" in ln
+                                      for ln in lines)
+              and not [r for r in rows()
+                       if r.get("scope") == _ev_io.BASE_SCOPE])
+        code, lines = run("--landed", "P1.1")
+        check("ldd4 A TREE NOT AT THE COMMIT IS REFUSED, and nothing runs: "
+              "code=%r %r" % (code, lines),
+              code == M.E_ASK and any("not at the commit" in ln
+                                      for ln in lines))
+
+        tree = os.path.join(_harness.fixture_root("run-test-gate-landed-wt-"),
+                            "tree")
+        try:
+            _harness.git(root, "worktree", "add", "-q", "--detach", tree,
+                         landed, prefix=_PLAIN_GIT)
+            with open(shard, "rb") as fh:
+                before = fh.read()
+            code, lines = run("--landed", "P1.1", "--tree", tree)
+            with open(shard, "rb") as fh:
+                after = fh.read()
+        finally:
+            _harness.remove_tree(os.path.dirname(tree))
+        found = _ev_io.base_run(rows(), landed, ["P1.1"]) or {}
+        ran = " ".join(str(s.get("command")) for s in found.get("steps") or [])
+        check("ldd1 THE COMMIT'S REACH RUNS WITH NOTHING DEFERRED: the second "
+              "suite runs and is red, and the row defers nothing: code=%r "
+              "ran=%r %r" % (code, ran, lines),
+              code == M.E_FAIL and "tests/test_core.py" in ran
+              and "tests/test_own.py" in ran
+              and not found.get(_ev_io.DEFERRED_KEY)
+              and not [ln for ln in lines if "deferred" in ln])
+        check("ldd2 THE ROW IS THE BASE RUN OF THAT COMMIT, EVEN FOR THE TASK "
+              "ITSELF, and the task's own record is byte-identical: %r"
+              % (found,),
+              found.get("scope") == _ev_io.BASE_SCOPE
+              and not found.get("taskId")
+              and _ev_io.same_head(
+                  (found.get("testedState") or {}).get("head"), landed)
+              and before == after
+              and [r for r in rows() if r.get("taskId") == "P1.1"]
+              == [task_row])
+        code, lines = run("--landed", "P1.3")
+        check("ldd5 A COMMIT GIT DOES NOT HOLD IS REFUSED: code=%r %r"
+              % (code, lines), code == M.E_ASK)
+        # A commit that changes no path selects nothing, which is not green.
+        _harness.git(root, "-c", "user.email=fixture@example.com",
+                     "-c", "user.name=Fixture", "-c", "commit.gpgsign=false",
+                     "commit", "-qm", "empty", "--allow-empty",
+                     prefix=_PLAIN_GIT)
+        held["tasks"][1].update(status="done", commit=subprocess.check_output(
+            ["git", "-C", root, "rev-parse", "HEAD"]).decode().strip())
+        put("docs/audit/phases/P1.json", json.dumps(held))
+        count = len(rows())
+        empty = held["tasks"][1]["commit"]
+        tree = os.path.join(_harness.fixture_root("run-test-gate-landed-no-"),
+                            "tree")
+        try:
+            _harness.git(root, "worktree", "add", "-q", "--detach", tree,
+                         empty, prefix=_PLAIN_GIT)
+            code, lines = run("--landed", "P1.2", "--tree", tree)
+        finally:
+            _harness.remove_tree(os.path.dirname(tree))
+        check("ldd6 AN EMPTY SELECTION IS NEVER GREEN AND RECORDS NOTHING: "
+              "code=%r %r" % (code, lines),
+              code == M.E_FAIL and any("NO CHECK RAN" in ln for ln in lines)
+              and len(rows()) == count)
+        code, lines = run("--landed", "P1.1", "--task", "P1.1")
+        check("ldd7 --landed WITH --task IS REFUSED: code=%r %r"
+              % (code, lines), code == M.E_ASK)
+    finally:
+        _harness.remove_tree(root)
+
+
 STAGES = (("swc-block", "_sweep_cases_cases"),
           ("stt-block", "_step_time_cases"),
           ("pgt-block", "_pre_gate_cases"),
@@ -19413,7 +19587,8 @@ STAGES = (("swc-block", "_sweep_cases_cases"),
           ("hrp-block", "_hand_run_project_cases"),
           ("sm-block", "_selection_miss_cases"),
           ("sc-block", "_selection_code_cases"),
-          ("um-block", "_unattended_mark_cases"))
+          ("um-block", "_unattended_mark_cases"),
+          ("ldd-block", "_landed_cases"))
 
 
 if __name__ == "__main__":

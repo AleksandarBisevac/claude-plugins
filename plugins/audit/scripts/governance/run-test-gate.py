@@ -3202,6 +3202,12 @@ def task_changed_paths(tree, declared, own_tree, records=()):
     if not own_tree:
         keep = set(_declared_files(declared))
         return [p for p in paths if p in keep], None
+    return _without_records(tree, paths, records)
+
+
+def _without_records(tree, paths, records):
+    """`(paths, why)` - `paths`, listed relative to `tree`, less every one at or
+    under one of the git-root-relative `records`."""
     if not records:
         return paths, None
     hc = _loader.load_hooks_config(modname="audit__config")
@@ -7702,6 +7708,171 @@ def _say_base_answer(answer, args, left, how, out):
     return E_OK
 
 
+# --- what a landed task's commit can break: --landed ---------------------------
+# A TASK RUN ASKS WHAT THE TREE CHANGED AGAINST HEAD, so over a clean checkout of
+# the commit it landed in it sees nothing, and it leaves a `tests.add` task's
+# affected suites to the phase gate. This mode asks the commit itself and runs
+# what it reaches there and then: no gate of the task is carried, nothing is
+# deferred, and nothing the project leaves to the phase gate is left out.
+def landed_refusal(args):
+    """Why `--landed` refuses these arguments, or None."""
+    for flag, given in (("--task", args.task is not None), ("--full", args.full),
+                        ("--own", args.own), ("--also", args.also),
+                        ("--reconcile", args.reconcile),
+                        ("--base-of", args.base_of is not None),
+                        ("--reuse-only", args.reuse_only),
+                        ("--receipt", args.receipt is not None),
+                        ("--launch", args.launch is not None)):
+        if given:
+            return "--landed is refused with %s" % (flag,)
+    return None
+
+
+def landed_commit(manifest, phase_id, task_id):
+    """`(commit, why)` - the commit the task's record names, or why there is no
+    commit to measure."""
+    phase = _phase_by_id(manifest, phase_id) or {}
+    found = [t for t in (phase.get("tasks") or [])
+             if isinstance(t, dict) and t.get("id") == task_id]
+    if not found:
+        return None, "no task %s in phase %s" % (task_id, phase_id)
+    commit = str(found[0].get("commit") or "").strip()
+    if not commit:
+        return None, ("task %s records no commit, so there is no landed change "
+                      "to select suites for" % (task_id,))
+    return commit, None
+
+
+def _not_at_commit(tree, commit, recorded):
+    """Why `tree` is not a clean tree at `commit`, or None."""
+    head = (_git_text(tree, ["rev-parse", "--verify", "HEAD"]) or "").strip()
+    full = (_git_text(tree, ["rev-parse", "--verify",
+                             commit + "^{commit}"]) or "").strip()
+    if not head or not full:
+        return "git could not resolve %s and the head of %s" % (commit, tree)
+    if head != full:
+        return "%s is at %s, not at the commit %s" % (tree, head[:12], commit)
+    digest, basis = _tree_stamp.dirty_digest(_tree_stamp.porcelain(tree),
+                                             excluded=recorded)
+    if digest != _ev.CLEAN_DIRTY_DIGEST:
+        return "%s is not clean (%s)" % (tree, basis)
+    return None
+
+
+def landed_steps(tree, manifest, phase_id, commit, records=()):
+    """`(steps, published, info, why)` - the steps over every suite `commit`
+    can reach, selected in `tree` through `_affected.select` and
+    `_affected.steps_for` with no gate entry excluded and nothing deferred; a
+    widening runs the phase's gate. `why` is the sentence when git could not
+    say what the commit changed."""
+    diff = _git_text(tree, ["diff", "--relative", "--name-status", "-z", "-M",
+                            commit + "^", commit])
+    if diff is None:
+        return [], [], None, ("git could not list what %s changed against its "
+                              "parent" % (commit,))
+    changed, why = _without_records(tree, _affected.changed_paths(diff),
+                                    records)
+    if why:
+        return [], [], None, why
+    meta = manifest.get("meta") if isinstance(manifest.get("meta"), dict) else {}
+    phase = _phase_by_id(manifest, phase_id) or {}
+    facts = _affected_facts(tree, meta, changed) if changed else {}
+    steps, info = _affected.steps_for(_affected.select(changed, meta, facts),
+                                      phase, meta, tree, [])
+    if info["widen"] is None:
+        return steps, [command for _name, command in steps], info, None
+    build = meta.get("buildCommands")
+    wide, _left = split_not_commands(
+        _resolved(_mio.gate_entries(phase, None)[0],
+                  build if isinstance(build, dict) else {},
+                  meta.get("nodePreamble")), manifest)
+    return ([(_PHASE_GATE_STEP + name, command) for name, command in wide],
+            [command for _name, command in wide], info, None)
+
+
+def _append_landed(project, res, published, task_id, say=print):
+    """Append the run `res` to the evidence ledger as a `BASE_SCOPE` row naming
+    no task or phase, so no plan record is written and `base_run` takes it for
+    any task ordered at that commit -> `{"written", "reason", "runId"}`."""
+    row = _base_run_row(project, res, published, say)
+    if row is None:
+        return {"written": False, "runId": None,
+                "reason": "the run's row could not be built"}
+    try:
+        _ev.append_row(
+            project, row,
+            session_id=os.environ.get("CLAUDE_CODE_SESSION_ID") or None)
+    except Exception as exc:                                   # noqa: BLE001
+        say("  evidence: NOT recorded - %s" % (exc,))
+        return {"written": False, "runId": None, "reason": str(exc)}
+    say("  evidence: recorded %s (a base run of %s's commit)"
+        % (row["runId"], task_id))
+    return {"written": True, "runId": row["runId"], "reason": None}
+
+
+def _run_landed(project, args, manifest, tree, out=print):
+    """`--landed TASK`: run what the task's commit can reach, in `tree` or in
+    the project, either of them clean at that commit; with `--record`, append
+    the run as a base run (`_append_landed`), the task's own record left as it
+    is. Nothing to run is never green."""
+    task_id = args.landed
+    refused = landed_refusal(args)
+    if refused is None:
+        commit, refused = landed_commit(manifest, args.phase, task_id)
+    if refused:
+        out("[run-test-gate] %s - nothing was run" % (refused,))
+        return E_ASK
+    where = tree or project
+    recorded = _ev.recorded_paths(project, args.manifest)[0]
+    refused = _not_at_commit(where, commit, recorded)
+    if refused:
+        out("[run-test-gate] --landed %s: %s; give --tree a clean checkout of "
+            "that commit - nothing was run" % (task_id, refused))
+        return E_ASK
+    say = _say_on_stderr if args.as_json else out
+    previous = _arm_interrupt()
+    try:
+        commands, published, info, why = landed_steps(
+            where, manifest, args.phase, commit,
+            records=member_records(project, args.manifest, manifest,
+                                   args.phase, where))
+        if why:
+            out("[run-test-gate] --landed %s: %s - nothing was run"
+                % (task_id, why))
+            return E_ASK
+        for line in affected_lines(info):
+            say("[run-test-gate] %s" % (line,))
+        if not commands:
+            out("NO CHECK RAN: nothing selects a suite for what %s (task %s) "
+                "changed, and no phase gate command stands in. That is not a "
+                "verdict, and nothing was recorded." % (commit, task_id))
+            return E_FAIL
+        res = run_gate(where, commands, timeout=args.timeout,
+                       recorded=recorded, dirty_excluded=recorded,
+                       muted=declared_mutes(manifest),
+                       preamble=declared_preamble(manifest), say=say)
+    except KeyboardInterrupt as exc:
+        return stopped_before_run(exc, say)
+    finally:
+        _disarm_interrupt(previous)
+    if isinstance(res.get("testedState"), dict):
+        res["testedState"]["tree"] = {"key": _ev.tree_key(where)}
+    code = E_OK if res.get("status") == "passed" else E_FAIL
+    if args.record:
+        # A COPY: `row_for` reads keys only a subject's run sets, and the lint
+        # `dict_key_violations` would judge those reads against this chain's
+        # `run_gate` keys alone if it could follow the result into the row.
+        res["recorded"] = _append_landed(project, dict(res), published, task_id,
+                                         say)
+        if not res["recorded"]["written"]:
+            code = E_UNRECORDED
+    if args.as_json:
+        out(json.dumps(res, indent=2, sort_keys=True))
+    else:
+        (render_quiet if args.quiet else render)(res, out=out)
+    return code
+
+
 # --- the third place: --full, against the whole product -----------------------
 def _record_full_run(project, args, manifest, res, commands, run_id,
                      out=print):
@@ -8241,9 +8412,10 @@ def build_parser():
     p.add_argument("--record", dest="record", action="store_true",
                    help="store the run as its record in the plan, the only "
                         "copy kept - a task or phase run on its subject, a "
-                        "--full run as the plan's full-run record; no "
-                        "evidence row is written; a run (green or red) whose "
-                        "record in the plan could not be stored exits 3 "
+                        "--full run as the plan's full-run record, none of "
+                        "which writes an evidence row (a --landed run is one "
+                        "row and no record); a run (green or red) that "
+                        "could not be stored exits 3 "
                         "(0 passed, 1 failed, 2 usage, 3 not recorded on "
                         "either verdict)")
     # THE OPERATOR'S WAY BACK TO A MEASUREMENT even over a run named by
@@ -8298,6 +8470,13 @@ def build_parser():
     p.add_argument("--tree", dest="tree", default=None, metavar="DIR")
     # THE BASE OF A RECORDED TASK RUN, measured in `--tree` (`_run_base_of`).
     p.add_argument("--base-of", dest="base_of", default=None, metavar="RUN_ID")
+    # WHAT A TASK'S COMMIT CAN BREAK, NOTHING DEFERRED (`_run_landed`).
+    p.add_argument("--landed", dest="landed", default=None, metavar="TASK",
+                   help="run every suite the commit TASK records can reach, "
+                        "deferring none, in --tree or the project, clean at "
+                        "that commit; with --record, appended to the evidence "
+                        "ledger as a base run, the task's own record left as it "
+                        "is")
     p.add_argument("--recorder-from", dest="recorder_from", default=None,
                    metavar="DIR",
                    help="with --base-of: the tree the red ran in, whose "
@@ -8428,6 +8607,8 @@ def _answer(args, out):
             "for a --base-of run to carry its recorder writes, and is refused "
             "without one")
         return E_ASK
+    if args.landed is not None:
+        return _run_landed(project, args, manifest, tree, out=out)
     if args.base_of is not None:
         return _run_base_of(project, args, manifest, tree, out=out)
     if args.full:

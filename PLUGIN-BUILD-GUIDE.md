@@ -4815,7 +4815,8 @@ both of those ask `resolve_named()` over the coupled keys directly.
 itself": at that head, on a clean tree, by none of the excluded tasks, and running a step of the
 given names or - since a derived step's name carries its suite list (`derived_step_suites()`) - a
 step known to have run one of the given suites (`step_runs_suite()`). A row filed under
-`BASE_SCOPE` is a run of a task run's red steps at its base (`run-test-gate.py --base-of`), naming
+`BASE_SCOPE` is a run of a commit rather than of a subject: a landed task's commit
+(`run-test-gate.py --landed`, below), or a task run's red steps at its base (`--base-of`), naming
 that run under `BASE_OF_KEY`; `subject_key()` gives it no subject, so no pointer is written or
 reconciled onto it. `base_row_for()` is the one selection of that run for a set of red steps, and
 `base_unmeasured()` names the red steps it did not measure (`[]` when it measured every one) -
@@ -6053,6 +6054,23 @@ changes what every step reads, and a copy of the project has none of its ignored
 `rcw1`-`rcw10` drive it, and `test__evidence_io`'s `rh` cases the row and the record.
 `bc1`-`bc4` and `be1`-`be5` drive the comparison; the `bod` cases the derived step's base; the
 drive's `bm`, `bdr` and `bt` cases drive `--base-of`.
+
+**WHAT A LANDED COMMIT CAN BREAK - `--landed <taskId>`.** A task run reads what the tree changed
+against `HEAD` (`task_changed_paths`), which over a clean checkout of a landed commit is nothing,
+and leaves a `tests.add` task's affected suites to the phase gate. This mode reads the commit off
+the task record and asks `git diff --name-status -M <commit>^ <commit>`, less the plan's record
+paths (`landed_steps`). The selection is `_affected_tests.select` and `steps_for` with no gate
+entry excluded; `defers_arms` and `defer_to_signoff` are not asked, and neither are the pre-gate,
+red-first or `executor.phaseGateOnly`. A widening runs the phase's gate. It runs in `--tree`, or
+in the project, and either must be at that commit with nothing dirty outside the recorder's paths.
+With `--record` the run is appended to the evidence ledger as one `BASE_SCOPE` row naming no task
+and no phase (`_append_landed`), so `base_run` returns it for that commit even when the task whose
+commit it is gets excluded, and no record or pointer in the plan is written. Refused, with nothing
+run: a task with no recorded commit, a tree that is not clean at the commit, and `--task`,
+`--full`, `--own`, `--also`, `--reconcile`, `--base-of`, `--reuse-only`, `--receipt` or `--launch`
+beside it. That row is the one a command of this plugin still appends to the ledger: it is
+hash-chained like the older rows, and no journal row anchors it. A selection
+with no step to run exits red with `NO CHECK RAN` and records nothing. The `ldd` cases drive it.
 
 **THE UNATTENDED MARK - a contract a project's runner may read.** A run of this script that is
 passed `--launch` or `--receipt` sets `AUDIT_GATE_UNATTENDED=true` (`UNATTENDED_ENV`,

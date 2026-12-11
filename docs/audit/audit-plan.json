@@ -1314,6 +1314,12 @@
       "title": "The drive's task gate runs once, beside red-first, on every core, and the writer is told it need not run the sweep",
       "status": "done",
       "shard": "phases/P207.json"
+    },
+    {
+      "id": "P210",
+      "title": "A landed commit can be checked against every suite it reaches, the start check sees parse-time readers, and manifest verbs refuse or carry what they used to leave behind",
+      "status": "in_progress",
+      "shard": "phases/P210.json"
     }
   ],
   "fileIndex": {
@@ -1355,7 +1361,8 @@
     ],
     ".claude/settings.json": [
       "P37.2",
-      "P43.1"
+      "P43.1",
+      "P210.5-meb"
     ],
     ".claude/skills/before-you-claim/SKILL.md": [
       "P37.1"
@@ -1857,7 +1864,8 @@
       "P199.34-qq3",
       "P200.3",
       "P201.8-zs2",
-      "P201.13-zs2"
+      "P201.13-zs2",
+      "P210.5-meb"
     ],
     "CONTRIBUTING.md": [
       "P2.2",
@@ -2650,7 +2658,11 @@
       "P207.4",
       "P207.12-wcw",
       "P207.13-wcw",
-      "P207.14-wcw"
+      "P207.14-wcw",
+      "P210.1",
+      "P210.2",
+      "P210.3",
+      "P210.4"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -2772,7 +2784,8 @@
       "P199.21-qq3",
       "P199.3",
       "P199.32-qq3",
-      "P199.34-qq3"
+      "P199.34-qq3",
+      "P210.5-meb"
     ],
     "docs/audit/audit-plan.json": [
       "P2.7",
@@ -3758,7 +3771,8 @@
       "P197.3",
       "P197.35-m4f",
       "P199.33-qq3",
-      "P199.34-qq3"
+      "P199.34-qq3",
+      "P210.4"
     ],
     "plugins/audit/commands/usage.md": [
       "P26.2",
@@ -4117,7 +4131,8 @@
       "P125.39-0h5",
       "P125.42-0h5",
       "P159.2",
-      "P159.4-pue"
+      "P159.4-pue",
+      "P210.5-meb"
     ],
     "plugins/audit/hooks/journal-writes.py": [
       "P15.4",
@@ -4586,7 +4601,8 @@
       "P201.17-zs2",
       "P202.1",
       "P202.4-4cu",
-      "P202.5-4cu"
+      "P202.5-4cu",
+      "P210.1"
     ],
     "plugins/audit/schema/audit-config.schema.json": [
       "P41.1",
@@ -5758,7 +5774,8 @@
       "P197.2",
       "P197.35-m4f",
       "P199.24-qq3",
-      "P199.25-qq3"
+      "P199.25-qq3",
+      "P210.3"
     ],
     "plugins/audit/scripts/governance/record-risk-confirmation.py": [
       "P42.6",
@@ -5932,7 +5949,8 @@
       "P207.3",
       "P207.4",
       "P207.5",
-      "P207.12-wcw"
+      "P207.12-wcw",
+      "P210.1"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
@@ -6663,7 +6681,9 @@
       "P199.9",
       "P199.33-qq3",
       "P199.34-qq3",
-      "P200.2"
+      "P200.2",
+      "P210.3",
+      "P210.4"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -10205,7 +10225,8 @@
       "P195.6-fj9",
       "P195.9-fj9",
       "P195.16-fj9",
-      "P195.18-fj9"
+      "P195.18-fj9",
+      "P210.5-meb"
     ],
     "tools/harvest-worktree.py": [
       "P43.3"
@@ -14548,7 +14569,8 @@
       "P169.38-6l3",
       "P169.37-6l3",
       "P169.43-6l3",
-      "P197.35-m4f"
+      "P197.35-m4f",
+      "P210.3"
     ],
     "tests/test__journal_io.py": [
       "P131.1",
@@ -15298,7 +15320,9 @@
       "P199.34-qq3",
       "P200.2",
       "P200.6",
-      "P201.16-zs2"
+      "P201.16-zs2",
+      "P210.3",
+      "P210.4"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -15387,7 +15411,8 @@
       "P199.16",
       "P199.24-qq3",
       "P199.25-qq3",
-      "P201.16-zs2"
+      "P201.16-zs2",
+      "P210.3"
     ],
     "tests/test_derive_phase_gate.py": [
       "P131.1",
@@ -16033,7 +16058,8 @@
       "P207.4",
       "P207.5",
       "P207.11-wcw",
-      "P207.12-wcw"
+      "P207.12-wcw",
+      "P210.1"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -16327,7 +16353,8 @@
       "P153.6",
       "P155.10",
       "P157.9-mwz",
-      "P157.12-mwz"
+      "P157.12-mwz",
+      "P210.2"
     ],
     "tests/test__impact.py": [
       "P131.18-dau",
@@ -16336,7 +16363,8 @@
       "P153.6",
       "P155.10",
       "P157.9-mwz",
-      "P157.12-mwz"
+      "P157.12-mwz",
+      "P210.2"
     ],
     ".claude/audit.config.json": [
       "P132.4"
@@ -17376,6 +17404,9 @@
     ],
     "changelog.d/P207.13-wcw.fixed.md": [
       "P207.13-wcw"
+    ],
+    "plugins/audit/scripts/manifest/_invariants.py": [
+      "P210.3"
     ]
   },
   "bugs": [

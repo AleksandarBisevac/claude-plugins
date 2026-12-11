@@ -1,0 +1,686 @@
+{
+  "id": "P210",
+  "title": "A landed commit can be checked against every suite it reaches, the start check sees parse-time readers, and manifest verbs refuse or carry what they used to leave behind",
+  "status": "in_progress",
+  "description": "Phase A part 1 and phase C part 1 of the release-blocker plan; none of these tasks touches drive-phase.py or any file the running phases hold. Four register entries, one class: a task gate runs the task's own suites and defers the affected cross-file suites to the phase gate (run-test-gate.py affected_steps ~3337 calls _affected_tests.defer_to_signoff ~1419; every recent task record shows lastRun.deferred at the 40-path cap MAX_PATHS in _evidence_io.py ~2141), so a red one task leaves in a deferred suite is found only when the NEXT task's gate reaches it, reads as red at base, and stops that task (gate-red-base offers block|rerun only, _decide.py ~71). Observed four times: a documentation rewrite left test__areas, test__config and test_audit_task red; a config change left test__config red; a vocabulary change left test__manifest_vocab, test__worktrees and test_gen_demo_manifest red; two drive functions reading recorded runs left test__evidence_io's derived drive-site table red. Already fixed and not repeated here: a ready task whose tests.add names a suite red at base is ordered first (next_task ~2030 with _wave.base_red_first ~242, base_red_why ~2092), and a suite a task declares in its files runs in its gate (audit-task.py _task_suite_paths ~3014, _rederive_gate ~11180). What is open: nothing runs the deferred set after a close (close_task ends with ci_after_close, the remote CI cadence only), nothing files the fix task, a task already in progress cannot step aside, and _impact.owed does not count a suite that parses a module's AST as its reader (readers of drive-phase.py today: tests/test_drive_phase.py and PLUGI",
+  "desiredOutcome": "run-test-gate.py has a mode that runs every suite a landed commit reaches with nothing deferred; the start check counts a suite that parses a module as its reader; an unlinked bug close rides the next plan-carrying commit; add/scope refuse a tdd task without a named case",
+  "testGate": [
+    "selftests",
+    "validate",
+    "plugin-validate",
+    "gate",
+    "report",
+    "lint",
+    "shots",
+    "interactive",
+    "vitest"
+  ],
+  "blockedBy": [],
+  "baseRef": "a2cff90ac7e642710e4ff71a104ede3177595436",
+  "branch": "audit/p210-a-landed-commit-can-be-checked",
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P210.1",
+      "title": "run-test-gate measures what a landed task's commit can break, with nothing deferred, as a base-shaped run",
+      "status": "in_progress",
+      "description": "Add a mode to plugins/audit/scripts/governance/run-test-gate.py (build_parser ~8219), e.g. `--landed TASK`, that selects the suites the task's COMMIT can reach and runs them with deferral off. Today task_changed_paths (~3181-3215) diffs the tree against HEAD, so over a clean checkout of a landed commit it sees nothing changed and selects nothing; and affected_steps (~3337-3394) always applies _affected_tests.defer_to_signoff, which defers every affected suite of a task with a tests.add suite in its gate. In the new mode: the changed paths are `git diff --name-status -M <commit>^ <commit>` with the commit read off the task record; selection goes through the same _affected_tests.select / steps_for path with defer_to_signoff, defers_arms and defers_everything not consulted; the run is taken in a clean tree at that commit and recorded as a run whose testedState head is that commit, so _evidence_io.base_run reads it as a run at that commit - note base_run skips rows whose taskId is among the tasks being ordered, so the row must not stand as the closed task's verdict-holder, and it never replaces or rewrites the task's own gate row. A task with no recorded commit refuses by name, never selects an empty set and reports green. Do not touch drive-phase.py. Document the mode in PLUGIN-BUILD-GUIDE.md (run-test-gate section) and reference/phase-signoff.md where the deferred set is described.",
+      "files": [
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "tests/test_run_test_gate.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "plugins/audit/reference/phase-signoff.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_run_test_gate.py: `--landed T` over a fixture whose commit edits a module imported by a second suite runs that second suite and records nothing as deferred (red before: the flag is refused, and a task run defers that suite)",
+          "tests/test_run_test_gate.py: the row a `--landed` run records is the run _evidence_io.base_run returns for that commit, and the task's own gate row is byte-identical before and after (red before: no such row)",
+          "tests/test_run_test_gate.py: `--landed` on a task with no recorded commit exits non-zero naming the task, and records no row (allow case: an empty selection is never green)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-11T10:04:44Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-11T10:04:01Z",
+          "text": "the guide is held by the concurrent phase; any guide sentence this change makes stale is carried to that phase's landing as a follow-up guide edit",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
+        },
+        {
+          "at": "2026-12-11T10:04:32Z",
+          "text": "the task adds guide text for its own module, not the passage this reader quotes",
+          "waives": "tests/test__affected_tests.py"
+        },
+        {
+          "at": "2026-12-11T10:04:32Z",
+          "text": "the task adds guide text for its own module, not the passage this reader quotes",
+          "waives": "tests/test__doctor_trail.py"
+        },
+        {
+          "at": "2026-12-11T10:04:32Z",
+          "text": "the task adds guide text for its own module, not the passage this reader quotes",
+          "waives": "tests/test_drive_phase.py"
+        },
+        {
+          "at": "2026-12-11T10:04:32Z",
+          "text": "the task adds guide text for its own module, not the passage this reader quotes",
+          "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-11T10:04:32Z",
+          "text": "the quoted refusal wording in run-test-gate.py is kept unchanged",
+          "waives": "tools/check-example-ledgers.py"
+        },
+        {
+          "at": "2026-12-11T10:04:51Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-11T10:04:44Z over scope 710be05c2bdd"
+        },
+        {
+          "at": "2026-12-11T10:33:53Z",
+          "text": "writer session 182b9c96-50d6-41f4-b0bd-d50c59f19d4c round 0: total_cost_usd=1.7768955000000002 (from its own result; stream P210.1.writer.20261211T100502Z.6205.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: before-you-claim"
+        },
+        {
+          "at": "2026-12-11T10:35:46Z",
+          "text": "drive mark: measured for the start of 2026-12-11T10:04:44Z: \"2026-12-11T10:35:43Z.f13070:sha256-08c2562c32a1172fc14b857d1a54f9a6\""
+        },
+        {
+          "at": "2026-12-11T10:36:14Z",
+          "text": "set aside before the commit, outside the task's files: changelog.d/P210.1.added.md - the writer's change kept as .claude/state/set-aside/P210/P210.1-20261211T103613Z.patch (`git apply` it from the checkout's top to take it back) and put back to HEAD; the drive proves and gates the declared work again, then asks the commit again"
+        },
+        {
+          "at": "2026-12-11T10:37:58Z",
+          "text": "drive mark: measured for the start of 2026-12-11T10:04:44Z: \"2026-12-11T10:37:53Z.efd7a3:sha256-6e3c3ead75eb4b500ea87dd0af7474bf\""
+        }
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P210.1.20261211T100444Z.0.jsonl",
+            "kind": "wait",
+            "ms": 10000,
+            "startedAt": "2026-12-11T10:04:52Z"
+          },
+          {
+            "basis": "durationMs in session record P210.1.20261211T100444Z.0.jsonl",
+            "kind": "writer",
+            "ms": 1724061,
+            "round": 1,
+            "startedAt": "2026-12-11T10:05:02Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-11T10:34:18Z",
+            "ms": 27909,
+            "basis": "selectionMs in run 2026-12-11T10:35:43Z.f13070's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-11T10:35:43Z.f13070"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-11T10:34:46Z",
+            "ms": 57128,
+            "basis": "durationMs in run 2026-12-11T10:35:43Z.f13070's record (run-test-gate --record)",
+            "runId": "2026-12-11T10:35:43Z.f13070"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-11T10:36:17Z",
+            "ms": 20814,
+            "basis": "selectionMs in run 2026-12-11T10:37:53Z.efd7a3's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-11T10:37:53Z.efd7a3"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-11T10:36:38Z",
+            "ms": 74661,
+            "basis": "durationMs in run 2026-12-11T10:37:53Z.efd7a3's record (run-test-gate --record)",
+            "runId": "2026-12-11T10:37:53Z.efd7a3"
+          }
+        ],
+        "firstStartedAt": "2026-12-11T10:04:44Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-11T10:04:44Z",
+        "dirtyPaths": 3,
+        "record": "a25b8f50b0e5ad2f1dffd59776f55f10"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261211T100444Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "182b9c96-50d6-41f4-b0bd-d50c59f19d4c",
+          "record": ".claude/state/sessions/drive/P210.1.20261211T100444Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 1.7768955000000002,
+          "stream": ".claude/state/sessions/P210.1.writer.20261211T100502Z.6205.jsonl",
+          "head": "a2cff90ac7e642710e4ff71a104ede3177595436",
+          "startedAt": "2026-12-11T10:05:02Z",
+          "ms": 1724061
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-11T10:37:53Z.efd7a3",
+        "status": "passed",
+        "durationMs": 74661,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_run_test_gate.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test_run_test_gate.py"
+          ],
+          "coverageBasis": "the runner named 8 path(s); the work under test declares 4 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 1/1 and 3 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, plugins/audit/reference/phase-signoff.md, plugins/audit/scripts/governance/run-test-gate.py; breadth: the run named 3 suite path(s) and this task declares 4 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            }
+          ]
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:ddd075e2e68def43012d9d63e6a711e4b708eb3b66d36713300f486563c10afe",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          ".claude/hooks/guard-uncommitted.py",
+          ".claude/hooks/require-claim-block.py",
+          "tests/test__ado_connect.py",
+          "tests/test__ado_conventions.py",
+          "tests/test__ado_drift.py",
+          "tests/test__ado_fetch.py",
+          "tests/test__ado_fields.py",
+          "tests/test__ado_parent.py",
+          "tests/test__ado_tracked.py",
+          "tests/test__affected_tests.py",
+          "tests/test__areas.py",
+          "tests/test__branch.py",
+          "tests/test__claude_home.py",
+          "tests/test__clause_coverage.py",
+          "tests/test__cli_fmt.py",
+          "tests/test__commit_trail.py",
+          "tests/test__config.py",
+          "tests/test__config_rules.py",
+          "tests/test__config_rules_lints.py",
+          "tests/test__decide.py",
+          "tests/test__demo_cast.py",
+          "tests/test__deps.py",
+          "tests/test__doctor_ado.py",
+          "tests/test__doctor_completions.py",
+          "tests/test__doctor_hygiene.py",
+          "tests/test__doctor_policy.py",
+          "tests/test__doctor_report.py",
+          "tests/test__doctor_setup.py",
+          "tests/test__doctor_trail.py",
+          "tests/test__evidence_io.py",
+          "tests/test__evidence_view.py",
+          "tests/test__excerpt.py",
+          "tests/test__filed_returns.py",
+          "tests/test__fmt.py",
+          "tests/test__gate_derive.py",
+          "tests/test__gate_feed.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py"
+        ],
+        "deferredDropped": 157,
+        "reuseKey": "1:sha256:1437546a1274243d00e5503ef4b0705b0c32c8fcb0b5157a93672bd2bb389954",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-11T10:36:38Z",
+        "selectionMs": 20814,
+        "at": "2026-12-11T10:37:53Z",
+        "testedState": {
+          "head": "a2cff90a",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:779009d2ffdcabe8d3b39641dfd94da140ef06c2ad366a42bb9950221e1ce215",
+          "scopeBasis": "4 declared file(s); 4 read, 0 missing",
+          "scopeListDigest": "sha256:849f2ab8e3a77f771d63f47974addbb2c15edcc7a16edb1d8682717f0736ef44",
+          "dirtyDigest": "sha256:5f39ff145793b78a718f28807d64b0bf4e3bb7a338bb0601bf866c267d5aa46d",
+          "dirtyBasis": "git described the tree before the run; 7 dirty path(s)"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 22775,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test_run_test_gate.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 51685,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 890,
+              "files": [
+                {
+                  "path": "tests/test_run_test_gate.py",
+                  "cases": 890,
+                  "seconds": 396.7
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_run_test_gate.py 396.7s",
+            "command": "python3 tools/sweep-selftests.py tests/test_run_test_gate.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-11T10:37:53Z.efd7a3",
+        "status": "passed",
+        "at": "2026-12-11T10:37:53Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-11T10:04:44Z",
+        "round": 1,
+        "at": "2026-12-11T10:36:05Z",
+        "scopeDigest": "sha256:779009d2ffdcabe8d3b39641dfd94da140ef06c2ad366a42bb9950221e1ce215",
+        "scope": [
+          "plugins/audit/scripts/governance/run-test-gate.py",
+          "tests/test_run_test_gate.py",
+          "PLUGIN-BUILD-GUIDE.md",
+          "plugins/audit/reference/phase-signoff.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P210.1.added.md, plugins/audit/reference/phase-signoff.md, plugins/audit/scripts/governance/run-test-gate.py, tests/test_run_test_gate.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P210.1 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_run_test_gate.py: `--landed T` over a fixture whose commit edits a module imported by a second suite runs that second suite and records nothing as deferred (red before: the flag is refused, and a task run defers that suite)",
+            "tests/test_run_test_gate.py: the row a `--landed` run records is the run _evidence_io.base_run returns for that commit, and the task's own gate row is byte-identical before and after (red before: no such row)",
+            "tests/test_run_test_gate.py: `--landed` on a task with no recorded commit exits non-zero naming the task, and records no row (allow case: an empty selection is never green)"
+          ],
+          "redFirst": {
+            "at": "2026-12-11T10:34:11Z",
+            "basis": "`python3 tests/test_run_test_gate.py --selftest --stage ldd-block` in a throwaway tree at HEAD exited 1 with 5 of 8 collected tests failing an assertion, the task's own among them (HEAD's own tests on HEAD's code failing only the unknown-stage check for `ldd-block`, which the task's test files add - the stage is new at HEAD: its cases did not exist at HEAD, which is red for them) - ldd3 (house FAIL), ldd4 (house FAIL), ldd1 (house FAIL), ldd2 (house FAIL), ldd6 (house FAIL): SELFTEST FAILED: 3/8 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; no ignored dependency directory linked from the project root; no .npmrc to carry or drop; ran blocks ldd-block of tests/test_run_test_gate.py, the blocks holding the task's new cases ldd0, ldd1, ldd2, ldd3, ldd4, ldd5, ldd6, ldd7; deadline: 480s, the default - the command is not a sweep naming suites, so there is no recorded cost to size it from; task leg keyed on the declared tests' code without comments (sha256:c857c78729f590dd8f6a1ad40004283a75e831062f821b4c3b35cbd3e9f91fad; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-11T10:35:43Z.f13070, held for this start, ran the proof's command `python3 tools/sweep-selftests.py tests/test_run_test_gate.py` as a step of its own, exit 0 over 890 check(s) - no fewer than the task leg's 8 collected - and named tests/test_run_test_gate.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "a2cff90ac7e642710e4ff71a104ede3177595436",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test_run_test_gate.py",
+                  "sha256": "sha256:1da2b66dfd3fb19d72e5f1d64e258b7de1a8cec193c76f8b52df09c7210b5fcc"
+                }
+              ],
+              "sha256": "sha256:1e68f2b4658e2c19a873c6fb7b636c6fbe87a2006ffcf1ed9566e03898dabdfd"
+            },
+            "fixLegRunId": "2026-12-11T10:35:43Z.f13070"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:ccd8b5535b223741311a530dde23678dd3b4539be92a5eab770b8a62e22cd90a\",\"dirtyDigest\":\"sha256:f3c41af932bb7dd2163b11ef4fc7d95da62a93bb6c48f5221604b6b81eb82ef4\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"52e9da95aac3080b\",\"changelog.d/P210.1.added.md\":\"4b85f72ca02303ee\",\"plugins/audit/reference/phase-signoff.md\":\"f1d63ed726c8c3c1\",\"plugins/audit/scripts/governance/run-test-gate.py\":\"b81d80d2132c5dd1\",\"tests/test_run_test_gate.py\":\"1da2b66dfd3fb19d\"},\"head\":\"a2cff90a\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"plugins/audit/reference/phase-signoff.md\",\"plugins/audit/scripts/governance/run-test-gate.py\",\"tests/test_run_test_gate.py\"],\"scopeDigest\":\"sha256:779009d2ffdcabe8d3b39641dfd94da140ef06c2ad366a42bb9950221e1ce215\",\"v\":2}",
+          "writerClaim": "`run-test-gate.py <manifest> <phaseId> --landed <taskId>` now works. It runs every suite the task's commit can reach, defers nothing, and with `--record` stores the run so `base_run` returns it for that commit. The task's own record isn't written.\n\n**How the mode behaves**\n- It needs a clean tree at the commit: pass `--tree <checkout>`, or use the project if it's already there. A fresh checkout won't have ignored dependencies such as `node_modules`.\n- It refuses, without running anything, when the task has no recorded commit or the tree is wrong.\n- A commit that selects no suite exits 1 with `NO CHECK RAN` and records nothing.\n\n**One decision for you**\n- **What I did:** the run is appended to the evidence ledger as a single base-scope row, which fits inside the declared files. No journal row anchors it.\n- **What this makes stale:** `_evidence_io.py` still says no plugin command appends a row (module docstring and `append_row` docstring). I couldn't edit that file.\n- **Better design, which I recommend:** keep the run in the plan as a `landedRun` field on the task. That needs `_evidence_io.py`, the schema, `_manifest_vocab.py` and `_manifest_merge.py`. I started it, the plan gate blocked those edits, and I reverted all four. Widening the task's scope would allow it as a follow-up.\n\nI also added `changelog.d/P210.1.added.md`, outside the declared files, because the repo's release rule asks for it.\n\n**Check results**\n- Both pre-gate lints pass, and so does the context ceiling gate.\n- `test_run_test_gate.py` passes 890/890 cases, but the sweep still marks the file **FAIL**. The only reason given is that this session's own log under `.claude/state/sessions/` changed during the run. I expect it to clear when the drive runs the gate after the session.\n- `test__output_lints.py` was marked failed for the same reason.\n- **`test__refs.py` fails `q1`, and not because of this change:** task P210.3 declares `scripts/manifest/_invariants.py`, but the file is in `scripts/governance/`. That plan entry needs repointing.\n\n**Dependants**\n\n| Dependant | Status |\n|---|---|\n| `drive-phase.py`, `full-gate.py` | Still correct: the new flag and mode only add, and the helper split out of `task_changed_paths` behaves as before. The drive spells `--launch` in full. |\n| `test_derive_phase_gate.py`, `test_full_gate.py` | Ran and passed. |\n| `test__evidence_io.py`, `test__panel_composition.py`, `test__proc_group.py`, `test_audit_lookup.py`, `test_commit_task_work.py` | Not run. Nothing they import changed behaviour. |\n| Names used by `test_run_test_gate.py` and `test__refs.py` (`_charge_step`, `_declared_by`, `_extension`, `_depth`) | Unchanged. |\n| Prose in `_evidence_io.py` (lines 233, 563), `test_audit_lookup.py`, `test_run_test_gate.py` | The lines naming `run-test-gate.py` and `phaseGateOnly` are still correct. The separate \"appends no row\" sentences are the stale ones above. |\n| `PLUGIN-BUILD-GUIDE.md` users: `evals.json`, both `case.yaml` files, `_doctor_hygiene.py`, `test__affected_tests.py`, `test__config.py` | Still correct: I added one section and widened the base-scope sentence. The last two suites weren't run. |\n| `test__deps.py` | It failed `dk2b` because of my change. I fixed that by passing a copy of the result (commented in the code), and it now passes. |\n| The guide paragraph `run-test-gate.py` points to | Unchanged. |\n| `phase-signoff.md` users: `require-plan.py`, schema, `close-phase.py`, `_areas.py`, `_manifest_io.py` | Still correct: one paragraph added to step 2, nothing moved. |\n| `test__areas.py`, `test_require_plan.py` | Ran and passed. |\n| `test_commit_task_work.py`, `test_drive_phase.py`, `test_drive_without_model.py`, `test_audit_task.py` | Not run. The shared fixtures they use (`_derived_base_repo`, `_follower_cases`, `_full_repo`, `_excluded_cases`) are unchanged. |\n| `sweep-costs.json`, `affected.py`, `sweep-selftests.py` | Still correct. The new `ldd` block has no recorded cost, so the sweep estimates it. |\n\n```\nclaims:\n- sentences: the new guide, sign-off and help text match the code; the stale _evidence_io.py sentences are named above\n- can fail: four mutations (diff against HEAD, empty selection green, row naming the task, no clean-tree check) each turned an ldd case red\n- class: --receipt and --launch are refused and --quiet is honoured, so none is silently ignored\n- mechanism: the ldd block in tests/test_run_test_gate.py\n- measured: the dk2b failure was compared against a HEAD worktree, then rechecked after the fix\n- guard spelling: no guard added or changed\n- numbers: no counts added to code or docs; the prose-number lint passes\n```\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_run_test_gate.py\", \"line\": 19462}, \"2\": {\"delivered\": true, \"file\": \"tests/test_run_test_gate.py\", \"line\": 19469}, \"3\": {\"delivered\": true, \"file\": \"tests/test_run_test_gate.py\", \"line\": 19435}}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "changelog.d/P210.1.added.md",
+            "plugins/audit/reference/phase-signoff.md",
+            "plugins/audit/scripts/governance/run-test-gate.py",
+            "tests/test_run_test_gate.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n- sentences: the new guide, sign-off and help text match the code; the stale _evidence_io.py sentences are named above\n- can fail: four mutations (diff against HEAD, empty selection green, row naming the task, no clean-tree check) each turned an ldd case red\n- class: --receipt and --launch are refused and --quiet is honoured, so none is silently ignored\n- mechanism: the ldd block in tests/test_run_test_gate.py\n- measured: the dk2b failure was compared against a HEAD worktree, then rechecked after the fix\n- guard spelling: no guard added or changed\n- numbers: no counts added to code or docs; the prose-number lint passes",
+          "testsAddGaps": [
+            "tests/test_run_test_gate.py: `--landed T` over a fixture whose commit edits a module imported by a second suite runs that second suite and records nothing as deferred (red before: the flag is refused, and a task run defers that suite) - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tests/test_run_test_gate.py: the row a `--landed` run records is the run _evidence_io.base_run returns for that commit, and the task's own gate row is byte-identical before and after (red before: no such row) - no case id bound (`casesAdded[1]` is absent or not an id)",
+            "tests/test_run_test_gate.py: `--landed` on a task with no recorded commit exits non-zero naming the task, and records no row (allow case: an empty selection is never green) - no case id bound (`casesAdded[2]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      }
+    },
+    {
+      "id": "P210.2",
+      "title": "The start check names a suite that parses a declared module as that module's reader",
+      "status": "pending",
+      "description": "tests/test__evidence_io.py's case bb-drive-sites (_bb_drive_sites ~11595) parses drive-phase.py with ast.walk and requires a reason row in _BB_DRIVE_SITES for every function calling recorded_runs; twice a task added such a function, its brief never named the obligation, and its gate went red after a full writer round. The start check (audit-task.py _unanswered_readers ~6598 -> plugins/audit/scripts/status/_impact.py owed ~891-942) does not name that suite, because OWED_KINDS (~713) are suite, text, section and import, and the suite reads the module by parsing it, not by quoting text near its path. Add a reader kind, e.g. `parses`: a code file with one function that names the declared path in full as a string literal AND parses Python source in that same function (ast.parse, ast.walk, or a call whose name ends in parse). Measured with a probe over every tracked .py: drive-phase.py gains two readers (tests/test__evidence_io.py and tools/affected.py), run-test-gate.py, audit-task.py, _evidence_io.py and _impact.py gain none - re-measure after the change and state the figures in the commit, not in prose. Update _owed_reason (~853-870) so the start refusal says why the file is owed, the comment block above ANCHOR_WINDOW (~663-707) that lists the kinds, and PLUGIN-BUILD-GUIDE.md's _impact section. Do not widen to path-joins plus open (measured too noisy: nine readers of PLUGIN-BUILD-GUIDE.md).",
+      "files": [
+        "plugins/audit/scripts/status/_impact.py",
+        "tests/test__impact.py",
+        "PLUGIN-BUILD-GUIDE.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__impact.py: a suite whose function names `pkg/mod.py` in full and calls ast.walk on its source is owed with kind `parses` (red before: not owed)",
+          "tests/test__impact.py: a file that names the path in a function that parses nothing is not owed by the new kind (allow case)",
+          "tests/test__impact.py: over this checkout, owed(drive-phase.py) holds tests/test__evidence_io.py (red before: absent)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__impact.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-11T10:04:03Z",
+          "text": "the guide is held by the concurrent phase; any guide sentence this change makes stale is carried to that phase's landing as a follow-up guide edit",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
+        },
+        {
+          "at": "2026-12-11T10:04:34Z",
+          "text": "the task adds guide text for its own module, not the passage this reader quotes",
+          "waives": "tests/test__affected_tests.py"
+        },
+        {
+          "at": "2026-12-11T10:04:34Z",
+          "text": "the task adds guide text for its own module, not the passage this reader quotes",
+          "waives": "tests/test__doctor_trail.py"
+        },
+        {
+          "at": "2026-12-11T10:04:34Z",
+          "text": "the task adds guide text for its own module, not the passage this reader quotes",
+          "waives": "tests/test_drive_phase.py"
+        },
+        {
+          "at": "2026-12-11T10:04:34Z",
+          "text": "the task adds guide text for its own module, not the passage this reader quotes",
+          "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-11T10:04:34Z",
+          "text": "the quoted refusal wording in run-test-gate.py is kept unchanged",
+          "waives": "tools/check-example-ledgers.py"
+        }
+      ]
+    },
+    {
+      "id": "P210.3",
+      "title": "A bug no task links rides the next commit that carries the plan",
+      "status": "pending",
+      "description": "A bug close (plugins/audit/scripts/manifest/audit-task.py _locked_bug_close ~15729-15800) writes only the index's bugs[] (index_fields=('bugs',)); a task commit carries the index part its phase owns through plugins/audit/scripts/manifest/_invariants.py owned_index (~592-665), which takes a bug row only when a task in the phase shard links it (task.bugId) and the bug's taskId names that task back. A bug with taskId None - the case observed, a CI-red bug closed by hand - is owned by no task commit, _index_dirty_note returns None for a one-file write, and only a whole-mode state commit carries it: the closed bug stayed open in every committed SHA after the close and reddened the status gate of each of those CI runs until a hand state commit. Fix: owned_index also takes, whole from the source index, a bug whose taskId is None or names no task of any shard and whose row differs from the base index, and reports it in changes['bugLinks'] with no task; commit_scope (_invariants ~667) uses the same function, so the commit writer and the grader stay one rule. _locked_bug_close and bug add print one line saying the next commit that carries the plan carries the row. Consequence to state in the commit: a filed bug with no task now reaches the branch with the next task commit, so a filed high bug reddens CI there - which is what the status gate is for. Update commit-task-work.py's docstring (~38-45, what a task commit stages) and PLUGIN-BUILD-GUIDE.md's _invariants section.",
+      "files": [
+        "plugins/audit/scripts/manifest/_invariants.py",
+        "plugins/audit/scripts/governance/commit-task-work.py",
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test__invariants.py",
+        "tests/test_commit_task_work.py",
+        "tests/test_audit_task.py",
+        "PLUGIN-BUILD-GUIDE.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__invariants.py: owned_index over a source index in which a bug with taskId None was closed returns a document carrying the closed row (red before: the base's open row is kept)",
+          "tests/test_commit_task_work.py: a task commit made after closing an unlinked bug holds that bug closed in bugs[] at the new commit (git show) (red before: still open there)",
+          "tests/test__invariants.py: commit_scope grades that commit in scope, and a bug linked to a task of another phase is still not carried (allow case)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__invariants.py tests/test_commit_task_work.py tests/test_audit_task.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-11T10:04:05Z",
+          "text": "the guide is held by the concurrent phase; any guide sentence this change makes stale is carried to that phase's landing as a follow-up guide edit",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
+        },
+        {
+          "at": "2026-12-11T10:04:36Z",
+          "text": "the task adds guide text for its own module, not the passage this reader quotes",
+          "waives": "tests/test__affected_tests.py"
+        },
+        {
+          "at": "2026-12-11T10:04:36Z",
+          "text": "the task adds guide text for its own module, not the passage this reader quotes",
+          "waives": "tests/test__doctor_trail.py"
+        },
+        {
+          "at": "2026-12-11T10:04:36Z",
+          "text": "the task adds guide text for its own module, not the passage this reader quotes",
+          "waives": "tests/test_drive_phase.py"
+        },
+        {
+          "at": "2026-12-11T10:04:36Z",
+          "text": "the task adds guide text for its own module, not the passage this reader quotes",
+          "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-11T10:04:36Z",
+          "text": "the quoted refusal wording in run-test-gate.py is kept unchanged",
+          "waives": "tools/check-example-ledgers.py"
+        }
+      ]
+    },
+    {
+      "id": "P210.4",
+      "title": "add and scope refuse a tdd task that names no case to prove red",
+      "status": "pending",
+      "description": "Today plugins/audit/scripts/manifest/audit-task.py _build_task's output (~4663-4670) only prints 'NOTE: mode is 'tdd' and tests.add is empty', and _locked_scope (~11349, the derivation ~11696) accepts the same; a whole phase of tdd tasks was added with the case only in the description, and none of its red-first proofs could run (zero of seven proven). Refuse instead: _locked_add (~4402) and _locked_scope exit with the usage code and write nothing when the task's resulting tests expect red-first (_expects_red_first) and tests.add is empty, naming both ways out: --tests-add \"<file>: <case>\" or --tests-mode regression|gate-only. Fix tasks (--fixes) are unaffected because _expects_red_first is already false for them. The default mode comes from _change_kind_discipline, so a plain add whose title reads as a change can be refused - the refusal must say the mode was derived and from what. The validator in _manifest_phases.py (~2114-2122) stays a warning so plans already written do not go red. Check that drive-phase.py's add_fix_tasks (~17466) still adds fix tasks (it adds with --fixes). Many cases in tests/test_audit_task.py add with --tests-mode tdd and no --tests-add (about 34 call sites): give them a case or a mode, do not loosen the refusal. Update plugins/audit/commands/task.md's add help where tests.add is described and PLUGIN-BUILD-GUIDE.md's audit-task section.",
+      "files": [
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_audit_task.py",
+        "plugins/audit/commands/task.md",
+        "PLUGIN-BUILD-GUIDE.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: add --tests-mode tdd with no --tests-add exits with the usage code naming --tests-add and --tests-mode, and the plan is byte-identical (red before: exit 0 with a NOTE and the task written)",
+          "tests/test_audit_task.py: scope setting --tests-mode tdd on a task with an empty tests.add is refused (red before: accepted)",
+          "tests/test_audit_task.py: add --fixes <bug> under tdd with no case is still accepted (allow case)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P210.3"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-11T10:04:07Z",
+          "text": "the guide is held by the concurrent phase; any guide sentence this change makes stale is carried to that phase's landing as a follow-up guide edit",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
+        },
+        {
+          "at": "2026-12-11T10:04:38Z",
+          "text": "the task adds guide text for its own module, not the passage this reader quotes",
+          "waives": "tests/test__affected_tests.py"
+        },
+        {
+          "at": "2026-12-11T10:04:38Z",
+          "text": "the task adds guide text for its own module, not the passage this reader quotes",
+          "waives": "tests/test__doctor_trail.py"
+        },
+        {
+          "at": "2026-12-11T10:04:38Z",
+          "text": "the task adds guide text for its own module, not the passage this reader quotes",
+          "waives": "tests/test_drive_phase.py"
+        },
+        {
+          "at": "2026-12-11T10:04:38Z",
+          "text": "the task adds guide text for its own module, not the passage this reader quotes",
+          "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-11T10:04:38Z",
+          "text": "the quoted refusal wording in run-test-gate.py is kept unchanged",
+          "waives": "tools/check-example-ledgers.py"
+        }
+      ]
+    },
+    {
+      "id": "P210.5-meb",
+      "title": "A guard that runs past its hook timeout refuses the call instead of letting it through, and the fail-mode table says so",
+      "status": "pending",
+      "description": "Claude Code's hook documentation (section Timeouts, read 2026-11-20 on code.claude.com/docs/en/hooks) says a PreToolUse command hook that times out does not block the tool call unless the handler sets \"onFailure\": \"block\"; the call then continues through the normal permission flow. Every handler whose job is to refuse therefore fails open on a timeout today: the plugin's PreToolUse guards and the plan gate's deny tier registered in plugins/audit/hooks/hooks.json (each with \"timeout\": 10), and this repository's own release guard (.claude/hooks/guard-release.py, registered in .claude/settings.json). No document says so. Owner decision 2026-12-11: (1) every refusing handler carries \"onFailure\": \"block\" - decide per handler from what it does (a handler that only reminds or records stays fail-open; the one handler SECURITY.md already explains carries no onFailure on purpose - read that paragraph near the drive-without-model row and keep that exception with its reason); (2) SECURITY.md's fail-mode table gains a timeout column (the handler's timeout and what a timeout does: blocks / lets the call through), derived from hooks.json, not typed; (3) tools/gate-parity.py, which already holds SECURITY.md's fail-mode table to hooks.json, also holds the new column and the onFailure value per handler, so a refusing handler added without \"onFailure\": \"block\" fails the build by name. First verify what the Claude Code version installed here does with the key (claude --version; a scratch project with a PreToolUse hook that sleeps past a 1 s timeout, with and without \"onFailure\": \"block\") and record the observed behaviour and version in SECURITY.md beside the column; if the key is refused or ignored by this version, stop and report instead of shipping it. Also COMPATIBILITY.md if it promises anything about hooks.json keys.",
+      "files": [
+        "plugins/audit/hooks/hooks.json",
+        ".claude/settings.json",
+        "SECURITY.md",
+        "tools/gate-parity.py",
+        "COMPATIBILITY.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tools/gate-parity.py: its --selftest reports by name a refusing PreToolUse handler in hooks.json without onFailure block (red before: no report)",
+          "tools/gate-parity.py: its --selftest reports SECURITY.md's timeout column differing from hooks.json (red before: not compared)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tools/gate-parity.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim",
+        "verifying-external-behavior"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-11T10:31:24Z",
+          "text": "tdd as asked: tools/gate-parity.py, tools/gate-parity.py are the task's only test files and are their own implementation (an inline suite), so a red run at HEAD would lay the fix over with the cases; the red-first helper may answer could-not-prove or not red for it, and --tests-mode regression files without a red-first proof"
+        }
+      ]
+    }
+  ],
+  "request": "Release blockers for 4.0.0, the part that runs beside P208 and the low-batch phase (owner 2026-12-11: everything that can run in parallel runs in parallel). close the release-blocking faults before 4.0.0 (owner: no release over an open med or high fault); group A of the blocker triage: a task gate that defers the suites reading the files it changed lets the next task find their red, and a red at base reaches no writer",
+  "openChoices": [
+    "Whether the task gate itself runs every suite in the start-time reader set: not in this phase - the owner kept task gates narrow (cross-file suites at the phase gate), and narrowing or widening the task gate is the owner's call; this phase instead measures what a landed task deferred right after its commit, beside the next task, and turns a red into a fix task that runs first (chosen), so the verdict of every task gate is unchanged and the red is found one task earlier instead of one gate later",
+    "How a suite that reads a module by parsing it (not by quoting its path near the text it pins) becomes a reader the start check owes: a new reader kind for a function that names the declared path in full and parses Python source in the same function (chosen; measured over this tree: two readers of drive-phase.py, none for run-test-gate.py, audit-task.py, _evidence_io.py, _impact.py), rather than any file that builds the path with os.path.join and opens it, which measured nine readers of PLUGIN-BUILD-GUIDE.md and still missed a suite reading a document through a helper module",
+    "What a task in progress does when its gate is red at base and a ready task fixes that red: a new `yield` answer that keeps the task's diff as a patch, puts the task back to pending without spending an attempt and re-applies the patch at its next start (chosen), rather than block + cancel + re-add by hand, which is what the operator has done each time",
+    "Where a bug no task links is committed: it rides the next commit that carries the plan, through the one owned-index rule the commit writer and grader share (chosen), rather than each bug verb committing its own row, which would add a commit outside the task/state commit kinds",
+    "add and scope on a tdd task with no case: refuse with both ways out named (chosen); the validator stays a warning so plans already written stay valid",
+    "What a guard says on an unreadable plan: ask, naming the file and the problem (chosen); the history guard only on a command it already grades as a rewrite, never on a read",
+    "Where the widened round's outcome is written: in `done --from-return`, from the scopeAccepted note the plan already holds (chosen), not by having the drive rewrite the writer's filing",
+    "This phase's tasks split by file into two groups that can run as two concurrent phases (see overlap.md): those touching no drive-phase.py and those touching it"
+  ],
+  "reviewPerTask": "signals",
+  "claim": {
+    "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+    "branch": "audit/p210-a-landed-commit-can-be-checked",
+    "at": "2026-12-11T10:04:44Z"
+  },
+  "startedAt": "2026-12-11T10:04:44Z"
+}
