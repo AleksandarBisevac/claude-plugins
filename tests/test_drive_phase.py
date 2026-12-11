@@ -22306,6 +22306,8 @@ def _proof_beside_units(check):
         _harness.remove_tree(state)
     _proof_beside_fits(check, M)
     _proof_beside_sweep(check)
+    _proof_ahead_row(check)
+    _fix_leg_beside(check)
     _proof_cover_units(check)
 
 
@@ -22863,7 +22865,7 @@ def _review_beside_prompt(check, ctx):
 def _beside_stubs(M, plan_u, phase, src, rel):
     """Every reading `beside_due` and the filing take, pinned quiet: no launch,
     green, red or base held, the answer whole, the gate going to the
-    background, the tree as the proof was made over. `beside_fits` is the one
+    background, the tree as the proof was made over, no journal written. `beside_fits` is the one
     reading of the host (its cores, `CI`), pinned to fit here and read on its
     own in `_proof_beside_fits`."""
     M.tree_head = lambda ctx, tree=None: "abc1234"
@@ -22878,6 +22880,9 @@ def _beside_stubs(M, plan_u, phase, src, rel):
         task_clauses=lambda task_: [],
         check=lambda *a, **k: {"covered": True, "declined": []})
     M.beside_fits = lambda cmd, environ=None, cpus=None: (True, None)
+    # A proof made in the step writes a journal row saying why; these cases
+    # have no project to keep one in, and the `rfa` cases read the rows.
+    M.wave_row = lambda ctx, action, summary, details: None
     # The review a held proof makes due starts from the child too
     # (`review_after_proof`, the `rbs6` cases); these cases are the proof's.
     M.review_after_proof = lambda *a, **k: (None, None)
@@ -23535,6 +23540,273 @@ def _proof_beside_sweep(check):
         _proof_beside_sweep_runs(check, M, task_u, phase, plan_u, proj)
     finally:
         _harness.remove_tree(proj)
+
+
+def _ahead_rig(modname, rows):
+    """A fresh unit driver under `_beside_stubs`, the host pinned to ten
+    cores off CI for the real `beside_fits`, and every journal row it writes
+    appended to `rows` as `(action, details)`; with its task, phase and plan."""
+    M, _why = _unit_driver(modname)
+    if M is None:
+        return None, None, None, None
+    rel, src = "tests/test_mine.py", "src/mine.py"
+    task_u = _step_task(files=[src, rel], tests={
+        "mode": "tdd", "add": [rel + ": new1"], "gate": ["true"],
+        "expectRedFirst": True})
+    phase = _step_phase([task_u])
+    plan_u = _step_plan(phase)
+    real_fits = M.beside_fits
+    _beside_stubs(M, plan_u, phase, src, rel)
+    M.beside_fits = lambda cmd, gate=(), environ=None, cpus=None: real_fits(
+        cmd, gate, {}, 10)
+    M.wave_row = lambda ctx, action, summary, details: rows.append(
+        (action, dict(details)))
+    return M, task_u, phase, plan_u
+
+
+def _proof_ahead_row(check):
+    """`rfa1`: the measured shape - the proof's command the selftest sweep over a
+    STAGED suite, which `one_job_proof` refuses beside the gate - under a full
+    gate (BF3.1's: the bare sweep entry) and under a narrow selected gate
+    (P128.38's: one sweep command over that suite). The narrow gate is due in
+    the background under `auto` all the same (`gate_in_background`), so the
+    staged suite is what keeps the proof ahead; each shape writes exactly ONE
+    journal row naming that reason, beside the did-line. `rfa1t`, the twin: a
+    suite with no STAGES table goes beside and writes none."""
+    rows = []
+    M, task_u, phase, plan_u = _ahead_rig("drive_phase_proof_ahead", rows)
+    check("rfa1- the driver loads", M is not None)
+    if M is None:
+        return
+    sweep = ["python3", "tools/sweep-selftests.py"]
+    whole = json.dumps({"redFirst": {"status": "proved", "basis": "new1 red",
+                                     "at": "z"},
+                        "legs": _PROOF_LEGS, "printed": ["new1 mine.v == 2"]})
+    proj = os.path.realpath(_harness.fixture_root("drive-pa1-"))
+    real_background = _loader.load_script(
+        "drive-phase.py", "drive_phase_pa1_real", cache=False).gate_in_background
+    try:
+        os.makedirs(os.path.join(proj, "tests"))
+        with open(os.path.join(proj, "tests", "test_flat.py"), "w",
+                  encoding="utf-8") as fh:
+            fh.write("if __name__ == '__main__':\n    pass\n")
+        with open(os.path.join(proj, "tests", "test_staged.py"), "w",
+                  encoding="utf-8") as fh:
+            fh.write("STAGES = [('a-block', 'f')]\n\nif __name__ == '__main__':\n"
+                     "    staged_main(sys.argv, STAGES, globals(), 'x')\n")
+        got = []
+        for shape, suite, names in (
+                ("full", "tests/test_staged.py", ["selftests"]),
+                ("narrow", "tests/test_staged.py",
+                 [" ".join(sweep + ["tests/test_staged.py"])]),
+                ("twin", "tests/test_flat.py",
+                 [" ".join(sweep + ["tests/test_flat.py"])])):
+            del rows[:]
+            M.task_gate_steps = lambda manifest, phase_, task_id, left=(), \
+                n=names: (list(n), None)
+            M.writer_test_command = lambda manifest, phase_, task_, \
+                project=None, c=suite: (sweep + [c], None)
+            M.writer_test_text = lambda manifest, phase_, task_, project=None, \
+                c=suite: (" ".join(sweep + [c]), None)
+            M.run_verb, _calls = _verb_rig({("stamp-verification.py", "red"):
+                                            (0, whole, "")})
+            _memory_writer(M)
+            ctx = _step_ctx(auto=True, project=proj, gitRoot=proj, stateDir=proj)
+            M.spend_launch(ctx, task_u)
+            out = _caught(M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
+            sig = (out.get("signal") or {}) if isinstance(out, dict) else {}
+            due = real_background(ctx, names)[0]
+            said = [d for d in ctx.get("did") or [] if "not beside it" in d]
+            got.append((shape, due, len(sig.get("runs") or []), list(rows),
+                        said))
+        fell = _proof_fell_back(M, task_u, phase, plan_u, proj, rows, sweep,
+                                whole)
+    finally:
+        _harness.remove_tree(proj)
+    reason = "the proof's sweep names tests/test_staged.py, a staged suite"
+    ahead = [g for g in got if g[0] != "twin"]
+    check("rfa1 a proof kept ahead of the gate - by the staged suite its sweep "
+          "names, under a full gate and under a narrow selected gate alike, "
+          "both due in the background - writes exactly one journal row "
+          "naming that reason, beside the did-line: %r" % (got,),
+          len(ahead) == 2 and all(
+              due and runs == 0 and len(r) == 1
+              and r[0][0] == getattr(M, "PROOF_AHEAD", None)
+              and r[0][1].get("taskId") == "P1.1"
+              and reason in str(r[0][1].get("reason"))
+              and len(said) == 1 and reason in said[0]
+              for _s, due, runs, r, said in ahead))
+    twin = [g for g in got if g[0] == "twin"]
+    check("rfa1t THE TWIN: a sweep over a suite with no STAGES table goes beside "
+          "the gate and writes no such row: %r" % (twin,),
+          len(twin) == 1 and twin[0][2] == 2 and twin[0][3] == []
+          and twin[0][4] == [])
+    check("rfa3 a proof launched beside the gate and then made in the step - a "
+          "capped run that ended could-not-prove and was left, a child that never "
+          "started, and a child gone without its result - writes exactly ONE "
+          "journal row naming why, and the step says it once (the left child "
+          "itself writing none): %r" % (fell,),
+          [f[0] for f in fell] == ["left", "never", "gone"] and all(
+              child == 0 and len(r) == 1
+              and r[0][0] == getattr(M, "PROOF_AHEAD", None)
+              and word in str(r[0][1].get("reason")) and lines == 1
+              for _k, child, r, lines, word in fell))
+
+
+def _proof_fell_back(M, task_u, phase, plan_u, proj, rows, sweep, whole):
+    """`[(kind, rows from the child, rows from the step after it, its
+    'not beside it' lines, the word its reason must hold)]` for a proof
+    launched beside the gate over an unstaged suite and then made in the
+    step: left by a capped could-not-prove, never started, or gone."""
+    cannot = json.dumps({"redFirst": {"status": "could-not-prove", "at": "z",
+                                      "basis": "no run was started: the runs "
+                                               "need about 900s"},
+                         "legs": [], "printed": []})
+    M.task_gate_steps = lambda manifest, phase_, task_id, left=(): (
+        [" ".join(sweep + ["tests/test_flat.py"])], None)
+    M.writer_test_command = lambda manifest, phase_, task_, project=None: (
+        sweep + ["tests/test_flat.py"], None)
+    M.writer_test_text = lambda manifest, phase_, task_, project=None: (
+        " ".join(sweep + ["tests/test_flat.py"]), None)
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+    out = []
+    for kind, extra, word in (("left", None, "no run was started"),
+                              ("never", {}, "never started"),
+                              ("gone", {"started": _STEP_START,
+                                        "pid": gone.pid}, "ended before")):
+        answers = [(0, cannot, ""), (0, whole, "")]
+        M.run_verb, _calls = _verb_rig({("stamp-verification.py", "red"):
+                                        lambda args: answers.pop(0)})
+        _memory_writer(M)
+        ctx = _step_ctx(auto=True, project=proj, gitRoot=proj, stateDir=proj)
+        M.spend_launch(ctx, task_u)
+        M.keep_beside(ctx, task_u, None)
+        _caught(M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
+        mark = M.read_beside(ctx, task_u) or {}
+        del rows[:]
+        if extra is None and mark.get("launch"):
+            _caught(M.prove_beside, _step_ctx(project=proj, gitRoot=proj,
+                                              stateDir=proj),
+                    task_u["id"], mark["launch"])
+        elif extra is not None:
+            M.keep_beside(ctx, task_u, dict(mark, **extra))
+        child = len(rows)
+        del rows[:]
+        ctx2 = _step_ctx(auto=True, project=proj, gitRoot=proj, stateDir=proj)
+        _caught(M.proof_step, ctx2, plan_u, phase, task_u, 1, "round 1")
+        said = [d for d in ctx2.get("did") or [] if "not beside it" in d] + [
+            w for w in ctx2.get("warnings") or [] if "left no result" in w]
+        out.append((kind, child, list(rows), len(said), word))
+    return out
+
+
+def _fix_leg_beside(check):
+    """`rfa2`: a proof made ahead of the gate left its fix leg to it, and the
+    helper's own runs were one process (a staged suite cut to its block): the
+    gate goes out with the fix leg as its second `run:` line, halting nothing;
+    the child takes the leg; and the filing over a green run that cannot stand
+    for the leg asks the helper nothing after the gate. `rfa2t`, the twin: a
+    proof whose runs were the sweep's pool keeps the leg off the gate's side,
+    says why in one journal row, and the filing asks the helper after the gate
+    - the schedule before. `rfa2m`: a leg taken over an implementation that
+    moved since is not read, and the helper is asked at the filing."""
+    rows = []
+    M, task_u, phase, plan_u = _ahead_rig("drive_phase_fix_beside", rows)
+    check("rfa2- the driver loads", M is not None)
+    if M is None:
+        return
+    impl = {"sha256": "sha256:i", "files": [
+        {"path": "src/mine.py", "sha256": "sha256:" + "b" * 64}]}
+    tests_d = {"sha256": "sha256:t", "files": [
+        {"path": "tests/test_mine.py", "sha256": "sha256:" + "a" * 64}]}
+    cut = ["python3", "tests/test_staged.py", "--selftest", "--stage", "a-block"]
+    fixed = json.dumps({"redFirst": {"status": "proved", "at": "z",
+                                     "basis": "new1 red; fix leg green"},
+                        "legs": _PROOF_LEGS, "printed": ["new1 mine.v == 2"],
+                        "testDigest": tests_d, "implementationDigest": impl,
+                        "run": {"argv": cut}})
+    row = {"runId": "R7", "status": _evio.RUN_PASSED, "steps": [
+        {"name": "lint", "command": "ruff check tests/test_mine.py", "exit": 0,
+         "ran": 9, "measured": "checks"}],
+        "observations": {"coverage": ["src/mine.py", "tests/test_mine.py"]},
+        "testedState": {"head": "abc1234"}}
+    M.recorded_runs = lambda ctx: {"rows": [dict(row)]}
+    state = os.path.realpath(_harness.fixture_root("drive-pa2-"))
+
+    def schedule(ran, now=None):
+        del rows[:]
+        M.locked_paths_now = lambda ctx, lock, tree=None: (
+            lock if now is None else now)
+        M.run_verb, calls = _verb_rig({
+            ("stamp-verification.py", "red"): (0, fixed, ""),
+            ("stamp-verification.py", "take"): (0, _TAKEN, ""),
+            ("audit-task.py", "file-return"): (0, "filed\n", "")})
+        _memory_writer(M)
+        task_u.pop("lastRun", None)
+        held = M.writer_state(_step_ctx(), task_u)
+        held["proof"] = {"block": {
+            "status": "proved", "basis": "new1 red; no fix run made here",
+            "at": "y", "head": "abc1234", "source": _fr.HELPER_SOURCE,
+            _fr.FIX_LEG_FIELD: _fr.FIX_LEG_BY_GATE, "testDigest": tests_d},
+            "head": "abc1234", "printed": ["new1 mine.v == 2"],
+            "implementation": None, "testCode": None,
+            "fixLegOwes": {"collected": 2}, getattr(M, "RAN_FIELD", "ran"): ran}
+        M.keep_writer(_step_ctx(), task_u, "writer", held)
+        ctx = _step_ctx(auto=True, stateDir=state)
+        M.spend_launch(ctx, task_u)
+        said = _caught(M.chosen_task_gate, ctx, phase, task_u, None, plan_u)
+        said = said[0] if isinstance(said, tuple) else said
+        sig = (said.get("signal") or {}) if isinstance(said, dict) else {}
+        runs, halts = list(sig.get("runs") or []), list(sig.get("halts") or [])
+        mark = M.writer_state(ctx, task_u).get("fixBeside") or {}
+        child = None
+        if mark.get("launch"):
+            child = _caught(M.fix_leg_beside, _step_ctx(stateDir=state),
+                            task_u["id"], mark["launch"])
+        before = len(_red_argv(calls))
+        # The gate's run recorded and read back: its launch spent, its green
+        # the task's newest run.
+        M.spend_launch(ctx, task_u)
+        filed = _caught(M.file_writer_return, _step_ctx(stateDir=state),
+                        plan_u, phase, _put_green(task_u, "R7"))
+        asked = _red_argv(calls)
+        bodies = _filed_bodies(calls)
+        red = (bodies[0].get("redFirst") or {}) if len(bodies) == 1 else {}
+        return (runs, halts, child, before, len(asked) - before, filed,
+                [_helper_flags(a) for a in asked], red.get("status"),
+                red.get(_fr.FIX_LEG_FIELD), list(rows))
+    try:
+        pa2 = schedule(cut)
+        pa2t = schedule(["python3", "tools/sweep-selftests.py",
+                         "tests/test_staged.py"])
+        pa2m = schedule(cut, now={"sha256": "sha256:j", "files": [
+            {"path": "src/mine.py", "sha256": "sha256:" + "c" * 64}]})
+    finally:
+        _harness.remove_tree(state)
+    runs, halts, child, before, after, filed, flags, status, leg, jr = pa2
+    check("rfa2 a fix leg left to the gate runs BESIDE the gate, not after its "
+          "evidence row: the gate's dispatch carries the leg as a second run: "
+          "line that halts nothing, the child asks the helper once with no "
+          "--fix-by-gate, and the filing over a green run that cannot stand "
+          "for the leg asks the helper nothing more: %r" % (pa2,),
+          len(runs) == 2 and halts == [] and getattr(M, "FIX_VERB", "?") in runs[1]
+          and child is not None and child[0] == M.E_OK and before == 1
+          and "--fix-by-gate" not in flags[0] and after == 0 and filed is None
+          and status == "proved" and leg is None and jr == [])
+    runs, halts, child, before, after, filed, flags, status, leg, jr = pa2t
+    check("rfa2t THE TWIN: a proof whose runs were the sweep's pool keeps its fix "
+          "leg off the gate's side, says why in one journal row, and the helper "
+          "is asked after the gate's run: %r" % (pa2t,),
+          len(runs) == 1 and child is None and before == 0 and after == 1
+          and filed is None and len(jr) == 1
+          and jr[0][0] == getattr(M, "PROOF_AHEAD", None)
+          and "sweep" in str(jr[0][1].get("reason")))
+    runs, halts, child, before, after, filed, flags, status, leg, jr = pa2m
+    check("rfa2m a fix leg taken beside the gate over an implementation that "
+          "moved since is not read - the helper is asked at the filing: %r"
+          % (pa2m,),
+          len(runs) == 2 and before == 1 and after == 1 and filed is None)
 
 
 def _sweep_command(argv):

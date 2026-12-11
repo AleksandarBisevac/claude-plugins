@@ -7513,7 +7513,19 @@ a serial step under `auto`, a proof the helper would run (`proof_owed`), a comma
 beside the gate, and every step `advance` takes between this one and the launch quiet - no stale
 brief, no launch marked, no green or red stored for the start, no base measurement pending, and
 the writer's answer reading whole (`answer_reading`, which decides nothing). A decision any of
-those would ask is then asked after the proof, as before. The child (`prove_beside`) makes the
+those would ask is then asked after the proof, as before. Under `auto`, a proof the helper will
+make that stays ahead of the gate for any of these reasons - the cores below included - says
+which, on the step's did-line and in one `redfirst.ahead` journal row holding the task and the
+reason (`beside_reading` finds it, `proof_ahead` writes both), because the did-line is the step's
+output and nothing keeps it: a measurement of a run could see a proof ahead of its gate and not
+why. A proof launched beside the gate and then made in the step says so the same way, once,
+from the step that makes it (`proof_step`): one its child left (a run at one job that ended
+other than `proved` or `not-attempted`), one whose child never started, and one whose child is
+gone without its result (that one's line is the step's warning). Under `next` the proof's place ahead is the schedule itself, and nothing is written. The
+`rfa1` cases hold the measured shape - a sweep over a staged suite, under a full gate and under a
+narrow selected gate, both due in the background - each writing exactly one row, and the twin
+over an unstaged suite going beside and writing none; `rfa3` the three proofs made in the step
+after a launch, one row each and none from the child. The child (`prove_beside`) makes the
 proof as `prove_and_hold` does, through `proof_reading`, decides nothing, and writes its outcome
 on a mark kept on the writer's hand-out beside the proof it holds (`keep_beside`); it asks the helper for the fix leg
 itself (`writer_prove` without `by_gate`), since beside the gate that leg costs no wall time, and
@@ -7589,6 +7601,29 @@ run that ended first, a held `could-not-prove` with and without its digests (ove
 reading), a child never started, alive and gone, the halt in both directions, the cap - a real
 derived sweep through the real cap, its staged twin, a capped proof left to the step and an uncapped one held, and a
 left proof refused in the step spending the gate, with its mark and without - and the serial fix leg made up front.
+
+**A fix leg the proof left to the gate runs beside the gate, too.** A proof made ahead of the gate
+- a staged suite's sweep above, which the helper cuts to its blocks only when it runs it at its
+own width - leaves its fix leg to the gate, and whether the gate's run can stand for that leg is
+known only once it has run (`gate_binding`: a step that repeated another run's measurement
+cannot), so the leg used to be made after the gate, on the critical path. The held proof now keeps
+the command the helper's own runs were made with (`RAN_FIELD`, the payload's `run.argv`: the
+declared command, or the blocks it was cut to), and under `auto` a gate launched while such a
+proof is held (`chosen_task_gate`) goes out with the fix leg as its second `run:` line
+(`launch_fix_beside`, the verb `drive-phase.py fix-leg-beside`) when that command fits beside the
+gate by the same admission as a proof (`fix_beside_due`, `beside_fits`): a staged suite cut to a
+block is one process. The child asks the helper exactly what `fix_leg_proof` asks it -
+`writer_prove` without `by_gate`, whose baseline and task legs the helper replays from its leg
+store - keeps the answer on the writer's hand-out (`FIX_BESIDE_FIELD`), halts nothing and decides
+nothing. The answer is read only where `fix_leg_proof` would have asked the helper, and only when
+it is a block taken over this very tree - HEAD, the test files the held proof locked, and the
+implementation it read (`fix_made_beside`); a refusal, a child that never finished, or a tree
+that moved since is dropped and the helper asked at the filing, as before. A gate run that stands
+for the leg binds the filing exactly as it would have with nothing beside it, and the answer is
+dropped unread - so no verdict moves, only when the leg ran. A leg whose command does not fit
+stays with the gate and says why in the same journal row. `rfa2` holds the schedule and the filing
+that asks the helper nothing after the gate's run, `rfa2t` the twin over a sweep's pool, and
+`rfa2m` a leg taken over an implementation that moved since.
 
 **Under `auto` the task reviewer runs beside the task gate, too.** A reviewer due for a writer
 round reads the return the drive filed and the tree the gate measures, and the gate reads nothing

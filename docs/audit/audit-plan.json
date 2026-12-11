@@ -6070,7 +6070,8 @@
       "P201.5",
       "P201.11-zs2",
       "P201.15-zs2",
-      "P202.4-4cu"
+      "P202.4-4cu",
+      "P208.5-z1w"
     ],
     "plugins/audit/scripts/governance/verify-invariants.py": [
       "P55.4",
@@ -12776,7 +12777,8 @@
       "P207.14-wcw",
       "P208.2",
       "P208.3",
-      "P208.4"
+      "P208.4",
+      "P208.5-z1w"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -15718,7 +15720,8 @@
       "P207.14-wcw",
       "P208.2",
       "P208.3",
-      "P208.4"
+      "P208.4",
+      "P208.5-z1w"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -16136,7 +16139,8 @@
       "P201.5",
       "P201.11-zs2",
       "P201.15-zs2",
-      "P202.4-4cu"
+      "P202.4-4cu",
+      "P208.5-z1w"
     ],
     "tests/test_usage_ledger.py": [
       "P131.1",
@@ -17196,7 +17200,8 @@
       "P206.1",
       "P206.3-j1a",
       "P207.6",
-      "P208.1"
+      "P208.1",
+      "P208.5-z1w"
     ],
     "tests/test__suite_command.py": [
       "P200.4",
@@ -17210,7 +17215,8 @@
       "P206.1",
       "P206.3-j1a",
       "P207.6",
-      "P208.1"
+      "P208.1",
+      "P208.5-z1w"
     ],
     "changelog.d/P200.4.changed.md": [
       "P200.4"
