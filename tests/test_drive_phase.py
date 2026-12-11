@@ -20503,12 +20503,16 @@ def _verb_rig(answers=None):
                 return said(args) if callable(said) else said
         if script == "audit-lookup.py" and ctx.get("project"):
             # The stock answer names a brief, and a reviewer's prompt is that
-            # brief read back: the file it names exists.
+            # brief read back: the file it names exists, holding the one
+            # recorded-gate-run section a reviewer launched beside the gate
+            # has replaced in its prompt, as the real brief does.
             held = os.path.join(ctx["project"], ".claude", "state", "briefs",
                                 "P1.1", "b.md")
             os.makedirs(os.path.dirname(held), exist_ok=True)
             with open(held, "w", encoding="utf-8", newline="\n") as fh:
-                fh.write("# Brief for P1.1 (reviewer, mode: task)\n")
+                fh.write("# Brief for P1.1 (reviewer, mode: task)\n\n"
+                         "## The recorded gate run\nNo run is recorded for "
+                         "this task (no task.testEvidence).\n")
         return stock.get(script, (0, "", ""))
     return run_verb, calls
 
@@ -20628,6 +20632,7 @@ def _steps_unit_cases(check):
     _proof_stage_units(check)
     _fix_by_gate_units(check)
     _proof_beside_units(check)
+    _review_beside_units(check)
     _brief_scope_units(check)
     _banner_units(check)
     _preflight_units(check)
@@ -22304,6 +22309,557 @@ def _proof_beside_units(check):
     _proof_cover_units(check)
 
 
+def _review_beside_units(check):
+    """THE TASK REVIEWER BESIDE THE TASK GATE (`launch_review_beside`,
+    `stop_gate_for_review`, `files_before_gate`, `review_beside`). Under
+    `auto` a reviewer due for the round goes out with the gate as its second
+    `run:` line; a review that sends the task back stops that gate's run,
+    which is spent as stopped with a journal row holding no verdict, and the
+    fix round is gated once; a clean review stops nothing, and a red gate
+    still decides."""
+    M, why = _unit_driver("drive_phase_review_beside")
+    check("rbs0 the driver loads: %r" % (why,), M is not None)
+    if M is None:
+        return
+    ctx = dict(_scratch_step_ctx(), auto=True)
+    try:
+        _review_beside_launch(check, ctx)
+        _review_beside_sendback(check, ctx)
+        _review_beside_red(check, ctx)
+        _review_beside_clean_cancelled(check, ctx)
+        _review_beside_no_return(check, ctx)
+        _review_beside_filing(check, ctx)
+        _review_beside_filed_first(check, ctx)
+        _review_beside_after_proof(check, ctx)
+        _review_beside_filed_over(check, ctx)
+        _review_beside_child(check, ctx)
+        _review_beside_prompt(check, ctx)
+    finally:
+        _harness.remove_tree(ctx["project"])
+
+
+def _rbs_driver(name):
+    """A unit driver whose gate goes to the background under `auto`, as the
+    real choice sends it: a unit driver keeps every gate inline."""
+    M, _w = _unit_driver(name)
+    M.gate_in_background = lambda ctx, names, joins=None: (
+        (True, M.AUTO_GATE_WHY) if ctx.get("auto") and names else (False, None))
+    return M
+
+
+def _rbs_executor():
+    """A filed return whose red-first could not prove: a reviewer is due
+    under every key, `phase` included."""
+    return _filed_executor(redFirst={"status": "could-not-prove",
+                                     "basis": "no command ran the new case"})
+
+
+_RBS_SENDBACK = {"findings": [{"severity": "med", "title": "t", "file": "f",
+                               "detail": "d"}],
+                 "verdict": "changes", "intent": {"answer": "matches",
+                                                  "note": "n"}}
+_RBS_CLEAN = {"findings": [], "verdict": "clean",
+              "intent": {"answer": "matches", "note": "n"}}
+
+
+def _review_beside_launch(check, ctx):
+    """`rbs1`: the step after a filing whose red-first could not prove, with
+    no green held, launches the gate and the reviewer together - the
+    reviewer's brief and hand-out written before the print, the gate run
+    inline by nothing, the review the second `run:` line and the one that
+    halts the gate. The schedule before this one launched the gate alone and
+    wrote the reviewer's brief only after the gate's row was read back."""
+    M = _rbs_driver("drive_phase_rbs_launch")
+    task_u = _step_task()
+    phase = _step_phase([task_u], key="phase")
+    calls = _step_rig(M, phase, filed={("P1.1", "executor"): _rbs_executor()})
+    said = _caught(M.advance, ctx, _step_plan(phase), phase, task_u)
+    sig = (said.get("signal") or {}) if isinstance(said, dict) else {}
+    runs, halts = list(sig.get("runs") or []), list(sig.get("halts") or [])
+    mark = M.read_launch(ctx, task_u) or {}
+    check("rbs1 a reviewer due by a red-first that could not prove goes out "
+          "BESIDE the running task gate: one dispatch-gate step whose second "
+          "run: line is the reviewer's, halting the gate; the reviewer's brief "
+          "and hand-out note written, no gate run inline, and the launch mark "
+          "naming the reviewer beside it: %r"
+          % ((_scripts(calls), runs, halts, sorted(mark)),),
+          sig.get("step") == "dispatch-gate" and len(runs) == 2
+          and "run-test-gate.py" in runs[0] and M.REVIEW_VERB in runs[1]
+          and halts == [runs[1]]
+          and _scripts(calls) == [("audit-lookup.py", "audit-plan.json"),
+                                  ("audit-task.py", "note")]
+          and mark.get(M.REVIEW_BESIDE_FIELD)
+          and mark.get("launch") in runs[1])
+    M.spend_launch(ctx, task_u)
+
+
+def _rbs_sendback_driver(name, sent, rows, launches, filed):
+    """A unit driver whose gate run came back `cancelled` - the run the review
+    beside it stopped - whose send-back sets `sent`, and whose journal rows
+    and gate launches are counted."""
+    M = _rbs_driver(name)
+    task_u = _step_task()
+    phase = _step_phase([task_u], key="phase")
+    calls = _step_rig(M, phase, filed=filed)
+    M.new_gate_row = lambda ctx_, launched, key: (("R-stop", M.GATE_CANCELLED),
+                                                  None)
+    # The row as the journal keeps it: `normalise_details` drops every key
+    # `_journal_io.DETAILS_KEYS` does not list.
+    M.wave_row = lambda ctx_, action, summary, details: rows.append(
+        (action, M._journal_io.normalise_details(dict(details)) or {}))
+    real_mark, real_launch = M.task_mark, M.launch_gate
+
+    def task_mark(ctx_, task_, kind):
+        if kind == M.REVIEW_SENT_BACK:
+            return True if sent else None
+        return real_mark(ctx_, task_, kind)
+
+    def launch_gate(*a, **k):
+        launches.append(k.get("review") is not None)
+        return real_launch(*a, **k)
+
+    def sendback(ctx_, phase_, task_, reviewer, owed, tree=None):
+        sent.append(task_["id"])
+        return ("sent-back", task_["id"])
+    M.task_mark, M.launch_gate, M.sendback_dispatch = task_mark, launch_gate, sendback
+    M.dispatch_out = lambda ctx_, task_, role: False
+    return M, task_u, phase, calls
+
+
+def _review_beside_sendback(check, ctx):
+    """`rbs2`: a review beside the gate that sends the task back. The step
+    after the two children spends the gate's run as stopped - one
+    `gate.stopped` row, no verdict on it - and sends the task back without
+    launching that gate again; the fix round's step then launches one gate,
+    beside its re-review. Before this schedule the cancelled run was launched
+    again over the tree the fix round replaces and the fix round gated a
+    second time: two full gate launches."""
+    task_u = _step_task()
+    phase = _step_phase([task_u], key="phase")
+    plain = _rbs_driver("drive_phase_rbs_seed")
+    _step_rig(plain, phase, filed={("P1.1", "executor"): _rbs_executor()})
+    plain.dispatch_out = lambda ctx_, task_, role: False
+    seeded = _caught(plain.launch_review_beside, ctx, phase, task_u, "auto")
+    sent, rows, launches = [], [], []
+    filed = {("P1.1", "executor"): _rbs_executor(),
+             ("P1.1", "reviewer"): dict(_RBS_SENDBACK)}
+    M, task_u, phase, calls = _rbs_sendback_driver(
+        "drive_phase_rbs_sendback", sent, rows, launches, filed)
+    first = _caught(M.advance, ctx, _step_plan(phase), phase, task_u)
+    stopped = [d for a, d in rows if a == M.GATE_STOPPED]
+    verdicts = [d for d in stopped if set(d) & {"status", "verdict", "passed"}]
+    check("rbs2 a review beside the gate that sends the task back STOPS the "
+          "gate: one gate.stopped row naming the run and why, with no verdict "
+          "on it, the launch spent, no gate run or launched again, and the "
+          "task sent back: %r" % ((first, rows, launches, _scripts(calls)),),
+          isinstance(seeded, dict) and first == ("sent-back", "P1.1")
+          and len(stopped) == 1 and verdicts == []
+          and stopped[0].get("runId") == "R-stop"
+          and set(stopped[0]) == {"taskId", "runId", "reason"}
+          and "sends P1.1 back" in stopped[0].get("reason", "")
+          and M.read_launch(ctx, task_u) is None and launches == []
+          and ("run-test-gate.py", "audit-plan.json") not in _scripts(calls))
+    # The fix round: its return filed again, the review set aside, the
+    # send-back marked - the review it owes again goes beside its one gate.
+    del filed[("P1.1", "reviewer")]
+    again = _caught(M.advance, ctx, _step_plan(phase), phase, task_u)
+    sig = (again.get("signal") or {}) if isinstance(again, dict) else {}
+    check("rbs2b ...and the fix round is gated ONCE: across the stopped run and "
+          "the fix round, one gate launched (beside the re-review) and one "
+          "stopped-gate row - two full gate launches before: %r"
+          % ((launches, [a for a, _d in rows], sig.get("runs")),),
+          launches == [True] and len(sig.get("runs") or []) == 2
+          and [a for a, _d in rows] == [M.GATE_STOPPED])
+    M.spend_launch(ctx, task_u)
+
+
+def _review_beside_red(check, ctx):
+    """`rbs3`, the ALLOW case: a clean review that finished before the gate,
+    whose run then came back red - the red decides, as it did with the gate
+    first. `rbs3b`, the SECOND DIRECTION of the verdict check: a review that
+    sends back over a run that ended red stops nothing either - only a run
+    with no verdict is spent as stopped."""
+    for case, review in (("rbs3", _RBS_CLEAN), ("rbs3b", _RBS_SENDBACK)):
+        task_u = _step_task()
+        phase = _step_phase([task_u], key="phase")
+        M = _rbs_driver("drive_phase_%s" % (case,))
+        _step_rig(M, phase, filed={("P1.1", "executor"): _rbs_executor(),
+                                   ("P1.1", "reviewer"): dict(review)})
+        M.dispatch_out = lambda ctx_, task_, role: False
+        _caught(M.launch_review_beside, ctx, phase, task_u, "auto")
+        rows, reds = [], []
+        M.new_gate_row = lambda ctx_, launched, key: (("R-red", "failed"), None)
+        M.wave_row = lambda ctx_, action, summary, details: rows.append(action)
+        M.queue_row = lambda *a, **k: None
+        M.read_back = lambda ctx_, run_id, status, repeat, label: (
+            1, "[run-test-gate] GATE RED: true\nrun R-red\n", "")
+        M.rerun_along = lambda *a, **k: False
+        M.follow_red_gate = lambda *a, **k: (None, None)
+        M.gate_red_decision = lambda ctx_, manifest, phase_, task_, text, \
+            tree=None: reds.append(task_["id"]) or ("red", task_["id"])
+        said = _caught(M.advance, ctx, _step_plan(phase), phase, task_u)
+        check("%s a %s review beside a gate whose run ended RED leaves the "
+              "task red: the red decision is the step, no gate.stopped row: %r"
+              % (case, "clean" if review is _RBS_CLEAN else "sending-back",
+                 (said, rows)),
+              said == ("red", "P1.1") and reds == ["P1.1"] and rows == [])
+        M.spend_launch(ctx, task_u)
+
+
+def _review_beside_no_return(check, ctx):
+    """`rbs3d`: a reviewer beside the gate whose session left no return does
+    not get ahead of the gate - over a red run the red decides; `rbs3e`, the
+    SECOND DIRECTION: over a green run the no-reviewer-return decision is
+    asked, after the gate rather than instead of it."""
+    got = {}
+    for case, status in (("rbs3d", "failed"), ("rbs3e", "passed")):
+        task_u = _step_task()
+        phase = _step_phase([task_u], key="phase")
+        M = _rbs_driver("drive_phase_%s" % (case,))
+        _step_rig(M, phase, filed={("P1.1", "executor"): _rbs_executor()})
+        M.dispatch_out = lambda ctx_, task_, role: False
+        _caught(M.launch_review_beside, ctx, phase, task_u, "auto")
+        M.dispatch_out = lambda ctx_, task_, role: role == "reviewer"
+        M.reviewer_session_step = lambda ctx_, manifest, task_: (None, None)
+        M.new_gate_row = lambda ctx_, launched, key, s=status: (("R-x", s), None)
+        M.queue_row = lambda *a, **k: None
+        M.read_back = lambda ctx_, run_id, status_, repeat, label: (
+            (1, "[run-test-gate] GATE RED: true\n", "") if status_ == "failed"
+            else (0, "[run-test-gate] GATE GREEN: true\n", ""))
+        M.rerun_along = lambda *a, **k: False
+        M.follow_red_gate = lambda *a, **k: (None, None)
+        M.gate_red_decision = lambda ctx_, manifest, phase_, task_, text, \
+            tree=None: ("red", task_["id"])
+        M.decision = lambda ctx_, name, task_, why, extra=None: (name, task_["id"])
+        got[case] = _caught(M.advance, ctx, _step_plan(phase), phase, task_u)
+        M.spend_launch(ctx, task_u)
+    check("rbs3d a reviewer beside the gate that left no return does not get "
+          "ahead of a red gate: the red decides: %r" % (got,),
+          got["rbs3d"] == ("red", "P1.1"))
+    check("rbs3e ...and over a green gate the no-reviewer-return decision is "
+          "asked, after the gate: %r" % (got,),
+          got["rbs3e"] == ("no-reviewer-return", "P1.1"))
+
+
+def _review_beside_filing(check, ctx):
+    """`rbs4`: which writer rounds are filed ahead of their gate - a held
+    red-first that could not prove under `auto` is; the same under `next`, a
+    `proved` one under `phase`, a fix leg left to the gate, and no proof held
+    are not (each the second direction of one condition)."""
+    M = _rbs_driver("drive_phase_rbs_filing")
+    task_u = _step_task()
+    phase = _step_phase([task_u], key="phase")
+    _step_rig(M, phase, filed={("P1.1", "executor"): _rbs_executor()})
+    kept = _memory_writer(M)
+    plan_u = _step_plan(phase)
+
+    def ask(block, auto=True):
+        kept[("P1.1", "writer")] = {"proof": None if block is None
+                                    else {"block": block}}
+        return M.files_before_gate(dict(ctx, auto=auto), plan_u, phase, task_u)
+    cannot = {"status": "could-not-prove", "basis": "b"}
+    got = (ask(cannot), ask(cannot, auto=False), ask({"status": "proved"}),
+           ask(dict(cannot, **{_fr.FIX_LEG_FIELD: _fr.FIX_LEG_BY_GATE})),
+           ask(None))
+    check("rbs4 a round is filed ahead of its gate exactly when the reviewer "
+          "its held red-first makes due can run beside that gate: %r" % (got,),
+          got == (True, False, False, False, False))
+
+
+def _review_beside_filed_first(check, ctx):
+    """`rbs4b`: the step after a writer round whose held red-first could not
+    prove files the return FIRST - `file_writer_return` told not to gate - and
+    then launches the gate with the reviewer beside it, never gating ahead of
+    the filing. The schedule before this one gated at the filing, so the
+    reviewer, whose brief carries the filed return, could only follow."""
+    M = _rbs_driver("drive_phase_rbs_filed_first")
+    task_u = _step_task()
+    phase = _step_phase([task_u], key="phase")
+    filed = {}
+    calls = _step_rig(M, phase, filed=filed)
+    kept = _memory_writer(M)
+    kept[("P1.1", "writer")] = {"proof": {"block": {
+        "status": "could-not-prove", "basis": "b"}}}
+    M.writer_holds = lambda ctx_, task_: True
+    M.refile_owed = lambda ctx_, task_: False
+    M.writer_answer = lambda ctx_, manifest, phase_, task_, tree=None: ({}, None)
+    M.dispatch_out = lambda ctx_, task_, role: False
+    gated = []
+
+    def file_return(ctx_, manifest, phase_, task_, tree=None, gate=True):
+        gated.append(gate)
+        filed[("P1.1", "executor")] = _rbs_executor()
+    M.file_writer_return = file_return
+    said = _caught(M.advance, ctx, _step_plan(phase), phase, task_u)
+    sig = (said.get("signal") or {}) if isinstance(said, dict) else {}
+    check("rbs4b a round owing a reviewer is filed BEFORE its gate, which then "
+          "goes out with the reviewer beside it - no gate ahead of the filing: "
+          "%r" % ((gated, sig.get("step"), len(sig.get("runs") or []),
+                   _scripts(calls)),),
+          gated == [False] and sig.get("step") == "dispatch-gate"
+          and len(sig.get("runs") or []) == 2
+          and ("run-test-gate.py", "audit-plan.json") not in _scripts(calls))
+    M.spend_launch(ctx, task_u)
+    # A green the start still holds - the gate beside the review finished
+    # green before that review sent the task back - is no reason to gate the
+    # fix round ahead of its filing: the filing spends it if the round moved
+    # the tree (`regate_moved_green` with `gate` False), never measures it.
+    del gated[:]
+    filed.pop(("P1.1", "executor"), None)
+    M.stored_green = lambda ctx_, manifest, task_, kind: M._evio.STORED_HOLDS
+    said = _caught(M.advance, ctx, _step_plan(phase), phase, task_u)
+    check("rbs4c a round owing a reviewer over a green the start still holds is "
+          "filed told not to gate, with no gate ahead of it: %r"
+          % ((gated, _scripts(calls)),),
+          gated == [False]
+          and ("run-test-gate.py", "audit-plan.json") not in _scripts(calls))
+    M.spend_launch(ctx, task_u)
+
+
+def _review_beside_clean_cancelled(check, ctx):
+    """`rbs3c`, the SECOND DIRECTION of the review check: a clean review beside
+    a gate whose run came back with no verdict stops nothing - no
+    gate.stopped row, and the gate is launched again as any cancelled run's
+    is, so the task still waits for a gate verdict."""
+    task_u = _step_task()
+    phase = _step_phase([task_u], key="phase")
+    M = _rbs_driver("drive_phase_rbs3c")
+    _step_rig(M, phase, filed={("P1.1", "executor"): _rbs_executor(),
+                               ("P1.1", "reviewer"): dict(_RBS_CLEAN)})
+    M.dispatch_out = lambda ctx_, task_, role: False
+    _caught(M.launch_review_beside, ctx, phase, task_u, "auto")
+    rows = []
+    M.new_gate_row = lambda ctx_, launched, key: (("R-c", M.GATE_CANCELLED), None)
+    M.wave_row = lambda ctx_, action, summary, details: rows.append(action)
+    said = _caught(M.advance, ctx, _step_plan(phase), phase, task_u)
+    sig = (said.get("signal") or {}) if isinstance(said, dict) else {}
+    check("rbs3c a clean review over a cancelled run stops nothing: no "
+          "gate.stopped row, the gate launched again: %r"
+          % ((rows, sig.get("step")),),
+          rows == [] and sig.get("step") == "dispatch-gate")
+    M.spend_launch(ctx, task_u)
+
+
+def _review_beside_after_proof(check, ctx):
+    """`rbs6`: a red-first proof launched beside the gate that holds a
+    `could-not-prove` files the return and starts the review while the gate
+    still runs, the gate's launch marked with that reviewer, and the proof
+    child exits E_STOPPED for a review that sends back - what halts the gate.
+    `rbs6b`, the SECOND DIRECTION: a `proved` proof under `phase` owes no
+    reviewer, so the child files nothing, hands nothing out and exits E_OK."""
+    got = {}
+    for case, status in (("rbs6", "could-not-prove"), ("rbs6b", "proved")):
+        M = _rbs_driver("drive_phase_%s" % (case,))
+        task_u = _step_task()
+        phase = _step_phase([task_u], key="phase")
+        _step_rig(M, phase)
+        kept = _memory_writer(M)
+        kept[("P1.1", "writer")] = {"proof": {"block": {
+            "status": status, "basis": "b"}}}
+        kept[("P1.1", M.REVIEWER_KEY)] = {"dispatches": [{"argv": ["x"]}]}
+        marks = {"m": {"launch": "T9", "seq": 1, "when": "round 1"}}
+        M.read_beside = lambda ctx_, task_: marks["m"]
+        M.keep_beside = lambda ctx_, task_, mark: marks.__setitem__("m", mark)
+        M.proof_outcome = lambda *a, **k: (None, None)
+        M.write_launch(ctx, task_u, {"launch": "T9", "argv": ["gate"],
+                                     "at": "2026-01-01T00:00:00Z"})
+        filed, handed = [], []
+
+        def file_return(ctx_, manifest, phase_, task_, tree=None, gate=True):
+            filed.append(gate)
+        M.file_writer_return = file_return
+
+        def dispatch(ctx_, phase_, task_, role, tree=None, beside_gate=False):
+            handed.append((role, beside_gate))
+            return {"kind": "dispatch", "lines": ["dispatch reviewer"]}
+        M.dispatch = dispatch
+        M.session_command = lambda ctx_, argv: "python3 -c pass"
+        M.session_outcome = lambda held: ("read", ({}, json.dumps(_RBS_SENDBACK)))
+        code = (_caught(M.prove_beside, dict(ctx, auto=False), "P1.1", "T9")
+                or (None,))[0]
+        mark = M.read_launch(ctx, task_u) or {}
+        got[case] = (code, filed, handed, bool(mark.get(M.REVIEW_BESIDE_FIELD)))
+        M.spend_launch(ctx, task_u)
+    check("rbs6 a could-not-prove proof held beside the gate files the return "
+          "ahead of the gate, hands the reviewer out beside it, marks the "
+          "gate's launch with it, and halts the gate for a send-back: %r"
+          % (got,),
+          got["rbs6"] == (M.E_STOPPED, [False], [("reviewer", True)], True))
+    check("rbs6b ...a proved proof under `phase` owes no reviewer: nothing "
+          "filed or handed out, the gate left running: %r" % (got,),
+          got["rbs6b"] == (M.E_OK, [], [], False))
+
+
+def _rbs_filing(M, ctx, task_u, phase, row):
+    """`(out, bodies, gated)`: the real `file_writer_return` told not to gate
+    (`gate` False, as the proof child `review_after_proof` calls it) while
+    `task_u`'s gate launch `T8` is out, its run answering `row` - the
+    `new_gate_row` answer for that token. Everything else the filing reads is
+    pinned quiet; the filing verb's body is what `audit-task.py file-return`
+    was handed, and `gated` the gate steps taken."""
+    calls = _step_rig(M, phase)
+    kept = _memory_writer(M)
+    kept[("P1.1", "writer")] = {"proof": {"block": {
+        "status": "could-not-prove", "basis": "b"}}}
+    M.load_phase = lambda ctx_: (_step_plan(phase), phase)
+    M.plan_task = lambda ctx_, task_: task_
+    M.prove_and_hold = lambda *a, **k: None
+    M.tree_since_proof = lambda ctx_, task_, tree=None: ([], [])
+    M.held_green_moved = lambda *a, **k: None
+    M.writer_answer = lambda ctx_, manifest, phase_, task_, tree=None: ({
+        "paths": ["src/f1.txt"], "claim": "c", "why": None,
+        "covered": {"covered": True, "declined": []}, "left": []}, None)
+    M.take_stamp = lambda ctx_, task_, tree=None: ("stamp", None)
+    M.put_claim_digest = lambda ctx_, task_, body, tree=None: body.__setitem__(
+        _fr.TREE_DIGEST_FIELD, "sha256:" + "d" * 64)
+    M.writer_test_command = lambda manifest, phase_, task_, project=None: (
+        ["true"], None)
+    M.new_gate_row = lambda ctx_, launched, key: (
+        row if (launched or {}).get("launch") == "T8" else (None, None))
+    gated = []
+    M.gate_step = lambda *a, **k: gated.append(True)
+    M.write_launch(ctx, task_u, {"launch": "T8", "argv": ["gate"],
+                                 "at": "2026-01-01T00:00:00Z"})
+    out = _caught(M.file_writer_return, ctx, _step_plan(phase), phase, task_u,
+                  None, gate=False)
+    M.spend_launch(ctx, task_u)
+    return out, _filed_bodies(calls), gated
+
+
+def _review_beside_filed_over(check, ctx):
+    """`rbs8`: THE GATE BESIDE THE PROOF ENDED BEFORE THE CHILD FILED. The
+    filing ahead of the gate names the run carrying the launch's token as the
+    run it is filed over, green or red alike, so the record `file-return`
+    makes (`_fr.claim_record`) outdates no run that measured the filed tree:
+    once the launch is read back the drive holds that run (`held_run`) and
+    takes no second gate. Red before: `held_run` answers nothing while the
+    launch is out, so the filing named no run, the run already the task's
+    newest was recorded as outdated, and every later step gated again.
+    `rbs8c`, the SECOND DIRECTION: no run carries the token yet - the filing
+    names none, and the older run still newest is the one outdated, as a
+    filing ahead of its gate always made it. `rbs8d`: a ledger that cannot be
+    read files nothing."""
+    got = {}
+    for case, status in (("rbs8", "passed"), ("rbs8b", "failed")):
+        M = _rbs_driver("drive_phase_%s" % (case,))
+        task_u = _put_green(_step_task(), "R1", status=status)
+        phase = _step_phase([task_u], key="phase")
+        out, bodies, gated = _rbs_filing(M, ctx, task_u, phase,
+                                         (("R1", status), None))
+        record, why = _fr.claim_record(None, task_u, bodies[0] if bodies
+                                       else {}, "2026-01-01T00:00:09Z")
+        task_u[_fr.WRITER_CLAIM_FIELD] = record
+        M.drive_measured = lambda ctx_, task_, run_id: True
+        held = M.held_run(ctx, task_u, status)
+        got[case] = (out, len(bodies), gated, why,
+                     (record or {}).get(_fr.OUTDATES_RUN_FIELD),
+                     _fr.run_current(task_u, "R1"),
+                     (held or {}).get("runId"))
+    for case, status in (("rbs8", "green"), ("rbs8b", "red")):
+        check("%s a %s run of the gate beside the proof, ended before the "
+              "child filed, is the run the filing is made over: nothing "
+              "outdated, `run_current` holds, the drive holds it and gates "
+              "nothing again: %r" % (case, status, got[case]),
+              got[case] == (None, 1, [], None, None, True, "R1"))
+    M = _rbs_driver("drive_phase_rbs8c")
+    task_u = _put_green(_step_task(), "R0")
+    phase = _step_phase([task_u], key="phase")
+    out, bodies, gated = _rbs_filing(M, ctx, task_u, phase, (None, None))
+    record, _why = _fr.claim_record(None, task_u, bodies[0] if bodies else {},
+                                    "2026-01-01T00:00:09Z")
+    check("rbs8c ...with no run carrying the launch yet the filing names none, "
+          "and the older newest run is the one it outdates: %r"
+          % ((out, len(bodies), (record or {}).get(_fr.OUTDATES_RUN_FIELD)),),
+          out is None and len(bodies) == 1
+          and _fr.FILED_OVER_FIELD not in bodies[0]
+          and (record or {}).get(_fr.OUTDATES_RUN_FIELD) == "R0")
+    M = _rbs_driver("drive_phase_rbs8d")
+    task_u = _step_task()
+    phase = _step_phase([task_u], key="phase")
+    out, bodies, gated = _rbs_filing(M, ctx, task_u, phase,
+                                     (None, "the ledger is torn"))
+    check("rbs8d ...and a ledger that cannot be read files nothing, saying "
+          "so: %r" % ((out, len(bodies)),),
+          isinstance(out, tuple) and out[0] == M.E_STOPPED
+          and "ledger is torn" in out[1] and bodies == [])
+
+
+def _review_beside_child(check, ctx):
+    """`rbs5`: the `review-beside` child runs the reviewer's session, then
+    exits E_STOPPED for a return that sends the task back - what halts the
+    gate - and E_OK for a clean one and for a session that left no return,
+    so the gate runs on."""
+    M = _rbs_driver("drive_phase_rbs_child")
+    task_u = _step_task()
+    phase = _step_phase([task_u], key="phase")
+    _step_rig(M, phase)
+    M.read_launch = lambda ctx_, task_=None: {"launch": "T1",
+                                              M.REVIEW_BESIDE_FIELD: ["x"]}
+    M.writer_state = lambda ctx_, task_, key="writer": {
+        "dispatches": [{"argv": ["x"]}]}
+    M.session_command = lambda ctx_, argv: "python3 -c pass"
+    got = []
+    for outcome in (("read", ({}, json.dumps(_RBS_SENDBACK))),
+                    ("read", ({}, json.dumps(_RBS_CLEAN))),
+                    ("no-result", {})):
+        M.session_outcome = lambda held, o=outcome: o
+        got.append(_caught(M.review_beside, dict(ctx, auto=False), "P1.1",
+                           "T1")[0])
+    wrong = _caught(M.review_beside, dict(ctx, auto=False), "P1.1", "T2")[0]
+    check("rbs5 the review-beside child halts the gate only for a send-back: "
+          "%r" % ((got, wrong),),
+          got == [M.E_STOPPED, M.E_OK, M.E_OK] and wrong == M.E_USAGE)
+    # A `low` naming a contradicted clause is filed as a `med` by `submit`,
+    # which then sends the task back: the child judging the raw return must
+    # read it floored, or the gate runs to its end and the fix round pays a
+    # second one. The `_ok` twin is a plain `low` with the same intent.
+    floored = {"findings": [{"severity": "low", "title": "t", "file": "f",
+                             "issue": "x %s \"y\"" % (
+                                 M._fr._CONTRADICTED_CLAUSE_MARKER,)}],
+               "verdict": "findings",
+               "intent": {"answer": "matches", "note": "n"}}
+    plain = dict(floored, findings=[dict(floored["findings"][0], issue="x")])
+    low = []
+    for body in (floored, plain):
+        M.session_outcome = lambda held, b=body: ("read", ({}, json.dumps(b)))
+        low.append(_caught(M.review_beside, dict(ctx, auto=False), "P1.1",
+                           "T1")[0])
+    check("rbs5b ...and judges the return as `submit` files it: a low "
+          "naming a contradicted clause halts the gate, a plain low does "
+          "not: %r" % (low,), low == [M.E_STOPPED, M.E_OK])
+
+
+def _review_beside_prompt(check, ctx):
+    """`rbs7`: the prompt of a reviewer launched beside the gate holds the
+    brief with its recorded-gate-run section replaced - the earlier run's id
+    gone, every other section kept, the next heading still after a blank
+    line - and a brief with no such section, or two, stops the dispatch."""
+    M = _rbs_driver("drive_phase_rbs_prompt")
+    brief = "\n".join(["# brief", "", "## tests.add", "- a", "",
+                       M.GATE_RUN_HEADING, "runId run-old-7, status passed",
+                       "", "## Gate commands, the task's", "- c", ""])
+    text, problem = M.beside_gate_prompt(brief)
+    kept = text is not None and all(
+        line in text.split("\n") for line in ("## tests.add", "- a",
+                                              "## Gate commands, the task's",
+                                              "- c"))
+    check("rbs7 the beside prompt replaces the recorded run and keeps the "
+          "rest: %r" % ((text, problem),),
+          problem is None and kept and "run-old-7" not in text
+          and text.count(M.BESIDE_GATE_LINES) == 1
+          and (M.BESIDE_GATE_LINES + "\n\n## Gate commands") in text)
+    last, _p = M.beside_gate_prompt(brief.split("\n## Gate commands")[0])
+    check("rbs7b ...a section closing the brief is replaced to its end: %r"
+          % (last,), last is not None and "run-old-7" not in last
+          and last.endswith(M.BESIDE_GATE_LINES))
+    missing = M.beside_gate_prompt(brief.replace(M.GATE_RUN_HEADING, "## x"))
+    twice = M.beside_gate_prompt(brief + "\n" + M.GATE_RUN_HEADING + "\nr")
+    check("rbs7c ...and a brief with no such section, or two, is refused "
+          "rather than handed out: %r" % ((missing, twice),),
+          missing[0] is None and "0 " in missing[1]
+          and twice[0] is None and "2 " in twice[1])
+
+
 def _beside_stubs(M, plan_u, phase, src, rel):
     """Every reading `beside_due` and the filing take, pinned quiet: no launch,
     green, red or base held, the answer whole, the gate going to the
@@ -22322,6 +22878,9 @@ def _beside_stubs(M, plan_u, phase, src, rel):
         task_clauses=lambda task_: [],
         check=lambda *a, **k: {"covered": True, "declined": []})
     M.beside_fits = lambda cmd, environ=None, cpus=None: (True, None)
+    # The review a held proof makes due starts from the child too
+    # (`review_after_proof`, the `rbs6` cases); these cases are the proof's.
+    M.review_after_proof = lambda *a, **k: (None, None)
     M.stale_brief = lambda task_: False
     M.stored_green = lambda ctx, manifest, task_, kind: None
     M.stored_red = lambda ctx, manifest, task_: None
@@ -34992,7 +35551,9 @@ def _base_auto_case(check, k02):
     root, mpath, log, _line, _block = _base_measure_repo(
         M, "base-auto", k02, k02, play_gate=False)
     said = []
-    with _Env(root):
+    # The task's red-first is not `proved`, so its reviewer runs beside the
+    # gate under `auto`: a session of its own, through the stub.
+    with _Env(root), _review_stub_env(log, mpath):
         code = M.main(["auto", PHASE, mpath, "--project-dir", root],
                       out=said.append)
     text = "\n".join(said)
@@ -35009,14 +35570,65 @@ def _base_auto_case(check, k02):
     check("bq5 auto runs the base measurement as a child of its own with no "
           "model: the base is recorded once, read back off the start's mark, "
           "and auto ends needing a model only for gate-red-base, with no "
-          "writer session sent: %r"
+          "writer session sent - the one session past the writer's is the "
+          "reviewer beside the gate, whose clean review leaves the red to "
+          "decide: %r"
           % ((code, text, measured, len(base_rows), len(_stub_runs(log))),),
           code == M.AUTO_NEEDS_MODEL and "gate-red-base" in text
           and "gate-red-base-unknown" not in text
           and measured.get("background") is True
           and measured.get("verdict") == "base-only"
-          and len(base_rows) == 1 and len(_stub_runs(log)) == 1
+          and len(base_rows) == 1 and len(_stub_runs(log)) == 2
+          and sum("audit-reviewer" in (run.get("argv") or [])
+                  for run in _stub_runs(log)) == 1
           and "P1.1's base measured at" in ran)
+    # The prompt that reviewer was handed is the real brief with its
+    # recorded-gate-run section replaced, once: the real `audit-lookup.py`
+    # writes the section `beside_gate_prompt` reads, so a dispatch that
+    # forgot the rewrite, or a brief whose heading moved, shows here.
+    prompts = []
+    for top, _dirs, names in os.walk(root):
+        prompts += [os.path.join(top, n) for n in names
+                    if n.startswith("reviewer-") and n.endswith(".prompt")]
+    texts = []
+    for path in prompts:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            texts.append(fh.read())
+    check("bq5b ...and the reviewer beside the gate was prompted that the "
+          "gate is measuring its tree, in place of the recorded run: %r"
+          % ([t.count(M.BESIDE_GATE_LINES) for t in texts],),
+          len(texts) == 1 and texts[0].count(M.BESIDE_GATE_LINES) == 1
+          and texts[0].count(M.GATE_RUN_HEADING) == 1
+          and "task.testEvidence" not in texts[0])
+
+
+@contextlib.contextmanager
+def _review_stub_env(log, mpath, task_id="P1.1"):
+    """This process's environment, for the length of an `auto` run in it, with
+    the base fixture's stub `claude` (`_base_measure_repo` played the writer
+    by hand, so nothing else puts it on PATH for `auto`'s children) answering
+    the reviewer session `auto` launches beside the task gate: it opens files
+    and returns a clean review quoting `task_id`'s description in the plan at
+    `mpath`, as a `matches` answer must. The variables it set are put back as
+    they were."""
+    described = (tasks_of(mpath).get(task_id) or {}).get("description") or ""
+    review = {"findings": [], "verdict": "clean",
+              "intent": {"answer": "matches",
+                         "note": "as asked: %s" % (described,)}}
+    env = _stub_environ(os.path.join(os.path.dirname(log), "bin"), log,
+                        WRITER_COSTS[1], tools=3,
+                        result="The task read.\n%s" % (json.dumps(review),))
+    held = dict((k, os.environ.get(k)) for k in env
+                if os.environ.get(k) != env[k])
+    os.environ.update(dict((k, env[k]) for k in held))
+    try:
+        yield
+    finally:
+        for name, value in held.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
 
 
 # --- a base measured on the code the red ran on ----------------------------

@@ -6532,9 +6532,11 @@ verb exit here that does not stop the drive: it is a warning carrying the verb's
 task starts on the wide gate it holds, which measures more than it needs and never less. The `ssg`
 cases in `tests/test_drive_phase.py` drive it.
 
-**The recorded gate stays before the reviewer.** The gate is recorded and the executor's stamp
-graded in the `next` that writes the reviewer's brief, so the reviewer reads the driver's run
-instead of making its own. A stale stamp prints the fields that moved (`moved_fields`, off the
+**The recorded gate stays before the reviewer under `next`; under `auto` the two run together.**
+Under `next` the gate is recorded and the executor's stamp graded in the `next` that writes the
+reviewer's brief, so the reviewer reads the driver's run instead of making its own. Under `auto`
+a reviewer due for the round is launched beside the gate instead (below, *the task reviewer beside
+the task gate*); its prompt then says the gate is measuring this tree and names no earlier run. A stale stamp prints the fields that moved (`moved_fields`, off the
 comparison's own `fields`), so nothing is left for the model to look up; a comparison git could
 not answer says so and never reads as unchanged.
 
@@ -7020,7 +7022,10 @@ holding a finding above `low`, or intent `diverges`, `cannot-tell` or red-first 
 goes back to the task's writer before the commit, once per start (`sendback_dispatch`, noted as
 `REVIEW_SENT_BACK`, printed as the `sendback-writer` dispatch): the same route as the phase
 review's hand-back (`findings_dispatch`, which resumes the writer's session while it is warm), its
-low findings filed to the phase at the send-back. The review of the fix round closes the task and
+low findings filed to the phase at the send-back. Under `auto`, a review run beside the task gate
+that sends the task back first has that gate's run stopped and spent with no verdict
+(`stop_gate_for_review`, *the task reviewer beside the task gate* below), so the fix round is the
+one gated. The review of the fix round closes the task and
 files what it holds - unless it still holds a `high` finding or one whose `kind` is `regression`
 (`review_blocks`). That review is answered by no confirm and no commit: the advance point `held`
 (`_held_turn`), asked before the `risk` point, prints `decide review-high`, whose `fix` files the
@@ -7584,6 +7589,48 @@ run that ended first, a held `could-not-prove` with and without its digests (ove
 reading), a child never started, alive and gone, the halt in both directions, the cap - a real
 derived sweep through the real cap, its staged twin, a capped proof left to the step and an uncapped one held, and a
 left proof refused in the step spending the gate, with its mark and without - and the serial fix leg made up front.
+
+**Under `auto` the task reviewer runs beside the task gate, too.** A reviewer due for a writer
+round reads the return the drive filed and the tree the gate measures, and the gate reads nothing
+the reviewer writes, so the two need not run in series. When the held red-first makes a reviewer
+due (`reviewer_due` over the held block: anything but `proved`, under every key) or a send-back
+owes the review again (`REVIEW_SENT_BACK`), the round is filed ahead of its gate
+(`files_before_gate`, which `file_writer_return` is told with `gate=False`: a green held over a
+tree the round moved is spent, not measured there), since the reviewer's brief carries that
+return; never for a proof whose fix leg is the gate's, whose filing binds the green run. The gate
+step then hands the reviewer out as `dispatch` does and launches the gate with the reviewer as its
+second `run:` line under one token (`launch_review_beside`, the verb `drive-phase.py
+review-beside`), where `review_beside_due` allows it - the proof's conditions: a serial step under
+`auto`, no launch marked, no red stored, no base pending, and a gate that runs something. A proof
+already running beside the gate gets there from its child: once `prove_beside` holds a proof that
+makes the reviewer due (`review_owed_by_proof`), `review_after_proof` files the return, hands the
+reviewer out, marks the gate's launch with it and runs it, the gate still running, and exits
+non-zero on a send-back exactly as `review-beside` does; anything that does not go through is left
+to the next step, which files and reviews in order. That filing is made while the gate's launch is
+out, and the gate may already have ended: it names the run carrying the launch's token as the run it
+is filed over, green or red (`filed_over_run`), so the record outdates no run that measured the
+filed tree and a red still stands; a ledger it cannot read files nothing. The window between that
+read and `file-return`'s own read of the task's newest run is not closed - a run landing inside it
+is outdated, and the next step gates the tree again. The reviewer's prompt is its brief with the
+recorded-gate-run section replaced (`beside_gate_prompt`, `BESIDE_GATE_LINES`): it says the gate is
+measuring this tree, that its verdict is deliberately not an input and its absence no ground for
+`cannot-tell` - which would send the task back and stop the very gate - and names no earlier run,
+since one taken over a tree the round replaced would read as this round's. A brief holding that
+section other than once stops the dispatch rather than hand out a stale run. The
+child runs the session and judges the return it left through the `sendback` point's own arm
+(`review_sends_back`), over the findings as `submit` files them (`floor_contradicted_clause`, so a
+`low` naming a contradicted clause halts the gate as the `med` it is filed as); it files and decides nothing, and exits non-zero only for a send-back, which
+`auto_run`'s `halts` reads as the order to tear the gate's run down. The next step files the review
+as any reviewer's, and `stop_gate_for_review` spends a run that ended with no verdict - a
+`cancelled` row, or none when it was stopped before its first step - as stopped: the launch is
+spent, so no row of that run is read back as the task's evidence, and a `gate.stopped` journal row
+holds the task, the run when it recorded one (`runId`) and why (`reason`) - no verdict. The send-back then goes out, and the fix
+round is filed and gated once, its re-review beside it. A run that ended in a verdict is read back
+as it always was, so a review that finished before a gate that then went red leaves the red to
+decide; a clean review stops nothing, and the task waits for the gate. The `rbs` cases hold each
+direction. Under `next` the reviewer stays after the gate, for the proof's reason; so does a wave
+member's, whose gate step first brings the member's tree to the phase head and refreshes its records
+(`advance_member`, `refresh_member_records`) - steps a launch beside the reviewer would skip.
 
 ### `plugins/audit/scripts/governance/propose-gates.py`
 A plan proposal that reads what previous runs in THIS repository actually ran and what they

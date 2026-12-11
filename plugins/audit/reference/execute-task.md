@@ -315,6 +315,30 @@ verb writes and refuses, and what the run commands leave behind, is
         goes back to the recorded session (`gate-red-writer`) while a resume round
         is left; with no recorded session, or past the last round, it is the plain
         `gate-red`.
+        **Under `auto` a reviewer due for the round runs beside this gate, not after it.**
+        When the held red-first makes a reviewer due (anything but `proved`, under every
+        `review.perTask` key) or a send-back owes the review again, the round is filed first
+        (step 4, with no gate ahead of it, since the reviewer's brief carries the filed
+        return) and one `dispatch-gate` step launches the gate with the reviewer's session as
+        its second `run:` line (`drive-phase.py review-beside`), over the same tree. When the
+        proof itself ran beside the gate, its child does the same once the proof is held: it
+        files the return, hands the reviewer out and runs it while the gate still runs. That
+        filing names the run carrying the gate's launch token, when one is recorded, as the run
+        it is filed over, green or red (`filed_over_run`), so a gate that ended first still
+        decides. The
+        prompt of a reviewer beside the gate is its brief with the recorded-gate-run section
+        replaced (`drive-phase.py`'s `beside_gate_prompt`): it says the gate is measuring this
+        tree and is deliberately not an input, and prints no earlier run. The child judges the
+        review as `submit` files it, a `low` naming a contradicted clause raised to `med`. A review
+        that sends the task back stops the gate's run, which ends with no verdict: the next
+        step spends it as stopped - a `gate.stopped` journal row with the run's id and the reason and no
+        verdict, the run never read back as the task's evidence - and sends the
+        task back, so the fix round is gated once. A clean review stops nothing; the task
+        waits for the gate, and a red gate decides as above whichever finished first. Under
+        `next` the gate still comes first and the reviewer after it: the main loop starts the
+        runs, and nothing could stop the gate's. So it does for a wave member, whose gate step
+        first brings its tree to the phase head, and for a proof whose fix leg is the gate's,
+        whose filing binds the green run.
      4. **At the green gate, the stamp and the filing**, `audit-task.py file-return`, with
         a return the drive builds: the diff's paths, the proof's block with its HEAD and
         digest, every re-proof, the stamp, `casesAddedBasis` saying why no case is bound
