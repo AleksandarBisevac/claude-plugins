@@ -7468,6 +7468,29 @@ which files round 2 of the start at the green gate - else the commit would refus
 replaced bytes on every rerun. `up5b` holds the planner's two arms and `wl7` drives the whole
 path, red after the filing to a commit over round 2.
 
+**A writer that needs a file its task does not declare asks for it, and the drive widens and
+resumes.** The plan gate refuses the writer's edit of an undeclared file, and the writer cannot
+widen the scope itself, so the JSON object its last message ends with carries a scope request
+beside the clause entries: `"scope": {"files": [<path>, ...], "reason": "<why>"}`
+(`SCOPE_REQUEST_KEY`), which clause coverage reads as a key no clause carries and leaves alone.
+`writer_settle` asks `scope_request_step` before the round's red-first proof, since a writer that
+stopped to ask has not finished the work a proof would grade. A request for files the task
+already declares asks nothing; one the drive cannot read (no file, a file that is not a relative
+path, no reason) is warned about and asks nothing. Otherwise it is the `scope-gap` decision, the
+one a preflight scope gap asks, with the same `widen|block`; its record carries the request and
+the session that asked. `widen` (`widen_requested`) declares the files through `audit-task.py
+scope` with the writer's reason noted (`widen_task`, which also accepts that scope), notes the
+hand-out again under the scope the task now holds, spends the start's newest run, and resumes
+that session (`resume_writer`, kind `SCOPE_REQUEST_KIND`) - so the edit is finished in the
+writer's own tree and no patch leaves it. **A file the task's own text names is widened without
+asking**: when `naming_clause` finds every asked file in a clause, the title or the description,
+the drive answers `widen` itself (`answered_by_drive`), and the journal's `drive.answer` row
+carries a reason naming the clause. The resume counts toward `MAX_RESUME_ROUNDS` like every
+other; with no round left the request is not offered - it is noted on the task, and the round
+is settled as it stands, its declined clauses filed as declined. The `wsr` cases in
+`tests/test_drive_phase.py` drive the asked and the named paths, with a driver that does not
+read the request as the twin that files the round undelivered.
+
 **The writer path leaves the fix leg to the task gate.** `writer_prove` asks for
 `red --fix-by-gate` (`red_args`' `fix_by_gate`, which the first proof never sets) - but for a proof
 made beside the gate under `auto`, which makes its own fix leg (below) - so the held proof

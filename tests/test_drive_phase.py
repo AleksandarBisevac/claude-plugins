@@ -4643,6 +4643,147 @@ def _writer_scope_cases(check):
                                 ".claude/.gitignore"])
 
 
+# A writer that needs `_XS_ASIDE`, which its task does not declare, ends its
+# round asking for it: its one clause declined, and the drive's scope request
+# key beside it (`SCOPE_REQUEST_KEY`, spelled out here so a driver that renamed
+# it fails the case rather than following it).
+_WSR_REASON = "the guide states v, so it must say two"
+_WSR_ASK = "I need %s.\n%s" % (_XS_ASIDE, json.dumps({
+    "1": {"delivered": False, "reason": "the guide is outside my files"},
+    "scope": {"files": [_XS_ASIDE], "reason": _WSR_REASON}}, sort_keys=True))
+_WSR_GUIDE = "the guide says v is two\n"
+
+
+def _wsr_first_round(M, prefix, bindir, log, description=None):
+    """`(root, mpath, code, line)`: a writer fixture whose first round edits
+    the declared files and asks for `_XS_ASIDE`, and the step after it."""
+    root, mpath = _tdd_writer_repo(prefix, (_wf_gate(),), description)
+    _xs_with_aside(root)
+    _signal_next(M, root, mpath)
+    code, line = _writer_round(M, root, mpath, bindir, log, "0.41",
+                               edit={_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST},
+                               result=_WSR_ASK)
+    return root, mpath, code, line
+
+
+def _wsr_asked(mpath, line):
+    """Whether the step after the asking round is the decision over the asked
+    file, with nothing filed and the file not yet declared."""
+    task = tasks_of(mpath).get("P1.1") or {}
+    return ("scope-gap" in line and _XS_ASIDE in line
+            and _filed_body(mpath, "P1.1") is None
+            and _XS_ASIDE not in (task.get("files") or []))
+
+
+def _writer_scope_request_cases(check):
+    """A writer that needs a file its task does not declare asks for it in its
+    return, and the drive turns the ask into the `scope-gap` decision; `widen`
+    declares the file and resumes the same session, which finishes the edit in
+    its own tree - no patch leaves it - and its return is then filed with the
+    file in its diff. A file the task's own text names is widened by the drive
+    itself, the journal's answer row naming the clause."""
+    M, why = _load("drive_phase_scope_request")
+    check("wsr0 the driver loads: %r" % (why,), M is not None)
+    if M is None:
+        return
+    stubs = os.path.realpath(_harness.fixture_root("drive-wsr-stub-"))
+    bindir = _writer_stub(stubs)
+    log = os.path.join(stubs, "runs.jsonl")
+    root, mpath, code, line = _wsr_first_round(M, "wsr-ask", bindir, log)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    check("wsr1 a writer round whose return asks for an undeclared file is the "
+          "scope-gap decision naming the file and the writer's reason, offering "
+          "widen|block, with nothing filed and the file not declared: %r"
+          % ((code, line, block[-600:]),),
+          code == 0 and _wsr_asked(mpath, line) and _WSR_REASON in block
+          and "--answer widen|block" in block)
+
+    # Red before: with no reading of the request the round is proved and gated
+    # as it stands, and its declined clause is filed - the work undelivered,
+    # the asked file never declared. The same predicate must fail on it.
+    mutant, why_m = _load("drive_phase_scope_request_mutant")
+    mutant_said = None
+    if mutant is not None:
+        mutant.scope_request_step = lambda *_a, **_k: None
+        _r, m_path, _mc, m_line = _wsr_first_round(mutant, "wsr-mut", bindir, log)
+        mutant_said = (m_line, _filed_body(m_path, "P1.1") is not None,
+                       _wsr_asked(m_path, m_line))
+    check("wsr2 a driver that does not read the request files the round with "
+          "its clause declined instead of asking - the predicate wsr1 holds "
+          "fails on it: %r" % ((why_m, mutant_said),),
+          mutant_said is not None and mutant_said[1] and not mutant_said[2])
+
+    widen_code, widened = _signal_next(M, root, mpath, "--answer", "widen")
+    argv, fed = _clause_prompt(M, root, mpath)
+    task = tasks_of(mpath).get("P1.1") or {}
+    check("wsr3 widen declares the asked file on the task and resumes the "
+          "session that asked, its prompt naming the file and saying no patch "
+          "is saved: %r" % ((widen_code, widened, task.get("files"), argv,
+                             fed[:400]),),
+          widen_code == 0 and _signal_head(widened) == ("dispatch", "P1.1")
+          and _XS_ASIDE in (task.get("files") or [])
+          and _flag(argv, "--resume") == WRITER_SESSION
+          and _XS_ASIDE in fed and "no patch" in fed
+          and _filed_body(mpath, "P1.1") is None)
+
+    _code_f, line_f = _writer_round(M, root, mpath, bindir, log, "0.42",
+                                    edit={_XS_ASIDE: _WSR_GUIDE},
+                                    result=_said("done", (1,)))
+    body = _filed_body(mpath, "P1.1") or {}
+    patches = sorted(glob.glob(os.path.join(root, ".claude", "state", "**",
+                                            "*.patch"), recursive=True))
+    check("wsr4 the resumed round finishes the edit in its own tree: its return "
+          "is filed with the asked file in its diff and the session's answer "
+          "as its claim, and no patch was saved: %r"
+          % ((line_f, body.get(M.DIFF_PATHS_FIELD), patches),),
+          _XS_ASIDE in (body.get(M.DIFF_PATHS_FIELD) or [])
+          and body.get(M.WRITER_CLAIM_FIELD) == _said("done", (1,))
+          and not patches)
+
+    named_root, named_path, n_code, n_line = _wsr_first_round(
+        M, "wsr-named", bindir, log, "make v two, and say so. Acceptance: "
+        "(1) %s says v is two" % (_XS_ASIDE,))
+    n_argv, n_fed = _clause_prompt(M, named_root, named_path)
+    answers = [d for d in _event_rows(named_root, "drive.answer")
+               if d.get("decision") == "scope-gap"]
+    n_task = tasks_of(named_path).get("P1.1") or {}
+    check("wsr5 a file the task's own text names is widened without asking: "
+          "the step is the resume of the session that asked, the file is "
+          "declared, and the journal holds one widen answer whose reason names "
+          "the clause: %r" % ((n_code, n_line, answers, n_task.get("files"),
+                               n_argv),),
+          n_code == 0 and "scope-gap" not in n_line
+          and _signal_head(n_line) == ("dispatch", "P1.1")
+          and _flag(n_argv, "--resume") == WRITER_SESSION
+          and _XS_ASIDE in (n_task.get("files") or [])
+          and _XS_ASIDE in n_fed
+          and len(answers) == 1 and answers[0].get("word") == "widen"
+          and "clause 2" in str(answers[0].get("reason")))
+
+    check("wsr6 the request is read off the return alone: a malformed one is "
+          "named as unreadable, one with no reason or an absolute path is not "
+          "a request, and a message without the key asks nothing: %r"
+          % ([M.scope_request(m) for m in (
+              '{"scope": {"files": ["a.md"], "reason": "r"}}',
+              '{"scope": {"files": ["a.md"]}}',
+              '{"scope": {"files": ["/etc/a.md"], "reason": "r"}}',
+              '{"1": {"delivered": true, "file": "a", "line": 1}}')],),
+          M.scope_request('{"scope": {"files": ["./a.md", "a.md"], '
+                          '"reason": " r  s "}}')
+          == ({"files": ["a.md"], "reason": "r s"}, None)
+          and M.scope_request('{"scope": {"files": ["a.md"]}}')[1] is not None
+          and M.scope_request('{"scope": {"files": ["/etc/a.md"], '
+                              '"reason": "r"}}')[1] is not None
+          and M.scope_request('{"scope": {"files": ["../a.md"], '
+                              '"reason": "r"}}')[1] is not None
+          and M.scope_request('{"1": {"delivered": true, "file": "a", '
+                              '"line": 1}}') == (None, None)
+          and M.naming_clause({"description": "see tools/a.py"}, {}, {},
+                              "a.py") is None
+          and M.naming_clause({"description": "Acceptance: (1) a.py is "
+                               "right"}, {}, {}, "a.py")[0] == "clause 1")
+
+
 def _writer_commit_cases(check, M, bindir, log):
     """A session that committed is told from HEAD moved by something else: its
     own commit (descending from the dispatch, touching the task's files) is
@@ -30941,6 +31082,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("rw-block", "_reopened_writer_cases"),
           ("wf-block", "_writer_files_cases"),
           ("xs-block", "_writer_scope_cases"),
+          ("wsr-block", "_writer_scope_request_cases"),
           ("wl-block", "_writer_lock_cases"),
           ("wi-block", "_writer_invariant_cases"),
           ("wgd-block", "_drive_gate_cases"),

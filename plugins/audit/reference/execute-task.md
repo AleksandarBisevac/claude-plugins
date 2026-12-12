@@ -715,6 +715,20 @@ verb writes and refuses, and what the run commands leave behind, is
      attempt, and the brief is the record of what the attempt ANSWERED.
 
    - The writer session does **not** commit — the orchestrator commits (step 4).
+   - **A writer session that needs a file its task does not declare asks for it, and saves no
+     patch.** Whether the task's own text names the file or the plan gate refused the edit, the
+     writer stops editing it, answers the clauses it could not deliver with
+     `{"delivered": false, "reason": ...}`, and adds to the JSON object its last message ends
+     with `"scope": {"files": ["<path>", ...], "reason": "<why the work needs them>"}`. The drive
+     reads that key (`drive-phase.py`'s `scope_request_step`, before the round's red-first proof)
+     and asks `scope-gap`: `widen` declares the files through `audit-task.py scope` and resumes
+     the same session, a round under the resume cap, to finish the edit in its own tree; `block`
+     keeps the task. A file the task's text names is widened by the drive itself, its journal
+     row naming the clause. A patch saved outside the tree is work no gate, commit or reviewer
+     sees, so the orchestrator answers the decision rather than applying one by hand. The prompt
+     `audit-lookup.py brief --role writer` composes does not state this rule yet (its closing
+     line asks for the clause entries only); the drive reads the key whichever way the writer
+     learned it.
    - **The writer session must NEVER run `git stash`** (a stash in a shared working tree destroys sibling tasks' work).
      To read a baseline it should use `git diff`/`git show HEAD:<file>` to stdout instead, never redirected
      over a file; a red against HEAD is `stamp-verification.py red`'s job. Put this in every subagent prompt.

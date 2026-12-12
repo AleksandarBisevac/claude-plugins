@@ -5852,6 +5852,10 @@
         {
           "at": "2026-12-12T20:05:43Z",
           "text": "drive mark: spent for the start of 2026-12-12T12:47:02Z: \"2026-12-12T14:28:27Z.e04cc0\""
+        },
+        {
+          "at": "2026-12-12T21:35:37Z",
+          "text": "Same cause inside one gate: run-test-gate's red-first stage reruns last round's red suites beside the main gate step, and both sweeps take every core; for a task whose files relate to nearly every suite (CLAUDE.md) the beside suite runs out its 300 s bound every round, so the gate can never come back green (P210.11 hit this three times; the suite is green alone at 94-167 s). The shared budget must cover a gate's own beside stage too; prove it with a fixture where the beside stage and the main step run together."
         }
       ],
       "timing": {
@@ -6979,6 +6983,14 @@
         {
           "at": "2026-12-12T20:55:08Z",
           "text": "drive mark: measured for the start of 2026-12-12T20:27:00Z: \"2026-12-12T20:55:04Z.352073:sha256-bd4d776040e4e7b2921ae3f8cb537f9a\""
+        },
+        {
+          "at": "2026-12-12T21:46:46Z",
+          "text": "drive mark: confirmed for the start of 2026-12-12T20:27:00Z"
+        },
+        {
+          "at": "2026-12-12T21:46:54Z",
+          "text": "drive mark: integrated for the start of 2026-12-12T20:27:00Z: {\"followers\":[],\"head\":\"3ebe5cff5a44ccf3cb15fdeb17289e2be6490b17\",\"over\":\"2026-12-12T20:55:04Z.352073\",\"paths\":[\"PLUGIN-BUILD-GUIDE.md\",\"plugins/audit/reference/execute-task.md\",\"plugins/audit/scripts/governance/drive-phase.py\",\"tests/test_drive_phase.py\"],\"regate\":false}"
         }
       ],
       "timing": {
@@ -8219,21 +8231,19 @@
   "drive": {
     "waves": 6,
     "stop": {
-      "at": "2026-12-12T21:34:20Z",
-      "decision": "gate-red-writer",
-      "subject": "P210.11-meb",
-      "basis": "GATE RED: red-first/affected/related: tests/test__affected_tests.py, tests/test_; red the task introduced: tests/test__affected_tests.py; session 02a8a786, round 1/2",
+      "at": "2026-12-12T21:35:34Z",
+      "decision": "high-risk",
+      "subject": "P210.16-meb",
+      "basis": "decide high-risk P210.16-meb: risk is high, so a human confirms before its commit",
       "options": [
-        "resume",
-        "retry",
-        "rerun",
+        "confirm",
         "block"
       ]
     },
     "answer": {
-      "word": "block",
-      "reason": "red-first reruns last round's red suite beside a gate that takes every core (CLAUDE.md relates to nearly every suite), so the suite runs out its bound every round; green alone. Unblocked after P210.13-meb gives concurrent sweeps one budget",
-      "at": "2026-12-12T21:35:13Z"
+      "word": "confirm",
+      "reason": "standing high-risk approval (owner, 2026-10-14); task gate green, red-first proved, no review finding",
+      "at": "2026-12-12T21:46:43Z"
     },
     "wave": {
       "id": "P210-w6",

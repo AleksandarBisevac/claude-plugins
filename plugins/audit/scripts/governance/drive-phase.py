@@ -309,7 +309,11 @@ or when the session did not end on a message of its own (`writer_ended_short`:
 its cost cap, a turn limit, an error, a kill, a stream that cannot be read), or
 inside a wave walk, where the decision is held for the walk as any member's is.
 What the writer wrote stays a claim: only whether each clause was answered and
-whether the cited file changed is checked.
+whether the cited file changed is checked. A `scope` entry beside the clause
+entries is the writer asking for files its task does not declare, read before
+the round's proof (`scope_request_step`): the `scope-gap` decision, whose
+`widen` declares them and resumes the session that asked - or the drive's own
+`widen` when the task's text names every one of them.
 Without `executor.writerBudgetUsd` nothing is dispatched: the preflight
 stops the run before a task starts.
 
@@ -710,7 +714,10 @@ STEPS = {
     "decide-scope-gap": {
         "line": "decide scope-gap %(task)s: %(why)s",
         "rule": ("widen declares the runner config beside the task's files and "
-                 "selects again; block keeps the task and tells the human.",)},
+                 "selects again - or, for files a writer session asked for, "
+                 "declares them with the writer's reason and resumes that "
+                 "session, a round and no attempt, to finish the edit in its "
+                 "tree; block keeps the task and tells the human.",)},
     "follow-browser": {
         "line": "follow %(task)s: run `%(recipe)s` in %(tree)s, then next %(phase)s",
         "rule": ("It needs a browser: the orchestrator runs it, never an agent.",)},
@@ -8116,7 +8123,12 @@ def writer_ended_short(ctx, task):
         last["sessionId"], end[0], end[1])
 
 
-def answered_by_drive(ctx, pending, word, reason):
+# What the did-line of an answer the drive gives itself says by default: the
+# clause-coverage resume of a message with no readable JSON answer.
+NO_JSON_SAID = "the writer's last message held no readable JSON answer"
+
+
+def answered_by_drive(ctx, pending, word, reason, said=NO_JSON_SAID):
     """Answer `pending` with `word` here, with no model turn: the stop is
     recorded on the phase as `park` records it, then the answer is applied
     through `apply_answer` - so the journal holds the decision and its answer
@@ -8139,9 +8151,8 @@ def answered_by_drive(ctx, pending, word, reason):
     write_drive_record(ctx, lambda held: dict(held, stop=kept_stop(
         held.get("stop"), stop)), "the %s stop" % (pending["decision"],))
     manifest, phase = load_phase(ctx)
-    ctx["did"].append("%s: %s answered %s by the drive - the writer's last "
-                      "message held no readable JSON answer"
-                      % (pending["task"], pending["decision"], word))
+    ctx["did"].append("%s: %s answered %s by the drive - %s"
+                      % (pending["task"], pending["decision"], word, said))
     return apply_answer(ctx, manifest, phase, pending, word, reason)
 
 
@@ -8383,6 +8394,167 @@ def proof_outcome(ctx, manifest, phase, task, when, tree=None, by_gate=True,
     return None, None
 
 
+# --- a writer's request for files its task does not declare ---------------------
+# A writer that needs a file outside its task's files cannot widen the scope
+# itself - the plan gate refuses the edit - so it asks: the JSON object its
+# last message ends with carries, beside the clause entries, `SCOPE_REQUEST_KEY`
+# as `{"files": [<path>, ...], "reason": "<why>"}`. Clause coverage reads that
+# key as one no clause carries and leaves it alone (`_clause_coverage.check`'s
+# `unknown`). The drive turns it into the `scope-gap` decision - `widen` or
+# `block`, the options a preflight scope gap offers - and on `widen` declares
+# the files through `audit-task.py scope` and resumes the session that asked,
+# so the edit is finished in its own tree and no patch leaves it. A request
+# for files the task's own text names is widened by the drive itself
+# (`answered_by_drive`), its journal row naming where the text names each one.
+SCOPE_REQUEST_KEY = "scope"
+# The kind of round a widen's resume is, as the dispatch records it.
+SCOPE_REQUEST_KIND = "scope request"
+SCOPE_REQUEST_HEAD = ("The drive widened your task's declared files as your "
+                      "last message asked, so you may now edit:")
+SCOPE_REQUEST_LINE = ("Finish the work in this tree and save no patch: the drive "
+                      "commits what the tree holds. End with the same JSON "
+                      "object, without the scope request.")
+# The note a request no session round is left to resume is kept as, so the
+# owner reads what the writer asked for beside the clauses it declined.
+SCOPE_REQUEST_NOTE = ("the writer asked for %s, outside the task's files (%s); "
+                      "not widened - no round of its session is left to resume")
+
+
+def _request_path(path):
+    """`path` in the plan's spelling - forward slashes, no `./` - or None for
+    a value that is no relative path inside the project: the plan declares
+    no other kind, and a widen of one would declare a file nothing can edit."""
+    if not isinstance(path, str) or not path.strip():
+        return None
+    text = os.path.normpath(path.strip().replace("\\", "/")).replace("\\", "/")
+    if os.path.isabs(text) or re.match(r"^[A-Za-z]:", text) \
+            or text == ".." or text.startswith("../"):
+        return None
+    return text
+
+
+def scope_request(claim):
+    """`(request, None)` - `{"files", "reason"}`, what the writer's last
+    message `claim` asks to have declared and why - `(None, None)` when it
+    asks for nothing, or `(None, why)` when its `SCOPE_REQUEST_KEY` entry is
+    not a request the drive can act on: no file, a file that is no relative
+    path, or no reason."""
+    answer, _why = _cc.parse_answer(claim)
+    if not isinstance(answer, dict) or SCOPE_REQUEST_KEY not in answer:
+        return None, None
+    held = answer[SCOPE_REQUEST_KEY]
+    held = held if isinstance(held, dict) else {}
+    files, reason = held.get("files"), held.get("reason")
+    paths = [_request_path(p) for p in files] if isinstance(files, list) else []
+    if not paths or None in paths or not isinstance(reason, str) \
+            or not reason.strip():
+        return None, ('its "%s" entry is not {"files": [<path>, ...], '
+                      '"reason": "<why>"}' % (SCOPE_REQUEST_KEY,))
+    return {"files": list(dict.fromkeys(paths)),
+            "reason": " ".join(reason.split())}, None
+
+
+def naming_clause(task, phase, manifest, path):
+    """`(where, text)` - where `task`'s own text names `path`: `clause N` for
+    a clause the writer is asked to answer (`_clause_coverage.task_clauses`),
+    else `its title` or `its description` - with that text, or None when
+    nothing the task says names it. A path inside a longer one (`a.py` in
+    `tools/a.py`, or `a.py` in `a.pyc`) is not a naming of it."""
+    read = _fr.described(task, phase, manifest)
+    pattern = re.compile(r"(?<![\w./-])%s(?![\w/-])" % (re.escape(path),))
+    for clause in _cc.task_clauses(read):
+        if pattern.search(clause["text"]):
+            return "clause %d" % (clause["n"],), clause["text"]
+    for field in ("title", "description"):
+        text = str(read.get(field) or "")
+        if pattern.search(text):
+            return "its %s" % (field,), text
+    return None
+
+
+def scope_request_step(ctx, manifest, phase, task):
+    """None when the writer's last message asks for no file outside the
+    task's files, else what the request leads to: the `scope-gap` decision
+    over the files it asks for, carrying the writer's reason and the session
+    `widen` resumes (`widen_requested`) - or, when the task's own text names
+    every one of them, that `widen` given by the drive (`answered_by_drive`),
+    the journal row's reason naming the clause.
+
+    Offered only while the session that asked has a round left under
+    `MAX_RESUME_ROUNDS`: past them a widen could only start the task afresh
+    over the work in the tree, so the request is noted on the task and the
+    round is settled as it stands - its declined clauses are filed as
+    declined. A request the drive cannot read, or one for files the task
+    already declares, is said and asks nothing."""
+    claim, _why = writer_claim(ctx, task)
+    request, bad = scope_request(claim)
+    if bad is not None:
+        warn(ctx, "%s: the writer's last message carries a scope request the "
+                  "drive cannot read (%s), so nothing was widened"
+             % (task["id"], bad))
+        return None
+    if request is None:
+        return None
+    fresh = plan_task(ctx, task)
+    declared = set(fresh.get("files") or [])
+    new = [p for p in request["files"] if p not in declared]
+    if not new:
+        ctx["did"].append("%s: the writer asked for %s, which the task already "
+                          "declares, so nothing was widened"
+                          % (task["id"], ", ".join(request["files"])))
+        return None
+    session = recorded_session(task)
+    if not session or writer_state(ctx, task)["resumes"] >= MAX_RESUME_ROUNDS:
+        said = SCOPE_REQUEST_NOTE % (", ".join(new), _clip(request["reason"], 160))
+        noted = [n for n in fresh.get("notes") or []
+                 if isinstance(n, dict) and n.get("text") == said]
+        refused = None if noted else note_task(ctx, fresh, said)
+        did_or_warn(ctx, refused, "%s: %s%s" % (
+            task["id"], said, "" if refused is None
+            else " (not noted: %s)" % (refused,)))
+        return None
+    why = "the writer asks to edit %s, outside the task's files: %s" % (
+        ", ".join(new), _clip(request["reason"], 160))
+    pending = {"decision": "scope-gap", "task": task["id"],
+               "start": start_key(task), "why": why, "config": None,
+               "request": {"files": new, "reason": request["reason"]},
+               "session": session, "kind": SCOPE_REQUEST_KIND,
+               "prompt": SCOPE_REQUEST_HEAD,
+               "failing": new + ["", SCOPE_REQUEST_LINE]}
+    named = [(p, naming_clause(fresh, phase, manifest, p)) for p in new]
+    if all(where for _p, where in named):
+        reason = "the task names %s" % ("; ".join(
+            "%s in %s" % (p, where[0]) for p, where in named),)
+        return answered_by_drive(ctx, pending, "widen", reason, said=(
+            "every file the writer asked for is named by the task's own text"))
+    return park(ctx, pending)
+
+
+def widen_requested(ctx, task, pending):
+    """`widen` on a writer's scope request: the files it asked for are
+    declared through `audit-task.py scope` (`widen_task`), with its reason
+    noted, and the session that asked is resumed (`resume_writer`) with the
+    widened files as its prompt - so the edit is finished in its own tree and
+    nothing leaves it. The hand-out is noted again under the scope the task
+    now holds, since the resumed session was told it, and the start's newest
+    run is spent, as every resume's is."""
+    request = pending.get("request") or {}
+    stop = widen_task(ctx, task, list(request.get("files") or []),
+                      "asked for by the writer: %s" % (request.get("reason"),))
+    if stop is not None:
+        return stop
+    fresh = plan_task(ctx, task)
+    refused = note_task(ctx, fresh, stop_note_text(fresh, "executor", "session"))
+    if refused is not None:
+        return _stopped(ctx, "the widened scope of %s could not be noted as the "
+                        "resumed session's hand-out (%s); nothing was "
+                        "dispatched" % (task["id"], refused))
+    stop = spend_run(ctx, fresh)
+    if stop is not None:
+        return stop
+    return resume_writer(ctx, fresh, pending, member_tree(ctx, task["id"]))
+
+
 def writer_settle(ctx, manifest, phase, task, tree=None):
     """What follows a writer session whose record holds a result, once per
     dispatch: a move of HEAD stops it - `writer-committed` naming the commit
@@ -8417,6 +8589,11 @@ def writer_settle(ctx, manifest, phase, task, tree=None):
                         "dispatch" % (now[:12], last["head"][:12]),
                         extra={"head": now})
     if already_filed(ctx, task) is None or refile_owed(ctx, task):
+        # A writer that stopped to ask for a file has not finished the work a
+        # proof would grade, so its request is read before the proof is made.
+        asked = scope_request_step(ctx, manifest, phase, task)
+        if asked is not None:
+            return asked
         stop = proof_step(ctx, manifest, phase, task, last["seq"],
                           "resume round %d" % (last["round"],), tree)
         if stop is not None:
@@ -15694,7 +15871,7 @@ def answer_refusal(ctx, pending, answer, reason, fixes=()):
                     "|".join(answers_open(decision_mark(ctx, pending),
                                           pending)),))
     if pending["decision"] == "scope-gap" and answer == "widen" \
-            and not pending.get("config"):
+            and not pending.get("config") and not pending.get("request"):
         return ("no runner config file exists to widen, so --answer widen has "
                 "nothing to declare; answer block")
     # `leave` at the triage names its findings with --fix, as `fix` does; at
@@ -15999,6 +16176,10 @@ def apply_answer(ctx, manifest, phase, pending, answer, reason,
             if task2 is not None:
                 return note_mark(ctx, task2, _fr.RETRY_REASON_MARK, reason)
         return stop
+    if pending["decision"] == "scope-gap" and pending.get("request"):
+        # A writer's own request: declared, and the session that asked is
+        # resumed to finish the edit in its tree (`scope_request_step`).
+        return widen_requested(ctx, task, pending)
     if pending["decision"] == "scope-gap":
         # Declared before the start: the selection runs again, because the
         # config may belong to a sibling's files, and the preflight now sees
