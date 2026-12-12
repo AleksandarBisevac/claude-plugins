@@ -6066,6 +6066,10 @@
           "at": "2026-12-12T12:48:22Z",
           "text": "it reads case ids from the suite's source; this task adds or edits cases and renames none",
           "waives": "tools/affected.py"
+        },
+        {
+          "at": "2026-12-12T12:49:00Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-12T12:48:46Z over scope edc054b7cd5a"
         }
       ],
       "timing": {
@@ -6139,7 +6143,7 @@
     {
       "id": "P210.17-meb",
       "title": "The evidence suite's concurrent-add fixture names its test mode",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Case pa10 in tests/test__evidence_io.py adds a task through audit-task.py add while a run record lands, and checks both are kept. Since add refuses a task whose tests mode expects a red first and whose tests.add names no case, the fixture's add exits 2 and the case is red at this phase's head - the only red in a full sweep of the phase (python3 tools/sweep-selftests.py: 198/199 files ok). Make the fixture's add say its test mode (gate-only, or a tdd mode with a named case) so the add succeeds and the case tests what it is about. Do not weaken the refusal.",
       "files": [
         "tests/test__evidence_io.py"
@@ -6160,14 +6164,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-12T12:49:04Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -6176,7 +6180,18 @@
           "text": "it reads case ids from the suite's source; this task adds or edits cases and renames none",
           "waives": "tools/affected.py"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-12T12:49:04Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-12T12:49:04Z",
+        "dirtyPaths": 2,
+        "record": "d6c585a47f56c79f9a7060f0ea9179d1"
+      }
     },
     {
       "id": "P210.18-meb",
@@ -6268,7 +6283,8 @@
       "width": 3,
       "widthBasis": "executor.waveWidth 3",
       "held": [
-        "P210.13-meb"
+        "P210.13-meb",
+        "P210.15-meb"
       ],
       "records": [
         "docs/audit/audit-plan.json",
