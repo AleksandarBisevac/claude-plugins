@@ -4954,7 +4954,7 @@
     {
       "id": "P210.11-meb",
       "title": "A process stall outranks every other open item: the rule in CLAUDE.md and a skill that applies it",
-      "status": "pending",
+      "status": "in_progress",
       "description": "The owner made a standing rule: a defect that stalls the development process itself has the highest priority and is fixed immediately after the process run it stalled, before any new task, bug or phase is taken up. A stall is never a low and never waits in a followups list for a later phase. State this rule in CLAUDE.md and give it a project skill that applies it.\n\nWhat counts as a process stall: the drive refusing to start or step for a reason that is not the task's code (reader refusals, a tree reading stale plan state, two tasks each red at base on the other's suite), a gate red for a reason that is not the code under test (a missing tool or node_modules in a tree, a lint no task gate runs, a timeout from load), landing or merging needing hand work (no worktree for main, no verb to take main into a phase branch, a merge driver not installed), CI red on bookkeeping (a bug CI filed itself blocking the next run). The test: did the run stop, or did a person have to route around the tooling, while the code was fine?\n\n1. CLAUDE.md, Hard rules (or a short section right after them): one rule, stated as a constraint, saying what a process stall is (one sentence), that it outranks every other open item, and the order at a stall: unblock the current run with the smallest step, record the cause in the manifest at once (/audit:bug, or a task in the earliest live phase), and drive that fix next. Point to the skill. Add a row to the \"Which skill covers what\" table: \"a run that stopped, or that you had to route around, for a reason that is not the code\" -> fixing-process-stalls.\n\n2. .claude/skills/fixing-process-stalls/SKILL.md, in the house shape of the neighbouring skills (frontmatter name and a description saying when to use it: whenever a drive, gate, landing, merge or CI run stops or needs a hand workaround for a reason other than the code under test; and before choosing what to work on next). Body, short:\n   - how to tell a stall from a code failure (the test above, with the examples);\n   - the order: smallest unblock, then file the cause in the manifest now, then fix it next, ahead of the queue; an in-flight task may finish first, a new one may not start;\n   - the second-occurrence rule: when the same kind of stall shows up again, a hand workaround is no longer acceptable for it;\n   - what not to do: keep a private followups list, batch stalls with lows, or route around one silently - each workaround is named in the run's report with the filed id.\n   Follow before-you-claim: no number in prose without its command, no register ids.\n\nIf a lint or index enumerates .claude/skills (VENDORED.md, a skills table lint, measure-context ceilings), update it in the same change.",
       "files": [
         "CLAUDE.md",
@@ -4975,14 +4975,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-12T10:43:26Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -4995,13 +4995,28 @@
           "at": "2026-12-12T10:43:04Z",
           "text": "its section on CLAUDE.md is about what the file costs a session to read, not the rules this task adds",
           "waives": "docs/research/pipeline-cost-levers.md"
+        },
+        {
+          "at": "2026-12-12T10:43:35Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-12T10:43:26Z over scope e134cbe5894d"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-12T10:43:26Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-12T10:43:26Z",
+        "dirtyPaths": 1,
+        "record": "c43381e3aaa9eee74fe40b7e4d2bfac2"
+      }
     },
     {
       "id": "P210.12-meb",
       "title": "A commit-timeout case keeps its verdict on a loaded machine",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Case lim1 in tests/test_commit_task_work.py proves --commit-timeout 1 kills a pre-commit hook that sleeps 3 s by asserting the command came back before the hook would have. Its margin is the hook's sleep: three runs on an idle machine came back in 1.7, 2.5 and 1.7 s, and on a loaded machine (several gates running) it crossed 3 s and went red in a task gate whose code was fine, which stalled that task. Make the case's verdict independent of machine load: let the hook sleep far longer than any plausible kill latency (tens of seconds) so the assertion that the command returned before the hook finished keeps a wide margin, and keep every other assertion (refused naming the limit, HEAD unmoved). Check the same file and tests/test_drive_phase.py for other cases whose margin is a short sleep against a short bound, and widen them the same way or name them in the commit as left with why.",
       "files": [
         "tests/test_commit_task_work.py"
@@ -5022,16 +5037,33 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-12T10:43:39Z",
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-12T10:43:39Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-12T10:43:39Z",
+        "dirtyPaths": 2,
+        "record": "fbc024b3cde98da0b47582692986345c"
+      },
+      "notes": [
+        {
+          "at": "2026-12-12T10:43:48Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-12T10:43:39Z over scope ecf3a1908fb2"
+        }
+      ]
     },
     {
       "id": "P210.13-meb",
@@ -5086,7 +5118,8 @@
       "description": "A wave member's tree is cut from the committed phase head, so a plan change the phase checkout holds but has not committed - an unblock, a scope widening or a waiver written by audit-task.py between drive steps - is not in the member tree. Seen: a task unblocked in the phase checkout was dispatched; its writer's tree still read the task as blocked, the plan gate refused every edit of the writer, and the writer stopped with its work in a patch file (a stall that took a hand-applied patch and a resume). Before the drive cuts a member tree (or moves one to the phase head), commit the phase checkout's pending record paths (the manifest pair and the journal) in a record-only commit, as the drive already does at its stops, so every member tree reads the plan state the drive acted on. If the checkout holds non-record changes, refuse to cut the tree and name them. Prove: a fixture phase whose task is unblocked in the checkout without a commit, then dispatched, gives the member tree the task as in_progress (red before: blocked).",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
-        "tests/test_drive_phase.py"
+        "tests/test_drive_phase.py",
+        "PLUGIN-BUILD-GUIDE.md"
       ],
       "tests": {
         "mode": "tdd",
@@ -5113,7 +5146,25 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-12T10:44:09Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/drive-phase.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-12T10:44:11Z",
+          "text": "it parses the drive's evidence-writing sites; this task adds a record commit before a tree is cut and writes no evidence row",
+          "waives": "tests/test__evidence_io.py"
+        },
+        {
+          "at": "2026-12-12T10:44:13Z",
+          "text": "it reads case ids from the drive's source; the task adds one case and renames none",
+          "waives": "tools/affected.py"
+        }
+      ]
     }
   ],
   "request": "Release blockers for 4.0.0, the part that runs beside P208 and the low-batch phase (owner 2026-12-11: everything that can run in parallel runs in parallel). close the release-blocking faults before 4.0.0 (owner: no release over an open med or high fault); group A of the blocker triage: a task gate that defers the suites reading the files it changed lets the next task find their red, and a red at base reaches no writer",
@@ -5162,7 +5213,10 @@
       ],
       "width": 3,
       "widthBasis": "executor.waveWidth 3",
-      "held": []
+      "held": [
+        "P210.11-meb",
+        "P210.12-meb"
+      ]
     }
   },
   "ci": {
