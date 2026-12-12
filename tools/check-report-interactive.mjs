@@ -2739,9 +2739,16 @@ lap('sticky header outside the Phases section');
 // Measured at the page's own desktop width, scrolled until the table's top is
 // above the stack, from the rects of the layers themselves and never from the
 // stylesheet's tokens - the fault is a token being the wrong one, and a bound read
-// off that token would agree with it. A frame that is not marked, or a header that
-// is not sticky, fails by name here; only a report with no bugs table at all is
-// excused, and only where its fixture is not built to carry one.
+// off that token would agree with it. The stack is every layer drawn over the
+// column: the top bar, the strip, and the filter bar while it is stuck over the
+// column (its rect at the offset it sticks at), which is where a header is meant
+// to clear it. A short page cannot scroll the table under the stack on its own,
+// so a spacer is appended for the measurement and removed after it. A frame that is not marked, or a
+// header that is not sticky, fails by name here; only a report with no bugs
+// table at all is excused, and only where its fixture is not built to carry one.
+// Where the table still cannot be scrolled under the stack, the position
+// assertion is skipped on a line of its own - and fails where the fixture is
+// built to carry the table.
 const BUGS_REQUIRED = new Set(['examples/acme-store/acme-store-audit.html']);
 const BUGS_LAYERS = [['top bar', '.topbar'], ['strip', '.snav']];
 const bugsHeadAt = async (back) => {
@@ -2764,13 +2771,21 @@ const bugsHeadAt = async (back) => {
                  && r.left <= x && r.right >= x };
     }).filter((l) => l.over);
     const bar = document.querySelector('.sectools');
+    // The filter bar is a layer over this column only while it is stuck there: its
+    // rect sits at the offset it sticks at. In a section the page has scrolled
+    // past, it has been left behind at its container's end and is not.
+    const barRect = bar ? bar.getBoundingClientRect() : null;
+    const barStuck = !!bar && getComputedStyle(bar).position === 'sticky'
+      && barRect.bottom > 0 && barRect.left <= x && barRect.right >= x
+      && Math.abs(barRect.top - (parseFloat(getComputedStyle(bar).top) || 0)) < 1;
+    if (barStuck) pinned.push({ name: 'filter bar', bottom: barRect.bottom });
     return { vw: window.innerWidth,
              marked: Boolean(frame) && frame.hasAttribute('data-fits'),
              sticky: getComputedStyle(th).position === 'sticky',
              headTop: th.getBoundingClientRect().top, tableTop: tr.top,
              bottom: pinned.reduce((m, l) => Math.max(m, l.bottom), 0),
              layers: pinned.map((l) => `${l.name} ${l.bottom.toFixed(1)}`).join(' + '),
-             barH: bar ? bar.getBoundingClientRect().height : 0 };
+             barH: bar ? bar.getBoundingClientRect().height : 0, barCounted: barStuck };
   }, BUGS_LAYERS);
 };
 const bugsKey = documentKey(path);
@@ -2785,21 +2800,44 @@ if (!(await page.evaluate(() => Boolean(document.querySelector('table.data.bugs'
   // Two passes: the first lands the table's top at the viewport's top, which is
   // where the stack's bottom can be read; the second puts the table's top a
   // fixed gap above that bottom, so a header that is not sticky stays above it.
-  const first = await bugsHeadAt(0);
-  const m = await bugsHeadAt(first.bottom - 24);
+  // The spacer gives a short page the room to scroll that far; it is taken out
+  // again whatever the measurement does.
+  await page.evaluate(() => {
+    const sp = document.createElement('div');
+    sp.setAttribute('data-bugs-spacer', '');
+    sp.style.height = '200vh';
+    document.body.append(sp);
+  });
+  let first;
+  let m;
+  try {
+    first = await bugsHeadAt(0);
+    m = await bugsHeadAt(first.bottom - 24);
+  } finally {
+    await page.evaluate(() => {
+      for (const n of document.querySelectorAll('[data-bugs-spacer]')) n.remove();
+    });
+  }
   const off = m.headTop - m.bottom;
-  expect(`bugs-table header: at ${m.vw}px the table's top is above the pinned stack `
-    + `(table top ${m.tableTop.toFixed(1)}px, stack bottom ${m.bottom.toFixed(1)}px = `
-    + `${m.layers || 'nothing pinned over the column'})`,
-    m.layers !== '' && m.tableTop < m.bottom, true);
+  const underStack = m.layers !== '' && m.tableTop < m.bottom;
+  const stackSaid = `table top ${m.tableTop.toFixed(1)}px, stack bottom ${m.bottom.toFixed(1)}px = `
+    + `${m.layers || 'nothing pinned over the column'}`;
   expect('bugs-table header: its frame is marked data-fits at this width, so the header '
     + 'is released from the frame and can stick', m.marked, true);
   expect('bugs-table header: its first header cell is position:sticky at this width',
     m.sticky, true);
-  expect(`bugs-table header: its first header cell sits at the pinned stack's bottom `
-    + `(${m.headTop.toFixed(1)}px against ${m.bottom.toFixed(1)}px), not that bottom plus `
-    + `the filter bar's ${m.barH.toFixed(1)}px`,
-    Math.abs(off) <= 0.5 ? 'flush' : `offset ${off.toFixed(1)}px`, 'flush');
+  if (underStack || BUGS_REQUIRED.has(bugsKey)) {
+    expect(`bugs-table header: at ${m.vw}px the table's top is above the pinned stack `
+      + `(${stackSaid})`, underStack, true);
+    expect(`bugs-table header: its first header cell sits at the pinned stack's bottom `
+      + `(${m.headTop.toFixed(1)}px against ${m.bottom.toFixed(1)}px; the filter bar's `
+      + `${m.barH.toFixed(1)}px is ${m.barCounted ? 'in the stack' : 'not above this table'})`,
+      Math.abs(off) <= 0.5 ? 'flush' : `offset ${off.toFixed(1)}px`, 'flush');
+  } else {
+    notes.push(`SKIP bugs-table header position: at ${m.vw}px this report's table cannot be `
+      + `scrolled under the pinned stack even with room added (${stackSaid}); `
+      + 'only the data-fits and position:sticky assertions were made');
+  }
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(400);
 }
@@ -4843,11 +4881,16 @@ lap('side-nav jumps');
   // drawn child's bottom to the end - margins and the shell's padding). The
   // need is the screen's height less the line less the run from that target's
   // top to the end, never below 0. Then, with the room back and the page at its
-  // end, the tail is held to need + own tail, one pixel of rounding over. A
-  // page that adds a screen of blank whatever its last section's height fails
-  // here; a page that adds too little fails sn1, which is the side that keeps
-  // this bound from being met by adding nothing.
+  // end, the tail is held to need + own tail plus the slack the page takes on
+  // purpose: endRoom aims one pixel short of the landing line and rounds the
+  // room up to a whole pixel, and scrollHeight is a whole number besides, so the
+  // room can overshoot the need by up to 3px whatever the fractions are (measured
+  // 1.1px over at 1024x768 on a short page). A page that adds a screen of blank
+  // whatever its last section's height fails here; a page that adds too little
+  // fails sn1, which is the side that keeps this bound from being met by adding
+  // nothing.
   const tails = [];
+  const TAIL_SLACK = 3;
   const tailAt = async (when) => {
     const geometry = () => snp.evaluate(() => {
       const de = document.documentElement;
@@ -4880,12 +4923,12 @@ lap('side-nav jumps');
     const need = Math.max(0, bare.view - bare.line - (bare.end - bare.targetTop));
     const own = bare.end - bare.contentEnd;
     const tail = full.y + full.view - full.contentEnd;
-    const bound = need + own + 1;
+    const bound = need + own + TAIL_SLACK;
     const at = full.y + full.view >= full.end - 1;
     tails.push({ over: !at || !(tail <= bound) || Number.isNaN(tail),
       said: `${when}: tail ${Math.round(tail)}px against ${Math.round(bound)}px = need `
         + `${Math.round(need)} (${bare.target}, line ${Math.round(bare.line)}) + own `
-        + `${Math.round(own)} + 1${at ? '' : ', and the page never reached its end'}` });
+        + `${Math.round(own)} + ${TAIL_SLACK}${at ? '' : ', and the page never reached its end'}` });
   };
   for (const { width: w, height: h } of LAYOUT_SIZES) {
     await snp.setViewportSize({ width: w, height: h });

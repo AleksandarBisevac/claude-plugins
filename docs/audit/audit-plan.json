@@ -10185,7 +10185,8 @@
       "P165.6-r5e",
       "P209.16-9dw",
       "P211.10",
-      "P211.15-nnq"
+      "P211.15-nnq",
+      "P211.16-nnq"
     ],
     "tools/gate-parity.py": [
       "P19.2",
@@ -20178,6 +20179,22 @@
       "actual": "open",
       "files": [],
       "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-140-nnq",
+      "title": "CI red on ci/p211 at 30bdde8 (run 48985254595)",
+      "status": "in_progress",
+      "severity": "high",
+      "reportedAt": "2026-12-12T20:05:31Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48985254595 of phase P211 on ci/p211 at 30bdde8b426a58d7b8ffaef202782571923c4844 ended failure. Failed jobs: browser (report). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48985254595 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": "P211.16-nnq",
       "fixedIn": null,
       "notes": null
     }
