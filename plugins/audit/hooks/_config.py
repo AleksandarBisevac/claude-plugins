@@ -497,7 +497,8 @@ def repo_root(data):
 # Bash call and two parallel Task agents; the subagents' payloads carried
 # `agent_id` and `agent_type` at the top level and the main agent's carried
 # neither, while `session_id` and `transcript_path` were IDENTICAL across all of
-# them). So "no agent_id" means the orchestrator and nothing else - and writing
+# them). So "no agent_id" means the orchestrator or a runner-started session
+# (`session_agent` words that one) and nothing else - and writing
 # that down as a word is what separates "the orchestrator did it" from "nobody
 # recorded it". An empty field says both at once and a reader cannot tell which,
 # which is why no caller here is handed one.
@@ -533,19 +534,30 @@ def is_subagent(data):
 def agent_of(data):
     """Which writer inside this session made the call.
 
-    -> the sanitised `agent_id`, `MAIN_AGENT` for the orchestrator, or
-       `UNNAMED_AGENT` for an id that sanitises away
+    -> the sanitised `agent_id`, `session_agent(role)` for a call made inside a
+       runner-started writer or reviewer session, `MAIN_AGENT` for the
+       orchestrator, or `UNNAMED_AGENT` for an id that sanitises away
 
     Every answer is a word, so a caller that records one records an answer rather
     than a blank. Sanitised and bounded because callers put the value where it is
     read back: a key in a state file, a name quoted into a message injected into
     the model's context, a field of a committed journal row. A payload field is
     not a place to trust.
-    """
+
+    A runner-started session's payload carries no `agent_id` either, so the
+    payload alone would call its edits the orchestrator's; the environment mark
+    (`writer_role`) is what says otherwise. An `agent_id` still wins over the
+    mark: a real subagent inside a writer session is that subagent. An id that
+    sanitises to one of the session words is answered as `agent-<word>`, so the
+    session's word is one no payload can spell."""
     if not is_subagent(data):
-        return MAIN_AGENT
+        role = writer_role(data)
+        return MAIN_AGENT if role is None else session_agent(role)
     ident = _AGENT_SAFE.sub("-", str(data.get("agent_id"))).strip("-.")
-    return ident[:MAX_AGENT_CHARS].strip("-.") or UNNAMED_AGENT
+    ident = ident[:MAX_AGENT_CHARS].strip("-.")
+    if ident in _session_agent_words():
+        return "agent-%s" % ident
+    return ident or UNNAMED_AGENT
 
 
 # --- which runner-started session made the call --------------------------------
@@ -566,6 +578,18 @@ WRITER_ROLES = ("writer", "reviewer")
 # hand the weakest verdict - the orchestrator's - to whatever set it, so it is
 # answered with a word of its own.
 UNKNOWN_WRITER_ROLE = "unrecognised-role"
+
+
+def session_agent(role):
+    """The word `agent_of` answers for a call made inside a runner-started
+    session whose role is `role` (a `writer_role` answer): the role, then
+    `-session`, so a reader of a journal row or a state map sees which kind of
+    session wrote and that it was not a dispatched agent."""
+    return "%s-session" % role
+
+
+def _session_agent_words():
+    return tuple(session_agent(r) for r in WRITER_ROLES + (UNKNOWN_WRITER_ROLE,))
 
 
 def writer_role(data, env=None):

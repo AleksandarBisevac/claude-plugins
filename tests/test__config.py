@@ -2469,6 +2469,52 @@ def _cases(check):
           _ag_gone == M.UNNAMED_AGENT and _ag_gone != M.MAIN_AGENT
           and M.is_subagent({"agent_id": "///"}))
 
+    # A runner-started session carries no `agent_id`, so the payload alone says
+    # `main`; the environment mark is what names it. Pinned through the process
+    # environment because that is how a hook is handed it.
+    def _ag_under(marker, payload, ask=M.agent_of):
+        held = os.environ.get("AUDIT_WRITER_SESSION")
+        try:
+            if marker is None:
+                os.environ.pop("AUDIT_WRITER_SESSION", None)
+            else:
+                os.environ["AUDIT_WRITER_SESSION"] = marker
+            return ask(payload)
+        finally:
+            if held is None:
+                os.environ.pop("AUDIT_WRITER_SESSION", None)
+            else:
+                os.environ["AUDIT_WRITER_SESSION"] = held
+
+    _ag_w = _ag_under("writer", {})
+    _ag_r = _ag_under("reviewer", {})
+    check("ag8 a call with no agent_id inside a runner-started writer or reviewer "
+          "session is that session's own word, and each role its own: %r %r"
+          % (_ag_w, _ag_r),
+          _ag_w == "writer-session" and _ag_r == "reviewer-session"
+          and M.MAIN_AGENT not in (_ag_w, _ag_r))
+    check("ag9 SECOND DIRECTION: with no marker, or a blank one, the same payload "
+          "is still the orchestrator's - the mark only adds a name: %r %r"
+          % (_ag_under(None, {}), _ag_under("  ", {})),
+          _ag_under(None, {}) == M.MAIN_AGENT
+          and _ag_under("  ", {}) == M.MAIN_AGENT)
+    check("ag10 a real agent id inside a writer session is still that agent, and "
+          "an id that spells a session word cannot be taken for the session: "
+          "%r %r" % (_ag_under("writer", {"agent_id": "a6773d750dcfc821b"}),
+                     _ag_under("writer", {"agent_id": "writer-session"})),
+          _ag_under("writer", {"agent_id": "a6773d750dcfc821b"})
+          == "a6773d750dcfc821b"
+          and _ag_under(None, {"agent_id": "writer-session"}) != "writer-session"
+          and M.is_subagent({"agent_id": "writer-session"}))
+    check("ag11 a marker naming no role is still a session, in a word of its own "
+          "rather than the orchestrator's: %r" % (_ag_under("nonsense", {}),),
+          _ag_under("nonsense", {}) == "unrecognised-role-session")
+    _ag_slot = _ag_under("writer", {"session_id": "s1"}, M.slot_key)
+    check("ag12 the free file's key is the session alone inside a writer session, "
+          "as for the orchestrator (slot_key branches on is_subagent, which the "
+          "mark does not touch): %r" % (_ag_slot,),
+          _ag_slot == "s1")
+
     # --- which runner-started session made the call -----------------------------
     # A writer or reviewer session the runner starts is a top-level `claude -p`
     # session, so its payload carries no `agent_id` and `is_subagent` reads it as

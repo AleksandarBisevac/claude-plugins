@@ -3254,7 +3254,7 @@
     {
       "id": "P209.8-9dw",
       "title": "The session's free file is spent by an edit that happened, not by whoever starts the plan gate's hook",
-      "status": "in_progress",
+      "status": "done",
       "description": "hooks/require-plan.py takes the free-file slot at PreToolUse (~1100-1145, _config.take_trivial_slot) on purpose: a take at Post left a window in which a shell write took the slot from an edit already allowed. The cost: anything that feeds the hook a PreToolUse payload - an executor probing 'would this edit be allowed' by running the hook by hand - spends the slot on that path, attributed to the main loop, and every later edit of that file is then allowed as 'already being worked'. Reproduce first in a test (a Pre payload for file X with no edit and no Post, then a real edit of X). Then hold the rule 'an allowance is bound to an edit that happened': a slot taken at Pre still blocks a second file at once (keep the race closed), but it allows a later edit of its own file only once the first edit's Post confirmed it or the file differs from HEAD; an unconfirmed take whose file is unchanged is graded as if the slot were free for that same file and taken again, never as 'already being worked'. Keep the shell arm (guard-secrets-read takes the same slot) behaving as today. If reproduction shows the account does not hold, close the task with the probe as its outcome. Update the docstring's TRANSACTIONAL STATE paragraph.",
       "files": [
         "plugins/audit/hooks/require-plan.py",
@@ -3288,14 +3288,17 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "9ec9402716c1",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches plugins/audit/hooks/_config.py, plugins/audit/hooks/require-plan.py, tests/test__config.py, tests/test_require_plan.py, tools/lints/_deps.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P209.8-9dw written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-12T01:26:09Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-12T01:56:00Z",
+      "verifiedBy": [
+        "tests/test_require_plan.py: a PreToolUse for file X with no Post and X unchanged, then a later edit of a different large file Y, is graded on the plan, and a later edit of X is not allowed as 'already being worked' on that record alone (red before: 'already being worked: X')",
+        "tests/test_require_plan.py: a Pre take followed by its Post still allows the next edit of the same file (allow case), and two files racing the slot still cannot both win it"
+      ],
       "notes": [
         {
           "at": "2026-12-11T10:01:41Z",
@@ -3381,17 +3384,23 @@
             "ms": 33161,
             "basis": "durationMs in run 2026-12-12T01:55:44Z.2c02d7's record (run-test-gate --record)",
             "runId": "2026-12-12T01:55:44Z.2c02d7"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 6.63 s, task 6.86 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 19700,
+            "startedAt": "2026-12-12T01:38:26Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 9ec9402716c1",
+            "kind": "commit",
+            "ms": 3783,
+            "startedAt": "2026-12-12T01:55:53Z"
           }
         ],
         "firstStartedAt": "2026-12-12T01:26:09Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-12T01:26:09Z",
-        "dirtyPaths": 3,
-        "record": "c89bc2ceb46b1465c77da4ff856d5572"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -3605,12 +3614,40 @@
             "why": "the drive moved the declared-work digest, not the writer: the files the claim was filed over still hash to its digest in the tree the writer wrote"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "9ec9402716c1",
+        "at": "2026-12-12T01:56:00Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-12T01:38:45Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_require_plan.py` in a throwaway tree at HEAD exited 1 with 2 of 262 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - pc1 (house FAIL), pc2 (house FAIL): SELFTEST FAILED: 260/262 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test_require_plan.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:bedc73f7566fe533c1508fd15f85e77d9a054dc1f376c85c6fe852ce7c9ac49d; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-12T01:39:48Z.b92437, held for this start, ran the proof's command `python3 tools/sweep-selftests.py tests/test_require_plan.py tests/test__config.py` whole as step `python3 tools/sweep-selftests.py tests/test_require_plan.py tests/test__config.py`, a gate entry the proof ran cut to the task's own suites, printing tests/test__config.py: 440 case(s), tests/test_require_plan.py: 262 case(s), exit 0 over 702 check(s) - no fewer than the task leg's 262 collected - and named tests/test__config.py, tests/test_require_plan.py, its recorded digest of the declared files matching them as filed",
+        "fixLeg": "task-gate",
+        "head": "5259ada6e7bb13fcebf90d20fa3d3963b0f86e27",
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__config.py",
+              "sha256": "sha256:3f24e6d2de2bebaae2debd69e5db94587916820323dcf7c6790438987c33adb4"
+            },
+            {
+              "path": "tests/test_require_plan.py",
+              "sha256": "sha256:003599aa981d7f3a51f9bc8759c0fb5e6907dc36a655dce620c3cff817597639"
+            }
+          ],
+          "sha256": "sha256:21bb97a1b5084f1f0608a286a74dcbb63bd2797fdf707da872c1204099b769f7"
+        },
+        "fixLegRunId": "2026-12-12T01:39:48Z.b92437"
       }
     },
     {
       "id": "P209.9-9dw",
       "title": "A runner-started writer or reviewer session is attributed as itself, not as the main loop",
-      "status": "pending",
+      "status": "in_progress",
       "description": "_config.agent_of (plugins/audit/hooks/_config.py ~533-548) returns MAIN_AGENT for every call without agent_id, so a writer or reviewer session the runner started (marked by AUDIT_WRITER_SESSION, _config.writer_role) is recorded as 'main' in journal-writes.py's actor (~295), guard-bash-writes.py's writer map (~1141-1166), detect-plan-skip.py's standing entry (~197, ~242) and the call-state key (~5360). Make agent_of answer a word naming the role for such a session (e.g. 'writer-session' / 'reviewer-session', a word no sanitised agent_id can be), leaving slot_key unchanged (it branches on is_subagent, and the free file is keyed per session already). Grep every reader of a row's `agent` field (audit-journal.py, _journal_io.py, the panel and report) and confirm none treats a value other than 'main' as a subagent id in a way that breaks; say what you found. Also fix remind-tdd.py's docstring (~42), which says require-plan branches on _config.is_subagent: it branches on require-plan's _as_subagent.",
       "files": [
         "plugins/audit/hooks/_config.py",
@@ -3619,7 +3656,10 @@
         "plugins/audit/hooks/detect-plan-skip.py",
         "plugins/audit/hooks/remind-tdd.py",
         "tests/test__config.py",
-        "tests/test_journal_writes.py"
+        "tests/test_journal_writes.py",
+        "tests/test_guard_bash_writes.py",
+        "tests/test_detect_plan_skip.py",
+        "tests/test_remind_tdd.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -3629,7 +3669,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test__config.py tests/test_journal_writes.py"
+          "python3 tools/sweep-selftests.py tests/test__config.py tests/test_journal_writes.py tests/test_guard_bash_writes.py tests/test_detect_plan_skip.py tests/test_remind_tdd.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -3644,14 +3684,14 @@
       "dependsOn": [
         "P209.8-9dw"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-12T01:56:42Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -3659,8 +3699,369 @@
           "at": "2026-12-11T10:01:44Z",
           "text": "the guide is held by the concurrent phase; any guide sentence this change makes stale is carried to that phase's landing as a follow-up guide edit",
           "waives": "PLUGIN-BUILD-GUIDE.md"
+        },
+        {
+          "at": "2026-12-12T01:56:36Z",
+          "reader": "tests/test_guard_bash_writes.py",
+          "reads": "plugins/audit/hooks/guard-bash-writes.py",
+          "text": "declared to answer a reading: tests/test_guard_bash_writes.py reads plugins/audit/hooks/guard-bash-writes.py - its own suite"
+        },
+        {
+          "at": "2026-12-12T01:56:36Z",
+          "reader": "tests/test_detect_plan_skip.py",
+          "reads": "plugins/audit/hooks/detect-plan-skip.py",
+          "text": "declared to answer a reading: tests/test_detect_plan_skip.py reads plugins/audit/hooks/detect-plan-skip.py - its own suite"
+        },
+        {
+          "at": "2026-12-12T01:56:36Z",
+          "reader": "tests/test_remind_tdd.py",
+          "reads": "plugins/audit/hooks/remind-tdd.py",
+          "text": "declared to answer a reading: tests/test_remind_tdd.py reads plugins/audit/hooks/remind-tdd.py - its own suite"
+        },
+        {
+          "at": "2026-12-12T01:56:49Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-12T01:56:42Z over scope 281a40b446bd"
+        },
+        {
+          "at": "2026-12-12T02:02:19Z",
+          "text": "writer session b225e527-4b23-4c07-a7b4-349c15babb2e round 0: total_cost_usd=0.8857986000000001 (from its own result; stream P209.9-9dw.writer.20261212T015651Z.32623.jsonl, runner exit 0)"
+        },
+        {
+          "at": "2026-12-12T02:04:01Z",
+          "text": "drive mark: measured for the start of 2026-12-12T01:56:42Z: \"2026-12-12T02:03:53Z.09eeb8:sha256-bf64e7db80915680cda0818c5f236806\""
+        },
+        {
+          "at": "2026-12-12T02:04:08Z",
+          "text": "drive mark: measured for the start of 2026-12-12T01:56:42Z: \"2026-12-12T02:04:04Z.5c3fcc:sha256-5bdef52bce32a167733c8091ee44bb33\""
         }
-      ]
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P209.9-9dw.20261212T015642Z.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-12T01:56:50Z"
+          },
+          {
+            "basis": "durationMs in session record P209.9-9dw.20261212T015642Z.0.jsonl",
+            "kind": "writer",
+            "ms": 321311,
+            "round": 1,
+            "startedAt": "2026-12-12T01:56:51Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-12T02:02:53Z",
+            "ms": 26892,
+            "basis": "selectionMs in run 2026-12-12T02:03:53Z.09eeb8's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-12T02:03:53Z.09eeb8"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-12T02:03:20Z",
+            "ms": 33079,
+            "basis": "durationMs in run 2026-12-12T02:03:53Z.09eeb8's record (run-test-gate --record)",
+            "runId": "2026-12-12T02:03:53Z.09eeb8"
+          }
+        ],
+        "firstStartedAt": "2026-12-12T01:56:42Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-12T01:56:42Z",
+        "dirtyPaths": 3,
+        "record": "a358a09838402d9760198b505e20a844"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261212T015642Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "b225e527-4b23-4c07-a7b4-349c15babb2e",
+          "record": ".claude/state/sessions/drive/P209.9-9dw.20261212T015642Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.8857986000000001,
+          "stream": ".claude/state/sessions/P209.9-9dw.writer.20261212T015651Z.32623.jsonl",
+          "head": "9ec9402716c17618aae09be77a4f0dc1325af124",
+          "startedAt": "2026-12-12T01:56:51Z",
+          "ms": 321311
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-12T02:04:04Z.5c3fcc",
+        "status": "passed",
+        "durationMs": 841,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:d43bd0b2501018b4e9d51cebd8fe63cddcac19fe2f7a649a6cf03f6cfc179580",
+        "deferredDropped": 152,
+        "reuseKey": "1:sha256:5cad5a19fc709fe7042eb38895eaadd9f25cb2735d635c5d5fd3be49e761f565",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-12T02:03:53Z.09eeb8",
+          "ts": "2026-12-12T02:03:53Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 160,
+        "at": "2026-12-12T02:04:04Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-12T02:03:53Z.09eeb8",
+          "startedAt": "2026-12-12T02:03:20Z",
+          "durationMs": 33079,
+          "selectionMs": 26892,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:5cad5a19fc709fe7042eb38895eaadd9f25cb2735d635c5d5fd3be49e761f565",
+          "gateDigest": "sha256:d43bd0b2501018b4e9d51cebd8fe63cddcac19fe2f7a649a6cf03f6cfc179580",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            "tests/test__ado_connect.py",
+            "tests/test__ado_conventions.py",
+            "tests/test__ado_drift.py",
+            "tests/test__ado_fetch.py",
+            "tests/test__ado_fields.py",
+            "tests/test__ado_parent.py",
+            "tests/test__ado_tracked.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__branch.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__cli_fmt.py",
+            "tests/test__commit_trail.py",
+            "tests/test__config_rules.py",
+            "tests/test__config_rules_lints.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__deps.py",
+            "tests/test__doctor_ado.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__doctor_trail.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__excerpt.py",
+            "tests/test__filed_returns.py",
+            "tests/test__fmt.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py",
+            "tests/test__id_refs.py",
+            "tests/test__id_shape.py"
+          ],
+          "deferredDropped": 152,
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-12T02:02:52Z-959c94f0",
+          "gateReach": {
+            "gaps": []
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 1 more), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__config.py",
+              "tests/test_detect_plan_skip.py",
+              "tests/test_guard_bash_writes.py",
+              "tests/test_journal_writes.py",
+              "tests/test_remind_tdd.py"
+            ],
+            "coverageBasis": "the runner named 11 path(s); the work under test declares 10 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 5/5 and 6 more; declared but not named by the run: plugins/audit/hooks/_config.py, plugins/audit/hooks/detect-plan-skip.py, plugins/audit/hooks/guard-bash-writes.py, plugins/audit/hooks/journal-writes.py and 1 more; breadth: the run named 6 suite path(s) and this task declares 10 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-12T02:03:53Z",
+          "testedState": {
+            "head": "9ec94027",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:6d558c2f25b8e1d0534158763e2c8b92a22c4f93379d4105c3b474eae6d5740c",
+            "scopeBasis": "10 declared file(s); 10 read, 0 missing",
+            "scopeListDigest": "sha256:b889b4b1e1c404e2ae3b7ba3e0450f063e21d876ba06b4034e4d422341866937",
+            "dirtyDigest": "sha256:a1c00413b111ee1c512110a277583be43be9830daa93094fd1db324a72359337",
+            "dirtyBasis": "git described the tree before the run; 9 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 19660,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test__config.py tests/test_journal_writes.py tests/test_guard_bash_writes.py tests/test_detect_plan_skip.py tests/test_remind_tdd.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 13360,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 947,
+                "files": [
+                  {
+                    "path": "tests/test__config.py",
+                    "cases": 445,
+                    "seconds": 13.1
+                  },
+                  {
+                    "path": "tests/test_journal_writes.py",
+                    "cases": 173,
+                    "seconds": 3.2
+                  },
+                  {
+                    "path": "tests/test_detect_plan_skip.py",
+                    "cases": 53,
+                    "seconds": 2.2
+                  },
+                  {
+                    "path": "tests/test_guard_bash_writes.py",
+                    "cases": 240,
+                    "seconds": 3.4
+                  },
+                  {
+                    "path": "tests/test_remind_tdd.py",
+                    "cases": 36,
+                    "seconds": 0.5
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (5 timed); tests/test__config.py 13.1s; tests/test_guard_bash_writes.py 3.4s; tests/test_journal_writes.py 3.2s",
+              "command": "python3 tools/sweep-selftests.py tests/test__config.py tests/test_journal_writes.py tests/test_guard_bash_writes.py tests/test_detect_plan_skip.py tests/test_remind_tdd.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-12T02:03:53Z.09eeb8",
+            "launch": "2026-12-12T02:02:52Z-959c94f0",
+            "status": "passed",
+            "at": "2026-12-12T02:03:53Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-12T02:04:04Z.5c3fcc",
+        "status": "passed",
+        "at": "2026-12-12T02:04:04Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-12T01:56:42Z",
+        "round": 1,
+        "at": "2026-12-12T02:04:25Z",
+        "scopeDigest": "sha256:6d558c2f25b8e1d0534158763e2c8b92a22c4f93379d4105c3b474eae6d5740c",
+        "scope": [
+          "plugins/audit/hooks/_config.py",
+          "plugins/audit/hooks/journal-writes.py",
+          "plugins/audit/hooks/guard-bash-writes.py",
+          "plugins/audit/hooks/detect-plan-skip.py",
+          "plugins/audit/hooks/remind-tdd.py",
+          "tests/test__config.py",
+          "tests/test_journal_writes.py",
+          "tests/test_guard_bash_writes.py",
+          "tests/test_detect_plan_skip.py",
+          "tests/test_remind_tdd.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches plugins/audit/hooks/_config.py, plugins/audit/hooks/guard-bash-writes.py, plugins/audit/hooks/journal-writes.py, plugins/audit/hooks/remind-tdd.py, tests/test__config.py, tests/test_journal_writes.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P209.9-9dw written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__config.py: agent_of of a payload with no agent_id under AUDIT_WRITER_SESSION=writer is the writer-session word, and without the marker is 'main' (red before: 'main' for both)",
+            "tests/test_journal_writes.py: an edit row written inside a writer session records the writer-session word as its agent (red before: 'main')"
+          ],
+          "redFirst": {
+            "at": "2026-12-12T02:02:48Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test__config.py tests/test_journal_writes.py` in a throwaway tree at HEAD exited 1 with 4 of 173 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - ag8 (house FAIL), ag10 (house FAIL), ag11 (house FAIL), c4e (house FAIL): SELFTEST FAILED: 172/173 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; no ignored dependency directory linked from the project root; no .npmrc to carry or drop; ran the whole command: tests/test__config.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:189b54aea0147d01fe2c2d331a5acb048c279d2197bc6b965a11d5e0048786a0; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-12T02:03:53Z.09eeb8, held for this start as run 2026-12-12T02:04:04Z.5c3fcc, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test__config.py tests/test_journal_writes.py tests/test_guard_bash_writes.py tests/test_detect_plan_skip.py tests/test_remind_tdd.py` whole as step `python3 tools/sweep-selftests.py tests/test__config.py tests/test_journal_writes.py tests/test_guard_bash_writes.py tests/test_detect_plan_skip.py tests/test_remind_tdd.py`, a gate entry the proof ran cut to the task's own suites, printing tests/test__config.py: 445 case(s), tests/test_detect_plan_skip.py: 53 case(s), tests/test_guard_bash_writes.py: 240 case(s), tests/test_journal_writes.py: 173 case(s), tests/test_remind_tdd.py: 36 case(s), exit 0 over 947 check(s) - no fewer than the task leg's 173 collected - and named tests/test__config.py, tests/test_detect_plan_skip.py, tests/test_guard_bash_writes.py, tests/test_journal_writes.py, tests/test_remind_tdd.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "9ec9402716c17618aae09be77a4f0dc1325af124",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__config.py",
+                  "sha256": "sha256:2c00d3167736166530b3d5f7913c8ee8c6cdc0c6f9c52706fe209d96283eb6d1"
+                },
+                {
+                  "path": "tests/test_detect_plan_skip.py",
+                  "sha256": "sha256:b7f1c62a0fae26092367177001eeaf7fbee5b4a7ffc0c2813fdcb7862b5279b0"
+                },
+                {
+                  "path": "tests/test_guard_bash_writes.py",
+                  "sha256": "sha256:b895f253b5251c2213981bf9aa9e8a3ce9a6c13ef168f2ef50533b5995e21085"
+                },
+                {
+                  "path": "tests/test_journal_writes.py",
+                  "sha256": "sha256:0100449021ca5781ad6d40ffe49b28102bbb1a21071c140d63ff97e79a329e41"
+                },
+                {
+                  "path": "tests/test_remind_tdd.py",
+                  "sha256": "sha256:dd045a9e55591b5919cfa38856a0f667d139cbe73f80325a862d27ea964a9c23"
+                }
+              ],
+              "sha256": "sha256:d34b5feac731a57a37f9d7f66f794bcf74070b8c00d37344f5a23c496c3fa73f"
+            },
+            "fixLegRunId": "2026-12-12T02:03:53Z.09eeb8"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:564d094d1d812189cdff755001501490b6e6dfdb09425ab40cd142e485f820f9\",\"dirtyDigest\":\"sha256:5f0e0f276ac66ac31a81ec360ebd591e68d856622ec2d1d838e6a7de01689933\",\"dirtyPaths\":{\"plugins/audit/hooks/_config.py\":\"181484bcd4c5b498\",\"plugins/audit/hooks/guard-bash-writes.py\":\"2f338209f5aef607\",\"plugins/audit/hooks/journal-writes.py\":\"7e5805c9acf8f09d\",\"plugins/audit/hooks/remind-tdd.py\":\"6633e0ffe2d74ea0\",\"tests/test__config.py\":\"2c00d31677361665\",\"tests/test_journal_writes.py\":\"0100449021ca5781\"},\"head\":\"9ec94027\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"plugins/audit/hooks/_config.py\",\"plugins/audit/hooks/detect-plan-skip.py\",\"plugins/audit/hooks/guard-bash-writes.py\",\"plugins/audit/hooks/journal-writes.py\",\"plugins/audit/hooks/remind-tdd.py\",\"tests/test__config.py\",\"tests/test_detect_plan_skip.py\",\"tests/test_guard_bash_writes.py\",\"tests/test_journal_writes.py\",\"tests/test_remind_tdd.py\"],\"scopeDigest\":\"sha256:6d558c2f25b8e1d0534158763e2c8b92a22c4f93379d4105c3b474eae6d5740c\",\"v\":2}",
+          "writerClaim": "`agent_of` now answers `writer-session` or `reviewer-session` for a runner-started session with no `agent_id`. The orchestrator is still `main`, and `slot_key` is unchanged. Both new cases went red with the fix removed.\n\n`tests/test_journal_writes.py` passes 173/173 when swept alone. `tests/test__config.py` reached 445/445 in the first sweep and again in a direct run with the writer marker blanked. The run I made at the end was flagged for a change under `.claude/state/sessions/P209.9-9dw.writer.….jsonl`. That is this session's own transcript log, which grew 381650 to 382152 bytes in five idle seconds, so it is not the suite. The same sweep flagged the file when both suites ran together. The drive's own sweep runs after this session ends, when the log has stopped growing.\n\nI also ran the other dependants' suites and got 1694 cases passing:\n\n- `test_guard_bash_writes`\n- `test_detect_plan_skip`\n- `test_remind_tdd`\n- `test_require_plan`\n- `test__journal_io`\n- `test_guard_secrets_read`\n- `test_guard_edits`\n\nThe pre-gate (`--register-citations` and `--prose-numbers`) found 0 of each, and `ruff check` is clean on the touched files.\n\n## What changed\n- **`_config.py`:** a call with no `agent_id` under a role mark returns `session_agent(role)`, which is `\"<role>-session\"`. A marker naming no role returns `unrecognised-role-session`. A real `agent_id` still wins over the mark.\n- **Reserved words (not asked for):** an `agent_id` that sanitises to one of the session words comes back as `agent-<word>`. The plain letters-and-hyphens sanitiser would otherwise let a payload spell `writer-session`. I did this for the session words only. An `agent_id` of `main` still comes out as `main`, as before.\n- **Wording:** I also corrected the \"no agent_id means the orchestrator and nothing else\" comment, and the docstrings in `guard-bash-writes.py` and `journal-writes.py`.\n- **`remind-tdd.py`:** the docstring now says `require-plan.py` branches on its own `_as_subagent`.\n\n## Readers of a row's `agent` field\nNothing breaks on a value other than `main`:\n- **`audit-journal.py:1132`:** prints `[agent X]` for any non-empty value.\n- **`_journal_io.agent_token`:** sanitises the value and keeps `writer-session` unchanged.\n- **Usage views:** the panel and report group by `agentType` from the usage ledger, not by `actor.agent`.\n- **`guard-bash-writes.py`:** `MAIN_WRITER` is only a name, never compared. `writer_id` is a map key, and a writer session already has its own state file.\n- **`slot_spender_words`:** a slot owned by a session word would read \"agent writer-session\". I left it, since the free file is keyed per session.\n\nThe call-state key `writer_key` branches on `is_subagent`, so it stays keyed by the session alone.\n\nOne consequence: `_journal_io.py` (~1750) rewrites a `main` agent to the role when the marker is set. A hook row now arrives as `writer-session`, so that rewrite only covers callers that hand `main` by hand. A committed row's `agent` was `writer` and is now `writer-session`, while `actor.role` stays `writer`. The `_journal_io.py` docstring (~150) still says the hook's `main` is replaced. I left both alone because the file isn't declared.\n\n## Dependants\n- **`_config.py` importers (guard-release, detect-plan-skip, drive-without-model, guard-bash-writes, guard-capabilities, guard-edits, guard-history-rewrite, guard-secrets-read):** still correct. Only the no-`agent_id` branch of `agent_of` changed, and only when the mark is set. `is_subagent`, `writer_role` and `slot_key` are untouched.\n- **The `_config.py` names used elsewhere and the prose references:** still correct. No config key or signature changed.\n- **`journal-writes.py`:** changed in behaviour. A row from a writer or reviewer session now records `<role>-session` instead of `main`. The entry shape is the same.\n- **`guard-bash-writes.py`:** still correct. The writer map key for a writer session is now its session word, and the map is per session file anyway.\n- **`detect-plan-skip.py`:** still correct. The standing entry takes the new word, and a prompt hook never runs inside a writer session.\n- **`remind-tdd.py`:** docstring-only change.\n- **The five test files:** still correct. The two declared ones gained cases, and the rest pass unchanged.\n\nclaims:\n1 `_config.py` `agent_of` now holds the role branch; `tests/test__config.py:2491` pins it; the `remind-tdd.py` docstring now names `_as_subagent`, which is at `require-plan.py:173`.\n2 Removing the role branch turned `ag8`, `ag11` and `c4e` red (443/445 and 172/173) and a restore got it green. Over-firing it with `session_agent(role or \"writer\")` turned `ag1`, `ag3`, `ag4`, `ag9`, `c4a`, `c4d` and `c4f` red. Removing the reserved-word check turned `ag10` red. `__pycache__` was purged between runs and the file restored, checked by diff.\n3 `grep -rnE \"agent_of|MAIN_AGENT|writer_role\"` found every caller: `journal-writes`, `guard-bash-writes`, `detect-plan-skip`, `_config.slot_owner_of`, `slot_spender_words` and `writer_key`. Each was either fixed or left for a stated reason. The `_journal_io` rewrite and docstring were left because the file isn't declared.\n4 n/a — no rule addressed to an agent.\n5 n/a — no property measured.\n6 n/a — no guard widened. The decision reads the environment mark, not text.\n7 n/a — no number written.\n\n```json\n{\"1\": {\"delivered\": true, \"file\": \"tests/test__config.py\", \"line\": 2491}, \"2\": {\"delivered\": true, \"file\": \"tests/test_journal_writes.py\", \"line\": 241}}\n```",
+          "diffPaths": [
+            "plugins/audit/hooks/_config.py",
+            "plugins/audit/hooks/guard-bash-writes.py",
+            "plugins/audit/hooks/journal-writes.py",
+            "plugins/audit/hooks/remind-tdd.py",
+            "tests/test__config.py",
+            "tests/test_journal_writes.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n1 `_config.py` `agent_of` now holds the role branch; `tests/test__config.py:2491` pins it; the `remind-tdd.py` docstring now names `_as_subagent`, which is at `require-plan.py:173`.\n2 Removing the role branch turned `ag8`, `ag11` and `c4e` red (443/445 and 172/173) and a restore got it green. Over-firing it with `session_agent(role or \"writer\")` turned `ag1`, `ag3`, `ag4`, `ag9`, `c4a`, `c4d` and `c4f` red. Removing the reserved-word check turned `ag10` red. `__pycache__` was purged between runs and the file restored, checked by diff.\n3 `grep -rnE \"agent_of|MAIN_AGENT|writer_role\"` found every caller: `journal-writes`, `guard-bash-writes`, `detect-plan-skip`, `_config.slot_owner_of`, `slot_spender_words` and `writer_key`. Each was either fixed or left for a stated reason. The `_journal_io` rewrite and docstring were left because the file isn't declared.\n4 n/a — no rule addressed to an agent.\n5 n/a — no property measured.\n6 n/a — no guard widened. The decision reads the environment mark, not text.\n7 n/a — no number written.",
+          "testsAddGaps": [
+            "tests/test__config.py: agent_of of a payload with no agent_id under AUDIT_WRITER_SESSION=writer is the writer-session word, and without the marker is 'main' (red before: 'main' for both) - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tests/test_journal_writes.py: an edit row written inside a writer session records the writer-session word as its agent (red before: 'main') - no case id bound (`casesAdded[1]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      }
     },
     {
       "id": "P209.10-9dw",
@@ -8810,236 +9211,6 @@
       "continued": [
         "P209.16-9dw intent diverges: the divergence is in what was measured (acme-store per group not reported), not in the code; the instrument lands and the figures are recorded as given"
       ]
-    },
-    "wave": {
-      "id": "P209-w8",
-      "base": "5259ada6e7bb13fcebf90d20fa3d3963b0f86e27",
-      "tasks": [
-        "P209.18-9dw",
-        "P209.8-9dw"
-      ],
-      "width": 3,
-      "widthBasis": "executor.waveWidth 3",
-      "held": [
-        "P209.18-9dw",
-        "P209.8-9dw"
-      ],
-      "records": [
-        "docs/audit/audit-plan.json",
-        "docs/audit/phases/P209.json",
-        "docs/audit/phases/P1.json",
-        "docs/audit/phases/P2.json",
-        "docs/audit/phases/P3.json",
-        "docs/audit/phases/P4.json",
-        "docs/audit/phases/P5.json",
-        "docs/audit/phases/P6.json",
-        "docs/audit/phases/P7.json",
-        "docs/audit/phases/P8.json",
-        "docs/audit/phases/P9.json",
-        "docs/audit/phases/P10.json",
-        "docs/audit/phases/P11.json",
-        "docs/audit/phases/P12.json",
-        "docs/audit/phases/P13.json",
-        "docs/audit/phases/P14.json",
-        "docs/audit/phases/BF1.json",
-        "docs/audit/phases/BF2.json",
-        "docs/audit/phases/P15.json",
-        "docs/audit/phases/P16.json",
-        "docs/audit/phases/P17.json",
-        "docs/audit/phases/P18.json",
-        "docs/audit/phases/P19.json",
-        "docs/audit/phases/P20.json",
-        "docs/audit/phases/P21.json",
-        "docs/audit/phases/P22.json",
-        "docs/audit/phases/P23.json",
-        "docs/audit/phases/P24.json",
-        "docs/audit/phases/P25.json",
-        "docs/audit/phases/P26.json",
-        "docs/audit/phases/P27.json",
-        "docs/audit/phases/P28.json",
-        "docs/audit/phases/P29.json",
-        "docs/audit/phases/P31.json",
-        "docs/audit/phases/P32.json",
-        "docs/audit/phases/P33.json",
-        "docs/audit/phases/P34.json",
-        "docs/audit/phases/P35.json",
-        "docs/audit/phases/P36.json",
-        "docs/audit/phases/P37.json",
-        "docs/audit/phases/P38.json",
-        "docs/audit/phases/P39.json",
-        "docs/audit/phases/P40.json",
-        "docs/audit/phases/P41.json",
-        "docs/audit/phases/P42.json",
-        "docs/audit/phases/P43.json",
-        "docs/audit/phases/P44.json",
-        "docs/audit/phases/P45.json",
-        "docs/audit/phases/P46.json",
-        "docs/audit/phases/P47.json",
-        "docs/audit/phases/P48.json",
-        "docs/audit/phases/P49.json",
-        "docs/audit/phases/P50.json",
-        "docs/audit/phases/P51.json",
-        "docs/audit/phases/P52.json",
-        "docs/audit/phases/P53.json",
-        "docs/audit/phases/P54.json",
-        "docs/audit/phases/P55.json",
-        "docs/audit/phases/P56.json",
-        "docs/audit/phases/P57.json",
-        "docs/audit/phases/P58.json",
-        "docs/audit/phases/P59.json",
-        "docs/audit/phases/P60.json",
-        "docs/audit/phases/P61.json",
-        "docs/audit/phases/P62.json",
-        "docs/audit/phases/P63.json",
-        "docs/audit/phases/P64.json",
-        "docs/audit/phases/P65.json",
-        "docs/audit/phases/P66.json",
-        "docs/audit/phases/P67.json",
-        "docs/audit/phases/P68.json",
-        "docs/audit/phases/P69.json",
-        "docs/audit/phases/P70.json",
-        "docs/audit/phases/P71.json",
-        "docs/audit/phases/P72.json",
-        "docs/audit/phases/P73.json",
-        "docs/audit/phases/P74.json",
-        "docs/audit/phases/P75.json",
-        "docs/audit/phases/P76.json",
-        "docs/audit/phases/P77.json",
-        "docs/audit/phases/P78.json",
-        "docs/audit/phases/P79.json",
-        "docs/audit/phases/P80.json",
-        "docs/audit/phases/P81.json",
-        "docs/audit/phases/P82.json",
-        "docs/audit/phases/P83.json",
-        "docs/audit/phases/P85.json",
-        "docs/audit/phases/P86.json",
-        "docs/audit/phases/P84.json",
-        "docs/audit/phases/P87.json",
-        "docs/audit/phases/P88.json",
-        "docs/audit/phases/P89.json",
-        "docs/audit/phases/P90.json",
-        "docs/audit/phases/P91.json",
-        "docs/audit/phases/P92.json",
-        "docs/audit/phases/P93.json",
-        "docs/audit/phases/P94.json",
-        "docs/audit/phases/P95.json",
-        "docs/audit/phases/P96.json",
-        "docs/audit/phases/P97.json",
-        "docs/audit/phases/P98.json",
-        "docs/audit/phases/P99.json",
-        "docs/audit/phases/P100.json",
-        "docs/audit/phases/P101.json",
-        "docs/audit/phases/P102.json",
-        "docs/audit/phases/P103.json",
-        "docs/audit/phases/P104.json",
-        "docs/audit/phases/P105.json",
-        "docs/audit/phases/P106.json",
-        "docs/audit/phases/P107.json",
-        "docs/audit/phases/P108.json",
-        "docs/audit/phases/P109.json",
-        "docs/audit/phases/P110.json",
-        "docs/audit/phases/P111.json",
-        "docs/audit/phases/P112.json",
-        "docs/audit/phases/P113.json",
-        "docs/audit/phases/P114.json",
-        "docs/audit/phases/P115.json",
-        "docs/audit/phases/P116.json",
-        "docs/audit/phases/P117.json",
-        "docs/audit/phases/P118.json",
-        "docs/audit/phases/P119.json",
-        "docs/audit/phases/P120.json",
-        "docs/audit/phases/P121.json",
-        "docs/audit/phases/P122.json",
-        "docs/audit/phases/P123.json",
-        "docs/audit/phases/P124.json",
-        "docs/audit/phases/P126.json",
-        "docs/audit/phases/P127.json",
-        "docs/audit/phases/P125.json",
-        "docs/audit/phases/P128.json",
-        "docs/audit/phases/P129.json",
-        "docs/audit/phases/P130.json",
-        "docs/audit/phases/BF3.json",
-        "docs/audit/phases/BF4.json",
-        "docs/audit/phases/P131.json",
-        "docs/audit/phases/P132.json",
-        "docs/audit/phases/P133.json",
-        "docs/audit/phases/P134.json",
-        "docs/audit/phases/P135.json",
-        "docs/audit/phases/P136.json",
-        "docs/audit/phases/P137.json",
-        "docs/audit/phases/P138.json",
-        "docs/audit/phases/P139.json",
-        "docs/audit/phases/P140.json",
-        "docs/audit/phases/P141.json",
-        "docs/audit/phases/P142.json",
-        "docs/audit/phases/P143.json",
-        "docs/audit/phases/P144.json",
-        "docs/audit/phases/P145.json",
-        "docs/audit/phases/P146.json",
-        "docs/audit/phases/P147.json",
-        "docs/audit/phases/P148.json",
-        "docs/audit/phases/P149.json",
-        "docs/audit/phases/P150.json",
-        "docs/audit/phases/P151.json",
-        "docs/audit/phases/P152.json",
-        "docs/audit/phases/P153.json",
-        "docs/audit/phases/P154.json",
-        "docs/audit/phases/P155.json",
-        "docs/audit/phases/P156.json",
-        "docs/audit/phases/P157.json",
-        "docs/audit/phases/P158.json",
-        "docs/audit/phases/P159.json",
-        "docs/audit/phases/P160.json",
-        "docs/audit/phases/P161.json",
-        "docs/audit/phases/P162.json",
-        "docs/audit/phases/P163.json",
-        "docs/audit/phases/P164.json",
-        "docs/audit/phases/P165.json",
-        "docs/audit/phases/P166.json",
-        "docs/audit/phases/P167.json",
-        "docs/audit/phases/P168.json",
-        "docs/audit/phases/P169.json",
-        "docs/audit/phases/P170.json",
-        "docs/audit/phases/P171.json",
-        "docs/audit/phases/P172.json",
-        "docs/audit/phases/P173.json",
-        "docs/audit/phases/P174.json",
-        "docs/audit/phases/P175.json",
-        "docs/audit/phases/P176.json",
-        "docs/audit/phases/P177.json",
-        "docs/audit/phases/P178.json",
-        "docs/audit/phases/P179.json",
-        "docs/audit/phases/P180.json",
-        "docs/audit/phases/P181.json",
-        "docs/audit/phases/P182.json",
-        "docs/audit/phases/P183.json",
-        "docs/audit/phases/P184.json",
-        "docs/audit/phases/P185.json",
-        "docs/audit/phases/P186.json",
-        "docs/audit/phases/P187.json",
-        "docs/audit/phases/P188.json",
-        "docs/audit/phases/P189.json",
-        "docs/audit/phases/P190.json",
-        "docs/audit/phases/P191.json",
-        "docs/audit/phases/P192.json",
-        "docs/audit/phases/P193.json",
-        "docs/audit/phases/P194.json",
-        "docs/audit/phases/P195.json",
-        "docs/audit/phases/P196.json",
-        "docs/audit/phases/P197.json",
-        "docs/audit/phases/P198.json",
-        "docs/audit/phases/P199.json",
-        "docs/audit/phases/P200.json",
-        "docs/audit/phases/P201.json",
-        "docs/audit/phases/P202.json",
-        "docs/audit/phases/P203.json",
-        "docs/audit/phases/P204.json",
-        "docs/audit/phases/P205.json",
-        "docs/audit/phases/P206.json",
-        "docs/audit/phases/P207.json",
-        "docs/audit/journal",
-        "docs/audit/evidence/returns"
-      ]
     }
   },
   "reviewPerTask": "signals",
@@ -9050,10 +9221,10 @@
   },
   "startedAt": "2026-12-11T10:02:37Z",
   "ci": {
-    "runId": "48905128164",
-    "sha": "0d281c64ec4b55fa8ec7199327f883e1dc6e72cf",
-    "at": "2026-12-12T01:19:58Z",
+    "runId": "48912096690",
+    "sha": "cd04f788ac45ab1647bf4b72f9a6567999f74e6b",
+    "at": "2026-12-12T01:56:03Z",
     "conclusion": "failure",
-    "supersedes": "48886215161"
+    "supersedes": "48905128164"
   }
 }

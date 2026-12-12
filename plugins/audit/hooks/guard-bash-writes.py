@@ -1151,7 +1151,8 @@ def writer_id(data):
     """Which WRITER inside this session made this tool call.
 
     -> `_config.agent_of`: the payload's `agent_id`, sanitised, or `MAIN_WRITER`
-       when there is none
+       when there is none - or the session word of a runner-started writer or
+       reviewer session, whose payload has no `agent_id` either
 
     THE SESSION IS NOT THE WRITER. The state file is
     named `bash-writes-<session_id>.json` and every agent of one session shares

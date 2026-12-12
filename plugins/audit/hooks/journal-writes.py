@@ -284,7 +284,9 @@ def _actor(data, root, cfg):
 
     `agent` is always present on a row this hook writes, and that is the point of
     it: a subagent's call records the subagent, the orchestrator's records
-    `_config.MAIN_AGENT`, and a reader of a committed row can tell those apart.
+    `_config.MAIN_AGENT`, a runner-started writer or reviewer session's is its
+    `_config.session_agent` word, and a reader of a committed row can tell those
+    apart.
     An absent field could not — it would mean "the orchestrator" and "nobody
     recorded it" at once, which is the state every row written before this
     release is in. The panel and the CLI write rows too and no agent made those,
