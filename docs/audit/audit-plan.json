@@ -10033,7 +10033,9 @@
       "P165.4",
       "P168.10-icj",
       "P168.11-icj",
-      "P168.13-icj"
+      "P168.13-icj",
+      "P211.14-nnq",
+      "P211.13-nnq"
     ],
     "tools/check-committed-pii.py": [
       "P51.4",
@@ -13772,7 +13774,8 @@
     "tools/ui-checks/stage-tabs.mjs": [
       "P125.56-0h5",
       "P128.34-0h5",
-      "P168.13-icj"
+      "P168.13-icj",
+      "P211.13-nnq"
     ],
     "tools/ui-tests/armed-reason.test.mjs": [
       "P125.56-0h5"
@@ -16120,7 +16123,8 @@
       "P165.6-r5e",
       "P169.19-6l3",
       "P169.34-6l3",
-      "P211.1"
+      "P211.1",
+      "P211.13-nnq"
     ],
     "tests/test_repair_commits.py": [
       "P131.1",
@@ -17630,7 +17634,8 @@
       "P209.19-eiv"
     ],
     "plugins/audit/scripts/ui/panel-css/composition.css": [
-      "P211.1"
+      "P211.1",
+      "P211.13-nnq"
     ],
     "tools/ui-tests/usage-unattributed.test.mjs": [
       "P211.2"
@@ -20070,6 +20075,22 @@
       "reportedAt": "2026-12-12T09:59:00Z",
       "reportedBy": "full-gate.py --ci-run",
       "description": "CI run 48954911972 of phase P211 on ci/p211 at 221a5830f1c532024b4d031bba863e40c46bfcea ended failure. Failed jobs: browser (report), selftests (windows, plain 4), selftests (linux, stress 2), browser (panel), selftests (linux, plain 2), selftests (linux, floor 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48954911972 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-135-nnq",
+      "title": "CI red on ci/p211 at dee18e4 (run 48960620509)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-12T10:52:29Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48960620509 of phase P211 on ci/p211 at dee18e46cff3aeb7f3e016e4bcd47c625a59ab63 ended failure. Failed jobs: browser (panel), lint + manifests + e2e (linux), browser (report). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48960620509 Filed by full-gate.py --ci-run.",
       "repro": null,
       "expected": null,
       "actual": null,
