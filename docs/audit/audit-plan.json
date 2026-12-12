@@ -2659,7 +2659,8 @@
       "P207.12-wcw",
       "P207.13-wcw",
       "P207.14-wcw",
-      "P209.5-9dw"
+      "P209.5-9dw",
+      "P209.19-eiv"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -14283,7 +14284,8 @@
       "P209.7-9dw",
       "P209.8-9dw",
       "P209.9-9dw",
-      "P209.22-eiv"
+      "P209.22-eiv",
+      "P209.10-9dw"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -16279,7 +16281,8 @@
       "P197.3"
     ],
     "tools/lints/_config_rules_lints.py": [
-      "P131.2"
+      "P131.2",
+      "P209.10-9dw"
     ],
     "tools/lints/_help_lints.py": [
       "P131.2",

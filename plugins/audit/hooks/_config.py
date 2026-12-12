@@ -395,6 +395,13 @@ DEFAULTS = {
     # key changes nothing.
     "executor": {"runsGate": "own-tests", "maxHours": 3, "waveWidth": 1,
                  "driveWithoutModel": True},
+    # Only the one key a form box needs a shipped answer for: `pushCarry` is false
+    # when unset (`_config_rules.carry_push_setting`). `cadence` and `workflow` are
+    # deliberately NOT here - an absent `cadence` means landing only, and
+    # `ci_cadence_setting` reads the key by `"cadence" in block`, so a shipped value
+    # would turn every project into one that asked for a cadence. No hook reads this
+    # block; it is here so the Settings form can draw the box from the payload.
+    "ci": {"pushCarry": False},
     # Where a task's three review answers - the intent binding, the red-first
     # grade, the inherited-test question - are given: "phase" (shipped) carries
     # them to the phase review at sign-off, "always" spawns a reviewer per task,
