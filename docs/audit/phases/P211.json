@@ -1,7 +1,7 @@
 {
   "id": "P211",
   "title": "Usage and report views say what they measure: headers stick under the bars actually above them, unattributed spend stops setting the phase scale, and per-person figures reach every clone through the journal",
-  "status": "in_progress",
+  "status": "done",
   "description": "Three med bugs, root causes read at HEAD. (1) ui/report-css/tables.css pins every fitting table's header at --sticky-3 (topbar + strip + filter bar, _ui_theme.py ~167-185), but the only .sectools is the Phases section's own (report/_report_page.py ~701), so every other table (bugs, usage) leaves a filter-bar-high gap; the browser gate measures only the Phases table; the panel's table.comp sticky rule (ui/panel-css/composition.css ~24) is inert inside an overflow-x frame. (2) _usage_detail._phase_stacks (~388-429), _usage_overview._ranked (~395-414) and the panel's uBars (ui/panel/usage-metrics.js ~364-395) include the '--' bucket in the bars and in the peak; the Markdown twin ranks it as a phase. (3) README's team route (~1213-1218) says to git add -f the monthly ledger files, which the ledger's own * gitignore hides month by month and which doctor (_doctor_hygiene.py ~553-558) says to git rm --cached; session.ran rows (run-agent-session.py session_event ~1118-1156, _journal_io.append_event ~1877) carry costUsd but no author and no per-model tokens; taskAuthors (_usage_load.py ~196-214) is ledger-only. (4) Plugin 3.6-3.9 wrote no session.ran row at all, only stream files <stateDir>/sessions/<task>.<role>.<stamp>.<pid>.jsonl carrying session_id. Files held by phases running at planning time: tools/check-report-interactive.mjs, hooks/_config.py and ui/panel/settings.js (the share switch and the browser-gate case wait for that phase to land), PLUGIN-BUILD-GUIDE.md (no task edits it). Committed reports are re-rendered once, by their own task, after every task that changes rendered bytes.",
   "desiredOutcome": "On a rendered report, every table's sticky header sits directly under the top bar and strip, and only the Phases table's header sits under its filter bar. The browser gate checks a table outside Phases and goes red on the old rule. Phase and task bars in the report, the Markdown twin and the panel are scaled among real phases, and unattributed spend is stated once beside them with its share, main-loop vs subagent split, any pre-plan backfill and the /audit:usage --attr unattributed pointer. A writer or reviewer session the plugin runs leaves a committed session.ran row carrying its author and per-model tokens, unless usage.shareInJournal is off. The report's and panel's author views combine those rows with the local ledger, labelled by basis, with each session counted once. Who did a task is read from git. The README's team route agrees with doctor. Sessions run by plugin 3.6-3.9 can be placed on their tasks once, and the command says what it placed.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "a2cff90ac7e642710e4ff71a104ede3177595436",
   "branch": "audit/p211-usage-and-report-views-say-wha",
-  "mergedAt": null,
+  "mergedAt": "2026-12-12T22:57:45Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -9935,9 +9935,6 @@
       "word": "no-ff",
       "reason": "main gained P208 and its trail rows after P211 branched; a merge commit keeps both",
       "at": "2026-12-12T22:55:57Z"
-    },
-    "signOff": {
-      "noFf": true
     }
   },
   "reviewPerTask": "signals",
@@ -10665,5 +10662,6 @@
     "runId": "2026-12-12T22:38:15Z.71a7c4",
     "status": "passed",
     "at": "2026-12-12T22:38:15Z"
-  }
+  },
+  "mergedHead": "af897fa6062296ee10532279d057b841769eba24"
 }

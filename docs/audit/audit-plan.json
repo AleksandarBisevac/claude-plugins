@@ -1330,7 +1330,7 @@
     {
       "id": "P211",
       "title": "Usage and report views say what they measure: headers stick under the bars actually above them, unattributed spend stops setting the phase scale, and per-person figures reach every clone through the journal",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P211.json"
     }
   ],
