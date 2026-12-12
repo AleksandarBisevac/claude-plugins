@@ -229,7 +229,7 @@ def _cases(check):
           _text(M._slot_path(sk_dir, "post")))
     sk_repo = Path(tempfile.mkdtemp(prefix="sk-head-", dir=str(tmp)))
     (sk_repo / "src").mkdir()
-    for sk_name in ("same.py", "mod.py", "a*.py", "ab.py"):
+    for sk_name in ("same.py", "mod.py", "a[b].py", "ab.py"):
         (sk_repo / "src" / sk_name).write_text("A = 1\n", encoding="utf-8")
     _harness.git(sk_repo, "init", "-q")
     _harness.git(sk_repo, "add", "-A")
@@ -238,10 +238,10 @@ def _cases(check):
     (sk_repo / "src" / "new.py").write_text("A = 2\n", encoding="utf-8")
     (sk_repo / "src" / "ab.py").write_text("A = 2\n", encoding="utf-8")
     sk_head = [M.file_differs_from_head(sk_repo, r) for r in (
-        "src/same.py", "src/mod.py", "src/new.py", "src/a*.py")]
+        "src/same.py", "src/mod.py", "src/new.py", "src/a[b].py")]
     check("sk8 file_differs_from_head: committed and untouched is False, "
-          "modified or untracked is True, and a name holding `*` is that one "
-          "file - not a pattern matching its changed neighbour",
+          "modified or untracked is True, and a name holding `[` is that one "
+          "file - not a pattern matching its changed neighbour src/ab.py",
           sk_head == [False, True, True, False], repr(sk_head))
     check("sk9 ...and where git cannot answer (no repository) it is False, "
           "the reading that grades rather than waves through",
