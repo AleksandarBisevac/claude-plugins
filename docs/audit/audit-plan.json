@@ -20061,6 +20061,22 @@
       "taskId": null,
       "fixedIn": null,
       "notes": null
+    },
+    {
+      "id": "BUG-134-nnq",
+      "title": "CI red on ci/p211 at 221a583 (run 48954911972)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-12T09:59:00Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48954911972 of phase P211 on ci/p211 at 221a5830f1c532024b4d031bba863e40c46bfcea ended failure. Failed jobs: browser (report), selftests (windows, plain 4), selftests (linux, stress 2), browser (panel), selftests (linux, plain 2), selftests (linux, floor 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48954911972 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {
