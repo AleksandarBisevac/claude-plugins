@@ -784,8 +784,9 @@ SELF_SUITE_NOTE = "the suite this task adds, run as its own program"
 # and only the one suite a task adds is started as its own program.
 SELFTEST_UNRUN = ("%s: no command to run it is given - its cases are its own "
                   "--selftest mode, which no gate step runs, and red-first "
-                  "starts a file as its own program only when it is the one "
-                  "suite the task adds")
+                  "starts one file as its own program, and only when it is "
+                  "the one suite the task adds, so a second file beside it is "
+                  "not run")
 
 
 def _why_uncut(raw, added):
@@ -913,8 +914,11 @@ def own_suites(manifest, phase, task, project=None):
     `project`) is the answer, `how` `OWN_SELF`. That suite may be a file
     whose cases are its own `--selftest` mode (`is_selftest_file`), which no
     name or directory marks as a test, and its command is then
-    `<python> <file> --selftest`. Two such suites are two programs, and
-    red-first grades one run, so they stay None. `project` None reads no
+    `<python> <file> --selftest`. Two suites are two programs, and
+    red-first grades one run, so they stay None - except that files run by
+    their own `--selftest` mode beside ONE ordinary suite do not count as a
+    second one: the ordinary suite keeps its command and the basis names each
+    such file as not run (`SELFTEST_UNRUN`). `project` None reads no
     file and leaves the plan's answer as it is."""
     steps = [(s["name"], s["raw"]) for s in gate_steps(manifest, phase, task)]
     return _red(manifest, steps, task, project)[:3]
@@ -929,10 +933,21 @@ def _red(manifest, steps, task, project=None):
         return answer
     added = _added_paths(_fr.tests_add_files(task), [raw for _n, raw in steps])
     wanted = added_suites(task, added, project)
-    own = (self_running_command(manifest, steps, project, wanted[0],
-                                is_selftest_file(task, project, wanted[0]))
-           if len(wanted) == 1 else None)
-    return (own, OWN_SELF, None, []) if own else answer
+    # One ordinary suite keeps its own command beside any number of files run
+    # by their own `--selftest` mode: those answer to a different invocation,
+    # red-first grades one run, so they are named as not run, not counted as a
+    # second suite that takes the first one's command away.
+    ordinary = [f for f in wanted if _phases.is_suite_path(f)]
+    chosen = ordinary if ordinary else wanted
+    if len(chosen) != 1:
+        return answer
+    own = self_running_command(manifest, steps, project, chosen[0],
+                               chosen[0] not in ordinary)
+    if not own:
+        return answer
+    unrun = [f for f in wanted if f != chosen[0]]
+    basis = "; ".join(SELFTEST_UNRUN % (f,) for f in unrun) or None
+    return own, OWN_SELF, basis, []
 
 
 def _plan_red(manifest, steps, task):

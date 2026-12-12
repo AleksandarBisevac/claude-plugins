@@ -899,6 +899,38 @@ def _selftest_entry_cases(check, want):
           "has one entry, naming no command and saying why: %r" % (mine,),
           ok and len(mine) == 1 and mine[0]["command"] is None
           and "--selftest mode" in str(mine[0]["reason"]))
+    _selftest_beside_suite_cases(check)
+
+
+def _selftest_beside_suite_cases(check):
+    """(ss6) One ordinary suite and a file run by its own `--selftest` mode, no
+    command of the plan running either: the ordinary suite keeps the command it
+    had before the second file counted as a suite, and the file is named as
+    not run."""
+    new = "tests/test_newthing.py"
+    want = "python3 %s --selftest" % (new,)
+    files = dict(_SS_SWEEP, **{_SS_TOOL: SS_SELFTEST_MODE % (0,)})
+    ok, red = _sr_red(_ss_plan_two(new, _SS_TOOL), files)
+    check("ss6 own_suites over an ordinary suite and a --selftest file, with no "
+          "plan command, still runs the ordinary suite, and the basis names the "
+          "file as not run: %r" % ((ok, red),),
+          ok and red[0] == want and red[1] == M.OWN_SELF
+          and _SS_TOOL in str(red[2]) and new not in str(red[2]))
+    # THE OTHER DIRECTION: the cut must not turn two ordinary suites into one -
+    # red-first grades one run, so two programs stay no command.
+    ok, red = _sr_red(_ss_plan_two(new, _SUITE), files)
+    check("ss6b two ordinary suites and no plan command still derive no command: "
+          "%r" % ((ok, red),), ok and red[0] is None)
+    ok, red = _sr_red(_ss_plan_two(_SS_TOOL, _SS_PLAIN),
+                      dict(files, **{_SS_PLAIN: SS_SELFTEST_MODE % (0,)}))
+    check("ss6c two files run by their own --selftest modes and no ordinary suite "
+          "still derive no command: %r" % ((ok, red),), ok and red[0] is None)
+
+
+def _ss_plan_two(first, second):
+    """A tdd task adding `first` and `second`, on a gate whose steps name no
+    file of either."""
+    return _sr_plan([_SR_SWEEP, _SR_LINT], add=(first, second))
 
 
 def _self_held_line_cases(check, lookup, plan, want):

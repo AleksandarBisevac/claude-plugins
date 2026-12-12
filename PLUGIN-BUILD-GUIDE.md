@@ -4941,8 +4941,9 @@ yet is one when its `tests.add` entry names the `--selftest` mode. Where the pro
 own sweep, a Python file that sweep does not start is never one under either reading - in
 this repository that keeps a shipped module under `plugins/audit/{hooks,scripts}/`, which
 answers no `--selftest`, from being run as one. Its command is the interpreter prefix, the
-file and `--selftest`, nothing else; added beside another suite it is no `red`, and its
-entry names no command and says why (`SELFTEST_UNRUN`). This reading lives here and not in
+file and `--selftest`, nothing else; added beside one ordinary suite the ordinary suite keeps
+its own `red` and the file is named as not run, in the basis and in its entry, which names no
+command and says why (`SELFTEST_UNRUN`); beside two suites of any kind it is no `red`. This reading lives here and not in
 `is_suite_path`, which classifies paths a runner printed: such a path carries neither the
 source nor the entry, and a run naming no suite path is read as not knowable, never as
 having run nothing.
@@ -7657,7 +7658,9 @@ its checkout, `rfa4d` a declared test directory.
 **Under `auto` the task reviewer runs beside the task gate, too.** A reviewer due for a writer
 round reads the return the drive filed and the tree the gate measures, and the gate reads nothing
 the reviewer writes, so the two need not run in series. When the held red-first makes a reviewer
-due (`reviewer_due` over the held block: anything but `proved`, under every key) or a send-back
+due (`reviewer_due` over the held block: anything but `proved` under every key, and a `proved`
+block too under `always`, or under `signals` when `signals_fired` names a signal, so a round
+proved under `always` is filed ahead of its gate with its reviewer beside it) or a send-back
 owes the review again (`REVIEW_SENT_BACK`), the round is filed ahead of its gate
 (`files_before_gate`, which `file_writer_return` is told with `gate=False`: a green held over a
 tree the round moved is spent, not measured there), since the reviewer's brief carries that
