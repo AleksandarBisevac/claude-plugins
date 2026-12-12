@@ -326,10 +326,11 @@ verb writes and refuses, and what the run commands leave behind, is
         filing names the run carrying the gate's launch token, when one is recorded, as the run
         it is filed over, green or red (`filed_over_run`), so a gate that ended first still
         decides. The
-        prompt of a reviewer beside the gate is its brief with the recorded-gate-run section
-        replaced (`drive-phase.py`'s `beside_gate_prompt`): it says the gate is measuring this
+        brief of a reviewer beside the gate is written for that (`audit-lookup.py brief
+        --beside-gate`): in place of the recorded gate run it says the gate is measuring this
         tree and is deliberately not an input, and prints no earlier run. The child judges the
-        review as `submit` files it, a `low` naming a contradicted clause raised to `med`. A review
+        review as its filing records it, a `low` naming a contradicted clause raised to `med`
+        (`floor_contradicted_clause`). A review
         that sends the task back stops the gate's run, which ends with no verdict: the next
         step spends it as stopped - a `gate.stopped` journal row with the run's id and the reason and no
         verdict, the run never read back as the task's evidence - and sends the

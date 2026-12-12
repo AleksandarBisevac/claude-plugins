@@ -1731,7 +1731,24 @@ def _task_names_lines(task, diff_lines, new):
         % (DEPENDANTS_TITLE,)]
 
 
-def compose_reviewer_brief(manifest, phase, task, ctx, filed, for_session):
+# What the brief of a reviewer launched beside the task gate (`drive-phase.py`'s
+# `brief_args` passes `--beside-gate`) says in place of the recorded run: the
+# run it would name was taken over a tree this round replaced, or there is
+# none, and the run measuring this tree has not ended. An absent input reads
+# as `cannot-tell` to the reviewer, and a `cannot-tell` sends the task back,
+# which would stop the very gate the review runs beside.
+BESIDE_GATE_LINES = [
+    "This task's gate is running beside this review, over the tree you are "
+    "reading (`drive-phase.py review-beside`). Its verdict is deliberately not "
+    "an input here, and no earlier run is printed: one was taken over a tree "
+    "this round replaced. The drive reads the gate's verdict itself, and a red "
+    "one decides whatever you return - so the gate run's absence is not a "
+    "missing input: do not answer `cannot-tell` for it, and do not run the "
+    "gate yourself."]
+
+
+def compose_reviewer_brief(manifest, phase, task, ctx, filed, for_session,
+                           beside_gate=False):
     """The task-mode reviewer's whole brief, as lines. `filed` is the
     executor's `(rel, text)` for the current start, text present. `for_session`
     says who reads it, and the two readers differ in one section: a reviewer
@@ -1767,7 +1784,10 @@ def compose_reviewer_brief(manifest, phase, task, ctx, filed, for_session):
     lines += _section(TASK_NAMES_TITLE, _task_names_lines(task, plain, new))
     lines += _section("The intent question", CLAUSE_QUOTING_LINES)
     lines += _section("tests.add", _tests_add_review_lines(task, filed_obj))
-    lines += _section("The recorded gate run", [
+    # A reviewer launched beside the gate (`beside_gate`) is told the run is
+    # measuring the tree it reads, and is shown no earlier run.
+    lines += _section("The recorded gate run", list(BESIDE_GATE_LINES)
+                      if beside_gate else [
         "runId %s, status %s, at %s (task.testEvidence)"
         % (evidence.get("runId"), evidence.get("status"), evidence.get("at"))
         if evidence else "No run is recorded for this task (no "
@@ -2366,7 +2386,7 @@ def brief_file(ctx, node_id, role, started_at=None, part=None):
 
 
 def write_brief(manifest, manifest_path, project_arg, node_id, role,
-                for_session=False):
+                for_session=False, beside_gate=False):
     """`(code, message)` - compute one brief and write it, or why not.
     `for_session` is true only for the brief a reviewer SESSION is handed
     (`compose_reviewer_brief` says what that changes); any other reader gets the
@@ -2375,6 +2395,10 @@ def write_brief(manifest, manifest_path, project_arg, node_id, role,
     if for_session and role != "reviewer":
         return E_USAGE, ("--session is the reviewer session's brief: give "
                          "--role reviewer. No brief written.")
+    if beside_gate and not for_session:
+        return E_USAGE, ("--beside-gate is the brief of a reviewer session "
+                         "launched beside the task gate: give --role reviewer "
+                         "--session. No brief written.")
     target = brief_target(manifest, node_id, role)
     if target is None:
         return E_NOMATCH, ("no %s %r in this manifest"
@@ -2419,7 +2443,7 @@ def write_brief(manifest, manifest_path, project_arg, node_id, role,
                 "The writer's session records it. No brief written."
                 % (node_id, filed[0]))
         lines = compose_reviewer_brief(manifest, phase, task, ctx, filed,
-                                       for_session)
+                                       for_session, beside_gate)
     else:
         left, problem = _config_rules.phase_gate_only_setting(ctx["config"])
         if problem:
@@ -2739,6 +2763,11 @@ def build_parser():
              "which files nothing and so gets no return section; without it "
              "the reviewer's brief ends on the block that files its return")
     brief_p.add_argument(
+        "--beside-gate", dest="beside_gate", action="store_true",
+        help="with --role reviewer --session: the reviewer runs beside the "
+             "task gate, so the brief says the gate is measuring this tree and "
+             "prints no earlier run in its place")
+    brief_p.add_argument(
         "--read", dest="read", action="store_true",
         help="with --role: print the brief already written for the current "
              "start, byte for byte, and write nothing")
@@ -2816,7 +2845,7 @@ def main(argv):
         return code
     elif args.question == "brief" and args.role:
         code, said = write_brief(manifest, args.manifest, args.project, args.id,
-                                 args.role, args.for_session)
+                                 args.role, args.for_session, args.beside_gate)
         # MEASURED, NEVER GATED: this brief is a per-run artifact, not the
         # agent's static prompt `tools/measure-context.py --gate`'s
         # `AGENT_CEILINGS` bounds - printed so a brief that grew (a phase

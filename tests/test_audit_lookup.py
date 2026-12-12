@@ -3719,6 +3719,7 @@ def _selftest():
         _harness.stage(check, "fr-block", _reviewer_filed_return_cases)
         _harness.stage(check, "tu-block", _tree_unknown_cases)
         _harness.stage(check, "tn-block", _task_named_cases)
+        _harness.stage(check, "bgb-block", _beside_gate_cases)
         _harness.stage(check, "fc-block", _function_context_cases)
     return _harness.run(body)
 
@@ -3760,16 +3761,21 @@ _TN_BEFORE = ("def _at_head():\n    return 1\n\n\n"
 
 def _tn_brief(root, name, description, new_files=(), before=_TN_BEFORE,
               edit=("def _one_declared():", "def _one_declared(strict=False):"),
-              session=True):
+              session=True, extra=(), evidence=None, argv_of=None):
     """The task-mode reviewer brief of a project whose one source file holds
     `before` (by default `_at_head` and `_one_declared`), with `edit` - an
     `(old, new)` replacement - made in the working tree, for a task saying
     `description`. Each `(name, bytes)` of `new_files` is a further declared
     file under `src/` that git does not track. `session` says the brief is the
     one a reviewer session is handed (`--session`); False is the one an Agent
-    reviewer is handed the path of."""
+    reviewer is handed the path of. `extra` are more `brief` arguments, and
+    `evidence` the task's `testEvidence` when given. `argv_of`, given, builds
+    the whole command line from the plan's path and the project's in place of
+    the three above."""
     manifest = _bf_manifest()
     task = manifest["phases"][0]["tasks"][0]
+    if evidence is not None:
+        task["testEvidence"] = dict(evidence)
     task.update({"description": description,
                  "files": ["src/refund.py"] + ["src/" + n for n, _ in new_files],
                  "writerClaim": {"start": _BF_START, "return": {"claims": "c"}}})
@@ -3793,14 +3799,63 @@ def _tn_brief(root, name, description, new_files=(), before=_TN_BEFORE,
     for new_name, data in new_files:
         with open(os.path.join(proj, "src", new_name), "wb") as fh:
             fh.write(data)
-    code, said = _cli([mpath, "brief", "P1.1", "--role", "reviewer"]
-                      + (["--session"] if session else []), proj)
+    argv = (argv_of(mpath, proj) if argv_of is not None
+            else [mpath, "brief", "P1.1", "--role", "reviewer"]
+            + (["--session"] if session else []) + list(extra))
+    code, said = _cli(argv, proj)
     path = os.path.join(proj, ".claude", "state", "briefs", "P1.1",
                         "20260101T000000Z.reviewer.md")
     if code != M.E_OK or not os.path.isfile(path):
         return "no brief written (%r): %s" % (code, said)
     with open(path, "r", encoding="utf-8") as fh:
         return fh.read()
+
+
+def _beside_gate_cases(check):
+    """(bgb) The brief of a reviewer launched beside the task gate says the
+    gate is running over the tree it reads and is deliberately not an input,
+    and prints no earlier run - one taken over a tree the round replaced
+    would read as this round's. The twin without the flag still prints the
+    recorded run; the flag without `--session` is refused. And the command
+    line `drive-phase.py` builds for that reviewer (`brief_args`) is one this
+    lookup takes, writing the beside brief - a flag renamed on either side
+    reads as this case going red."""
+    root = _harness.fixture_root("audit-lookup-bgb-")
+    old = {"runId": "run-old-7", "status": "passed", "at": "2026-01-01T00:00:00Z"}
+    drive = _loader.load_script("drive-phase.py", "drive_phase_bgb", cache=False)
+
+    def driven(mpath, proj):
+        return drive.brief_args({"manifest": mpath, "project": proj},
+                                {"id": "P1.1"}, "reviewer", True)
+    try:
+        dispatched = _tn_brief(root, "driven", "Make the split strict.",
+                               evidence=old, argv_of=driven)
+        beside = _tn_brief(root, "beside", "Make the split strict.",
+                           extra=["--beside-gate"], evidence=old)
+        plain = _tn_brief(root, "plain", "Make the split strict.", evidence=old)
+        refused = _tn_brief(root, "nosession", "Make the split strict.",
+                            session=False, extra=["--beside-gate"])
+    finally:
+        _harness.remove_tree(root)
+    section = beside.split("## The recorded gate run", 1)[-1].split("\n## ", 1)[0]
+    check("bgb1 the beside reviewer's brief says the gate runs beside it over "
+          "this tree, that its verdict is deliberately not an input and not a "
+          "reason for cannot-tell, and names no earlier run: %r" % (section,),
+          "running beside this review" in section
+          and "deliberately not an input" in section
+          and "`cannot-tell`" in section and "run-old-7" not in beside)
+    check("bgb2 THE TWIN: without --beside-gate the same task's brief prints "
+          "its recorded run: %r" % (plain[:80],),
+          "runId run-old-7, status passed" in plain
+          and "running beside this review" not in plain)
+    check("bgb3 --beside-gate without --session writes no brief: %r"
+          % (refused[:120],), refused.startswith("no brief written (%r)"
+                                                 % (M.E_USAGE,)))
+    check("bgb4 the command line drive-phase's dispatch builds for a reviewer "
+          "beside the gate is taken, and writes the beside brief: %r"
+          % (dispatched[:160],),
+          dispatched.count("running beside this review") == 1
+          and "run-old-7" not in dispatched)
 
 
 def mpath_of(root, name):

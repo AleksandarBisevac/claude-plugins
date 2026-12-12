@@ -2661,7 +2661,9 @@
       "P208.2",
       "P208.3",
       "P208.4",
-      "P208.5-z1w"
+      "P208.5-z1w",
+      "P208.6-z1w",
+      "P208.7-z1w"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -3379,7 +3381,9 @@
       "P197.3",
       "P200.7",
       "P201.2",
-      "P201.6-zs2"
+      "P201.6-zs2",
+      "P208.6-z1w",
+      "P208.7-z1w"
     ],
     "plugins/audit/commands/audit.md": [
       "P1.6",
@@ -4376,7 +4380,9 @@
       "P203.2",
       "P203.3-u1a",
       "P203.10-u1a",
-      "P208.2"
+      "P208.2",
+      "P208.6-z1w",
+      "P208.7-z1w"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -7563,7 +7569,9 @@
       "P204.5-4on",
       "P206.1",
       "P206.3-j1a",
-      "P207.6"
+      "P207.6",
+      "P208.6-z1w",
+      "P208.7-z1w"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -12780,7 +12788,9 @@
       "P208.2",
       "P208.3",
       "P208.4",
-      "P208.5-z1w"
+      "P208.5-z1w",
+      "P208.6-z1w",
+      "P208.7-z1w"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14848,7 +14858,9 @@
       "P201.10-zs2",
       "P201.11-zs2",
       "P201.13-zs2",
-      "P201.14-zs2"
+      "P201.14-zs2",
+      "P208.6-z1w",
+      "P208.7-z1w"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -15191,7 +15203,9 @@
       "P204.5-4on",
       "P206.1",
       "P206.3-j1a",
-      "P207.6"
+      "P207.6",
+      "P208.6-z1w",
+      "P208.7-z1w"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -15723,7 +15737,9 @@
       "P208.2",
       "P208.3",
       "P208.4",
-      "P208.5-z1w"
+      "P208.5-z1w",
+      "P208.6-z1w",
+      "P208.7-z1w"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -16502,7 +16518,9 @@
       "P199.21-qq3",
       "P200.1",
       "P201.1",
-      "P201.14-zs2"
+      "P201.14-zs2",
+      "P208.6-z1w",
+      "P208.7-z1w"
     ],
     "plugins/audit/scripts/ui/report/filters.js": [
       "P163.1",
@@ -17404,6 +17422,17 @@
     ],
     "changelog.d/P207.13-wcw.fixed.md": [
       "P207.13-wcw"
+    ],
+    ".claude/state/set-aside/P208/P208.2-20261211T100539Z.patch": [
+      "P208.6-z1w"
+    ],
+    "changelog.d/P208.2.changed.md": [
+      "P208.6-z1w",
+      "P208.7-z1w"
+    ],
+    "changelog.d/P208.5-z1w.changed.md": [
+      "P208.6-z1w",
+      "P208.7-z1w"
     ]
   },
   "bugs": [

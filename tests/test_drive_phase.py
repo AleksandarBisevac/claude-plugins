@@ -20571,9 +20571,7 @@ def _verb_rig(answers=None):
                 return said(args) if callable(said) else said
         if script == "audit-lookup.py" and ctx.get("project"):
             # The stock answer names a brief, and a reviewer's prompt is that
-            # brief read back: the file it names exists, holding the one
-            # recorded-gate-run section a reviewer launched beside the gate
-            # has replaced in its prompt, as the real brief does.
+            # brief read back: the file it names exists.
             held = os.path.join(ctx["project"], ".claude", "state", "briefs",
                                 "P1.1", "b.md")
             os.makedirs(os.path.dirname(held), exist_ok=True)
@@ -22461,6 +22459,11 @@ def _review_beside_launch(check, ctx):
                                   ("audit-task.py", "note")]
           and mark.get(M.REVIEW_BESIDE_FIELD)
           and mark.get("launch") in runs[1])
+    asked = [a for sc, a, _i in calls if sc == "audit-lookup.py"]
+    check("rbs1b ...and that reviewer's brief is written for a reviewer "
+          "beside the gate (`--session --beside-gate`): %r" % (asked,),
+          len(asked) == 1 and asked[0].count("--beside-gate") == 1
+          and "--session" in asked[0])
     M.spend_launch(ctx, task_u)
 
 
@@ -22901,34 +22904,23 @@ def _review_beside_child(check, ctx):
 
 
 def _review_beside_prompt(check, ctx):
-    """`rbs7`: the prompt of a reviewer launched beside the gate holds the
-    brief with its recorded-gate-run section replaced - the earlier run's id
-    gone, every other section kept, the next heading still after a blank
-    line - and a brief with no such section, or two, stops the dispatch."""
+    """`rbs7`: the brief of a reviewer launched beside the gate is written by
+    `audit-lookup.py` with `--beside-gate` beside `--session`, so the brief
+    file and the prompt both say the gate is measuring this tree; a reviewer
+    after the gate is written without it, and a writer's brief with neither.
+    The real lookup accepting what this builds is `bgb4` in its own suite."""
     M = _rbs_driver("drive_phase_rbs_prompt")
-    brief = "\n".join(["# brief", "", "## tests.add", "- a", "",
-                       M.GATE_RUN_HEADING, "runId run-old-7, status passed",
-                       "", "## Gate commands, the task's", "- c", ""])
-    text, problem = M.beside_gate_prompt(brief)
-    kept = text is not None and all(
-        line in text.split("\n") for line in ("## tests.add", "- a",
-                                              "## Gate commands, the task's",
-                                              "- c"))
-    check("rbs7 the beside prompt replaces the recorded run and keeps the "
-          "rest: %r" % ((text, problem),),
-          problem is None and kept and "run-old-7" not in text
-          and text.count(M.BESIDE_GATE_LINES) == 1
-          and (M.BESIDE_GATE_LINES + "\n\n## Gate commands") in text)
-    last, _p = M.beside_gate_prompt(brief.split("\n## Gate commands")[0])
-    check("rbs7b ...a section closing the brief is replaced to its end: %r"
-          % (last,), last is not None and "run-old-7" not in last
-          and last.endswith(M.BESIDE_GATE_LINES))
-    missing = M.beside_gate_prompt(brief.replace(M.GATE_RUN_HEADING, "## x"))
-    twice = M.beside_gate_prompt(brief + "\n" + M.GATE_RUN_HEADING + "\nr")
-    check("rbs7c ...and a brief with no such section, or two, is refused "
-          "rather than handed out: %r" % ((missing, twice),),
-          missing[0] is None and "0 " in missing[1]
-          and twice[0] is None and "2 " in twice[1])
+    task_u = _step_task()
+    beside = M.brief_args(ctx, task_u, "reviewer", True)
+    after = M.brief_args(ctx, task_u, "reviewer")
+    writer = M.brief_args(ctx, task_u, "writer")
+    check("rbs7 the beside reviewer's brief is asked for with --beside-gate "
+          "once, a reviewer after the gate and a writer without it: %r"
+          % ((beside, after, writer),),
+          beside.count("--beside-gate") == 1 and "--session" in beside
+          and "--beside-gate" not in after and "--session" in after
+          and "--beside-gate" not in writer and "--session" not in writer
+          and beside[:3] == [ctx["manifest"], "brief", "P1.1"])
 
 
 def _beside_stubs(M, plan_u, phase, src, rel):
@@ -36085,10 +36077,10 @@ def _base_auto_case(check, k02):
           and sum("audit-reviewer" in (run.get("argv") or [])
                   for run in _stub_runs(log)) == 1
           and "P1.1's base measured at" in ran)
-    # The prompt that reviewer was handed is the real brief with its
-    # recorded-gate-run section replaced, once: the real `audit-lookup.py`
-    # writes the section `beside_gate_prompt` reads, so a dispatch that
-    # forgot the rewrite, or a brief whose heading moved, shows here.
+    # The prompt that reviewer was handed is the real brief the real
+    # `audit-lookup.py` wrote for a reviewer beside the gate: a dispatch that
+    # forgot `--beside-gate`, or a lookup that no longer honours it, shows
+    # here as the recorded run printed in the beside text's place.
     prompts = []
     for top, _dirs, names in os.walk(root):
         prompts += [os.path.join(top, n) for n in names
@@ -36097,11 +36089,13 @@ def _base_auto_case(check, k02):
     for path in prompts:
         with open(path, encoding="utf-8", errors="replace") as fh:
             texts.append(fh.read())
+    lookup = _loader.load_script("audit-lookup.py", "drive_base_auto_lookup")
+    beside = "\n".join(lookup.BESIDE_GATE_LINES)
     check("bq5b ...and the reviewer beside the gate was prompted that the "
           "gate is measuring its tree, in place of the recorded run: %r"
-          % ([t.count(M.BESIDE_GATE_LINES) for t in texts],),
-          len(texts) == 1 and texts[0].count(M.BESIDE_GATE_LINES) == 1
-          and texts[0].count(M.GATE_RUN_HEADING) == 1
+          % ([t.count(beside) for t in texts],),
+          len(texts) == 1 and texts[0].count(beside) == 1
+          and texts[0].count("## The recorded gate run") == 1
           and "task.testEvidence" not in texts[0])
 
 

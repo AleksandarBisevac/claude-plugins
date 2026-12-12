@@ -7675,12 +7675,13 @@ out, and the gate may already have ended: it names the run carrying the launch's
 is filed over, green or red (`filed_over_run`), so the record outdates no run that measured the
 filed tree and a red still stands; a ledger it cannot read files nothing. The window between that
 read and `file-return`'s own read of the task's newest run is not closed - a run landing inside it
-is outdated, and the next step gates the tree again. The reviewer's prompt is its brief with the
-recorded-gate-run section replaced (`beside_gate_prompt`, `BESIDE_GATE_LINES`): it says the gate is
-measuring this tree, that its verdict is deliberately not an input and its absence no ground for
-`cannot-tell` - which would send the task back and stop the very gate - and names no earlier run,
-since one taken over a tree the round replaced would read as this round's. A brief holding that
-section other than once stops the dispatch rather than hand out a stale run. The
+is outdated, and the next step gates the tree again. The reviewer's brief is written for a
+reviewer beside the gate (`brief_args` passes `audit-lookup.py brief --beside-gate`, whose
+`BESIDE_GATE_LINES` stand where the recorded gate run would): it says the gate is measuring this
+tree, that its verdict is deliberately not an input and its absence no ground for `cannot-tell` -
+which would send the task back and stop the very gate - and names no earlier run, since one taken
+over a tree the round replaced would read as this round's. The brief file itself says so, not only
+the prompt built from it. The
 child runs the session and judges the return it left through the `sendback` point's own arm
 (`review_sends_back`), over the findings as `submit` files them (`floor_contradicted_clause`, so a
 `low` naming a contradicted clause halts the gate as the `med` it is filed as); it files and decides nothing, and exits non-zero only for a send-back, which

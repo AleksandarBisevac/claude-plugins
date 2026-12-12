@@ -549,22 +549,6 @@ REVIEWER_SESSION_RULE = (
     "is recorded cannot-tell and run again. End your last message with the "
     "return object as one JSON object and nothing after it - the drive files "
     "it.")
-# The heading of the brief's section naming the task's recorded gate run, as
-# `audit-lookup.py brief` writes it, and what the prompt of a reviewer launched
-# beside the task gate says in that section's place (`beside_gate_prompt`): the
-# run the brief names was taken over a tree this round replaced, or there is
-# none, and the run measuring this tree has not ended. An absent input reads
-# as `cannot-tell` to the reviewer, and a `cannot-tell` sends the task back,
-# which would stop the very gate the review runs beside.
-GATE_RUN_HEADING = "## The recorded gate run"
-BESIDE_GATE_LINES = (
-    "This task's gate is running beside this review, over the tree you are "
-    "reading (`drive-phase.py review-beside`). Its verdict is deliberately not "
-    "an input here, and no earlier run is printed: one was taken over a tree "
-    "this round replaced. The drive reads the gate's verdict itself, and a red "
-    "one decides whatever you return - so the gate run's absence is not a "
-    "missing input: do not answer `cannot-tell` for it, and do not run the "
-    "gate yourself.")
 # The one line the runner prints for a session that produced a result; anything
 # else it prints (could-not-run, io-error, a usage refusal) carries no session.
 _SESSION_LINE = re.compile(r"^session=(\S+) subtype=(\S+) is_error=(\S+) "
@@ -3278,8 +3262,7 @@ def dispatch(ctx, phase, task, role, tree=None, beside_gate=False):
     copy stands beside (`unsettled_stop`): an agent's edits there are what the
     next move reads as newer work and holds the tree over. `beside_gate` is a
     reviewer launched beside the task gate (`launch_review_beside`): its
-    prompt says the gate is measuring this tree and names no earlier run
-    (`beside_gate_prompt`)."""
+    brief is written for that (`brief_args`)."""
     stop = unsettled_stop(ctx, task, tree)
     if stop is not None:
         return stop
@@ -3290,10 +3273,8 @@ def dispatch(ctx, phase, task, role, tree=None, beside_gate=False):
     writer = session if role == "executor" else None
     # A reviewer here is always a session, which files nothing: its brief is
     # written without the return section an Agent reviewer's keeps.
-    out, stop = _verb_or_stop(ctx, "audit-lookup.py", [
-        ctx["manifest"], "brief", task["id"], "--role",
-        "writer" if writer else role, "--project", ctx["project"]]
-        + ([] if writer else ["--session"]))
+    out, stop = _verb_or_stop(ctx, "audit-lookup.py", brief_args(
+        ctx, task, "writer" if writer else role, beside_gate))
     if stop is not None:
         return stop
     found = re.search(r"written: (.+)$", out.strip())
@@ -3342,8 +3323,23 @@ def dispatch(ctx, phase, task, role, tree=None, beside_gate=False):
         _record, argv = open_dispatch(ctx, task, 0, lambda record: writer_argv(
             ctx, task, writer, prompt, record, tree), tree)
         return writer_said(ctx, task["id"], writer, brief, argv)
-    return reviewer_dispatch(ctx, phase, task, session, brief, tree,
-                             beside_gate=beside_gate)
+    return reviewer_dispatch(ctx, phase, task, session, brief, tree)
+
+
+def brief_args(ctx, task, role, beside_gate=False):
+    """The `audit-lookup.py` arguments writing `task`'s brief for `role`.
+    Any role but the writer is a reviewer session, which files nothing, so its
+    brief is written without the return section an Agent reviewer's keeps
+    (`--session`); `beside_gate`, a reviewer launched beside the task gate,
+    has the brief say the gate is measuring this tree and print no earlier
+    run in its place (`--beside-gate`) - the run it would name was taken over
+    a tree this round replaced, and an absent input reads as `cannot-tell`,
+    which sends the task back and stops the very gate the review runs
+    beside."""
+    return ([ctx["manifest"], "brief", task["id"], "--role", role,
+             "--project", ctx["project"]]
+            + ([] if role == "writer" else ["--session"])
+            + (["--beside-gate"] if beside_gate else []))
 
 
 # --- the writer's session ----------------------------------------------------------
@@ -3536,37 +3532,12 @@ def reviewer_session_setting(phase, session):
                   % (phase.get("id"),))
 
 
-def beside_gate_prompt(brief_text):
-    """`(text, problem)`: `brief_text` with the body of its recorded-gate-run
-    section (`GATE_RUN_HEADING`, up to the next `## ` heading) replaced by
-    `BESIDE_GATE_LINES`, for a reviewer launched beside the task gate. A brief
-    holding no such section, or more than one, is `(None, problem)`: the
-    reviewer would then be handed a run over a tree the round replaced, or no
-    word on the gate at all, and the dispatch stops rather than guess."""
-    lines = brief_text.split("\n")
-    at = [n for n, line in enumerate(lines) if line.rstrip() == GATE_RUN_HEADING]
-    if len(at) != 1:
-        return None, ("the reviewer brief holds %d `%s` sections, not one"
-                      % (len(at), GATE_RUN_HEADING))
-    start = at[0] + 1
-    end = next((n for n in range(start, len(lines))
-                if lines[n].startswith("## ")), len(lines))
-    # The blank line `audit-lookup.py`'s sections open with stays before the
-    # next heading.
-    tail = [""] if end < len(lines) else []
-    return "\n".join(lines[:start] + [BESIDE_GATE_LINES] + tail
-                     + lines[end:]), None
-
-
-def reviewer_dispatch(ctx, phase, task, session, brief, tree=None,
-                      beside_gate=False):
+def reviewer_dispatch(ctx, phase, task, session, brief, tree=None):
     """The dispatch of `task`'s per-task reviewer as a session: its prompt is
     the brief the dispatch wrote (`brief`, project-relative) whole, then
     `REVIEWER_SESSION_RULE`, written to the task's scratch the way a writer's
     prompt is its brief - so the session is handed its input and runs no
-    command to get one; the command names the reviewer role. With
-    `beside_gate` the brief's recorded-gate-run section is replaced in the
-    prompt (`beside_gate_prompt`); the brief file keeps what was written."""
+    command to get one; the command names the reviewer role."""
     setting, problem = reviewer_session_setting(phase, session)
     if problem:
         return _stopped(ctx, problem)
@@ -3579,13 +3550,6 @@ def reviewer_dispatch(ctx, phase, task, session, brief, tree=None,
             "%s's reviewer brief could not be read, so the reviewer session "
             "has no input; nothing was dispatched" % (task["id"],),
             [("brief", brief), ("read", exc)]))
-    if beside_gate:
-        brief_text, problem = beside_gate_prompt(brief_text)
-        if problem:
-            return _stopped(ctx, paths_last(
-                "%s's reviewer cannot be launched beside the gate: %s, so its "
-                "prompt cannot say the gate is measuring this tree; nothing "
-                "was dispatched" % (task["id"], problem), [("brief", brief)]))
     seq = writer_state(ctx, task, REVIEWER_KEY)["seq"]
     prompt = os.path.join(sessions_dir(ctx), "scratch", task["id"],
                           "reviewer-%s.%d.prompt" % (start_key(task), seq))
