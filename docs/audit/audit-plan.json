@@ -2662,7 +2662,9 @@
       "P210.1",
       "P210.2",
       "P210.3",
-      "P210.4"
+      "P210.4",
+      "P210.6-meb",
+      "P210.8-meb"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -5416,7 +5418,9 @@
       "P169.37-6l3",
       "P169.43-6l3",
       "P197.2",
-      "P197.35-m4f"
+      "P197.35-m4f",
+      "P210.3",
+      "P210.8-meb"
     ],
     "plugins/audit/scripts/governance/_journal_io.py": [
       "P29.3",
@@ -5584,7 +5588,9 @@
       "P175.1",
       "P195.3",
       "P195.13-fj9",
-      "P195.15-fj9"
+      "P195.15-fj9",
+      "P210.3",
+      "P210.8-meb"
     ],
     "plugins/audit/scripts/governance/_tree_stamp.py": [
       "P43.4",
@@ -5775,7 +5781,8 @@
       "P197.35-m4f",
       "P199.24-qq3",
       "P199.25-qq3",
-      "P210.3"
+      "P210.3",
+      "P210.8-meb"
     ],
     "plugins/audit/scripts/governance/record-risk-confirmation.py": [
       "P42.6",
@@ -6683,7 +6690,8 @@
       "P199.34-qq3",
       "P200.2",
       "P210.3",
-      "P210.4"
+      "P210.4",
+      "P210.8-meb"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -7306,7 +7314,8 @@
       "P131.1",
       "P131.2",
       "P155.1",
-      "P169.32-6l3"
+      "P169.32-6l3",
+      "P210.6-meb"
     ],
     "plugins/audit/scripts/status/_doctor_trail.py": [
       "P36.9",
@@ -14573,7 +14582,8 @@
       "P169.37-6l3",
       "P169.43-6l3",
       "P197.35-m4f",
-      "P210.3"
+      "P210.3",
+      "P210.8-meb"
     ],
     "tests/test__journal_io.py": [
       "P131.1",
@@ -15326,7 +15336,8 @@
       "P200.6",
       "P201.16-zs2",
       "P210.3",
-      "P210.4"
+      "P210.4",
+      "P210.8-meb"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -15416,7 +15427,8 @@
       "P199.24-qq3",
       "P199.25-qq3",
       "P201.16-zs2",
-      "P210.3"
+      "P210.3",
+      "P210.8-meb"
     ],
     "tests/test_derive_phase_gate.py": [
       "P131.1",
@@ -17412,11 +17424,15 @@
     "changelog.d/P207.13-wcw.fixed.md": [
       "P207.13-wcw"
     ],
-    "plugins/audit/scripts/manifest/_invariants.py": [
-      "P210.3"
-    ],
     "changelog.d/P210.2.changed.md": [
       "P210.2"
+    ],
+    "changelog.d/P210.3.fixed.md": [
+      "P210.3",
+      "P210.8-meb"
+    ],
+    "changelog.d/P210.6-meb.fixed.md": [
+      "P210.6-meb"
     ]
   },
   "bugs": [

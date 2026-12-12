@@ -15,12 +15,18 @@ import contextlib
 import io
 import json
 import os
+import pathlib
+import shlex
+import shutil
+import subprocess
 import sys
 
 import _harness                                    # sets sys.path for scripts/ + hooks/
 import _output                                     # noqa: E402
 from _output import safe_stdio                     # noqa: E402
 import _claude_home as M                           # noqa: E402
+import _doctor_report as base                      # noqa: E402
+import _doctor_setup as D                          # noqa: E402
 import _loader                                     # noqa: E402
 
 V = _loader.load_script("audit-version.py", modname="audit_version_for_home")
@@ -101,8 +107,171 @@ def _cases(check):
           moved == [])
 
     _usage_cases(check, root)
+    _shared_path_cases(check, root)
+    if shutil.which("git"):
+        _row_cases(check, root)
+    else:
+        _harness.skip(check, "ch23-ch27 the doctor row over a shared cache", "git",
+                      "git is not on PATH")
 
 
+# --- several records on one install path -------------------------------------
+def _record(scope, cache, sha, stamp, project=None):
+    out = {"scope": scope, "installPath": cache, "version": "1.0.0",
+           "gitCommitSha": sha, "lastUpdated": "2026-01-%sT00:00:00.000Z" % stamp}
+    if project:
+        out["projectPath"] = project
+    return out
+
+
+def _shared_path_cases(check, root):
+    """Several records on ONE install path. The other project's record is listed
+    first everywhere, so a lookup on the path alone answers with it."""
+    here = os.path.join(root, "shared-here")
+    other = os.path.join(root, "shared-other")
+    cache = os.path.join(root, "shared-cache")
+    for path in (here, other, cache):
+        os.makedirs(path)
+    mine, theirs, users = "c" * 40, "d" * 40, "e" * 40
+
+    def resolve(name, entries):
+        home = _install_home(os.path.join(root, name), entries)
+        return M.install_record(cache, home, here)[0]
+
+    rec = resolve("s1", [_record("project", cache, theirs, "09", other),
+                         _record("project", cache, mine, "01", here)])
+    check("ch17 two project records sharing one installPath resolve to the one "
+          "whose projectPath is the asked project, not the first on the path: %r"
+          % (rec,), rec["gitCommitSha"] == mine)
+    later = rec.get("rewrittenBy") or {}
+    check("ch18 ...and the other project's NEWER install is carried as the one "
+          "that rewrote the shared cache, with its path and commit: %r" % (rec,),
+          later.get("project") == other and later.get("gitCommitSha") == theirs)
+
+    rec = resolve("s2", [_record("project", cache, theirs, "09", other),
+                         _record("user", cache, users, "01")])
+    check("ch19 with no record for the asked project the user-scope record is "
+          "used: %r" % (rec,),
+          rec["gitCommitSha"] == users and rec["scope"] == "user")
+
+    # The second direction: no rewrite is claimed when this project's install is
+    # the newest, nor when the newer record names the same commit.
+    own_newest = resolve("s3", [_record("project", cache, theirs, "01", other),
+                                _record("project", cache, mine, "09", here)])
+    same_commit = resolve("s4", [_record("project", cache, mine, "09", other),
+                                 _record("project", cache, mine, "01", here)])
+    tied = resolve("s4b", [_record("project", cache, theirs, "01", other),
+                           _record("project", cache, mine, "01", here)])
+    check("ch20 no rewrite is claimed when this project's install is the newest, "
+          "when the newer record names the same commit, or when neither is later "
+          "than the other: %r %r %r" % (own_newest, same_commit, tied),
+          own_newest["rewrittenBy"] is None and same_commit["rewrittenBy"] is None
+          and tied["rewrittenBy"] is None and own_newest["gitCommitSha"] == mine)
+
+    nobody = resolve("s5", [_record("project", cache, theirs, "01", other),
+                            _record("local", cache, users, "09", other + "-b")])
+    check("ch21 with no record for this project and none at user scope, the "
+          "newest record on the path answers and is named as the rewriter: %r"
+          % (nobody,),
+          nobody["gitCommitSha"] == users
+          and (nobody["rewrittenBy"] or {}).get("project") == other + "-b")
+
+    layered = [_record("user", cache, users, "01"),
+               _record("local", cache, theirs, "01", here)]
+    local = resolve("s6", layered)
+    both = resolve("s7", layered + [_record("project", cache, mine, "01", here)])
+    check("ch22 this project's local record is chosen before the user one, and "
+          "its project record before both: %r %r" % (local, both),
+          local["gitCommitSha"] == theirs and both["gitCommitSha"] == mine)
+
+
+def _git(cwd, *args):
+    return subprocess.run(["git", "-C", cwd, "-c", "user.email=t@t.invalid",
+                           "-c", "user.name=t", "-c", "commit.gpgsign=false"]
+                          + list(args), stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, universal_newlines=True,
+                          check=True).stdout.strip()
+
+
+def _row(cache, home, project):
+    got = D.plugin_integrity(cache, project=project, home=home)
+    rep = base.Report()
+    D.check_plugin_files(rep, project, plugin_root=cache, integrity=got)
+    rows = [r for r in rep.rows if r["check"] == "plugin files"]
+    return got, rows[0]
+
+
+def _row_cases(check, root):
+    """The row itself: a cache holding the SECOND commit, this project's record
+    naming the first, another project's later record naming the second."""
+    top = os.path.join(root, "row")
+    here, other = os.path.join(top, "here"), os.path.join(top, "other")
+    source = os.path.join(top, "source")
+    src = os.path.join(source, "plugins", "audit")
+    for path in (here, other, src):
+        os.makedirs(path)
+    _write(os.path.join(source, ".claude-plugin", "marketplace.json"),
+           {"plugins": [{"name": "audit", "source": "./plugins/audit"}]})
+    _git(source, "init", "-q")
+    shas = []
+    for text in ("x = 1\n", "x = 2\n"):
+        _write(os.path.join(src, "hooks", "guard.py"), text)
+        _git(source, "add", "-A")
+        _git(source, "commit", "-qm", "release")
+        shas.append(_git(source, "rev-parse", "HEAD"))
+    cache = os.path.join(top, "cache")
+    shutil.copytree(src, cache)
+
+    def home_with(name, clone, entries):
+        home = _install_home(os.path.join(top, name), entries)
+        _write(os.path.join(home, "plugins", "known_marketplaces.json"),
+               {"qg": {"installLocation": clone}})
+        return home
+
+    home = home_with("h1", source, [
+        _record("project", cache, shas[1], "09", other),
+        _record("project", cache, shas[0], "01", here)])
+    got, row = _row(cache, home, here)
+    check("ch23 a cache a later install from another project rewrote is compared "
+          "with THAT commit: OK, never a mismatch, and the row names the other "
+          "project and says it rewrote the shared cache: %r %r" % (got, row),
+          got["verdict"] == "clean" and got["commit"] == shas[1][:12]
+          and row["level"] == "OK" and "rewrote the shared cache" in row["detail"]
+          and other in row["detail"])
+    _write(os.path.join(cache, "hooks", "guard.py"), "x = 3\n")
+    got, row = _row(cache, home, here)
+    check("ch24 ...while a cache matching NEITHER commit still reads modified: "
+          "%r %r" % (got, row),
+          got["verdict"] == "modified" and got["modified"] == ["hooks/guard.py"]
+          and row["level"] == "WARNING")
+
+    _write(os.path.join(cache, "hooks", "guard.py"), "x = 2\n")
+    mine = home_with("h1b", source, [
+        _record("project", cache, shas[0], "01", other),
+        _record("project", cache, shas[1], "09", here)])
+    got, row = _row(cache, mine, here)
+    check("ch27 when this project's install is the newest, the row claims no "
+          "rewrite - the case that fails if doctor stops passing the project "
+          "down to the record lookup: %r %r" % (got, row),
+          got["verdict"] == "clean" and "rewrote" not in row["detail"])
+
+    shallow = os.path.join(top, "shallow")
+    _git(top, "clone", "-q", "--depth", "1", pathlib.Path(source).as_uri(), shallow)
+    home = home_with("h2", shallow, [_record("user", cache, shas[0], "01")])
+    got, row = _row(cache, home, here)
+    check("ch25 a shallow marketplace clone that cannot produce the commit names "
+          "the unshallow command for THAT clone as the fix: %r %r" % (got, row),
+          got["verdict"] == "unverifiable" and "cannot produce" in row["detail"]
+          and "git -C %s fetch --unshallow" % (shlex.quote(shallow),)
+          in row["fix"])
+    home = home_with("h3", source, [_record("user", cache, "f" * 40, "01")])
+    got, row = _row(cache, home, here)
+    check("ch26 ...and a COMPLETE clone that lacks the commit is not told to "
+          "unshallow: %r %r" % (got, row),
+          got["verdict"] == "unverifiable" and "unshallow" not in row["fix"])
+
+
+# --- the usage hint -----------------------------------------------------------
 def _usage_error(home, project, version, plugin_root, argv=("verify",)):
     """The stderr a hooked parser prints for `argv`, and its exit code.
 

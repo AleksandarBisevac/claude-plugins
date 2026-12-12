@@ -3812,7 +3812,11 @@ The readers of Claude Code's own install records, moved down from `audit-version
 of two undocumented files is a second answer about what is installed. `claude_home`,
 `read_json`, `installed_plugins`, `marketplace_of`, `marketplace_facts` and
 `installed_copies` are `/audit:version`'s, unchanged; `install_record` finds the record for
-one exact install path - the marketplace and the `gitCommitSha` it was made from - and
+one exact install path as a given project sees it - the marketplace and the `gitCommitSha` it
+was made from. Installs from several projects share one cache directory and need not name one
+commit, so the project's own record is chosen (project, then local, then user scope), and when
+a newer record on the path names another commit it is returned beside it as `rewrittenBy`:
+`/audit:doctor` compares the cache with that commit and says which install rewrote it.
 `marketplace_source` finds the clone `known_marketplaces.json` names and the plugin's directory
 inside it off the clone's own `marketplace.json`. Every reader is fail-open: a missing,
 malformed or differently shaped record is None beside the sentence saying why, and the caller
