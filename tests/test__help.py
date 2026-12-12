@@ -708,6 +708,44 @@ def _cases(check):
           "grows them by more than its description",
           len(set(_wm2[:4])) == 1 and _wm2[4] > _wm2[0] + 60000,
           "tree/copy/small/big/unmarked %r" % (_wm2,))
+    # A mark reached through a union. `anyOf [{$ref}, {type: null}]` is the
+    # nullable mount of a marked `$def`; a `oneOf` whose second branch is an
+    # author's shape is not the plugin's record, and is the allow case.
+    _uroot = _schema_root(
+        {"zzNullableMount": {"anyOf": [{"$ref": "#/$defs/zzUnionShape"},
+                                       {"type": "null"}]},
+         "zzMixedMount": {"oneOf": [{"$ref": "#/$defs/zzUnionShape"},
+                                    {"type": "string",
+                                     "description": "An author's own value."}]}},
+        {"zzUnionShape": {"readOnly": True, "type": "object",
+                          "description": "A union probe shape.",
+                          "properties": {"zzUnionAt": {
+                              "type": "string",
+                              "description": "When the union shape was written."}}}})
+    _udefs = {"zzUnionShape": {"readOnly": True}}
+    _ufields = (M.tables(_uroot).get("fields") or {}).get("manifest") or {}
+    _utext = _served_text(_uroot)
+    check("wm1b a $def marked readOnly and mounted through anyOf [{$ref}, "
+          "{type: null}] is written_by_plugin and absent from the served "
+          "tables with everything under it",
+          M.written_by_plugin(
+              {"anyOf": [{"$ref": "#/$defs/zzUnionShape"}, {"type": "null"}]},
+              _udefs)
+          and "phases[].zzNullableMount" not in _ufields
+          and "zzUnionAt" not in _utext,
+          "nullable mount served %r, shape strings served %r"
+          % ("phases[].zzNullableMount" in _ufields, "zzUnionAt" in _utext))
+    check("wm1c a oneOf whose second branch is an unmarked author shape is not "
+          "written_by_plugin and stays served; a union of nothing but null, "
+          "and a $ref loop, are not marked either",
+          not M.written_by_plugin(
+              {"oneOf": [{"$ref": "#/$defs/zzUnionShape"},
+                         {"type": "string"}]}, _udefs)
+          and "phases[].zzMixedMount" in _ufields
+          and not M.written_by_plugin({"anyOf": [{"type": "null"}]}, _udefs)
+          and not M.written_by_plugin(
+              {"$ref": "#/$defs/a"}, {"a": {"$ref": "#/$defs/a"}}),
+          "mixed mount served %r" % ("phases[].zzMixedMount" in _ufields))
     # The drive's record is typed again: every field a stop or an answer
     # requires carries its type, `options` is a list of words, and the reader
     # that validates the plan refuses a wrong type rather than passing it.

@@ -414,6 +414,35 @@ def _earliest_cases(check):
     r = M.merge3(plan(None), plan(early), plan("yesterday"))
     check("es2 a stamp not in the recorder's form orders nothing: it stays a "
           "conflict", len(r["conflicts"]) == 1)
+    r = M.merge3(plan(None), plan("2026-19-99T99:99:99Z"), plan(early))
+    check("es3 a stamp in the recorder's shape naming an impossible date orders "
+          "nothing either: it stays a conflict instead of winning on string order",
+          len(r["conflicts"]) == 1)
+
+    # `meta.evidenceSince` is an object: its moment is its `at`, and the boundary
+    # is the earlier one, so two branches each stamping a first record agree.
+    def since_plan(at, written=None, reason="first recorded run"):
+        doc = _base()
+        if at is not None:
+            doc["meta"]["evidenceSince"] = {"written": written or at, "at": at,
+                                            "basis": reason}
+        return doc
+    b = since_plan(None)
+    r = M.merge3(b, since_plan(late), since_plan(early))
+    rev = M.merge3(b, since_plan(early), since_plan(late))
+    check("es4 meta.evidenceSince stamped on both branches merges to the earlier "
+          "one's block whole, either way round, with no conflict",
+          r["conflicts"] == [] and rev["conflicts"] == []
+          and r["doc"]["meta"]["evidenceSince"] == since_plan(early)["meta"]["evidenceSince"]
+          and _dump(r["doc"]) == _dump(rev["doc"]), (r["conflicts"], rev["conflicts"]))
+    # Two different blocks naming one moment: neither is the earlier, and taking
+    # one would make the merge depend on which side is "ours".
+    r = M.merge3(b, since_plan(early, reason="one"), since_plan(early, reason="two"))
+    check("es5 two evidenceSince blocks of the same moment that differ are one "
+          "conflict rather than a pick by side", len(r["conflicts"]) == 1)
+    r = M.merge3(b, since_plan("2026-19-99T99:99:99Z"), since_plan(early))
+    check("es6 an evidenceSince whose `at` names no real moment stays a conflict",
+          len(r["conflicts"]) == 1)
 
 
 # --- a value that means "the newest one" ----------------------------------------
@@ -498,6 +527,37 @@ def _newest_cases(check):
           [c["path"] for c in r["conflicts"]] == ["meta.lastFullRun"]
           and "theirs' run carries no moment" in r["conflicts"][0]["reason"],
           r["conflicts"])
+    # The shape of a stamp is not a moment: month 19, day 99 has the recorder's form
+    # and names nothing, so it must not beat a real run on string order. Both ways
+    # round, since the larger string wins on one side and loses on the other.
+    ghost = dict(red_early, at="2026-19-99T99:99:99Z")
+    for o_run, t_run, who in ((ghost, red_late, "ours'"), (red_late, ghost, "theirs'")):
+        r = M.merge3(b, _full_runs(o_run, h0), _full_runs(t_run, h0))
+        check("nw9 a run whose moment is an impossible date in the recorder's shape "
+              "is a conflict naming it as carrying no moment, never the side that "
+              "wins on string order (%s)" % (who,),
+              [c["path"] for c in r["conflicts"]] == ["meta.lastFullRun"]
+              and "%s run carries no moment" % (who,) in r["conflicts"][0]["reason"],
+              r["conflicts"])
+    # A real moment in another spelling is not "no moment": the reason says which.
+    for spelled in ("2026-01-01T00:00:00+02:00", "2026-01-01T00:00:00.5Z"):
+        offset = dict(red_early, at=spelled)
+        r = M.merge3(b, _full_runs(red_late, h0), _full_runs(offset, h0))
+        reason = r["conflicts"][0]["reason"] if r["conflicts"] else ""
+        check("nw10 a run whose `at` is %s conflicts with the reason that it carries "
+              "a moment not in the recorder's form, not that it carries none"
+              % (spelled,),
+              [c["path"] for c in r["conflicts"]] == ["meta.lastFullRun"]
+              and "theirs' run carries a moment" in reason
+              and "not in the recorder's form" in reason
+              and "carries no moment" not in reason, r["conflicts"])
+    # ...and when the two sides fail differently, each is told its own reason.
+    r = M.merge3(b, _full_runs(ghost, h0), _full_runs(offset, h0))
+    reason = r["conflicts"][0]["reason"] if r["conflicts"] else ""
+    check("nw11 two runs that carry no readable moment for different reasons are one "
+          "conflict naming each side's own reason",
+          "ours' run carries no moment" in reason
+          and "theirs' run carries a moment" in reason, r["conflicts"])
     # Deleted on one side, recorded on the other: still the delete-vs-change conflict.
     r = M.merge3(b, _full_runs(None, h0), _full_runs(red_late, h0))
     check("nw8 a record deleted on one branch and replaced on the other is still a "

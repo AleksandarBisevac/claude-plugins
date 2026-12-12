@@ -77,7 +77,19 @@ EXCEPTION:
   until this hook's Post was a window in which a shell write could take it
   from an edit already allowed. The exclusive take (`_config.take_trivial_slot`)
   means two files racing the slot cannot both win it. The cost is the
-  stricter direction: an edit refused after its Pre has still spent the slot.
+  stricter direction: an edit refused after its Pre has still spent the slot
+  for every other file.
+  BUT A TAKE IS NOT AN EDIT. Anything handing this hook a Pre payload takes
+  the slot, an executor asking by hand whether an edit would pass included,
+  so the take alone never vouches for its own file. The Post pass CONFIRMS
+  the take (`_config.confirm_trivial_slot`), and a later edit of the slot's
+  file is "already being worked" only once confirmed or once git lists the
+  file changed from HEAD (`_config.file_differs_from_head`). An unconfirmed
+  take of an unchanged file is graded as a fresh take of that same file:
+  allowed when small, graded on the tier when large. guard-secrets-read's
+  shell takes are never confirmed (it has no Post pass); its own verdicts
+  read the slot unchanged, and an Edit of a file a shell write took is
+  waved through once that write has changed it.
 
 Contract: a block emits {"hookSpecificOutput": {"permissionDecision": "deny",
 "permissionDecisionReason": ...}} on stdout and exits 0 (the deprecated exit-2 +
@@ -1106,24 +1118,46 @@ def decide(data, *, cfg=None, state_dir=None, logs_dir=None,
     #    slot was free between an Edit's Pre allow and its Post: a shell write
     #    in that window took it, and the Edit's own Post then found its file
     #    a second one - after it had landed - so every later edit of it was
-    #    refused. The Post pass confirms: the file is in the slot by then. It
-    #    takes the slot only when the Pre pass did not (no Pre ran, or the
-    #    state directory refused the write then). A Pre take whose edit a
-    #    sibling hook or the operator then refuses has still spent the slot -
+    #    refused. The Post pass CONFIRMS (`_config.confirm_trivial_slot`):
+    #    the file is in the slot by then, and the slot records that its edit
+    #    happened. It takes the slot only when the Pre pass did not (no Pre
+    #    ran, or the state directory refused the write then), and that take is
+    #    confirmed as it is made. A Pre take whose edit a sibling hook or the
+    #    operator then refuses has still spent the slot for every OTHER file -
     #    the stricter direction, the one the shell arm already pays.
+    #
+    #    A TAKE IS NOT AN EDIT, so it does not vouch for its own file. A Pre
+    #    payload with no edit behind it - an executor running this hook by
+    #    hand to ask whether an edit would pass - takes the slot exactly as a
+    #    real edit does, and reading the take alone as "already being worked"
+    #    let every later edit of that file through, at any size. So the
+    #    slot's own file is waved through only when an edit is evidenced: its
+    #    Post confirmed it, or git lists the file changed from HEAD
+    #    (`_config.file_differs_from_head`, asked only on this path). Without
+    #    either, the file is graded as if the slot were free for it and taken
+    #    again - allowed when small, graded on the tier when large - and the
+    #    slot still names it, so a second file is refused as before.
     #    KEYED BY THE WRITER (`_config.slot_key`): the main loop, or the one
     #    dispatched agent whose call this is.
     slot_id = _config.slot_key(data)
     files_list = _config.trivial_slot(sd, slot_id)
+    retake = False
 
     if rel in files_list:
-        return ("allow", "already being worked: %s" % rel)
+        if commit_state:
+            _config.confirm_trivial_slot(sd, slot_id, rel)
+            return ("allow", "already being worked: %s" % rel)
+        if (_config.trivial_slot_confirmed(sd, slot_id, rel)
+                or _config.file_differs_from_head(root, rel)):
+            return ("allow", "already being worked: %s" % rel)
+        files_list, retake = [], True
 
     magnitude = _change_magnitude(tool, ti)
 
     if len(files_list) == 0 and magnitude <= threshold:
-        took = _config.take_trivial_slot(sd, slot_id, [rel],
-                                         owner=_config.slot_owner_of(data))
+        took = True if retake else _config.take_trivial_slot(
+            sd, slot_id, [rel], owner=_config.slot_owner_of(data),
+            confirmed=commit_state)
         if took is True:
             _config.append_gate_event(ld, {
                 "event": "allow.trivial", "file": rel, "mode": "allow",
@@ -1139,9 +1173,12 @@ def decide(data, *, cfg=None, state_dir=None, logs_dir=None,
                     "first trivial code file (magnitude %d), but the slot "
                     "could not be recorded: %s" % (magnitude, rel))
         # Lost the race: another write took the slot first, so this file is
-        # graded against it like any second file.
+        # graded against it like any second file. A winner holding this same
+        # file is this file's take; at Post it is confirmed, since the edit ran.
         files_list = _config.trivial_slot(sd, slot_id)
         if rel in files_list:
+            if commit_state:
+                _config.confirm_trivial_slot(sd, slot_id, rel)
             return ("allow", "already being worked: %s" % rel)
 
     reason = (
@@ -1213,6 +1250,23 @@ def decide(data, *, cfg=None, state_dir=None, logs_dir=None,
                 "reason": reason, "sessionId": session_id})
             if not repeat:
                 _record_warned(sd, session_id, warned + [rel])
+        if state.get("unreadable"):
+            # ONLY A PINNED warn REACHES HERE WITH A PLAN THAT WILL NOT READ -
+            # unpinned, such a plan holds phases and is refused. "Start one"
+            # is no remedy for a plan that declares and starts nothing: the
+            # remedy is the repair `plan_gate_cause` names, said every time
+            # because it is not the session-wide paragraph the throttle
+            # above relays once.
+            return (
+                "warn",
+                "Tell the human this verbatim: "
+                "%s is not covered by an in_progress task (%s). The edit has "
+                "already been made - this tier does not stop anything.\n%s\n"
+                "Repair the plan file named above, then the gate can say "
+                "what covers this file."
+                % (rel, reason,
+                   _config.plan_gate_cause(cfg, state, manifest_rel)),
+            )
         if warned:
             return (
                 "warn",

@@ -5,11 +5,17 @@ The commands around the audit trail: append a row, verify the chain, show it, ar
     audit-journal.py append   --action <a> [--target <path>] [--summary <text>]
     audit-journal.py verify   [--json]      (the trail AND the evidence ledger)
     audit-journal.py show     [--limit N] [--json] [--target <path>]
+                              [--action <a>] [--task <id>] [--since <ts>]
+                              [--session <id>]
     audit-journal.py archive  [--before YYYY-MM]
     audit-journal.py merge    --file <journal or evidence file>
                               [--ours F --theirs F] [--dry-run] [--json]
     audit-journal.py sessions [--json]
       (every command takes --project DIR; default the current directory)
+
+One parser serves every command, so a flag the chosen command does not read is
+refused by name (`VERB_FLAGS`) instead of being accepted and ignored. `show`'s
+filters all apply together, over every row, before `--limit` takes the newest.
 
 Exit codes: 0 healthy (warnings allowed) - 1 findings (the chain does not hold,
 or a merge refused) - 2 usage error.
@@ -85,6 +91,7 @@ _output.install_path()
 
 import _claude_home  # noqa: E402  (a usage error names this copy and a newer installed one)
 import _journal_io  # noqa: E402  (the trail this command is a front end for)
+import _usage_core  # noqa: E402  (the one stamp parser, which `show --since` is read by)
 import _evidence_io  # noqa: E402  (the OTHER chained record `verify` now reads)
 
 # The trail, under the names this command has always called it by. NOT copies:
@@ -1030,18 +1037,91 @@ def cmd_archive(args, out):
     return 1 if failed else 0
 
 
-def cmd_show(args, out):
-    project = os.path.abspath(args.project)
-    rows = read_all(project)
+def _row_details(row):
+    details = row.get("details")
+    return details if isinstance(details, dict) else {}
+
+
+def _about_task(row, task):
+    """Is `row` about `task`: its target, an id its details name, or the id of
+    one of its recorded changes (the only place a hand edit of the plan names
+    the task)."""
+    details = _row_details(row)
+    changes = details.get("changes")
+    named = [row.get("target"), details.get("taskId"), details.get("fromId"),
+             details.get("toId")]
+    if isinstance(changes, list):
+        named += [c.get("id") for c in changes if isinstance(c, dict)]
+    return task in named
+
+
+def _changes_cut(row):
+    """Did the writer drop some of this row's changes to fit its size bound? The
+    ids it dropped cannot be matched, whatever task they named."""
+    details = _row_details(row)
+    changes = details.get("changes")
+    return bool(details.get("truncated")) and (
+        len(changes) >= MAX_CHANGES if isinstance(changes, list)
+        else bool(changes))
+
+
+def _of_session(row, session):
+    """Written by `session` under either id the row carries, or the record of
+    that session's run (`details.session`)."""
+    actor = row.get("actor") or {}
+    return session in (actor.get("sessionId"), actor.get("envSessionId"),
+                       _row_details(row).get("session"))
+
+
+def filter_rows(rows, args):
+    """`(kept, notes)`: the rows passing every filter `args` names, and a line
+    for each kind of row a filter could not judge and therefore left out."""
+    notes = []
+    if args.action:
+        rows = [r for r in rows if r.get("action") == args.action]
     if args.target:
         rows = [r for r in rows if r.get("target") == args.target]
+    if args.session:
+        rows = [r for r in rows if _of_session(r, args.session)]
+    if args.since:
+        since = _usage_core.parse_ts(args.since)
+        moments = [(r, _journal_io.row_moment(r)) for r in rows]
+        undated = sum(1 for _r, moment in moments if moment is None)
+        if undated:
+            notes.append("[audit-journal] left out by --since: %d row(s) whose "
+                         "ts names no moment" % undated)
+        rows = [r for r, moment in moments
+                if moment is not None and moment >= since]
+    if args.task:
+        cut = sum(1 for r in rows
+                  if _changes_cut(r) and not _about_task(r, args.task))
+        if cut:
+            notes.append("[audit-journal] left out by --task: %d row(s) whose "
+                         "list of changes was cut when written, so whether "
+                         "they are about %s cannot be read" % (cut, args.task))
+        rows = [r for r in rows if _about_task(r, args.task)]
+    return rows, notes
+
+
+def cmd_show(args, out):
+    project = os.path.abspath(args.project)
+    every = read_all(project)
+    rows, notes = filter_rows(every, args)
     if args.limit > 0:
         rows = rows[-args.limit:]
+    for note in notes:
+        # Beside the JSON rather than in it: stdout stays one list.
+        if args.as_json:
+            sys.stderr.write(note + "\n")
+        else:
+            out(note)
     if args.as_json:
         out(json.dumps(rows, indent=2, sort_keys=True))
         return 0
     if not rows:
-        out("[audit-journal] no rows")
+        out("[audit-journal] no rows%s"
+            % (" match the filters, out of %d in the journal" % len(every)
+               if every else ""))
         return 0
     for r in rows:
         actor = r.get("actor") or {}
@@ -1060,30 +1140,97 @@ def cmd_show(args, out):
 
 
 # --- the argument surface -----------------------------------------------------
+# What each command reads, as parser dests. `project` is read by all of them.
+VERB_FLAGS = {
+    "append": ("action", "target", "summary", "details", "via", "author",
+               "session"),
+    "verify": ("as_json",),
+    "show": ("action", "target", "task", "since", "session", "limit",
+             "as_json"),
+    "archive": ("before",),
+    "merge": ("file", "ours", "theirs", "dry_run", "author", "session",
+              "as_json"),
+    "sessions": ("as_json",),
+}
+SHOW_FILTERS = ("action", "target", "task", "since", "session")
+FLAG_DEFAULTS = {
+    "project": ".", "before": "", "action": "", "target": "", "task": None,
+    "since": None, "summary": "", "details": None, "file": "", "ours": "",
+    "theirs": "", "dry_run": False, "via": "cli", "author": None,
+    "session": None, "limit": 20, "as_json": False,
+}
+
+
+def misplaced_flag_refusal(verb, supplied, spelled):
+    """The refusal naming every flag in `supplied` that `verb` does not read,
+    or None when there are none."""
+    stray = sorted(d for d in supplied
+                   if d != "project" and d not in VERB_FLAGS[verb])
+    if not stray:
+        return None
+    lines = ["[audit-journal] `%s` does not read %s. Nothing was written."
+             % (verb, ", ".join(spelled[d] for d in stray))]
+    for dest in stray:
+        lines.append("  %s is read by: %s" % (spelled[dest], ", ".join(
+            "`%s`" % v for v in sorted(VERB_FLAGS) if dest in VERB_FLAGS[v])))
+    return "\n".join(lines)
+
+
+def show_filter_refusal(args, supplied):
+    """Why a filter `show` was given cannot be applied, or None."""
+    for dest in SHOW_FILTERS:
+        # An empty value is an unset shell variable, and filtering by nothing
+        # would print every row as though they had matched.
+        if dest in supplied and not getattr(args, dest).strip():
+            return "[audit-journal] --%s needs a value, and got an empty one" % dest
+    if args.since:
+        problem = _usage_core.stamp_problem(args.since)
+        if problem:
+            return "[audit-journal] --since %r: %s" % (args.since, problem)
+    return None
+
+
 def main(argv, out=print):
-    p = argparse.ArgumentParser(prog="audit-journal.py", add_help=True)
+    # SUPPRESS leaves a flag nobody passed out of the namespace, which is how a
+    # passed one is told from its default. `FLAG_DEFAULTS` fills in the rest.
+    p = argparse.ArgumentParser(prog="audit-journal.py", add_help=True,
+                                argument_default=argparse.SUPPRESS)
     p.add_argument("command", choices=["append", "verify", "show", "archive",
                                        "merge", "sessions"])
-    p.add_argument("--project", default=".")
-    p.add_argument("--before", default="")
-    p.add_argument("--action", default="")
-    p.add_argument("--target", default="")
-    p.add_argument("--summary", default="")
-    p.add_argument("--details", default=None)
-    p.add_argument("--file", default="")
-    p.add_argument("--ours", default="")
-    p.add_argument("--theirs", default="")
+    p.add_argument("--project")
+    p.add_argument("--before")
+    p.add_argument("--action")
+    p.add_argument("--target")
+    p.add_argument("--task")
+    p.add_argument("--since")
+    p.add_argument("--summary")
+    p.add_argument("--details")
+    p.add_argument("--file")
+    p.add_argument("--ours")
+    p.add_argument("--theirs")
     p.add_argument("--dry-run", action="store_true", dest="dry_run")
-    p.add_argument("--via", default="cli")
-    p.add_argument("--author", default=None)
-    p.add_argument("--session", default=None)
-    p.add_argument("--limit", type=int, default=20)
+    p.add_argument("--via")
+    p.add_argument("--author")
+    p.add_argument("--session")
+    p.add_argument("--limit", type=int)
     p.add_argument("--json", action="store_true", dest="as_json")
     _claude_home.attach_usage_hint(p)
     try:
         args = p.parse_args(argv)
     except SystemExit as exc:
         return 2 if exc.code else 0
+    supplied = [dest for dest in vars(args) if dest != "command"]
+    for dest, default in FLAG_DEFAULTS.items():
+        setattr(args, dest, getattr(args, dest, default))
+    refusal = misplaced_flag_refusal(
+        args.command, supplied,
+        dict((a.dest, a.option_strings[0]) for a in p._actions
+             if a.option_strings))
+    if refusal is None and args.command == "show":
+        refusal = show_filter_refusal(args, supplied)
+    if refusal:
+        out(refusal)
+        return 2
     if not os.path.isdir(args.project):
         out("[audit-journal] not a directory: %s" % args.project)
         return 2

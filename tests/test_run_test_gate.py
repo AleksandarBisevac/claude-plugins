@@ -18320,11 +18320,14 @@ def _counts_sample_cases(check):
         "tests/test_%03d.py" % (i,) for i in range(300))
     basis = M.counts_basis([{"name": long_name, "ran": None}], ())
     budget = getattr(M, "SAMPLE_BUDGET", 0)
+    # `some_of` bounds the rendered item itself, so the name `sample_name` cut is
+    # cut again to the budget and ends in the sampler's own mark.
+    mark = _output.CUT_MARK
     check("cs1 A STEP NAME LONGER THAN THE SAMPLE BUDGET is cut to it in the "
-          "count's basis, saying how much was left out: %d characters, %r"
+          "count's basis, saying it was cut: %d characters, %r"
           % (len(basis), basis[-120:]),
           len(basis) < budget + 200 and long_name not in basis
-          and long_name[:budget] in basis and "more characters" in basis)
+          and long_name[:budget - len(mark)] in basis and mark in basis)
     short = M.counts_basis([{"name": "sweep", "ran": None},
                             {"name": "lint", "ran": None}], ())
     check("cs2 SECOND DIRECTION: names within the budget are named whole and "

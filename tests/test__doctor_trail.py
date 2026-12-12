@@ -746,15 +746,19 @@ def _cases(check):
         # (`_output.some_of`) and elides the rest, so the fix is the only place
         # an elided warning is represented at all. The budget is deliberately
         # NOT widened for this - `some_of` is shared, it says how many it left
-        # out, and the repair that closes the gap is the one above.
+        # out, and the repair that closes the gap is the one above. A warning
+        # longer than the budget is cut to it and ends in the cut mark, so on
+        # this fixture the first warning is cut and the second is the one left
+        # out whole: both are absent from the detail line as written.
         shown = _detail(rep, "journal")
+        _cut = M._output.CUT_MARK
         elided = [w for w in bres["warnings"] if w not in shown]
         check("dt49 ...and on this fixture the detail line really does elide a "
               "warning, so a class dropped from the fix would leave that "
               "warning with no representation anywhere in the row: %r elided, "
               "detail %r" % (len(elided), shown),
-              len(elided) == 1
-              and "more" in shown
+              len(elided) == len(bres["warnings"])
+              and "more" in shown and _cut in shown
               and len(badv["fix"].split("; also: ")) == 2)
 
         # ...AND BEING REPRESENTED IS NOT BEING READABLE, which is what dt49
@@ -777,7 +781,9 @@ def _cases(check):
               "printed nowhere is a row saying something is wrong and refusing "
               "to say what: %r" % (unrec,),
               len(unrec) == 1
-              and all(w in _fix(rep, "journal") for w in unrec)
+              and all(w[:M._output.EVIDENCE_BUDGET - len(_cut)] in _fix(rep, "journal")
+                      for w in unrec)
+              and _cut in _fix(rep, "journal")
               and "no repair text" in _fix(rep, "journal"))
 
         # ------------------------------------------- check_running_plugin -------
@@ -1018,8 +1024,8 @@ def _cases(check):
             return path
 
         _stamp("live-cur", here, 60)
-        dead = _stamp("6fc1a222-dead", {"root": "/nonexistent/cache/audit/2.3.0",
-                                        "version": "2.3.0"}, 6 * 86400)
+        _stamp("6fc1a222-dead", {"root": "/nonexistent/cache/audit/2.3.0",
+                                 "version": "2.3.0"}, 6 * 86400)
         rep = base.Report()
         M.check_running_plugin(rep, proj2, {}, cfgmod)
         said = _detail(rep, "running plugin")
@@ -1029,7 +1035,7 @@ def _cases(check):
               "as HISTORY - named, aged, with the file to prune: %r" % (said,),
               _levels(rep, "running plugin") == ["OK"]
               and "6fc1a222-dead" in said and "6 days" in said
-              and dead in said and "2.3.0" in said)
+              and "prune by deleting" in said and "2.3.0" in said)
 
         # Liveness is a copy's OWN age against a stated idle bound; the stamp of
         # the session asking is never the yardstick, because that session has
@@ -3143,6 +3149,67 @@ def _doctor_trail_cases(check):
         _harness.remove_tree(tmp)
 
 
+def _run_trail_unread_cases(check):
+    """What would not read qualifies the trail's counts, and the rows read off
+    the plan's meta do not call an unread plan's settings undeclared."""
+    tmp = _harness.fixture_root("doctor-trail-unread-")
+    try:
+        RT = "run trail"
+        root, mpath = _trail_project(tmp, "bad-ledger", record=True,
+                                     ledger_rows=2)
+        ledger = _evidence_io.ledger_files(root)[0]
+        with open(ledger, "wb") as fh:
+            fh.write(b"\xff\xfe not utf-8\n")
+        rep = _run_trail(root)
+        check("dru1 an undecodable ledger file makes the run trail row a "
+              "WARNING naming the file as not read, beside the counts that "
+              "were: %r %r" % (_levels(rep, RT), _detail(rep, RT)),
+              _levels(rep, RT) == ["WARNING"]
+              and os.path.basename(ledger) in _detail(rep, RT)
+              and "could not be read" in _detail(rep, RT)
+              and "1 run record(s) in the plan" in _detail(rep, RT))
+
+        root, mpath = _trail_project(tmp, "bad-plan")
+        with open(mpath, "w", encoding="utf-8") as fh:
+            fh.write('{"meta": {')
+        rep = _run_trail(root)
+        check("dru2 a plan that will not read is never `no run recorded yet`: "
+              "%r %r" % (_levels(rep, RT), _detail(rep, RT)),
+              _levels(rep, RT) == ["WARNING"]
+              and "could not be read" in _detail(rep, RT)
+              and "no run recorded yet" not in _detail(rep, RT))
+        mrel = "docs/audit/audit-plan.json"
+        for name, call in (
+                ("gate economy", lambda r: M.check_gate_economy(
+                    r, root, mrel, None)),
+                ("shadow recall", lambda r: M.check_shadow_recall(
+                    r, root, mrel, None)),
+                ("full run", lambda r: M.check_full_run(
+                    r, root, mrel, None, root)),
+                ("coupling", lambda r: M.check_couplings(
+                    r, root, mrel, None, root))):
+            rep = base.Report()
+            call(rep)
+            check("dru3 the %s row over a plan that will not read says so: "
+                  "%r %r" % (name, _levels(rep, name), _detail(rep, name)),
+                  _levels(rep, name) == ["WARNING"]
+                  and "will not read" in _detail(rep, name))
+        # THE OVER-FIRE: with no plan file at all, nothing "will not read".
+        os.remove(mpath)
+        rep = base.Report()
+        M.check_gate_economy(rep, root, mrel, None)
+        M.check_shadow_recall(rep, root, mrel, None)
+        M.check_full_run(rep, root, mrel, None, root)
+        M.check_couplings(rep, root, mrel, None, root)
+        check("dru4 ...and an ABSENT plan keeps each of those rows at OK, with "
+              "no claim that it will not read: %r"
+              % ([(r["check"], r["level"]) for r in rep.rows],),
+              [r["level"] for r in rep.rows] == ["OK"] * 4
+              and not any("will not read" in r["detail"] for r in rep.rows))
+    finally:
+        _harness.remove_tree(tmp)
+
+
 def _trail_complete_cases(check):
     """`check_trail_complete`: one FINDING per event the plan holds with no row,
     past `meta.trailSince`; older ones counted in one WARNING."""
@@ -3230,6 +3297,7 @@ def _selftest():
         _frozen_trail_cases(check)
         _trail_basis_cases(check)
         _doctor_trail_cases(check)
+        _run_trail_unread_cases(check)
     return _harness.run(body)
 
 

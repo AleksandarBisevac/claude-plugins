@@ -1316,6 +1316,12 @@
       "shard": "phases/P207.json"
     },
     {
+      "id": "P209",
+      "title": "Low batch, free file set: stamps, samples, help, merges, hooks, doctor, tools and the journal say what is true and refuse what they cannot read",
+      "status": "done",
+      "shard": "phases/P209.json"
+    },
+    {
       "id": "P211",
       "title": "Usage and report views say what they measure: headers stick under the bars actually above them, unattributed spend stops setting the phase scale, and per-person figures reach every clone through the journal",
       "status": "in_progress",
@@ -1863,7 +1869,8 @@
       "P199.34-qq3",
       "P200.3",
       "P201.8-zs2",
-      "P201.13-zs2"
+      "P201.13-zs2",
+      "P209.6-9dw"
     ],
     "CONTRIBUTING.md": [
       "P2.2",
@@ -1972,7 +1979,8 @@
       "P195.9-fj9",
       "P195.18-fj9",
       "P199.12",
-      "P201.12-zs2"
+      "P201.12-zs2",
+      "P209.15-9dw"
     ],
     "PLUGIN-BUILD-GUIDE.md": [
       "P2.4",
@@ -2657,6 +2665,9 @@
       "P207.12-wcw",
       "P207.13-wcw",
       "P207.14-wcw",
+      "P209.5-9dw",
+      "P209.19-eiv",
+      "P209.22-eiv",
       "P211.3",
       "P211.4"
     ],
@@ -2997,7 +3008,8 @@
       "P169.35-6l3",
       "P175.4-i91",
       "P196.2",
-      "P200.3"
+      "P200.3",
+      "P209.23-eiv"
     ],
     "examples/acme-store/acme-store-audit.html": [
       "P13.3",
@@ -3429,7 +3441,8 @@
       "P125.12",
       "P169.15-6l3",
       "P169.41-6l3",
-      "P199.11"
+      "P199.11",
+      "P209.11-9dw"
     ],
     "plugins/audit/commands/init.md": [
       "P1.6",
@@ -3946,6 +3959,11 @@
       "P199.28-qq3",
       "P200.2",
       "P201.10-zs2",
+      "P209.7-9dw",
+      "P209.8-9dw",
+      "P209.9-9dw",
+      "P209.10-9dw",
+      "P209.22-eiv",
       "P211.7"
     ],
     "plugins/audit/hooks/detect-plan-skip.py": [
@@ -3965,7 +3983,8 @@
       "P131.2",
       "P169.9",
       "P176.2-ihj",
-      "P199.21-qq3"
+      "P199.21-qq3",
+      "P209.9-9dw"
     ],
     "plugins/audit/hooks/guard-bash-writes.py": [
       "P4.2",
@@ -4001,7 +4020,9 @@
       "P131.1",
       "P131.2",
       "P142.1",
-      "P176.1"
+      "P176.1",
+      "P209.9-9dw",
+      "P209.19-eiv"
     ],
     "plugins/audit/hooks/guard-capabilities.py": [
       "P15.4",
@@ -4171,7 +4192,8 @@
       "P142.46-6yq",
       "P169.9",
       "P199.20-qq3",
-      "P199.29-qq3"
+      "P199.29-qq3",
+      "P209.9-9dw"
     ],
     "plugins/audit/hooks/meter-usage.py": [
       "P15.4",
@@ -4214,7 +4236,8 @@
       "P130.8",
       "P131.1",
       "P131.2",
-      "P197.35-m4f"
+      "P197.35-m4f",
+      "P209.9-9dw"
     ],
     "plugins/audit/hooks/require-plan.py": [
       "P1.3",
@@ -4258,7 +4281,9 @@
       "P155.45-gfj",
       "P169.32-6l3",
       "P176.1",
-      "P197.35-m4f"
+      "P197.35-m4f",
+      "P209.7-9dw",
+      "P209.8-9dw"
     ],
     "plugins/audit/reference/execute-task.md": [
       "P55.21",
@@ -4896,7 +4921,8 @@
       "P131.2",
       "P131.15-dau",
       "P161.9-toy",
-      "P195.5-fj9"
+      "P195.5-fj9",
+      "P209.2-9dw"
     ],
     "plugins/audit/scripts/_refs.py": [
       "P23.1",
@@ -5018,7 +5044,8 @@
       "P131.1",
       "P131.2",
       "P169.9",
-      "P180.1"
+      "P180.1",
+      "P209.4-9dw"
     ],
     "plugins/audit/scripts/config/validate-config.py": [
       "P15.4",
@@ -5422,7 +5449,8 @@
       "P169.37-6l3",
       "P169.43-6l3",
       "P197.2",
-      "P197.35-m4f"
+      "P197.35-m4f",
+      "P209.13-9dw"
     ],
     "plugins/audit/scripts/governance/_journal_io.py": [
       "P29.3",
@@ -5637,7 +5665,8 @@
       "P131.1",
       "P131.2",
       "P169.37-6l3",
-      "P199.1"
+      "P199.1",
+      "P209.17-9dw"
     ],
     "plugins/audit/scripts/governance/audit-lock.py": [
       "P34.2",
@@ -6222,7 +6251,8 @@
       "P148.16-xpz",
       "P148.20-xpz",
       "P169.32-6l3",
-      "P169.36-6l3"
+      "P169.36-6l3",
+      "P209.12-9dw"
     ],
     "plugins/audit/scripts/manifest/_manifest_merge.py": [
       "P60.1",
@@ -6235,7 +6265,8 @@
       "P188.1",
       "P195.3",
       "P195.13-fj9",
-      "P199.11"
+      "P199.11",
+      "P209.6-9dw"
     ],
     "plugins/audit/scripts/manifest/_manifest_phases.py": [
       "P22.4",
@@ -6395,7 +6426,8 @@
       "P60.5",
       "P62.1",
       "P123.65-64p",
-      "P130.5"
+      "P130.5",
+      "P209.19-eiv"
     ],
     "plugins/audit/scripts/manifest/_priority.py": [
       "P63.8",
@@ -6704,7 +6736,9 @@
       "P169.26-6l3",
       "P169.30-6l3",
       "P169.32-6l3",
-      "P169.37-6l3"
+      "P169.37-6l3",
+      "P209.5-9dw",
+      "P209.19-eiv"
     ],
     "plugins/audit/scripts/manifest/migrate-manifest.py": [
       "P10.3",
@@ -6810,7 +6844,8 @@
       "P169.27-6l3",
       "P169.28-6l3",
       "P169.32-6l3",
-      "P169.41-6l3"
+      "P169.41-6l3",
+      "P209.12-9dw"
     ],
     "plugins/audit/scripts/panel/_panel_composition.py": [
       "P18.7",
@@ -7275,7 +7310,8 @@
       "P138.5-myr",
       "P148.7",
       "P148.11-xpz",
-      "P166.3-b8m"
+      "P166.3-b8m",
+      "P209.11-9dw"
     ],
     "plugins/audit/scripts/status/_doctor_report.py": [
       "P53.5",
@@ -7316,7 +7352,8 @@
       "P131.1",
       "P131.2",
       "P155.1",
-      "P169.32-6l3"
+      "P169.32-6l3",
+      "P209.11-9dw"
     ],
     "plugins/audit/scripts/status/_doctor_trail.py": [
       "P36.9",
@@ -7364,7 +7401,8 @@
       "P169.44-6l3",
       "P195.3",
       "P199.11",
-      "P199.20-qq3"
+      "P199.20-qq3",
+      "P209.11-9dw"
     ],
     "plugins/audit/scripts/status/_gate_feed.py": [
       "P48.3",
@@ -7866,6 +7904,7 @@
       "P197.3",
       "P199.13",
       "P199.15",
+      "P209.20-eiv",
       "P211.4"
     ],
     "plugins/audit/templates/audit-plan.starter.json": [
@@ -10021,7 +10060,8 @@
       "P138.6-myr",
       "P142.8",
       "P142.25-6yq",
-      "P152.8"
+      "P152.8",
+      "P209.18-9dw"
     ],
     "tools/check-example-ledgers.py": [
       "P32.10",
@@ -10084,7 +10124,8 @@
       "P169.37-6l3",
       "P186.4-7kg",
       "P199.17",
-      "P199.28-qq3"
+      "P199.28-qq3",
+      "P209.18-9dw"
     ],
     "tools/check-prohibitions.py": [
       "P32.8",
@@ -10130,6 +10171,7 @@
       "P165.4",
       "P165.5",
       "P165.6-r5e",
+      "P209.16-9dw",
       "P211.10"
     ],
     "tools/gate-parity.py": [
@@ -10251,7 +10293,8 @@
       "P123.31",
       "P126.4",
       "P126.11-13q",
-      "P142.51-6yq"
+      "P142.51-6yq",
+      "P209.14-9dw"
     ],
     "tools/prove-gates.py": [
       "P18.6",
@@ -10401,7 +10444,8 @@
       "P200.5",
       "P200.7",
       "P201.2",
-      "P201.6-zs2"
+      "P201.6-zs2",
+      "P209.18-9dw"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -10496,7 +10540,8 @@
       "P195.3",
       "P199.2",
       "P199.12",
-      "P207.5"
+      "P207.5",
+      "P209.21-eiv"
     ],
     "tools/ui-tests/evidence-badge.test.mjs": [
       "P32.7",
@@ -11266,7 +11311,8 @@
       "P169.16-6l3",
       "P169.35-6l3",
       "P175.4-i91",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-blocks.png": [
       "P80.8",
@@ -11301,7 +11347,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-composition-expanded.png": [
       "P80.8",
@@ -11336,7 +11383,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-composition.png": [
       "P80.8",
@@ -11371,7 +11419,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-confirm.png": [
       "P80.8",
@@ -11406,7 +11455,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-dark.png": [
       "P80.8",
@@ -11441,7 +11491,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-gate.png": [
       "P80.8",
@@ -11476,7 +11527,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-guards.png": [
       "P80.8",
@@ -11511,7 +11563,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-help.png": [
       "P80.8",
@@ -11546,7 +11599,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-mobile.png": [
       "P80.8",
@@ -11581,7 +11635,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-monthly.png": [
       "P80.8",
@@ -11616,7 +11671,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-overview.png": [
       "P80.8",
@@ -11651,7 +11707,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-person.png": [
       "P80.8",
@@ -11686,7 +11743,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-policy-expanded.png": [
       "P80.8",
@@ -11722,7 +11780,8 @@
       "P169.16-6l3",
       "P169.35-6l3",
       "P175.4-i91",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-policy.png": [
       "P80.8",
@@ -11758,7 +11817,8 @@
       "P169.16-6l3",
       "P169.35-6l3",
       "P175.4-i91",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-proposals.png": [
       "P80.8",
@@ -11794,7 +11854,8 @@
       "P169.16-6l3",
       "P169.35-6l3",
       "P175.4-i91",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-usage.png": [
       "P80.8",
@@ -11829,7 +11890,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "tools/ui-tests/evidence-read-error.test.mjs": [
       "P80.15-rtb"
@@ -11893,7 +11955,8 @@
       "P168.8-icj",
       "P168.18-icj",
       "P168.19-icj",
-      "P169.37-6l3"
+      "P169.37-6l3",
+      "P209.21-eiv"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -12062,6 +12125,7 @@
       "P105.8-m32",
       "P124.13-k2x",
       "P169.9",
+      "P209.10-9dw",
       "P211.7"
     ],
     "tools/ui-tests/config-patch.test.mjs": [
@@ -12146,7 +12210,8 @@
       "P130.8",
       "P131.1",
       "P131.2",
-      "P199.15"
+      "P199.15",
+      "P209.1-9dw"
     ],
     "plugins/audit/tests/test__usage_core.py": [
       "P104.2",
@@ -13627,7 +13692,8 @@
       "P156.21-3st",
       "P156.22-3st",
       "P170.1",
-      "P170.2-yl6"
+      "P170.2-yl6",
+      "P209.15-9dw"
     ],
     "plugins/audit/hooks/hold-handback.py": [
       "P128.6-0h5"
@@ -13929,7 +13995,10 @@
       "P203.7-u1a",
       "P203.8-u1a",
       "P205.6-ex3",
-      "P205.7-ex3"
+      "P205.7-ex3",
+      "P209.3-9dw",
+      "P209.6-9dw",
+      "P209.8-9dw"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -14205,7 +14274,8 @@
       "P191.1-9lx",
       "P191.2-l8h",
       "P199.12",
-      "P207.3"
+      "P207.3",
+      "P209.21-eiv"
     ],
     "tests/test__areas.py": [
       "P131.1",
@@ -14282,6 +14352,12 @@
       "P200.4",
       "P200.6",
       "P201.10-zs2",
+      "P209.7-9dw",
+      "P209.8-9dw",
+      "P209.9-9dw",
+      "P209.22-eiv",
+      "P209.10-9dw",
+      "P209.24-eiv",
       "P211.7"
     ],
     "tests/test__config_rules.py": [
@@ -14381,14 +14457,16 @@
       "P203.4-u1a",
       "P203.7-u1a",
       "P203.8-u1a",
-      "P205.7-ex3"
+      "P205.7-ex3",
+      "P209.3-9dw"
     ],
     "tests/test__doctor_ado.py": [
       "P131.1"
     ],
     "tests/test__doctor_completions.py": [
       "P131.1",
-      "P169.27-6l3"
+      "P169.27-6l3",
+      "P209.1-9dw"
     ],
     "tests/test__doctor_hygiene.py": [
       "P131.1",
@@ -14406,7 +14484,9 @@
       "P148.11-xpz",
       "P157.9-mwz",
       "P166.3-b8m",
-      "P199.4"
+      "P199.4",
+      "P209.11-9dw",
+      "P209.2-9dw"
     ],
     "tests/test__doctor_report.py": [
       "P131.1",
@@ -14417,7 +14497,8 @@
       "P109.2",
       "P86.1",
       "P155.1",
-      "P169.32-6l3"
+      "P169.32-6l3",
+      "P209.11-9dw"
     ],
     "tests/test__doctor_trail.py": [
       "P131.1",
@@ -14452,7 +14533,9 @@
       "P199.6",
       "P199.11",
       "P199.20-qq3",
-      "P199.31-qq3"
+      "P199.31-qq3",
+      "P209.11-9dw",
+      "P209.2-9dw"
     ],
     "tests/test__evidence_io.py": [
       "P131.1",
@@ -14522,7 +14605,8 @@
       "P201.13-zs2",
       "P202.1",
       "P202.4-4cu",
-      "P202.5-4cu"
+      "P202.5-4cu",
+      "P209.14-9dw"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -14584,7 +14668,8 @@
       "P196.3-mms",
       "P197.35-m4f",
       "P199.3",
-      "P200.3"
+      "P200.3",
+      "P209.4-9dw"
     ],
     "tests/test__id_refs.py": [
       "P131.1"
@@ -14602,7 +14687,8 @@
       "P169.38-6l3",
       "P169.37-6l3",
       "P169.43-6l3",
-      "P197.35-m4f"
+      "P197.35-m4f",
+      "P209.13-9dw"
     ],
     "tests/test__journal_io.py": [
       "P131.1",
@@ -14669,7 +14755,10 @@
       "P148.20-xpz",
       "P143.8-z9j",
       "P169.32-6l3",
-      "P169.36-6l3"
+      "P169.36-6l3",
+      "P209.12-9dw",
+      "P209.13-9dw",
+      "P209.22-eiv"
     ],
     "tests/test__manifest_merge.py": [
       "P131.1",
@@ -14681,7 +14770,8 @@
       "P188.1",
       "P195.3",
       "P195.13-fj9",
-      "P199.11"
+      "P199.11",
+      "P209.6-9dw"
     ],
     "tests/test__manifest_phases.py": [
       "P131.1",
@@ -14757,7 +14847,8 @@
       "P142.8",
       "P148.4",
       "P161.9-toy",
-      "P195.5-fj9"
+      "P195.5-fj9",
+      "P209.2-9dw"
     ],
     "tests/test__panel_composition.py": [
       "P131.1",
@@ -14797,6 +14888,7 @@
       "P196.3-mms",
       "P200.3",
       "P201.10-zs2",
+      "P209.10-9dw",
       "P211.7"
     ],
     "tests/test__panel_state.py": [
@@ -14825,7 +14917,8 @@
       "P131.1",
       "P148.11-xpz",
       "P197.35-m4f",
-      "P199.1"
+      "P199.1",
+      "P209.2-9dw"
     ],
     "tests/test__policy.py": [
       "P131.1",
@@ -15058,7 +15151,8 @@
       "P131.1",
       "P131.2",
       "P199.13",
-      "P199.15"
+      "P199.15",
+      "P209.1-9dw"
     ],
     "tests/test__usage_coverage.py": [
       "P131.1"
@@ -15163,7 +15257,8 @@
     "tests/test_audit_journal.py": [
       "P131.1",
       "P199.1",
-      "P199.3"
+      "P199.3",
+      "P209.17-9dw"
     ],
     "tests/test_audit_lock.py": [
       "P131.1"
@@ -15274,7 +15369,8 @@
       "P194.3-4hm",
       "P195.3",
       "P195.16-fj9",
-      "P199.11"
+      "P199.11",
+      "P209.2-9dw"
     ],
     "tests/test_audit_task.py": [
       "P131.1",
@@ -15478,7 +15574,8 @@
       "P195.12-fj9",
       "P199.1",
       "P199.21-qq3",
-      "P199.28-qq3"
+      "P199.28-qq3",
+      "P209.9-9dw"
     ],
     "tests/test_drive_phase.py": [
       "P131.1",
@@ -15806,7 +15903,8 @@
       "P169.40-6l3",
       "P179.1",
       "P195.13-fj9",
-      "P199.9"
+      "P199.9",
+      "P209.18-9dw"
     ],
     "tests/test_gen_demo_usage.py": [
       "P131.1",
@@ -15822,7 +15920,9 @@
       "P142.1",
       "P169.9",
       "P176.1",
-      "P199.28-qq3"
+      "P199.28-qq3",
+      "P209.19-eiv",
+      "P209.9-9dw"
     ],
     "tests/test_guard_capabilities.py": [
       "P131.1"
@@ -15900,7 +16000,8 @@
       "P169.9",
       "P199.1",
       "P199.20-qq3",
-      "P199.29-qq3"
+      "P199.29-qq3",
+      "P209.9-9dw"
     ],
     "tests/test_manage_worktrees.py": [
       "P131.1",
@@ -15920,7 +16021,9 @@
       "P169.32-6l3",
       "P169.33-6l3",
       "P169.37-6l3",
-      "P169.41-6l3"
+      "P169.41-6l3",
+      "P209.5-9dw",
+      "P209.19-eiv"
     ],
     "tests/test_meter_usage.py": [
       "P131.1",
@@ -15962,7 +16065,8 @@
       "P156.8-3st"
     ],
     "tests/test_remind_tdd.py": [
-      "P131.1"
+      "P131.1",
+      "P209.9-9dw"
     ],
     "tests/test_render_report.py": [
       "P131.1",
@@ -16008,7 +16112,9 @@
       "P169.32-6l3",
       "P169.36-6l3",
       "P176.1",
-      "P197.35-m4f"
+      "P197.35-m4f",
+      "P209.7-9dw",
+      "P209.8-9dw"
     ],
     "tests/test_resolve_ado_parent.py": [
       "P131.1"
@@ -16106,7 +16212,8 @@
       "P207.4",
       "P207.5",
       "P207.11-wcw",
-      "P207.12-wcw"
+      "P207.12-wcw",
+      "P209.2-9dw"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -16207,6 +16314,7 @@
       "P197.3",
       "P199.13",
       "P199.15",
+      "P209.20-eiv",
       "P211.4"
     ],
     "tests/test_validate_config.py": [
@@ -16222,7 +16330,8 @@
       "P169.32-6l3",
       "P169.41-6l3",
       "P175.5-i91",
-      "P199.9"
+      "P199.9",
+      "P209.12-9dw"
     ],
     "tests/test_verify_invariants.py": [
       "P131.1"
@@ -16267,7 +16376,8 @@
       "P197.3"
     ],
     "tools/lints/_config_rules_lints.py": [
-      "P131.2"
+      "P131.2",
+      "P209.10-9dw"
     ],
     "tools/lints/_help_lints.py": [
       "P131.2",
@@ -16377,7 +16487,8 @@
       "P199.12",
       "P199.28-qq3",
       "P200.2",
-      "P200.4"
+      "P200.4",
+      "P209.2-9dw"
     ],
     "tests/test__ui_theme_lints.py": [
       "P131.2",
@@ -16509,13 +16620,15 @@
       "P155.30-gfj",
       "P155.31-gfj",
       "P155.33-gfj",
-      "P156.6"
+      "P156.6",
+      "P209.14-9dw"
     ],
     "tests/test_plan_window.py": [
       "P155.30-gfj",
       "P155.31-gfj",
       "P155.33-gfj",
-      "P156.6"
+      "P156.6",
+      "P209.14-9dw"
     ],
     "tests/test_audit_status.py,tests/test__worktrees.py": [
       "P155.46-gfj"
@@ -16644,7 +16757,8 @@
       "P169.3",
       "P173.1",
       "P182.1",
-      "P198.1"
+      "P198.1",
+      "P209.1-9dw"
     ],
     "tests/test__task_timing.py": [
       "P167.2",
@@ -16652,7 +16766,8 @@
       "P169.3",
       "P173.1",
       "P182.1",
-      "P198.1"
+      "P198.1",
+      "P209.1-9dw"
     ],
     "tools/replay-affected.py": [
       "P168.7"
@@ -17458,6 +17573,33 @@
     ],
     "changelog.d/P207.13-wcw.fixed.md": [
       "P207.13-wcw"
+    ],
+    "changelog.d/P209.1-9dw.fixed.md": [
+      "P209.1-9dw"
+    ],
+    "changelog.d/P209.11-9dw.fixed.md": [
+      "P209.11-9dw"
+    ],
+    "changelog.d/P209.12-9dw.fixed.md": [
+      "P209.12-9dw"
+    ],
+    "changelog.d/P209.13-9dw.fixed.md": [
+      "P209.13-9dw"
+    ],
+    "changelog.d/P209.14-9dw.fixed.md": [
+      "P209.14-9dw"
+    ],
+    "changelog.d/P209.17-9dw.fixed.md": [
+      "P209.17-9dw"
+    ],
+    "changelog.d/P209.15-9dw.fixed.md": [
+      "P209.15-9dw"
+    ],
+    "changelog.d/P209.5-9dw.fixed.md": [
+      "P209.5-9dw"
+    ],
+    "changelog.d/P209.19-eiv.fixed.md": [
+      "P209.19-eiv"
     ],
     "plugins/audit/scripts/ui/panel-css/composition.css": [
       "P211.1"
@@ -19631,6 +19773,246 @@
       "repro": null,
       "expected": null,
       "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-118-eiv",
+      "title": "CI red on ci/p209 at 6cc7d23 (run 48768447619)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-11T12:05:01Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48768447619 of phase P209 on ci/p209 at 6cc7d23c446f5f3401657c55fa2ac34d752d7a65 ended failure. Failed jobs: selftests (linux, floor 2), selftests (linux, plain 2), selftests (windows, plain 4), selftests (linux, stress 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48768447619 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
+    },
+    {
+      "id": "BUG-119-eiv",
+      "title": "CI red on ci/p209 at 5821af4 (run 48779071802)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-11T12:32:00Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48779071802 of phase P209 on ci/p209 at 5821af491e77346df799ae0293a215dfc4556f04 ended failure. Failed jobs: selftests (linux, floor 2), selftests (linux, stress 2), selftests (linux, plain 2), selftests (windows, plain 4). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48779071802 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
+    },
+    {
+      "id": "BUG-120-eiv",
+      "title": "CI red on ci/p209 at 10a3703 (run 48783268326)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-11T16:36:22Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48783268326 of phase P209 on ci/p209 at 10a3703d67b923a4ce3cefef00488868106bdcc3 ended failure. Failed jobs: selftests (linux, plain 2), selftests (linux, floor 2), selftests (linux, stress 2), selftests (windows, plain 4). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48783268326 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
+    },
+    {
+      "id": "BUG-121-eiv",
+      "title": "CI red on ci/p209 at 78caf10 (run 48826858137)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-11T16:51:03Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48826858137 of phase P209 on ci/p209 at 78caf1081ea8c8023c7ad0fae6de05f6a07bd11e ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (linux, plain 2), selftests (windows, plain 4), selftests (linux, floor 2), selftests (linux, stress 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48826858137 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
+    },
+    {
+      "id": "BUG-122-eiv",
+      "title": "CI red on ci/p209 at f25762c (run 48829628030)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-11T18:00:03Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48829628030 of phase P209 on ci/p209 at f25762cc31ed955ebd0eb451e871e204a3cc5f44 ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (linux, plain 2), selftests (linux, stress 2), selftests (linux, floor 2), selftests (windows, plain 4). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48829628030 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
+    },
+    {
+      "id": "BUG-123-eiv",
+      "title": "CI red on ci/p209 at 0e9f824 (run 48842446975)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-11T18:57:20Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48842446975 of phase P209 on ci/p209 at 0e9f824ba6934c5f2581598f0657e16843cbbb3d ended failure. Failed jobs: lint + manifests + e2e (linux). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48842446975 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
+    },
+    {
+      "id": "BUG-124-eiv",
+      "title": "CI red on ci/p209 at 0d281c6 (run 48905128164)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-12T01:20:02Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48905128164 of phase P209 on ci/p209 at 0d281c64ec4b55fa8ec7199327f883e1dc6e72cf ended failure. Failed jobs: lint + manifests + e2e (linux). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48905128164 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
+    },
+    {
+      "id": "BUG-125-eiv",
+      "title": "CI red on ci/p209 at cd04f78 (run 48912096690)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-12T01:56:07Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48912096690 of phase P209 on ci/p209 at cd04f788ac45ab1647bf4b72f9a6567999f74e6b ended failure. Failed jobs: lint + manifests + e2e (linux). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48912096690 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
+    },
+    {
+      "id": "BUG-126-eiv",
+      "title": "CI red on ci/p209 at 9ec9402 (run 48916020629)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-12T02:20:53Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48916020629 of phase P209 on ci/p209 at 9ec9402716c17618aae09be77a4f0dc1325af124 ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (linux, floor 2), selftests (windows, plain 1), selftests (linux, plain 2), selftests (linux, stress 2), selftests (windows, plain 4). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48916020629 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
+    },
+    {
+      "id": "BUG-127-eiv",
+      "title": "CI red on ci/p209 at a5bb775 (run 48918618929)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-12T03:16:13Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48918618929 of phase P209 on ci/p209 at a5bb775f1df006c1574259f4f2e6055917434e1e ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (windows, plain 4), selftests (linux, stress 2), selftests (linux, plain 2), selftests (linux, floor 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48918618929 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
+    },
+    {
+      "id": "BUG-128-eiv",
+      "title": "CI red on ci/p209 at 534bbd5 (run 48924119638)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-12T04:36:36Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48924119638 of phase P209 on ci/p209 at 534bbd585a2d53616502c170d69ba96b1e80ece2 ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (linux, stress 2), selftests (linux, plain 2), selftests (linux, floor 2), selftests (windows, plain 4). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48924119638 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
+    },
+    {
+      "id": "BUG-129-eiv",
+      "title": "CI red on ci/p209 at 8e5b4cc (run 48931684933)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-12T05:14:13Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48931684933 of phase P209 on ci/p209 at 8e5b4cc619523eb528a5b19b0cd1d53b0782aef5 ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (windows, plain 4). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48931684933 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
+    },
+    {
+      "id": "BUG-130-eiv",
+      "title": "CI red on ci/p209 at 1a91609 (run 48935105274)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-12T06:18:56Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48935105274 of phase P209 on ci/p209 at 1a916098e398cae6417e902c0e908c5062270bdd ended failure. Failed jobs: lint + manifests + e2e (linux). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48935105274 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
+    },
+    {
+      "id": "BUG-131-eiv",
+      "title": "Low findings of the merge-driver and plan-gate fixes phase",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-12T06:19:54Z",
+      "reportedBy": "reviewer",
+      "description": "The low findings filed by the task reviews of the phase that fixed the merge driver, the plan gate's undecodable-plan reading and the panel's boolean defaults, carried to the next low batch: a dead timing.started field in the report interactivity check, no case pinning that the affected-tests suite serves its shared graph, the panel screenshots not all inspected for unset toggles drawn off, the folded plan-file probe's shard and ordering behaviour unpinned, and a counter standing in for 'this is the index' in that probe.",
+      "repro": "next <phase> --explain <phase> lists them as carried findings",
+      "expected": "each fixed or closed with a reason",
+      "actual": "open",
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-132-eiv",
+      "title": "A runner-started session is still called an agent in a refusal and in the journal's docstring",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-12T06:25:44Z",
+      "reportedBy": "reviewer",
+      "description": "(1) hooks/_config.py slot_spender_words names a runner-started session 'agent writer-session' in a refusal, while session_agent's docstring says the word exists to show it was not a dispatched agent. (2) scripts/governance/_journal_io.py's docstring (around line 151) and the MAIN_ROLE rewrite in _normalise (around line 1747) say a hook row's main is replaced by the session's role or dropped, but journal-writes now writes agent_of(data), so the branch never fires and rows carry writer-session or unrecognised-role-session.",
+      "repro": "a writer session spends the free file; a later refusal names the spender",
+      "expected": "the refusal names a runner-started session as such, and the docstring states what is written",
+      "actual": "'agent writer-session'; the docstring describes a rewrite that never fires",
       "files": [],
       "taskId": null,
       "fixedIn": null,

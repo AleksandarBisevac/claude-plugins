@@ -28,7 +28,8 @@ reads "done":
                         rendered example (+ docs/index.html), the scale demo,
                         the screenshots
   commit                the release commit, which also deletes the fragments
-                        the changelog step assembled
+                        the changelog step assembled, and refuses when one
+                        of them was withdrawn while its entry stayed
   verify-release        `sh tools/verify.sh --release`, AFTER the commit:
                         its last arm asks whether HEAD carries the pages
                         the followers re-rendered, which is red for as long
@@ -432,9 +433,11 @@ def read_fragments(repo):
     """`(fragments, findings)` for `changelog.d/`: the well-formed fragments in
     the order the release writes them (kind order, then task id as numbers),
     each `{"name", "task", "kind", "text"}`, and one sentence per file the
-    release could not place. A refused file is reported, never skipped: a
-    fragment dropped quietly is a changelog entry that vanishes. Dotfiles are
-    not fragments. A folder that does not exist holds none."""
+    release could not place. A refused entry is reported, never skipped and
+    never raised on: a fragment dropped quietly is a changelog entry that
+    vanishes. That covers a directory and a file that cannot be read as
+    UTF-8. Dotfiles are not fragments. A folder that does not exist holds
+    none."""
     folder = os.path.join(repo, FRAGMENTS_REL)
     if not os.path.isdir(folder):
         return [], []
@@ -443,17 +446,27 @@ def read_fragments(repo):
         if name.startswith("."):
             continue
         rel = "%s/%s" % (FRAGMENTS_REL, name)
+        path = os.path.join(folder, name)
+        if os.path.isdir(path):
+            findings.append("%s is a directory, not a fragment: the folder "
+                            "holds fragment files only" % (rel,))
+            continue
         match = _FRAGMENT_NAME.match(name)
         if match is None:
-            findings.append("%s names no kind: a fragment is <task-id>.<kind>."
-                            "md with kind one of %s" % (rel, ", ".join(KINDS)))
+            findings.append("%s is not a fragment: a fragment is <task-id>."
+                            "<kind>.md with kind one of %s"
+                            % (rel, ", ".join(KINDS)))
             continue
         if match.group("kind") not in KINDS:
             findings.append("%s has unknown kind %r: the kinds are %s"
                             % (rel, match.group("kind"), ", ".join(KINDS)))
             continue
-        with io.open(os.path.join(folder, name), encoding="utf-8") as fh:
-            text = fh.read().strip()
+        try:
+            with io.open(path, encoding="utf-8") as fh:
+                text = fh.read().strip()
+        except (OSError, UnicodeDecodeError) as exc:
+            findings.append("%s cannot be read: %s" % (rel, exc))
+            continue
         if not text:
             findings.append("%s is empty" % (rel,))
         elif _OWN_HEADING.search(text):
@@ -473,14 +486,13 @@ def fragment_findings(repo):
     return read_fragments(repo)[1]
 
 
-def assemble_fragments(repo):
+def assemble_fragments(fragments):
     """The text the release appends under the Unreleased text: for each kind
     that has a fragment, `### <Kind>` and the fragments' entries one after the
     other, a blank line between kinds. Empty when there is no fragment."""
     groups = []
     for kind in KINDS:
-        texts = [f["text"] for f in read_fragments(repo)[0]
-                 if f["kind"] == kind]
+        texts = [f["text"] for f in fragments if f["kind"] == kind]
         if texts:
             groups.append("### %s\n%s\n" % (kind.capitalize(),
                                               "\n".join(texts)))
@@ -502,10 +514,26 @@ def release_text(text, version, assembled):
     return head.rstrip("\n") + "\n\n" + assembled + tail
 
 
+def _held(fragments):
+    """What finalize keeps in the run's state: `{name: entry text}` of the
+    fragments the section was built from."""
+    return {f["name"]: f["text"] for f in fragments}
+
+
+def _tagged(repo, version):
+    """True when `v<version>` is a tag here. A git that cannot answer reads as
+    untagged, which leaves `assembled_findings` its general sentence."""
+    return default_runner(["git", "rev-parse", "-q", "--verify",
+                           "refs/tags/v%s" % (version,)], cwd=repo)[0] == 0
+
+
 def assembled_findings(repo, version):
     """What is wrong with `## [version]` against the fragments that made it:
     the section must END with what the release assembles from `changelog.d/`.
-    Empty when there is no such section, or no fragment beside it. A section
+    Empty when there is no such section, or no fragment beside it - so a
+    fragment that is gone is `withdrawn_findings`' question, not this one. A
+    section whose version is already tagged was released without these
+    fragments, and the finding says that. Otherwise a section
     that does not end so was edited after finalize - or has fragments beside
     it that it never held, which the release would write a second time. The
     text before the assembled part is the Unreleased text as it stood and is
@@ -514,13 +542,35 @@ def assembled_findings(repo, version):
     section = changelog_section(repo, version)
     if not fragments or section is None:
         return []
-    if section.endswith(assemble_fragments(repo)):
+    names = ", ".join("%s/%s" % (FRAGMENTS_REL, f["name"]) for f in fragments)
+    if _tagged(repo, version):
+        return ["CHANGELOG.md's ## [%s] is already released (tag v%s exists) "
+                "and %s stand beside it: they belong to a later release, so "
+                "bump the version before asking about its section"
+                % (version, version, names)]
+    if section.endswith(assemble_fragments(fragments)):
         return []
     return ["CHANGELOG.md's ## [%s] section does not end with the text the "
             "release assembles from %s: it was edited after finalize, or "
-            "those fragments were never part of it"
-            % (version, ", ".join("%s/%s" % (FRAGMENTS_REL, f["name"])
-                                  for f in fragments))]
+            "those fragments were never part of it" % (version, names)]
+
+
+def withdrawn_findings(repo, version, held):
+    """One sentence per fragment of `held` (`_held`) whose file is gone while
+    its entry still stands in `## [version]`, so it would ship anyway. The
+    section alone cannot say this: with a whole leading kind group, or every
+    fragment, gone, it still ends with what is left. Taking the entry out of
+    the section along with the file is a withdrawal, and is not reported."""
+    section = changelog_section(repo, version)
+    if section is None:
+        return []
+    return ["%s/%s was assembled into CHANGELOG.md's ## [%s] and has been "
+            "withdrawn since, but its entry still stands there: put the file "
+            "back, or take the entry out of the section too"
+            % (FRAGMENTS_REL, name, version)
+            for name, text in sorted(held.items())
+            if text in section
+            and not os.path.isfile(os.path.join(repo, FRAGMENTS_REL, name))]
 
 
 def unconsumed_findings(repo, version):
@@ -539,14 +589,21 @@ def step_finalize_changelog(ctx):
     """`## [Unreleased]` becomes `## [version]`, with the fragments under
     `changelog.d/` appended to it (`release_text`). The fragments are deleted
     by the commit step and not here, so a run resumed between the two checks
-    the assembled section against them rather than trusting it."""
+    the assembled section against them rather than trusting it. What the
+    section was built from is kept in the state (`assembledFragments`), which
+    is what lets a fragment withdrawn afterwards be seen at all."""
     findings = fragment_findings(ctx.repo)
     if findings:
         return False, "; ".join(findings)
     if changelog_section(ctx.repo, ctx.version) is not None:
-        findings = assembled_findings(ctx.repo, ctx.version)
+        findings = (assembled_findings(ctx.repo, ctx.version)
+                    + withdrawn_findings(
+                        ctx.repo, ctx.version,
+                        ctx.state.get("assembledFragments") or {}))
         if findings:
             return False, "; ".join(findings)
+        ctx.state.setdefault("assembledFragments",
+                             _held(read_fragments(ctx.repo)[0]))
         return True, "CHANGELOG.md already carries ## [%s]" % (ctx.version,)
     path = os.path.join(ctx.repo, CHANGELOG_REL)
     with io.open(path, encoding="utf-8") as fh:
@@ -554,10 +611,12 @@ def step_finalize_changelog(ctx):
     if "## [Unreleased]" not in text:
         return False, ("CHANGELOG.md has neither a ## [%s] section nor a "
                        "## [Unreleased] one to finalize" % (ctx.version,))
-    assembled = assemble_fragments(ctx.repo)
+    fragments = read_fragments(ctx.repo)[0]
     with io.open(path, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(release_text(text, ctx.version, assembled))
-    count = len(read_fragments(ctx.repo)[0])
+        fh.write(release_text(text, ctx.version,
+                              assemble_fragments(fragments)))
+    ctx.state["assembledFragments"] = _held(fragments)
+    count = len(fragments)
     return True, ("## [Unreleased] renamed to ## [%s]%s"
                   % (ctx.version, ", %d fragment(s) from %s/ appended"
                      % (count, FRAGMENTS_REL) if count else ""))
@@ -644,9 +703,15 @@ def step_verify_release(ctx):
 
 def step_commit(ctx):
     """The release commit. The changelog fragments it assembled are deleted
-    in it, after one last check that the section still ends with them."""
-    findings = fragment_findings(ctx.repo) + assembled_findings(ctx.repo,
-                                                                ctx.version)
+    in it, after one last check that the section still ends with them and
+    that none finalize assembled has been withdrawn. Once this step has
+    removed them it forgets them, so a resume after a failed `git commit`
+    does not read its own deletions as a withdrawal."""
+    findings = (fragment_findings(ctx.repo)
+                + assembled_findings(ctx.repo, ctx.version)
+                + withdrawn_findings(
+                    ctx.repo, ctx.version,
+                    ctx.state.get("assembledFragments") or {}))
     if findings:
         return False, "; ".join(findings)
     consumed = ["%s/%s" % (FRAGMENTS_REL, f["name"])
@@ -664,6 +729,7 @@ def step_commit(ctx):
         for rel in consumed:        # a fragment git did not track
             if os.path.isfile(os.path.join(ctx.repo, rel)):
                 os.remove(os.path.join(ctx.repo, rel))
+        ctx.state["assembledFragments"] = {}
     paths = [PLUGIN_JSON_REL, CHANGELOG_REL, README_REL,
              "examples/acme-store/acme-store-audit.html",
              "examples/acme-store/acme-store-audit.md",
@@ -2292,8 +2358,8 @@ def _fragment_cases(check):
     # --- a fragment the release cannot place is refused, not skipped ----------
     for case_id, name, words in (
             ("rl28", "P9.1.wat.md", ("unknown kind", "wat", "added")),
-            ("rl28b", "P9.1.md", ("names no kind", "P9.1.md")),
-            ("rl28c", "notes.md", ("names no kind", "notes.md"))):
+            ("rl28b", "P9.1.md", ("is not a fragment", "P9.1.md")),
+            ("rl28c", "README.md", ("is not a fragment", "README.md"))):
         tmp = _fragment_fixture({name: "- a line\n"}, _FRAGMENT_OLD)
         try:
             findings = fragment_findings(tmp)
@@ -2429,6 +2495,103 @@ def _fragment_cases(check):
                                   for n in _FRAGMENT_SET),
                            sorted(_FRAGMENT_SET))
               and ok_again and tracked() == [] and on_disk() == [])
+    finally:
+        remove_tree(tmp)
+
+    # --- a fragment withdrawn after finalize still ships, so it is refused ------
+    # Both directions of the ends-with check pass it: nothing left at all, and a
+    # whole LEADING kind group gone (the section still ends with the rest).
+    for case_id, files, gone in (
+            ("rl34", {"P9.1.added.md": "- one\n", "P9.2.fixed.md": "- two\n"},
+             ["P9.1.added.md", "P9.2.fixed.md"]),
+            ("rl34b", _FRAGMENT_SET, ["P9.1.breaking.md"])):
+        tmp = _fragment_fixture(files, _FRAGMENT_OLD)
+        try:
+            runner = FakeRunner()
+            ctx = _fragment_ctx(tmp, runner)
+            step_finalize_changelog(ctx)
+            for name in gone:
+                os.remove(os.path.join(tmp, FRAGMENTS_REL, name))
+            ok, detail = step_commit(ctx)
+            check("%s the commit step refuses over %s withdrawn after "
+                  "finalize, naming each, and runs nothing: %r"
+                  % (case_id, ", ".join(gone), detail),
+                  not ok and all(n in detail for n in gone)
+                  and detail.count("withdrawn since") == len(gone)
+                  and runner.calls == [])
+        finally:
+            remove_tree(tmp)
+
+    tmp = _fragment_fixture(_FRAGMENT_SET, _FRAGMENT_OLD)
+    try:
+        ctx = _fragment_ctx(tmp)
+        step_finalize_changelog(ctx)
+        path = os.path.join(tmp, CHANGELOG_REL)
+        os.remove(os.path.join(tmp, FRAGMENTS_REL, "P9.1.breaking.md"))
+        _write_text(path, _read_text(path).replace(
+            "### Breaking\n- one, breaking\n\n", ""))
+        ctx.runner = FakeRunner()
+        ok, detail = step_commit(ctx)
+        check("rl34c a fragment taken out together with its entry is a "
+              "withdrawal the release accepts: %r" % (detail,), ok)
+    finally:
+        remove_tree(tmp)
+
+    tmp = _fragment_fixture(_FRAGMENT_SET, _FRAGMENT_OLD)
+    try:
+        refuse_commit = FakeRunner(
+            [(lambda c: c.startswith("git commit"), (1, "hook refused"))])
+        ctx = _fragment_ctx(tmp, refuse_commit)
+        step_finalize_changelog(ctx)
+        ok_first, detail_first = step_commit(ctx)
+        ctx.runner = FakeRunner()
+        ok_again, detail_again = step_commit(ctx)
+        check("rl34d a resume after `git commit` failed does not read the "
+              "step's own deletions as a withdrawal: %r / %r"
+              % (detail_first, detail_again),
+              not ok_first and "git commit" in detail_first and ok_again)
+    finally:
+        remove_tree(tmp)
+
+    # --- an entry that cannot be read is a refusal, never a traceback -----------
+    tmp = _fragment_fixture({"P9.2.added.md": "- two\n"}, _FRAGMENT_OLD)
+    try:
+        os.makedirs(os.path.join(tmp, FRAGMENTS_REL, "P1.fixed.md"))
+        with io.open(os.path.join(tmp, FRAGMENTS_REL, "P3.fixed.md"),
+                     "wb") as fh:
+            fh.write(b"- caf\xe9\n")
+        try:
+            findings = fragment_findings(tmp)
+        except (OSError, UnicodeDecodeError) as exc:
+            findings = ["raised %s" % (type(exc).__name__,)]
+        check("rl35 a directory named like a fragment and a file that is not "
+              "UTF-8 are each refused by name: %r" % (findings,),
+              len(findings) == 2
+              and "P1.fixed.md is a directory" in findings[0]
+              and "P3.fixed.md cannot be read" in findings[1])
+    finally:
+        remove_tree(tmp)
+
+    # --- a released section is not blamed on an edit ----------------------------
+    tmp = _fragment_fixture({"P9.1.added.md": "- later\n"}, _FRAGMENT_OLD)
+    try:
+        ident = ["git", "-c", "user.name=fixture", "-c", "user.email=f@x.invalid"]
+        setup = [["git", "init", "-q"], ["git", "add", "-A"],
+                 ident + ["commit", "-q", "-m", "fixture"]]
+        failed = [argv for argv in setup if default_runner(argv, cwd=tmp)[0]]
+        untagged = assembled_findings(tmp, "1.0.0")
+        failed += [argv for argv in [["git", "tag", "v1.0.0"]]
+                   if default_runner(argv, cwd=tmp)[0]]
+        tagged = assembled_findings(tmp, "1.0.0")
+        check("rl36 fragments beside an already tagged section are reported "
+              "as that, not as an edit after finalize, and an untagged one "
+              "keeps the edit sentence: %r / %r / %r"
+              % (failed, untagged, tagged),
+              failed == [] and len(untagged) == 1 and len(tagged) == 1
+              and "edited after finalize" in untagged[0]
+              and "already released" in tagged[0]
+              and "P9.1.added.md" in tagged[0]
+              and "edited" not in tagged[0])
     finally:
         remove_tree(tmp)
 

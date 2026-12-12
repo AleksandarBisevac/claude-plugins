@@ -445,18 +445,74 @@ def _journal_switch_cases(check):
     # Only a browser can show the box painted unticked; this holds the reading.
     _page = _panel_ui.raw_template()
     check("js3 the panel's checkbox reads a default as ticked only when it is "
-          "true or absent, so the payload's null draws journal.enabled "
-          "unticked, and a tick back restores what the file held",
-          "dv=getPath(d,f.path),def=dv===undefined||dv===true;" in _page
+          "true, so a missing or null one draws unticked (journal.enabled "
+          "ships null), and a tick back restores what the file held",
+          "dv=getPath(d,f.path),def=dv===true;" in _page
           and "if(cb.checked===held&&cur!==undefined)setPath(cfg,f.path,cur);"
           in _page
           and "def=getPath(d,f.path)!==false" not in _page)
+    check("js4 boolField draws a default the payload does not carry as off: "
+          "the expression no longer reads undefined as true",
+          "dv===undefined||dv===true" not in _page
+          and "def=dv===true;" in _page)
+
+
+# What each boolean field's own reader answers for a config that sets nothing.
+# A reader is named per path rather than assumed from DEFAULTS, because the claim
+# under test is that the two agree. `journal.enabled` is the one that ships null:
+# unset is neither on nor off there, and the recorder reads it as off.
+def _absent_readings():
+    _hc = _loader.load_hooks_config(modname="audit__panel_settings_hooks_cfg_bool")
+    return {
+        "bashWriteCheck.enabled": _hc.bash_write_check_enabled({}),
+        "tddReminder.enabled": _hc.tdd_reminder({})["enabled"],
+        "usage.enabled": _hc.usage_enabled({}),
+        "usage.showCost": _hc.usage_cfg({})["showCost"],
+        "usage.backfillOnFirstRun": _hc.usage_cfg({})["backfillOnFirstRun"],
+        "journal.enabled": _hc.journal_records_calls({}),
+        "executor.driveWithoutModel": _hc.drive_without_model_enabled({}),
+        "ci.pushCarry": M._config_rules.carry_push_setting({})[0],
+    }
+
+
+def _bool_default_cases(check):
+    _hc = _loader.load_hooks_config(modname="audit__panel_settings_hooks_cfg_bool")
+    _paths = [f["path"] for g in M.SETTINGS_GROUPS for f in g["fields"]
+              if f.get("kind") == "bool"]
+
+    def _held(path):
+        node = _hc.DEFAULTS
+        for key in path.split("."):
+            if not isinstance(node, dict) or key not in node:
+                return "<no entry>"
+            node = node[key]
+        return node
+
+    _reads = _absent_readings()
+    _no_entry = [p for p in _paths if _held(p) == "<no entry>"]
+    _no_reader = [p for p in _paths if p not in _reads]
+    # An entry is drawn ticked only when it is true, so the comparison is the
+    # drawn state against the state the reader produces for an absent key.
+    _disagree = [p for p in _paths if p in _reads and (_held(p) is True) != _reads[p]]
+    check("bd1 every boolean the panel lists has an entry in DEFAULTS, and "
+          "draws as its reader answers for an absent key (no field without an "
+          "entry: %r, without a reader named here: %r, disagreeing: %r)"
+          % (_no_entry, _no_reader, _disagree),
+          bool(_paths) and not _no_entry and not _no_reader and not _disagree)
+    check("bd2 the ci block DEFAULTS carries pushCarry alone, and "
+          "ci_cadence_setting still answers 'no cadence' over it",
+          _held("ci.pushCarry") is False
+          and "cadence" not in _hc.DEFAULTS["ci"]
+          and "workflow" not in _hc.DEFAULTS["ci"]
+          and M._config_rules.ci_cadence_setting({"ci": _hc.DEFAULTS["ci"]})
+          == (None, None))
 
 
 def _selftest():
     return _harness.run(lambda check: (_cases(check), _ladder_cases(check),
                                        _retired_rung_cases(check),
-                                       _journal_switch_cases(check)))
+                                       _journal_switch_cases(check),
+                                       _bool_default_cases(check)))
 
 
 if __name__ == "__main__":

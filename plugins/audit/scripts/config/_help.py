@@ -226,9 +226,18 @@ def _entry(node, defs, seen):
     return out
 
 
-def written_by_plugin(node, defs):
-    """Whether `node` is a record the plugin writes for itself: it, or a `$def` its
-    `$ref` chain reaches, carries `readOnly: true`.
+def written_by_plugin(node, defs, seen=()):
+    """Whether `node` is a record the plugin writes for itself: it carries
+    `readOnly: true`, or a `$def` its `$ref` chain reaches does, or it is a union
+    (`oneOf`, `anyOf`, `allOf`) whose every non-null branch is one of those.
+
+    A union that also admits an author's shape is not the plugin's record, so a
+    single unmarked branch leaves the whole node served; a `null` branch (the
+    nullable form) says nothing about who writes the value and is set aside, and a
+    union of nothing but `null` is not marked. `seen` is the `$def` names already
+    entered on this branch, the guard `_deref` keeps, so a self-referential
+    schema ends instead of looping and a `$def` used in two branches is still
+    read twice.
 
     The schema is the one place that says so, in a keyword JSON Schema defines for
     exactly this - a value its owning authority manages - and that every validator
@@ -236,16 +245,20 @@ def written_by_plugin(node, defs):
     drawer serves and nothing a plan may hold. The shape is where a mark belongs, so
     every mount of it agrees; `tests/test__help_lints.py` (`pw1`-`pw7`) refuses a
     mark on a mount, on an author's field, and a newest record left unmarked."""
-    seen = ()
-    while isinstance(node, dict):
-        if node.get("readOnly") is True:
-            return True
-        name = str(node.get("$ref", "")).rsplit("/", 1)[-1]
-        if "$ref" not in node or name in seen or name not in defs:
+    if not isinstance(node, dict):
+        return False
+    if node.get("readOnly") is True:
+        return True
+    if "$ref" in node:
+        name = str(node["$ref"]).rsplit("/", 1)[-1]
+        if name in seen or name not in defs:
             return False
-        seen = seen + (name,)
-        node = defs[name]
-    return False
+        return written_by_plugin(defs[name], defs, seen + (name,))
+    branches = [b for kw in ("oneOf", "anyOf", "allOf")
+                if isinstance(node.get(kw), list) for b in node[kw]
+                if not (isinstance(b, dict) and b.get("type") == "null")]
+    return bool(branches) and all(written_by_plugin(b, defs, seen)
+                                  for b in branches)
 
 
 def _walk_schema(doc, max_depth=12, authored=False):

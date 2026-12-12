@@ -100,10 +100,14 @@ def locate(manifest):
     if any(ch in rel for ch in " \t\"\\#!*?[]"):
         return None, ("the manifest path %r holds a character a .gitattributes pattern "
                       "would have to quote; add the lines by hand" % (rel,))
-    shard_dir = os.path.dirname(rel)
-    shard_glob = (shard_dir + "/" if shard_dir else "") + "phases/*.json"
     return {"toplevel": top, "common_dir": os.path.realpath(common),
-            "manifest_rel": rel, "shard_glob_rel": shard_glob}, ""
+            "manifest_rel": rel, "shard_glob_rel": shard_glob_of(rel)}, ""
+
+
+def shard_glob_of(manifest_rel):
+    """The pattern naming a plan's shards, beside the plan itself."""
+    shard_dir = os.path.dirname(manifest_rel)
+    return (shard_dir + "/" if shard_dir else "") + "phases/*.json"
 
 
 def attribute_lines(loc):
@@ -111,6 +115,26 @@ def attribute_lines(loc):
     return [ATTR_HEADER,
             "%s merge=%s" % (loc["manifest_rel"], DRIVER_NAME),
             "%s merge=%s" % (loc["shard_glob_rel"], DRIVER_NAME)]
+
+
+def is_install_block_change(added, removed, manifest_rel):
+    """True when a `.gitattributes` change is exactly install or uninstall.
+
+    `added` and `removed` are the two sides of the file's diff as text. The change
+    is the installer's only when one side holds nothing but the block `install`
+    writes for this plan - blank lines and line endings aside, since install
+    separates the block from what precedes it with a blank line and keeps the
+    file's endings - and the other side holds nothing. A guard that wants to know
+    whether the plugin wrote a hunk asks here, so the block's text has one home.
+    """
+    block = attribute_lines({"manifest_rel": manifest_rel,
+                             "shard_glob_rel": shard_glob_of(manifest_rel)})
+
+    def lines_of(text):
+        return [ln.rstrip("\r") for ln in text.split("\n") if ln.strip("\r")]
+
+    a, r = lines_of(added), lines_of(removed)
+    return (a == block and not r) or (r == block and not a)
 
 
 

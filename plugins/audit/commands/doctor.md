@@ -232,6 +232,27 @@ This command is **read-only**: it takes no lock, writes nothing, and never execu
 `meta.buildCommands` entry (it resolves the program each one names and reports whether that
 program exists). It is safe to run mid-phase, and safe to run in CI.
 
+## The `run trail` and `frozen ledger` rows — where the record of past runs is
+
+`run trail` says what the project holds about the runs that have happened, each figure beside
+the store it was read from: run records in the plan, rows of a frozen ledger when there is
+one, and verdicts carried in the task commits' trailers. Nothing recorded yet is an OK line
+saying so. A git that cannot be asked, a trailer block that does not read as a verdict, or a
+ledger or plan file that would not read is a WARNING; in the last case the row names what was
+not read, so relay its figures as incomplete.
+
+`frozen ledger` asks whether the evidence ledger an earlier release wrote still holds.
+Nothing appends to it now, so having none is the ordinary state and reads OK. A present ledger
+is chain-checked: a broken chain, or a ledger git tracks that is gone from disk, is a FINDING.
+
+## A plan that exists and will not read
+
+The `manifest` row is the FINDING and says why. `plan gate`, `buildCommands`, `branch naming`,
+`run trail`, `gate economy`, `shadow recall`, `full run` and `coupling` say it will not or
+cannot be read; relay that, never as "there is no plan" or "nothing is declared" (nothing
+enforces how you relay it). `ado` and `evidence` do not say so yet: do not take their lines as
+a reading of that plan.
+
 ## The `task restarts` and `gate patterns` lines — what keeps happening, not only what is true now
 
 Every row above answers a question about this moment. These two fold the whole trail into a

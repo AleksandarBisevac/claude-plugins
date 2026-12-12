@@ -1625,6 +1625,21 @@ def _gate_economy_remedies(name, phases, phase_gate_always):
     return out
 
 
+def _plan_unread_row(rep, check_name, project, manifest_rel, manifest, key):
+    """Warn on `check_name` and return True when the plan exists and no
+    manifest was read from it: whether it declares `key` is then unknown, and
+    the row's "not declared" sentence would be a claim about a file nobody
+    read."""
+    plan = manifest_rel or "docs/audit/audit-plan.json"
+    if manifest is not None or not os.path.exists(os.path.join(project, plan)):
+        return False
+    rep.warn(check_name,
+             "the plan at %s will not read, so whether it declares %s is not "
+             "established" % (plan, key),
+             "repair the plan - the manifest row says why it will not read")
+    return True
+
+
 def check_gate_economy(rep, project, manifest_rel, manifest, config=None):
     """Has any gate that never fails also gotten too expensive to keep
     paying for?
@@ -1663,6 +1678,9 @@ def check_gate_economy(rep, project, manifest_rel, manifest, config=None):
     ADVISORY, ALWAYS - like every check in this module's second half, this
     grades a repeated pattern rather than a single moment, and a WARNING
     here changes nothing about the exit code."""
+    if _plan_unread_row(rep, "gate economy", project, manifest_rel, manifest,
+                        "meta.gateBudgetMs"):
+        return
     meta = (manifest or {}).get("meta") if isinstance(manifest, dict) else None
     meta = meta if isinstance(meta, dict) else {}
     budget = meta.get("gateBudgetMs")
@@ -1806,6 +1824,9 @@ def check_shadow_recall(rep, project, manifest_rel, manifest, config=None):
     NO THRESHOLD HERE DECIDES ANYTHING: the plan's own `mode` switch is
     the only thing that turns shadow into enforce, and that is a judgement
     call this command has no basis to make for its reader."""
+    if _plan_unread_row(rep, "shadow recall", project, manifest_rel, manifest,
+                        "meta.phaseGate.mode"):
+        return
     meta = (manifest or {}).get("meta") if isinstance(manifest, dict) else None
     meta = meta if isinstance(meta, dict) else {}
     phase_gate = meta.get("phaseGate")
@@ -1977,6 +1998,22 @@ def _verdict_trail(eproject):
     return _commit_trail.task_verdicts(root)
 
 
+def _run_trail_lost(eproject, read):
+    """What `read` (`_evidence_io.read_rows`' answer) could not read, as one
+    clause - ledger files first, then the plan's side - or "" for nothing."""
+    said = []
+    paths = read.get("unreadableFiles") or []
+    if paths:
+        said.append("the frozen ledger file(s) %s could not be read in full, "
+                    "so a row held there may be missing from these counts"
+                    % (_output.some_of([_output.posix_rel(p, eproject)
+                                        for p in paths]),))
+    plan_side = _evidence_io.plan_read_sentence(read)
+    if plan_side:
+        said.append(plan_side)
+    return "; and ".join(said)
+
+
 def check_run_trail(rep, project, manifest_rel):
     """What the trail holds now that no row is appended: the plan's run
     records, the rows of a frozen ledger if there is one, and the verdicts the
@@ -1996,6 +2033,10 @@ def check_run_trail(rep, project, manifest_rel):
     prints what the plan holds: an unasked question is not a clean trail, and
     the half that was read is not lost by it. A commit whose trailer block
     names a task but does not read as a verdict is named, never counted as one.
+
+    WHAT WAS NOT READ QUALIFIES THE COUNTS. A ledger or plan file that will
+    not read lowers a count without a trace, so the row names it and is a
+    WARNING, and "no run recorded yet" is never said over it.
 
     A COMMIT WITH NO TRAILER IS NOT A DEFECT: an earlier release wrote none,
     and a task closed by hand never had one. Only the commits that carry an
@@ -2018,11 +2059,13 @@ def check_run_trail(rep, project, manifest_rel):
     held = "%d run record(s) in the plan" % (records,)
     if frozen:
         held += " and %d frozen ledger row(s)" % (frozen,)
+    lost = _run_trail_lost(eproject, read)
+    short = "; %s" % (lost,) if lost else ""
     found, why = _verdict_trail(eproject)
     if found is None:
         rep.warn(RUN_TRAIL_CHECK,
                  "%s; the verdicts in the commits' trailers could not be read: "
-                 "%s" % (held, why),
+                 "%s%s" % (held, why, short),
                  "the records above were read from the plan alone; this is an "
                  "unasked question about git, not a clean trail")
         return
@@ -2032,12 +2075,12 @@ def check_run_trail(rep, project, manifest_rel):
         rep.warn(RUN_TRAIL_CHECK,
                  "%s; %d task(s) carry a verdict in their commit's Audit-* "
                  "trailers, and the trailer block of %s names the task but "
-                 "does not read as a verdict"
-                 % (held, len(carrying), _output.some_of(unreadable)),
+                 "does not read as a verdict%s"
+                 % (held, len(carrying), _output.some_of(unreadable), short),
                  "`git log --grep=Audit-Task` shows the block; the commit verb "
                  "writes Audit-Task and Audit-Gate together")
         return
-    if not records and not frozen and not carrying:
+    if not records and not frozen and not carrying and not lost:
         rep.ok(RUN_TRAIL_CHECK,
                "no run recorded yet: the plan at %s holds no run record, no "
                "frozen ledger row exists and no commit carries an Audit-Task "
@@ -2048,6 +2091,11 @@ def check_run_trail(rep, project, manifest_rel):
                     "trailers" % (len(carrying),))
     else:
         trailers = "no commit carries an Audit-Task trailer"
+    if lost:
+        rep.warn(RUN_TRAIL_CHECK, "%s; %s%s" % (held, trailers, short),
+                 "the counts above leave out what could not be read; repair or "
+                 "restore the file(s) named, then run /audit:doctor again")
+        return
     rep.ok(RUN_TRAIL_CHECK, "%s; %s" % (held, trailers))
 
 
@@ -2146,6 +2194,9 @@ def check_full_run(rep, project, manifest_rel, manifest, git_root, config=None):
     ADVISORY, ALWAYS - like every check in this module, this changes nothing
     about the exit code; the release guard is the one place a PROVISIONAL
     phase actually blocks anything."""
+    if _plan_unread_row(rep, FULL_RUN_CHECK, project, manifest_rel, manifest,
+                        "meta.fullGate"):
+        return
     manifest = manifest if isinstance(manifest, dict) else {}
     # The runnable full gate: a fullGate of only review-only entries is no
     # third place, as an absent one is.
@@ -2539,6 +2590,9 @@ def check_couplings(rep, project, manifest_rel, manifest, git_root, config=None)
     NO `meta.coupling` IS AN OK ROW, not silence - the same rule
     `check_full_run` follows for its own opt-in field. `config` is accepted
     for the signature every trail check shares and read by nothing yet."""
+    if _plan_unread_row(rep, COUPLING_CHECK, project, manifest_rel, manifest,
+                        "meta.coupling"):
+        return
     manifest = manifest if isinstance(manifest, dict) else {}
     meta = manifest.get("meta") if isinstance(manifest.get("meta"), dict) else {}
     coupling = meta.get("coupling")

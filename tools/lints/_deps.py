@@ -186,7 +186,8 @@ LAYERS = (
      # answers it: every decision with its answers, each step's verb, and the
      # exit code of each outcome of `next`. It reaches `_output` and nothing
      # else - what it decides on arrives as facts, the plan's status words
-     # among them - so it sits at the floor; `drive-phase` is its consumer.
+     # among them - so it sits at the floor, which is the layer every reader
+     # of the decision table imports it from.
      "_decide"),
     # `_deps` (this module) and `_refs` are NOT here: they live under `tools/lints/`,
     # outside the plugin, and import only `_output`. A layer table orders what a user
@@ -348,8 +349,9 @@ LAYERS = (
      # describes a machine that has no `az`, no credential or no board.
      "_ado_connect",
      # `_manifest_merge` is the record-level three-way merge behind the git merge
-     # driver. It reaches nothing but `_output`: the three documents arrive
-     # PARSED and the serialiser arrives as an ARGUMENT, so the one JSON spelling
+     # driver. It reaches `_output` and `_usage_core` - the latter for `parse_ts`,
+     # the one reader of whether a stamp names a moment - and nothing else: the
+     # three documents arrive PARSED and the serialiser arrives as an ARGUMENT, so the one JSON spelling
      # stays `_manifest_io`'s (a layer-mate it may not import) without a second
      # copy of it here.
      "_manifest_merge",
@@ -2023,6 +2025,10 @@ GIT_PATH_BASE_EXEMPT = (
     ("_scoped_commit.py", "stage_and_commit", _SCOPED_COMMIT),
     ("_scoped_commit.py", "stage_blobs", _SCOPED_COMMIT),
     ("_scoped_commit.py", "status_paths", _SCOPED_COMMIT),
+    ("_config.py", "file_differs_from_head",
+     "asks git about one pathspec the plan gate hands it, relative to the "
+     "tree git runs in, and reads only whether git listed anything - no path "
+     "git prints is read, so none is compared with a plan entry"),
     ("_config.py", "tree_changed_paths",
      "the hook-side reading of status_paths' listing, kept in _config so the "
      "hook path loads nothing from scripts/; its only reader, "
@@ -2961,6 +2967,8 @@ OTHER_WRITERS = (
     ("hooks/_config.py", "mark_session_ended", "<write>", _PW_HOOK_FILE),
     ("hooks/_config.py", "stamp_running_plugin", "<write>", _PW_HOOK_FILE),
     ("hooks/_config.py", "take_trivial_slot", "<write>", _PW_HOOK_FILE),
+    ("hooks/_config.py", "confirm_trivial_slot", "_config.atomic_write_text",
+     _PW_HOOK_FILE),
     ("hooks/detect-plan-skip.py", "_arm_bypass", ("<write>", "<write>"),
      _PW_HOOK_FILE),
     ("hooks/detect-plan-skip.py", "_observed_message", "<write>", _PW_HOOK_FILE),

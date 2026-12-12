@@ -632,12 +632,27 @@ def _dogfood_cases(check):
     derived = (meta.get("phaseGate") or {}).get("derived") or {}
     template = M.listing_templates(meta).get("related") or ""
     selector = _tool_module("dogfood_affected", "affected.py")
+    # ONE GRAPH AND ONE READING FOR EVERY CASE BELOW. Each `selector.main` call
+    # builds `reach_graph()` afresh and each `M.select` over the whole tree's
+    # sources parses every one of them again - the product's rule, since one
+    # process asks one question. Asked here over and over of a tree no case
+    # writes, those single-threaded parses were nearly all of this suite's
+    # CPU, and a suite whose one slot gets a fraction of a core beside a
+    # staged suite's blocks ran past its sweep timeout. So `reach_graph` is
+    # rebound on this freshly loaded copy of the module, which `main` looks the
+    # name up in at each call, and the sources' reading is measured once by the
+    # function `select` measures it with and handed over as `pyReading`, which
+    # `select` uses only when its digests are these sources'.
+    graph = selector.reach_graph()
+
+    def built():
+        return graph
+    selector.reach_graph = built
     leaf = "plugins/audit/scripts/manifest/migrate-json-encoding.py"
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         listed_exit = selector.main(["--list-related", leaf])
     listed = [ln.strip() for ln in out.getvalue().splitlines() if ln.strip()]
-    graph = selector.reach_graph()
     scanners = graph["scanners"]
     scanner_suites = [s for s in scanners if s.startswith("tests/")]
     sources = {}
@@ -645,8 +660,10 @@ def _dogfood_cases(check):
         for rel, path in _output.py_files(os.path.join(_output.REPO_ROOT, top)):
             with open(path, encoding="utf-8", errors="replace") as fh:
                 sources["%s/%s" % (top.replace(os.sep, "/"), rel)] = fh.read()
+    trees = {}
     facts = {"versionAnswer": (derived.get("verifiedOn") or {}).get("answer"),
              "pySources": sources,
+             "pyReading": M.read_python(sources, None, True, None, trees)[0],
              "related": {"command": template.replace("{paths}", leaf),
                          "exit": listed_exit, "paths": listed}}
     res = M.select([leaf], meta, facts)
@@ -744,12 +761,18 @@ def _dogfood_cases(check):
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         edited_exit = selector.main(["--list-related", edited])
-    walk_res = M.select([edited], meta, dict(facts, related={
+    walk_facts = dict(facts, related={
         "command": template.replace("{paths}", edited), "exit": edited_exit,
         "paths": [ln.strip() for ln in out.getvalue().splitlines()
                   if ln.strip()]}, all={
-        "command": M.all_template(meta), "exit": all_exit, "paths": runners}),
-        exclude=[edited])
+        "command": M.all_template(meta), "exit": all_exit, "paths": runners})
+    # The walks this select reads, measured over the parses the shared reading
+    # already made; runners it cannot name leave `select` to say why itself.
+    walk_runners, runners_why = M._walk_runners(meta, walk_facts, sources)
+    if runners_why is None:
+        walk_facts["pyReading"] = M.read_python(sources, walk_runners, True,
+                                                None, trees)[0]
+    walk_res = M.select([edited], meta, walk_facts, exclude=[edited])
     walkers = sorted(s["path"] for s in walk_res["suites"]
                      if s["arm"] == "walk")
     # A runner another arm selected first keeps that arm; it is selected all
@@ -758,7 +781,7 @@ def _dogfood_cases(check):
     # would stay green with its surfaces table unread; `tools` is a surface
     # reached only through that table, its separator swap and the join of two
     # parameters filled at the call - the reading this case is about.
-    walk_index = M._walk_index(M._parsed(sources))
+    walk_index = M._walk_index(trees)
     refs_walk = sorted(M.runner_walks("tests/test__refs.py", walk_index))
     check("af36 THIS PLAN'S TASK EDITING A SUITE GETS tools/_suite.py: a change "
           "to %s, gated on that suite alone, selects the removal lint over "

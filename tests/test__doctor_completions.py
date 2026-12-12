@@ -73,11 +73,11 @@ def _cases(check):
     check("dc2 an unreadable timestamp is None, not 0 - a gap of zero would "
           "read as 'they agree', which is an accusation the check has no basis "
           "for: %r" % (unreadable,), unreadable == [None, None, None, None])
-    check("dc3 ...and a bare `YYYY-MM-DDTHH:MM:SS` with no Z still parses, "
-          "because the parser reads the first 19 characters: %r"
-          % (M._hours_between("2026-01-01T00:00:00", "2026-01-01T12:00:00"),),
+    check("dc3 ...and so is a bare `YYYY-MM-DDTHH:MM:SS` with no zone, which "
+          "names no one moment to measure from: %r"
+          % (M._hours_between("2026-01-01T00:00:00", "2026-01-01T12:00:00Z"),),
           M._hours_between("2026-01-01T00:00:00",
-                           "2026-01-01T12:00:00") == 12.0)
+                           "2026-01-01T12:00:00Z") is None)
 
     check("dc3m two spellings of ONE moment are zero hours apart - an offset "
           "is part of the instant, not text to cut off: %r"

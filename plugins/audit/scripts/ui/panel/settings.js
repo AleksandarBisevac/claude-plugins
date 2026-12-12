@@ -320,12 +320,14 @@ function renderSettings(){closeCombo();
  * A checkbox for a boolean setting, wired so that agreeing with the default
  * clears the key instead of writing it.
  *
- * Absent reads as ON: a default this form cannot find is treated as true, and so
- * is any stored value that is not exactly false. That keeps a hand-edited config
- * holding some other truthy value from being redrawn as off and then saved that
- * way. A default the defaults DO carry is read as itself, and a null one is off:
- * `journal.enabled` ships unset, and unset there means the per-call recorder is
- * off, so a box drawn ticked for it would claim a recording nothing makes.
+ * A default is ON only when the defaults carry exactly true: one this form cannot
+ * find is drawn off, and so is a null one. A missing default is a payload that
+ * forgot the key, and a box drawn ticked for it claims a behaviour nothing
+ * checked - `ci.pushCarry` was drawn on while its reader answers false for an
+ * absent key. `journal.enabled` ships null, and unset there means the per-call
+ * recorder is off. A stored value that is not exactly false still reads as ON, so
+ * a hand-edited config holding some other truthy value is not redrawn as off and
+ * then saved that way.
  *
  * Ticking a box back to what the file held puts the held value back rather than
  * clearing the key. For a key whose unset and false mean different things - an
@@ -342,7 +344,7 @@ function renderSettings(){closeCombo();
  *   it by id
  */
 function boolField(cfg,d,f,tip){
- const cur=getPath(cfg,f.path),dv=getPath(d,f.path),def=dv===undefined||dv===true;
+ const cur=getPath(cfg,f.path),dv=getPath(d,f.path),def=dv===true;
  const held=cur===undefined?def:cur!==false;
  const cb=el('input',{type:'checkbox',id:fieldId(f.path)});
  cb.checked=held;

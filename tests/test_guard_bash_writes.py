@@ -2288,6 +2288,7 @@ def _cases(check):
 
     _journal_origin_cases(check)
     _slot_size_cases(check)
+    _installer_block_cases(check)
     _copy_outcome_cases(check)
 
 
@@ -2625,6 +2626,117 @@ def _slot_size_cases(check):
               v == "warn" and "src/dark.py (change magnitude unmeasured: git "
               "could not diff the file against HEAD; trivialLineThreshold 5)"
               in d, d)
+    finally:
+        if prev_env is None:
+            os.environ.pop("CLAUDE_PROJECT_DIR", None)
+        else:
+            os.environ["CLAUDE_PROJECT_DIR"] = prev_env
+        _harness.remove_tree(str(root))
+
+
+def _installer_block_cases(check):
+    """(ib) THE MERGE-DRIVER INSTALLER'S `.gitattributes` BLOCK IS PLUGIN-OWNED.
+
+    Run for real: `merge-manifest.py install` writes the block into a scratch
+    repository whose plan has a phase running (the deny tier, where a
+    non-source file outside every task's scope is refused), and the guard reads
+    the dirt that leaves. Only a change that is exactly the block - added by
+    install, removed by uninstall - is the plugin's own; every other edit of the
+    same file is graded as before, which is what ib3-ib5 hold in place if the
+    exemption is ever widened to the file's name."""
+    root = Path(_harness.fixture_root("bash-writes-ib-"))
+    repo = root / "repo"
+    (repo / "src").mkdir(parents=True)
+    (repo / "docs" / "audit").mkdir(parents=True)
+    manifest = repo / "docs" / "audit" / "audit-plan.json"
+    manifest.write_text(json.dumps({
+        "meta": {"version": 2},
+        "phases": [{"id": "P0", "title": "p", "status": "in_progress", "tasks": [
+            {"id": "P0.1", "title": "t", "status": "in_progress",
+             "files": ["src/covered.py"], "tests": {"mode": "gate-only"}}]}],
+    }), encoding="utf-8")
+    (repo / ".gitignore").write_text(".claude/\n", encoding="utf-8")
+    (repo / "README.md").write_text("x\n", encoding="utf-8")
+    git = ["git", "-c", "user.email=t@t.t", "-c", "user.name=t",
+           "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"]
+
+    def run_git(*argv):
+        return subprocess.run(git + list(argv), cwd=str(repo),
+                              capture_output=True, text=True, timeout=30)
+    run_git("init", "-q")
+    run_git("add", "-A")
+    run_git("commit", "-qm", "init")
+    script = os.path.join(_harness.SCRIPTS_DIR, "manifest", "merge-manifest.py")
+    attrs = repo / ".gitattributes"
+    cfg_ib = _config._deep_merge(_config.DEFAULTS, {})
+    sd_ib = repo / ".claude" / "state"
+    prev_env = os.environ.get("CLAUDE_PROJECT_DIR")
+    os.environ["CLAUDE_PROJECT_DIR"] = str(repo)
+
+    def installer(verb):
+        got = subprocess.run([sys.executable, script, verb, str(manifest)],
+                             cwd=str(repo), capture_output=True, text=True,
+                             timeout=60)
+        return got.returncode
+
+    def after(sid, mutate):
+        """Baseline the session, run `mutate`, and return the Post verdict."""
+        M.decide({"tool_name": "Bash", "session_id": sid, "cwd": str(repo),
+                  "tool_input": {"command": "ps"}}, cfg=cfg_ib, state_dir=sd_ib)
+        mutate()
+        ok, got = _harness.attempt(
+            M.decide, {"tool_name": "Bash", "session_id": sid, "cwd": str(repo),
+                       "tool_input": {"command": "python3 gen.py"}},
+            cfg=cfg_ib, state_dir=sd_ib)
+        return got if ok else ("EXC", repr(got))
+
+    try:
+        v, d = after("ib-new", lambda: installer("install"))
+        block = attrs.read_text(encoding="utf-8") if attrs.exists() else ""
+        check("ib1 RED-FIRST: the installer's own block, written into a new "
+              ".gitattributes while a phase runs, is not reported (the file "
+              "holds the block: %s)" % (block.count("merge=audit-manifest") == 2,),
+              block.count("merge=audit-manifest") == 2
+              and v == "silent", "%s: %s" % (v, d))
+        run_git("add", "-A")
+        run_git("commit", "-qm", "attrs")
+        v, d = after("ib-rm", lambda: installer("uninstall"))
+        check("ib2 ...and its removal, uninstall deleting the file it alone "
+              "wrote, is not reported either (file gone: %s)"
+              % (not attrs.exists(),), not attrs.exists() and v == "silent",
+              "%s: %s" % (v, d))
+        run_git("checkout", "-q", "--", ".gitattributes")
+        v, d = after("ib-foreign", lambda: attrs.write_text(
+            attrs.read_text(encoding="utf-8") + "*.png binary\n",
+            encoding="utf-8"))
+        check("ib3 ALLOW (still reported): a line of the user's own added to "
+              "the file beside the block is a source-less edit the plan does "
+              "not cover - blocked, naming .gitattributes",
+              v == "block" and ".gitattributes" in d, "%s: %s" % (v, d))
+        run_git("checkout", "-q", "--", ".gitattributes")
+        v, d = after("ib-other", lambda: attrs.write_text(
+            "*.png binary\n", encoding="utf-8"))
+        check("ib4 ALLOW (still reported): replacing the block with another "
+              "rule is not the installer's removal", v == "block"
+              and ".gitattributes" in d, "%s: %s" % (v, d))
+        run_git("checkout", "-q", "--", ".gitattributes")
+
+        def retarget():
+            attrs.write_text(attrs.read_text(encoding="utf-8").replace(
+                "docs/audit/audit-plan.json merge", "README.md merge"),
+                encoding="utf-8")
+        v, d = after("ib-retarget", retarget)
+        check("ib5 ALLOW (still reported): the header kept but a line pointed "
+              "at another file is not the block install writes for this plan",
+              v == "block" and ".gitattributes" in d, "%s: %s" % (v, d))
+        run_git("checkout", "-q", "--", ".gitattributes")
+        (repo / ".gitattributes").unlink()
+        v, d = after("ib-plain", lambda: (repo / "notes.txt").write_text(
+            "x\n", encoding="utf-8"))
+        check("ib6 ALLOW (still reported): an unrelated non-source file "
+              "outside scope is still refused in the same repository, so the "
+              "silence above is the block's and not the tier's",
+              v == "block" and "notes.txt" in d, "%s: %s" % (v, d))
     finally:
         if prev_env is None:
             os.environ.pop("CLAUDE_PROJECT_DIR", None)

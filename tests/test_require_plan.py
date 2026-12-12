@@ -2413,6 +2413,7 @@ def _cases(check):
     _harness.stage(check, "ss", _shell_slot_cases)
     _harness.stage(check, "dp", _declared_predicate_cases)
     _harness.stage(check, "ur", _unreadable_plan_cases)
+    _harness.stage(check, "pc", _pre_confirm_cases)
 
 
 # One plan whose `files` and `fileIndex` reach paths every way a declaration can
@@ -2592,6 +2593,115 @@ def _shell_slot_cases(check):
             os.environ["CLAUDE_PROJECT_DIR"] = held
 
 
+def _pre_confirm_cases(check):
+    """(pc) The free file is spent by an edit that happened. A PreToolUse take
+    still closes the slot to a second file at once, but the file it named is
+    'already being worked' only once that edit's Post confirmed it or the file
+    differs from HEAD; a take with neither - a hook run by hand to ask whether
+    an edit would pass - is graded as a fresh take of the same file.
+
+    The fixture is a git repository with a phase running, so every uncovered
+    file meets the deny tier and the slot alone decides the verdicts below.
+    The tracked files are committed, so 'unchanged' is git's answer, not an
+    assumption of the fixture."""
+    root = Path(_harness.fixture_root("require-plan-pre-confirm-"))
+    (root / "src").mkdir(parents=True)
+    (root / "docs" / "audit").mkdir(parents=True)
+    (root / "docs" / "audit" / "audit-plan.json").write_text(json.dumps(
+        {"meta": {"version": 2}, "phases": [
+            {"id": "P1", "title": "p", "status": "in_progress", "tasks": [
+                {"id": "P1.1", "title": "t", "status": "in_progress",
+                 "files": ["src/declared.py"]}]}]}), encoding="utf-8")
+    names = ("x", "y", "a", "b", "c", "d", "e")
+    for n in names:
+        (root / "src" / ("%s.py" % n)).write_text("A = 1\n", encoding="utf-8")
+    big = "\n".join("B%d = %d" % (i, i) for i in range(120))
+    held = os.environ.get("CLAUDE_PROJECT_DIR")
+    os.environ["CLAUDE_PROJECT_DIR"] = str(root)
+    guard = _loader.load(os.path.join(_harness.HOOKS_DIR, "guard-secrets-read.py"),
+                         modname="guard_secrets_read_for_pre_confirm")
+
+    def edit(sid, rel, event, new="A = 2"):
+        ok, got = _harness.attempt(M.decide, {
+            "tool_name": "Edit", "session_id": sid, "cwd": str(root),
+            "hook_event_name": event,
+            "tool_input": {"file_path": str(root / rel), "old_string": "A = 1",
+                           "new_string": new}}, event=event)
+        return got if ok else ("raised", str(got))
+
+    try:
+        _harness.git(root, "init", "-q")
+        _harness.git(root, "add", "-A")
+        _harness.git(root, "commit", "-q", "-m", "fixture")
+        probe = edit("pc-probe", "src/x.py", "PreToolUse")
+        other = edit("pc-probe", "src/y.py", "PreToolUse", new=big)
+        again = edit("pc-probe", "src/x.py", "PreToolUse", new=big)
+        check("pc1 a Pre for x with no edit and no Post still closes the slot to "
+              "a large edit of y, and a later large edit of x is graded on the "
+              "plan - not 'already being worked: src/x.py' on the probe's "
+              "record alone: %r" % ([probe, other[0], again],),
+              probe[0] == "allow" and other[0] == "block"
+              and again[0] == "block"
+              and "already being worked" not in again[1])
+        small = edit("pc-probe", "src/x.py", "PreToolUse")
+        check("pc2 ...and a small edit of x after the unconfirmed probe is the "
+              "slot taken again for that same file, not 'already being "
+              "worked': %r" % (small,),
+              small[0] == "allow"
+              and small[1] == "recorded first trivial code file (magnitude 1): "
+              "src/x.py")
+
+        pre_a = edit("pc-confirmed", "src/a.py", "PreToolUse")
+        post_a = edit("pc-confirmed", "src/a.py", "PostToolUse")
+        next_a = edit("pc-confirmed", "src/a.py", "PreToolUse", new=big)
+        check("pc3 a Pre take followed by its Post still allows the next edit "
+              "of the same file, large or not: %r" % ([pre_a, post_a, next_a],),
+              pre_a[0] == "allow" and post_a[0] == "allow"
+              and next_a == ("allow", "already being worked: src/a.py"))
+
+        pre_b = edit("pc-landed", "src/b.py", "PreToolUse")
+        (root / "src" / "b.py").write_text("A = 2\n", encoding="utf-8")
+        next_b = edit("pc-landed", "src/b.py", "PreToolUse", new=big)
+        check("pc4 a take whose Post never arrived but whose file differs from "
+              "HEAD is that edit having happened: %r" % ([pre_b, next_b],),
+              pre_b[0] == "allow"
+              and next_b == ("allow", "already being worked: src/b.py"))
+
+        pre_c = edit("pc-race", "src/c.py", "PreToolUse")
+        pre_d = edit("pc-race", "src/d.py", "PreToolUse")
+        lost = _config.take_trivial_slot(
+            _config.state_dir(root, _config.load(root)),
+            _config.slot_key({"session_id": "pc-race"}), ["src/d.py"])
+        again_d = edit("pc-race", "src/d.py", "PreToolUse")
+        check("pc5 two files racing the slot cannot both win it: c's "
+              "unconfirmed Pre take still refuses d, a direct take of it "
+              "loses, and d stays refused: %r"
+              % ([pre_c[0], pre_d[0], lost, again_d[0]],),
+              pre_c[0] == "allow" and pre_d[0] == "block"
+              and lost is False and again_d[0] == "block")
+
+        ok, shell = _harness.attempt(guard.decide, {
+            "tool_name": "Bash", "session_id": "pc-shell", "cwd": str(root),
+            "tool_input": {"command": "sed -i '' 's/A = 1/A = 2/' src/e.py"}})
+        ok2, shell2 = _harness.attempt(guard.decide, {
+            "tool_name": "Bash", "session_id": "pc-shell", "cwd": str(root),
+            "tool_input": {"command": "sed -i '' 's/A = 1/A = 3/' src/e.py"}})
+        ok3, shell3 = _harness.attempt(guard.decide, {
+            "tool_name": "Bash", "session_id": "pc-shell", "cwd": str(root),
+            "tool_input": {"command": "sed -i '' 's/A = 1/A = 3/' src/x.py"}})
+        check("pc6 the shell arm is as it was: its own take of e allows its "
+              "next write of e and refuses another file: %r"
+              % ([shell, shell2, shell3],),
+              ok and ok2 and ok3 and shell[0] == "allow"
+              and shell2[0] == "allow" and shell3[0] == "block")
+    finally:
+        if held is None:
+            os.environ.pop("CLAUDE_PROJECT_DIR", None)
+        else:
+            os.environ["CLAUDE_PROJECT_DIR"] = held
+        _harness.remove_tree(str(root))
+
+
 def _ur_project(name, edit=None):
     """A sharded plan with phase P1 in progress, task P1.1 declaring
     `src/declared.py`, under a fresh fixture; `edit` (old, new) planted into
@@ -2724,6 +2834,28 @@ def _unreadable_plan_cases(check):
                       for p in pins)
               and "planGate is set" in pins[0][1][1]
               and "enforce: true is set" in pins[1][1][1])
+        # A PINNED WARN over a plan that will not read: the tier is advisory,
+        # so nothing is refused - but "start a phase" is no remedy for a plan
+        # that starts nothing, and the text names the plan and the repair.
+        wroot, _s = _ur_project("warnpin", ('"title": "One",',
+                                            '"title": "One",\n  "title": "Uno",'))
+        roots.append(wroot)
+        (wroot / ".claude").mkdir(exist_ok=True)
+        (wroot / ".claude" / "audit.config.json").write_text(
+            json.dumps({"planGate": "warn"}), encoding="utf-8")
+        wn = run(wroot, "ur-warnpin")
+        check("ur8 RED-FIRST: with planGate 'warn' pinned over a plan writing "
+              "a key twice, the warn text names the unreadable plan - the "
+              "shard, the key's pointer, the repair - and does not send the "
+              "reader to start a phase; nothing is refused: %r"
+              % ([(v[0], v[1][-500:]) for v in wn],),
+              wn[0][0] == "allow" and wn[1][0] == "warn"
+              and os.path.join("phases", "P1.json") in wn[1][1]
+              and "/title" in wn[1][1] and "written twice" in wn[1][1]
+              and "planGate is set to \"warn\"" in wn[1][1]
+              and "Repair the plan file named above" in wn[1][1]
+              and "start one with" not in wn[1][1]
+              and "/audit:next" not in wn[1][1])
     finally:
         if held is None:
             os.environ.pop("CLAUDE_PROJECT_DIR", None)

@@ -39,7 +39,7 @@ Only the two policies that read the manifest can word it that way: under
 task is consulted and the generic wording stands.
 
 THIS HOOK ASKS NOTHING ABOUT WHO IS EDITING, and that is a decision rather than a
-gap. `require-plan.py` branches on `_config.is_subagent` because its two audiences
+gap. `require-plan.py` branches on its own `_as_subagent` because its two audiences
 have different REMEDIES - a subagent may not edit the manifest, so the line telling
 it to sent it into a forbidden action. Here both audiences get the same remedy,
 write the test, and the only thing that varies is the ORDER - which is a property

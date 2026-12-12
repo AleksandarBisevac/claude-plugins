@@ -185,9 +185,12 @@ def narrow(plan, shards, keep):
 
 
 # --- the project on disk ----------------------------------------------------------
-def _read_json(path):
-    with io.open(path, encoding="utf-8") as fh:
-        return json.load(fh)
+def read_shards(base, stubs):
+    """phase id -> shard body for `stubs`, each ref resolved beside the index in
+    `base` and read as the plugin reads a plan file: one writing a key twice is
+    refused."""
+    return dict((p["id"], _manifest_io.read_plan(
+        _manifest_io.shard_file(base, p["shard"]))) for p in stubs)
 
 
 def _write_text(path, text):
@@ -237,7 +240,8 @@ def _carry(layout, root, shard_rels):
     src = layout["project"]
     plan_dir = os.path.dirname(layout["plan"])
     for rel in shard_rels:
-        _copy_file(os.path.join(src, plan_dir, rel), os.path.join(root, plan_dir, rel))
+        _copy_file(_manifest_io.shard_file(os.path.join(src, plan_dir), rel),
+                   _manifest_io.shard_file(os.path.join(root, plan_dir), rel))
     ledger = os.path.join(src, layout["ledger"])
     if os.path.isdir(ledger):
         shutil.copytree(ledger, os.path.join(root, layout["ledger"]))
@@ -252,11 +256,15 @@ def snapshot(plan_path, root):
     """Copy the plan, every shard it names, its ledger and its config into `root`
     as a project of the same layout, and return the copied plan's path. The plan
     file is read once and written from those bytes, so the shards copied are the
-    ones that reading names."""
+    ones that reading names. An index writing a key twice is refused before
+    anything is copied, under the path it was given."""
     layout = _layout(plan_path)
     with io.open(plan_path, encoding="utf-8") as fh:
         text = fh.read()
-    stubs = _phase_stubs(json.loads(text))
+    plan, twice = _manifest_io.parse_json_text(text)
+    if twice:
+        raise _manifest_io.DuplicateKeyError(plan_path, twice)
+    stubs = _phase_stubs(plan)
     out = os.path.join(root, layout["plan"])
     _write_text(out, text)
     _carry(layout, root, [p["shard"] for p in stubs])
@@ -337,12 +345,10 @@ def build(snap_plan, dst):
     verdict neither reading carries; every file it reads is the snapshot's or the
     window's."""
     full = evidence(snap_plan)
-    plan = _read_json(snap_plan)
+    plan = _manifest_io.read_plan(snap_plan)
     stubs = _phase_stubs(plan)
-    base = os.path.dirname(snap_plan)
     order = [p["id"] for p in stubs]
-    shards = dict((p["id"], _read_json(os.path.join(base, p["shard"])))
-                  for p in stubs)
+    shards = read_shards(os.path.dirname(snap_plan), stubs)
     keep = select(order, shards, full)
     narrowed = narrow(plan, shards, keep)
     window_plan = write_window(snap_plan, narrowed, keep, dst)

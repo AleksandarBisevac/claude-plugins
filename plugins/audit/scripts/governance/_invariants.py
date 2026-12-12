@@ -415,23 +415,62 @@ def frozen_rows_appended(git_root, sha, parent, path):
     no commit records: a row appended is the old writer's act, while a file
     that is no row, a rewritten or deleted row, or a line that parses as no
     row in the middle of what was added is nobody's, and stays the breach.
-    A torn LAST line is a crash mid-append, which that writer could leave.
+    A torn LAST line is a crash mid-append, which that writer could leave -
+    in what the commit added, and in `parent`'s copy too. A parent ending in
+    one is held to its last complete line (`_ledger_before`): that writer
+    appended without ending the torn line first, so the torn bytes may open
+    what was added, and they are set aside before the rows are read. The
+    checks say that of the commit (`torn_parent_gaps`).
     """
     code, after = _git(git_root, ["show", "%s:%s" % (sha, path)])
     if code is None or code != 0:
         return False
-    before = ""
-    if parent:
-        code, held = _git(git_root, ["show", "%s:%s" % (parent, path)])
-        if code is None:
-            return False
-        before = held if code == 0 else ""
-    if not after.startswith(before) or (before and not before.endswith("\n")):
+    held = _ledger_before(git_root, parent, path)
+    if held is None:
         return False
-    rows, _torn = _journal_io.rows_from_text(after[len(before):])
+    complete, torn = held
+    if not after.startswith(complete) or (
+            complete and not complete.endswith("\n")):
+        return False
+    added = after[len(complete):]
+    if torn and added.startswith(torn):
+        added = added[len(torn):]
+    rows, _torn = _journal_io.rows_from_text(added)
     return bool(rows) and all(
         isinstance(row.get("runId"), str) and row.get("runId")
         and not row.get("_unparseable") for row in rows)
+
+
+def _ledger_before(git_root, parent, path):
+    """`(complete, torn)` - what `parent` held at `path`, cut before a torn
+    last line: one with no newline that does not read as JSON. `torn` is ""
+    when there is none, and a complete row merely lacking its newline stays in
+    `complete`. Both "" when there is no parent or it held no such file; None
+    when git could not be run."""
+    if not parent:
+        return "", ""
+    code, held = _git(git_root, ["show", "%s:%s" % (parent, path)])
+    if code is None:
+        return None
+    if code != 0:
+        return "", ""
+    cut = held.rfind("\n") + 1
+    if _journal_io.rows_from_text(held[cut:])[1]:
+        return held[:cut], held[cut:]
+    return held, ""
+
+
+def torn_parent_gaps(git_root, sha, parent, path, evidence_rel):
+    """The gap a check owes for a ledger file it passed as appended to while
+    `parent`'s copy ended in a torn line - [] for any other path."""
+    if not evidence_rel or not _is_ledger_file(path, evidence_rel):
+        return []
+    held = _ledger_before(git_root, parent, path)
+    if not held or not held[1]:
+        return []
+    return ["%s ended in a torn line before commit %s, so the append was read "
+            "against it up to its last complete line only and the torn bytes "
+            "were not compared" % (path, sha[:12])]
 
 
 def _record_or_frozen(path, journal_rel, evidence_rel, git_root, sha, parent):
@@ -790,6 +829,8 @@ def commit_scope(phase, git_root, git_root_rel, phase_file_rel, index_rel,
                 continue
             if _record_or_frozen(path, journal_rel, evidence_rel, git_root,
                                  sha, parent):
+                gaps.extend("%s: %s" % (tid, g) for g in torn_parent_gaps(
+                    git_root, sha, parent, path, evidence_rel))
                 continue
             if index_rel and path == index_rel and index_rel != phase_file_rel:
                 if _commit_carries_needs(git_root, sha, parent, index_rel,
@@ -1204,6 +1245,8 @@ def audit_state_scope(phase, git_root, project, phase_file_rel, index_rel,
                 continue
             if _record_or_frozen(path, journal_rel, evidence_rel, git_root,
                                  sha, parent):
+                gaps.extend(torn_parent_gaps(git_root, sha, parent, path,
+                                             evidence_rel))
                 continue
             if index_rel and path == index_rel:
                 continue
@@ -1412,6 +1455,9 @@ def _committed_pointers(git_root, phase_file_rel):
     The PHASE's own pointer is collected beside its tasks': a sign-off gate's run
     is the one a reader most wants to follow, and walking only tasks would clear
     a phase pointing at nothing.
+
+    Parsed through the plan's door (`_manifest_io.parse_json_text`): a committed
+    file writing a key twice gives a gap and no pointer.
     """
     if not phase_file_rel:
         return [], ["this phase's manifest file is outside the git root, so its "
@@ -1421,10 +1467,13 @@ def _committed_pointers(git_root, phase_file_rel):
         return [], ["git would not read the committed %s, so the pointers it "
                     "carries are unknown" % (phase_file_rel,)]
     try:
-        body = json.loads(blob)
+        body, twice = _mio.parse_json_text(blob)
     except Exception as exc:
         return [], ["the committed %s is not readable JSON (%s)"
                     % (phase_file_rel, exc)]
+    if twice:
+        return [], [str(_mio.DuplicateKeyError(
+            "the committed %s" % (phase_file_rel,), twice))]
     phases = [body] if body.get("id") else [
         p for p in (body.get("phases") or []) if isinstance(p, dict)]
     out = []

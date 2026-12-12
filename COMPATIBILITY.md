@@ -947,7 +947,10 @@ depending on an implementation:
   phase's full-gate status is read from. Replaced, never appended: **`full-gate.py
   --learn-from <runId>` and `audit-task.py couple --basis-run <runId>` resolve the plan's
   full-run record or an older full run's frozen evidence row**, and a full run a newer one
-  replaced is no longer resolvable by its id,
+  replaced is no longer resolvable by its id. **That includes the path a worktree merge
+  takes:** `merge-manifest.py` keeps only the newer of two branches' full runs in
+  `meta.lastFullRun` and `meta.lastMeasuredFullRun`, so after the merge `--learn-from` the
+  older branch's `<runId>` stops resolving. That is deliberately not promised,
 - **`--writer` and `import-evidence.py` are removed — 4.0.0, a major.** `--writer` named the
   ledger file a CI build's full-run row was appended to, and no run appends a row any more:
   passed to `run-test-gate.py` or `full-gate.py` it is now an unknown flag, exit 2.

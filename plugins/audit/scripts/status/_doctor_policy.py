@@ -64,6 +64,7 @@ import _branch  # noqa: E402  (the naming convention, one expansion path)
 import _claude_home  # noqa: E402  (claude_home: where the user's skills live)
 import _skill_places  # noqa: E402  (resolve_skill, loaded_verdict: where a named skill lives and whether that copy travels, shared with the launcher and the panel)
 import _manifest_io as _mio  # noqa: E402  (the derived phase status)
+import _evidence_io  # noqa: E402  (plan_file_of: where the configured plan is)
 import _worktrees  # noqa: E402  (contained / not-contained / unknown, one answer)
 
 # Thin module-level aliases, not copies: the bodies below were moved out of
@@ -294,6 +295,18 @@ def check_policy(rep, project, cfg, cfg_mod, manifest, _discover=None):
 
 
 # --- checks: build runners ------------------------------------------------------
+def _unread_plan(project, manifest):
+    """The configured plan's path, relative to `project`, when it exists and no
+    manifest was read from it - else None. `manifest` is None for that plan and
+    for an absent one alike, and only the file tells the two apart."""
+    if manifest is not None:
+        return None
+    path = _evidence_io.plan_file_of(project)
+    if not os.path.exists(path):
+        return None
+    return _output.posix_rel(path, project)
+
+
 def check_branch_naming(rep, project, manifest, git_root):
     """Which naming convention is in force, and whether a parent is still open.
 
@@ -307,6 +320,13 @@ def check_branch_naming(rep, project, manifest, git_root):
     when it signs off, and `git branch -d` on it is unsafe until that parent is
     itself merged.
     """
+    unread = _unread_plan(project, manifest)
+    if unread:
+        rep.warn("branch naming",
+                 "the plan at %s will not read, so which naming convention it "
+                 "declares is not established" % (unread,),
+                 "repair the plan - the manifest row says why it will not read")
+        return
     if not manifest:
         rep.ok("branch naming",
                "no manifest, so no convention to read - a fresh plan would use "
@@ -626,6 +646,13 @@ def check_build_commands(rep, project, manifest):
     Deliberately does NOT execute them. "command not found" at gate time is the
     failure the orchestrator explicitly refuses to burn a retry on, and it is
     detectable without running anything."""
+    unread = _unread_plan(project, manifest)
+    if unread:
+        rep.warn("buildCommands",
+                 "the plan at %s will not read, so its meta.buildCommands were "
+                 "not read and no runner was checked" % (unread,),
+                 "repair the plan - the manifest row says why it will not read")
+        return
     if not manifest:
         # NOT silent, and that was the defect. Every neighbour in this report names
         # an absent basis instead of vanishing - `ado` says the connector is

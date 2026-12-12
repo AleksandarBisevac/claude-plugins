@@ -98,10 +98,6 @@ OFF_ROOT = {
                   "hooks/_config.py stopped copying them so that consulting a "
                   "policy would not import the scripts-side module on every "
                   "tool call",
-        "ci": "no hook reads it: only the step driver does, through "
-              "ci_cadence_setting and carry_push_setting, which treat an absent "
-              "key as landing only and as no push - so there is no shipped "
-              "value for DEFAULTS to carry",
     },
 }
 

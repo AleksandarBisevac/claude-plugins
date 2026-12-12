@@ -395,6 +395,13 @@ DEFAULTS = {
     # key changes nothing.
     "executor": {"runsGate": "own-tests", "maxHours": 3, "waveWidth": 1,
                  "driveWithoutModel": True},
+    # Only the one key a form box needs a shipped answer for: `pushCarry` is false
+    # when unset (`_config_rules.carry_push_setting`). `cadence` and `workflow` are
+    # deliberately NOT here - an absent `cadence` means landing only, and
+    # `ci_cadence_setting` reads the key by `"cadence" in block`, so a shipped value
+    # would turn every project into one that asked for a cadence. No hook reads this
+    # block; it is here so the Settings form can draw the box from the payload.
+    "ci": {"pushCarry": False},
     # Where a task's three review answers - the intent binding, the red-first
     # grade, the inherited-test question - are given: "phase" (shipped) carries
     # them to the phase review at sign-off, "always" spawns a reviewer per task,
@@ -497,7 +504,8 @@ def repo_root(data):
 # Bash call and two parallel Task agents; the subagents' payloads carried
 # `agent_id` and `agent_type` at the top level and the main agent's carried
 # neither, while `session_id` and `transcript_path` were IDENTICAL across all of
-# them). So "no agent_id" means the orchestrator and nothing else - and writing
+# them). So "no agent_id" means the orchestrator or a runner-started session
+# (`session_agent` words that one) and nothing else - and writing
 # that down as a word is what separates "the orchestrator did it" from "nobody
 # recorded it". An empty field says both at once and a reader cannot tell which,
 # which is why no caller here is handed one.
@@ -533,19 +541,30 @@ def is_subagent(data):
 def agent_of(data):
     """Which writer inside this session made the call.
 
-    -> the sanitised `agent_id`, `MAIN_AGENT` for the orchestrator, or
-       `UNNAMED_AGENT` for an id that sanitises away
+    -> the sanitised `agent_id`, `session_agent(role)` for a call made inside a
+       runner-started writer or reviewer session, `MAIN_AGENT` for the
+       orchestrator, or `UNNAMED_AGENT` for an id that sanitises away
 
     Every answer is a word, so a caller that records one records an answer rather
     than a blank. Sanitised and bounded because callers put the value where it is
     read back: a key in a state file, a name quoted into a message injected into
     the model's context, a field of a committed journal row. A payload field is
     not a place to trust.
-    """
+
+    A runner-started session's payload carries no `agent_id` either, so the
+    payload alone would call its edits the orchestrator's; the environment mark
+    (`writer_role`) is what says otherwise. An `agent_id` still wins over the
+    mark: a real subagent inside a writer session is that subagent. An id that
+    sanitises to one of the session words is answered as `agent-<word>`, so the
+    session's word is one no payload can spell."""
     if not is_subagent(data):
-        return MAIN_AGENT
+        role = writer_role(data)
+        return MAIN_AGENT if role is None else session_agent(role)
     ident = _AGENT_SAFE.sub("-", str(data.get("agent_id"))).strip("-.")
-    return ident[:MAX_AGENT_CHARS].strip("-.") or UNNAMED_AGENT
+    ident = ident[:MAX_AGENT_CHARS].strip("-.")
+    if ident in _session_agent_words():
+        return "agent-%s" % ident
+    return ident or UNNAMED_AGENT
 
 
 # --- which runner-started session made the call --------------------------------
@@ -566,6 +585,18 @@ WRITER_ROLES = ("writer", "reviewer")
 # hand the weakest verdict - the orchestrator's - to whatever set it, so it is
 # answered with a word of its own.
 UNKNOWN_WRITER_ROLE = "unrecognised-role"
+
+
+def session_agent(role):
+    """The word `agent_of` answers for a call made inside a runner-started
+    session whose role is `role` (a `writer_role` answer): the role, then
+    `-session`, so a reader of a journal row or a state map sees which kind of
+    session wrote and that it was not a dispatched agent."""
+    return "%s-session" % role
+
+
+def _session_agent_words():
+    return tuple(session_agent(r) for r in WRITER_ROLES + (UNKNOWN_WRITER_ROLE,))
 
 
 def writer_role(data, env=None):
@@ -1803,14 +1834,9 @@ def slot_owner(state, key):
     """{"agent", "at"} recorded in the slot under `key`; both None for an absent
     slot, one taken without an owner, or one that cannot be read - an
     unrecorded spender is said as unrecorded, never guessed."""
-    none = {"agent": None, "at": None}
-    try:
-        with open(_slot_path(state, key), "r", encoding="utf-8") as fh:
-            loaded = json.load(fh)
-    except Exception:
-        return none
-    if not isinstance(loaded, dict):
-        return none
+    loaded = _slot_record(state, key)
+    if loaded is None:
+        return {"agent": None, "at": None}
     return {k: (loaded.get(k) if isinstance(loaded.get(k), str) else None)
             for k in ("agent", "at")}
 
@@ -1894,19 +1920,107 @@ def trivial_slot(state, session_id):
         return [SLOT_UNREADABLE]
 
 
-def _slot_body(files, owner):
-    """The slot file's JSON: the files, and who took it and when when known."""
+def _slot_body(files, owner, confirmed=()):
+    """The slot file's JSON: the files, who took it and when when known, and
+    which of the files an edit that happened has confirmed (`confirm_trivial_slot`)."""
     body = {"files": list(files)}
     if isinstance(owner, dict):
         body.update((k, owner[k]) for k in ("agent", "at")
                     if isinstance(owner.get(k), str))
+    if confirmed:
+        body["confirmed"] = list(confirmed)
     return body
 
 
-def take_trivial_slot(state, session_id, files, owner=None):
+def _slot_record(state, session_id):
+    """The slot file's parsed body, or None when absent or unreadable."""
+    try:
+        with open(_slot_path(state, session_id), "r", encoding="utf-8") as fh:
+            loaded = json.load(fh)
+    except Exception:
+        return None
+    return loaded if isinstance(loaded, dict) else None
+
+
+def trivial_slot_confirmed(state, session_id, rel):
+    """True when the slot names `rel` as confirmed: the edit that took it, or a
+    later one of the same file, reached its PostToolUse - it happened.
+
+    A TAKE IS NOT AN EDIT. The plan gate takes the slot at PreToolUse, before
+    the tool runs, so the take alone proves only that a payload was graded -
+    which an executor running the hook by hand to ask "would this pass" also
+    does. A slot whose file is unconfirmed and unchanged is therefore no
+    evidence that the file is being worked (require-plan's step 5 reads this,
+    then `file_differs_from_head`). A slot written before this field existed
+    reads as unconfirmed, the stricter direction: its file is graded as a
+    fresh take, which a small edit passes."""
+    loaded = _slot_record(state, session_id)
+    confirmed = loaded.get("confirmed") if loaded is not None else None
+    return isinstance(confirmed, list) and rel in confirmed
+
+
+def confirm_trivial_slot(state, session_id, rel):
+    """Record that an edit of `rel`, a file the slot already names, happened.
+
+    -> True   recorded, or already recorded
+       False  the slot does not name `rel` (absent, unreadable, another file):
+              nothing is written, because a confirmation never takes a slot
+       None   the slot could not be rewritten
+
+    Rewritten whole through `atomic_write_text`, so a reader meets the old body
+    or the new one and never a torn file. The slot file already exists, so a
+    concurrent `take_trivial_slot` still loses its race: the exclusive take is
+    against the NAME, which a replace never frees."""
+    files = trivial_slot(state, session_id)
+    if rel not in files:
+        return False
+    loaded = _slot_record(state, session_id) or {}
+    confirmed = loaded.get("confirmed")
+    confirmed = [f for f in confirmed if isinstance(f, str)] if isinstance(
+        confirmed, list) else []
+    if rel in confirmed:
+        return True
+    try:
+        atomic_write_text(_slot_path(state, session_id), json.dumps(
+            _slot_body(files, loaded, confirmed + [rel])))
+    except Exception:
+        return None
+    return True
+
+
+def file_differs_from_head(root, rel):
+    """True when git lists `rel` (relative to `root`) as changed from HEAD -
+    modified, staged, deleted, or untracked; False when it lists nothing, and
+    False too when git cannot answer (no repository, no git, a timeout).
+
+    The second witness that an edit of a slot's file happened, for a take
+    whose PostToolUse never arrived (`trivial_slot_confirmed`). False on no
+    answer is the stricter reading: the file is graded as a fresh take rather
+    than allowed as already worked. What it cannot tell apart: an untracked
+    or already-modified file the probe never touched reads as changed, so a
+    file dirty before the session is taken as worked - the verdict the slot
+    gave before an unconfirmed take was graded at all.
+
+    `--literal-pathspecs`, so a name holding `*` or `[` is that one file, not
+    a pattern. `subprocess` is imported inside, as `_ask_rev_parse` does: this
+    is reached only for an unconfirmed slot's own file."""
+    import subprocess
+    try:
+        done = subprocess.run(
+            ["git", "--literal-pathspecs", "-C", str(root), "status",
+             "--porcelain", "-z", "--untracked-files=all", "--", str(rel)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            stdin=subprocess.DEVNULL, timeout=5)
+    except Exception:
+        return False
+    return done.returncode == 0 and bool(done.stdout.strip(b"\0"))
+
+
+def take_trivial_slot(state, session_id, files, owner=None, confirmed=False):
     """Take this session's slot (keyed by `slot_key`) for `files`, recording
     `owner` ({"agent", "at"}, see `slot_owner_of`) so a later refusal can name
-    who spent it.
+    who spent it, and `files` as confirmed when `confirmed` - a take at
+    PostToolUse, after the edit ran (`trivial_slot_confirmed`).
 
     -> True   taken
        False  another write took it first: the slot file already exists, so
@@ -1940,13 +2054,15 @@ def take_trivial_slot(state, session_id, files, owner=None):
         fd, tmp = tempfile.mkstemp(dir=str(state), prefix="plan-gate-tmp-",
                                    suffix=".json")
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
-            json.dump(_slot_body(files, owner), fh)
+            json.dump(_slot_body(files, owner,
+                                 files if confirmed else ()), fh)
         try:
             os.link(tmp, str(_slot_path(state, session_id)))
         except FileExistsError:
             raise
         except OSError:
-            return _take_slot_exclusive(state, session_id, files, owner)
+            return _take_slot_exclusive(state, session_id, files, owner,
+                                        confirmed)
         return True
     except FileExistsError:
         return False
@@ -1960,7 +2076,8 @@ def take_trivial_slot(state, session_id, files, owner=None):
                 pass
 
 
-def _take_slot_exclusive(state, session_id, files, owner=None):
+def _take_slot_exclusive(state, session_id, files, owner=None,
+                         confirmed=False):
     """`take_trivial_slot` on a volume that refuses hard links.
 
     FAT/exFAT, some SMB and FUSE mounts and some container bind mounts raise
@@ -1980,7 +2097,8 @@ def _take_slot_exclusive(state, session_id, files, owner=None):
         return None
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
-            json.dump(_slot_body(files, owner), fh)
+            json.dump(_slot_body(files, owner,
+                                 files if confirmed else ()), fh)
         return True
     except Exception:
         return None
@@ -4067,34 +4185,66 @@ def _twice_pointers(value, marked, at=""):
 def _unreadable_plan(path, exc):
     """The sentence a plan that will not read is refused under: the reason,
     and - when the reason names no file (a parse error carries an offset
-    only) - the plan file that does not parse, found by reading each."""
+    only) - the plan file at fault, found by one pass over the index and the
+    shards it names.
+
+    A file whose bytes are not UTF-8 text (a byte-order mark, a byte that does
+    not decode) is told apart from one that will not parse, because the remedy
+    for it is a re-save, not the by-hand merge a conflict or a missing shard
+    needs. It wins over a parse failure whichever file holds each. A shard is
+    looked for only through an index that itself parses."""
     why = " ".join(str(exc).split()) or type(exc).__name__
     # The door's refusal (it carries `pointers`) already names its file.
     if str(path) in why or getattr(exc, "pointers", None) is not None:
         return why
-    where = str(path)
+    base = os.path.dirname(os.path.abspath(str(path)))
+    todo, seen = [str(path)], 0
+    resave, where = None, None
     try:
-        with open(str(path), "r", encoding="utf-8") as fh:
-            index = json.load(fh)
-        base = os.path.dirname(os.path.abspath(str(path)))
-        for stub in (index.get("phases") or []) if isinstance(index, dict) else []:
-            shard = stub.get("shard") if isinstance(stub, dict) else None
-            if not shard:
-                continue
+        while seen < len(todo):
+            name = todo[seen]
+            text, what = _plan_file_text(name)
+            seen += 1
+            if what and resave is None:
+                resave = (name, what)
             try:
-                with open(os.path.join(base, str(shard)), "r",
-                          encoding="utf-8") as fh:
-                    json.load(fh)
-            except (ValueError, OSError):
-                where = os.path.join(base, str(shard))
-                break
-    except (ValueError, OSError):
-        pass
+                if text is None:
+                    raise ValueError(name)
+                value = json.loads(text)
+            except ValueError:
+                where = where or name
+                continue
+            if seen == 1 and isinstance(value, dict):
+                stubs = [s for s in (value.get("phases") or [])
+                         if isinstance(s, dict) and s.get("shard")]
+                todo.extend(os.path.join(base, str(s["shard"])) for s in stubs)
     except Exception:
         pass
+    if resave is not None:
+        return ("%s cannot be read as a plan (%s) - it is not UTF-8 JSON "
+                "without a byte-order mark (%s); save it as UTF-8 without a "
+                "BOM" % (resave[0], why, resave[1]))
     return ("%s cannot be read as a plan (%s) - a conflict left in it, or a "
             "file the index names that is missing, is repaired by hand"
-            % (where, why))
+            % (where or str(path), why))
+
+
+def _plan_file_text(name):
+    """`(text, fault)` for the file `name`: its text when the bytes are UTF-8
+    without a byte-order mark; otherwise None with `fault`, the sentence for a
+    leading mark or a byte that does not decode - and `fault` None when the
+    file cannot be opened at all."""
+    try:
+        with open(name, "rb") as fh:
+            raw = fh.read()
+    except OSError:
+        return None, None
+    if raw.startswith(b"\xef\xbb\xbf"):
+        return None, "it begins with a UTF-8 byte-order mark"
+    try:
+        return raw.decode("utf-8"), None
+    except UnicodeDecodeError as exc:
+        return None, "byte %d is not UTF-8" % exc.start
 
 
 def manifest_problem(root, manifest_rel):
@@ -5179,7 +5329,9 @@ def plan_gate_cause(cfg, state, manifest_rel):
     with none running, or the phase that is. One copy, so a refusal cannot say
     "a phase is in_progress" when none is - which is what a cause written per
     hook said once the ladder grew a deny step with nothing running. Asked only
-    once the tier is deny, so a `planGate` pin here is the "deny" pin."""
+    once the tier is deny - or, for a plan that will not read, once the tier is
+    warn and pinned, where the warn text says the same cause. So a `planGate` pin
+    here is named for the tier it sets."""
     step = plan_gate_step(cfg, state)
     unreadable = (state or {}).get("unreadable")
     # A plan that will not read is named whatever step chose the tier: a pin
@@ -5189,6 +5341,12 @@ def plan_gate_cause(cfg, state, manifest_rel):
             " The plan in %s also cannot be read: %s. An edit to the plan's "
             "own files is how the repair lands, and stays allowed."
             % (manifest_rel, unreadable))
+    if step == "planGate" and plan_gate_knob(cfg) != "deny":
+        # A pin below deny (warn is the one that reaches a plan that will not
+        # read) holds the tier whatever the plan says; it refuses nothing.
+        return ("planGate is set to \"%s\" in .claude/audit.config.json - "
+                "that tier holds regardless of what is running.%s"
+                % (plan_gate_knob(cfg), also))
     if step == "planGate":
         return ("planGate is set to \"deny\" in .claude/audit.config.json - "
                 "refused regardless of what is running.%s" % also)

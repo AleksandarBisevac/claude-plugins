@@ -1151,7 +1151,8 @@ def writer_id(data):
     """Which WRITER inside this session made this tool call.
 
     -> `_config.agent_of`: the payload's `agent_id`, sanitised, or `MAIN_WRITER`
-       when there is none
+       when there is none - or the session word of a runner-started writer or
+       reviewer session, whose payload has no `agent_id` either
 
     THE SESSION IS NOT THE WRITER. The state file is
     named `bash-writes-<session_id>.json` and every agent of one session shares
@@ -1549,7 +1550,7 @@ def diff_sides(diff):
     return ("".join(added), "".join(removed))
 
 
-def slot_write_magnitude(git_root, git_rel, path):
+def slot_write_magnitude(git_root, git_rel, path, judge=None):
     """-> (magnitude, what was measured), or (None, why it could not be).
 
     The change a shell write made to the session's free file, sized by
@@ -1558,7 +1559,13 @@ def slot_write_magnitude(git_root, git_rel, path):
     not track is a new file and is measured whole, as a Write's content is; a
     tracked one by what its diff against HEAD adds and removes. HEAD is the
     right base because the file reaches this question only when it was clean at
-    the session's previous look, so its diff is the change made since."""
+    the session's previous look, so its diff is the change made since.
+
+    `judge(added, removed)` replaces the sizing formula when a caller wants
+    another reading of the same two sides, and what it returns stands where the
+    magnitude did: `installer_block_only` passes the installer's own recogniser,
+    so the read of a change against HEAD exists once."""
+    judge = judge or _config.change_magnitude
     tracked = _git_out(git_root, ["ls-files", "-z", "--", git_rel])
     if tracked is None:
         return (None, "git could not say whether the file is tracked")
@@ -1569,14 +1576,34 @@ def slot_write_magnitude(git_root, git_rel, path):
         except Exception as exc:
             return (None, "the new file could not be read (%s)"
                     % type(exc).__name__)
-        return (_config.change_magnitude(body, ""), "the new file's whole text")
+        return (judge(body, ""), "the new file's whole text")
     diff = _git_out(git_root, ["diff", "--no-color", "--no-ext-diff", "-U0",
                                "HEAD", "--", git_rel])
     if diff is None:
         return (None, "git could not diff the file against HEAD")
     added, removed = diff_sides(diff)
-    return (_config.change_magnitude(added, removed),
-            "lines added and removed against HEAD")
+    return (judge(added, removed), "lines added and removed against HEAD")
+
+
+def installer_block_only(git_root, git_rel, path, manifest_git_rel):
+    """True when `.gitattributes`' whole change is the merge-driver installer's
+    block being added or removed, and nothing else.
+
+    The block's text is owned by `_merge_install`, which `merge-manifest.py
+    install` writes it with; a hook may not import `scripts/`, so it is loaded by
+    basename and the comparison is that module's own, never a second copy of the
+    lines. Anything this cannot establish - the module missing, git silent, a
+    manifest outside the checkout - answers False, so the change is reported."""
+    if git_rel != ".gitattributes" or manifest_git_rel is None:
+        return False
+    mi = _config._load_scripts_module("_merge_install", "_merge_install.py")
+    if mi is None:
+        return False
+    verdict, _what = slot_write_magnitude(
+        git_root, git_rel, path,
+        judge=lambda added, removed: mi.is_install_block_change(
+            added, removed, manifest_git_rel))
+    return verdict is True
 
 
 def _slot_size_item(rel, size, limit):
@@ -2034,6 +2061,16 @@ def decide(data, *, cfg=None, state_dir=None, dirty=None):
                 locked.append((rel, conflict))
             continue
         if rel == manifest_rel + ".lock":
+            continue
+        # THE MERGE-DRIVER INSTALLER'S BLOCK IS PLUGIN-OWNED OUTPUT, like the
+        # journal row and the manifest above: `merge-manifest.py install` writes
+        # it into `.gitattributes` and no plan could cover that. Only a change
+        # that is exactly the block (or its removal) is let through; any other
+        # edit of the file is still graded below.
+        if installer_block_only(
+                top, _config.plan_to_git(rel, top, root),
+                os.path.join(str(root), rel),
+                _config.plan_to_git(manifest_rel, top, root)):
             continue
         if _config.matches_exempt(rel, exempt):
             continue

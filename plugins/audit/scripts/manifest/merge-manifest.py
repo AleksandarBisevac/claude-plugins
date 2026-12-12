@@ -234,6 +234,47 @@ def _mark_base_unknown(conflicts, unknown):
     return conflicts
 
 
+# The verdicts of `_manifest_merge.MERGE_UNITS` whose value is kept whole by a hand
+# resolution, and so is the one kind `resolve` compares (`foreign_values`). The
+# merge's own list of them is private; a test holds the two equal.
+_WHOLE_VERDICTS = ("whole", "newest", "earliest")
+_WHOLE_KEYS = frozenset(key for _kind_, keys, verdict, _why in _manifest_merge.MERGE_UNITS
+                        if verdict in _WHOLE_VERDICTS for key in keys if key != "*")
+
+
+def _on_whole_value(conflict):
+    """True when `conflict` is at a whole value (`MERGE_UNITS`): its label ends in
+    one key, or in a `{a,b}` set of keys, every one of which a whole-value row
+    names. A title or a list element is not, and `resolve` does not compare it."""
+    tail = conflict["path"].rsplit(".", 1)[-1]
+    keys = tail[1:-1].split(",") if tail.startswith("{") and tail.endswith("}") else [tail]
+    return all(k in _WHOLE_KEYS for k in keys)
+
+
+def _known_part(doc, unknown):
+    """`doc` without the top-level records and lists that the base holds an
+    unknown value in (`_mio.unknown_in_base`): a change cannot be counted
+    against a base that has no value there."""
+    if not isinstance(doc, dict):
+        return doc
+    lists = set(p[0] for p, _u in unknown if len(p) == 1)
+    records = set((p[0], p[1][1]) for p, _u in unknown
+                  if len(p) > 1 and isinstance(p[1], tuple))
+    return dict((k, [e for e in v if not (isinstance(e, dict) and (k, e.get("id")) in records)]
+                 if isinstance(v, list) else v)
+                for k, v in doc.items() if k not in lists)
+
+
+def _counts_against_known_base(base, ours, theirs):
+    """{"ours": n, "theirs": n} - the top-level records each side changed against
+    the parts of the base that hold a value. A record the base holds an unknown
+    value in equals nothing, so a side that never touched it would be counted as
+    having changed it."""
+    unknown = _mio.unknown_in_base(base)
+    return _manifest_merge.merge3(*[_known_part(d, unknown)
+                                    for d in (base, ours, theirs)])["counts"]
+
+
 def run_driver(base_p, ours_p, theirs_p, path_label):
     """Merge in place into `ours_p`. Returns (exit code, message lines)."""
     label = path_label or os.path.basename(ours_p)
@@ -278,10 +319,14 @@ def run_driver(base_p, ours_p, theirs_p, path_label):
             docs[0] = {}
         result = _manifest_merge.merge3(docs[0], docs[1], docs[2])
         _mark_base_unknown(result["conflicts"], _base_unknown(docs[0]))
+        result["counts"] = _counts_against_known_base(docs[0], docs[1], docs[2])
     text = _manifest_merge.render(result, _mio.json_document)
-    # The door asks the text before %A is written; one that writes a key twice
-    # raises, and `driver_main` falls back to the line merge, which never
-    # leaves such a text clean (`_line_merge`).
+    # A BELT FOR THE RENDERER, NOT A GUARD: `text` is rendered from dicts, which
+    # cannot write a key twice, so this call cannot raise for any input the
+    # parsed sides can hold. What keeps a key written twice out of %A is the
+    # `twice` refusal above and the line merge (`_line_merge`); this only
+    # notices a renderer that began to emit one, and `driver_main` would then
+    # fall back to that line merge.
     _mio.check_plan_text(ours_p, text)
     counts = "ours %d, theirs %d record(s) changed" % (result["counts"]["ours"],
                                                        result["counts"]["theirs"])
@@ -297,6 +342,15 @@ def run_driver(base_p, ours_p, theirs_p, path_label):
         lines += ["    %s - %s" % (c["path"], c["reason"]) for c in result["conflicts"]]
         lines.append("    each is one marker block; every other record is already merged. "
                      "Resolve, then run validate-manifest.py on the plan.")
+        if any(_on_whole_value(c) for c in result["conflicts"]):
+            lines.append("    a whole value (a run, a sign-off verdict, a CI record) is kept "
+                         "as one side wrote it - a copy assembled by hand from both is "
+                         "neither side's, and validate-manifest.py cannot tell. Once "
+                         "resolved, merge-manifest.py resolve %s --renumber ours|theirs "
+                         "compares every whole value in the plan files with the base, ours "
+                         "and theirs and names one none of them holds; with no id "
+                         "collision it renumbers nothing and writes nothing, so the side "
+                         "does not matter" % (label,))
         if any(c["reason"].startswith(_COLLISION) for c in result["conflicts"]):
             lines.append("    an id minted on both sides is renumbered on the side you name, "
                          "with every reference to it: merge-manifest.py resolve %s "
@@ -608,8 +662,10 @@ def resolve(path, side):
             return 1, "%s refused: nothing was written - %s" % (_TAG, problem)
         if strays:
             return 1, _stray_refusal(strays, answer) + _foreign_lines(foreign, "")
-        # THE DOOR asks every text before the first is written: one that
-        # writes a key twice refuses the whole write.
+        # A BELT FOR THE RENDERER, NOT A GUARD: every text here is rendered from
+        # dicts, which cannot write a key twice, so this does not refuse for any
+        # plan `resolve` reads; it asks each text before the first is written
+        # so a renderer that began to emit one stops the whole write.
         try:
             for target, text in files:
                 _mio.check_plan_text(target, text)

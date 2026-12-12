@@ -400,6 +400,18 @@ def _cases_written_twice(record):
                    ("audit-plan.json", "/phases"),
                    ("phases/P0.json", "/id"),
                    ("phases/P2.json", "/tasks/0/status")])
+        escaped = os.path.join(tmp, "escaped.json")
+        with open(escaped, "w", encoding="utf-8") as fh:
+            fh.write(_twice(json.dumps(plan), '"title": "Phase"',
+                            '"title": "Phase", "\\u0074itle": "Phase uno"'))
+        code_e, out_e = _run([escaped])
+        said = [ln for ln in out_e.splitlines() if ln.startswith("FINDING: ")]
+        record("vd4 RED-FIRST: a key written once literally and once with an "
+               "escape is a finding saying one copy is spelled with escapes: "
+               "%r / %r" % (code_e, said),
+               code_e == 1 and len(said) == 1
+               and "/phases/0/title is written twice (one copy is spelled with "
+               "escapes) - which copy" in said[0])
         # THE OVER-FIRE: the same plan with each key written once has no
         # finding of this kind.
         clean = os.path.join(tmp, "clean.json")

@@ -218,6 +218,37 @@ def _cases(check):
               "orchestrator - the row never repeats a blank back at its "
               "reader: %r" % (_blank["actor"].get("agent"),),
               _blank["actor"].get("agent") == _config.MAIN_AGENT)
+        # A runner-started writer or reviewer session has no `agent_id` either, so
+        # its rows said `main` until the mark in its environment was read.
+        # Pinned through the process environment, the way a hook is handed it.
+        def _in_session(marker):
+            held = os.environ.get("AUDIT_WRITER_SESSION")
+            try:
+                if marker is None:
+                    os.environ.pop("AUDIT_WRITER_SESSION", None)
+                else:
+                    os.environ["AUDIT_WRITER_SESSION"] = marker
+                return verdict("Edit", "docs/audit/audit-plan.json")[1]
+            finally:
+                if held is None:
+                    os.environ.pop("AUDIT_WRITER_SESSION", None)
+                else:
+                    os.environ["AUDIT_WRITER_SESSION"] = held
+
+        _ws_row = _in_session("writer")
+        _rs_row = _in_session("reviewer")
+        _none_row = _in_session(None)
+        check("c4e an edit row written inside a runner-started writer or reviewer "
+              "session records that session's word, never the orchestrator's: "
+              "%r %r" % (_ws_row["actor"].get("agent"),
+                         _rs_row["actor"].get("agent")),
+              _ws_row["actor"].get("agent") == "writer-session"
+              and _rs_row["actor"].get("agent") == "reviewer-session")
+        # SECOND DIRECTION: the same payload with no mark is the orchestrator's,
+        # so a row that always said `writer-session` goes red here.
+        check("c4f ...and the same edit with no mark still records the "
+              "orchestrator: %r" % (_none_row["actor"].get("agent"),),
+              _none_row["actor"].get("agent") == _config.MAIN_AGENT)
         v, e = verdict("Edit", "docs/audit/audit-plan.json", sid="")
         check("c5 a payload with no session id still produces a row",
               v == "journal" and e["actor"]["sessionId"] is None)

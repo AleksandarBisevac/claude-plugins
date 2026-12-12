@@ -200,6 +200,52 @@ def _cases(check):
           and M.take_trivial_slot(sk_dir, "plain", ["src/y.py"]) is True
           and M.slot_owner(sk_dir, "plain") == {"agent": None, "at": None},
           repr(M.slot_owner(sk_dir, "plain")))
+    sk_key = M.slot_key(sk_a)
+    sk_before = M.trivial_slot_confirmed(sk_dir, sk_key, "src/x.py")
+    sk_other = M.confirm_trivial_slot(sk_dir, sk_key, "src/other.py")
+    sk_still = M.trivial_slot_confirmed(sk_dir, sk_key, "src/other.py")
+    sk_conf = [M.confirm_trivial_slot(sk_dir, sk_key, "src/x.py")
+               for _ in range(2)]
+    check("sk6 a take is unconfirmed until confirmed; confirming a file the "
+          "slot does not name writes nothing; confirming its own file keeps "
+          "the files and the owner, and twice is still once",
+          sk_before is False and sk_other is False and sk_still is False
+          and sk_conf == [True, True]
+          and M.trivial_slot_confirmed(sk_dir, sk_key, "src/x.py") is True
+          and M.trivial_slot(sk_dir, sk_key) == ["src/x.py"]
+          and M.slot_owner(sk_dir, sk_key)["agent"] == "exec-aaaa"
+          and json.loads(_text(M._slot_path(sk_dir, sk_key)))["confirmed"]
+          == ["src/x.py"],
+          repr([sk_before, sk_other, sk_still, sk_conf,
+                _text(M._slot_path(sk_dir, sk_key))]))
+    check("sk7 a take made confirmed (a Post that found the slot free) is "
+          "confirmed for its file and no other; an absent slot confirms nothing",
+          M.take_trivial_slot(sk_dir, "post", ["src/p.py"], confirmed=True)
+          is True
+          and M.trivial_slot_confirmed(sk_dir, "post", "src/p.py") is True
+          and M.trivial_slot_confirmed(sk_dir, "post", "src/q.py") is False
+          and M.confirm_trivial_slot(sk_dir, "absent", "src/p.py") is False
+          and M.trivial_slot_confirmed(sk_dir, "absent", "src/p.py") is False,
+          _text(M._slot_path(sk_dir, "post")))
+    sk_repo = Path(tempfile.mkdtemp(prefix="sk-head-", dir=str(tmp)))
+    (sk_repo / "src").mkdir()
+    for sk_name in ("same.py", "mod.py", "a[b].py", "ab.py"):
+        (sk_repo / "src" / sk_name).write_text("A = 1\n", encoding="utf-8")
+    _harness.git(sk_repo, "init", "-q")
+    _harness.git(sk_repo, "add", "-A")
+    _harness.git(sk_repo, "commit", "-q", "-m", "fixture")
+    (sk_repo / "src" / "mod.py").write_text("A = 2\n", encoding="utf-8")
+    (sk_repo / "src" / "new.py").write_text("A = 2\n", encoding="utf-8")
+    (sk_repo / "src" / "ab.py").write_text("A = 2\n", encoding="utf-8")
+    sk_head = [M.file_differs_from_head(sk_repo, r) for r in (
+        "src/same.py", "src/mod.py", "src/new.py", "src/a[b].py")]
+    check("sk8 file_differs_from_head: committed and untouched is False, "
+          "modified or untracked is True, and a name holding `[` is that one "
+          "file - not a pattern matching its changed neighbour src/ab.py",
+          sk_head == [False, True, True, False], repr(sk_head))
+    check("sk9 ...and where git cannot answer (no repository) it is False, "
+          "the reading that grades rather than waves through",
+          M.file_differs_from_head(sk_dir, "src/x.py") is False)
 
     # (a) absent config → pure defaults, no error marker
     cfg = M.load(tmp)
@@ -2422,6 +2468,52 @@ def _cases(check):
           "was unusable: %r" % (_ag_gone,),
           _ag_gone == M.UNNAMED_AGENT and _ag_gone != M.MAIN_AGENT
           and M.is_subagent({"agent_id": "///"}))
+
+    # A runner-started session carries no `agent_id`, so the payload alone says
+    # `main`; the environment mark is what names it. Pinned through the process
+    # environment because that is how a hook is handed it.
+    def _ag_under(marker, payload, ask=M.agent_of):
+        held = os.environ.get("AUDIT_WRITER_SESSION")
+        try:
+            if marker is None:
+                os.environ.pop("AUDIT_WRITER_SESSION", None)
+            else:
+                os.environ["AUDIT_WRITER_SESSION"] = marker
+            return ask(payload)
+        finally:
+            if held is None:
+                os.environ.pop("AUDIT_WRITER_SESSION", None)
+            else:
+                os.environ["AUDIT_WRITER_SESSION"] = held
+
+    _ag_w = _ag_under("writer", {})
+    _ag_r = _ag_under("reviewer", {})
+    check("ag8 a call with no agent_id inside a runner-started writer or reviewer "
+          "session is that session's own word, and each role its own: %r %r"
+          % (_ag_w, _ag_r),
+          _ag_w == "writer-session" and _ag_r == "reviewer-session"
+          and M.MAIN_AGENT not in (_ag_w, _ag_r))
+    check("ag9 SECOND DIRECTION: with no marker, or a blank one, the same payload "
+          "is still the orchestrator's - the mark only adds a name: %r %r"
+          % (_ag_under(None, {}), _ag_under("  ", {})),
+          _ag_under(None, {}) == M.MAIN_AGENT
+          and _ag_under("  ", {}) == M.MAIN_AGENT)
+    check("ag10 a real agent id inside a writer session is still that agent, and "
+          "an id that spells a session word cannot be taken for the session: "
+          "%r %r" % (_ag_under("writer", {"agent_id": "a6773d750dcfc821b"}),
+                     _ag_under("writer", {"agent_id": "writer-session"})),
+          _ag_under("writer", {"agent_id": "a6773d750dcfc821b"})
+          == "a6773d750dcfc821b"
+          and _ag_under(None, {"agent_id": "writer-session"}) != "writer-session"
+          and M.is_subagent({"agent_id": "writer-session"}))
+    check("ag11 a marker naming no role is still a session, in a word of its own "
+          "rather than the orchestrator's: %r" % (_ag_under("nonsense", {}),),
+          _ag_under("nonsense", {}) == "unrecognised-role-session")
+    _ag_slot = _ag_under("writer", {"session_id": "s1"}, M.slot_key)
+    check("ag12 the free file's key is the session alone inside a writer session, "
+          "as for the orchestrator (slot_key branches on is_subagent, which the "
+          "mark does not touch): %r" % (_ag_slot,),
+          _ag_slot == "s1")
 
     # --- which runner-started session made the call -----------------------------
     # A writer or reviewer session the runner starts is a top-level `claude -p`
@@ -5742,6 +5834,40 @@ def _unreadable_plan_state_cases(check):
               % ((door["clean"][0], fall["clean"][0], absent),),
               door["clean"][0] == want and fall["clean"][0] == want_fall
               and "unreadable" not in absent and absent["exists"] is False)
+        # A FILE THAT WILL NOT DECODE has its own remedy: a re-save, not the
+        # by-hand merge a conflict or a missing shard takes. The fixtures differ
+        # from a conflict in bytes alone, so the sentence is the only thing
+        # that can tell them apart - and a conflict still gets the old one.
+        enc = {}
+        for name, raw in (
+                ("bom", b"\xef\xbb\xbf" + _GU_PLAN.encode("utf-8")),
+                ("latin", _GU_PLAN.replace("One", "Un\u00e9").encode("latin-1")),
+                ("conflict", marks.encode("utf-8"))):
+            for no_mio in (False, True):
+                root = tmp / ("enc-%s-%s" % (name, "fallback" if no_mio else "door"))
+                rel = _gu_plan(root, "")
+                (root / rel).write_bytes(raw)
+                if no_mio:
+                    M._load_scripts_module = lambda *_a, **_k: None
+                try:
+                    enc[(name, no_mio)] = M._read_manifest_assembled(root / rel)
+                finally:
+                    M._load_scripts_module = real
+        check("gu5 RED-FIRST: a plan with a UTF-8 BOM, or bytes that are not "
+              "UTF-8, is refused naming the encoding and the re-save - not "
+              "with a conflict's by-hand merge - through the door and the "
+              "fallback: %r" % ({k: v[1][:200] for k, v in enc.items()},),
+              all(enc[(n, m)][0] == {} and enc[(n, m)][1]
+                  and "audit-plan.json" in enc[(n, m)][1]
+                  and "without a BOM" in enc[(n, m)][1]
+                  and "a conflict left in it" not in enc[(n, m)][1]
+                  for n in ("bom", "latin") for m in (False, True)))
+        check("gu5b ...and a conflict marker keeps the by-hand sentence and "
+              "says nothing of an encoding: %r"
+              % ({m: enc[("conflict", m)][1][:200] for m in (False, True)},),
+              all("a conflict left in it" in enc[("conflict", m)][1]
+                  and "BOM" not in enc[("conflict", m)][1]
+                  for m in (False, True)))
     finally:
         M._load_scripts_module = real
         _harness.remove_tree(str(tmp))
