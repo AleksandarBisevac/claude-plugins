@@ -349,8 +349,9 @@ LAYERS = (
      # describes a machine that has no `az`, no credential or no board.
      "_ado_connect",
      # `_manifest_merge` is the record-level three-way merge behind the git merge
-     # driver. It reaches nothing but `_output`: the three documents arrive
-     # PARSED and the serialiser arrives as an ARGUMENT, so the one JSON spelling
+     # driver. It reaches `_output` and `_usage_core` - the latter for `parse_ts`,
+     # the one reader of whether a stamp names a moment - and nothing else: the
+     # three documents arrive PARSED and the serialiser arrives as an ARGUMENT, so the one JSON spelling
      # stays `_manifest_io`'s (a layer-mate it may not import) without a second
      # copy of it here.
      "_manifest_merge",

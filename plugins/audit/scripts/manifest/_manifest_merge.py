@@ -91,6 +91,8 @@ import _output  # noqa: E402  (the anchor: install_path, py_files, safe_stdio)
 
 _output.install_path()
 
+import _usage_core  # noqa: E402  (parse_ts: the one reader of whether a stamp names a moment)
+
 
 # A value that is not there. `None` cannot play this part: `null` is a legal JSON
 # value, and "set to null on one side" must not read as "deleted on one side".
@@ -126,7 +128,8 @@ _END = object()
 # (`_merge_by_head`). `earliest`: one moment a claim holds from, so changed on
 # both sides it is the earlier of the two - what holds since the earlier moment
 # holds since the later one too - and a conflict only when one of them is not in
-# the recorder's form (`_earlier`). A key no row
+# the recorder's form or names no real moment (`_earlier`), the moment read from the
+# value itself when it is a string and from its `at` when it is an object. A key no row
 # names merges as a container, which is what the merge did for every value before
 # this table - and what the schema case refuses for any object value the schema
 # declares.
@@ -171,8 +174,9 @@ MERGE_UNITS = (
      "one fetch of parent candidates, with when and on what basis"),
     ("plan.meta.ado", ("connection",), "whole",
      "one reading of the connection, with when and on what basis"),
-    ("plan.meta", ("evidenceSince",), "whole",
-     "one moment the ledger is read from, with the run and the basis that set it"),
+    ("plan.meta", ("evidenceSince",), "earliest",
+     "the moment the ledger is read from, stamped by each branch's first recorded run: "
+     "the boundary is the earlier moment, which only fails work it used to excuse"),
     ("plan.meta", ("trailSince",), "earliest",
      "the moment the trail is complete from, stamped by each checkout's first start: "
      "complete since the earlier stamp is complete since the later one too"),
@@ -180,7 +184,7 @@ MERGE_UNITS = (
      "the plan's newest full run of any verdict: the later of two branches' runs"),
     ("plan.meta", ("lastMeasuredFullRun",), "newest",
      "the plan's newest measured full run: the later of two branches' measured runs, "
-     "whichever branch's newest full run is the later one"),
+     "picked on its own moment and not following which side's `lastFullRun` is later"),
     ("plan.meta", ("usage",), "container", "usage settings, set apart"),
     ("phase", ("claim",), "whole", "one session's claim: its session, branch and moment"),
     ("phase", ("lastRun", "testEvidence"), "whole",
@@ -289,6 +293,12 @@ _BY_HEAD = frozenset("%s.%s" % (row[0], row[1][0]) for row in MERGE_UNITS
 # form the recorder writes.
 NEWEST_MOMENT = "at"
 _MOMENT_FORM = re.compile(r"\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\Z")
+
+# Why a stamp orders nothing, told apart because the repair differs: nothing there
+# that reads as a moment (absent, not a string, an impossible date), versus a real
+# moment spelled in a form the recorder never writes (an offset, fractional seconds).
+_NO_MOMENT = "no moment"
+_OTHER_FORM = "other form"
 
 
 # A value inside a container that IS a record of a kind the table already names - a
@@ -571,24 +581,46 @@ def _merge_by_head(path, b, o, t, state):
     return [kept[h] for h in order if h in based] + [kept[h] for h in added]
 
 
+def _read_stamp(stamp):
+    """`(stamp, None)` for a string naming a real moment in the recorder's form, else
+    `(None, why)` with `_NO_MOMENT` or `_OTHER_FORM`. The shape alone is not enough:
+    `2026-19-99T99:99:99Z` has it and names no moment, so the shared reader decides
+    whether one is named and the shape decides whether it is spelled the recorder's
+    way - an offset or fractional seconds name a moment and fail only the second."""
+    if not isinstance(stamp, str) or _usage_core.parse_ts(stamp) is None:
+        return None, _NO_MOMENT
+    if not _MOMENT_FORM.match(stamp):
+        return None, _OTHER_FORM
+    return stamp, None
+
+
 def _moment(value):
-    """A `newest` value's moment (`NEWEST_MOMENT`), or None when it carries none in
-    the recorder's form - which orders nothing, so it is never guessed at."""
+    """`(moment, why)` of a `newest` value (`NEWEST_MOMENT`): the stamp, or None with
+    the reason `_read_stamp` gives when it orders nothing, so it is never guessed at."""
     at = value.get(NEWEST_MOMENT) if isinstance(value, dict) else None
-    return at if isinstance(at, str) and _MOMENT_FORM.match(at) else None
+    return _read_stamp(at)
+
+
+_WHY_PHRASE = {
+    _NO_MOMENT: "no moment (`%s`) to say which is newer" % (NEWEST_MOMENT,),
+    _OTHER_FORM: "a moment (`%s`) not in the recorder's form, which orders nothing"
+                 % (NEWEST_MOMENT,),
+}
 
 
 def _newer(keys, o, t):
     """`(side, reason)` for a `newest` value both sides changed: the side - `o` or
     `t`, whole - whose moment is later, or None with the reason they are not
     ordered. One key per `newest` row, so a side is one value."""
-    mo, mt = _moment(o[keys[0]]), _moment(t[keys[0]])
+    (mo, why_o), (mt, why_t) = _moment(o[keys[0]]), _moment(t[keys[0]])
     if mo is None or mt is None:
-        return None, ("changed on both sides, and %s no moment (`%s`) to say "
-                      "which is newer"
-                      % ("both sides' runs carry" if mo is None and mt is None else
-                         "ours' run carries" if mo is None else "theirs' run carries",
-                         NEWEST_MOMENT))
+        if why_o is not None and why_o == why_t:
+            said = "both sides' runs carry %s" % (_WHY_PHRASE[why_o],)
+        else:
+            said = " and ".join("%s run carries %s" % (who, _WHY_PHRASE[why])
+                                for who, why in (("ours'", why_o), ("theirs'", why_t))
+                                if why is not None)
+        return None, "changed on both sides, and %s" % (said,)
     if mo == mt:
         return None, ("changed on both sides to two different runs of the same "
                       "moment (%s), so neither is the newer" % (mo,))
@@ -597,9 +629,15 @@ def _newer(keys, o, t):
 
 def _earlier(keys, o, t):
     """The side of an `earliest` value holding the earlier moment, or None when
-    either is not a moment in the recorder's form, which orders nothing."""
-    mo, mt = o[keys[0]], t[keys[0]]
-    if not all(isinstance(m, str) and _MOMENT_FORM.match(m) for m in (mo, mt)):
+    either names no real moment in the recorder's form, or both name the same one
+    (two different values, so neither side is the earlier and picking one would make
+    the result depend on which side is "ours"). A string value is its own moment; an
+    object's is its `NEWEST_MOMENT` field."""
+    def stamp(value):
+        return _read_stamp(value.get(NEWEST_MOMENT) if isinstance(value, dict)
+                           else value)[0]
+    mo, mt = stamp(o[keys[0]]), stamp(t[keys[0]])
+    if mo is None or mt is None or mo == mt:
         return None
     return o if mo < mt else t
 

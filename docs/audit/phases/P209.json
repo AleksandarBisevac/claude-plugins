@@ -2404,7 +2404,8 @@
       "files": [
         "plugins/audit/scripts/manifest/_manifest_merge.py",
         "tests/test__manifest_merge.py",
-        "COMPATIBILITY.md"
+        "COMPATIBILITY.md",
+        "tools/lints/_deps.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -2482,6 +2483,26 @@
         {
           "at": "2026-12-12T01:08:55Z",
           "text": "drive mark: measured for the start of 2026-12-12T00:23:59Z: \"2026-12-12T01:08:52Z.a423ad:sha256-0d306e4b593f35a05f61538cfda377ea\""
+        },
+        {
+          "at": "2026-12-12T01:20:52Z",
+          "text": "drive mark: undeclared for the start of 2026-12-12T00:23:59Z: {\"answer\":\"widen\",\"paths\":[\"tools/lints/_deps.py\"]}"
+        },
+        {
+          "at": "2026-12-12T01:21:02Z",
+          "text": "files widened by tools/lints/_deps.py: widened by the integration answer"
+        },
+        {
+          "at": "2026-12-12T01:21:05Z",
+          "text": "drive mark: scopeAccepted for the start of 2026-12-12T00:23:59Z: {\"scope\":[\"COMPATIBILITY.md\",\"plugins/audit/scripts/manifest/_manifest_merge.py\",\"tests/test__manifest_merge.py\",\"tools/lints/_deps.py\"],\"why\":\"widened by the integration answer\"}"
+        },
+        {
+          "at": "2026-12-12T01:21:08Z",
+          "text": "drive mark: integrated for the start of 2026-12-12T00:23:59Z: {\"followers\":[],\"head\":\"cd04f788ac45ab1647bf4b72f9a6567999f74e6b\",\"over\":\"2026-12-12T01:08:52Z.a423ad\",\"paths\":[\"COMPATIBILITY.md\",\"plugins/audit/scripts/manifest/_manifest_merge.py\",\"tests/test__manifest_merge.py\",\"tools/lints/_deps.py\"],\"regate\":true}"
+        },
+        {
+          "at": "2026-12-12T01:22:06Z",
+          "text": "drive mark: measured for the start of 2026-12-12T00:23:59Z: \"2026-12-12T01:22:02Z.62ed36:sha256-99b924eb6e1a76e6f197d0abb2183f72\""
         }
       ],
       "timing": {
@@ -2512,6 +2533,20 @@
             "ms": 22662,
             "basis": "durationMs in run 2026-12-12T01:08:52Z.a423ad's record (run-test-gate --record)",
             "runId": "2026-12-12T01:08:52Z.a423ad"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-12T01:21:11Z",
+            "ms": 27009,
+            "basis": "selectionMs in run 2026-12-12T01:22:02Z.62ed36's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-12T01:22:02Z.62ed36"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-12T01:21:39Z",
+            "ms": 23185,
+            "basis": "durationMs in run 2026-12-12T01:22:02Z.62ed36's record (run-test-gate --record)",
+            "runId": "2026-12-12T01:22:02Z.62ed36"
           }
         ],
         "firstStartedAt": "2026-12-12T00:23:59Z"
@@ -2540,9 +2575,9 @@
         }
       ],
       "lastRun": {
-        "runId": "2026-12-12T01:08:52Z.a423ad",
+        "runId": "2026-12-12T01:22:02Z.62ed36",
         "status": "passed",
-        "durationMs": 22662,
+        "durationMs": 23185,
         "failed": [],
         "observations": {
           "ranTotal": null,
@@ -2552,10 +2587,10 @@
           "coverage": [
             "tests/test__manifest_merge.py"
           ],
-          "coverageBasis": "the runner named 7 path(s); the work under test declares 3 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 1/1 and 2 more; declared but not named by the run: COMPATIBILITY.md, plugins/audit/scripts/manifest/_manifest_merge.py; breadth: the run named 2 suite path(s) and this task declares 3 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          "coverageBasis": "the runner named 7 path(s); the work under test declares 4 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 1/1 and 2 more; declared but not named by the run: COMPATIBILITY.md, plugins/audit/scripts/manifest/_manifest_merge.py, tools/lints/_deps.py; breadth: the run named 2 suite path(s) and this task declares 4 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
         },
         "banners": [],
-        "recorderHeld": false,
+        "recorderHeld": true,
         "gateReach": {
           "gaps": [
             {
@@ -2613,22 +2648,21 @@
           "tests/test__id_shape.py"
         ],
         "deferredDropped": 155,
-        "reuseKey": "1:sha256:b05018e66fac6b9a24fbfb3d43b1e5c00012d9b8ac4dd99ed5270ebef8f23465",
+        "reuseKey": "1:sha256:835c45d1150ffda808e09b9d622897ecc7aaa120436dab584ebbd6089e88c7bb",
         "attempt": 1,
         "via": "cli",
         "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
-        "startedAt": "2026-12-12T01:08:29Z",
-        "selectionMs": 25468,
-        "at": "2026-12-12T01:08:52Z",
+        "startedAt": "2026-12-12T01:21:39Z",
+        "selectionMs": 27009,
+        "at": "2026-12-12T01:22:02Z",
         "testedState": {
-          "head": "0d281c64",
+          "head": "cd04f788",
           "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
-          "scopeDigest": "sha256:39e67edeb325747f76b38ccf98ddccb4f32277dd9429842a41b674e673ae7482",
-          "scopeBasis": "3 declared file(s); 3 read, 0 missing",
-          "scopeListDigest": "sha256:50dce32d5ade364819a1c79dac8d901fa9b2ce5be5e473982bf1e42dd768eb72",
-          "dirtyDigest": "sha256:ae15b929aa22fb428201cdb69779ce1c82a095869ed6edd326bbf4bf40ddcfe2",
-          "dirtyBasis": "git described the tree before the run; 4 dirty path(s)",
-          "treeKey": "5978eed57e65"
+          "scopeDigest": "sha256:8d012d17becbb7776b0f461296758bd2b8e026e349d93d3fb8ba479dabad3a4f",
+          "scopeBasis": "4 declared file(s); 4 read, 0 missing",
+          "scopeListDigest": "sha256:7eaea4985c81bb4b4540b0600d01dd29c7548a4367072e1c4a5fde16c62c36bb",
+          "dirtyDigest": "sha256:18ccb1d00d61c04f9f3772a1ce1966029a98df13a63d3028e99eab4d81403661",
+          "dirtyBasis": "git described the tree before the run; 7 dirty path(s)"
         },
         "steps": [
           {
@@ -2636,7 +2670,7 @@
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 19477,
+            "durationMs": 19838,
             "suiteReader": "none",
             "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
           },
@@ -2645,7 +2679,7 @@
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 3135,
+            "durationMs": 3286,
             "suiteReader": "none",
             "sweepCases": {
               "total": 90,
@@ -2653,30 +2687,31 @@
                 {
                   "path": "tests/test__manifest_merge.py",
                   "cases": 90,
-                  "seconds": 3.0
+                  "seconds": 3.1
                 }
               ]
             },
-            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test__manifest_merge.py 3.0s",
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test__manifest_merge.py 3.1s",
             "command": "python3 tools/sweep-selftests.py tests/test__manifest_merge.py"
           }
         ],
         "machine": "this run had the machine to itself"
       },
       "testEvidence": {
-        "runId": "2026-12-12T01:08:52Z.a423ad",
+        "runId": "2026-12-12T01:22:02Z.62ed36",
         "status": "passed",
-        "at": "2026-12-12T01:08:52Z"
+        "at": "2026-12-12T01:22:02Z"
       },
       "writerClaim": {
         "start": "2026-12-12T00:23:59Z",
-        "round": 1,
-        "at": "2026-12-12T01:09:12Z",
-        "scopeDigest": "sha256:39e67edeb325747f76b38ccf98ddccb4f32277dd9429842a41b674e673ae7482",
+        "round": 2,
+        "at": "2026-12-12T01:22:10Z",
+        "scopeDigest": "sha256:8d012d17becbb7776b0f461296758bd2b8e026e349d93d3fb8ba479dabad3a4f",
         "scope": [
           "plugins/audit/scripts/manifest/_manifest_merge.py",
           "tests/test__manifest_merge.py",
-          "COMPATIBILITY.md"
+          "COMPATIBILITY.md",
+          "tools/lints/_deps.py"
         ],
         "outdatesRun": null,
         "return": {
@@ -2724,7 +2759,16 @@
             "tests/test__manifest_merge.py: evidenceSince stamped on both branches merges to the earlier one with no conflict (red before: a conflict) - no case id bound (`casesAdded[2]` is absent or not an id)"
           ],
           "testsAddUnchecked": [],
-          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps",
+          "reboundByDrive": {
+            "act": "widen: the declared files grew by tools/lints/_deps.py after the writer's claim was filed; and its integration: the member's tree was carried into the phase tree",
+            "by": "drive-phase.py",
+            "at": "2026-12-12T01:22:09Z",
+            "head": "cd04f788ac45ab1647bf4b72f9a6567999f74e6b",
+            "from": "sha256:39e67edeb325747f76b38ccf98ddccb4f32277dd9429842a41b674e673ae7482",
+            "round": 1,
+            "why": "the drive moved the declared-work digest, not the writer: the files the claim was filed over still hash to its digest in the tree the writer wrote"
+          }
         }
       }
     },
@@ -7333,7 +7377,7 @@
     {
       "id": "P209.21-eiv",
       "title": "test__affected_tests finishes inside its sweep timeout when it runs beside test_drive_phase",
-      "status": "in_progress",
+      "status": "done",
       "description": "Measured on this machine: python3 tools/sweep-selftests.py tests/test__affected_tests.py tests/test_drive_phase.py fails with 'tests/test__affected_tests.py did not finish within 300s', even with no other gate running, while the same suite alone passes (92 cases) and CI's cost table records 93.3 s for it. test_drive_phase's blocks take the sweep's slots, and whatever test__affected_tests runs inside (find it: its own subprocess sweeps, git, a pool of its own) is starved until the per-file hang detector fires. Find from a measurement, not by reading, what test__affected_tests waits on, and fix the cause: either it stops starting work the sweep's slot budget does not account for, or the sweep accounts for it (a suite that runs a pool of its own takes the slots it uses). Raising the timeout alone is not the fix. Prove it: the two-suite sweep above exits 0 three times in a row, with the wall clock of each run reported.",
       "files": [
         "tests/test__affected_tests.py",
@@ -7356,13 +7400,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "cd04f788ac45",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches tests/test__affected_tests.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P209.21-eiv written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-12T00:22:45Z",
-      "completedAt": null,
+      "completedAt": "2026-12-12T01:19:55Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -7461,17 +7505,17 @@
             "ms": 35641,
             "round": 1,
             "startedAt": "2026-12-12T01:18:52Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit cd04f788ac45",
+            "kind": "commit",
+            "ms": 3520,
+            "startedAt": "2026-12-12T01:19:48Z"
           }
         ],
         "firstStartedAt": "2026-12-12T00:22:45Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-12T00:22:45Z",
-        "dirtyPaths": 2,
-        "record": "5a0baca30b920d9aa71cbd547e795ce7"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -7774,6 +7818,18 @@
             "returnDigest": "sha256:3426e3081cd3384739c5b852ec2d05e661037bcbbd0951aa6cc818fcc18ab88a"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "cd04f788ac45",
+        "at": "2026-12-12T01:19:55Z",
+        "return": "P209.21-eiv `reviewerRecord` (start 2026-12-12T00:22:45Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-12T01:07:36Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "0d281c64ec4b55fa8ec7199327f883e1dc6e72cf",
+        "status": "not-attempted"
       }
     }
   ],
@@ -7787,10 +7843,10 @@
   "drive": {
     "waves": 7,
     "stop": {
-      "at": "2026-12-11T23:54:13Z",
+      "at": "2026-12-12T01:20:22Z",
       "decision": "undeclared-change",
-      "subject": "P209.5-9dw",
-      "basis": "PLUGIN-BUILD-GUIDE.md, changelog.d/P209.5-9dw.fixed.md",
+      "subject": "P209.6-9dw",
+      "basis": "tools/lints/_deps.py",
       "options": [
         "widen",
         "discard",
@@ -7799,8 +7855,8 @@
     },
     "answer": {
       "word": "widen",
-      "reason": "the guide sentence called check_plan_text a guard; the task stops calling dead checks guards, and no task in this wave holds the guide",
-      "at": "2026-12-11T23:54:54Z"
+      "reason": "the layer table's comment names the new _usage_core import the task's moment reader needs; no task in this wave holds _deps.py",
+      "at": "2026-12-12T01:20:49Z"
     },
     "signOff": {
       "continued": [
@@ -8037,6 +8093,9 @@
         "docs/audit/phases/P207.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P209.21-eiv"
       ]
     }
   },
@@ -8048,10 +8107,10 @@
   },
   "startedAt": "2026-12-11T10:02:37Z",
   "ci": {
-    "runId": "48886215161",
-    "sha": "5f76f932fe5073d0af2e0d6c5f06a64b174ced55",
-    "at": "2026-12-12T00:21:18Z",
-    "conclusion": "success",
-    "supersedes": "48868020435"
+    "runId": "48905128164",
+    "sha": "0d281c64ec4b55fa8ec7199327f883e1dc6e72cf",
+    "at": "2026-12-12T01:19:58Z",
+    "conclusion": "failure",
+    "supersedes": "48886215161"
   }
 }
