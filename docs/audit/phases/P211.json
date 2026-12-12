@@ -22,21 +22,25 @@
   "review": {
     "tool": null,
     "model": "sonnet",
-    "status": "pending",
+    "status": "passed",
     "findings": [
       {
         "id": "P211-R1",
         "severity": "low",
         "file": "plugins/audit/scripts/ui/report-css/forced-colors.css:52-60",
         "issue": "The new comment documents a design point, that the header after a static .sectools needs no rule of its own. It sits inside the `@media (max-width:52rem)` block of a file named for forced colours, and the task's own wording ('under forced colours') assumed otherwise. The comment is correct. Nothing there tells a reader that the file's name is the misleading part.",
-        "resolution": "State in the comment that the block is a narrow-width query and not a forced-colors one. Optionally record the filename mismatch for a later move."
+        "resolution": "State in the comment that the block is a narrow-width query and not a forced-colors one. Optionally record the filename mismatch for a later move.",
+        "status": "carried",
+        "carriedTo": "BUG-139-nnq"
       },
       {
         "id": "P211-R2",
         "severity": "low",
         "file": "tests/test_render_report.py:2165-2172",
         "issue": "The premise pin for the static-bar case checks `_static_bar` and that every `_fit` query is `(width>52rem)`. `_fit` is built only from rules that start with `.tablewrap[data-fits]` or `.sectools ~ .tablewrap[data-fits]`. A new sticky rule for a fitting header that is written in a different shape would not be in `_fit`, so the pin would not see it.",
-        "resolution": "Also assert that no rule outside `(width>52rem)` sets position:sticky on a `thead th` selector that mentions `data-fits`."
+        "resolution": "Also assert that no rule outside `(width>52rem)` sets position:sticky on a `thead th` selector that mentions `data-fits`.",
+        "status": "carried",
+        "carriedTo": "BUG-139-nnq"
       },
       {
         "id": "P211-R3",
@@ -53,84 +57,108 @@
         "severity": "low",
         "file": "plugins/audit/scripts/ui/report-css/forced-colors.css:56-61",
         "issue": "The comment sits inside the (max-width:52rem) block and carries the argument that the static .sectools needs no header rule. The sentence 'this is not a forced-colours query, whatever the file is called' sits in the middle of a clause and reads as a patch on the task text.",
-        "resolution": "Reword it as one plain sentence stating that this block matches only up to 52rem and the sticky header rules only past 52rem. Drop the aside about the file name."
+        "resolution": "Reword it as one plain sentence stating that this block matches only up to 52rem and the sticky header rules only past 52rem. Drop the aside about the file name.",
+        "status": "carried",
+        "carriedTo": "BUG-139-nnq"
       },
       {
         "id": "P211-R5",
         "severity": "low",
         "file": "plugins/audit/scripts/ui/panel/usage-metrics.js:362-383",
         "issue": "The panel re-words the unattributed statement in JavaScript, while the report and the Markdown twin build it in `_usage_load._unattributed_statement`. The text has already drifted: the Python all-unattributed lead is 'No phase bars: all spend in this ledger is unattributed.' and the JS lead is 'No phase bars: every row here is unattributed.'. The Python side also adds the tail 'Shares in the list above are of all spend, this included.', which the JS never prints. The pointer string `/audit:usage --attr unattributed` is also written in both languages. Nothing ties the two wordings together. The panel does have to recompute over filtered facts, so the duplication is partly forced.",
-        "resolution": "Add a vitest case that compares the JS note text with `_usage_load._unattributed_statement` over the same numbers. Alternatively, ship the sentence template and pointer from `_panel_usage` so the wording is held in one place. Say the share base next to the panel's list too, as the report does."
+        "resolution": "Add a vitest case that compares the JS note text with `_usage_load._unattributed_statement` over the same numbers. Alternatively, ship the sentence template and pointer from `_panel_usage` so the wording is held in one place. Say the share base next to the panel's list too, as the report does.",
+        "status": "carried",
+        "carriedTo": "BUG-139-nnq"
       },
       {
         "id": "P211-R6",
         "severity": "low",
         "file": "plugins/audit/scripts/ui/panel/usage-metrics.js:403",
         "issue": "The unattributed phase or task row is no longer a bar, so a reader can no longer click it to set `UF[dim]` to the '--' bucket. No replacement control was added, and the note points only at the CLI. This is the one interaction removed along with the bar.",
-        "resolution": "Make this a deliberate choice and say so in the changelog fragment. Alternatively, put a 'filter to unattributed' link in the note."
+        "resolution": "Make this a deliberate choice and say so in the changelog fragment. Alternatively, put a 'filter to unattributed' link in the note.",
+        "status": "carried",
+        "carriedTo": "BUG-139-nnq"
       },
       {
         "id": "P211-R7",
         "severity": "low",
         "file": "plugins/audit/scripts/panel/_panel_usage.py:262-276",
         "issue": "`_plan_start` is a second implementation of `_usage_load.plan_start`. It walks `_mio.iter_tasks` and calls `hour_bucket` on the raw string. The report version uses `_report_html._tasks_by_id`, where the last duplicate id wins, and `_iso_day` on the epoch. The two answer the same on the one fixture in `tests/test__panel_usage.py`. A plan with duplicate task ids, or a `startedAt` carrying a non-UTC offset, is not covered.",
-        "resolution": "Extend the parity case with a duplicate task id and an offset `startedAt` string."
+        "resolution": "Extend the parity case with a duplicate task id and an offset `startedAt` string.",
+        "status": "carried",
+        "carriedTo": "BUG-139-nnq"
       },
       {
         "id": "P211-R8",
         "severity": "low",
         "file": "plugins/audit/scripts/ui/panel/usage-view.js:360-365",
         "issue": "The wiring that gives the heatmap `hourly.facts` and appends `hourNote` is tested by no case. The writer says `renderUsage` is unreachable from the sandbox. Reverting this call to `uHeatmap(facts)` leaves all four vitest cases green, so the task clause 'the hourly and heatmap views must not treat them as if they had one' is only pinned at the helper level. The writer's third mutation (dropping the `USAGE.rolled` condition) failed all four cases at once, which points to a load error. The rolled-ledger branch of `uHourNote` is untested.",
-        "resolution": "Add a substring pin in the assembled-output suite that `uHeatmap(hourly.facts)` is the call. Add a vitest case for `uHourNote` with `USAGE.rolled=true` that expects null."
+        "resolution": "Add a substring pin in the assembled-output suite that `uHeatmap(hourly.facts)` is the call. Add a vitest case for `uHourNote` with `USAGE.rolled=true` that expects null.",
+        "status": "carried",
+        "carriedTo": "BUG-139-nnq"
       },
       {
         "id": "P211-R9",
         "severity": "low",
         "file": "plugins/audit/scripts/ui/panel/usage-cards.js:~351 (untouched file, shape crossing a boundary)",
         "issue": "`uPerson` now sums journal facts into the person header but still prints 'All time, whole ledger - this header does not follow the filters'. The figure is now ledger plus journal. The new Basis line sits directly under it, so the two sentences disagree. The CSV export (`uCsvText`) also drops the `basis` column, so an exported file mixes journal rows, with one hour-bucketed timestamp per session, and ledger rows with no way to tell them apart. The writer acknowledges the CSV limit.",
-        "resolution": "Reword the crumb to 'whole ledger and journal', or derive it from the basis split. Either add the basis to the CSV or state the omission in the export toast or filename."
+        "resolution": "Reword the crumb to 'whole ledger and journal', or derive it from the basis split. Either add the basis to the CSV or state the omission in the export toast or filename.",
+        "status": "carried",
+        "carriedTo": "BUG-139-nnq"
       },
       {
         "id": "P211-R10",
         "severity": "low",
         "file": "plugins/audit/scripts/usage/audit-usage.py:placement_plan (claimed = session_subjects result)",
         "issue": "`_trail_audit.session_subjects` leaves out a session that two places in the plan or journal claim. `placement_plan` treats such a session as unclaimed, so a stream file can place it. The task says to skip sessions the plan's sessions[] or journal 'already claim'. The 'claimed by two places' reason is only reported for two stream files that name different places, never for a plan or journal conflict.",
-        "resolution": "Skip a session that the plan or journal claim at all, using the claimed-sessions map before its single-place filter. Or report it with CLAIMED_TWICE and leave it unplaced. Add a case for it."
+        "resolution": "Skip a session that the plan or journal claim at all, using the claimed-sessions map before its single-place filter. Or report it with CLAIMED_TWICE and leave it unplaced. Add a case for it.",
+        "status": "carried",
+        "carriedTo": "BUG-139-nnq"
       },
       {
         "id": "P211-R11",
         "severity": "low",
         "file": "plugins/audit/scripts/usage/audit-usage.py:place_sessions (months set minus 'unknown')",
         "issue": "A session whose unattributed rows all lack a usable `ts` is left in place, because the 'unknown' month is excluded. It is not named in the output either. The run reports 'placed nothing ... no unattributed row ... left to place', which is false for those rows. No case covers it.",
-        "resolution": "Name those sessions with a reason such as 'rows carry no timestamp', or word the head line so it does not claim no unattributed row is left."
+        "resolution": "Name those sessions with a reason such as 'rows carry no timestamp', or word the head line so it does not claim no unattributed row is left.",
+        "status": "carried",
+        "carriedTo": "BUG-139-nnq"
       },
       {
         "id": "P211-R12",
         "severity": "low",
         "file": "changelog.d/ (no P211.4 fragment in the diff)",
         "issue": "The repo rule says a task writes a changelog fragment, `changelog.d/<task-id>.<kind>.md`, for a user-visible change. The task adds a user-facing flag and the diff has no fragment. The `README.md` row edit is outside the task text but mirrors the argument-hint, so it is acceptable.",
-        "resolution": "Add `changelog.d/P211.4.<kind>.md` describing `--place-sessions`, then run `python3 tools/release.py changelog-check`."
+        "resolution": "Add `changelog.d/P211.4.<kind>.md` describing `--place-sessions`, then run `python3 tools/release.py changelog-check`.",
+        "status": "carried",
+        "carriedTo": "BUG-139-nnq"
       },
       {
         "id": "P211-R13",
         "severity": "low",
         "file": "tools/ui-tests/usage-authors.test.mjs:116-129; plugins/audit/scripts/ui/panel/usage-view.js:366-371",
         "issue": "The task says the hourly and heatmap views must exclude journal facts and say so in a note. The test named for that exercises only `uHourFacts` and `uHourNote` in isolation. Nothing renders `renderUsage` and checks that `uHeatmap` receives `hourly.facts` or that the note is appended. The same holds for the `uPersonBasis()` call in `renderUsage`. Reverting `uHeatmap(hourly.facts)` to `uHeatmap(facts)` would leave every vitest case green. The `renderUsage` cases cover only the `uBasisNote` call sites.",
-        "resolution": "Add a render-level case. Drive `renderUsage` with a journal fact and a ledger fact, then assert that the heatmap input holds no journal fact and that the `data-hournote` element is present. Assert the `data-pbasis` line with an author filter on."
+        "resolution": "Add a render-level case. Drive `renderUsage` with a journal fact and a ledger fact, then assert that the heatmap input holds no journal fact and that the `data-hournote` element is present. Assert the `data-pbasis` line with an author filter on.",
+        "status": "carried",
+        "carriedTo": "BUG-139-nnq"
       },
       {
         "id": "P211-R14",
         "severity": "low",
         "file": "plugins/audit/scripts/ui/panel/usage-metrics.js:313-326 (uCsvText)",
         "issue": "The CSV export writes journal facts with an hour-bucket `ts` and agent `session`, but the header has no `basis` column. A saved file therefore mixes per-turn ledger rows and per-session journal totals with nothing to tell them apart. That is the unlabelled-basis problem this task fixes on screen.",
-        "resolution": "Append a `basis` column to the CSV head and rows (F.basis exists now), or say in the export name or toast that journal facts are included."
+        "resolution": "Append a `basis` column to the CSV head and rows (F.basis exists now), or say in the export name or toast that journal facts are included.",
+        "status": "carried",
+        "carriedTo": "BUG-139-nnq"
       },
       {
         "id": "P211-R15",
         "severity": "low",
         "file": "tools/capture-screenshots.mjs:4874-4905",
         "issue": "The diff edits tools/capture-screenshots.mjs, which is not in the task's `files` (tools/gate-parity.py, docs/screenshots). The task's description asks only to re-capture and check. The edit also weakens the oracle. Before, the Usage check required an `.uncat` mark whose colour resolved to the warn token. Now a view with no `.uncat` mark passes if any `#usage .unote` sentence matches the regex /^(No \\w+ bars: [^.]*\\. )?Unattributed spend \\(no \\w+\\)/. That branch only notes the sentence; it does not check its colour or its wording against the single-word rule. The writer says it did not prove the new fail path red. The change is justified by the desired outcome, because phase and task bars no longer draw the unattributed bucket. But it was not declared, and the brief's diff command (`-- tools/gate-parity.py docs/screenshots`) does not show it.",
-        "resolution": "Declare tools/capture-screenshots.mjs in the task's `files`, or record the scope widening explicitly. Break the new branch once to prove it goes red: render the Usage tab with no `.uncat` mark and no matching `.unote`, and confirm the new `fail(...)` fires. Consider also asserting that the `.unote` sentence carries the pointer `/audit:usage --attr unattributed`, so the branch pins the stated-once requirement and not just a prefix."
+        "resolution": "Declare tools/capture-screenshots.mjs in the task's `files`, or record the scope widening explicitly. Break the new branch once to prove it goes red: render the Usage tab with no `.uncat` mark and no matching `.unote`, and confirm the new `fail(...)` fires. Consider also asserting that the `.unote` sentence carries the pointer `/audit:usage --attr unattributed`, so the branch pins the stated-once requirement and not just a prefix.",
+        "status": "carried",
+        "carriedTo": "BUG-139-nnq"
       },
       {
         "id": "P211-R16",
@@ -147,47 +175,60 @@
         "severity": "low",
         "file": "tests/test_render_report.py:2214-2219",
         "issue": "The new check pins the panel's whole `.filt` selector list to four literal strings. A legitimate new `.filt` rule, such as a focus-visible or disabled state, turns the suite red, so the fix is to edit the test. It is a proxy for 'nothing outranks the hover', not a measurement of it. Only the red direction was mutated (`.filt.x:hover` appended); the writer says the allow direction was not tried.",
-        "resolution": "Once the browser probe exists, let it carry the claim. Keep this check only if its failure message says to extend the list when a rule is added deliberately."
+        "resolution": "Once the browser probe exists, let it carry the claim. Keep this check only if its failure message says to extend the list when a rule is added deliberately.",
+        "status": "carried",
+        "carriedTo": "BUG-139-nnq"
       },
       {
         "id": "P211-R18",
         "severity": "low",
         "file": "tools/ui-checks/stage-tabs.mjs:1624-1664",
         "issue": "The new `.filt` hover probe is the only thing that can show the hover rule wins. The recorded gate (`python3 tools/sweep-selftests.py tests/test_render_report.py`) never runs it, because that suite starts no browser. Nothing in this task's evidence shows the probe was executed, red or green. Its only coverage here is a source-text count that it is defined once and called once (tests/test_render_report.py, the 'defined once and called once' check). That count would still pass if the call sat in a dead branch.",
-        "resolution": "Run `node tools/capture-screenshots.mjs --check --only panel` once and record the `filt hover:` note line. Better, mutate `.filt:hover` to a different token once and confirm the probe goes red. Do this before the phase sign-off, since this task's own gate cannot."
+        "resolution": "Run `node tools/capture-screenshots.mjs --check --only panel` once and record the `filt hover:` note line. Better, mutate `.filt:hover` to a different token once and confirm the probe goes red. Do this before the phase sign-off, since this task's own gate cannot.",
+        "status": "carried",
+        "carriedTo": "BUG-139-nnq"
       },
       {
         "id": "P211-R19",
         "severity": "low",
         "file": "tests/test_render_report.py:2176-2186",
         "issue": "The `.dtoggle`, `.shacopy` and `tr` checks are still `_probe_src.count(label) == 1`. They would pass with every hover rule deleted. The diff now says so in the check text and the comment, which is honest, but the three tests.add hover entries are met by nothing this task runs.",
-        "resolution": "Leave the relabelled name bindings. Attribute the proof for those three to the report browser gate (`tools/check-report-interactive.mjs` lines ~1189, 1209 and 1219). Do not count them as delivered by this task's own tests."
+        "resolution": "Leave the relabelled name bindings. Attribute the proof for those three to the report browser gate (`tools/check-report-interactive.mjs` lines ~1189, 1209 and 1219). Do not count them as delivered by this task's own tests.",
+        "status": "carried",
+        "carriedTo": "BUG-139-nnq"
       },
       {
         "id": "P211-R20",
         "severity": "low",
         "file": "tests/test__usage_load.py (ul36-ul38)",
         "issue": "The new cases are not in any command in the task's `tests.gate`, which selects only `tests/test_render_report.py`. The only gate that exercises the guard is the browser check over the pages as committed, and those pages predate the guard. So nothing in the recorded gate would go red if the guard were reverted.",
-        "resolution": "Add `tests/test__usage_load.py` to the task's `tests.gate`, or re-render the examples in this task so the browser gate reads the new output."
+        "resolution": "Add `tests/test__usage_load.py` to the task's `tests.gate`, or re-render the examples in this task so the browser gate reads the new output.",
+        "status": "carried",
+        "carriedTo": "BUG-139-nnq"
       },
       {
         "id": "P211-R21",
         "severity": "low",
         "file": "tools/check-rendered-artifacts.py:1195-1205",
         "issue": "The new address gate covers fewer pages than its wording suggests. In `drifted()` it runs only over `ARTIFACTS` (the acme-store `.html` and `.md`). `GENERATED_ARTIFACTS` is never asked, and `docs/demo-large.html` is the other example page the task names. The `ra34` page walk judges every `COPY_PROVEN` page against the fixture directory of `ARTIFACTS[0]` only. That is correct today because there is one fixture. A second example project would make that case compare a page against the wrong fixture and report a false foreign address.",
-        "resolution": "Give each `COPY_PROVEN` row its own project directory, taken from the artifact it copies, and either cover the generated artifact against its generated fixture or state in the comment that it is deliberately left out. I read `docs/demo-large.html` and it carries only acme.example addresses, so nothing leaks today."
+        "resolution": "Give each `COPY_PROVEN` row its own project directory, taken from the artifact it copies, and either cover the generated artifact against its generated fixture or state in the comment that it is deliberately left out. I read `docs/demo-large.html` and it carries only acme.example addresses, so nothing leaks today.",
+        "status": "carried",
+        "carriedTo": "BUG-139-nnq"
       },
       {
         "id": "P211-R22",
         "severity": "low",
         "file": "tools/check-report-interactive.mjs:4875-4905",
         "issue": "The diff also loosens the `sn3` blank-tail bound from `+ 1` to `TAIL_SLACK = 3`. The task text does not ask for this: it covers only the bugs-table header check. The writer says it chose 3px by judgement from one 1.1px reading, and that it is not a measured maximum. It also says it did not mutation-test that a 3px bound still fails on a page with excess blank. Widening a gate tolerance with no red-first evidence is the silent-pass risk. The title of the `sn3` `expect` still describes the bound as 'the content's own bottom padding' with no mention of the slack.",
-        "resolution": "Either derive the slack from the rounding rule (one pixel aimed short plus a ceil, so at most 2px, not a guessed 3px). Or keep 3px, but show `sn3` still goes red on a page with an extra screen of blank. Split it into its own task or fault so it has its own evidence, and mention the slack in the `sn3` expect title."
+        "resolution": "Either derive the slack from the rounding rule (one pixel aimed short plus a ceil, so at most 2px, not a guessed 3px). Or keep 3px, but show `sn3` still goes red on a page with an extra screen of blank. Split it into its own task or fault so it has its own evidence, and mention the slack in the `sn3` expect title.",
+        "status": "carried",
+        "carriedTo": "BUG-139-nnq"
       }
     ],
-    "outcome": "[findings: 22 - 0 high, 2 med, 20 low; 2 with a recorded fix commit]"
+    "outcome": "[findings: 22 - 0 high, 2 med, 20 low; 2 with a recorded fix commit]",
+    "readReturns": []
   },
-  "summary": null,
+  "summary": "P211: per-person usage from git and the shared journal, opt-out of usage fields on committed session rows, unattributed spend named in a sentence, sticky headers and hover parity, the bugs-table header check holds on every rendered leg; owner approved the UI 2026-12-12; lows carried to BUG-139-nnq Per-task reviewer answers continued over: P211.1 intent diverges: the med finding is carried to P211.10, which owns the browser gate; the low is in the phase findings",
   "tasks": [
     {
       "id": "P211.1",
@@ -9422,7 +9463,7 @@
     {
       "id": "P211.16-nnq",
       "title": "The bugs-table header check holds on every rendered-plan leg, a short page included",
-      "status": "in_progress",
+      "status": "done",
       "description": "The bugs-table header check added to tools/check-report-interactive.mjs (after the \"pinned selections\" check: scroll until the bugs table's top is above the pinned stack, then assert the first header cell is sticky and flush with the stack's bottom) fails on CI in verify.sh's \"rendered-plan legs (live, one-status, all-parked, aged)\" step (run 48985254595, browser (report) job): \"at 1512px the table's top is above the pinned stack (table top 177.0px, stack bottom 122.4px)\" got false, and \"its first header cell sits at the pinned stack's bottom (177.0px against 122.4px) ... got offset 54.6px\". On those legs' reports the page is too short to scroll the table's top above the stack (and a filter bar of 60px is part of the stack there), so the precondition never holds and the check reports a sticky failure that is not one. Make the check measure what it claims on every report the legs render: scroll by the amount needed (or grow the scroll room the way the other sticky checks in this file do), compute the stack's bottom from every pinned layer present (the filter bar included), and where a report truly cannot scroll the table under the stack, say so on one line and skip only that assertion - never pass silently. Run node tools/check-report-interactive.mjs over the acme-store report and over each legs report locally (sh tools/verify.sh --only <the slice holding the legs step>) and paste the result in the claims.",
       "files": [
         "tools/check-report-interactive.mjs"
@@ -9444,13 +9485,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "5085c987948e",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches tools/check-report-interactive.mjs; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P211.16-nnq written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-12T20:26:44Z",
-      "completedAt": null,
+      "completedAt": "2026-12-12T22:15:14Z",
       "verifiedBy": [],
       "bugId": "BUG-140-nnq",
       "timing": {
@@ -9527,17 +9568,30 @@
             "ms": 28192,
             "round": 1,
             "startedAt": "2026-12-12T22:14:17Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 5085c987948e",
+            "kind": "commit",
+            "ms": 3730,
+            "startedAt": "2026-12-12T22:15:07Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-12T20:56:31Z.266df8",
+            "kind": "wait",
+            "ms": 6000,
+            "startedAt": "2026-12-12T20:56:16Z"
+          },
+          {
+            "basis": "durationMs in run 2026-12-12T20:56:31Z.266df8",
+            "kind": "base",
+            "ms": 8963,
+            "runId": "2026-12-12T20:56:31Z.266df8",
+            "startedAt": "2026-12-12T20:56:22Z"
           }
         ],
         "firstStartedAt": "2026-12-12T20:26:44Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-12T20:26:44Z",
-        "dirtyPaths": 3,
-        "record": "0e1a9b914c9f14f09469001718f421af"
-      },
       "notes": [
         {
           "at": "2026-12-12T20:26:49Z",
@@ -9835,6 +9889,18 @@
             "returnDigest": "sha256:c101f176a51ffe16ff5e78389fefd0587676b735dca5a313c2f3b35a9f864077"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "5085c987948e",
+        "at": "2026-12-12T22:15:14Z",
+        "return": "P211.16-nnq `reviewerRecord` (start 2026-12-12T20:26:44Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-12T20:41:19Z",
+        "basis": "tests.mode gate-only: only a tdd task owes a red-first proof",
+        "head": "2799f86e1beff83d3ac6dd79478d666efa252db0",
+        "status": "not-attempted"
       }
     }
   ],
@@ -9850,156 +9916,82 @@
   ],
   "drive": {
     "stop": {
-      "at": "2026-12-12T20:56:42Z",
-      "decision": "gate-red-writer",
-      "subject": "P211.16-nnq",
-      "basis": "GATE RED: sh tools/verify.sh --only report; session 446c1bdc, round 1/2",
+      "at": "2026-12-12T22:16:35Z",
+      "decision": "triage",
+      "subject": "P211",
+      "basis": "no phase review is due; no finding open",
       "options": [
-        "resume",
-        "retry",
-        "rerun",
-        "block"
+        "sign-off",
+        "fix",
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
       ]
     },
     "waves": 6,
     "answer": {
-      "word": "resume",
-      "reason": "",
-      "at": "2026-12-12T21:11:05Z"
-    },
-    "signOff": {
-      "continued": [
-        "P211.1 intent diverges: the med finding is carried to P211.10, which owns the browser gate; the low is in the phase findings"
-      ],
-      "carried": {
-        "P211-R1": "BUG-139-nnq",
-        "P211-R2": "BUG-139-nnq",
-        "P211-R4": "BUG-139-nnq",
-        "P211-R5": "BUG-139-nnq",
-        "P211-R6": "BUG-139-nnq",
-        "P211-R7": "BUG-139-nnq",
-        "P211-R8": "BUG-139-nnq",
-        "P211-R9": "BUG-139-nnq",
-        "P211-R10": "BUG-139-nnq",
-        "P211-R11": "BUG-139-nnq",
-        "P211-R12": "BUG-139-nnq",
-        "P211-R13": "BUG-139-nnq",
-        "P211-R14": "BUG-139-nnq",
-        "P211-R15": "BUG-139-nnq",
-        "P211-R17": "BUG-139-nnq",
-        "P211-R18": "BUG-139-nnq",
-        "P211-R19": "BUG-139-nnq",
-        "P211-R20": "BUG-139-nnq",
-        "P211-R21": "BUG-139-nnq"
-      },
-      "summary": "P211: per-person usage reads who did a task from git and the shared journal, a team can keep tokens, cost and author off committed session rows, the panel names unattributed spend in one sentence, sticky headers and hover parity fixed; owner approved the UI 2026-12-12; lows carried to BUG-139-nnq",
-      "unreviewedFixes": [],
-      "signOffAnswered": {
-        "reason": "P211: per-person usage reads who did a task from git and the shared journal, a team can keep tokens, cost and author off committed session rows, the panel names unattributed spend in one sentence, sticky headers and hover parity fixed; owner approved the UI 2026-12-12; lows carried to BUG-139-nnq",
-        "head": "2799f86e1beff83d3ac6dd79478d666efa252db0"
-      }
+      "word": "sign-off",
+      "reason": "P211: per-person usage from git and the shared journal, opt-out of usage fields on committed session rows, unattributed spend named in a sentence, sticky headers and hover parity, the bugs-table header check holds on every rendered leg; owner approved the UI 2026-12-12; lows carried to BUG-139-nnq",
+      "at": "2026-12-12T22:16:44Z"
     }
   },
   "reviewPerTask": "signals",
-  "claim": {
-    "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
-    "branch": "audit/p211-usage-and-report-views-say-wha",
-    "at": "2026-12-11T19:04:56Z"
-  },
   "startedAt": "2026-12-11T19:04:56Z",
   "ci": {
-    "runId": "48985254595",
-    "sha": "30bdde8b426a58d7b8ffaef202782571923c4844",
-    "at": "2026-12-12T20:05:26Z",
-    "conclusion": "failure",
-    "supersedes": "48977760085"
+    "runId": "49033184645",
+    "sha": "5085c987948e90be2f390f4a021359ffb98f5f73",
+    "at": "2026-12-12T22:38:00Z",
+    "conclusion": "success",
+    "supersedes": "48985254595"
   },
   "lastRun": {
-    "runId": "2026-12-12T20:26:37Z.4dd49b",
-    "status": "failed",
-    "durationMs": 1248835,
-    "failed": [
-      "gate"
-    ],
+    "runId": "2026-12-12T22:38:15Z.71a7c4",
+    "status": "passed",
+    "durationMs": 9386,
+    "failed": [],
     "observations": {
-      "ranTotal": 884,
-      "countsBasis": "1 of 9 step(s) printed a summary this reader counted; selftests, validate, plugin-validate, gate, report, lint, shots, interactive did not, so this total is a floor and not a size",
+      "ranTotal": null,
+      "countsBasis": "no step printed a summary this reader can count (validate, gate, report), so the size of this gate is not knowable from its output; counted over the step(s) measured here only - the repeated step(s) selftests, plugin-validate, lint, shots, interactive, vitest ran no check in this run",
       "treeMutated": [],
       "treeBasis": "git described the tree before and after",
-      "coverage": [
-        "examples/acme-store/acme-store-audit.html",
-        "examples/acme-store/acme-store-audit.md",
-        "plugins/audit/README.md",
-        "plugins/audit/schema/audit-config.schema.json",
-        "tests/test__commit_trail.py",
-        "tests/test__config.py",
-        "tests/test__config_rules.py",
-        "tests/test__doctor_hygiene.py",
-        "tests/test__journal_io.py",
-        "tests/test__panel_settings.py",
-        "tests/test__panel_usage.py",
-        "tests/test__report_html.py",
-        "tests/test__report_page.py",
-        "tests/test__report_usage.py",
-        "tests/test__trail_audit.py",
-        "tests/test__ui_theme.py",
-        "tests/test__usage_detail.py",
-        "tests/test__usage_load.py",
-        "tests/test__usage_markdown.py",
-        "tests/test__usage_overview.py",
-        "tests/test_audit_usage.py",
-        "tests/test_render_report.py",
-        "tests/test_run_agent_session.py",
-        "tests/test_usage_ledger.py",
-        "tools/capture-screenshots.mjs",
-        "tools/check-rendered-artifacts.py",
-        "tools/gate-parity.py",
-        "tools/ui-tests/table-fit.test.mjs",
-        "tools/ui-tests/usage-authors.test.mjs",
-        "tools/ui-tests/usage-unattributed.test.mjs"
-      ],
-      "coverageBasis": "the runner named 348 path(s); the work under test declares 98 file(s); 60 of them are test paths, matched to the files they are named after; among them: .claude-plugin/icon.png, .claude-plugin/plugin.json, .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py and 343 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P211.15-nnq.fixed.md, changelog.d/P211.2.fixed.md, docs/demo-large.html, docs/index.html, docs/screenshots and 62 more"
+      "coverageBasis": "the runner named 3 path(s); the work under test declares 98 file(s); among them: <outside-repo>, <outside-repo>, docs/audit/audit-plan.json; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P211.15-nnq.fixed.md, changelog.d/P211.2.fixed.md, docs/demo-large.html, docs/index.html, docs/screenshots and 92 more; joined with the paths run 2026-12-12T22:37:54Z.d24420's repeated step(s) selftests, plugin-validate, lint, shots, interactive, vitest named"
     },
     "banners": [],
-    "stepTime": {
-      "verdict": "no-basis",
-      "steps": [],
-      "basis": "no earlier run of P211 reached a verdict, so no step has a recorded time to be compared with"
-    },
     "recorderHeld": true,
     "gateSource": "phase",
     "gateDigest": "sha256:e8312fb8f9c94dbe9df9bce082512eec91a04ad94b9a2938a23f7d6bd7005252",
-    "reuseKey": "1:sha256:51a54b8bd190aad7b0e5178cb6f01599fec1aabcd37f253ddd6a185be8b9bf1d",
+    "reuseKey": "1:sha256:fa7928956de89b4613c6f1393c9948e20f4a7ed3717387b83f76470fe1ae794e",
+    "verdictSource": "part-reused",
+    "reusedFrom": {
+      "runId": "2026-12-12T22:37:54Z.d24420",
+      "ts": "2026-12-12T22:37:54Z",
+      "status": "passed"
+    },
     "via": "cli",
     "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
-    "startedAt": "2026-12-12T20:05:47Z",
-    "launch": "2026-12-12T20:05:40Z-7297296d",
-    "selectionMs": 1108,
-    "at": "2026-12-12T20:26:37Z",
-    "testedState": {
-      "head": "2799f86e",
-      "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
-      "scopeDigest": "sha256:2995c0fc8365ac7ea69d987426940eeb012b975ae9b312942384c0f1c77e22fa",
-      "scopeBasis": "97 declared file(s); 97 read, 0 missing",
-      "scopeListDigest": "sha256:a290f65031d68a27aa4e66487884907c36f4d4cf9bffbab4d7512170291b2dd2",
-      "dirtyDigest": "sha256:4ec17d9375867a10033498f0392130f8f04f040d512acbcd96a891f0685f74dc",
-      "dirtyBasis": "git described the tree before the run; 3 dirty path(s)"
-    },
+    "startedAt": "2026-12-12T22:38:05Z",
+    "selectionMs": 1077,
+    "at": "2026-12-12T22:38:15Z",
     "steps": [
       {
         "name": "selftests",
         "exit": 0,
         "ran": null,
         "measured": "not-knowable",
-        "durationMs": 754650,
         "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-12T22:37:54Z.d24420",
+          "ts": "2026-12-12T22:37:54Z"
+        },
         "sweepCases": {
           "total": 21501,
           "files": [
             {
               "path": ".claude/hooks/arm-release-bypass.py",
               "cases": 22,
-              "seconds": 0.3
+              "seconds": 0.4
             },
             {
               "path": ".claude/hooks/guard-release.py",
@@ -10009,27 +10001,27 @@
             {
               "path": ".claude/hooks/guard-uncommitted.py",
               "cases": 43,
-              "seconds": 0.6
+              "seconds": 0.5
             },
             {
               "path": ".claude/hooks/require-claim-block.py",
               "cases": 34,
-              "seconds": 0.8
+              "seconds": 0.7
             },
             {
               "path": "tests/_harness.py",
               "cases": 110,
-              "seconds": 10.8
+              "seconds": 10.6
             },
             {
               "path": "tests/test__ado_connect.py",
               "cases": 49,
-              "seconds": 0.1
+              "seconds": 0.2
             },
             {
               "path": "tests/test__ado_conventions.py",
               "cases": 83,
-              "seconds": 0.1
+              "seconds": 0.2
             },
             {
               "path": "tests/test__ado_drift.py",
@@ -10049,17 +10041,17 @@
             {
               "path": "tests/test__ado_parent.py",
               "cases": 85,
-              "seconds": 0.1
+              "seconds": 0.3
             },
             {
               "path": "tests/test__ado_tracked.py",
               "cases": 46,
-              "seconds": 0.1
+              "seconds": 0.2
             },
             {
               "path": "tests/test__affected_tests.py",
               "cases": 92,
-              "seconds": 52.2
+              "seconds": 53.4
             },
             {
               "path": "tests/test__areas.py",
@@ -10074,7 +10066,7 @@
             {
               "path": "tests/test__claude_home.py",
               "cases": 16,
-              "seconds": 0.1
+              "seconds": 0.2
             },
             {
               "path": "tests/test__clause_coverage.py",
@@ -10089,17 +10081,17 @@
             {
               "path": "tests/test__commit_trail.py",
               "cases": 64,
-              "seconds": 4.1
+              "seconds": 4.4
             },
             {
               "path": "tests/test__config.py",
               "cases": 446,
-              "seconds": 19.3
+              "seconds": 21.9
             },
             {
               "path": "tests/test__config_rules.py",
               "cases": 232,
-              "seconds": 0.1
+              "seconds": 0.2
             },
             {
               "path": "tests/test__config_rules_lints.py",
@@ -10119,12 +10111,12 @@
             {
               "path": "tests/test__deps.py",
               "cases": 324,
-              "seconds": 194.7
+              "seconds": 261.5
             },
             {
               "path": "tests/test__doctor_ado.py",
               "cases": 45,
-              "seconds": 0.1
+              "seconds": 0.2
             },
             {
               "path": "tests/test__doctor_completions.py",
@@ -10134,37 +10126,37 @@
             {
               "path": "tests/test__doctor_hygiene.py",
               "cases": 48,
-              "seconds": 1.8
+              "seconds": 1.9
             },
             {
               "path": "tests/test__doctor_policy.py",
               "cases": 62,
-              "seconds": 0.7
+              "seconds": 0.8
             },
             {
               "path": "tests/test__doctor_report.py",
               "cases": 24,
-              "seconds": 0.2
+              "seconds": 0.3
             },
             {
               "path": "tests/test__doctor_setup.py",
               "cases": 124,
-              "seconds": 3.1
+              "seconds": 3.3
             },
             {
               "path": "tests/test__doctor_trail.py",
               "cases": 190,
-              "seconds": 9.2
+              "seconds": 9.6
             },
             {
               "path": "tests/test__evidence_io.py",
               "cases": 645,
-              "seconds": 216.9
+              "seconds": 232.2
             },
             {
               "path": "tests/test__evidence_view.py",
               "cases": 89,
-              "seconds": 0.4
+              "seconds": 0.8
             },
             {
               "path": "tests/test__excerpt.py",
@@ -10174,32 +10166,32 @@
             {
               "path": "tests/test__filed_returns.py",
               "cases": 163,
-              "seconds": 6.6
+              "seconds": 6.7
             },
             {
               "path": "tests/test__fmt.py",
               "cases": 83,
-              "seconds": 0.1
+              "seconds": 0.2
             },
             {
               "path": "tests/test__gate_derive.py",
               "cases": 62,
-              "seconds": 1.7
+              "seconds": 1.8
             },
             {
               "path": "tests/test__gate_feed.py",
               "cases": 40,
-              "seconds": 0.1
+              "seconds": 0.2
             },
             {
               "path": "tests/test__help.py",
               "cases": 86,
-              "seconds": 0.3
+              "seconds": 0.7
             }
           ],
           "filesDropped": 159
         },
-        "sweepBasis": "longest files by the seconds the sweep printed (199 timed); tests/test_drive_phase.py 3067.5s; tests/test_commit_task_work.py 308.1s; tests/test_stamp_verification.py 305.8s",
+        "sweepBasis": "longest files by the seconds the sweep printed (199 timed); tests/test_drive_phase.py 3045.9s; tests/test_commit_task_work.py 334.7s; tests/test_audit_task.py 329.0s",
         "command": "python3 tools/sweep-selftests.py"
       },
       {
@@ -10207,7 +10199,7 @@
         "exit": 0,
         "ran": null,
         "measured": "not-knowable",
-        "durationMs": 1652,
+        "durationMs": 1603,
         "suiteReader": "none",
         "command": "python3 plugins/audit/scripts/manifest/validate-manifest.py docs/audit/audit-plan.json"
       },
@@ -10216,18 +10208,19 @@
         "exit": 0,
         "ran": null,
         "measured": "not-knowable",
-        "durationMs": 1315,
         "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-12T22:37:54Z.d24420",
+          "ts": "2026-12-12T22:37:54Z"
+        },
         "command": "claude plugin validate . && claude plugin validate plugins/audit"
       },
       {
         "name": "gate",
-        "exit": 1,
+        "exit": 0,
         "ran": null,
         "measured": "not-knowable",
-        "durationMs": 3255,
-        "failing": [],
-        "failingBasis": "no failing case readable from step gate: no runner this gate reads wrote failure lines in its output",
+        "durationMs": 3130,
         "suiteReader": "none",
         "command": "python3 plugins/audit/scripts/status/audit-status.py docs/audit/audit-plan.json --gate"
       },
@@ -10236,7 +10229,7 @@
         "exit": 0,
         "ran": null,
         "measured": "not-knowable",
-        "durationMs": 4792,
+        "durationMs": 4599,
         "suiteReader": "none",
         "command": "python3 plugins/audit/scripts/report/render-report.py docs/audit/audit-plan.json --out-dir /tmp/audit-report"
       },
@@ -10245,8 +10238,11 @@
         "exit": 0,
         "ran": null,
         "measured": "not-knowable",
-        "durationMs": 4667,
         "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-12T22:37:54Z.d24420",
+          "ts": "2026-12-12T22:37:54Z"
+        },
         "command": "ruff check plugins/audit tools tests .claude/hooks && vermin -t=3.8- --no-tips --violations plugins/audit/scripts plugins/audit/hooks tests tools/lints"
       },
       {
@@ -10254,8 +10250,11 @@
         "exit": 0,
         "ran": null,
         "measured": "not-knowable",
-        "durationMs": 299910,
         "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-12T22:37:54Z.d24420",
+          "ts": "2026-12-12T22:37:54Z"
+        },
         "command": "node tools/capture-screenshots.mjs --check"
       },
       {
@@ -10263,8 +10262,11 @@
         "exit": 0,
         "ran": null,
         "measured": "not-knowable",
-        "durationMs": 173128,
         "suiteReader": "none",
+        "reusedFrom": {
+          "runId": "2026-12-12T22:37:54Z.d24420",
+          "ts": "2026-12-12T22:37:54Z"
+        },
         "command": "node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html"
       },
       {
@@ -10272,17 +10274,393 @@
         "exit": 0,
         "ran": 884,
         "measured": "checks",
-        "durationMs": 5317,
         "suiteReader": "vitest",
+        "reusedFrom": {
+          "runId": "2026-12-12T22:37:54Z.d24420",
+          "ts": "2026-12-12T22:37:54Z"
+        },
         "command": "npx vitest run"
       }
     ],
     "machine": "this run had the machine to itself",
-    "attribution": "this run's own verdict - recorded: `startedAt` and `ts`; no run from outside this gate shares that window"
+    "repeatedRun": {
+      "runId": "2026-12-12T22:37:54Z.d24420",
+      "startedAt": "2026-12-12T22:17:02Z",
+      "durationMs": 1251649,
+      "selectionMs": 1110,
+      "status": "passed",
+      "failed": [],
+      "reuseKey": "1:sha256:fa7928956de89b4613c6f1393c9948e20f4a7ed3717387b83f76470fe1ae794e",
+      "gateDigest": "sha256:e8312fb8f9c94dbe9df9bce082512eec91a04ad94b9a2938a23f7d6bd7005252",
+      "gateSource": "phase",
+      "banners": [],
+      "machine": "this run had the machine to itself",
+      "launch": "2026-12-12T22:16:53Z-64d088c7",
+      "observations": {
+        "ranTotal": 884,
+        "countsBasis": "1 of 9 step(s) printed a summary this reader counted; selftests, validate, plugin-validate, gate, report, lint, shots, interactive did not, so this total is a floor and not a size",
+        "treeMutated": [],
+        "treeBasis": "git described the tree before and after",
+        "coverage": [
+          "examples/acme-store/acme-store-audit.html",
+          "examples/acme-store/acme-store-audit.md",
+          "plugins/audit/README.md",
+          "plugins/audit/schema/audit-config.schema.json",
+          "tests/test__commit_trail.py",
+          "tests/test__config.py",
+          "tests/test__config_rules.py",
+          "tests/test__doctor_hygiene.py",
+          "tests/test__journal_io.py",
+          "tests/test__panel_settings.py",
+          "tests/test__panel_usage.py",
+          "tests/test__report_html.py",
+          "tests/test__report_page.py",
+          "tests/test__report_usage.py",
+          "tests/test__trail_audit.py",
+          "tests/test__ui_theme.py",
+          "tests/test__usage_detail.py",
+          "tests/test__usage_load.py",
+          "tests/test__usage_markdown.py",
+          "tests/test__usage_overview.py",
+          "tests/test_audit_usage.py",
+          "tests/test_render_report.py",
+          "tests/test_run_agent_session.py",
+          "tests/test_usage_ledger.py",
+          "tools/capture-screenshots.mjs",
+          "tools/check-rendered-artifacts.py",
+          "tools/gate-parity.py",
+          "tools/ui-tests/table-fit.test.mjs",
+          "tools/ui-tests/usage-authors.test.mjs",
+          "tools/ui-tests/usage-unattributed.test.mjs"
+        ],
+        "coverageBasis": "the runner named 348 path(s); the work under test declares 98 file(s); 60 of them are test paths, matched to the files they are named after; among them: .claude-plugin/icon.png, .claude-plugin/plugin.json, .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py and 343 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P211.15-nnq.fixed.md, changelog.d/P211.2.fixed.md, docs/demo-large.html, docs/index.html, docs/screenshots and 62 more"
+      },
+      "recorderHeld": true,
+      "via": "cli",
+      "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+      "at": "2026-12-12T22:37:54Z",
+      "testedState": {
+        "head": "5085c9879",
+        "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+        "scopeDigest": "sha256:6f041fef5622da8d8d5e0a7a12567b48819a2d6b5afd4f8f9618af1d13e92b9c",
+        "scopeBasis": "97 declared file(s); 97 read, 0 missing",
+        "scopeListDigest": "sha256:a290f65031d68a27aa4e66487884907c36f4d4cf9bffbab4d7512170291b2dd2",
+        "dirtyDigest": "sha256:4ec17d9375867a10033498f0392130f8f04f040d512acbcd96a891f0685f74dc",
+        "dirtyBasis": "git described the tree before the run; 3 dirty path(s)"
+      },
+      "steps": [
+        {
+          "name": "selftests",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 759403,
+          "suiteReader": "none",
+          "sweepCases": {
+            "total": 21501,
+            "files": [
+              {
+                "path": ".claude/hooks/arm-release-bypass.py",
+                "cases": 22,
+                "seconds": 0.4
+              },
+              {
+                "path": ".claude/hooks/guard-release.py",
+                "cases": 113,
+                "seconds": 1.2
+              },
+              {
+                "path": ".claude/hooks/guard-uncommitted.py",
+                "cases": 43,
+                "seconds": 0.5
+              },
+              {
+                "path": ".claude/hooks/require-claim-block.py",
+                "cases": 34,
+                "seconds": 0.7
+              },
+              {
+                "path": "tests/_harness.py",
+                "cases": 110,
+                "seconds": 10.6
+              },
+              {
+                "path": "tests/test__ado_connect.py",
+                "cases": 49,
+                "seconds": 0.2
+              },
+              {
+                "path": "tests/test__ado_conventions.py",
+                "cases": 83,
+                "seconds": 0.2
+              },
+              {
+                "path": "tests/test__ado_drift.py",
+                "cases": 30,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_fetch.py",
+                "cases": 40,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_fields.py",
+                "cases": 41,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__ado_parent.py",
+                "cases": 85,
+                "seconds": 0.3
+              },
+              {
+                "path": "tests/test__ado_tracked.py",
+                "cases": 46,
+                "seconds": 0.2
+              },
+              {
+                "path": "tests/test__affected_tests.py",
+                "cases": 92,
+                "seconds": 53.4
+              },
+              {
+                "path": "tests/test__areas.py",
+                "cases": 130,
+                "seconds": 0.9
+              },
+              {
+                "path": "tests/test__branch.py",
+                "cases": 39,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__claude_home.py",
+                "cases": 16,
+                "seconds": 0.2
+              },
+              {
+                "path": "tests/test__clause_coverage.py",
+                "cases": 15,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__cli_fmt.py",
+                "cases": 16,
+                "seconds": 0.2
+              },
+              {
+                "path": "tests/test__commit_trail.py",
+                "cases": 64,
+                "seconds": 4.4
+              },
+              {
+                "path": "tests/test__config.py",
+                "cases": 446,
+                "seconds": 21.9
+              },
+              {
+                "path": "tests/test__config_rules.py",
+                "cases": 232,
+                "seconds": 0.2
+              },
+              {
+                "path": "tests/test__config_rules_lints.py",
+                "cases": 20,
+                "seconds": 0.2
+              },
+              {
+                "path": "tests/test__decide.py",
+                "cases": 21,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__demo_cast.py",
+                "cases": 6,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__deps.py",
+                "cases": 324,
+                "seconds": 261.5
+              },
+              {
+                "path": "tests/test__doctor_ado.py",
+                "cases": 45,
+                "seconds": 0.2
+              },
+              {
+                "path": "tests/test__doctor_completions.py",
+                "cases": 48,
+                "seconds": 1.8
+              },
+              {
+                "path": "tests/test__doctor_hygiene.py",
+                "cases": 48,
+                "seconds": 1.9
+              },
+              {
+                "path": "tests/test__doctor_policy.py",
+                "cases": 62,
+                "seconds": 0.8
+              },
+              {
+                "path": "tests/test__doctor_report.py",
+                "cases": 24,
+                "seconds": 0.3
+              },
+              {
+                "path": "tests/test__doctor_setup.py",
+                "cases": 124,
+                "seconds": 3.3
+              },
+              {
+                "path": "tests/test__doctor_trail.py",
+                "cases": 190,
+                "seconds": 9.6
+              },
+              {
+                "path": "tests/test__evidence_io.py",
+                "cases": 645,
+                "seconds": 232.2
+              },
+              {
+                "path": "tests/test__evidence_view.py",
+                "cases": 89,
+                "seconds": 0.8
+              },
+              {
+                "path": "tests/test__excerpt.py",
+                "cases": 9,
+                "seconds": 0.1
+              },
+              {
+                "path": "tests/test__filed_returns.py",
+                "cases": 163,
+                "seconds": 6.7
+              },
+              {
+                "path": "tests/test__fmt.py",
+                "cases": 83,
+                "seconds": 0.2
+              },
+              {
+                "path": "tests/test__gate_derive.py",
+                "cases": 62,
+                "seconds": 1.8
+              },
+              {
+                "path": "tests/test__gate_feed.py",
+                "cases": 40,
+                "seconds": 0.2
+              },
+              {
+                "path": "tests/test__help.py",
+                "cases": 86,
+                "seconds": 0.7
+              }
+            ],
+            "filesDropped": 159
+          },
+          "sweepBasis": "longest files by the seconds the sweep printed (199 timed); tests/test_drive_phase.py 3045.9s; tests/test_commit_task_work.py 334.7s; tests/test_audit_task.py 329.0s",
+          "command": "python3 tools/sweep-selftests.py"
+        },
+        {
+          "name": "validate",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 1575,
+          "suiteReader": "none",
+          "command": "python3 plugins/audit/scripts/manifest/validate-manifest.py docs/audit/audit-plan.json"
+        },
+        {
+          "name": "plugin-validate",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 1302,
+          "suiteReader": "none",
+          "command": "claude plugin validate . && claude plugin validate plugins/audit"
+        },
+        {
+          "name": "gate",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 3082,
+          "suiteReader": "none",
+          "command": "python3 plugins/audit/scripts/status/audit-status.py docs/audit/audit-plan.json --gate"
+        },
+        {
+          "name": "report",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 4635,
+          "suiteReader": "none",
+          "command": "python3 plugins/audit/scripts/report/render-report.py docs/audit/audit-plan.json --out-dir /tmp/audit-report"
+        },
+        {
+          "name": "lint",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 4399,
+          "suiteReader": "none",
+          "command": "ruff check plugins/audit tools tests .claude/hooks && vermin -t=3.8- --no-tips --violations plugins/audit/scripts plugins/audit/hooks tests tools/lints"
+        },
+        {
+          "name": "shots",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 303330,
+          "suiteReader": "none",
+          "command": "node tools/capture-screenshots.mjs --check"
+        },
+        {
+          "name": "interactive",
+          "exit": 0,
+          "ran": null,
+          "measured": "not-knowable",
+          "durationMs": 168548,
+          "suiteReader": "none",
+          "command": "node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html"
+        },
+        {
+          "name": "vitest",
+          "exit": 0,
+          "ran": 884,
+          "measured": "checks",
+          "durationMs": 5220,
+          "suiteReader": "vitest",
+          "command": "npx vitest run"
+        }
+      ]
+    },
+    "sharedWithRepeated": [
+      "observations.coverage",
+      "testedState"
+    ],
+    "replacedLaunches": [
+      {
+        "runId": "2026-12-12T22:37:54Z.d24420",
+        "launch": "2026-12-12T22:16:53Z-64d088c7",
+        "status": "passed",
+        "at": "2026-12-12T22:37:54Z"
+      },
+      {
+        "runId": "2026-12-12T20:26:37Z.4dd49b",
+        "launch": "2026-12-12T20:05:40Z-7297296d",
+        "status": "failed",
+        "at": "2026-12-12T20:26:37Z"
+      }
+    ]
   },
   "testEvidence": {
-    "runId": "2026-12-12T20:26:37Z.4dd49b",
-    "status": "failed",
-    "at": "2026-12-12T20:26:37Z"
+    "runId": "2026-12-12T22:38:15Z.71a7c4",
+    "status": "passed",
+    "at": "2026-12-12T22:38:15Z"
   }
 }

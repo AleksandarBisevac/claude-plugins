@@ -20137,7 +20137,7 @@
     {
       "id": "BUG-137-nnq",
       "title": "CI red on ci/p211 at 78b3044 (run 48974547868)",
-      "status": "open",
+      "status": "wontfix",
       "severity": "high",
       "reportedAt": "2026-12-12T13:06:01Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -20148,12 +20148,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "its failing checks (the panel's unattributed-spend check, the report's worked-by check) were fixed by P211.14-nnq and P211.15-nnq; the one red left at the newer head is BUG-140-nnq, tracked by P211.16-nnq"
     },
     {
       "id": "BUG-138-nnq",
       "title": "CI red on ci/p211 at 6539485 (run 48977760085)",
-      "status": "open",
+      "status": "wontfix",
       "severity": "high",
       "reportedAt": "2026-12-12T14:24:43Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -20164,7 +20164,7 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "its failing checks (the panel's unattributed-spend check, the report's worked-by check) were fixed by P211.14-nnq and P211.15-nnq; the one red left at the newer head is BUG-140-nnq, tracked by P211.16-nnq"
     },
     {
       "id": "BUG-139-nnq",
@@ -20185,7 +20185,7 @@
     {
       "id": "BUG-140-nnq",
       "title": "CI red on ci/p211 at 30bdde8 (run 48985254595)",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-12T20:05:31Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -20195,7 +20195,7 @@
       "actual": null,
       "files": [],
       "taskId": "P211.16-nnq",
-      "fixedIn": null,
+      "fixedIn": "5085c987948e",
       "notes": null
     }
   ],
