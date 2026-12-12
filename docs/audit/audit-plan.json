@@ -19575,7 +19575,7 @@
     {
       "id": "BUG-118-eiv",
       "title": "CI red on ci/p209 at 6cc7d23 (run 48768447619)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-11T12:05:01Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19586,12 +19586,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
     },
     {
       "id": "BUG-119-eiv",
       "title": "CI red on ci/p209 at 5821af4 (run 48779071802)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-11T12:32:00Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19602,12 +19602,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
     },
     {
       "id": "BUG-120-eiv",
       "title": "CI red on ci/p209 at 10a3703 (run 48783268326)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-11T16:36:22Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19618,12 +19618,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
     },
     {
       "id": "BUG-121-eiv",
       "title": "CI red on ci/p209 at 78caf10 (run 48826858137)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-11T16:51:03Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19634,12 +19634,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
     },
     {
       "id": "BUG-122-eiv",
       "title": "CI red on ci/p209 at f25762c (run 48829628030)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-11T18:00:03Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19650,12 +19650,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
     },
     {
       "id": "BUG-123-eiv",
       "title": "CI red on ci/p209 at 0e9f824 (run 48842446975)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-11T18:57:20Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19666,12 +19666,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
     },
     {
       "id": "BUG-124-eiv",
       "title": "CI red on ci/p209 at 0d281c6 (run 48905128164)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-12T01:20:02Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19682,12 +19682,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
     },
     {
       "id": "BUG-125-eiv",
       "title": "CI red on ci/p209 at cd04f78 (run 48912096690)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-12T01:56:07Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19698,12 +19698,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
     },
     {
       "id": "BUG-126-eiv",
       "title": "CI red on ci/p209 at 9ec9402 (run 48916020629)",
-      "status": "open",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-12T02:20:53Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19711,6 +19711,102 @@
       "repro": null,
       "expected": null,
       "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
+    },
+    {
+      "id": "BUG-127-eiv",
+      "title": "CI red on ci/p209 at a5bb775 (run 48918618929)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-12T03:16:13Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48918618929 of phase P209 on ci/p209 at a5bb775f1df006c1574259f4f2e6055917434e1e ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (windows, plain 4), selftests (linux, stress 2), selftests (linux, plain 2), selftests (linux, floor 2). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48918618929 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
+    },
+    {
+      "id": "BUG-128-eiv",
+      "title": "CI red on ci/p209 at 534bbd5 (run 48924119638)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-12T04:36:36Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48924119638 of phase P209 on ci/p209 at 534bbd585a2d53616502c170d69ba96b1e80ece2 ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (linux, stress 2), selftests (linux, plain 2), selftests (linux, floor 2), selftests (windows, plain 4). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48924119638 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
+    },
+    {
+      "id": "BUG-129-eiv",
+      "title": "CI red on ci/p209 at 8e5b4cc (run 48931684933)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-12T05:14:13Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48931684933 of phase P209 on ci/p209 at 8e5b4cc619523eb528a5b19b0cd1d53b0782aef5 ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (windows, plain 4). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48931684933 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
+    },
+    {
+      "id": "BUG-130-eiv",
+      "title": "CI red on ci/p209 at 1a91609 (run 48935105274)",
+      "status": "fixed",
+      "severity": "high",
+      "reportedAt": "2026-12-12T06:18:56Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48935105274 of phase P209 on ci/p209 at 1a916098e398cae6417e902c0e908c5062270bdd ended failure. Failed jobs: lint + manifests + e2e (linux). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48935105274 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "CI green on ci/p209 at the phase head f752d89 (run 48940878898); the red steps were mid-phase blocked tasks and base reds the phase has since fixed (kt9, stale screenshots, a Windows-invalid fixture name)"
+    },
+    {
+      "id": "BUG-131-eiv",
+      "title": "Low findings of the merge-driver and plan-gate fixes phase",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-12T06:19:54Z",
+      "reportedBy": "reviewer",
+      "description": "The low findings filed by the task reviews of the phase that fixed the merge driver, the plan gate's undecodable-plan reading and the panel's boolean defaults, carried to the next low batch: a dead timing.started field in the report interactivity check, no case pinning that the affected-tests suite serves its shared graph, the panel screenshots not all inspected for unset toggles drawn off, the folded plan-file probe's shard and ordering behaviour unpinned, and a counter standing in for 'this is the index' in that probe.",
+      "repro": "next <phase> --explain <phase> lists them as carried findings",
+      "expected": "each fixed or closed with a reason",
+      "actual": "open",
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-132-eiv",
+      "title": "A runner-started session is still called an agent in a refusal and in the journal's docstring",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-12T06:25:44Z",
+      "reportedBy": "reviewer",
+      "description": "(1) hooks/_config.py slot_spender_words names a runner-started session 'agent writer-session' in a refusal, while session_agent's docstring says the word exists to show it was not a dispatched agent. (2) scripts/governance/_journal_io.py's docstring (around line 151) and the MAIN_ROLE rewrite in _normalise (around line 1747) say a hook row's main is replaced by the session's role or dropped, but journal-writes now writes agent_of(data), so the branch never fires and rows carry writer-session or unrecognised-role-session.",
+      "repro": "a writer session spends the free file; a later refusal names the spender",
+      "expected": "the refusal names a runner-started session as such, and the docstring states what is written",
+      "actual": "'agent writer-session'; the docstring describes a rewrite that never fires",
       "files": [],
       "taskId": null,
       "fixedIn": null,
