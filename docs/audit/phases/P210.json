@@ -8350,6 +8350,42 @@
           "waives": "PLUGIN-BUILD-GUIDE.md"
         }
       ]
+    },
+    {
+      "id": "P210.23-meb",
+      "title": "Landing a phase leaves the main worktree clean, so the next landing is not refused",
+      "status": "pending",
+      "description": "Landing a phase leaves the worktree holding main dirty, so the NEXT phase's landing is refused. After close-phase merges a phase into main, a hook in the main worktree appends the phase's sign-off journal rows (here: \"P208 signed off\", via \"hook\", phaseId P208, from in_progress to done) to that worktree's journal shard and nobody commits them. The next close-phase then refuses: \"the worktree holding 'main' has uncommitted changes: M docs/audit/journal/<shard>.jsonl\". It happened at both landings on 2026-12-12 (after P209, and after P208 before P211), each needing a hand commit in the main worktree. Make a landing leave the main worktree clean: either the rows the landing itself causes are written into the landing's own commit (preferred: one commit per landing that carries its trail), or close-phase commits audit-state rows (journal shards, phase shards) it finds uncommitted in the main worktree as their own record commit before the fast-forward check while still refusing over any other uncommitted change. Prove it with a fixture that lands two phases in a row into one main worktree and asserts the second landing is not refused and the trail rows of the first are committed.",
+      "files": [
+        "plugins/audit/scripts/git/close-phase.py",
+        "tests/test_close_phase.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_close_phase.py: two phases landed in a row into one main worktree - the second landing is not refused and the first landing's trail rows are committed"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_close_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
     }
   ],
   "request": "Release blockers for 4.0.0, the part that runs beside P208 and the low-batch phase (owner 2026-12-11: everything that can run in parallel runs in parallel). close the release-blocking faults before 4.0.0 (owner: no release over an open med or high fault); group A of the blocker triage: a task gate that defers the suites reading the files it changed lets the next task find their red, and a red at base reaches no writer",

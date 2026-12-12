@@ -5214,7 +5214,8 @@
       "P195.10-fj9",
       "P195.18-fj9",
       "P197.2",
-      "P197.35-m4f"
+      "P197.35-m4f",
+      "P210.23-meb"
     ],
     "plugins/audit/scripts/git/manage-worktrees.py": [
       "P18.4",
@@ -15406,7 +15407,8 @@
       "P195.10-fj9",
       "P195.18-fj9",
       "P197.35-m4f",
-      "P199.7"
+      "P199.7",
+      "P210.23-meb"
     ],
     "tests/test_commit_audit_state.py": [
       "P131.1",
