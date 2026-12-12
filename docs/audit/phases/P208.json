@@ -6982,14 +6982,19 @@
   "startedAt": "2026-12-11T04:17:03Z",
   "drive": {
     "stop": {
-      "at": "2026-12-12T10:40:49Z",
+      "at": "2026-12-12T10:41:38Z",
       "decision": "not-fast-forward",
       "subject": "P208",
       "basis": "exit 3",
       "options": [
         "no-ff",
         "leave"
-      ]
+      ],
+      "parked": {
+        "decision": "not-fast-forward",
+        "task": null,
+        "start": null
+      }
     },
     "answer": {
       "word": "no-ff",
