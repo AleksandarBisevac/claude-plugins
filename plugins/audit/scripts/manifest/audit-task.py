@@ -185,9 +185,12 @@ Usage:
   its `files` nor waived - bounded by what the task edits: a pin outside a
   `files` entry's `:<range>` (or outside the sections of a declared document
   that a declared path heads) is not asked, and a file `scope --files +`
-  added before the first start to answer a reader is not asked for readers of
-  its own. `--introduces delete:<path>` / `rename:<path>` adds the file's
-  importers to what is asked. `scope --files +a,b` adds to the list a task
+  added to answer a reader while the task is not running is not asked for
+  readers of its own. The refusal names every reader at once, those that
+  declaring the others would reach included, and `add` and `scope` print the
+  same set as a warning after their write. `--introduces delete:<path>` /
+  `rename:<path>` adds the file's importers to what is asked.
+  `scope --files +a,b` adds to the list a task
   holds instead of replacing it; `scope --waive "<path>: <why>"` records, as a
   dated note, why the change cannot reach a reader the task will not edit.
   `done` closes a task the way `start` opens one, and it is the only verb
@@ -4648,8 +4651,14 @@ def _locked_add(args, project, config, mpath, title, out):
     git_root = os.path.abspath(os.path.join(project,
                                             (config or {}).get("gitRoot") or "."))
     branch_note = _phase_branch_note(git_root, phase, cwd=git_root)
+    # `start`'S READER QUESTION, ASKED HERE where it can still be answered -
+    # the same set, in the same words, so a task is not added in silence and
+    # refused hours later when the drive starts it. A warning: the add stands.
+    unanswered, unread = _unanswered_readers(project, config, mpath, task)
     if args.as_json:
         result = {"ok": True, "id": task_id, "phase": phase_id,
+                  "unansweredReaders": _unanswered_rows(unanswered),
+                  "readersUnsearched": unread,
                   "phaseBasis": phase_basis[0] if phase_basis else None,
                   "title": title, "task": task, "written": written,
                   "healed": healed,
@@ -4725,6 +4734,8 @@ def _locked_add(args, project, config, mpath, title, out):
         out(missing_note)
     for row in healed:
         out("  healed: %s" % _panel_write._fmt_change(row))
+    for line in _unanswered_warning(task_id, unanswered, unread):
+        out(line)
     # Grouped, not one line per item: a plan whose phases carry no area tag put
     # nineteen identical advisories under every `add`, and what they buried was
     # the line about THIS task. `--json` keeps every warning - see `result` above,
@@ -6534,6 +6545,12 @@ def _held_dirt_refusal(tid, held, git_root):
 # waived. Which readers that is, and why the rest of the listing is not demanded,
 # is `_impact`'s comment above `owed`.
 #
+# Met only at the start, the question stopped a drive hours after the task was
+# added, and met in batches it stopped it again after every answer. So `add`
+# and `scope` print the set `start` would refuse over (`_unanswered_warning`),
+# and that set is whole in one pass - `_unanswered_readers` says why one scan
+# of the task as it stands is not.
+#
 # What the task EDITS bounds the question, and the task's own record says it:
 # a `files` entry's `:<range>` suffix is the region of that file it edits; a file
 # a `+` declared to answer a reading (`_reader_paths`) is not asked for its own
@@ -6628,24 +6645,67 @@ def _owed_now(project, config, mpath, node):
     return found, declared, waived, git_root
 
 
+def _start_asks_readers(node):
+    """True when `start` will ask `node` the reader question: any status but a
+    running or terminal one. A `+` on such a task is that question's answer,
+    attempts spent or not - read off the status alone, because a task put back
+    to `pending` with a spent attempt is asked again, and recording its `+` as
+    an edit made the declared reader's own readers the next refusal."""
+    return node.get("status") not in ("in_progress",) + tuple(_mio.TERMINAL)
+
+
+def _with_answers(node, entries):
+    """`node` as `scope --files +<entries>` would leave a task `start` asks:
+    each entry declared AND recorded as a reader it answers. A copy. The
+    entries are readers no declared entry covers, so none is held already."""
+    hypothetical = dict(node)
+    hypothetical["files"] = list(node.get("files") or []) + list(entries)
+    hypothetical["notes"] = list(node.get("notes") or []) + [
+        {"reader": e} for e in entries]
+    return hypothetical
+
+
 def _unanswered_readers(project, config, mpath, node):
     """`(unanswered, unread)` for a task about to start: the owed readers its
     `files` do not cover and its waivers do not name, and the declared files
     whose readers could not be searched. A project that is not a git work tree
-    tracks nothing, so nothing there reads anything and both come back empty."""
+    tracks nothing, so nothing there reads anything and both come back empty.
+
+    COMPLETE IN ONE PASS. Declaring a reader the way the remedy says can reach
+    readers the task as it stands does not: it is one more declared path, and a
+    Markdown file the task declares whole is edited in the sections headed by
+    its declared paths (`_impact`'s comment above `ANCHOR_WINDOW`), so the
+    answer widens that region and a pin on the widened part is owed. Asked once,
+    that pin was the next start's refusal, after a human had answered this one.
+    So the scan is repeated with every reader found so far declared as an
+    answer, until a pass finds nothing new; a row found that way carries
+    `after`, the readers whose declaration reaches it. A waiver does not widen
+    anything, so waiving those readers instead leaves the row unasked - the
+    set a later start asks is never larger than this one."""
     found, declared, waived, git_root = _owed_now(project, config, mpath, node)
     if found is None:
         return [], []
-    unanswered = [row for row in found["owed"]
-                  if not any(_touts.covers(entry, row["file"])
-                             for entry in declared + waived)]
-    # Readers are found relative to the checkout's top and `--files` is read
-    # relative to the project, so the remedy spells each the way `scope` reads it.
-    for row in unanswered:
-        rel = _project_rel(os.path.join(git_root, *row["file"].split("/")),
-                           project)
-        row["entry"] = row["file"] if rel.startswith("..") else rel
-    return unanswered, found["errors"]
+    unread = found["errors"]
+    unanswered, answers = [], []
+    while True:
+        fresh = [row for row in found["owed"]
+                 if not any(_touts.covers(entry, row["file"])
+                            for entry in declared + waived)
+                 and row["file"] not in [r["file"] for r in unanswered]]
+        if not fresh:
+            return unanswered, unread
+        # Readers are found relative to the checkout's top and `--files` is read
+        # relative to the project, so the remedy spells each the way `scope`
+        # reads it.
+        for row in fresh:
+            rel = _project_rel(os.path.join(git_root, *row["file"].split("/")),
+                               project)
+            row["entry"] = row["file"] if rel.startswith("..") else rel
+            row["after"] = list(answers)
+        unanswered += fresh
+        answers = [row["entry"] for row in unanswered]
+        found, declared, waived, git_root = _owed_now(
+            project, config, mpath, _with_answers(node, answers))
 
 
 def _answered_readers(project, config, mpath, node, additions):
@@ -6674,6 +6734,16 @@ def _reader_notes(answered, stamp, held=()):
     return notes
 
 
+def _reader_row_line(row):
+    """One reader, what it reads and why an edit reaches it - and, for a reader
+    another one's declaration exposes, which readers those are."""
+    line = "  - %s reads %s - %s" % (row["file"], row["reads"], row["basis"])
+    if row.get("after"):
+        line += (" (reached once %s is declared; waiving that instead leaves "
+                 "this one unasked)" % (", ".join(row["after"]),))
+    return line
+
+
 def _unanswered_refusal(tid, unanswered, unread):
     """The refusal naming each reader `start` will not dispatch over, and how
     each is answered."""
@@ -6681,8 +6751,36 @@ def _unanswered_refusal(tid, unanswered, unread):
              "read by a tracked file it neither declares nor waives, and an "
              "edit to the declared file - or the delete or rename the task "
              "records - can reach that reader:" % (tid,)]
-    lines += ["  - %s reads %s - %s" % (row["file"], row["reads"], row["basis"])
-              for row in unanswered]
+    return "\n".join(lines + _reader_remedy_lines(tid, unanswered, unread)
+                     + ["Nothing written."])
+
+
+def _unanswered_warning(tid, unanswered, unread):
+    """`start`'s refusal, said where it can still be answered: at `add` and at
+    `scope` of a task `start` will ask. A warning, so the verb's own write
+    stands; empty when `start` would have nothing to refuse over. A reader whose
+    pin lies outside the region the task edits is not in it, for the reason it
+    is not in the refusal - `start` asks the same question over the same
+    record, so a later answer that widens the region is asked there."""
+    if not unanswered and not unread:
+        return []
+    return (["WARNING: %s will not start until each reader below is answered - "
+             "a file it declares is read by a tracked file it neither declares "
+             "nor waives, and an edit to the declared file can reach it:"
+             % (tid,)] + _reader_remedy_lines(tid, unanswered, unread))
+
+
+def _unanswered_rows(unanswered):
+    """The readers as data, for a `--json` surface."""
+    return [{"file": row["file"], "entry": row["entry"], "reads": row["reads"],
+             "kind": row["kind"], "basis": row["basis"],
+             "after": list(row.get("after") or [])} for row in unanswered]
+
+
+def _reader_remedy_lines(tid, unanswered, unread):
+    """Every reader, every unsearched file, and how each is answered - the body
+    the refusal and the warning share."""
+    lines = [_reader_row_line(row) for row in unanswered]
     lines += ["  - %s: its readers could not be searched: %s"
               % (row["path"], row["error"]) for row in unread]
     if unanswered:
@@ -6697,8 +6795,7 @@ def _unanswered_refusal(tid, unanswered, unread):
         lines.append("A scan that could not be read is passed only by "
                      "--force --reason \"<why>\", which the task.start row "
                      "records.")
-    lines.append("Nothing written.")
-    return "\n".join(lines)
+    return lines
 
 
 def _locked_start(args, project, config, mpath, tid, out):
@@ -11608,13 +11705,14 @@ def _locked_scope(args, project, config, mpath, tid, out):
         return E_USAGE
 
     was_files = list(node.get("files") or [])
-    # A `+` addition to a task that has not started is, when it names a reader
+    # A `+` addition to a task `start` will ask is, when it names a reader
     # `start` demands, that reader's ANSWER rather than an edit of its own - so
     # it is recorded as one, and `start` does not ask the reader's own readers.
-    # Read off the scope the task holds BEFORE this call; after the first start
-    # a widening is the plan gate's remedy for an edit and is recorded as none.
+    # Read off the scope the task holds BEFORE this call; on a running task a
+    # widening is the plan gate's remedy for an edit and is recorded as none.
+    asks_readers = _start_asks_readers(node)
     answered = (_answered_readers(project, config, mpath, node, files)
-                if additive and not started else [])
+                if additive and asks_readers else [])
     if additive:
         files = _union_paths(was_files, files)
     # READ BEFORE ANY WRITE, and that ordering IS the repair rather than a
@@ -12010,9 +12108,16 @@ def _locked_scope(args, project, config, mpath, tid, out):
     # rows below show what moved, and a call that lost an entry it did not
     # name read the same as one that meant to until the list itself was shown.
     held_now = _held_gate(node) if _scope_gate_flags(args) else None
+    # WHAT `start` WILL STILL ASK, after this write and in the refusal's own
+    # terms, so an answer that exposed another reader is met here rather than
+    # at the next start. A running task is not asked again.
+    unanswered, unread = (_unanswered_readers(project, config, mpath, node)
+                          if asks_readers else ([], []))
     if args.as_json:
         result = {"ok": True, "id": tid, "phase": phase_id,
                   "changes": changes, "written": written,
+                  "unansweredReaders": _unanswered_rows(unanswered),
+                  "readersUnsearched": unread,
                   "filesNotOnDisk": missing,
                   "warnings": _wg.collapse_machine(warnings, written_manifest),
                   # The facts the human report spends a paragraph on, as data:
@@ -12150,6 +12255,8 @@ def _locked_scope(args, project, config, mpath, tid, out):
         # something this call did not look at.
         for line in _readiness_lines(waiting, tid):
             out(line)
+    for line in _unanswered_warning(tid, unanswered, unread):
+        out(line)
     for line in _wg.collapse(warnings, written_manifest):
         out("WARNING: " + line)
     if not jres.get("journaled"):

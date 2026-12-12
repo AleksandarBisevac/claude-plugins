@@ -8790,10 +8790,21 @@ orchestrator's). It also refuses a first start while a reader `_impact.owed` fin
 declared file is neither in `files` nor waived, naming each reader and its answers —
 `scope <id> --files +<reader>` or `scope <id> --waive "<reader>: <why>"`; the brief already
 listed every dependant for the executor to answer, and this is the subset graded before the
-work begins. What the task edits bounds it, read off the task's own record: a `files` entry's
-`:<range>` is the region of that file it edits; a `+` that answered a demanded reader before
-the first start is recorded as a dated note carrying `reader`, and that file is not asked for
-readers of its own unless `tests.add`, the title or the description names it; and
+work begins. The refusal names the whole set in one message. Declaring a reader can reach a
+reader the task as it stands does not — a Markdown file declared whole is edited in the sections
+its declared paths head, so the answer widens that region — and met one scan at a time, each
+answer was followed by another refusal. So the scan repeats with every reader found so far
+declared as an answer until a pass finds nothing new; such a row names the readers whose
+declaration reaches it, and waiving those instead leaves it unasked, so a later start never asks
+more than this one did. The question is also asked where it can be answered: `add`, and `scope`
+on a task `start` will ask, print the same set after their write as a warning
+(`unansweredReaders` under `--json`), and the write stands. A later `scope` can widen what the
+task edits, so `start` still asks: the warning is the early answer, the refusal the backstop.
+What the task edits bounds it, read off the task's own
+record: a `files` entry's `:<range>` is the region of that file it edits; a `+` that answered a
+demanded reader while the task was neither running nor finished — a pending task holding a
+spent attempt included — is recorded as a dated note carrying `reader`, and that file is not
+asked for readers of its own unless `tests.add`, the title or the description names it; and
 `--introduces delete:<path>` / `rename:<path>` records a note carrying `removes`, which adds
 the file's importers to what is asked. A scan git could not complete is passed only by
 `--force --reason`, on the row. The same write stamps `meta.trailSince` on a plan that records

@@ -125,6 +125,8 @@ def _stderr_of(call, *args):
 # gates a fix task on the suites a red sign-off run's own steps NAMED as
 # failing), dd (`start` refuses a task whose declared file has a reader it
 # neither declares nor waives, and `scope --files +a,b` adds to the held list),
+# rp (the readers `start` refuses over arrive in one refusal, and `add` and
+# `scope` print the same set first),
 # gk (`scope --gate` keeps every held entry it was not told to drop, and the
 # success line prints the gate a task now holds), grt (a verb that writes the
 # manifest starts no listing to read a gate's reach).
@@ -23616,6 +23618,181 @@ def _dependant_dispatch_cases(check):
         _harness.remove_tree(tmp)
 
 
+def _reader_pass_cases(check):
+    """The readers `start` refuses over arrive in ONE refusal, and `add` and
+    `scope` print the same set before any start is tried.
+
+    The fixture holds the two ways one answer used to expose another reader.
+    P2.3 declares `src/a.py` and `docs/guide.md` whole. The guide's edit region
+    is the sections headed by the task's other declared paths, so it starts as
+    the `src/a.py` section; `tools/pinsdoc.py` quotes the guide's
+    `tests/test_a.py` section beside the guide's path. Its reading is reached
+    only once `tests/test_a.py` - `src/a.py`'s own suite, the direct reader - is
+    declared, which is what the remedy says to do. So the refusal that named
+    only the suite was answered, and the next start was refused again over the
+    pin. P2.4 holds a spent attempt with its status back at `pending`: a `+`
+    there was not recorded as an answer, so the reader it declared became an
+    edit and its own suite was asked on the next start.
+    """
+    tmp = tempfile.mkdtemp(prefix="audit-task-selftest-")
+    (run, _run_on_stdin, base_manifest, mk, _mk_empty, task_in, _pin, _unpin,
+     _PD_SHA, _pd_fixture, _pd_repo, git) = _at_kit(tmp)
+    sources = {
+        "src/a.py": ("def alpha():\n"
+                     "    return \"the alpha answer stands here\"\n"),
+        "tests/test_a.py": "import a\n\nassert a.alpha()\n",
+        "docs/guide.md": ("# Guide\n\n## `src/a.py`\n\nWhat alpha answers.\n\n"
+                          "## `tests/test_a.py`\n\n"
+                          "the suite pins the beta passage here\n"),
+        "tools/pinsdoc.py": ("ROWS = (\n    (\"docs/guide.md\",\n"
+                             "     \"the suite pins the beta passage here\"),\n)\n"),
+        "src/c.py": ("def gamma():\n"
+                     "    return \"the gamma answer stands here\"\n"),
+        "tools/pinsc.py": ("ROWS = (\n    (\"src/c.py\",\n"
+                           "     \"the gamma answer stands here\"),\n)\n"),
+        "tests/test_pinsc.py": "import pinsc\n\nassert pinsc.ROWS\n",
+    }
+
+    def task(tid, files, attempts=0):
+        return {"id": tid, "title": "change the alpha module",
+                "status": "pending", "description": "", "files": list(files),
+                "tests": {"mode": "gate-only", "add": [],
+                          "expectRedFirst": False, "gate": ["test"]},
+                "model": "sonnet", "skills": [], "risk": "low",
+                "blockedBy": [], "dependsOn": [], "attempts": attempts,
+                "maxAttempts": 3, "commit": None,
+                "outcome": {"technical": None, "descriptive": None},
+                "startedAt": None, "completedAt": None, "verifiedBy": []}
+
+    def said(argv):
+        (code, txt), err = _stderr_of(run, argv)
+        return code, txt + "\n" + err
+
+    def listed(txt, path, reads):
+        """How many lines name `path` as a reader of `reads`."""
+        return sum(1 for ln in txt.splitlines()
+                   if ln.lstrip().startswith("- %s reads %s" % (path, reads)))
+
+    def remedy(txt, tid):
+        """The `--files +...` value the refusal or warning prints, or None."""
+        found = re.findall(r"scope %s --files (\+\S+)" % (re.escape(tid),), txt)
+        return found[-1] if len(found) == 1 else None
+
+    try:
+        fx = base_manifest()
+        fx["phases"][1]["tasks"][1] = task("P2.3", ["src/a.py", "docs/guide.md"])
+        fx["phases"][1]["tasks"].append(task("P2.4", ["src/c.py"], attempts=1))
+        fx["phases"][1]["tasks"].append(task("P2.5", ["src/a.py",
+                                                      "docs/guide.md"]))
+        fx["fileIndex"]["src/a.py"] = ["P2.3", "P2.5"]
+        fx["fileIndex"]["docs/guide.md"] = ["P2.3", "P2.5"]
+        fx["fileIndex"]["src/c.py"] = ["P2.4"]
+        proj, mp = mk("rp-repo", fx, git=True)
+        for rel, text in sources.items():
+            full = os.path.join(proj, *rel.split("/"))
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "w", encoding="utf-8") as fh:
+                fh.write(text)
+        git(proj, "add", "-A")
+        git(proj, "commit", "-qm", "seed")
+
+        code, txt = said(["start", "P2.3", "--project-dir", proj])
+        refusals = txt.count("REFUSED: P2.3 is not started")
+        check("rp1 the FIRST refusal names both readers - the direct one "
+              "(`src/a.py`'s suite) and the one its declaration exposes (a pin "
+              "on the guide's section headed by the suite's path) - each "
+              "exactly once, in one refusal: %r" % ((code, txt[-700:]),),
+              code != 0 and refusals == 1
+              and listed(txt, "tests/test_a.py", "src/a.py") == 1
+              and listed(txt, "tools/pinsdoc.py", "docs/guide.md") == 1)
+        plus = remedy(txt, "P2.3")
+        check("rp2 ...and its one remedy line declares both: %r"
+              % ((plus, txt[-300:]),),
+              plus is not None
+              and sorted(plus[1:].split(","))
+              == ["tests/test_a.py", "tools/pinsdoc.py"])
+
+        code, txt = said(["scope", "P2.3", "--files", plus or "+none",
+                          "--project-dir", proj])
+        code2, txt2 = said(["start", "P2.3", "--project-dir", proj])
+        check("rp3 following that remedy and nothing else, the next start "
+              "STARTS - no later start extends the set: %r"
+              % ((code, txt[-200:], code2, txt2[-400:]),),
+              code == 0 and code2 == 0
+              and (task_in(mp, "P2.3") or {}).get("status") == "in_progress")
+
+        code, txt = said(["scope", "P2.5", "--waive",
+                          "tests/test_a.py: the change keeps alpha's answer",
+                          "--project-dir", proj])
+        code2, txt2 = said(["start", "P2.5", "--project-dir", proj])
+        check("rp4 SECOND-DIRECTION CASE: waiving the direct reader instead of "
+              "declaring it leaves the guide's suite section unedited, so the "
+              "pin on it is not asked and the task starts: %r"
+              % ((code, code2, txt2[-400:]),),
+              code == 0 and code2 == 0
+              and (task_in(mp, "P2.5") or {}).get("status") == "in_progress")
+
+        code, txt = said(["start", "P2.4", "--project-dir", proj])
+        plus = remedy(txt, "P2.4")
+        check("rp5 a pending task holding a spent attempt is refused over its "
+              "reader like any other: %r" % ((code, plus, txt[-400:]),),
+              code != 0 and plus == "+tools/pinsc.py"
+              and listed(txt, "tools/pinsc.py", "src/c.py") == 1)
+        code, txt = said(["scope", "P2.4", "--files", plus or "+none",
+                          "--project-dir", proj])
+        code2, txt2 = said(["start", "P2.4", "--project-dir", proj])
+        check("rp6 ...and the `+` it names ANSWERS that reading there too, so "
+              "the reader's own suite is not asked on the next start: %r"
+              % ((code, txt[-200:], code2, txt2[-400:]),),
+              code == 0 and code2 == 0
+              and "tests/test_pinsc.py" not in txt2
+              and (task_in(mp, "P2.4") or {}).get("status") == "in_progress")
+
+        code, txt = said(["add", "Change the alpha module again",
+                          "--phase", "P2", "--tests-mode", "gate-only",
+                          "--files", "src/a.py,docs/guide.md",
+                          "--project-dir", proj])
+        added = [t for t in ((_mio.load_manifest(mp).get("phases") or [{}])[1]
+                             .get("tasks") or [])
+                 if t.get("title") == "Change the alpha module again"]
+        tid = added[0]["id"] if len(added) == 1 else "P2.?"
+        check("rp7 `add` STAYS USABLE - it exits 0 and writes the task - and "
+              "WARNS of the same two readers the start refusal names, each "
+              "once, with the declare/waive remedy: %r" % ((code, txt[-900:]),),
+              code == 0 and len(added) == 1
+              and "WARNING" in txt
+              and listed(txt, "tests/test_a.py", "src/a.py") == 1
+              and listed(txt, "tools/pinsdoc.py", "docs/guide.md") == 1
+              and sorted((remedy(txt, tid) or "+")[1:].split(","))
+              == ["tests/test_a.py", "tools/pinsdoc.py"]
+              and "--waive" in txt)
+        (code, txt), _err = _stderr_of(run, [
+            "add", "Change the alpha module as data", "--phase", "P2",
+            "--tests-mode", "gate-only", "--files", "src/a.py,docs/guide.md",
+            "--json", "--project-dir", proj])
+        try:
+            doc = json.loads(txt)
+        except ValueError:
+            doc = {}
+        check("rp8 `add --json` carries the same set as data and stays one "
+              "JSON document: %r" % ((code, doc.get("unansweredReaders")),),
+              code == 0
+              and sorted(r.get("file") for r in
+                         doc.get("unansweredReaders") or [])
+              == ["tests/test_a.py", "tools/pinsdoc.py"])
+
+        code, txt = said(["scope", tid, "--files", "+tests/test_a.py",
+                          "--project-dir", proj])
+        check("rp9 `scope` on a task not yet started prints what is still "
+              "unanswered after its write - the pin its `+` exposed, and not "
+              "the reader it just answered: %r" % ((code, txt[-600:]),),
+              code == 0
+              and listed(txt, "tools/pinsdoc.py", "docs/guide.md") == 1
+              and listed(txt, "tests/test_a.py", "src/a.py") == 0)
+    finally:
+        _harness.remove_tree(tmp)
+
+
 def _gate_keep_cases(check):
     """`scope --gate` never loses a gate entry the caller did not name.
 
@@ -25553,6 +25730,7 @@ STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("
           ("sym-block", "_symlinked_project_cases"),
           ("ocg-block", "_tdd_gate_clear_cases"),
           ("dd-block", "_dependant_dispatch_cases"),
+          ("rp-block", "_reader_pass_cases"),
           ("gk-block", "_gate_keep_cases"),
           ("lr-block", "_list_flag_cases"),
           ("grt-block", "_gate_reach_cases"),
