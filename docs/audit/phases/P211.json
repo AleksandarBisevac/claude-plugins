@@ -137,8 +137,10 @@
         "severity": "med",
         "file": "tools/capture-screenshots.mjs:4876-4890",
         "issue": "Not caused by this diff. The Usage-tab check requires an element with class `.uncat` and fails with 'nothing in the Usage tab is marked .uncat' when it finds none. The executor reports that P211.2 (495fdbdf) stopped drawing the unattributed bucket as a bar and now states it once in a `.unote` sentence, so a full `node tools/capture-screenshots.mjs` exits 1. This diff's 17 digests were re-stamped by a run that did not finish green. `--check` and `test__refs.py` pass, but every later re-capture in this phase fails the same way. I did not run the capture, so I did not confirm the exit 1 myself.",
-        "resolution": "File a follow-up task whose files include tools/capture-screenshots.mjs. It should fail only when neither `.uncat` nor a `.unote` sentence naming the unattributed spend is present. Then re-run `--only panel` and expect an exit 0 with the same bytes. Do not widen this task.",
-        "fixTask": "P211.14-nnq"
+        "resolution": "fixed in P211.14-nnq (6539485f0099): File a follow-up task whose files include tools/capture-screenshots.mjs. It should fail only when neither `.uncat` nor a `.unote` sentence naming the unattributed spend is present. Then re-run `--only panel` and expect an exit 0 with the same bytes. Do not widen this task.",
+        "fixTask": "P211.14-nnq",
+        "commit": "6539485f0099",
+        "status": "fixed"
       },
       {
         "id": "P211-R17",
@@ -162,7 +164,7 @@
         "resolution": "Leave the relabelled name bindings. Attribute the proof for those three to the report browser gate (`tools/check-report-interactive.mjs` lines ~1189, 1209 and 1219). Do not count them as delivered by this task's own tests."
       }
     ],
-    "outcome": "[findings: 19 - 0 high, 2 med, 17 low; 1 with a recorded fix commit]"
+    "outcome": "[findings: 19 - 0 high, 2 med, 17 low; 2 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -7486,7 +7488,7 @@
     {
       "id": "P211.14-nnq",
       "title": "fix P211-R16: Not caused by this diff. The Usage-tab check requires an elemen...",
-      "status": "in_progress",
+      "status": "done",
       "description": "Not caused by this diff. The Usage-tab check requires an element with class `.uncat` and fails with 'nothing in the Usage tab is marked .uncat' when it finds none. The executor reports that P211.2 (495fdbdf) stopped drawing the unattributed bucket as a bar and now states it once in a `.unote` sentence, so a full `node tools/capture-screenshots.mjs` exits 1. This diff's 17 digests were re-stamped by a run that did not finish green. `--check` and `test__refs.py` pass, but every later re-capture in this phase fails the same way. I did not run the capture, so I did not confirm the exit 1 myself.\n\nResolution asked: File a follow-up task whose files include tools/capture-screenshots.mjs. It should fail only when neither `.uncat` nor a `.unote` sentence naming the unattributed spend is present. Then re-run `--only panel` and expect an exit 0 with the same bytes. Do not widen this task.",
       "files": [
         "tools/capture-screenshots.mjs"
@@ -7515,13 +7517,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "6539485f0099",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches tools/capture-screenshots.mjs; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P211.14-nnq written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-12T10:53:45Z",
-      "completedAt": null,
+      "completedAt": "2026-12-12T13:05:54Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -7695,17 +7697,24 @@
             "ms": 33623,
             "round": 1,
             "startedAt": "2026-12-12T13:04:47Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 6539485f0099",
+            "kind": "commit",
+            "ms": 3657,
+            "startedAt": "2026-12-12T13:05:47Z"
+          },
+          {
+            "basis": "durationMs in run 2026-12-12T11:18:52Z.3bb355",
+            "kind": "base",
+            "ms": 7021,
+            "runId": "2026-12-12T11:18:52Z.3bb355",
+            "startedAt": "2026-12-12T11:18:45Z"
           }
         ],
         "firstStartedAt": "2026-12-12T10:53:45Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-12T10:53:45Z",
-        "dirtyPaths": 3,
-        "record": "cc1e09c9d697970883dcc8ac17a1cd71"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -8494,6 +8503,18 @@
             "returnDigest": "sha256:6cbc5e8e61372e7ec654f4b3a324b29a095df8724c86fc9eba798dea1eb1354e"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "6539485f0099",
+        "at": "2026-12-12T13:05:54Z",
+        "return": "P211.14-nnq `reviewerRecord` (start 2026-12-12T10:53:45Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-12T13:04:26Z",
+        "basis": "tests.expectRedFirst is false on this tdd task: it names no case to prove a red by, so no red-first proof is owed",
+        "head": "0bfe548d3f332c6c90ec7048ca80d0b0f3202273",
+        "status": "not-attempted"
       }
     },
     {
@@ -8504,7 +8525,8 @@
       "files": [
         "tools/check-report-interactive.mjs",
         "plugins/audit/scripts/ui/report/authors.js",
-        "plugins/audit/scripts/report/render-report.py"
+        "plugins/audit/scripts/report/render-report.py",
+        "tests/test_render_report.py"
       ],
       "tests": {
         "mode": "gate-only",
@@ -8531,7 +8553,30 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-12T13:06:34Z",
+          "reader": "tests/test_render_report.py",
+          "reads": "plugins/audit/scripts/report/render-report.py",
+          "text": "declared to answer a reading: tests/test_render_report.py reads plugins/audit/scripts/report/render-report.py - its own suite"
+        },
+        {
+          "at": "2026-12-12T13:06:36Z",
+          "text": "it quotes the renderer's parked-proposal wording, which this task does not touch",
+          "waives": "tools/verify.sh"
+        },
+        {
+          "at": "2026-12-12T13:06:38Z",
+          "text": "the guide's renderer section states the file's role; the worked-by label change does not alter it",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
+        },
+        {
+          "at": "2026-12-12T13:06:41Z",
+          "text": "it reads case ids from the suites' source; cases are added or edited, none renamed",
+          "waives": "tools/affected.py"
+        }
+      ]
     }
   ],
   "request": "owner decision 2026-12-11: fix the three med usage/report bugs filed that day - table headers outside the Phases section stick one filter-bar height too low; the documented way to share the usage ledger contradicts doctor and stops at the next month, so per-person views show only the local author; one unattributed usage bucket sets the scale of every phase chart - and add a one-time backfill placing the ledger rows of sessions run by plugin 3.6-3.9 on their tasks. Owner accepted both per-person routes: who did a task from the git author of its commit, and the committed session.ran row carrying the author and per-model tokens, with a config switch",
@@ -8566,240 +8611,6 @@
       "continued": [
         "P211.1 intent diverges: the med finding is carried to P211.10, which owns the browser gate; the low is in the phase findings"
       ]
-    },
-    "wave": {
-      "id": "P211-w6",
-      "base": "78b30448ef2cc93a74c0d084f48966924fbb5ff0",
-      "tasks": [
-        "P211.13-nnq",
-        "P211.14-nnq"
-      ],
-      "width": 3,
-      "widthBasis": "executor.waveWidth 3",
-      "held": [
-        "P211.13-nnq",
-        "P211.14-nnq"
-      ],
-      "records": [
-        "docs/audit/audit-plan.json",
-        "docs/audit/phases/P211.json",
-        "docs/audit/phases/P1.json",
-        "docs/audit/phases/P2.json",
-        "docs/audit/phases/P3.json",
-        "docs/audit/phases/P4.json",
-        "docs/audit/phases/P5.json",
-        "docs/audit/phases/P6.json",
-        "docs/audit/phases/P7.json",
-        "docs/audit/phases/P8.json",
-        "docs/audit/phases/P9.json",
-        "docs/audit/phases/P10.json",
-        "docs/audit/phases/P11.json",
-        "docs/audit/phases/P12.json",
-        "docs/audit/phases/P13.json",
-        "docs/audit/phases/P14.json",
-        "docs/audit/phases/BF1.json",
-        "docs/audit/phases/BF2.json",
-        "docs/audit/phases/P15.json",
-        "docs/audit/phases/P16.json",
-        "docs/audit/phases/P17.json",
-        "docs/audit/phases/P18.json",
-        "docs/audit/phases/P19.json",
-        "docs/audit/phases/P20.json",
-        "docs/audit/phases/P21.json",
-        "docs/audit/phases/P22.json",
-        "docs/audit/phases/P23.json",
-        "docs/audit/phases/P24.json",
-        "docs/audit/phases/P25.json",
-        "docs/audit/phases/P26.json",
-        "docs/audit/phases/P27.json",
-        "docs/audit/phases/P28.json",
-        "docs/audit/phases/P29.json",
-        "docs/audit/phases/P31.json",
-        "docs/audit/phases/P32.json",
-        "docs/audit/phases/P33.json",
-        "docs/audit/phases/P34.json",
-        "docs/audit/phases/P35.json",
-        "docs/audit/phases/P36.json",
-        "docs/audit/phases/P37.json",
-        "docs/audit/phases/P38.json",
-        "docs/audit/phases/P39.json",
-        "docs/audit/phases/P40.json",
-        "docs/audit/phases/P41.json",
-        "docs/audit/phases/P42.json",
-        "docs/audit/phases/P43.json",
-        "docs/audit/phases/P44.json",
-        "docs/audit/phases/P45.json",
-        "docs/audit/phases/P46.json",
-        "docs/audit/phases/P47.json",
-        "docs/audit/phases/P48.json",
-        "docs/audit/phases/P49.json",
-        "docs/audit/phases/P50.json",
-        "docs/audit/phases/P51.json",
-        "docs/audit/phases/P52.json",
-        "docs/audit/phases/P53.json",
-        "docs/audit/phases/P54.json",
-        "docs/audit/phases/P55.json",
-        "docs/audit/phases/P56.json",
-        "docs/audit/phases/P57.json",
-        "docs/audit/phases/P58.json",
-        "docs/audit/phases/P59.json",
-        "docs/audit/phases/P60.json",
-        "docs/audit/phases/P61.json",
-        "docs/audit/phases/P62.json",
-        "docs/audit/phases/P63.json",
-        "docs/audit/phases/P64.json",
-        "docs/audit/phases/P65.json",
-        "docs/audit/phases/P66.json",
-        "docs/audit/phases/P67.json",
-        "docs/audit/phases/P68.json",
-        "docs/audit/phases/P69.json",
-        "docs/audit/phases/P70.json",
-        "docs/audit/phases/P71.json",
-        "docs/audit/phases/P72.json",
-        "docs/audit/phases/P73.json",
-        "docs/audit/phases/P74.json",
-        "docs/audit/phases/P75.json",
-        "docs/audit/phases/P76.json",
-        "docs/audit/phases/P77.json",
-        "docs/audit/phases/P78.json",
-        "docs/audit/phases/P79.json",
-        "docs/audit/phases/P80.json",
-        "docs/audit/phases/P81.json",
-        "docs/audit/phases/P82.json",
-        "docs/audit/phases/P83.json",
-        "docs/audit/phases/P85.json",
-        "docs/audit/phases/P86.json",
-        "docs/audit/phases/P84.json",
-        "docs/audit/phases/P87.json",
-        "docs/audit/phases/P88.json",
-        "docs/audit/phases/P89.json",
-        "docs/audit/phases/P90.json",
-        "docs/audit/phases/P91.json",
-        "docs/audit/phases/P92.json",
-        "docs/audit/phases/P93.json",
-        "docs/audit/phases/P94.json",
-        "docs/audit/phases/P95.json",
-        "docs/audit/phases/P96.json",
-        "docs/audit/phases/P97.json",
-        "docs/audit/phases/P98.json",
-        "docs/audit/phases/P99.json",
-        "docs/audit/phases/P100.json",
-        "docs/audit/phases/P101.json",
-        "docs/audit/phases/P102.json",
-        "docs/audit/phases/P103.json",
-        "docs/audit/phases/P104.json",
-        "docs/audit/phases/P105.json",
-        "docs/audit/phases/P106.json",
-        "docs/audit/phases/P107.json",
-        "docs/audit/phases/P108.json",
-        "docs/audit/phases/P109.json",
-        "docs/audit/phases/P110.json",
-        "docs/audit/phases/P111.json",
-        "docs/audit/phases/P112.json",
-        "docs/audit/phases/P113.json",
-        "docs/audit/phases/P114.json",
-        "docs/audit/phases/P115.json",
-        "docs/audit/phases/P116.json",
-        "docs/audit/phases/P117.json",
-        "docs/audit/phases/P118.json",
-        "docs/audit/phases/P119.json",
-        "docs/audit/phases/P120.json",
-        "docs/audit/phases/P121.json",
-        "docs/audit/phases/P122.json",
-        "docs/audit/phases/P123.json",
-        "docs/audit/phases/P124.json",
-        "docs/audit/phases/P126.json",
-        "docs/audit/phases/P127.json",
-        "docs/audit/phases/P125.json",
-        "docs/audit/phases/P128.json",
-        "docs/audit/phases/P129.json",
-        "docs/audit/phases/P130.json",
-        "docs/audit/phases/BF3.json",
-        "docs/audit/phases/BF4.json",
-        "docs/audit/phases/P131.json",
-        "docs/audit/phases/P132.json",
-        "docs/audit/phases/P133.json",
-        "docs/audit/phases/P134.json",
-        "docs/audit/phases/P135.json",
-        "docs/audit/phases/P136.json",
-        "docs/audit/phases/P137.json",
-        "docs/audit/phases/P138.json",
-        "docs/audit/phases/P139.json",
-        "docs/audit/phases/P140.json",
-        "docs/audit/phases/P141.json",
-        "docs/audit/phases/P142.json",
-        "docs/audit/phases/P143.json",
-        "docs/audit/phases/P144.json",
-        "docs/audit/phases/P145.json",
-        "docs/audit/phases/P146.json",
-        "docs/audit/phases/P147.json",
-        "docs/audit/phases/P148.json",
-        "docs/audit/phases/P149.json",
-        "docs/audit/phases/P150.json",
-        "docs/audit/phases/P151.json",
-        "docs/audit/phases/P152.json",
-        "docs/audit/phases/P153.json",
-        "docs/audit/phases/P154.json",
-        "docs/audit/phases/P155.json",
-        "docs/audit/phases/P156.json",
-        "docs/audit/phases/P157.json",
-        "docs/audit/phases/P158.json",
-        "docs/audit/phases/P159.json",
-        "docs/audit/phases/P160.json",
-        "docs/audit/phases/P161.json",
-        "docs/audit/phases/P162.json",
-        "docs/audit/phases/P163.json",
-        "docs/audit/phases/P164.json",
-        "docs/audit/phases/P165.json",
-        "docs/audit/phases/P166.json",
-        "docs/audit/phases/P167.json",
-        "docs/audit/phases/P168.json",
-        "docs/audit/phases/P169.json",
-        "docs/audit/phases/P170.json",
-        "docs/audit/phases/P171.json",
-        "docs/audit/phases/P172.json",
-        "docs/audit/phases/P173.json",
-        "docs/audit/phases/P174.json",
-        "docs/audit/phases/P175.json",
-        "docs/audit/phases/P176.json",
-        "docs/audit/phases/P177.json",
-        "docs/audit/phases/P178.json",
-        "docs/audit/phases/P179.json",
-        "docs/audit/phases/P180.json",
-        "docs/audit/phases/P181.json",
-        "docs/audit/phases/P182.json",
-        "docs/audit/phases/P183.json",
-        "docs/audit/phases/P184.json",
-        "docs/audit/phases/P185.json",
-        "docs/audit/phases/P186.json",
-        "docs/audit/phases/P187.json",
-        "docs/audit/phases/P188.json",
-        "docs/audit/phases/P189.json",
-        "docs/audit/phases/P190.json",
-        "docs/audit/phases/P191.json",
-        "docs/audit/phases/P192.json",
-        "docs/audit/phases/P193.json",
-        "docs/audit/phases/P194.json",
-        "docs/audit/phases/P195.json",
-        "docs/audit/phases/P196.json",
-        "docs/audit/phases/P197.json",
-        "docs/audit/phases/P198.json",
-        "docs/audit/phases/P199.json",
-        "docs/audit/phases/P200.json",
-        "docs/audit/phases/P201.json",
-        "docs/audit/phases/P202.json",
-        "docs/audit/phases/P203.json",
-        "docs/audit/phases/P204.json",
-        "docs/audit/phases/P205.json",
-        "docs/audit/phases/P206.json",
-        "docs/audit/phases/P207.json",
-        "docs/audit/phases/P209.json",
-        "docs/audit/journal",
-        "docs/audit/evidence/returns"
-      ],
-      "retired": [
-        "P211.13-nnq"
-      ]
     }
   },
   "reviewPerTask": "signals",
@@ -8810,10 +8621,10 @@
   },
   "startedAt": "2026-12-11T19:04:56Z",
   "ci": {
-    "runId": "48965493602",
-    "sha": "d7319d86f0203c533575d0852a1adab9bbbc1042",
-    "at": "2026-12-12T12:31:32Z",
+    "runId": "48974547868",
+    "sha": "78b30448ef2cc93a74c0d084f48966924fbb5ff0",
+    "at": "2026-12-12T13:05:56Z",
     "conclusion": "failure",
-    "supersedes": "48960620509"
+    "supersedes": "48965493602"
   }
 }

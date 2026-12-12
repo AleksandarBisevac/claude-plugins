@@ -16126,7 +16126,8 @@
       "P169.19-6l3",
       "P169.34-6l3",
       "P211.1",
-      "P211.13-nnq"
+      "P211.13-nnq",
+      "P211.15-nnq"
     ],
     "tests/test_repair_commits.py": [
       "P131.1",
@@ -20117,6 +20118,22 @@
       "taskId": null,
       "fixedIn": null,
       "notes": "tracked as tasks P211.14-nnq (the panel's unattributed-spend check) and P211.15-nnq (the report's worked-by check), the two reds every ci/p211 run since then repeats; an open CI-filed high bug fails the task gate of the very tasks that fix it, and the phase cannot sign off until CI is green at its head"
+    },
+    {
+      "id": "BUG-137-nnq",
+      "title": "CI red on ci/p211 at 78b3044 (run 48974547868)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-12T13:06:01Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48974547868 of phase P211 on ci/p211 at 78b30448ef2cc93a74c0d084f48966924fbb5ff0 ended failure. Failed jobs: browser (report), browser (panel). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48974547868 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {
