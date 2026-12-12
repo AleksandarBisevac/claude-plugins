@@ -9916,14 +9916,19 @@
   ],
   "drive": {
     "stop": {
-      "at": "2026-12-12T22:55:13Z",
+      "at": "2026-12-12T22:56:35Z",
       "decision": "not-fast-forward",
       "subject": "P211",
       "basis": "exit 3",
       "options": [
         "no-ff",
         "leave"
-      ]
+      ],
+      "parked": {
+        "decision": "not-fast-forward",
+        "task": null,
+        "start": null
+      }
     },
     "waves": 6,
     "answer": {
