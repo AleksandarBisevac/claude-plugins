@@ -20148,6 +20148,38 @@
       "taskId": null,
       "fixedIn": null,
       "notes": null
+    },
+    {
+      "id": "BUG-138-nnq",
+      "title": "CI red on ci/p211 at 6539485 (run 48977760085)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-12T14:24:43Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48977760085 of phase P211 on ci/p211 at 6539485f0099f9d1dee8a1371ec3470fa18b3201 ended failure. Failed jobs: browser (report). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48977760085 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-139-nnq",
+      "title": "Low findings from the reviews of the per-person usage phase",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-12T14:25:24Z",
+      "reportedBy": "phase review",
+      "description": "The low findings the phase review and the task reviews of the per-person usage phase left open, carried here as one batch for the next release.",
+      "repro": "read the phase shard's findings carried to this bug",
+      "expected": "each finding fixed or closed with a reason",
+      "actual": "open",
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {

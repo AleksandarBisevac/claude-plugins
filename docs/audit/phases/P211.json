@@ -8534,7 +8534,7 @@
     {
       "id": "P211.15-nnq",
       "title": "The report's browser gate reads a worked-by cell's name apart from its source label, and an example never shows a real author",
-      "status": "in_progress",
+      "status": "done",
       "description": "Since P211.5 (the report's per-person views read who did a task from git and from the shared journal), the report labels each worked-by name with its source - \"sara@acme.example (metered on this machine on this task; no commit of it is reachable)\", or a git author \"(git author of its commit c89ff0a1416d)\". tools/check-report-interactive.mjs was not updated: on CI (run 48965493602, browser (report) job) it fails on acme-store-audit.html and demo-large.html with \"every worked-by name is one the ledger actually recorded\" (it compares the labelled text with bare ledger names) and \"the one visible cell is 'sara@acme.example (metered on this machine)', the chip said 'sara@acme.example'\" (the author filter's chip holds the bare name, the cell the labelled one). Decide from the code which side is right: the check compares the NAME part of a labelled cell with the ledger and the chip (the label is a basis the check may read separately), or the report keeps the label out of the cell the filter matches. Make the browser gate green on both example reports. Also: in CI the worked-by set included a real git author address of this repository's history (the example's commit is authored by a person); a committed example or screenshot must never show a real person's address - check whether any committed artifact (examples/, docs/screenshots/) now contains one, and if the renderer can surface a git author of THIS repository into an example report, make the example read authors only from its own fixture (tools/check-committed-pii.py must stay green). Run node tools/check-report-interactive.mjs over both example reports locally.",
       "files": [
         "tools/check-report-interactive.mjs",
@@ -8572,13 +8572,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "30bdde8b426a",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P211.15-nnq.fixed.md, docs/index.html, examples/acme-store/acme-store-audit.html, examples/acme-store/acme-store-audit.md, examples/acme-store/audit-plan.json, plugins/audit/README.md, plugins/audit/schema/audit-plan.schema.json, plugins/audit/scripts/manifest/_manifest_vocab.py, plugins/audit/scripts/report/_usage_load.py, tests/test__usage_load.py, tools/check-rendered-artifacts.py, tools/check-report-interactive.mjs, tools/demo/gen-demo-manifest.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P211.15-nnq written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-12T13:11:37Z",
-      "completedAt": null,
+      "completedAt": "2026-12-12T14:24:35Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -8827,17 +8827,30 @@
             "ms": 65486,
             "round": 2,
             "startedAt": "2026-12-12T14:22:45Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 30bdde8b426a",
+            "kind": "commit",
+            "ms": 5371,
+            "startedAt": "2026-12-12T14:24:26Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-12T14:03:44Z.752ff7",
+            "kind": "wait",
+            "ms": 5000,
+            "startedAt": "2026-12-12T14:03:36Z"
+          },
+          {
+            "basis": "durationMs in run 2026-12-12T14:03:44Z.752ff7",
+            "kind": "base",
+            "ms": 2846,
+            "runId": "2026-12-12T14:03:44Z.752ff7",
+            "startedAt": "2026-12-12T14:03:41Z"
           }
         ],
         "firstStartedAt": "2026-12-12T13:11:37Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-12T13:11:37Z",
-        "dirtyPaths": 1,
-        "record": "f3354ef1ea2c0a272be2f37af2ebb0bb"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -9385,6 +9398,18 @@
             "returnDigest": "sha256:2f215bebc709d7f3ddd41c60be60284d4d5b4ef426bd6ae5f0f324db06a1975c"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "30bdde8b426a",
+        "at": "2026-12-12T14:24:35Z",
+        "return": "P211.15-nnq `reviewerRecord` (start 2026-12-12T13:11:37Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-12T13:17:30Z",
+        "basis": "tests.mode gate-only: only a tdd task owes a red-first proof",
+        "head": "f503a6b8e6a199386d5358393babf32590a80307",
+        "status": "not-attempted"
       }
     }
   ],
@@ -9400,16 +9425,24 @@
   ],
   "drive": {
     "stop": {
-      "at": "2026-12-12T14:03:57Z",
-      "decision": "gate-red-writer",
-      "subject": "P211.15-nnq",
-      "basis": "GATE RED: red-first/affected/related: tests/test_gen_demo_manifest.py; red the task introduced: tests/test_gen_demo_manifest.py; session c16e86bb, round 1/2",
+      "at": "2026-12-12T14:24:54Z",
+      "decision": "triage",
+      "subject": "P211",
+      "basis": "no phase review is due; 19 finding(s) open",
       "options": [
-        "resume",
-        "retry",
-        "rerun",
-        "block"
-      ]
+        "sign-off",
+        "fix",
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
+      ],
+      "parked": {
+        "decision": "triage",
+        "task": null,
+        "start": null
+      }
     },
     "waves": 6,
     "answer": {
@@ -9431,10 +9464,10 @@
   },
   "startedAt": "2026-12-11T19:04:56Z",
   "ci": {
-    "runId": "48974547868",
-    "sha": "78b30448ef2cc93a74c0d084f48966924fbb5ff0",
-    "at": "2026-12-12T13:05:56Z",
+    "runId": "48977760085",
+    "sha": "6539485f0099f9d1dee8a1371ec3470fa18b3201",
+    "at": "2026-12-12T14:24:38Z",
     "conclusion": "failure",
-    "supersedes": "48965493602"
+    "supersedes": "48974547868"
   }
 }
