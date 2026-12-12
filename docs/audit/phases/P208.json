@@ -6989,17 +6989,15 @@
       "options": [
         "no-ff",
         "leave"
-      ],
-      "parked": {
-        "decision": "not-fast-forward",
-        "task": null,
-        "start": null
-      }
+      ]
     },
     "answer": {
-      "word": "sign-off",
-      "reason": "P208: inline --selftest suites prove red-first, the due reviewer runs beside the gate, red-first runs beside narrow gates and the fix leg, writer start measured; task commits never drop undeclared files the gate held (BUG-129-z1w fixed in P208.11)",
-      "at": "2026-12-12T08:10:48Z"
+      "word": "no-ff",
+      "reason": "main carries P209, landed first; P208 merges beside it",
+      "at": "2026-12-12T10:41:17Z"
+    },
+    "signOff": {
+      "noFf": true
     }
   },
   "ci": {
