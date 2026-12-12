@@ -185,6 +185,10 @@ const FEATURE_ABSENT = [
              '...and so do the area chips',
              'All areas restores every phase', '...and hides all',
              'the "'] },
+  // A report with no bugs table has no header to measure; the document built to
+  // carry one fails at the guard instead of landing here.
+  { note: 'no bugs table in this report',
+    covers: ['bugs-table header'] },
   // A plan naming no third place, or one that merged nothing, paints no chip;
   // the page-level requirement above it still runs on every document.
   { note: 'no full-run line in this report',
@@ -2701,6 +2705,81 @@ expect(`stuck against the top bar it reads as a layer over the rows it filters `
   + `(top ${pinned.top}, sticks at ${pinned.stickAt})`, pinned.shadow, true);
 await page.evaluate(() => window.scrollTo(0, 0));
 await page.waitForTimeout(400);
+
+lap('sticky header outside the Phases section');
+// --- a sticky header on a table with no filter bar above it -------------------------
+// Every sticky-header check above this one reads the Phases table, which is the one
+// table with a filter bar before its frame - so a rule that pinned every other
+// table's header one filter-bar height too low passed all of them. The bugs table
+// has no filter bar above it: its header belongs directly under the layers that
+// pin over it, the top bar and the strip where the strip is drawn over the column.
+// Measured at the page's own desktop width, scrolled until the table's top is
+// above the stack, from the rects of the layers themselves and never from the
+// stylesheet's tokens - the fault is a token being the wrong one, and a bound read
+// off that token would agree with it. A frame that is not marked, or a header that
+// is not sticky, fails by name here; only a report with no bugs table at all is
+// excused, and only where its fixture is not built to carry one.
+const BUGS_REQUIRED = new Set(['examples/acme-store/acme-store-audit.html']);
+const BUGS_LAYERS = [['top bar', '.topbar'], ['strip', '.snav']];
+const bugsHeadAt = async (back) => {
+  await page.evaluate((gap) => {
+    const t = document.querySelector('table.data.bugs');
+    window.scrollTo(0, window.scrollY + t.getBoundingClientRect().top - gap);
+  }, back);
+  await page.waitForTimeout(400);
+  return page.evaluate((layers) => {
+    const t = document.querySelector('table.data.bugs');
+    const th = t.querySelector('thead th');
+    const frame = t.closest('.tablewrap');
+    const tr = t.getBoundingClientRect();
+    const x = Math.round(tr.left + tr.width / 2);
+    const pinned = layers.map(([name, sel]) => {
+      const el = document.querySelector(sel);
+      const r = el ? el.getBoundingClientRect() : null;
+      return { name, bottom: r ? r.bottom : 0,
+               over: !!el && getComputedStyle(el).position === 'sticky'
+                 && r.left <= x && r.right >= x };
+    }).filter((l) => l.over);
+    const bar = document.querySelector('.sectools');
+    return { vw: window.innerWidth,
+             marked: Boolean(frame) && frame.hasAttribute('data-fits'),
+             sticky: getComputedStyle(th).position === 'sticky',
+             headTop: th.getBoundingClientRect().top, tableTop: tr.top,
+             bottom: pinned.reduce((m, l) => Math.max(m, l.bottom), 0),
+             layers: pinned.map((l) => `${l.name} ${l.bottom.toFixed(1)}`).join(' + '),
+             barH: bar ? bar.getBoundingClientRect().height : 0 };
+  }, BUGS_LAYERS);
+};
+const bugsKey = documentKey(path);
+if (!(await page.evaluate(() => Boolean(document.querySelector('table.data.bugs'))))) {
+  if (BUGS_REQUIRED.has(bugsKey)) {
+    failures.push(`FAIL bugs-table header: ${bugsKey} draws no table.data.bugs, and its `
+      + 'fixture is built to carry one');
+  } else {
+    notes.push('ok   (no bugs table in this report - the bugs-table header was not measured)');
+  }
+} else {
+  // Two passes: the first lands the table's top at the viewport's top, which is
+  // where the stack's bottom can be read; the second puts the table's top a
+  // fixed gap above that bottom, so a header that is not sticky stays above it.
+  const first = await bugsHeadAt(0);
+  const m = await bugsHeadAt(first.bottom - 24);
+  const off = m.headTop - m.bottom;
+  expect(`bugs-table header: at ${m.vw}px the table's top is above the pinned stack `
+    + `(table top ${m.tableTop.toFixed(1)}px, stack bottom ${m.bottom.toFixed(1)}px = `
+    + `${m.layers || 'nothing pinned over the column'})`,
+    m.layers !== '' && m.tableTop < m.bottom, true);
+  expect('bugs-table header: its frame is marked data-fits at this width, so the header '
+    + 'is released from the frame and can stick', m.marked, true);
+  expect('bugs-table header: its first header cell is position:sticky at this width',
+    m.sticky, true);
+  expect(`bugs-table header: its first header cell sits at the pinned stack's bottom `
+    + `(${m.headTop.toFixed(1)}px against ${m.bottom.toFixed(1)}px), not that bottom plus `
+    + `the filter bar's ${m.barH.toFixed(1)}px`,
+    Math.abs(off) <= 0.5 ? 'flush' : `offset ${off.toFixed(1)}px`, 'flush');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(400);
+}
 
 lap('phone');
 // 9. A phone. The More-filters panel is hung out of flow at `min-width:32rem`, and

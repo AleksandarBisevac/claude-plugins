@@ -5132,7 +5132,7 @@
     {
       "id": "P211.10",
       "title": "The browser gate measures a sticky header outside the Phases section",
-      "status": "pending",
+      "status": "in_progress",
       "description": "tools/check-report-interactive.mjs measures sticky headers only on the Phases table, which is why a header offset by the filter bar's height on every other table went unseen. Add a check on the acme-store bugs table (table.data.bugs) at a desktop width where its frame is marked data-fits: scroll so the table's top is above the pinned stack, and assert the first header cell's top equals the bottom of the last pinned layer above it (top bar, plus the strip where it shows), within half a pixel, not that bottom plus the filter bar's height. A frame that is not marked, or a header that is not sticky at that width, fails the check by name; it is never noted as absent. Prove it red on the current rule: render the example with the old tables.css rule restored (tools/redfirst.sh, restoring in the same command) and confirm the new check fails with the measured offset. Keep it inside the file's existing expect()/floor contract. WAITS: this file is held by a phase running at planning time (a task measuring and editing its run time) - start only after it lands, and budget the check's own run time.",
       "files": [
         "tools/check-report-interactive.mjs"
@@ -5159,14 +5159,14 @@
       "dependsOn": [
         "P211.9"
       ],
-      "attempts": 1,
+      "attempts": 2,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": "2026-12-12T08:45:07Z",
+      "startedAt": "2026-12-12T10:40:23Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -5217,6 +5217,30 @@
         {
           "at": "2026-12-12T09:29:10Z",
           "text": "drive mark: spent for the start of 2026-12-12T08:45:07Z: \"2026-12-12T09:18:11Z.0e0459\""
+        },
+        {
+          "at": "2026-12-12T10:40:35Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-12T10:40:23Z over scope 9d1ddc8850d5"
+        },
+        {
+          "at": "2026-12-12T10:48:49Z",
+          "text": "writer session f099eaae-fa48-4c8e-b202-e0577bfa89a0 round 0: total_cost_usd=0.44594140000000004 (from its own result; stream P211.10.writer.20261212T104037Z.47483.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, no-silent-pass, writing-javascript"
+        },
+        {
+          "at": "2026-12-12T10:50:30Z",
+          "text": "drive mark: measured for the start of 2026-12-12T10:40:23Z: \"2026-12-12T10:50:17Z.ac6532:sha256-9e6fc3590c0165648d572dc80a30904a\""
+        },
+        {
+          "at": "2026-12-12T10:51:03Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-12T10:40:23Z over round {\"at\":\"2026-12-12T10:50:51Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-12T10:52:04Z",
+          "text": "reviewer session a64f908c-ef5e-4380-8a30-f77f18427cb4 round 0: total_cost_usd=0.3063425 (from its own result; stream P211.10.reviewer.20261212T105106Z.8835.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass, writing-javascript"
+        },
+        {
+          "at": "2026-12-12T10:52:13Z",
+          "text": "drive mark: integrated for the start of 2026-12-12T10:40:23Z: {\"followers\":[],\"head\":\"1210b21e59f85f7ba0e35df8883ac52ef869ee6e\",\"over\":\"2026-12-12T10:50:17Z.ac6532\",\"paths\":[\"tools/check-report-interactive.mjs\"],\"regate\":false}"
         }
       ],
       "timing": {
@@ -5266,6 +5290,58 @@
             "ms": 88862,
             "basis": "durationMs in run 2026-12-12T09:18:11Z.0e0459's record (run-test-gate --record)",
             "runId": "2026-12-12T09:18:11Z.0e0459"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P211.10.20261212T104023Z.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-12T10:40:36Z"
+          },
+          {
+            "basis": "durationMs in session record P211.10.20261212T104023Z.0.jsonl",
+            "kind": "writer",
+            "ms": 484047,
+            "round": 1,
+            "startedAt": "2026-12-12T10:40:37Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-12T10:48:56Z",
+            "ms": 2367,
+            "basis": "selectionMs in run 2026-12-12T10:50:17Z.ac6532's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-12T10:50:17Z.ac6532"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-12T10:48:59Z",
+            "ms": 77679,
+            "basis": "durationMs in run 2026-12-12T10:50:17Z.ac6532's record (run-test-gate --record)",
+            "runId": "2026-12-12T10:50:17Z.ac6532"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline not run (the proof stopped before it was made: inline suite tools/check-report-interactive.mjs (its test file is its implement...), task not run (the proof stopped before it was made: inline suite tools/check-report-interactive.mjs (its test file is its implement...), fix not run (the proof stopped before it was made: inline suite tools/check-report-interactive.mjs (its test file is its implement...) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 500,
+            "startedAt": "2026-12-12T10:48:51Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline not run (the proof stopped before it was made: inline suite tools/check-report-interactive.mjs (its test file is its implement...), task not run (the proof stopped before it was made: inline suite tools/check-report-interactive.mjs (its test file is its implement...), fix not run (the proof stopped before it was made: inline suite tools/check-report-interactive.mjs (its test file is its implement...) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 872,
+            "startedAt": "2026-12-12T10:50:36Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P211.10.20261212T104023Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 2000,
+            "startedAt": "2026-12-12T10:51:04Z"
+          },
+          {
+            "basis": "durationMs in session record P211.10.20261212T104023Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 49535,
+            "round": 1,
+            "startedAt": "2026-12-12T10:51:06Z"
           }
         ],
         "firstStartedAt": "2026-12-12T08:45:07Z"
@@ -5280,46 +5356,55 @@
       "sessions": [
         {
           "role": "writer",
-          "start": "20261212T084507Z",
+          "start": "20261212T104023Z",
           "seq": 0,
           "round": 0,
-          "sessionId": "f99197a0-4e1a-4f95-87ea-d73584f13502",
-          "record": ".claude/state/sessions/drive/P211.10.20261212T084507Z.0.jsonl",
+          "sessionId": "f099eaae-fa48-4c8e-b202-e0577bfa89a0",
+          "record": ".claude/state/sessions/drive/P211.10.20261212T104023Z.0.jsonl",
           "model": "claude-sonnet-5-5",
-          "cost": 0.6218714000000002,
-          "stream": ".claude/state/sessions/P211.10.writer.20261212T084539Z.31131.jsonl",
-          "head": "f319b8e3a2d3bbbb413f5b1b9510d1fd72ad8aa7",
-          "startedAt": "2026-12-12T08:45:39Z",
-          "ms": 136378
+          "cost": 0.44594140000000004,
+          "stream": ".claude/state/sessions/P211.10.writer.20261212T104037Z.47483.jsonl",
+          "head": "221a5830f1c532024b4d031bba863e40c46bfcea",
+          "startedAt": "2026-12-12T10:40:37Z",
+          "ms": 484047
         },
         {
-          "role": "writer",
-          "start": "20261212T084507Z",
-          "seq": 1,
-          "round": 1,
-          "sessionId": "f99197a0-4e1a-4f95-87ea-d73584f13502",
-          "record": ".claude/state/sessions/drive/P211.10.20261212T084507Z.1.jsonl",
+          "role": "reviewer",
+          "start": "20261212T104023Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "a64f908c-ef5e-4380-8a30-f77f18427cb4",
+          "record": ".claude/state/sessions/drive/P211.10.20261212T104023Z.reviewer.0.jsonl",
           "model": "claude-sonnet-5-5",
-          "cost": 0.8792849000000001,
-          "stream": ".claude/state/sessions/P211.10.writer.20261212T085935Z.50467.jsonl",
-          "head": "221a5830f1c532024b4d031bba863e40c46bfcea",
-          "startedAt": "2026-12-12T08:59:35Z",
-          "ms": 981414
+          "cost": 0.3063425,
+          "stream": ".claude/state/sessions/P211.10.reviewer.20261212T105106Z.8835.jsonl",
+          "head": "1210b21e59f85f7ba0e35df8883ac52ef869ee6e",
+          "startedAt": "2026-12-12T10:51:06Z",
+          "ms": 49535
         }
       ],
       "lastRun": {
-        "runId": "2026-12-12T09:18:11Z.0e0459",
-        "at": "2026-12-12T09:18:11Z",
-        "startedAt": "2026-12-12T09:16:37Z",
-        "durationMs": 88862,
-        "selectionMs": 5340,
-        "status": "failed",
-        "failed": [
-          "affected/related: tests/test__refs.py"
+        "runId": "2026-12-12T10:50:17Z.ac6532",
+        "status": "passed",
+        "durationMs": 77679,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, affected/related: tests/test__refs.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [],
+          "coverageBasis": "the runner named 7 path(s); the work under test declares 1 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 1/1 and 2 more; declared but not named by the run: tools/check-report-interactive.mjs; breadth: the run named 2 suite path(s) and this task declares 1 file(s), and 2 of them are suites the task neither declares nor is named after (tests/_harness.py, tests/test__refs.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [
+          "NO OVERLAP WITH THIS WORK"
         ],
-        "reuseKey": "1:sha256:7bbb9a40b58d72cee1b8589374e5a9e57c7eabc0d79115e23757281274d14e8b",
-        "gateDigest": "sha256:24f8495bcb700f0e0efcf9cfc618b1034cda04ca1c2bb92ff35e5686b2e9b481",
+        "recorderHeld": false,
+        "gateReach": {
+          "gaps": []
+        },
         "gateSource": "task",
+        "gateDigest": "sha256:24f8495bcb700f0e0efcf9cfc618b1034cda04ca1c2bb92ff35e5686b2e9b481",
         "leftToPhaseGate": [
           {
             "name": "node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html",
@@ -5328,8 +5413,15 @@
             "matched": "check-report-interactive.mjs"
           }
         ],
+        "reuseKey": "1:sha256:fb2edc461a840b377b74a5745f478c6eb66b6f0584f303d2063463a88f3ad0ee",
+        "attempt": 2,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-12T10:48:59Z",
+        "selectionMs": 2367,
+        "at": "2026-12-12T10:50:17Z",
         "testedState": {
-          "head": "221a5830",
+          "head": "1210b21e",
           "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
           "scopeDigest": "sha256:1115f32d5ae193bd033d0df799f8c31e246917c0cdab1f041ff7ab9dda0df1cf",
           "scopeBasis": "1 declared file(s); 1 read, 0 missing",
@@ -5338,154 +5430,120 @@
           "dirtyBasis": "git described the tree before the run; 1 dirty path(s)",
           "treeKey": "4d88ee1b975a"
         },
-        "banners": [
-          "NO OVERLAP WITH THIS WORK"
-        ],
-        "machine": "this run had the machine to itself",
-        "attribution": "this run's own verdict - recorded: `startedAt` and `ts`; no run from outside this gate shares that window",
-        "baseRed": {
-          "head": "221a5830",
-          "verdict": "no-base",
-          "atBase": [],
-          "introduced": [],
-          "unknown": [],
-          "basis": "no run of this gate is recorded at base 221a5830 on a clean tree, so whether the base is red too is not known",
-          "baseRuns": [
-            {
-              "runId": "2026-12-12T09:20:32Z.3b7d4a",
-              "at": "2026-12-12T09:20:32Z",
-              "startedAt": "2026-12-12T09:18:34Z",
-              "durationMs": 118028,
-              "status": "cancelled",
-              "testedState": {
-                "head": "221a5830",
-                "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
-                "scopeDigest": null,
-                "scopeBasis": "the work under test declares no files, so there is nothing to fingerprint",
-                "scopeListDigest": null,
-                "dirtyDigest": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-                "dirtyBasis": "git described the tree before the run; 0 dirty path(s)",
-                "treeKey": "f3f23fa33997"
-              },
-              "steps": [],
-              "baseOf": "2026-12-12T09:18:11Z.0e0459"
-            },
-            {
-              "runId": "2026-12-12T09:23:15Z.e70ce8",
-              "at": "2026-12-12T09:23:15Z",
-              "status": "failed",
-              "durationMs": 121374,
-              "startedAt": "2026-12-12T09:21:13Z",
-              "baseOf": "2026-12-12T09:18:11Z.0e0459",
-              "testedState": {
-                "head": "221a5830",
-                "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
-                "scopeDigest": null,
-                "scopeBasis": "the work under test declares no files, so there is nothing to fingerprint",
-                "scopeListDigest": null,
-                "dirtyDigest": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-                "dirtyBasis": "git described the tree before the run; 0 dirty path(s)",
-                "treeKey": "f4b24db3d695"
-              },
-              "steps": [
-                {
-                  "name": "affected/related: tests/test__refs.py",
-                  "exit": 1,
-                  "ran": null,
-                  "measured": "not-knowable",
-                  "durationMs": 121109,
-                  "failing": [
-                    "tests/test__refs.py: FAIL sc1 every committed screenshot records the build plugin.json names - the live clai [truncated]",
-                    "tests/test__refs.py: FAIL sc2 ...and it cleared a real set rather than an empty one - sc1 returns [] over a  [truncated]"
-                  ],
-                  "failingBasis": "the 2 check(s) the sweep named as failing, read from its own failure lines",
-                  "failingSuites": [
-                    "tests/test__refs.py"
-                  ],
-                  "failingSuitesBasis": "the 1 suite file(s) the sweep named as failing, read from its FAIL <path>: <why> line(s)",
-                  "suiteReader": "none",
-                  "sweepCases": {
-                    "total": 0,
-                    "files": [
-                      {
-                        "path": "tests/test__refs.py",
-                        "cases": 293
-                      }
-                    ]
-                  },
-                  "commandSha256": "7518766440c34710cce86bba4322645182bb3e3e5d11bf1a7ce1f87036f82233",
-                  "commandBytes": 52,
-                  "program": "python3"
-                }
-              ]
-            }
-          ]
-        },
-        "stepTime": {
-          "verdict": "no-basis",
-          "steps": [],
-          "basis": "no earlier run of P211.10 reached a verdict, so no step has a recorded time to be compared with"
-        },
         "steps": [
           {
             "name": "pre-gate/preGate",
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 44371,
+            "durationMs": 19242,
             "suiteReader": "none",
             "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
           },
           {
             "name": "affected/related: tests/test__refs.py",
-            "exit": 1,
+            "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 44222,
-            "failing": [
-              "tests/test__refs.py: FAIL sc1 every committed screenshot records the build plugin.json names - the live clai [truncated]",
-              "tests/test__refs.py: FAIL sc2 ...and it cleared a real set rather than an empty one - sc1 returns [] over a  [truncated]"
-            ],
-            "failingBasis": "the 2 check(s) the sweep named as failing, read from its own failure lines",
-            "failingSuites": [
-              "tests/test__refs.py"
-            ],
-            "failingSuitesBasis": "the 1 suite file(s) the sweep named as failing, read from its FAIL <path>: <why> line(s)",
+            "durationMs": 37769,
             "suiteReader": "none",
             "sweepCases": {
-              "total": 0,
+              "total": 293,
               "files": [
                 {
                   "path": "tests/test__refs.py",
-                  "cases": 293
+                  "cases": 293,
+                  "seconds": 37.5
                 }
               ]
             },
-            "commandBytes": 52,
-            "commandSha256": "7518766440c34710cce86bba4322645182bb3e3e5d11bf1a7ce1f87036f82233",
-            "program": "python3"
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test__refs.py 37.5s",
+            "command": "python3 tools/sweep-selftests.py tests/test__refs.py"
           }
         ],
-        "gateReach": {
-          "gaps": []
-        },
-        "observations": {
-          "ranTotal": null,
-          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, affected/related: tests/test__refs.py), so the size of this gate is not knowable from its output",
-          "treeMutated": [],
-          "treeBasis": "git described the tree before and after",
-          "coverage": [],
-          "coverageBasis": "the runner named 152 path(s); the work under test declares 1 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 148 more; declared but not named by the run: tools/check-report-interactive.mjs; breadth: the run named 6 suite path(s) and this task declares 1 file(s), and 6 of them are suites the task neither declares nor is named after (plugins/audit/tests/test_present.py, tests/_harness.py, tests/test__config.py, tests/test__refs.py, tests/test_present.py, tests/test_widget.py) - this gate asks more than the task changed; that is reported, not refused"
-        },
-        "recorderHeld": false,
-        "via": "cli",
-        "attempt": 1,
-        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f"
+        "machine": "this run had the machine to itself"
       },
       "testEvidence": {
-        "runId": "2026-12-12T09:18:11Z.0e0459",
-        "status": "failed",
-        "at": "2026-12-12T09:18:11Z"
+        "runId": "2026-12-12T10:50:17Z.ac6532",
+        "status": "passed",
+        "at": "2026-12-12T10:50:17Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-12T10:40:23Z",
+        "round": 1,
+        "at": "2026-12-12T10:50:51Z",
+        "scopeDigest": "sha256:1115f32d5ae193bd033d0df799f8c31e246917c0cdab1f041ff7ab9dda0df1cf",
+        "scope": [
+          "tools/check-report-interactive.mjs"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches tools/check-report-interactive.mjs; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P211.10 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tools/check-report-interactive.mjs: on the acme-store report at desktop width the bugs table's sticky header top equals the pinned stack's bottom without the filter bar (red before: on a page rendered with the old rule the header sits one --sectools-h lower and the check fails naming the offset)"
+          ],
+          "redFirst": {
+            "at": "2026-12-12T10:50:36Z",
+            "basis": "`node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html` in a throwaway tree at HEAD: inline suite tools/check-report-interactive.mjs (its test file is its implementation file): it is not Python, and an inline suite's test hunks are read from Python definitions; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; deadline: 480s, the default - the command is not a sweep naming suites, so there is no recorded cost to size it from; `node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html` names the task's suites but is not cut to them - the task's suites stand only where an option's value may, and cutting the paths beside them could leave a command running none of them - so it runs uncut, with every suite it names",
+            "head": "1210b21e59f85f7ba0e35df8883ac52ef869ee6e",
+            "implementationDigest": {
+              "files": [],
+              "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "source": "red-first-helper",
+            "status": "could-not-prove",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tools/check-report-interactive.mjs",
+                  "sha256": "sha256:40dda2b96095468c679b9c72226839ccc4bb3f5a8b7fcaea7cfbffc124b15441"
+                }
+              ],
+              "sha256": "sha256:15ad558375ef93081b19999ae6c249dff37de6edd68cdae040d8b4d0c4bd3314"
+            }
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:1b3b1443d9f1ed7ec1ebbd109e83880be1bdd2c7f02699535664c9dac08a2b0a\",\"dirtyDigest\":\"sha256:501525b3a7d623a7e45ff743f97cbbaa5e14c75127412f46706a110d0d05f4e9\",\"dirtyPaths\":{\"tools/check-report-interactive.mjs\":\"40dda2b96095468c\"},\"head\":\"1210b21e\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"tools/check-report-interactive.mjs\"],\"scopeDigest\":\"sha256:1115f32d5ae193bd033d0df799f8c31e246917c0cdab1f041ff7ab9dda0df1cf\",\"v\":2}",
+          "writerClaim": "The new check is in `tools/check-report-interactive.mjs` and goes red on the old rule. The required sweep on `tests/test__refs.py` still fails (291 of 293 cases, `sc1` and `sc2`), and I did not run the gate on the unmutated acme-store page, as instructed.\n\nThe check was already in the working tree as 79 uncommitted lines when I started. I reviewed it and did not rewrite it. What I ran:\n\n- **Pre-gate:** `--register-citations` and `--prose-numbers` both report 0 hits, and `node --check` passes on the file.\n- **Red-first:** I used `tools/redfirst.sh` with the `--render` option. I mutated `tables.css` back to the old rule, `.tablewrap[data-fits] thead th{…top:var(--sticky-3)…}`, rendered the example, and ran the gate. It failed with `bugs-table header: its first header cell sits at the pinned stack's bottom (182.0px against 122.4px), not that bottom plus the filter bar's 60.0px: got offset 59.6px, want flush`. The three checks before it (table top above the stack, `data-fits` marked, header sticky) stayed green on that run. `tables.css` was restored byte for byte.\n- **First proof attempt was void:** I mutated the wrong rule at first (deleted the `.sectools ~` override, which is the fixed behaviour). That left the header flush at 122.0px against 122.4px, so no red. I redid it with the correct mutation.\n- **Rendered files:** `--render` left `docs/index.html` and `examples/acme-store/acme-store-audit.{html,md}` different from HEAD, so I ran `git checkout` on those files. Only the `.mjs` is modified now. The write guard flagged those paths because they sit outside the task's scope. Nothing was reverted for me, and the files are back at HEAD.\n- **`test__refs.py` failures:** `sc1` and `sc2` (committed screenshot digests) fail because the panel page no longer matches the digest recorded in `docs/screenshots/panel-appearance.png` and `panel-blocks.png`. `sc1` quotes this reason for the panel shots: `the recorded version still agrees, so this is the UI moving under a picture nobody re-shot; re-run node tools/capture-screenshots.mjs`. That comes from earlier panel changes on this branch (`a5bb775f` and others). I did not re-run the suite on a clean HEAD to confirm. It needs a screenshot re-capture, which I didn't do.\n- **Unrelated failures in the mutated run:** two worked-by cases failed because of this machine's git author versus the ledger's `acme.example` names. They are not from this check.\n\n**Dependants**\n- `docs/demo-large.html`, `docs/index.html`, `examples/acme-store/acme-store-audit.html`: still correct. These are rendered pages the check loads. I changed none of them, and the rendered ones are back at HEAD.\n- `plugins/audit/scripts/report/_report_html.py`: still correct, not touched. The check only reads the markup it produces (`table.data.bugs`, `data-fits`).\n- `plugins/audit/scripts/ui/report-css/controls.css`, `forced-colors.css`, `shell.css`: still correct, not touched. The check measures the `.topbar` and `.snav` rects and `.sectools` height, not these files' tokens.\n- `tests/test__report_html.py`: still correct, not touched.\n\nclaims:\n1 `check-report-interactive.mjs` — the comment block above the check describes the two-pass scroll and the layer rects it measures. The code that does this is `bugsHeadAt`, and the assertion is the last `expect` in the block.\n2 Old rule restored (`--sticky-3`) → red: `got offset 59.6px, want flush`. Restored byte for byte; render reverted by `git checkout`. The allow case is the same check green on the current rule (122.0 against 122.4).\n3 The class is the same sticky offset on every non-Phases table. The check covers the bugs table; I did not grep for other tables with a header.\n4 n/a — no rule addressed to an agent.\n5 Measured once, with a 59.6px offset on the red run. I did not time the check, and its fixed waits (400ms each, three) are the cost to budget.\n6 n/a — no guard.\n7 n/a — no number written in prose.\n\n```json\n{\"1\": {\"delivered\": true, \"file\": \"tools/check-report-interactive.mjs\", \"line\": 2779}}\n```",
+          "diffPaths": [
+            "tools/check-report-interactive.mjs"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n1 `check-report-interactive.mjs` — the comment block above the check describes the two-pass scroll and the layer rects it measures. The code that does this is `bugsHeadAt`, and the assertion is the last `expect` in the block.\n2 Old rule restored (`--sticky-3`) → red: `got offset 59.6px, want flush`. Restored byte for byte; render reverted by `git checkout`. The allow case is the same check green on the current rule (122.0 against 122.4).\n3 The class is the same sticky offset on every non-Phases table. The check covers the bugs table; I did not grep for other tables with a header.\n4 n/a — no rule addressed to an agent.\n5 Measured once, with a 59.6px offset on the red run. I did not time the check, and its fixed waits (400ms each, three) are the cost to budget.\n6 n/a — no guard.\n7 n/a — no number written in prose.",
+          "testsAddGaps": [
+            "tools/check-report-interactive.mjs: on the acme-store report at desktop width the bugs table's sticky header top equals the pinned stack's bottom without the filter bar (red before: on a page rendered with the old rule the header sits one --sectools-h lower and the check fails naming the offset) - no case id bound (`casesAdded[0]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-12T10:40:23Z",
+        "at": "2026-12-12T10:52:07Z",
+        "return": {
+          "findings": [],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Task clause: 'scroll so the table's top is above the pinned stack, and assert the first header cell's top equals the bottom of the last pinned layer above it (top bar, plus the strip where it shows), within half a pixel, not that bottom plus the filter bar's height'. The diff does this in `bugsHeadAt` and the last `expect`. It scrolls in two passes, reads the rects of `.topbar` and `.snav` (keeping those that are sticky and cover the table's centre), and asserts `Math.abs(headTop - bottom) <= 0.5`. The label names the filter bar's height (`barH`). Clause 'A frame that is not marked, or a header that is not sticky at that width, fails the check by name; it is never noted as absent': separate `expect`s cover the `data-fits` mark, `position:sticky` and the table top being above the stack. A missing `table.data.bugs` on the acme-store fixture is a FAIL (`BUGS_REQUIRED`, keyed by `documentKey`). A note is only allowed on other documents, and `FEATURE_ABSENT` excuses only that. The viewport is 1512px (reset at line 2551 before the block), which is above 52rem. Keeping the expect()/floor contract: the new 'bugs-table header' sites are declared through `expect`, and `FEATURE_ABSENT` gets a row that names the note the guard pushes. The half-pixel tolerance holds by construction. `--topbar-h` is `Math.round` of the measured height (page-state.js:`px`), so the token and the rect can differ by at most 0.5. Claim check: the executor's claim agrees with the diff. Only the `.mjs` is modified (`git status`), and the claim reports 122.0 against 122.4 on the current rule. The description 'P211.10 written by a headless writer session' is generic and says nothing wrong. I could not verify the claimed 59.6px red run myself. The task's own wait/run-time budget clause is not something the diff can show. The claim says the three 400ms waits were not timed.",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "Filed status is could-not-prove: the inline suite is the implementation file itself and the red-first helper cannot grade a non-Python inline suite (`tools/check-report-interactive.mjs` is both test and implementation, implementationDigest empty). The writer reports a manual red with `tools/redfirst.sh --render` on the old `.tablewrap[data-fits] thead th{...top:var(--sticky-3)}` rule: `got offset 59.6px, want flush` (182.0px against 122.4px, filter bar 60.0px). I have no stamped exit code for that run, so I do not upgrade it to proved. The rule it mutates is real: tables.css:30-31 has the base `--sticky-2` rule plus the `.sectools ~` override with `--sticky-3`.",
+            "inheritedTests": "not-asked",
+            "inheritedTestsBasis": "The only `tests.gate` entry is `node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html`. It runs the whole browser script against one report rather than selecting named tests, so the 'would a test still pass with the behaviour deleted' question has no narrower set to bind to. I did read the new block (check-report-interactive.mjs:2709-2783). All its `expect`s compare measured rects, and none has an assertion the behaviour never reaches."
+          },
+          "verdict": "clean",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-12T10:40:23Z",
+            "round": 1,
+            "tag": "2026-12-12T10:40:23Z round 1 sha256:551a7b3be19046a8212e91c0b5796ad3daceacdf4aba9f80fb38c8d57aa5c87d",
+            "returnDigest": "sha256:ac1302d6a148d9d28f4061dd3b0089c5358ba26b3789dc19af102449a3d57981"
+          }
+        }
       }
     },
     {
@@ -6832,7 +6890,7 @@
         "block"
       ]
     },
-    "waves": 4,
+    "waves": 5,
     "answer": {
       "word": "resume",
       "reason": "",
@@ -6841,6 +6899,235 @@
     "signOff": {
       "continued": [
         "P211.1 intent diverges: the med finding is carried to P211.10, which owns the browser gate; the low is in the phase findings"
+      ]
+    },
+    "wave": {
+      "id": "P211-w5",
+      "base": "1210b21e59f85f7ba0e35df8883ac52ef869ee6e",
+      "tasks": [
+        "P211.10"
+      ],
+      "width": 3,
+      "widthBasis": "executor.waveWidth 3",
+      "held": [
+        "P211.10"
+      ],
+      "records": [
+        "docs/audit/audit-plan.json",
+        "docs/audit/phases/P211.json",
+        "docs/audit/phases/P1.json",
+        "docs/audit/phases/P2.json",
+        "docs/audit/phases/P3.json",
+        "docs/audit/phases/P4.json",
+        "docs/audit/phases/P5.json",
+        "docs/audit/phases/P6.json",
+        "docs/audit/phases/P7.json",
+        "docs/audit/phases/P8.json",
+        "docs/audit/phases/P9.json",
+        "docs/audit/phases/P10.json",
+        "docs/audit/phases/P11.json",
+        "docs/audit/phases/P12.json",
+        "docs/audit/phases/P13.json",
+        "docs/audit/phases/P14.json",
+        "docs/audit/phases/BF1.json",
+        "docs/audit/phases/BF2.json",
+        "docs/audit/phases/P15.json",
+        "docs/audit/phases/P16.json",
+        "docs/audit/phases/P17.json",
+        "docs/audit/phases/P18.json",
+        "docs/audit/phases/P19.json",
+        "docs/audit/phases/P20.json",
+        "docs/audit/phases/P21.json",
+        "docs/audit/phases/P22.json",
+        "docs/audit/phases/P23.json",
+        "docs/audit/phases/P24.json",
+        "docs/audit/phases/P25.json",
+        "docs/audit/phases/P26.json",
+        "docs/audit/phases/P27.json",
+        "docs/audit/phases/P28.json",
+        "docs/audit/phases/P29.json",
+        "docs/audit/phases/P31.json",
+        "docs/audit/phases/P32.json",
+        "docs/audit/phases/P33.json",
+        "docs/audit/phases/P34.json",
+        "docs/audit/phases/P35.json",
+        "docs/audit/phases/P36.json",
+        "docs/audit/phases/P37.json",
+        "docs/audit/phases/P38.json",
+        "docs/audit/phases/P39.json",
+        "docs/audit/phases/P40.json",
+        "docs/audit/phases/P41.json",
+        "docs/audit/phases/P42.json",
+        "docs/audit/phases/P43.json",
+        "docs/audit/phases/P44.json",
+        "docs/audit/phases/P45.json",
+        "docs/audit/phases/P46.json",
+        "docs/audit/phases/P47.json",
+        "docs/audit/phases/P48.json",
+        "docs/audit/phases/P49.json",
+        "docs/audit/phases/P50.json",
+        "docs/audit/phases/P51.json",
+        "docs/audit/phases/P52.json",
+        "docs/audit/phases/P53.json",
+        "docs/audit/phases/P54.json",
+        "docs/audit/phases/P55.json",
+        "docs/audit/phases/P56.json",
+        "docs/audit/phases/P57.json",
+        "docs/audit/phases/P58.json",
+        "docs/audit/phases/P59.json",
+        "docs/audit/phases/P60.json",
+        "docs/audit/phases/P61.json",
+        "docs/audit/phases/P62.json",
+        "docs/audit/phases/P63.json",
+        "docs/audit/phases/P64.json",
+        "docs/audit/phases/P65.json",
+        "docs/audit/phases/P66.json",
+        "docs/audit/phases/P67.json",
+        "docs/audit/phases/P68.json",
+        "docs/audit/phases/P69.json",
+        "docs/audit/phases/P70.json",
+        "docs/audit/phases/P71.json",
+        "docs/audit/phases/P72.json",
+        "docs/audit/phases/P73.json",
+        "docs/audit/phases/P74.json",
+        "docs/audit/phases/P75.json",
+        "docs/audit/phases/P76.json",
+        "docs/audit/phases/P77.json",
+        "docs/audit/phases/P78.json",
+        "docs/audit/phases/P79.json",
+        "docs/audit/phases/P80.json",
+        "docs/audit/phases/P81.json",
+        "docs/audit/phases/P82.json",
+        "docs/audit/phases/P83.json",
+        "docs/audit/phases/P85.json",
+        "docs/audit/phases/P86.json",
+        "docs/audit/phases/P84.json",
+        "docs/audit/phases/P87.json",
+        "docs/audit/phases/P88.json",
+        "docs/audit/phases/P89.json",
+        "docs/audit/phases/P90.json",
+        "docs/audit/phases/P91.json",
+        "docs/audit/phases/P92.json",
+        "docs/audit/phases/P93.json",
+        "docs/audit/phases/P94.json",
+        "docs/audit/phases/P95.json",
+        "docs/audit/phases/P96.json",
+        "docs/audit/phases/P97.json",
+        "docs/audit/phases/P98.json",
+        "docs/audit/phases/P99.json",
+        "docs/audit/phases/P100.json",
+        "docs/audit/phases/P101.json",
+        "docs/audit/phases/P102.json",
+        "docs/audit/phases/P103.json",
+        "docs/audit/phases/P104.json",
+        "docs/audit/phases/P105.json",
+        "docs/audit/phases/P106.json",
+        "docs/audit/phases/P107.json",
+        "docs/audit/phases/P108.json",
+        "docs/audit/phases/P109.json",
+        "docs/audit/phases/P110.json",
+        "docs/audit/phases/P111.json",
+        "docs/audit/phases/P112.json",
+        "docs/audit/phases/P113.json",
+        "docs/audit/phases/P114.json",
+        "docs/audit/phases/P115.json",
+        "docs/audit/phases/P116.json",
+        "docs/audit/phases/P117.json",
+        "docs/audit/phases/P118.json",
+        "docs/audit/phases/P119.json",
+        "docs/audit/phases/P120.json",
+        "docs/audit/phases/P121.json",
+        "docs/audit/phases/P122.json",
+        "docs/audit/phases/P123.json",
+        "docs/audit/phases/P124.json",
+        "docs/audit/phases/P126.json",
+        "docs/audit/phases/P127.json",
+        "docs/audit/phases/P125.json",
+        "docs/audit/phases/P128.json",
+        "docs/audit/phases/P129.json",
+        "docs/audit/phases/P130.json",
+        "docs/audit/phases/BF3.json",
+        "docs/audit/phases/BF4.json",
+        "docs/audit/phases/P131.json",
+        "docs/audit/phases/P132.json",
+        "docs/audit/phases/P133.json",
+        "docs/audit/phases/P134.json",
+        "docs/audit/phases/P135.json",
+        "docs/audit/phases/P136.json",
+        "docs/audit/phases/P137.json",
+        "docs/audit/phases/P138.json",
+        "docs/audit/phases/P139.json",
+        "docs/audit/phases/P140.json",
+        "docs/audit/phases/P141.json",
+        "docs/audit/phases/P142.json",
+        "docs/audit/phases/P143.json",
+        "docs/audit/phases/P144.json",
+        "docs/audit/phases/P145.json",
+        "docs/audit/phases/P146.json",
+        "docs/audit/phases/P147.json",
+        "docs/audit/phases/P148.json",
+        "docs/audit/phases/P149.json",
+        "docs/audit/phases/P150.json",
+        "docs/audit/phases/P151.json",
+        "docs/audit/phases/P152.json",
+        "docs/audit/phases/P153.json",
+        "docs/audit/phases/P154.json",
+        "docs/audit/phases/P155.json",
+        "docs/audit/phases/P156.json",
+        "docs/audit/phases/P157.json",
+        "docs/audit/phases/P158.json",
+        "docs/audit/phases/P159.json",
+        "docs/audit/phases/P160.json",
+        "docs/audit/phases/P161.json",
+        "docs/audit/phases/P162.json",
+        "docs/audit/phases/P163.json",
+        "docs/audit/phases/P164.json",
+        "docs/audit/phases/P165.json",
+        "docs/audit/phases/P166.json",
+        "docs/audit/phases/P167.json",
+        "docs/audit/phases/P168.json",
+        "docs/audit/phases/P169.json",
+        "docs/audit/phases/P170.json",
+        "docs/audit/phases/P171.json",
+        "docs/audit/phases/P172.json",
+        "docs/audit/phases/P173.json",
+        "docs/audit/phases/P174.json",
+        "docs/audit/phases/P175.json",
+        "docs/audit/phases/P176.json",
+        "docs/audit/phases/P177.json",
+        "docs/audit/phases/P178.json",
+        "docs/audit/phases/P179.json",
+        "docs/audit/phases/P180.json",
+        "docs/audit/phases/P181.json",
+        "docs/audit/phases/P182.json",
+        "docs/audit/phases/P183.json",
+        "docs/audit/phases/P184.json",
+        "docs/audit/phases/P185.json",
+        "docs/audit/phases/P186.json",
+        "docs/audit/phases/P187.json",
+        "docs/audit/phases/P188.json",
+        "docs/audit/phases/P189.json",
+        "docs/audit/phases/P190.json",
+        "docs/audit/phases/P191.json",
+        "docs/audit/phases/P192.json",
+        "docs/audit/phases/P193.json",
+        "docs/audit/phases/P194.json",
+        "docs/audit/phases/P195.json",
+        "docs/audit/phases/P196.json",
+        "docs/audit/phases/P197.json",
+        "docs/audit/phases/P198.json",
+        "docs/audit/phases/P199.json",
+        "docs/audit/phases/P200.json",
+        "docs/audit/phases/P201.json",
+        "docs/audit/phases/P202.json",
+        "docs/audit/phases/P203.json",
+        "docs/audit/phases/P204.json",
+        "docs/audit/phases/P205.json",
+        "docs/audit/phases/P206.json",
+        "docs/audit/phases/P207.json",
+        "docs/audit/phases/P209.json",
+        "docs/audit/journal",
+        "docs/audit/evidence/returns"
       ]
     }
   },
