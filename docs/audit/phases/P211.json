@@ -9923,18 +9923,16 @@
       "options": [
         "no-ff",
         "leave"
-      ],
-      "parked": {
-        "decision": "not-fast-forward",
-        "task": null,
-        "start": null
-      }
+      ]
     },
     "waves": 6,
     "answer": {
-      "word": "sign-off",
-      "reason": "P211: per-person usage from git and the shared journal, opt-out of usage fields on committed session rows, unattributed spend named in a sentence, sticky headers and hover parity, the bugs-table header check holds on every rendered leg; owner approved the UI 2026-12-12; lows carried to BUG-139-nnq",
-      "at": "2026-12-12T22:16:44Z"
+      "word": "no-ff",
+      "reason": "main gained P208 and its trail rows after P211 branched; a merge commit keeps both",
+      "at": "2026-12-12T22:55:57Z"
+    },
+    "signOff": {
+      "noFf": true
     }
   },
   "reviewPerTask": "signals",
