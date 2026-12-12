@@ -1996,6 +1996,13 @@ GIT_PATH_BASE_EXEMPT = (
      "lists a checkout-relative pathspec its callers built - _write_tip through "
      "plan_to_git, tip_texts from an absolute record directory - and hands "
      "git's spelling back to them"),
+    ("drive-phase.py", "head_test_texts",
+     "asked only by proof_cut, with the checkout's top as root and names "
+     "already in the checkout's spelling (the task's entries prefixed by "
+     "project_offset through checkout_task, then expanded by red_split); the "
+     "listing is --full-name, git's own base, and is compared only with those "
+     "same names and read back through HEAD:<name> at that top - no plan "
+     "entry is ever compared with a path git prints"),
     ("close-phase.py", "pending_beyond_stamp", _RECORD_PATHS),
     ("close-phase.py", "earlier_stamps", _RECORD_PATHS),
     ("close-phase.py", "verdict_commit", _RECORD_PATHS),
