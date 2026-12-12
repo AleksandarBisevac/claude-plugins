@@ -19633,6 +19633,22 @@
       "taskId": null,
       "fixedIn": null,
       "notes": null
+    },
+    {
+      "id": "BUG-124-eiv",
+      "title": "CI red on ci/p209 at 0d281c6 (run 48905128164)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-12T01:20:02Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48905128164 of phase P209 on ci/p209 at 0d281c64ec4b55fa8ec7199327f883e1dc6e72cf ended failure. Failed jobs: lint + manifests + e2e (linux). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48905128164 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {
