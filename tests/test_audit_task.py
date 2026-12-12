@@ -21365,6 +21365,26 @@ def _crossfile_cases(check):
               and len(closed) == 1
               and (closed[0].get("details") or {}).get("from") == "open"
               and (closed[0].get("details") or {}).get("to") == "not_a_bug")
+        carried = "the next commit that carries the plan"
+        check("xf2a a close of a bug no task holds says, once, which commit "
+              "records the row: %r" % (txt[-300:],),
+              txt.count(carried) == 1 and "no task holds BUG-1" in txt)
+        added_code, added = run(["bug-add", "CI is red", "--severity", "low",
+                                 "--description", "the job fails",
+                                 "--project-dir", proj])
+        check("xf2a2 ...and so does `bug-add`, whose bug never has a task: %r"
+              % ((added_code, added[-300:]),),
+              added_code == 0 and added.count(carried) == 1)
+        owned = base_manifest()
+        owned["bugs"] = [a_bug("BUG-1", taskId="P2.3")]
+        owned["phases"][1]["tasks"][1]["bugId"] = "BUG-1"
+        oproj, _ompath = mk("xf-close-owned", owned, sharded=True)
+        ocode, otxt = run(["bug-close", "BUG-1", "--status", "wontfix",
+                           "--reason", "r", "--project-dir", oproj])
+        check("xf2a3 ...while a close of a bug a task holds says nothing of "
+              "it - that row is its phase's to carry: %r"
+              % ((ocode, otxt[-300:]),),
+              ocode == 0 and carried not in otxt)
         code, txt = run(["bug-close", "BUG-2", "--status", "fixed", "--reason",
                          "fixed outside the pipeline", "--commit", _PD_SHA,
                          "--project-dir", proj])

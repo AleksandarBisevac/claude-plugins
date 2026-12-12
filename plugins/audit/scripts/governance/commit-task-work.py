@@ -37,7 +37,9 @@ carries it.
 
 THE INDEX RIDES WITH THE SHARD IT NAMES - ONE INVARIANT (`_invariants.owned_index`).
 The part of the index a phase owns - its tasks' fileIndex rows, the bug links its
-shard completes, its stub's mirrored keys - equals what its shard derives, and
+shard completes, its stub's mirrored keys - equals what its shard derives; a
+changed row of a bug no task holds (`taskId` empty or naming no task of any
+shard) rides whole from the working index, since no phase owns it; and
 everything else is the parent's, unchanged. Rows are a set: a file a task stopped
 declaring, or a task moved to another phase, takes its row with it. So a task
 added mid-phase (`/audit:task add` writes both files), a scope widened during the
@@ -47,7 +49,8 @@ stays in the working tree: the rest of the shared index is what two parallel
 phases would meet on. The bytes are built by `stage_and_commit` against the
 parent the commit is ACTUALLY made on (`_scoped_commit.blob_builder`), never an
 earlier read, so another session's index commit landing in between is kept, not
-undone. The owned part is derived from ONE read of the shard, and the shard is
+undone - including its close of a bug no task holds, over which the working row
+read at the decision is the older side (`newer_bugs_kept`). The owned part is derived from ONE read of the shard, and the shard is
 committed at the bytes of that same read (`_scoped_commit.paired_blobs`), never
 restaged from the working file: a shard written while the commit runs - a task
 added beside it - stays in the working tree for the next commit, and cannot be
@@ -527,7 +530,60 @@ def with_index(git_root, targets, carry):
     out["kinds"] = dict(targets["kinds"])
     out["kinds"][rel] = _scoped_commit.IN_INDEX
     return out, _scoped_commit.paired_blobs(
-        carry, out["kinds"], _scoped_commit.blob_builder(git_root, carry))
+        carry, out["kinds"], newer_bugs_kept(git_root, carry))
+
+
+def decided_carry(phase, manifest_path, git_root):
+    """`_scoped_commit.index_to_carry`, with `decidedAt`: the commit HEAD was
+    at before any of it was read (None on an unborn branch).
+
+    BEFORE, because the working index is read inside: a close committed between
+    that read and a later look at HEAD would seem already known, and the older
+    working row would be committed over it."""
+    code, out, _err = _scoped_commit.run_git(git_root, ["rev-parse", "HEAD"])
+    carry = _scoped_commit.index_to_carry(phase, manifest_path, git_root)
+    if not carry:
+        return carry
+    return dict(carry, decidedAt=out.strip() if code == 0 else None)
+
+
+def _bugs_by_id(index):
+    return dict((b.get("id"), b) for b in ((index or {}).get("bugs") or [])
+                if isinstance(b, dict))
+
+
+def newer_bugs_kept(git_root, carry):
+    """`_scoped_commit.blob_builder` over the parent's index, with the parent's
+    row kept for a bug this phase's shard does not link that another commit
+    moved since `carry["decidedAt"]`.
+
+    A task commit takes no index lock, and the working index was read when the
+    commit was decided, so over such a row it is the older side: taking it would
+    reopen a bug the other commit closed."""
+    build = _scoped_commit.blob_builder(git_root, carry)
+
+    def kept(head):
+        data, why = build(head)
+        if data is None:
+            return data, why
+        doc = json.loads(data.decode("utf-8"))
+        landed = _bugs_by_id(_invariants.json_at(git_root, head, carry["rel"]))
+        known = _bugs_by_id(_invariants.json_at(
+            git_root, carry["decidedAt"], carry["rel"]))
+        linked = set(t.get("bugId")
+                     for t in ((carry.get("body") or {}).get("tasks") or [])
+                     if isinstance(t, dict))
+        newer = set(bid for bid, row in _bugs_by_id(doc).items()
+                    if bid not in linked and row != landed.get(bid)
+                    and landed.get(bid) != known.get(bid))
+        if not newer:
+            return data, why
+        rows = [landed.get(b.get("id"))
+                if isinstance(b, dict) and b.get("id") in newer else b
+                for b in doc["bugs"]]
+        doc["bugs"] = [b for b in rows if b is not None]
+        return _scoped_commit.index_bytes(doc, carry), why
+    return kept
 
 
 def index_lines(needs):
@@ -545,6 +601,11 @@ def index_lines(needs):
                    "phase's tasks no longer declare"
                    % (_scoped_commit.rows_named(needs["dropped"]),))
     for bid, tid in needs.get("bugLinks") or []:
+        if tid is None:
+            out.append("index: carried with the row of %s, a bug no task "
+                       "holds - no phase's commit would otherwise record it"
+                       % (bid,))
+            continue
         out.append("index: carried, because this shard links %s to %s and the "
                    "index holds that link's other half - one without the other "
                    "records a manifest that does not validate" % (bid, tid))
@@ -1309,7 +1370,7 @@ def _commit_work(manifest, phase, task, manifest_path, project, git_root,
     # index rides with it, so the plan HEAD records validates. A row the working
     # index lacks as well is refused: the working plan is broken there and
     # `reindex` is its repair, not this commit.
-    carry = _scoped_commit.index_to_carry(phase, manifest_path, git_root)
+    carry = decided_carry(phase, manifest_path, git_root)
     refusal = _scoped_commit.unheld_rows_refusal((carry or {}).get("unheld"))
     if refusal:
         answer = _scoped_commit.answer(skipped, refused=refusal)
@@ -1765,7 +1826,7 @@ def state_index(phase, manifest_path, git_root, carry):
             "tree: %s" % ("; and ".join(why),))
     if carry.get("doc") is None:
         return None, None, [left]
-    return "needs", _scoped_commit.blob_builder(git_root, carry), [left]
+    return "needs", newer_bugs_kept(git_root, carry), [left]
 
 
 def record_state_row(project, phase_id, nonce, config=None):
@@ -1836,7 +1897,7 @@ def _commit_state(manifest, phase, manifest_path, project, git_root, subject,
                             config=config)
     allowed, skipped = targets["paths"], targets["skipped"]
     phase_id = str((phase or {}).get("id"))
-    carry = _scoped_commit.index_to_carry(phase, manifest_path, git_root)
+    carry = decided_carry(phase, manifest_path, git_root)
 
     # BEFORE STAGING, so a refusal leaves the git index exactly as it was found.
     # The index is not among `allowed` here: what somebody staged of it is not

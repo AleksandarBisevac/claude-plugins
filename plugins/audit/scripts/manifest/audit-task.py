@@ -15532,6 +15532,13 @@ def cmd_bug_add(args, out):
                            args, project, config, mpath, out))
 
 
+def _taskless_bug_line(bug_id):
+    """What a verb that wrote a bug no task holds says about committing it
+    (`_invariants.owned_index` is what makes it true)."""
+    return ("  no task holds %s: the next commit that carries the plan from "
+            "this checkout carries its row" % (bug_id,))
+
+
 def _locked_bug_add(args, project, config, mpath, out):
     """Append one bug to `bugs[]`, under lock, in `_BUG_TEMPLATE_KEYS`' shape.
 
@@ -15641,6 +15648,7 @@ def _locked_bug_add(args, project, config, mpath, out):
         return 0
     out("[audit-task] %s" % (summary,))
     out("  next: /audit:bug fix %s when it is ready to be worked" % (bug_id,))
+    out(_taskless_bug_line(bug_id))
     _report_tail(out, jres, "bug.add", warnings, written_manifest, written,
                  index_note)
     return 0
@@ -15852,6 +15860,8 @@ def _locked_bug_close(args, project, config, mpath, out):
                        index_note))
         return 0
     out("[audit-task] %s" % (summary,))
+    if owner is None:
+        out(_taskless_bug_line(bug_id))
     _report_tail(out, jres, "bug.close", warnings, written_manifest, written,
                  index_note)
     return 0

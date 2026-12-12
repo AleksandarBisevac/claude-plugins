@@ -397,7 +397,8 @@ COMMIT_SCOPE_BASIS = ("git show --name-only <task.commit>, against what that "
                       "allows a task commit to stage - "
                       "plus the index when it is exactly its parent's with this "
                       "phase's owned part derived from the committed shard "
-                      "(`owned_index`), and, read as before, rows a previous "
+                      "(`owned_index`, which also takes each changed row of a bug "
+                      "no task holds), and, read as before, rows a previous "
                       "release's recorder appended to a ledger file under the "
                       "evidence directory (`frozen_rows_appended`)")
 
@@ -589,7 +590,54 @@ def _owned_rows(file_index, owned, derived):
     return out, added, dropped
 
 
-def owned_index(base_index, source_index, shard_now, shard_parent, phase_id):
+def other_shards(index_doc, phase_id, read):
+    """The documents of every phase of `index_doc` but `phase_id`, or None when
+    one of them cannot be read - a set with a hole in it cannot say that no
+    shard holds a task. `read` takes a stub's `shard` value and answers its
+    document or None; a phase held inline is its own document."""
+    docs = []
+    for stub in (index_doc or {}).get("phases") or []:
+        if not isinstance(stub, dict) or str(stub.get("id")) == str(phase_id):
+            continue
+        doc = read(stub["shard"]) if stub.get("shard") else stub
+        if not isinstance(doc, dict):
+            return None
+        docs.append(doc)
+    return docs
+
+
+def shards_at(git_root, rev, index_rel, index_doc, phase_id):
+    """`other_shards` as commit `rev` holds them, `index_doc` being the index
+    whose stubs name them and `index_rel` where that index sits."""
+    return other_shards(index_doc, phase_id, lambda name: json_at(
+        git_root, rev, posixpath.normpath(
+            posixpath.join(posixpath.dirname(index_rel), name))))
+
+
+def _no_task_holds(bug, before, shard_now, elsewhere):
+    """True when no task holds the bug row `bug`: its `taskId` is empty or names
+    no task of any shard, and no task's `bugId` names it. `before` is the base's
+    row, or None; `elsewhere` answers the other phases' documents.
+
+    THE SHARDS ARE ASKED ONLY WHEN THEY COULD SAY OTHERWISE. A row that had no
+    task in the base and has none now is linked by no shard of a plan that
+    validates; a row naming a task, or one that just lost its task, may still
+    be held by another phase's shard, and with no answer it is not taken."""
+    tid = bug.get("taskId")
+    if not tid and not (before or {}).get("taskId"):
+        return True
+    others = elsewhere()
+    if others is None:
+        return False
+    shards = list(others) + [shard_now]
+    return not any(tid in _task_ids_of(shard) for shard in shards) \
+        and not any(isinstance(task, dict) and task.get("bugId") == bug["id"]
+                    for shard in shards
+                    for task in ((shard or {}).get("tasks") or []))
+
+
+def owned_index(base_index, source_index, shard_now, shard_parent, phase_id,
+                others=None):
     """`(changes, doc)` - `base_index` with the part of it phase `phase_id` OWNS
     set to what its shard derives, and `changes` saying what that moved.
 
@@ -602,12 +650,21 @@ def owned_index(base_index, source_index, shard_now, shard_parent, phase_id):
         its row with it - set to exactly the files `shard_now` declares;
       - each bug `shard_now` links (`task.bugId`) whose entry in
         `source_index` names that task back, taken whole from `source_index`;
+      - each bug no task holds (`_no_task_holds`) whose row in `source_index`
+        differs from `base_index`'s, taken whole from `source_index`. No
+        phase's commit would otherwise ever carry it, so a close would stay
+        open in every commit after it;
       - this phase's stub: its `_manifest_io._STUB_KEYS` mirrored from
         `shard_now`, and the stub taken from `source_index` when `base_index`
         has none (a new phase).
     Everything else is `base_index`'s, unchanged - the shared part of the index
     two parallel phases would meet on. `changes` is `{"rows", "dropped",
-    "bugLinks", "stub"}`; `doc` is None when `base_index` is not an object.
+    "bugLinks", "stub"}`, a `bugLinks` pair naming no task (None) for a bug no
+    task holds; `doc` is None when `base_index` is not an object.
+
+    `others()` answers the other phases' documents (`other_shards`), and is
+    called only when a bug row needs them; without it, or when it answers
+    None, only a row with no task before or after is known to be held by none.
     """
     changes = {"rows": [], "dropped": [], "bugLinks": [], "stub": []}
     if not isinstance(base_index, dict):
@@ -622,19 +679,34 @@ def owned_index(base_index, source_index, shard_now, shard_parent, phase_id):
     linked = dict((t.get("bugId"), t.get("id"))
                   for t in ((shard_now or {}).get("tasks") or [])
                   if isinstance(t, dict) and isinstance(t.get("bugId"), str))
-    whole = dict((b.get("id"), b) for b in (source.get("bugs") or [])
-                 if isinstance(b, dict) and b.get("id") in linked
-                 and b.get("taskId") == linked[b.get("id")])
     bugs = list(doc.get("bugs") or [])
-    held = [b.get("id") for b in bugs if isinstance(b, dict)]
+    held = dict((b.get("id"), b) for b in bugs if isinstance(b, dict))
+    asked = []
+
+    def elsewhere():
+        if not asked:
+            asked.append(others() if others else None)
+        return asked[0]
+
+    whole, tasks = {}, {}
+    for bug in source.get("bugs") or []:
+        bid = bug.get("id") if isinstance(bug, dict) else None
+        if not isinstance(bid, str) or not bid:
+            continue
+        if bid in linked:
+            if bug.get("taskId") == linked[bid]:
+                whole[bid], tasks[bid] = bug, linked[bid]
+        elif bug != held.get(bid) \
+                and _no_task_holds(bug, held.get(bid), shard_now, elsewhere):
+            whole[bid], tasks[bid] = bug, None
     for i, bug in enumerate(bugs):
         if isinstance(bug, dict) and bug.get("id") in whole \
                 and bug != whole[bug["id"]]:
             bugs[i] = json.loads(json.dumps(whole[bug["id"]]))
-            changes["bugLinks"].append((bug["id"], linked[bug["id"]]))
+            changes["bugLinks"].append((bug["id"], tasks[bug["id"]]))
     for bid in [b for b in whole if b not in held]:
         bugs.append(json.loads(json.dumps(whole[bid])))
-        changes["bugLinks"].append((bid, linked[bid]))
+        changes["bugLinks"].append((bid, tasks[bid]))
     if bugs or "bugs" in doc:
         doc["bugs"] = bugs
     if isinstance(shard_now, dict):
@@ -667,7 +739,9 @@ def _commit_carries_needs(git_root, sha, parent, index_rel, phase_file_rel,
     _changes, doc = owned_index(
         json_at(git_root, parent, index_rel), committed,
         json_at(git_root, sha, phase_file_rel),
-        json_at(git_root, parent, phase_file_rel), phase_id)
+        json_at(git_root, parent, phase_file_rel), phase_id,
+        others=lambda: shards_at(git_root, sha, index_rel, committed,
+                                 phase_id))
     return doc is not None and doc == committed
 
 
@@ -732,7 +806,8 @@ def commit_scope(phase, git_root, git_root_rel, phase_file_rel, index_rel,
     ONE EXCEPTION, READ OFF GIT: a commit whose index is exactly its parent's
     with this phase's owned part - its tasks' fileIndex rows, the bug links its
     shard completes, its stub's mirrored keys - derived from the shard it
-    recorded (`owned_index`, the function the writer builds the index with).
+    recorded, and the changed rows of bugs no task holds (`owned_index`, the
+    function the writer builds the index with).
     Those halves live one in each file, so that commit is the only one
     recording a manifest that validates, and `commit-task-work.py` carries the
     index for exactly that reason; any other index change in a task commit is
@@ -799,8 +874,8 @@ def commit_scope(phase, git_root, git_root_rel, phase_file_rel, index_rel,
                     "%s: commit %s staged the manifest INDEX (%s), and it is "
                     "not its parent's with only this phase's own part - its "
                     "tasks' fileIndex rows, the bug links it completes, its "
-                    "stub - derived from the shard it committed, the one "
-                    "change a task commit carries the index for. Beyond that "
+                    "stub - derived from the shard it committed, with the "
+                    "rows of bugs no task holds. Beyond that "
                     "part, the index is what parallel phases would then "
                     "conflict on"
                     % (tid, sha[:12], index_rel), "%s %s" % (tid, index_rel), sha))

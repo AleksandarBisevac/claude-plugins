@@ -2732,6 +2732,96 @@ def _root_below_scope_cases(check):
           and "`test/gen/r.txt` in the plan's spelling" in twin["breaches"][0])
 
 
+# --- a bug no task holds -------------------------------------------------------
+def _bug(bid, status="open", task=None):
+    return {"id": bid, "title": bid, "status": status, "taskId": task}
+
+
+def _taskless_bug_cases(check):
+    """The part of the index no phase owns by a link: the row of a bug no task
+    holds rides the next commit that carries the plan, and the writer and the
+    grader read that off one function."""
+    base = {"bugs": [_bug("BUG-1")], "phases": []}
+    shard = {"id": "P1", "tasks": [{"id": "P1.1", "files": []}]}
+    closed = _bug("BUG-1", "fixed")
+    changes, doc = M.owned_index(base, {"bugs": [closed, _bug("BUG-2")]},
+                                 shard, shard, "P1")
+    check("tb1 RED-FIRST: a closed bug with no task is taken whole from the "
+          "source index, a filed one is appended, and each is reported with no "
+          "task: %r" % ((doc.get("bugs"), changes["bugLinks"]),),
+          doc.get("bugs") == [closed, _bug("BUG-2")]
+          and changes["bugLinks"] == [("BUG-1", None), ("BUG-2", None)])
+
+    other = {"id": "P2", "tasks": [{"id": "P2.1", "bugId": "BUG-1"}]}
+    held = _bug("BUG-1", "fixed", "P2.1")
+    gone = _bug("BUG-1", "fixed", "P9.9")
+    linked_base = {"bugs": [_bug("BUG-1", "open", "P2.1")], "phases": []}
+
+    def took(base_doc, row, others):
+        return M.owned_index(base_doc, {"bugs": [row]}, shard, shard, "P1",
+                             others=others)[1]["bugs"] == [row]
+
+    got = (took(base, held, lambda: [other]),
+           took(linked_base, closed, lambda: [other]),
+           took(base, gone, lambda: [{"id": "P2", "tasks": []}]),
+           took(base, gone, lambda: None),
+           took(base, gone, None))
+    check("tb2 a bug a task of another phase holds is not carried - by its "
+          "`taskId`, or by that task's `bugId` once the row has lost its own - "
+          "while a `taskId` naming no task of any shard is, and shards that "
+          "cannot be read say nothing: %r" % (got,),
+          got == (False, False, True, False, False))
+
+    root = _harness.fixture_root("iv-taskless-")
+    try:
+        index_rel = "docs/audit/audit-plan.json"
+        shard_rel = "docs/audit/phases/P1.json"
+        one = {"id": "P1", "title": "P1", "status": "pending",
+               "tasks": [{"id": "P1.1", "files": ["a.py"]}]}
+        two = {"id": "P2", "title": "P2", "status": "pending",
+               "tasks": [{"id": "P2.1", "files": [], "bugId": "BUG-2"}]}
+        index = {"fileIndex": {"a.py": ["P1.1"]},
+                 "bugs": [_bug("BUG-1"), _bug("BUG-2", "open", "P2.1")],
+                 "phases": [{"id": p["id"], "title": p["id"],
+                             "status": "pending",
+                             "shard": "phases/%s.json" % p["id"]}
+                            for p in (one, two)]}
+        os.makedirs(os.path.join(root, "docs", "audit", "phases"))
+        _git(root, "init", "-q")
+        _git(root, "config", "user.email", "t@example.invalid")
+        _git(root, "config", "user.name", "t")
+        _write(os.path.join(root, "a.py"), "0\n")
+        _write_json(os.path.join(root, shard_rel), one)
+        _write_json(os.path.join(root, "docs/audit/phases/P2.json"), two)
+        _write_json(os.path.join(root, index_rel), index)
+        _git(root, "add", "-A")
+        _git(root, "commit", "-q", "-m", "base")
+
+        def graded(bug_at, row, text):
+            index["bugs"][bug_at] = row
+            _write_json(os.path.join(root, index_rel), index)
+            _write(os.path.join(root, "a.py"), text)
+            _git(root, "commit", "-q", "-m", text.strip(), "--", "a.py",
+                 index_rel)
+            task = dict(one["tasks"][0], commit=_head(root))
+            return M.commit_scope(dict(one, tasks=[task]), root, ".",
+                                  shard_rel, index_rel, "docs/audit/journal",
+                                  "docs/audit/evidence")
+
+        first = graded(0, closed, "1\n")
+        check("tb3 RED-FIRST: a task commit carrying the index for the close of "
+              "a bug no task holds is in scope: %r" % (first.get("breaches"),),
+              first.get("verdict") == M.CLEAN)
+        second = graded(1, _bug("BUG-2", "fixed", "P2.1"), "2\n")
+        check("tb4 ...and one carrying the row of a bug another phase's task "
+              "holds is still a breach naming the index: %r"
+              % (second.get("breaches"),),
+              len(second.get("breaches") or []) == 1
+              and index_rel in second["breaches"][0])
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def _selftest():
     def body(check):
         _scrubbed_baseline_cases(check)
@@ -2741,6 +2831,7 @@ def _selftest():
         _harness.stage(check, "ns-block", _nested_scope_cases)
         _harness.stage(check, "os-block", _outputs_scope_cases)
         _harness.stage(check, "ob-block", _root_below_scope_cases)
+        _harness.stage(check, "tb-block", _taskless_bug_cases)
     return _harness.run(body)
 
 

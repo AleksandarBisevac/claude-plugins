@@ -4253,6 +4253,21 @@ the module docstring rather than left for a reader to discover: a dropped stash,
 another clone, and the manifest states written between two commits, which it counts from the
 journal's `stateHash` rows instead of passing over.
 
+**A bug no task holds rides the next commit that carries the plan.** `owned_index` takes a bug
+row whole from the source index when its `taskId` is empty or names no task of any shard, no
+task's `bugId` names it, and the row differs from the base index's; `changes["bugLinks"]` reports
+it with no task. No phase owns such a row, so a close or a report would otherwise reach git only
+through a state commit that carried the index whole, and the committed plan would go on calling a
+closed bug open. The consequence is deliberate: a bug filed with no task reaches the branch with
+the next task commit, so a filed bug the status gate fails on turns CI red there. A bug a task of
+another phase holds is still that phase's to carry. The other phases' shards are read
+(`other_shards`) only when a row names a task or has just lost one; the writer asks both HEAD's
+copies and the working ones, the grader the commit's own, and a shard that cannot be read leaves
+such a row where it is. A task commit takes no index lock, so the writer also keeps the parent's
+row of a bug its shard does not link when another commit moved it after the decision
+(`commit-task-work.py` `newer_bugs_kept`, with HEAD recorded before the working index is read):
+the working row is then the older side.
+
 ### `plugins/audit/scripts/governance/_evidence_io.py`
 Where a test-execution record lives, and what it is allowed to say.
 
@@ -5420,7 +5435,8 @@ directory holds only rows an earlier release wrote, so nothing of it is staged; 
 
 **One invariant holds the index** (`_invariants.owned_index`): the part a phase owns — its tasks'
 fileIndex rows, the bug links its shard completes, its stub's mirrored `_STUB_KEYS` — equals what
-its shard derives, and everything else is the parent's, unchanged. Rows are a set: the owned tasks
+its shard derives; a changed row of a bug no task holds rides whole from the working index (the
+`_invariants.py` section says why); and everything else is the parent's, unchanged. Rows are a set: the owned tasks
 are those the shard holds or its parent copy held, so a file a task stopped declaring, or a task
 moved to another phase, takes its row with it. The validator refuses either half of a pair alone,
 so a task added mid-phase — `/audit:task add` writes both files — a scope widened during the
@@ -5432,7 +5448,8 @@ parent the commit is actually made on (`blob_builder`), so another session's ind
 in between is kept rather than undone. A row the working index lacks as well is refused, naming
 `audit-task.py reindex`, because the working plan itself does not validate there.
 `_invariants.commit_scope()` grades with the same function from git afterwards: the committed
-index must equal its parent's with the owned part derived from the committed shard.
+index must equal its parent's with the owned part derived from the committed shard, and the
+changed rows of bugs no task holds.
 
 **How the exclusion is enforced rather than intended.** Paths are staged explicitly (never
 `git add -A`), the git index is read *before* staging so work somebody else had already staged

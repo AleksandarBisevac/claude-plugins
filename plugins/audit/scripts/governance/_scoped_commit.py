@@ -1997,6 +1997,21 @@ def _document(path):
         return None, None
 
 
+def _shards_elsewhere(git_root, head, index_rel, parent, working, phase_id):
+    """The other phases' documents as `head` holds them AND as the working tree
+    does, or None when either cannot be read whole. Both, because a task linking
+    a bug in a shard not committed yet still holds it, and so does one git
+    holds that the working tree has since unlinked."""
+    base = os.path.join(git_root, os.path.dirname(index_rel))
+    at_head = _invariants.shards_at(git_root, head, index_rel, parent, phase_id)
+    on_disk = _invariants.other_shards(
+        working, phase_id,
+        lambda name: _document(os.path.join(base, name))[1])
+    if at_head is None or on_disk is None:
+        return None
+    return at_head + on_disk
+
+
 def index_to_carry(phase, manifest_path, git_root):
     """`{"rel", "shardRel", "phaseId", "head", "now", "nowBytes", "body",
     "bodyBytes", "needs", "doc", "unheld"}` - what the working shard of `phase`
@@ -2032,7 +2047,9 @@ def index_to_carry(phase, manifest_path, git_root):
     pid = str((phase or {}).get("id"))
     head = _invariants.json_at(git_root, "HEAD", rel)
     needs, doc = _invariants.owned_index(
-        head, now, body, _invariants.json_at(git_root, "HEAD", shard_rel), pid)
+        head, now, body, _invariants.json_at(git_root, "HEAD", shard_rel), pid,
+        others=lambda: _shards_elsewhere(git_root, "HEAD", rel, head, now,
+                                         pid))
     lacking = index_rows_owed(now, body) if isinstance(now, dict) else []
     return {"rel": rel, "shardRel": shard_rel, "phaseId": pid, "head": head,
             "now": now if isinstance(now, dict) else None,
@@ -2083,7 +2100,10 @@ def blob_builder(git_root, carry, base=None):
         _changes, doc = _invariants.owned_index(
             base if base is not None else parent, carry["now"], carry["body"],
             _invariants.json_at(git_root, head, carry["shardRel"]),
-            carry["phaseId"])
+            carry["phaseId"],
+            others=lambda: _shards_elsewhere(
+                git_root, head, carry["rel"], parent, carry["now"],
+                carry["phaseId"]))
         if doc is None:
             return None, ("the index %s holds at %s could not be read, so the "
                           "part this phase owns cannot be laid over it"

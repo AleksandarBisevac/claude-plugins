@@ -3825,7 +3825,8 @@ def _add_task(fx, path=ADDED):
     sys.stderr = io.StringIO()
     try:
         code = AT.main(["add", "Added mid-phase", "--phase", PHASE, "--files",
-                        path, "--project-dir", fx["root"]], out=lines.append)
+                        path, "--tests-mode", "gate-only", "--project-dir",
+                        fx["root"]], out=lines.append)
     finally:
         sys.stderr = held
     added = [t.get("id") for t in _mio.read_json(fx["shard"])["tasks"]
@@ -4138,6 +4139,142 @@ def _owned_index_cases(check, repos):
           and "P2.2" in printed[0] and sha == "d" * 40 and len(lines) == 1
           and "P2.2" in lines[0]
           and dp._state_answer(json.dumps({"commit": "e" * 40}))[1] == [])
+
+
+def _audit_task(fx, *argv):
+    """`(code, text)` of one real `/audit:task` verb, stderr swallowed."""
+    lines = []
+    held = sys.stderr
+    sys.stderr = io.StringIO()
+    try:
+        code = AT.main(list(argv) + ["--project-dir", fx["root"]],
+                       out=lines.append)
+    finally:
+        sys.stderr = held
+    return code, "\n".join(lines)
+
+
+def _filed_bug(fx):
+    """`(code, bugId)` of the real `bug-add`, its row then committed open."""
+    code, _text = _audit_task(fx, "bug-add", "CI is red", "--severity", "low",
+                              "--description", "the job fails")
+    bid = (_mio.read_json(fx["manifest"]).get("bugs") or [{}])[-1].get("id")
+    _commit_head_index(
+        fx, lambda ix: ix.update(bugs=_mio.read_json(fx["manifest"])["bugs"]),
+        "chore(audit-index): the bug as filed")
+    return code, bid
+
+
+def _bug_at(fx, sha, bid):
+    return ([b for b in _index_at(fx, sha).get("bugs") or []
+             if b.get("id") == bid] or [{}])[0]
+
+
+@_own_repos
+def _taskless_bug_commit_cases(check, repos):
+    """A bug no task links is owned by no phase, so the next task commit is
+    where its close has to land."""
+    fx = repos.make()
+    acode, bid = _filed_bug(fx)
+    ccode, _text = _audit_task(fx, "bug-close", bid, "--status", "fixed",
+                               "--reason", "fixed by hand")
+    _dirty_work(fx)
+    _gate(fx)
+    before = _head(fx)
+    code, text = _run(fx)
+    made = _head(fx)
+    closed = _bug_at(fx, made, bid)
+    _manifest, phase, task = _phase_and_task(fx)
+    task["commit"] = made
+    graded = _invariants.commit_scope(
+        phase, fx["root"], ".", SHARD_REL, INDEX_REL,
+        "docs/audit/journal", "docs/audit/evidence")
+    check("tbc1 RED-FIRST: a task commit made after closing a bug no task links "
+          "holds that bug closed at the new commit, says why the index rode, "
+          "and is graded in scope: %r"
+          % (((acode, ccode, code), closed.get("status"),
+              graded.get("breaches"), text[-300:]),),
+          (acode, ccode, code) == (0, 0, 0) and made != before
+          and closed.get("status") not in (None, "open")
+          and ("row of %s, a bug no task holds" % (bid,)) in text
+          and not graded.get("breaches"))
+
+    fx = repos.make()
+    _acode, bid = _filed_bug(fx)
+    other_path = os.path.join(os.path.dirname(fx["shard"]), "P2.json")
+    other = _mio.read_json(other_path)
+    other["tasks"][0]["bugId"] = bid
+    TI._write_json(other_path, other)
+    index = _mio.read_json(fx["manifest"])
+    for bug in index["bugs"]:
+        if bug.get("id") == bid:
+            bug.update(taskId=other["tasks"][0]["id"], status="in_progress")
+    TI._write_json(fx["manifest"], index)
+    _dirty_work(fx)
+    _gate(fx)
+    before = _head(fx)
+    code, text = _run(fx)
+    made = _head(fx)
+    left = _bug_at(fx, made, bid)
+    check("tbc2 a bug a task of another phase links, in a shard not committed "
+          "yet, keeps its committed row - carrying it would record half a "
+          "link: %r" % ((code, left.get("status"), left.get("taskId"),
+                         text[-300:]),),
+          code == 0 and made != before and left.get("status") == "open"
+          and not left.get("taskId"))
+
+    # --- another session closes the bug while this commit is being made ------
+    # Both windows: after the decision, and between the decision's own reads.
+    for cid, name, when in (
+            ("tbc3", "commit_with_rows",
+             "after this commit was decided and before it is made"),
+            ("tbc4", "_document",
+             "while the decision is still reading, just after the working "
+             "index")):
+        fx = repos.make()
+        _acode, bid = _filed_bug(fx)
+        _add_task(fx)           # so the index rides whatever the bug does
+        _dirty_work(fx)
+        _gate(fx)
+        before = _head(fx)
+        real = getattr(_scoped_commit, name)
+        closed = []
+        setattr(_scoped_commit, name, _racing_close(fx, bid, name, real,
+                                                    closed))
+        try:
+            code, text = _run(fx)
+        finally:
+            setattr(_scoped_commit, name, real)
+        made = _head(fx)
+        kept = _bug_at(fx, made, bid)
+        check("%s RED-FIRST: another session commits the close of a bug no task "
+              "holds %s - the new commit, made on that one, still holds it "
+              "closed: %r" % (cid, when, (code, kept.get("status"),
+                                          text[-300:])),
+              code == 0 and bool(closed) and made not in (before, closed[0])
+              and kept.get("status") == "fixed")
+
+
+def _racing_close(fx, bid, name, real, closed):
+    """`real` (`_scoped_commit.<name>`) with another session's commit closing
+    `bid` landing once: before `commit_with_rows` runs, or just after
+    `_document` has read the working index. The commit's SHA goes to `closed`."""
+    def close():
+        closed.append(_commit_head_index(
+            fx, lambda ix: [b.update(status="fixed") for b in ix["bugs"]
+                            if b.get("id") == bid],
+            "chore(audit-index): another session closes the bug"))
+
+    def racing(*args, **kwargs):
+        if name == "commit_with_rows":
+            close()
+            return real(*args, **kwargs)
+        got = real(*args, **kwargs)
+        if not closed and os.path.basename(args[0]) \
+                == os.path.basename(fx["manifest"]):
+            close()
+        return got
+    return racing
 
 
 # --- the state commit: the record of a run, without the work it ran on -------
@@ -5724,6 +5861,7 @@ STAGES = (("nm-block", "_no_maintenance_cases"),
           ("ec-block", "_earlier_commit_cases"),
           ("ov-block", "_one_verb_cases"),
           ("oi-block", "_owned_index_cases"),
+          ("tbc-block", "_taskless_bug_commit_cases"),
           ("st-block", "_state_cases"),
           ("ss-block", "_state_staging_cases"),
           ("si-block", "_state_index_cases"),
