@@ -2660,7 +2660,8 @@
       "P207.13-wcw",
       "P207.14-wcw",
       "P209.5-9dw",
-      "P209.19-eiv"
+      "P209.19-eiv",
+      "P209.22-eiv"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -19656,6 +19657,38 @@
       "reportedAt": "2026-12-12T01:20:02Z",
       "reportedBy": "full-gate.py --ci-run",
       "description": "CI run 48905128164 of phase P209 on ci/p209 at 0d281c64ec4b55fa8ec7199327f883e1dc6e72cf ended failure. Failed jobs: lint + manifests + e2e (linux). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48905128164 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-125-eiv",
+      "title": "CI red on ci/p209 at cd04f78 (run 48912096690)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-12T01:56:07Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48912096690 of phase P209 on ci/p209 at cd04f788ac45ab1647bf4b72f9a6567999f74e6b ended failure. Failed jobs: lint + manifests + e2e (linux). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48912096690 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-126-eiv",
+      "title": "CI red on ci/p209 at 9ec9402 (run 48916020629)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-12T02:20:53Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48916020629 of phase P209 on ci/p209 at 9ec9402716c17618aae09be77a4f0dc1325af124 ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (linux, floor 2), selftests (windows, plain 1), selftests (linux, plain 2), selftests (linux, stress 2), selftests (windows, plain 4). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48916020629 Filed by full-gate.py --ci-run.",
       "repro": null,
       "expected": null,
       "actual": null,
