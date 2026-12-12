@@ -154,6 +154,16 @@ def _cases(check):
           and M.validate_config({"ui": {"themee": "x"}})[1] != [])
     f, w = M.validate_config({"usage": {"authorMode": "nope"}})
     check("usage.authorMode enum enforced", any("authorMode" in x for x in f))
+    # a privacy switch must not be read from a spelling: "false" is a string and
+    # would otherwise be accepted, then read as the default (on)
+    for bad in ("false", 0, None, []):
+        f, w = M.validate_config({"usage": {"shareInJournal": bad}})
+        check("usage.shareInJournal %r is refused as non-boolean" % (bad,),
+              any("usage.shareInJournal must be a boolean" in x for x in f))
+    for good in (True, False):
+        f, w = M.validate_config({"usage": {"shareInJournal": good}})
+        check("usage.shareInJournal %r is accepted and not an unknown key" % (good,),
+              f == [] and not any("shareInJournal" in x for x in w))
     f, w = M.validate_config({"usage": {"maxScanBytes": -1}})
     check("negative usage.maxScanBytes -> finding",
           any("maxScanBytes" in x for x in f))

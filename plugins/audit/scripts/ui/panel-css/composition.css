@@ -21,7 +21,9 @@
  overflow-x:auto;-webkit-overflow-scrolling:touch}
 table.comp{width:100%;border-collapse:separate;border-spacing:0;font-size:.85rem}
 table.comp th,table.comp td{padding:var(--sp-1) var(--sp-1);border-bottom:1px solid var(--border);text-align:left;vertical-align:middle}
-table.comp thead th{position:sticky;top:0;z-index:1;background:var(--surface-2);color:var(--muted);
+/* No sticky header here: the frame above is overflow-x:auto and never scrolls
+   vertically, so a header sticks to a box that does not move and never engages. */
+table.comp thead th{background:var(--surface-2);color:var(--muted);
  font-size:.62rem;text-transform:uppercase;letter-spacing:.05em}
 table.comp tbody tr:last-child td{border-bottom:none}
 tr.phase{cursor:pointer}

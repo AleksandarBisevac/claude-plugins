@@ -349,7 +349,133 @@ function uExport(facts){
   toast(plural(facts.length,'row')+' exported to '+name);
  }catch(e){toast('export failed: '+e,'err');}}
 
+// --- fact basis ----------------------------------------------------------------
+// A fact is read from the ledger (metered per turn) or from the journal (one total
+// per session and model, one timestamp). A person's figure can hold both, and a
+// figure that does not say so reads as one thing it is not. The words for each
+// basis are served (`USAGE.factBasis.words`) and shown as served.
+/**
+ * Tokens by basis over some facts.
+ * @param {UsageFact[]} facts Any rows; not narrowed by this function.
+ * @returns {{ledger: number, journal: number, unknown: number}} `unknown` is
+ *   the tokens of a fact that names no basis - a payload without the column -
+ *   kept apart rather than counted as ledger, so a missing basis is shown as
+ *   missing.
+ */
+function uBasisSplit(facts){const s={ledger:0,journal:0,unknown:0};
+ for(const f of facts){const b=f[F.basis];
+  s[b==='ledger'||b==='journal'?b:'unknown']+=f[F.tokens];}
+ return s;}
+/**
+ * The short statement of a split: which basis, or how much from each.
+ * @param {{ledger: number, journal: number, unknown: number}} s uBasisSplit().
+ * @returns {string} 'ledger', 'journal', 'ledger 1.2K (60%), journal 800 (40%)',
+ *   or 'not recorded' when no fact names its basis.
+ */
+function uBasisShort(s){
+ const parts=['ledger','journal'].filter(k=>s[k]>0),tot=s.ledger+s.journal+s.unknown;
+ if(!parts.length)return s.unknown>0?'not recorded':'none';
+ if(parts.length===1&&!s.unknown)return parts[0];
+ return parts.map(k=>k+' '+uTok(s[k])+' ('+uPct(uShare(s[k],tot))+')')
+  .concat(s.unknown?['not recorded '+uTok(s.unknown)]:[]).join(', ');}
+/**
+ * The served words for each basis a split holds, one sentence apiece.
+ * @param {{ledger: number, journal: number, unknown: number}} s uBasisSplit().
+ * @returns {string[]} Empty when the payload served no words.
+ */
+function uBasisWords(s){const w=(USAGE.factBasis||{}).words||{};
+ return ['ledger','journal'].filter(k=>s[k]>0&&w[k]).map(k=>k+': '+w[k]);}
+/**
+ * The basis line under the person header: where this person's figure was read
+ * from, over the same all-time rows the header sums.
+ * @returns {Array<HTMLElement>} Empty unless an author filter is on and that
+ *   author has rows - the header it sits under is empty in the same case.
+ */
+function uPersonBasis(){
+ if(!UF.author)return[];
+ const mine=USAGE.facts.filter(f=>f[F.author]===UF.author);
+ if(!mine.length)return[];
+ const s=uBasisSplit(mine);
+ return[el('div',{class:'mut small','data-pbasis':uBasisShort(s)},
+  'Basis: '+uBasisShort(s)+(uBasisWords(s).length?' - '+uBasisWords(s).join('; '):'')
+  +'.')];}
+/**
+ * What the tab says about where its facts were read from, beside the context
+ * line and on the empty exit: why the journal was not read, or how many
+ * sessions each basis holds (and the combiner's no-author / no-token counts).
+ * @returns {HTMLElement|null} null when the payload served no `factBasis` - the
+ *   empty exit with a readable journal, or metering off.
+ */
+function uBasisNote(){
+ const b=(USAGE||{}).factBasis;
+ if(!b)return null;
+ if(b.readError)return el('div',{class:'unote','data-basis-error':'1'},
+  'The journal could not be read ('+b.readError+'), so these figures are the '
+  +'ledger\'s alone: anyone who ran sessions elsewhere is missing, and a '
+  +'"ledger" basis below is not the whole of the spend.');
+ return b.sessions?el('div',{class:'unote mut','data-basis-sessions':'1'},
+  'Sessions by basis: '+b.sessions+'.'):null;}
+/**
+ * The facts the hour-by-day views may draw: the ledger's own. A journal fact has
+ * ONE timestamp per session and no per-turn split, so placing it in an hour would
+ * draw a figure nobody recorded at that hour.
+ * @param {UsageFact[]} facts Rows the filter bar has already narrowed.
+ * @returns {{facts: UsageFact[], left: {n: number, tokens: number}}} `left`
+ *   is what was kept out, for uHourNote to state.
+ */
+function uHourFacts(facts){
+ const kept=[],out=facts.filter(f=>f[F.basis]==='journal');
+ for(const f of facts)if(f[F.basis]!=='journal')kept.push(f);
+ return{facts:kept,left:{n:out.length,tokens:out.reduce((a,f)=>a+f[F.tokens],0)}};}
+/**
+ * The note that says what the hour-by-day views left out.
+ * @param {{n: number, tokens: number}} left uHourFacts().left.
+ * @param {number} total Tokens of the whole selection, for the share.
+ * @returns {HTMLElement|null} null when nothing was left out, or when the ledger
+ *   is rolled to days and no hour view is drawn to leave anything out of.
+ */
+function uHourNote(left,total){
+ if(!left.n||USAGE.rolled)return null;
+ return el('div',{class:'unote mut','data-hournote':String(left.n)},
+  'Hour-by-day view: '+uTok(left.tokens)+' tokens ('+uPct(uShare(left.tokens,total))
+  +' of this selection) from the journal are left out. A journal row has one '
+  +'timestamp per session and no per-turn split, so it cannot be placed in an '
+  +'hour. The day views above include it.');}
+
 // --- render --------------------------------------------------------------------
+// The dimensions whose unattributed bucket is not drawn as a bar.
+const UNATTR_DIMS=['phase','task'];
+const UNATTR_POINTER='/audit:usage --attr unattributed';
+
+/**
+ * The one sentence that states the spend a ranked list leaves out - the bucket
+ * with no phase (or task) - worded exactly as `_usage_load.unattributed_block`
+ * words it for the report and the Markdown twin, but over the facts the filter
+ * bar has kept. Main loop is the facts whose agent is the orchestrator; the
+ * backfill part needs the plan's first task start, which the server computes
+ * (`USAGE.planStart`) and is left out when there is none or nothing predates it.
+ * @param {UsageFact[]} facts Rows the filter bar has already narrowed.
+ * @param {string} dim 'phase' or 'task'.
+ * @param {boolean} drawn Whether any bar sits above the note.
+ * @returns {HTMLElement|null} null when the bucket holds no tokens.
+ */
+function uUnattrNote(facts,dim,drawn){
+ const sum=a=>a.reduce((n,f)=>n+f[F.tokens],0);
+ const mine=facts.filter(f=>(f[F[dim]]||UNCAT)===UNCAT);
+ const got=sum(mine);if(!got)return null;
+ const main=sum(mine.filter(f=>f[F.agent]==='orchestrator'));
+ const start=USAGE.planStart;
+ const early=start?sum(mine.filter(f=>String(f[F.ts]).slice(0,10)<start)):0;
+ const text=(drawn?'':'No '+dim+' bars: every row here is unattributed. ')
+  +'Unattributed spend (no '+dim+') is '+uTok(got)+' tokens, '
+  +uPct(uShare(got,sum(facts)))+' of all spend: '+uTok(main)
+  +' in the main loop, '+uTok(got-main)+' in subagents. '
+  +(early?uTok(early)+' of it is dated before '+start+', the plan\'s first '
+   +'recorded task start - a first-run backfill of older transcripts. ':'')
+  +'It is not drawn as a bar, so it does not set the scale. List it with '
+  +UNATTR_POINTER+'.';
+ return el('div',{class:'unote mut'},text);}
+
 /**
  * One ranked list: a heading, a bar row per value, and the controls that page or
  * browse the rest.
@@ -363,9 +489,16 @@ function uExport(facts){
  */
 function uBars(facts,dim,title){
  const g=uAgg(facts,dim);if(!g.length)return[];
+ // The spend with no phase (or task) is not a phase: drawn as a bar it sets
+ // the peak and every real row shrinks to a sliver. It is left out of the bars
+ // and of the scale and stated once under them (`uUnattrNote`); `grand` still
+ // counts it, so a share stays a share of ALL spend.
+ const ranked=UNATTR_DIMS.includes(dim)?g.filter(x=>x[0]!==UNCAT):g;
  const grand=g.reduce((a,x)=>a+x[1][0],0);
+ const note=UNATTR_DIMS.includes(dim)?uUnattrNote(facts,dim,!!ranked.length):null;
+ if(!ranked.length)return note?[el('h2',{},title),note]:[];
  const limit=SHOWN[dim]||TOP;
- const head=g.slice(0,limit),tail=g.slice(limit);
+ const head=ranked.slice(0,limit),tail=ranked.slice(limit);
  const peak=Math.max(...head.map(x=>x[1][0]))||1;
  // The tokens no rate covers, per value: a value whose every token is one of
  // them has a cost of 0 that is not a price, and says 'unpriced' instead.
@@ -373,6 +506,12 @@ function uBars(facts,dim,title){
  for(const f of facts){const u=f[F.unpriced]||0;
   if(u){const key=f[F[dim]]||'--';unp.set(key,(unp.get(key)||0)+u);}}
  const costOf=(k,v)=>uAllUnpriced(v[0],unp.get(k)||0)?'unpriced':uCost(v[1]);
+ // Where each author's figure was read from, for the tooltip below: only the
+ // author list asks, so no other dimension pays for the pass.
+ const mineOf=new Map();
+ if(dim==='author')for(const f of facts)
+  mineOf.set(f[F.author],(mineOf.get(f[F.author])||[]).concat([f]));
+ const basisOf=new Map([...mineOf].map(([a,fs])=>[a,uBasisSplit(fs)]));
  const out=[el('h2',{},title)];
  for(const[k,v]of head){
   // `||{}` on the container, not only on the lookup: every neighbouring reader
@@ -399,6 +538,9 @@ function uBars(facts,dim,title){
     tipRow(null,'share',uPct(uShare(v[0],grand))),
     USAGE.showCost?tipRow(null,'cost',costOf(k,v)):null,
     tipRow(null,'messages',v[2].toLocaleString()),
+    basisOf.has(k)?tipRow(null,'basis',uBasisShort(basisOf.get(k))):null,
+    basisOf.has(k)&&basisOf.get(k).journal>0
+      ?el('div',{class:'utip-f'},uBasisWords(basisOf.get(k)).join(' | ')):null,
     el('div',{class:'utip-f'},active?'click to clear this filter':'click to filter')
    ].filter(Boolean));
   out.push(row);}
@@ -427,5 +569,6 @@ function uBars(facts,dim,title){
   const bar=el('div',{class:'uctl'});
   ctl.forEach((b,i)=>{if(i)bar.append(el('span',{class:'mut'},'·'));bar.append(b);});
   out.push(bar);}
+ if(note)out.push(note);
  return out;}
 

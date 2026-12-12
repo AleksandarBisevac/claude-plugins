@@ -29,6 +29,10 @@ import _usage_viz as _viz                          # noqa: E402
 import _ui_theme as _theme                         # noqa: E402
 import _report_usage as _RU                        # noqa: E402
 import _report_md as _RMD                          # noqa: E402
+import _loader                                     # noqa: E402
+import _usage_load as _load                        # noqa: E402
+
+_UL = _loader.load_script("usage_ledger.py", modname="usage_ledger_for_cases")
 
 
 def _u(**kw):
@@ -116,6 +120,19 @@ def _cases(check):
                                              "msgs": 1}}))
     check("um11 ...and two authors do render it - the case that fails if the "
           "gate is dropped or inverted", "### By author" in out_two, "")
+    out_basis = M._usage_md(_u(
+        byAuthor={"a": {"tokens": 6, "costUSD": 0.1, "msgs": 1},
+                  "b": {"tokens": 4, "costUSD": 0.1, "msgs": 1}},
+        authorBasis={"a": {"says": "metered on this machine"},
+                     "b": {"says": "from the shared journal"}},
+        authorJournal={"note": "Per-author views read the journal too."}))
+    check("um11d the twin's By author block reads the same combined data: a "
+          "basis column naming each author's source, and the section's note",
+          "| basis |" in out_basis
+          and out_basis.count("from the shared journal |") == 1
+          and out_basis.count("metered on this machine |") == 1
+          and "Per-author views read the journal too." in out_basis,
+          out_basis)
     out_unp = M._usage_md(_u(byModel={
         "claude-x-1": {"tokens": 400, "costUSD": 0.0, "msgs": 4,
                        "unpricedTokens": 400},
@@ -129,11 +146,31 @@ def _cases(check):
           "| claude-x-1 | 400 | unpriced | 4 |" in out_unp
           and "| opus | 600 | $1.00 | 6 |" in out_unp
           and out_unp.count("unpriced") == 1)
-    out_unc = M._usage_md(_u(byPhase={"--": {"tokens": 5, "costUSD": 0.1,
-                                             "msgs": 1}}))
-    check("um12 ...and the empty bucket wears the shared word, never the "
-          "storage key: the Markdown twin is read by people too",
-          _theme.UNCATEGORIZED in out_unc and "| -- |" not in out_unc, "")
+    _rows = [{"ts": "2026-07-01T10", "in": 7000, "msgs": 1},
+             {"ts": "2026-07-01T11", "in": 3000, "msgs": 1, "agentId": "a1"},
+             {"ts": "2026-07-02T10", "in": 100, "msgs": 1, "phaseId": "P0"}]
+    out_unc = M._usage_md(_u(
+        byPhase={"--": {"tokens": 10000, "costUSD": 0.1, "msgs": 2},
+                 "P0": {"tokens": 100, "costUSD": 0.1, "msgs": 1}},
+        unattributed=_load.unattributed_block(_rows, None, _UL)))
+    _tbl = out_unc.split("### By phase")[1].split("### By model")[0]
+    check("um12 the By phase table has no unattributed row - not by word, not "
+          "by storage key - and ONE statement follows it: tokens, share of "
+          "all spend, the main-loop/subagent split and the pointer",
+          "| P0 |" in _tbl and "| -- |" not in _tbl
+          and _theme.UNCATEGORIZED not in _tbl
+          and _tbl.count("Unattributed spend") == 1
+          and "10.0K tokens, 99% of all spend" in _tbl
+          and "7.0K in the main loop, 3.0K in subagents" in _tbl
+          and "/audit:usage --attr unattributed" in _tbl
+          and _tbl.index("| P0 |") < _tbl.index("Unattributed spend"), _tbl)
+    out_all = M._usage_md(_u(
+        byPhase={"--": {"tokens": 10000, "costUSD": 0.1, "msgs": 2}},
+        unattributed=_load.unattributed_block(_rows[:2], None, _UL)))
+    check("um12b ...and a ledger that is ALL unattributed prints the "
+          "statement under the heading with no table at all",
+          "### By phase" in out_all and "Unattributed spend" in out_all
+          and "| phase |" not in out_all, out_all)
     check("um13 ...and the cost COLUMN disappears with showCost off, header "
           "separator included - a half-dropped column would misalign every row",
           "| tokens | cost | msgs |" in out

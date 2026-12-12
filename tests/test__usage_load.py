@@ -28,6 +28,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -95,6 +96,42 @@ def _cases(check):
           all(len(v) == 24 for v in got.values()))
 
     # --- _pricing_stale, both directions ---
+    # --- the unattributed block ---
+    _rows = [_row("2026-06-20T01", tokens=4000, phaseId=None, taskId=None),
+             _row("2026-07-02T01", tokens=1000, phaseId=None, taskId=None,
+                  agentId="a1"),
+             _row("2026-07-02T02", tokens=500)]
+    _b = M.unattributed_block(_rows, "2026-07-01", _UL)
+    check("ul4a the unattributed block carries the tokens, the grand total WITH "
+          "the bucket in it, and the main-loop / subagent split (rows with no "
+          "agentId vs with one)",
+          _b["tokens"] == 5000 and _b["allTokens"] == 5500
+          and _b["mainLoopTokens"] == 4000 and _b["subagentTokens"] == 1000
+          and _b["pointer"] == "/audit:usage --attr unattributed", _b)
+    check("ul4b ...and the part dated before the plan's first task start is "
+          "named a first-run backfill of older transcripts, with that date as "
+          "its basis",
+          _b["backfillTokens"] == 4000 and _b["backfillBefore"] == "2026-07-01"
+          and "first-run backfill of older transcripts" in _b["statement"]
+          and "dated before 2026-07-01" in _b["statement"], _b["statement"])
+    _c = M.unattributed_block(_rows, "2026-06-01", _UL)
+    check("ul4c ...and with no row before that date there is NO backfill part "
+          "- derived, not always printed",
+          "backfillTokens" not in _c and "backfill" not in _c["statement"], _c)
+    check("ul4d ...nor is one named when the plan records no task start",
+          "backfillTokens" not in M.unattributed_block(_rows, None, _UL))
+    check("ul4e ...and a ledger with no unattributed spend has no block",
+          M.unattributed_block(_rows[2:], "2026-07-01", _UL) is None)
+    _plan = {"phases": [{"id": "P0", "tasks": [
+        {"id": "P0.1", "startedAt": "2026-07-03T10:00:00Z"},
+        {"id": "P0.2", "startedAt": "2026-07-01T09:00:00Z"},
+        {"id": "P0.3", "startedAt": "garbage"}, {"id": "P0.4"}]}]}
+    check("ul4f the plan's start is the EARLIEST readable task start, as a day; "
+          "None when no task records one",
+          M.plan_start(_plan, _UL) == "2026-07-01"
+          and M.plan_start({"phases": [{"id": "P0", "tasks": [
+              {"id": "P0.1"}]}]}, _UL) is None)
+
     check("ul5 a price table more than max_days older than the ledger's "
           "NEWEST day is stale",
           M._pricing_stale("2026-01-01", "2026-07-01") is True)
@@ -385,11 +422,118 @@ def _cases(check):
         check("ul30 the report's load places an unattributed row on the task "
               "its session.ran row names",
               sorted(got["byPhase"]) == ["P0"]
-              and got["taskAuthors"] == {"P0.1": ["a@x.example"]}
+              and got["taskAuthors"]["P0.1"]["authors"] == ["a@x.example"]
               and got["coverage"]["byAttr"] == {"session": 100.0},
               (got["byPhase"], got["taskAuthors"], got["coverage"]))
     finally:
         shutil.rmtree(root3, ignore_errors=True)
+
+    # --- the per-author views: this ledger plus the journal's sessions ---
+    root4 = tempfile.mkdtemp(prefix="ul-journal-authors-")
+    try:
+        manifest, mpath = _write_project(root4, [_row(
+            "2026-07-01T03", tokens=400, sessionId="s-a")])
+        jdir = os.path.join(root4, "docs", "audit", "journal")
+        os.makedirs(jdir)
+
+        def ran(session, author, tokens):
+            return json.dumps({
+                "action": "session.ran", "ts": "2026-07-02T05:00:00Z",
+                "actor": {"author": author},
+                "details": {"session": session, "taskId": "P0.1",
+                            "modelTokens": {"opus": dict(
+                                (k, tokens if k == "in" else 0)
+                                for k in _UL.TOKEN_KEYS)}}})
+        with io.open(os.path.join(jdir, "2026-07.b.jsonl"), "w",
+                     encoding="utf-8", newline="\n") as fh:
+            # B ran a session this ledger lacks; the second row is A's own
+            # session, which the ledger already holds, told with another
+            # figure so a double count would show in A's tokens.
+            fh.write(ran("s-b", "b@y.example", 250) + "\n")
+            fh.write(ran("s-a", "a@x.example", 9000) + "\n")
+        got = M.load_usage(manifest, mpath, root4)
+        authors = got["byAuthor"]
+        check("ul31 a ledger holding only A and a journal session.ran row by "
+              "B, for a session the ledger lacks, give byAuthor both A and B, "
+              "B marked as from the shared journal and A as metered here: %r"
+              % ((sorted(authors), got["authorBasis"]),),
+              sorted(authors) == ["a@x.example", "b@y.example"]
+              and authors["b@y.example"]["tokens"] == 250
+              and got["authorBasis"]["b@y.example"]["says"] == M.FROM_JOURNAL
+              and got["authorBasis"]["a@x.example"]["says"] == M.METERED_HERE
+              and sorted(got["seriesAuthorModel"])
+              == ["a@x.example", "b@y.example"])
+        check("ul32 a session in both the ledger and the journal counts once, "
+              "from the ledger - A holds its ledger 400 tokens, not the "
+              "journal's 9000 and not their sum: %r" % (authors["a@x.example"],),
+              authors["a@x.example"]["tokens"] == 400
+              and got["authorBasis"]["a@x.example"] == {
+                  "ledger": 400, "journal": 0, "says": M.METERED_HERE})
+        check("ul33 ...and the totals, the phase and the model charts stay "
+              "ledger-only: the journal's session adds nothing to them: %r"
+              % ((got["totals"]["tokens"], got["byPhase"]["P0"]["tokens"]),),
+              got["totals"]["tokens"] == 400
+              and got["byPhase"]["P0"]["tokens"] == 400
+              and got["byModel"]["opus"]["tokens"] == 400
+              and got["authorJournal"]["note"].startswith(M.AUTHOR_SCOPE_NOTE)
+              and "1 from the journal" in got["authorJournal"]["note"])
+        check("ul34 a figure both bases feed says how much came from each",
+              M.basis_phrase(1000, 500).count(M.METERED_HERE) == 1
+              and M.FROM_JOURNAL in M.basis_phrase(1000, 500)
+              and M.basis_phrase(0, 0) is None)
+        check("ul35 with no reachable commit the task's authors are the ledger's "
+              "metered ones, saying so and why git gave none: %r"
+              % (got["taskAuthors"],),
+              got["taskAuthors"]["P0.1"]["authors"] == ["a@x.example"]
+              and got["taskAuthors"]["P0.1"]["basis"] == "ledger"
+              and "no commit of it is reachable"
+              in got["taskAuthors"]["P0.1"]["says"])
+    finally:
+        shutil.rmtree(root4, ignore_errors=True)
+
+    # --- a plan that keeps git out of "worked by" ---
+    root5 = _harness.fixture_root("qg-ul-git-authors-")
+    try:
+        def _g(*a):
+            return subprocess.run(
+                ["git", "-C", root5, "-c", "user.email=own@fixture.example",
+                 "-c", "user.name=Own"] + list(a), stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL)
+        _g("init", "-q")
+        with io.open(os.path.join(root5, "f.txt"), "w", encoding="utf-8") as fh:
+            fh.write("x")
+        _g("add", "-A")
+        _g("commit", "-q", "-m", "c")
+        sha = _g("rev-parse", "HEAD").stdout.decode().strip()
+
+        manifest, mpath = _write_project(
+            root5, [_row("2026-07-01T03", tokens=400, sessionId="s-a")])
+        manifest["phases"][0]["tasks"][0]["commit"] = sha
+
+        def _load(**meta):
+            plan = dict(manifest, meta=dict(manifest["meta"], **meta))
+            return M.load_usage(plan, mpath, root5)["taskAuthors"]["P0.1"]
+        on = _load()
+        check("ul36 a plan that records a reachable commit names the commit's "
+              "author, saying it is git's: %r" % (on,),
+              on["basis"] == "git" and on["authors"] == ["own@fixture.example"])
+        off = _load(reportGitAuthors=False)
+        check("ul37 ...and with meta.reportGitAuthors false the same commit is "
+              "never looked up: the metered author, and the cell says WHY git "
+              "was not read rather than that the commit is unreachable: %r"
+              % (off,),
+              off["basis"] == "ledger" and off["authors"] == ["a@x.example"]
+              and "switched off" in off["says"]
+              and "not reachable" not in off["says"])
+        check("ul38 only the boolean false switches it off - null, true and a "
+              "string leave git authorship on: %r"
+              % ([M.git_authors_off({"meta": {"reportGitAuthors": v}})
+                  for v in (None, True, "false", 0)],),
+              not any(M.git_authors_off({"meta": {"reportGitAuthors": v}})
+                      for v in (None, True, "false", 0))
+              and M.git_authors_off({"meta": {"reportGitAuthors": False}}))
+    finally:
+        _harness.remove_tree(root5)
 
     # --- the aliases ---
     _names = ("load_usage", "_iso_day", "_pricing_stale", "_hourly")

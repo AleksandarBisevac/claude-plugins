@@ -467,6 +467,7 @@ def _absent_readings():
         "bashWriteCheck.enabled": _hc.bash_write_check_enabled({}),
         "tddReminder.enabled": _hc.tdd_reminder({})["enabled"],
         "usage.enabled": _hc.usage_enabled({}),
+        "usage.shareInJournal": _hc.usage_cfg({})["shareInJournal"],
         "usage.showCost": _hc.usage_cfg({})["showCost"],
         "usage.backfillOnFirstRun": _hc.usage_cfg({})["backfillOnFirstRun"],
         "journal.enabled": _hc.journal_records_calls({}),

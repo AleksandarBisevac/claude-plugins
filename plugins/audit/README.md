@@ -460,7 +460,7 @@ Every action is its own `/audit:<verb>` (there is **no bare `/audit`**). Add `--
 | `/audit:resume` | — | Continue an interrupted run: find the in-progress phase and resume from the first task whose commit is null. |
 | `/audit:report` | `[--out-dir <dir>] [--share]` | Render a self-contained, interactive HTML + Markdown report (collapsible phases, filter/sort/search, Save-as-PDF, optional AI summary). `--share` publishes it as a Claude Code Artifact — a link a reviewer can open without installing anything — and asks before anything leaves the machine. Read-only; never mutates or locks the manifest. |
 | `/audit:panel` | `[stop\|status] [--port <n>]` | Open / stop / check the local **control panel** (browser UI) to visually manage `.claude/audit.config.json` and the manifest's composition levers, with live validation and skill/agent discovery. See [Control panel](#control-panel). |
-| `/audit:usage` | `[--by phase\|task\|model\|author\|agent\|attr\|branch\|session\|hour\|day\|month] [--phase <id>] [--author <who>] [--area <tag>] [--since 7d] [--json] [--format <fmt>] [--backfill]` | **Token spend, attributed** — per phase, task, model, author, area and time window (down to the calendar month), with cache economics, cost-per-task, a monthly overview and a usage trend. The script renders its own ASCII output (Claude prints it verbatim), so asking what you spent costs almost nothing. Read-only. |
+| `/audit:usage` | `[--by phase\|task\|model\|author\|agent\|attr\|branch\|session\|hour\|day\|month] [--phase <id>] [--author <who>] [--area <tag>] [--since 7d] [--json] [--format <fmt>] [--backfill] [--place-sessions]` | **Token spend, attributed** — per phase, task, model, author, area and time window (down to the calendar month), with cache economics, cost-per-task, a monthly overview and a usage trend. The script renders its own ASCII output (Claude prints it verbatim), so asking what you spent costs almost nothing. Read-only. |
 | `/audit:layout` | `<sharded\|single-file> [--dry-run] [--renumber] [--force]` | Choose how the manifest is stored, **in either direction**: `sharded` splits it into an index plus one file per phase (fewer tokens per phase run, parallel-safe across worktrees), `single-file` assembles the shards back into one file. **`merge-driver install|uninstall|status`** sets up the git merge driver that merges the manifest by record, so branches that each add a phase, task or bug stop conflicting. A layout **choice**, not a version upgrade — both shapes are current, and staying on single-file never makes a manifest out of date. Either direction holds the index lock, backs up to `.claude/audit-backups/<manifest file name>.bak-<UTC>` (git-ignored), and re-validates the result or restores the backup. See [Sharded layout](#sharded-layout--parallel-phases). |
 | `/audit:migrate` | `[--dry-run] [--renumber] [--force]` | **Legacy spelling of `/audit:layout sharded`** — it still works and does exactly that, kept so existing transcripts and runbooks resolve. **It will be removed in a future release**: switch anything written down to `/audit:layout sharded` while both spellings work. |
 | `/audit:doctor` | `[--deep] [--json] [--color auto\|always\|never] [--transcript <path>]` | Diagnose the setup **before** it bites: which interpreter the hooks will resolve, whether `gitRoot` is a repo, config + manifest validity, shard integrity, **which plan-gate tier is active**, submodule conflicts that would fail at commit time, whether the `buildCommands` runners exist, **whether the skills the plan names would resolve from a clone or only here**, whether the hooks have ever fired here **and which copy of the plugin ran them**, the usage ledger, **the main-loop cache TTL trade from a named session and whether its later subagent dispatches started from cache** (`--transcript`; documentation only, no figure without it), **where the effective `includeGitInstructions` setting comes from** (read-only — a plugin cannot set it), whether the audit trail still holds, and whether the capability policy is inert, contradicted by the plan, or never actually enforced. Read-only; exits 1 on findings so CI can use it. |
@@ -710,6 +710,7 @@ refuse to run until it parses). Read by the hooks from `${CLAUDE_PROJECT_DIR}`.
 | `usage.enabled` | Meter token usage on Stop / SubagentStop | `true` |
 | `usage.ledgerDir` | Where the monthly NDJSON ledger + scan cursors live (deliberately outside `stateDir`, which is GC'd) | `.claude/usage` |
 | `usage.authorMode` | How the spender is recorded: `email` \| `name` \| `hash` \| `none` | `email` |
+| `usage.shareInJournal` | Whether new committed `session.ran` journal rows carry the author, `costUsd` and the per-model token key (`modelTokens`). On adds no new kind of data (those rows already carry `costUsd`, journal-writes rows the resolved author) and is the only default under which per-person views reach a fresh clone. `false` leaves `actor.author` null and drops the other two from rows written from then on; **rows already committed are not rewritten** — the journal's hash chain covers them | `true` |
 | `usage.showCost` | Show an equivalent API cost beside the tokens | `true` |
 | `usage.backfillOnFirstRun` / `maxScanBytes` | On first sight of a transcript, read it from the start, up to this many bytes | `true` / `33554432` |
 | `usage.currency` / `pricingAsOf` | Currency label, and the date this file's `usage.pricing` was accurate. Every cost names the table that priced it, with that table's date: the shipped table's date and page when the shipped table priced the rows, this date when `usage.pricing` here did, `meta.usage.pricingAsOf` when the plan's own table did. **"Rates undated" is said only of a project table that carries no date**, and a date beside no table dates nothing — the report's stale-price notice reads the same date the cost line does | `USD` / the shipped table's date |
@@ -833,6 +834,7 @@ commands. All fields are optional except `version`; the orchestrator resolves th
 | `ado` | Azure DevOps connector for `/audit:sync` + the orchestration echo — states, sprints, Remaining Work, comments; editable in the panel's ADO card (never store credentials). | `null` |
 | `reportSummary` | Narrative shown in the report's **Summary** box (usually supplied read-only via `--summary-file`). | `null` |
 | `reportBasename` | Custom report filename, e.g. `q3-audit` → `q3-audit.html/.md`. | `audit-report` |
+| `reportGitAuthors` | `false` keeps git out of the report's "worked by" cell: a task's authors come from the usage ledger and the shared journal only, and a recorded commit SHA is never looked up for its author. | on |
 | `phaseGate` | `{always, exclude}` — what a **new** phase's gate defaults to, and the one declared way to narrow it. `always` puts the named `buildCommands` keys first, in the order given; `exclude` leaves the named keys OUT (`always` outranks `exclude`: a key in both stays IN). Absent means today's behaviour exactly — every `buildCommands` key, in `buildCommands` order. | `{}` |
 | `gateBudgetMs` | Advisory per-run cost budget (ms) for a phase's gate, read by `/audit:doctor`'s gate-economy row against a gate that has never failed. Absent means nothing is graded on cost. | `null` |
 | `muted` | Quarantine: `[{test, reason, owner, until, bugId}]`, written only by `audit-task.py mute`/`unmute`. A muted suite still runs and is recorded, and a failure the mute may cover does not fail the run until `until` passes — see [Quarantine](#quarantine--metamuted). Absent means nothing is quarantined. | — |
@@ -1211,15 +1213,48 @@ surface says `unpriced` beside its tokens, with the total naming how many tokens
 Transcripts are read-only. `usage.authorMode` accepts `email` (default), `name`, `hash`
 (pseudonymous but still groupable) or `none`; `usage.enabled: false` turns the whole thing off.
 The ledger ignores itself by default — every writer drops a `*` .gitignore inside the dir
-(unlike the journal, which must be tracked). To share it across a team, `git add -f` the
-monthly `*.jsonl` files once — tracked files are immune to the marker, while `.cursors`
-stays local, which is what you want — and add
-`*.jsonl merge=union` to `.gitattributes` (append-only NDJSON merges cleanly, and the per-row
-author is what makes cross-developer analytics work).
+(unlike the journal, which must be tracked), and `/audit:doctor` warns about a ledger file
+that is tracked and says to `git rm --cached` it, because the rows carry person identities.
+**A team does not share the ledger; it shares the journal.** Every committed `session.ran`
+journal row carries its session's author and the per-model token totals, under
+`usage.authorMode` (how the person is spelled) and `usage.shareInJournal` (on by default;
+`false` keeps the author, cost and per-model tokens off rows written from then on), so each
+clone that pulls the journal sees every teammate's spend per person without a single ledger
+file being tracked. Nothing here forces an ignored ledger file into git or sets a merge rule
+on one: the journal is committed by the pipeline already, and `.cursors` and the monthly
+`*.jsonl` stay on the machine that metered them. What the shared rows cannot give is the ledger's per-turn detail —
+one total per session and model, one timestamp, no cache, hour or agent split — which is why
+the tiles, the trend and the phase and model charts stay ledger-only.
 
-**Who spent it, honestly scoped.** The ledger's per-row `author` is the only identity the plugin
-records — tasks carry no assignee field — so the surfaces claim exactly what that join supports.
-The report's Usage section grows **author chips** (only when the ledger records more than one
+**Who spent it, honestly scoped.** Tasks carry no assignee field, so a person is read off one
+of three bases, and every surface says which one it used rather than blending them:
+
+* **git** — the author of the commit a task's work landed in (the commit the plan records, else
+  the commit whose `Audit-Task` trailer names the task), spelled as `usage.authorMode` spells a
+  person. It is the one basis any clone can answer, and it is what the task table's author cell
+  reads first, in the report's task drawer.
+* **the shared journal** — the committed `session.ran` rows' author and per-model tokens. It
+  fills a task's cell when git has no commit for it in this clone, and it is the second source
+  of the per-author spend views in the report and the panel (below), counted only for a session the local ledger does not
+  already hold, so a session in both counts once.
+* **the local ledger** — this machine's per-turn rows. It fills a task's cell when git has no
+  commit for it, and the per-author spend views count it first, so on the machine that ran a
+  session the ledger wins.
+
+The per-author spend views of the report (By author, the author chips, each author by model) and
+the panel (the Author select and the person header) read the ledger plus the journal's sessions
+the ledger lacks, and print how much of each figure came from which. `/audit:usage --by author`
+counts this machine's ledger only. A task
+cell is not a spend figure: it names who did the task, and it is left out when none of the three
+bases names anyone, never filled with a guess.
+
+Sessions that plugin 3.6 through 3.9 ran wrote no `session.ran` row, so their spend sits in
+`unattributed` and no basis above can place it. `/audit:usage --place-sessions` places those
+rows once, onto the task their stream file under `<stateDir>/sessions/` names; a second run
+places nothing and says so. It rewrites the ledger's month files, which stay local, so run it on
+each machine whose past you want attributed.
+
+The report's Usage section grows **author chips** (only when those views hold more than one
 author, since a set of one has nothing to compare) that scope that section's per-author views and
 nothing else — the tiles and trend above stay project-wide, the task table has no author to filter
 by, and the page says so. The panel, where the author filter already is the drill-down, adds a
@@ -1370,7 +1405,7 @@ plan, so its `target` is empty too. The others of these name a task or a phase.
 
 | `action` | Appended when | `details` keys |
 |---|---|---|
-| `session.ran` | a writer or reviewer session the plugin started has ended | `taskId` or `phaseId`, `subject`, `role`, `purpose`, `session`, `model`, `effort`, `budgetUsd`, `costUsd`, `exitReason`, `exit`, `durationMs`, `numTurns`, `record`, `resumed`, `lastMessage` |
+| `session.ran` | a writer or reviewer session the plugin started has ended | `taskId` or `phaseId`, `subject`, `role`, `purpose`, `session`, `model`, `effort`, `budgetUsd`, `costUsd`, `exitReason`, `exit`, `durationMs`, `numTurns`, `record`, `resumed`, `lastMessage`, `modelTokens` - the result event's `modelUsage` per model, in the usage ledger's token fields (`in`, `out`, `cacheR`, `cacheW5m`, `cacheW1h`; cache creation arrives with no TTL split, so it is all `cacheW5m`), absent when the result carried none. Whether `modelUsage` includes the session's subagents is inferred, not measured. The row's `actor.author` is the person `usage.authorMode` resolves, as the ledger's author column is, and null under `none` |
 | `task.testEvidence`, `phase.testEvidence` | a recorded gate run moved the plan's pointer | in 3.9.0 already: `runId`, `field`, `from`, `to`, `taskId`, `phaseId`; added by 4.0.0: `status`, `failed`, `failTail`, `gateDigest`, `durationMs`, `scope`. The copy another phase of a group sign-off takes holds `phaseId`, `runId` and `fromPhase` only |
 | `full.run` | a full run was recorded in the plan | `runId`, `status`, `head`, `scope`, `durationMs` |
 | `base.run` | a task run's red steps were run at its base commit, whether or not the plan kept the run | `runId`, `taskId`, `phaseId`, `status`, `failed`, `failTail`, `gateDigest`, `durationMs`, `scope`, `head` (the base commit) |

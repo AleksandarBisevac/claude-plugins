@@ -223,6 +223,11 @@ FIELD_HELP = {
     "usage.authorMode":
         "How the spender is recorded: their git email, their git name, a short "
         "salt-free sha256 (pseudonymous but still groupable), or nobody at all.",
+    "usage.shareInJournal":
+        "Let new session-run rows in the committed journal carry the author, the "
+        "cost and the per-model tokens. Off leaves the author empty and drops the "
+        "cost and tokens from rows written from then on; rows already committed "
+        "are not rewritten, because the journal's hash chain covers them.",
     "usage.showCost":
         "Show an equivalent API cost beside the tokens. Labelled 'equiv' because a "
         "subscription plan carries no per-token bill.",
@@ -637,6 +642,8 @@ SETTINGS_GROUPS = (
             {"path": "usage.ledgerDir", "label": "Ledger directory", "kind": "text"},
             {"path": "usage.authorMode", "label": "How the spender is recorded",
              "kind": "enum", "enum": "authorMode"},
+            {"path": "usage.shareInJournal",
+             "label": "Share spend and author in the journal", "kind": "bool"},
             {"path": "usage.currency", "label": "Currency label", "kind": "text"},
             {"path": "usage.pricingAsOf", "label": "Rates accurate as of",
              "kind": "date"},

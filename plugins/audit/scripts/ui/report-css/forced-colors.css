@@ -52,7 +52,13 @@
      controls it now is; closed, the rule stops matching and the bar is sticky
      again, with no state kept anywhere. A browser without `:has()` drops this one
      rule and keeps the panel fix above — the selector is a lower bar than the
-     `color-mix()` this sheet already paints every status pill with. */
+     `color-mix()` this sheet already paints every status pill with.
+     A header after a bar that `.sectools:has(.fdetails[open])` makes static is not
+     left pinned under nothing, and no rule here restates its offset (this is not
+     a forced-colours query, whatever the file is called): this block matches only up to 52rem, where
+     `thead th{position:static}` above holds and a frame stays contained, while
+     the rules that pin a fitting header (tables.css) match only past 52rem. The
+     two queries cannot both be true, so the case needs no rule of its own. */
   .sectools:has(.fdetails[open]){position:static}
 }
 @media (max-width:52rem),(max-height:32rem){

@@ -672,6 +672,100 @@ def _stray_cases(check):
         _harness.remove_tree(tmp)
 
 
+# --- the README's team route, as the doctor sees it ------------------------------
+_TRACKING_COMMAND = re.compile(r"git\s+(?:add|update-index)\b|merge=union")
+
+
+def _team_paragraph(readme):
+    """The README's Privacy paragraph - the one that tells a team how to share
+    per-person usage - whitespace-collapsed so a command wrapped across two
+    lines reads as one. Empty when either end is missing, so a renamed heading
+    is a red case and not an empty paragraph that names no command."""
+    head, tail = "**Privacy.**", "**Who spent it"
+    if head not in readme or tail not in readme.split(head, 1)[1]:
+        return ""
+    return " ".join(readme.split(head, 1)[1].split(tail, 1)[0].split())
+
+
+def _tracking_commands(paragraph):
+    """Every command in `paragraph` that puts a file under version control or
+    makes a tracked one merge as appended rows."""
+    return _TRACKING_COMMAND.findall(paragraph)
+
+
+def _team_route_cases(check):
+    """A repo that follows the README's team route - journal tracked, ledger
+    local - is what the doctor calls clean, and the README names no command
+    that leaves it any other way."""
+    import _output
+    cfgmod = _loader.load_hooks_config()
+    tmp = _harness.fixture_root("doctor-team-route-")
+    try:
+        _harness.git(None, "init", "-q", tmp, prefix=("git",))
+        for k, v in (("user.email", "p@example.com"), ("user.name", "P")):
+            _harness.git(None, "-C", tmp, "config", k, v, prefix=("git",))
+        journal = os.path.join(tmp, "docs", "audit", "journal")
+        ledger = os.path.join(tmp, ".claude", "usage")
+        for d, name in ((journal, "2026-01.a.jsonl"), (ledger, "2026-01.jsonl")):
+            os.makedirs(d)
+            with open(os.path.join(d, name), "w", encoding="utf-8") as fh:
+                fh.write("{}\n")
+        with open(os.path.join(ledger, ".gitignore"), "w", encoding="utf-8") as fh:
+            fh.write("*\n")                  # what every ledger writer drops
+        _harness.git(None, "-C", tmp, "add", "-A", prefix=("git",))
+        _harness.git(None, "-C", tmp, "-c", "commit.gpgsign=false",
+                     "commit", "-q", "-m", "team route", prefix=("git",))
+        tracked = _harness.git(None, "-C", tmp, "ls-files", prefix=("git",))
+        rep = base.Report()
+        M.check_local_artifacts(rep, tmp, {}, cfgmod, None, tmp)
+        check("tr1 a repo whose journal is tracked and whose ledger is not - "
+              "the state the README's team route leaves - draws no hygiene "
+              "warning, and says the ledger stays out of git. The fixture is "
+              "proven to hold that state first, since a fixture that tracked "
+              "nothing would be quiet for the wrong reason: %r %r"
+              % (tracked, _detail(rep, "hygiene")),
+              "docs/audit/journal/2026-01.a.jsonl" in tracked.split()
+              and ".claude/usage/2026-01.jsonl" not in tracked.split()
+              and _levels(rep, "hygiene") == ["OK"]
+              and "stay out of git (ledger)" in _detail(rep, "hygiene"))
+
+        # THE OTHER DIRECTION: the state the old route produced is the one the
+        # doctor warns about, so tr1's silence is read off git and not
+        # unconditional.
+        _harness.git(None, "-C", tmp, "add", "-f", ".claude/usage/2026-01.jsonl",
+                     prefix=("git",))
+        _harness.git(None, "-C", tmp, "-c", "commit.gpgsign=false",
+                     "commit", "-q", "-m", "old route", prefix=("git",))
+        rep = base.Report()
+        M.check_local_artifacts(rep, tmp, {}, cfgmod, None, tmp)
+        check("tr2 ...and the same repo with one monthly ledger file forced in "
+              "- what `git add -f` leaves - is the WARNING, which is what "
+              "keeps tr1 from passing on a doctor that never looks: %r"
+              % (_detail(rep, "hygiene"),),
+              _levels(rep, "hygiene") == ["WARNING"]
+              and "2026-01.jsonl" in _detail(rep, "hygiene"))
+    finally:
+        _harness.remove_tree(tmp)
+
+    with open(os.path.join(_output.PLUGIN_ROOT, "README.md"),
+              encoding="utf-8") as fh:
+        readme = fh.read()
+    paragraph = _team_paragraph(readme)
+    check("tr3 the README's team paragraph is found, and names no command that "
+          "tracks a ledger file or merges one: %r"
+          % (_tracking_commands(paragraph),),
+          "journal" in paragraph and not _tracking_commands(paragraph))
+    old = ("**Privacy.** To share it across a team, `git add -f` the\n"
+           "monthly `*.jsonl` files once and add\n"
+           "`*.jsonl merge=union` to `.gitattributes`.\n\n**Who spent it")
+    check("tr4 ...and the reader is not blind: the old route's wording yields "
+          "both commands, counted rather than found, and a missing heading is "
+          "the empty paragraph: %r"
+          % (_tracking_commands(_team_paragraph(old)),),
+          len(_tracking_commands(_team_paragraph(old))) == 2
+          and _team_paragraph("no headings here") == "")
+
+
 # --- the lint a docstring names -----------------------------------------------
 # A shipped module's prose that names a lint as a call on `_output` sends its
 # reader to a function the anchor module does not hold once that lint moved to
@@ -733,6 +827,7 @@ def _selftest():
     def body(check):
         _cases(check)
         _stray_cases(check)
+        _team_route_cases(check)
         _lint_home_cases(check)
     return _harness.run(body)
 

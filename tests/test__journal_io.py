@@ -4185,11 +4185,24 @@ def _event_cases(check):
               and _det["taskId"] == "P1.1"
               and _excerpt.is_excerpt(_det["lastMessage"])
               and M.verify(_tmp, _cfg)["ok"])
+        check("ev10b ...and with no author handed over, `actor.author` is null "
+              "rather than a name this module found for itself: %r"
+              % (_row.get("actor"),),
+              "author" in _row.get("actor", {})
+              and _row["actor"]["author"] is None)
+        _apath, _awhy = _pinned_env(_env, lambda: M.append_event(
+            _tmp, M.SESSION_RAN_ACTION, {"taskId": "P1.2"}, {"costUsd": 0.25},
+            config=_cfg, author="ev-author@example.test"))
+        _arow = (M.read_file(_apath)[0] or [{}])[-1] if _apath else {}
+        check("ev10c the author a caller resolved is the row's `actor.author`: "
+              "%r %r" % (_awhy, _arow.get("actor")),
+              _awhy is None and (_arow.get("actor") or {}).get("author")
+              == "ev-author@example.test")
         _bad = M.append_event(_tmp, "session.run", {}, {}, config=_cfg)
         check("ev11 an action outside the vocabulary is refused with its reason "
               "and writes nothing: %r" % (_bad,),
               _bad[0] is False and "session.run" in str(_bad[1])
-              and len(M.read_all(_tmp, _cfg)) == 1)
+              and len(M.read_all(_tmp, _cfg)) == 2)
         _odd = M.append_event(_tmp, M.DRIVE_STOP_ACTION, None, "not a dict",
                               config=_cfg)
         check("ev12 ids or details that are not dicts are refused rather than "
@@ -4220,6 +4233,7 @@ def _event_cases(check):
           % (_sub.get("agent"), _own.get("agent")),
           _sub.get("agent") == "a6773d750dcfc821b"
           and _own.get("agent") == "main")
+    _model_tokens_cases(check)
     _lint = unlisted_details_keys([(
         "fx/event.py",
         "J.append_event(p, 'x.y', {'taskId': 'T', 'neverIds': 1},\n"
@@ -4227,6 +4241,37 @@ def _event_cases(check):
     check("ev16 the handover lint reads the builder's two dicts too: %r" % (_lint,),
           sorted(line.split()[-1] for line in _lint)
           == ["neverDetails", "neverIds"])
+
+
+def _model_tokens_cases(check):
+    """`modelTokens`, the one nested details value: kept under the ledger's own
+    token fields, every other nested key dropped, and bounded."""
+    _full = {"in": 120, "out": 45, "cacheW5m": 3000, "cacheW1h": 0,
+             "cacheR": 98765}
+    _given = {"claude-opus-5-5": dict(_full, neverNested=7,
+                                      costUSD=1.5),
+              "claude-haiku-5-5": {"in": 9, "out": 2, "cacheW5m": 0,
+                                   "cacheW1h": 0, "cacheR": 11}}
+    _kept = (M.normalise_details({"taskId": "P1.1", "modelTokens": _given})
+             or {}).get("modelTokens")
+    check("tk1 `modelTokens` survives `normalise_details` with every model's "
+          "token counts, and a nested key it does not know is dropped: %r"
+          % (_kept,),
+          _kept == {"claude-opus-5-5": _full,
+                    "claude-haiku-5-5": _given["claude-haiku-5-5"]})
+    _odd = (M.normalise_details({"modelTokens": {
+        "m-a": {"in": -1, "out": True, "cacheR": "12", "cacheW5m": 4},
+        "m-b": "not a block", "m-c": {"neverNested": 3}}}) or {})
+    check("tk2 a negative, boolean or text count is no count, and a model left "
+          "with none is dropped - one with nothing at all leaves no key: %r"
+          % (_odd,), _odd == {"modelTokens": {"m-a": {"cacheW5m": 4}}})
+    _many = dict(("m-%03d" % i, {"in": i}) for i in range(M._MAX_TOKEN_MODELS + 5))
+    _cut = (M.normalise_details({"modelTokens": _many}) or {}).get(
+        "modelTokens") or {}
+    check("tk3 the models one row names are bounded, taking them in name order: "
+          "%d %r" % (len(_cut), sorted(_cut)[-1:]),
+          len(_cut) == M._MAX_TOKEN_MODELS
+          and sorted(_cut) == sorted(_many)[:M._MAX_TOKEN_MODELS])
 
 
 def _details_key_cases(check):

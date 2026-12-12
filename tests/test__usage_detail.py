@@ -352,10 +352,26 @@ def _cases(check):
           "'By model' list above direct-labels instead",
           '<div class="legend">' not in M._phase_stacks(
               _u(phaseModel={"P0": {"opus": 5}}), {"opus": 1}, ["opus"]))
-    check("ud23 ...and the empty phase bucket wears the shared word rather "
-          "than its storage key",
-          '<span class="nm"><span class="mono">--</span> Uncategorized</span>'
-          in out, out[-300:])
+    check("ud23 ...and the phase with no id is no stack: it wears neither the "
+          "shared word nor its storage key, because it is not drawn at all",
+          "Uncategorized" not in out and '<span class="mono">--</span>' not in out
+          and out.count('class="uphase"') == 1, out[-300:])
+    big = _u(phaseModel={"P0": {"opus": 100}, "P1": {"opus": 40},
+                         "--": {"opus": 40000}},
+             phaseTitles={"P0": "First", "P1": "Second"})
+    out = M._phase_stacks(big, {"opus": 1}, ["opus"])
+    check("ud23b a '--' bucket 400x the largest phase does not set the scale: "
+          "the largest phase's stack is drawn at 100%% width, the next at "
+          "40%%, and no row is labelled with the unattributed word",
+          'class="stack" style="width:100.0%"' in out
+          and 'class="stack" style="width:40.0%"' in out
+          and "Uncategorized" not in out and ">--<" not in out
+          and out.count('class="uphase"') == 2, out)
+    out = M._phase_stacks(_u(phaseModel={"--": {"opus": 50}}),
+                          {"opus": 1}, ["opus"])
+    check("ud23c ...and a ledger that is ALL unattributed draws no stack and "
+          "says so, never an empty chart",
+          'class="uphase"' not in out and "No phase stacks" in out, out)
 
     # --- small multiples ---
     check("ud24 one author renders no small-multiples grid: there is nothing "
@@ -384,6 +400,16 @@ def _cases(check):
           "ones marked - so a chip can reveal one without a re-render, and "
           "paper still shows only the default set",
           out.count('class="smcell"') == 2 and 'data-top="1"' in out, "")
+
+    out = M._small_multiples(_u(seriesAuthorModel=sam, authorBasis={
+        "a": {"says": "metered on this machine"},
+        "b": {"says": "1.0k metered on this machine, 2.0k from the shared "
+                      "journal"}}), slots)
+    check("ud28b ...and each author's panel names where its spend came from, "
+          "how much from each basis when both fed it",
+          out.count("(metered on this machine)") == 1
+          and out.count("(1.0k metered on this machine, 2.0k from the shared "
+                        "journal)") == 1, out[:600])
 
     # --- heatmap ---
     check("ud29 a grid that is not 7 rows renders nothing",

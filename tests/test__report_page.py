@@ -482,10 +482,73 @@ def _settled_cases(check):
           M._held_by({"blockedBy": ["P2", "P3"]}, ids) == ["P3"])
 
 
+def _journal_author_cases(check):
+    """The global Author select offers an author only the shared journal
+    records: a fresh clone's ledger holds its own person alone."""
+    import io
+    import json
+    import _usage_load
+    import _loader
+    keys = _loader.load_script("usage_ledger.py",
+                               modname="usage_ledger_for_page").TOKEN_KEYS
+    tmp = _harness.fixture_root("qg-page-authors-")
+    try:
+        manifest = {"meta": {"version": 2, "repo": "x"}, "phases": [{
+            "id": "P0", "title": "P", "status": "in_progress", "tasks": [
+                {"id": "P0.1", "title": "T", "status": "in_progress"}]}]}
+        for sub in (("docs", "audit", "journal"), (".claude", "usage")):
+            os.makedirs(os.path.join(tmp, *sub))
+        mpath = os.path.join(tmp, "docs", "audit", "audit-plan.json")
+        with io.open(mpath, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps(manifest))
+        with io.open(os.path.join(tmp, ".claude", "usage", "2026-07.jsonl"),
+                     "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps({"ts": "2026-07-01T03", "model": "opus",
+                                 "author": "here@x.example", "msgs": 1,
+                                 "sessionId": "s-here", "phaseId": "P0",
+                                 "taskId": "P0.1", "in": 300, "out": 0,
+                                 "costUSD": 0.01}) + "\n")
+        with io.open(os.path.join(tmp, "docs", "audit", "journal",
+                                  "2026-07.b.jsonl"),
+                     "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps({
+                "action": "session.ran", "ts": "2026-07-02T05:00:00Z",
+                "actor": {"author": "away@y.example"},
+                "details": {"session": "s-away", "taskId": "P0.1",
+                            "modelTokens": {"opus": dict(
+                                (k, 200 if k == "in" else 0)
+                                for k in keys)}}}) + "\n")
+        usage = _usage_load.load_usage(manifest, mpath, tmp)
+        summary = {"valid": True, "findings": 0, "ready": [],
+                   "tasks": {"total": 1, "byStatus": {"in_progress": 1}},
+                   "bugs": {"total": 0, "open": 0, "openHighSeverity": 0},
+                   "phases": [{"id": "P0", "title": "P",
+                               "status": "in_progress", "done": 0,
+                               "total": 1}]}
+        try:
+            parts, _records = M._topbar_block(manifest, manifest["meta"],
+                                              summary, usage, {})
+            bar = "".join(parts)
+        except Exception as exc:            # the case names the failure
+            bar = "raised %r" % (exc,)
+        select = bar[bar.find('id="audit-au-select"'):]
+        select = select[:select.find("</select>")]
+        check("rp-ja1 the global Author select offers the journal-only author "
+              "beside this machine's own, and titles each option with where "
+              "its figure came from: %r" % (select[:400] or bar[:300],),
+              'id="audit-au-only"' not in bar
+              and select.count('<option value="away@y.example"') == 1
+              and select.count('<option value="here@x.example"') == 1
+              and 'title="%s"' % (_usage_load.FROM_JOURNAL,) in select)
+    finally:
+        _harness.remove_tree(tmp)
+
+
 def _selftest():
     def body(check):
         _cases(check)
         _settled_cases(check)
+        _journal_author_cases(check)
     return _harness.run(body)
 
 

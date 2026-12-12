@@ -1704,6 +1704,10 @@ NOT_AN_EXEMPTION = {
     "CLASS_MEANING": "what each content class of a recorded session's cost means, "
                      "printed beside the class's figures - a legend for a reader, "
                      "excusing nothing from any rule",
+    "_BASIS_WORDS": "what each basis of a usage figure is, in the words the "
+                    "panel's usage tab prints beside a person's figure - labels "
+                    "served in the payload for a reader, excusing nothing from "
+                    "any rule",
 }
 
 # The reason has to be a SENTENCE. A one-word value is a label - `{"P1": "done"}` -

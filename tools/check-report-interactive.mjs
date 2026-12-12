@@ -185,6 +185,10 @@ const FEATURE_ABSENT = [
              '...and so do the area chips',
              'All areas restores every phase', '...and hides all',
              'the "'] },
+  // A report with no bugs table has no header to measure; the document built to
+  // carry one fails at the guard instead of landing here.
+  { note: 'no bugs table in this report',
+    covers: ['bugs-table header'] },
   // A plan naming no third place, or one that merged nothing, paints no chip;
   // the page-level requirement above it still runs on every document.
   { note: 'no full-run line in this report',
@@ -292,6 +296,9 @@ const CONDITIONAL_EXPECTS = [
     instead: 'with no ledger authors for any task, no worked-by row is claimed' },
   { label: '...and the check is not vacuous - the report really does list authors '
          + 'to compare against',
+    why: 'rides the same branch as the name check above it',
+    instead: 'with no ledger authors for any task, no worked-by row is claimed' },
+  { label: 'every worked-by name carries the basis it was read off',
     why: 'rides the same branch as the name check above it',
     instead: 'with no ledger authors for any task, no worked-by row is claimed' },
   { label: 'a plan with nothing active opens on all phases',
@@ -942,16 +949,28 @@ if (seg0.defaultView === 'active' && seg0.archived > 0) {
         sel ? [...sel.options].map((o) => o.value).filter(Boolean).join(' ') : '',
         only ? only.textContent : '',
       ].join(' ').trim();
-      const shown = [...document.querySelectorAll('tr.taskdetail')].map((d) => {
+      // A cell is `names <span class="muted" data-basis>(what it was read off)</span>`:
+      // the NAMES are what the author filter's options say, the span is the
+      // basis the report states beside them. Reading the cell's whole text
+      // compared a name plus its label with a bare ledger name, so the two
+      // halves are read apart - the names here, the basis just below.
+      const cells = [...document.querySelectorAll('tr.taskdetail')].map((d) => {
         const cell = [...d.querySelectorAll('.dt-r')]
           .find((r) => (r.querySelector('.dt-k') || {}).textContent === 'worked by');
-        return cell
-          ? cell.querySelector('.dt-v').textContent
-              .replace(/\(metered on this task\)/, '').trim()
-          : '';
+        return cell ? cell.querySelector('.dt-v') : null;
       }).filter(Boolean);
+      const shown = cells.map((v) => {
+        const bare = v.cloneNode(true);
+        bare.querySelectorAll('.muted').forEach((m) => m.remove());
+        return bare.textContent.trim();
+      }).filter(Boolean);
+      const basisless = cells.filter((v) => {
+        const b = v.querySelector('.muted[data-basis]');
+        return !b || !['git', 'ledger', 'journal'].includes(b.getAttribute('data-basis'))
+          || !/^\(.+\)$/.test(b.textContent.trim());
+      }).length;
       const names = [...new Set(shown.join(', ').split(',').map((x) => x.trim()).filter(Boolean))];
-      return { oracle, named: shown.length, names,
+      return { oracle, named: shown.length, names, basisless,
                unknown: oracle ? names.filter((n) => oracle.indexOf(n) < 0) : [] };
     });
     if (!who.named) {
@@ -965,6 +984,8 @@ if (seg0.defaultView === 'active' && seg0.archived > 0) {
         who.unknown.join(', '), '');
       expect('...and the check is not vacuous - the report really does list '
         + 'authors to compare against', who.oracle.length > 0, true);
+      expect('every worked-by name carries the basis it was read off',
+        who.basisless, 0);
     }
   }
   // Parked proposals are ON the page. An /audit:init that parks everything
@@ -1622,7 +1643,13 @@ if (await page.$('#audit-authors .fchip')) {
     const note = document.getElementById('audit-au-note');
     return {
       vis: vis.length,
-      head: vis.length === 1 ? vis[0].querySelector('h4').textContent : null,
+      // The heading is the author's name plus a muted span saying which basis
+      // the spend came from; the chip and the filter hold the bare name.
+      head: vis.length === 1 ? (() => {
+        const h = vis[0].querySelector('h4').cloneNode(true);
+        h.querySelectorAll('.muted').forEach((m) => m.remove());
+        return h.textContent.trim();
+      })() : null,
       note: note && !note.hidden ? note.textContent : '',
       hash: location.hash,
     };
@@ -2701,6 +2728,119 @@ expect(`stuck against the top bar it reads as a layer over the rows it filters `
   + `(top ${pinned.top}, sticks at ${pinned.stickAt})`, pinned.shadow, true);
 await page.evaluate(() => window.scrollTo(0, 0));
 await page.waitForTimeout(400);
+
+lap('sticky header outside the Phases section');
+// --- a sticky header on a table with no filter bar above it -------------------------
+// Every sticky-header check above this one reads the Phases table, which is the one
+// table with a filter bar before its frame - so a rule that pinned every other
+// table's header one filter-bar height too low passed all of them. The bugs table
+// has no filter bar above it: its header belongs directly under the layers that
+// pin over it, the top bar and the strip where the strip is drawn over the column.
+// Measured at the page's own desktop width, scrolled until the table's top is
+// above the stack, from the rects of the layers themselves and never from the
+// stylesheet's tokens - the fault is a token being the wrong one, and a bound read
+// off that token would agree with it. The stack is every layer drawn over the
+// column: the top bar, the strip, and the filter bar while it is stuck over the
+// column (its rect at the offset it sticks at), which is where a header is meant
+// to clear it. A short page cannot scroll the table under the stack on its own,
+// so a spacer is appended for the measurement and removed after it. A frame that is not marked, or a
+// header that is not sticky, fails by name here; only a report with no bugs
+// table at all is excused, and only where its fixture is not built to carry one.
+// Where the table still cannot be scrolled under the stack, the position
+// assertion is skipped on a line of its own - and fails where the fixture is
+// built to carry the table.
+const BUGS_REQUIRED = new Set(['examples/acme-store/acme-store-audit.html']);
+const BUGS_LAYERS = [['top bar', '.topbar'], ['strip', '.snav']];
+const bugsHeadAt = async (back) => {
+  await page.evaluate((gap) => {
+    const t = document.querySelector('table.data.bugs');
+    window.scrollTo(0, window.scrollY + t.getBoundingClientRect().top - gap);
+  }, back);
+  await page.waitForTimeout(400);
+  return page.evaluate((layers) => {
+    const t = document.querySelector('table.data.bugs');
+    const th = t.querySelector('thead th');
+    const frame = t.closest('.tablewrap');
+    const tr = t.getBoundingClientRect();
+    const x = Math.round(tr.left + tr.width / 2);
+    const pinned = layers.map(([name, sel]) => {
+      const el = document.querySelector(sel);
+      const r = el ? el.getBoundingClientRect() : null;
+      return { name, bottom: r ? r.bottom : 0,
+               over: !!el && getComputedStyle(el).position === 'sticky'
+                 && r.left <= x && r.right >= x };
+    }).filter((l) => l.over);
+    const bar = document.querySelector('.sectools');
+    // The filter bar is a layer over this column only while it is stuck there: its
+    // rect sits at the offset it sticks at. In a section the page has scrolled
+    // past, it has been left behind at its container's end and is not.
+    const barRect = bar ? bar.getBoundingClientRect() : null;
+    const barStuck = !!bar && getComputedStyle(bar).position === 'sticky'
+      && barRect.bottom > 0 && barRect.left <= x && barRect.right >= x
+      && Math.abs(barRect.top - (parseFloat(getComputedStyle(bar).top) || 0)) < 1;
+    if (barStuck) pinned.push({ name: 'filter bar', bottom: barRect.bottom });
+    return { vw: window.innerWidth,
+             marked: Boolean(frame) && frame.hasAttribute('data-fits'),
+             sticky: getComputedStyle(th).position === 'sticky',
+             headTop: th.getBoundingClientRect().top, tableTop: tr.top,
+             bottom: pinned.reduce((m, l) => Math.max(m, l.bottom), 0),
+             layers: pinned.map((l) => `${l.name} ${l.bottom.toFixed(1)}`).join(' + '),
+             barH: bar ? bar.getBoundingClientRect().height : 0, barCounted: barStuck };
+  }, BUGS_LAYERS);
+};
+const bugsKey = documentKey(path);
+if (!(await page.evaluate(() => Boolean(document.querySelector('table.data.bugs'))))) {
+  if (BUGS_REQUIRED.has(bugsKey)) {
+    failures.push(`FAIL bugs-table header: ${bugsKey} draws no table.data.bugs, and its `
+      + 'fixture is built to carry one');
+  } else {
+    notes.push('ok   (no bugs table in this report - the bugs-table header was not measured)');
+  }
+} else {
+  // Two passes: the first lands the table's top at the viewport's top, which is
+  // where the stack's bottom can be read; the second puts the table's top a
+  // fixed gap above that bottom, so a header that is not sticky stays above it.
+  // The spacer gives a short page the room to scroll that far; it is taken out
+  // again whatever the measurement does.
+  await page.evaluate(() => {
+    const sp = document.createElement('div');
+    sp.setAttribute('data-bugs-spacer', '');
+    sp.style.height = '200vh';
+    document.body.append(sp);
+  });
+  let first;
+  let m;
+  try {
+    first = await bugsHeadAt(0);
+    m = await bugsHeadAt(first.bottom - 24);
+  } finally {
+    await page.evaluate(() => {
+      for (const n of document.querySelectorAll('[data-bugs-spacer]')) n.remove();
+    });
+  }
+  const off = m.headTop - m.bottom;
+  const underStack = m.layers !== '' && m.tableTop < m.bottom;
+  const stackSaid = `table top ${m.tableTop.toFixed(1)}px, stack bottom ${m.bottom.toFixed(1)}px = `
+    + `${m.layers || 'nothing pinned over the column'}`;
+  expect('bugs-table header: its frame is marked data-fits at this width, so the header '
+    + 'is released from the frame and can stick', m.marked, true);
+  expect('bugs-table header: its first header cell is position:sticky at this width',
+    m.sticky, true);
+  if (underStack || BUGS_REQUIRED.has(bugsKey)) {
+    expect(`bugs-table header: at ${m.vw}px the table's top is above the pinned stack `
+      + `(${stackSaid})`, underStack, true);
+    expect(`bugs-table header: its first header cell sits at the pinned stack's bottom `
+      + `(${m.headTop.toFixed(1)}px against ${m.bottom.toFixed(1)}px; the filter bar's `
+      + `${m.barH.toFixed(1)}px is ${m.barCounted ? 'in the stack' : 'not above this table'})`,
+      Math.abs(off) <= 0.5 ? 'flush' : `offset ${off.toFixed(1)}px`, 'flush');
+  } else {
+    notes.push(`SKIP bugs-table header position: at ${m.vw}px this report's table cannot be `
+      + `scrolled under the pinned stack even with room added (${stackSaid}); `
+      + 'only the data-fits and position:sticky assertions were made');
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(400);
+}
 
 lap('phone');
 // 9. A phone. The More-filters panel is hung out of flow at `min-width:32rem`, and
@@ -4741,11 +4881,16 @@ lap('side-nav jumps');
   // drawn child's bottom to the end - margins and the shell's padding). The
   // need is the screen's height less the line less the run from that target's
   // top to the end, never below 0. Then, with the room back and the page at its
-  // end, the tail is held to need + own tail, one pixel of rounding over. A
-  // page that adds a screen of blank whatever its last section's height fails
-  // here; a page that adds too little fails sn1, which is the side that keeps
-  // this bound from being met by adding nothing.
+  // end, the tail is held to need + own tail plus the slack the page takes on
+  // purpose: endRoom aims one pixel short of the landing line and rounds the
+  // room up to a whole pixel, and scrollHeight is a whole number besides, so the
+  // room can overshoot the need by up to 3px whatever the fractions are (measured
+  // 1.1px over at 1024x768 on a short page). A page that adds a screen of blank
+  // whatever its last section's height fails here; a page that adds too little
+  // fails sn1, which is the side that keeps this bound from being met by adding
+  // nothing.
   const tails = [];
+  const TAIL_SLACK = 3;
   const tailAt = async (when) => {
     const geometry = () => snp.evaluate(() => {
       const de = document.documentElement;
@@ -4778,12 +4923,12 @@ lap('side-nav jumps');
     const need = Math.max(0, bare.view - bare.line - (bare.end - bare.targetTop));
     const own = bare.end - bare.contentEnd;
     const tail = full.y + full.view - full.contentEnd;
-    const bound = need + own + 1;
+    const bound = need + own + TAIL_SLACK;
     const at = full.y + full.view >= full.end - 1;
     tails.push({ over: !at || !(tail <= bound) || Number.isNaN(tail),
       said: `${when}: tail ${Math.round(tail)}px against ${Math.round(bound)}px = need `
         + `${Math.round(need)} (${bare.target}, line ${Math.round(bare.line)}) + own `
-        + `${Math.round(own)} + 1${at ? '' : ', and the page never reached its end'}` });
+        + `${Math.round(own)} + ${TAIL_SLACK}${at ? '' : ', and the page never reached its end'}` });
   };
   for (const { width: w, height: h } of LAYOUT_SIZES) {
     await snp.setViewportSize({ width: w, height: h });

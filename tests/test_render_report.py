@@ -836,8 +836,15 @@ def _cases(check):
           and "z-index:var(--z-thead)" in M._CSS
           and "z-index:var(--z-sectools)" in M._CSS
           and not re.search(r"(?:^|[},])\s*thead th\{[^}]*position:sticky", _css_decl)
-          and ".tablewrap[data-fits] thead th{position:sticky;top:var(--sticky-3);"
+          and ".tablewrap[data-fits] thead th{position:sticky;top:var(--sticky-2);"
               "z-index:var(--z-thead)}" in _css_decl)
+    # The fourth layer pins below the filter bar only where one is above it. The
+    # default is the offset that clears the bar and the strip; --sticky-3 adds the
+    # filter bar's height and belongs to a frame that follows a .sectools.
+    check("sticky: a fitting table's header pins at --sticky-2, and at --sticky-3 only "
+          "behind a .sectools sibling",
+          ".sectools ~ .tablewrap[data-fits] thead th{top:var(--sticky-3)}" in _css_decl
+          and _css_decl.count("thead th{position:sticky;top:var(--sticky-3)") == 0)
     # Judged over measureStack()'s own body, not the whole script: the name, the
     # property names and ResizeObserver all appear outside it (the declaration,
     # the listeners, the scroll-spy), so a script-wide presence check stayed
@@ -2135,14 +2142,99 @@ def _cases(check):
     # where the tablet rules keep every frame contained). A fit rule written at
     # the top level would also outrank the tablet block's static header, so the
     # media query is part of what is asserted.
-    _fit = _media_rules(M._CSS, ".tablewrap[data-fits]")
+    _fit = (_media_rules(M._CSS, ".tablewrap[data-fits]")
+            + _media_rules(M._CSS, ".sectools ~ .tablewrap[data-fits]"))
     check("every report table sits in a contained overflow fallback, so no table can "
           "widen the page at any width (and only a frame marked to fit is released, "
-          "with its sticky headers restored above 52rem: %r)" % (_fit,),
+          "with its sticky headers restored above 52rem, at --sticky-2 and at "
+          "--sticky-3 only behind a .sectools: %r)" % (_fit,),
           _fit == [("(width>52rem)", ".tablewrap[data-fits]", "overflow:visible"),
                    ("(width>52rem)", ".tablewrap[data-fits] thead th",
-                    "position:sticky;top:var(--sticky-3);z-index:var(--z-thead)")]
+                    "position:sticky;top:var(--sticky-2);z-index:var(--z-thead)"),
+                   ("(width>52rem)", ".sectools ~ .tablewrap[data-fits] thead th",
+                    "top:var(--sticky-3)")]
           and "data-fits" not in "".join(p + b for p, b in _top_level_rules(M._CSS)))
+    # A .sectools that is not pinned is the other half of the same class: a header
+    # left at --sticky-3 under a bar that is not there. The one rule that makes
+    # .sectools static sits inside (max-width:52rem), and every rule that pins a
+    # fitting header sits inside (width>52rem); the two queries cannot both match,
+    # so no header is ever sticky behind a static .sectools and no rule restating
+    # its offset has anything to act on. This pins the premise: a static rule
+    # moved or widened into the sticky range turns it red.
+    _static_bar = _media_rules(M._CSS, ".sectools:has(")
+    check("a .sectools is made static only where no fitting header is sticky "
+          "(%r)" % (_static_bar,),
+          _static_bar == [("(max-width:52rem)", ".sectools:has(.fdetails[open])",
+                           "position:static")]
+          and all(q == "(width>52rem)" for q, _s, _b in _fit))
+    # Interaction-state parity for .dtoggle, .shacopy and tr is a browser claim, and
+    # tools/check-report-interactive.mjs is where it is measured: it hovers each
+    # control for real and compares the control's OWN computed style with its rest
+    # state and with the token the sheet names. This suite never starts a browser,
+    # so what it can check here is only that each probe is still present under its
+    # name - a deleted or renamed probe fails here instead of leaving the claim
+    # unmeasured. Whether the hover rules WORK is the report browser gate's verdict
+    # alone, and a pass of the name check below says nothing about it.
+    with open(os.path.join(_output.REPO_ROOT, "tools", "check-report-interactive.mjs"),
+              encoding="utf-8") as _fh:
+        _probe_src = _fh.read()
+    for _ctl in (".dtoggle", ".shacopy", "tr"):
+        _label = "expect('%s interaction-state parity - a clipped snapshot" % _ctl
+        check("%s hover probe is still present in the report browser gate under its "
+              "name (a name binding only; this suite runs no browser) (%d call(s))"
+              % (_ctl, _probe_src.count(_label)),
+              _probe_src.count(_label) == 1)
+    # The panel's composition table sits in an overflow-x frame that never
+    # scrolls vertically, so a sticky header there stuck to a box that does not
+    # move. The declaration was removed; the rest of the header rule stays.
+    _comp_css = re.sub(r"/\*.*?\*/", "", _theme.read_asset("panel-css/composition.css"),
+                       flags=re.S)
+    # The panel's `.filt` pill is hovered for real by `assertFiltHoverBox` in
+    # tools/ui-checks/stage-tabs.mjs, which reads its OWN computed border colour at
+    # rest and hovered against the two tokens its rules name. This suite starts no
+    # browser, so the three checks below are the part it can make: the source says
+    # what the probe expects (rest and hover tokens), no other panel rule names
+    # `.filt` beyond the four accounted for, and the probe is still wired into the
+    # panel capture under its name. Whether the hover rule WINS is that probe's
+    # verdict alone - a rule beaten by an inline style or by a sheet outside
+    # panel-css is invisible here.
+    _filt = {}
+    for _sel_f, _body_f in _top_level_rules(_comp_css):
+        for _one in [s.strip() for s in _sel_f.split(",")]:
+            if _one in (".filt", ".filt:hover"):
+                _filt[_one] = _body_f
+    _filt_sels = sorted(
+        _one for _name in _theme.PANEL_CSS_PARTS
+        for _sel_f, _body_f in _top_level_rules(re.sub(
+            r"/\*.*?\*/", "", _theme.read_asset(_name), flags=re.S))
+        for _one in [s.strip() for s in _sel_f.split(",")]
+        if re.search(r"\.filt(?![\w-])", _one))
+    check(".filt hover rule, source only (the browser probe is separate): its own border is "
+          "--field-border at rest and --field-border-hover when hovered (%r)" % (_filt,),
+          "border:1px solid var(--field-border)" in _filt.get(".filt", "")
+          and _filt.get(".filt:hover", "").strip().rstrip(";")
+          == "border-color:var(--field-border-hover)")
+    check(".filt is named by exactly four rules across the panel sheets, so no later "
+          "rule can beat its hover (%r)" % (_filt_sels,),
+          _filt_sels == [".filt", ".filt.on", ".filt.on::before", ".filt:hover"])
+    with open(os.path.join(_output.REPO_ROOT, "tools", "ui-checks", "stage-tabs.mjs"),
+              encoding="utf-8") as _fh:
+        _stage_src = _fh.read()
+    with open(os.path.join(_output.REPO_ROOT, "tools", "capture-screenshots.mjs"),
+              encoding="utf-8") as _fh:
+        _cap_src = _fh.read()
+    check(".filt hover probe is defined once and called once in the panel capture "
+          "(a name binding only; this suite runs no browser) (%d defined, %d called)"
+          % (_stage_src.count("export async function assertFiltHoverBox("),
+             _cap_src.count("await assertFiltHoverBox(")),
+          _stage_src.count("export async function assertFiltHoverBox(") == 1
+          and _cap_src.count("await assertFiltHoverBox(") == 1)
+    _comp_th = re.findall(r"table\.comp thead th\{([^}]*)\}", _comp_css)
+    check("the panel's table.comp header declares no position:sticky (%r)" % (_comp_th,),
+          len(_comp_th) == 1 and "sticky" not in _comp_th[0]
+          and "z-index" not in _comp_th[0]
+          and "background:var(--surface-2)" in _comp_th[0]
+          and "text-transform:uppercase" in _comp_th[0])
     check("m4 markdown twin has the done column with the completion date",
           "| done | ADO |" in md_out and "2026-07-09" in md_out)
     check("r1 ready list rendered", "P1.2" in md_out)

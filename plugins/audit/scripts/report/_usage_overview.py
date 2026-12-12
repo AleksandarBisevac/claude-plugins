@@ -56,7 +56,6 @@ import _output  # noqa: E402  (the anchor: install_path, py_files, safe_stdio)
 _output.install_path()
 
 import _fmt  # noqa: E402  (the one token/cost/share formatter)
-import _ui_theme as _theme  # noqa: E402  (the one place a machine value gets its words)
 
 import _usage_viz as _viz  # noqa: E402  (the section's number formatting and marks)
 from _usage_economics import (  # noqa: E402  (the one coverage sentence, the one rate basis)
@@ -342,9 +341,29 @@ def _budget_block(u):
 
 
 # --- the author chips and the three ranked lists -------------------------------
+def _author_says(u, author):
+    """Where `author`'s per-author figure came from - `_usage_load.
+    basis_phrase`'s sentence, carried in the payload - or None when the
+    payload holds no basis for them."""
+    return ((u.get("authorBasis") or {}).get(author) or {}).get("says")
+
+
+def _author_note(u):
+    """The author section's note: which views read the shared journal beside
+    this machine's ledger, which stay ledger-only, and how many sessions each
+    gave. Empty when there is no author list to annotate."""
+    note = (u.get("authorJournal") or {}).get("note")
+    if not (note and u.get("byAuthor")):
+        return ""
+    return ('<p class="muted small" id="audit-au-basis">%s A By author figure '
+            "marked journal holds spend from the shared journal; hover a row "
+            "for how much.</p>" % (e(note),))
+
+
 def _author_chips(u):
-    """The author chip row — rendered only when the ledger records more than
-    one author, because a set of one has nothing to compare.
+    """The author chip row — rendered only when the per-author views hold
+    more than one author (this machine's ledger and the shared journal's
+    sessions it lacks), because a set of one has nothing to compare.
 
     Honestly scoped: tasks record no author, so these chips must NOT claim the
     task table. They scope this Usage section's per-author views (the By author
@@ -368,11 +387,12 @@ def _author_chips(u):
         share_txt = _fmt.fmt_share(v["tokens"], total)
         chips.append(
             '<button type="button" class="fchip" data-au="%s" data-tokens="%s" '
-            'data-cost="%s" data-msgs="%s" data-share="%s" '
+            'data-cost="%s" data-msgs="%s" data-share="%s" data-basis="%s" '
             'aria-pressed="false">%s</button>'
             % (e(a), e(_fmt_tokens(v["tokens"])),
                e(_fmt_cost(v["costUSD"])) if show_cost else "",
-               "{:,}".format(v["msgs"]), e(share_txt), e(a)))
+               "{:,}".format(v["msgs"]), e(share_txt),
+               e(_author_says(u, a) or ""), e(a)))
     return ('<div class="auchips" id="audit-authors" role="group" '
             'aria-label="Author">%s</div>'
             '<p class="muted small">Author chips scope the per-author views of '
@@ -382,6 +402,20 @@ def _author_chips(u):
             "full drill-down.</p>"
             '<p class="muted small aunote" id="audit-au-note" hidden></p>'
             % "".join(chips))
+
+
+def _unattributed_note(block, drawn):
+    """The one paragraph that states the spend the By phase bars leave out, from
+    `_usage_load.unattributed_block`'s data. Empty when there is none. `drawn` is
+    whether any phase bar sits above it: with none, the paragraph says so rather
+    than leaving a heading over nothing."""
+    if not block:
+        return ""
+    lead = "" if drawn else "No phase bars: all spend in this ledger is unattributed. "
+    tail = (" Shares in the list above are of all spend, this included."
+            if drawn else "")
+    return '<p class="muted small unattr">%s%s%s</p>' % (
+        e(lead), e(block["statement"]), e(tail))
 
 
 def _ranked(u, key, title, slots=None, models=None, row_attr=None):
@@ -394,7 +428,20 @@ def _ranked(u, key, title, slots=None, models=None, row_attr=None):
     data = u.get(key) or {}
     if not data:
         return ""
-    items = sorted(data.items(), key=lambda kv: -kv[1]["tokens"])
+    # The spend with no phase is not a phase: ranked as one it sets the peak and
+    # the real phases shrink to slivers. It is stated once under the list instead
+    # (`u["unattributed"]`), and `grand` below still counts it, so a share reads
+    # as a share of ALL spend.
+    stated = u.get("unattributed") if key == "byPhase" else None
+    items = sorted(((k, v) for k, v in data.items()
+                    if not (key == "byPhase" and k == "--")),
+                   key=lambda kv: -kv[1]["tokens"])
+    grand = sum(v["tokens"] for v in data.values())
+    if not items:
+        if not stated:
+            return ""
+        return ('<div class="rankgrp"><h3 class="sub">%s</h3>%s</div>'
+                % (e(title), _unattributed_note(stated, drawn=False)))
     head, tail = items[:TOP_N], items[TOP_N:]
     if tail:
         head.append(("other (%d)" % len(tail),
@@ -410,14 +457,11 @@ def _ranked(u, key, title, slots=None, models=None, row_attr=None):
     # string are read differently: `_fill_pct` (empty track, the count beside it)
     # and `_hover_share` (`?`, because it travels alone).
     peak = max(v["tokens"] for _, v in head)
-    grand = sum(v["tokens"] for _, v in items)
     rows = []
     for k, v in head:
         label = k
         if key == "byPhase":
-            # uc: the empty bucket wears the shared word, not its key.
-            label = "%s %s" % (k, u["phaseTitles"].get(k, "")) if k != "--" \
-                else _theme.UNCATEGORIZED
+            label = "%s %s" % (k, u["phaseTitles"].get(k, ""))
         colour = ("var(--viz-%d)" % slots[k]) if (slots and k in slots) \
             else "var(--bar-neutral)"
         amt = _fmt_tokens(v["tokens"])
@@ -426,6 +470,12 @@ def _ranked(u, key, title, slots=None, models=None, row_attr=None):
         cost = "unpriced" if all_unpriced(v) else _fmt_cost(v["costUSD"])
         if u.get("showCost", True):
             amt += " &middot; %s" % e(cost)
+        # An author's figure says where it came from: the hover carries the
+        # sentence, and a figure the shared journal fed is marked on the row.
+        says = _author_says(u, k) if key == "byAuthor" else None
+        if key == "byAuthor" \
+                and ((u.get("authorBasis") or {}).get(k) or {}).get("journal"):
+            amt += " &middot; journal"
         attr_bit = (' %s="%s"' % (row_attr, e(k))) \
             if (row_attr and k in data) else ""
         # The bar is a share the eye reads against its neighbours; the hover adds
@@ -446,7 +496,8 @@ def _ranked(u, key, title, slots=None, models=None, row_attr=None):
                 ("tokens", _fmt_tokens(v["tokens"], 2)),
                 ("share", _hover_share(v["tokens"], grand)),
                 ("cost", cost if u.get("showCost", True) else None),
-                ("messages", "{:,}".format(v["msgs"]))]),
+                ("messages", "{:,}".format(v["msgs"])),
+                ("basis", says)]),
                e(label.strip()),
                # Floored: a row at 0.08% of the peak rounds to 0.0% and paints an
                # empty track, which reads as "no data" rather than "a little".
@@ -454,8 +505,8 @@ def _ranked(u, key, title, slots=None, models=None, row_attr=None):
                # row at zero) still floors nothing and draws nothing.
                max(0.8 if v["tokens"] else 0.0, _fill_pct(v["tokens"], peak)),
                colour, amt))
-    return '<div class="rankgrp"><h3 class="sub">%s</h3>%s</div>' % (
-        e(title), "".join(rows))
+    return '<div class="rankgrp"><h3 class="sub">%s</h3>%s%s</div>' % (
+        e(title), "".join(rows), _unattributed_note(stated, drawn=True))
 
 # --- cli ------------------------------------------------------------------------
 if __name__ == "__main__":

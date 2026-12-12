@@ -47,6 +47,14 @@ phase's `session.ran` rows, each session once.
 The same session records also place spend: `session_subjects()` maps a session
 id to the task or phase it ran for, and `placed_for()` gives the ledger rows
 the meter left unattributed that place, at read time.
+
+And they give WHO spent it where the ledger cannot: the ledger is local and
+uncommitted, so a clone holds none of another person's rows, while a
+`session.ran` row is committed with its `actor.author` and its `modelTokens`.
+`journal_sessions()` reads one record per session off those rows, and
+`with_journal_sessions()` adds ledger-shaped rows for the sessions the ledger
+does not hold - each row marked with the basis it came from, so a session in
+both counts once, from the ledger.
 """
 import os
 import re
@@ -464,6 +472,117 @@ def trail_cost(rows, phase):
     return {"cost": None if unknown or not sessions else got["cost"],
             "recorded": got["recorded"], "sessions": sessions,
             "unknown": unknown, "basis": basis}
+
+
+# --- who spent it, where the ledger holds no row ----------------------------
+LEDGER_BASIS = "ledger"
+JOURNAL_BASIS = "journal"
+
+
+def _actor_author(row):
+    """A row's `actor.author` when it is a non-empty string, else None."""
+    actor = row.get("actor")
+    author = actor.get("author") if isinstance(actor, dict) else None
+    return author if isinstance(author, str) and author else None
+
+
+def journal_sessions(rows):
+    """One record per session the journal's `session.ran` rows name:
+    `{"sessionId", "author", "tokens", "costUsd", "ts", "taskId", "phaseId"}`,
+    in session-id order.
+
+    Each is read off the session's LAST row by the moment its `ts` names
+    (`_evidence_io.oldest_first`), as `trail_cost` counts a session: a resumed
+    run's row is the whole session so far. So a last row that carries no
+    tokens gives a record with none, even when an earlier row had some - the
+    earlier figure is a part, not the session. `author` and `tokens` are None
+    when the row holds none, and nothing here fills either in. A row naming no
+    session is no session's record and is left out."""
+    last = {}
+    for row in _evidence_io.oldest_first(
+            [row for row in _dict_rows(rows)
+             if row.get("action") == _journal_io.SESSION_RAN_ACTION]):
+        details = _details(row)
+        if not details.get("session"):
+            continue
+        tokens = details.get("modelTokens")
+        last[str(details["session"])] = {
+            "sessionId": str(details["session"]), "author": _actor_author(row),
+            "tokens": tokens if isinstance(tokens, dict) and tokens else None,
+            "costUsd": details.get("costUsd"), "ts": row.get("ts"),
+            "taskId": details.get("taskId"), "phaseId": details.get("phaseId")}
+    return [last[sid] for sid in sorted(last)]
+
+
+def _whole_tokens(tokens):
+    """`{model: {TOKEN_KEYS: int}}` when every model holds every one of the
+    ledger's token fields as an int, else None: a block missing a field is not
+    a reading of zero, and a session whose figure is not whole adds no row."""
+    if not isinstance(tokens, dict) or not tokens:
+        return None
+    whole = all(isinstance(block, dict) and all(
+        isinstance(block.get(key), int) and not isinstance(block.get(key), bool)
+        for key in _usage_core.TOKEN_KEYS) for block in tokens.values())
+    return tokens if whole else None
+
+
+def _journal_ledger_rows(record):
+    """A record's ledger-shaped rows, one per model. No `msgs`, `maxContext`
+    or rate stamp: the journal records none, so a reader prices these at read
+    (`_usage_core.priced_at_read`) and never from a figure written here."""
+    tokens = _whole_tokens(record["tokens"])
+    attr = "session" if record["taskId"] or record["phaseId"] else "unattributed"
+    return [dict([("ts", _usage_core.hour_bucket(record["ts"])),
+                  ("author", record["author"]),
+                  ("sessionId", record["sessionId"]), ("agentId", None),
+                  ("agentType", None), ("phaseId", record["phaseId"]),
+                  ("taskId", record["taskId"]), ("attr", attr),
+                  ("model", model), ("branch", None), ("repo", None),
+                  ("basis", JOURNAL_BASIS)]
+                 + [(key, tokens[model][key]) for key in _usage_core.TOKEN_KEYS])
+            for model in sorted(tokens)]
+
+
+def with_journal_sessions(ledger_rows, records):
+    """The ledger's rows plus ledger-shaped rows for every session of `records`
+    (`journal_sessions`) the ledger holds no row of:
+    `{"rows", "fromJournal", "noAuthor", "noTokens", "basis"}`.
+
+    Every row carries `basis`: `ledger` on a copy of a ledger row, `journal`
+    on one built from a record. A session the ledger holds is counted once,
+    from the ledger, whatever the journal says of it - the ledger's rows are
+    per turn and per agent, the journal's one total per model.
+
+    What may not count toward a PER-PERSON figure is counted rather than
+    filled in: `noAuthor` names every session, of either basis, whose rows
+    carry no author - those rows are returned with `author` None, never a
+    default name, so a total still holds their tokens and no person does -
+    and `noTokens` names each journal session the ledger does not hold whose
+    record carries no whole token figure, which adds no row at all.
+    `fromJournal` names the sessions the journal's rows were built for."""
+    ledger = [row for row in (ledger_rows or []) if isinstance(row, dict)]
+    held = set(str(row["sessionId"]) for row in ledger if row.get("sessionId"))
+    rows = [dict(row, basis=LEDGER_BASIS) for row in ledger]
+    fresh = [record for record in records or []
+             if record.get("sessionId") not in held]
+    no_tokens = [record["sessionId"] for record in fresh
+                 if _whole_tokens(record.get("tokens")) is None]
+    built = [record for record in fresh if record["sessionId"] not in no_tokens]
+    for record in built:
+        rows.extend(_journal_ledger_rows(record))
+    no_author = sorted(set(str(row["sessionId"]) for row in rows
+                           if row.get("sessionId") and not row.get("author")))
+    basis = ("%d session(s) from the ledger, %d from the journal's session.ran "
+             "rows" % (len(held), len(built)))
+    if no_tokens:
+        basis += ("; %d journal session(s) carry no whole token figure and add "
+                  "nothing" % (len(no_tokens),))
+    if no_author:
+        basis += ("; %d session(s) carry no author and count toward no person"
+                  % (len(no_author),))
+    return {"rows": rows,
+            "fromJournal": [record["sessionId"] for record in built],
+            "noAuthor": no_author, "noTokens": no_tokens, "basis": basis}
 
 
 # --- one plan, as the doctor and the gate grade it ---------------------------

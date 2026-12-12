@@ -538,7 +538,7 @@ KNOWN_TDD = {"enabled", "sourceGlobs", "testGlobs", "throttleMinutes",
 # set it. It was missing from this set, so following the documentation produced
 # "unknown usage key 'bands'" from the plugin's own validator — the same shape of
 # bug as `warn-always` below, one layer down.
-KNOWN_USAGE = {"enabled", "ledgerDir", "authorMode", "showCost",
+KNOWN_USAGE = {"enabled", "ledgerDir", "authorMode", "shareInJournal", "showCost",
                "backfillOnFirstRun", "maxScanBytes", "currency", "pricingAsOf",
                "bands", "pricing"}
 KNOWN_RATE = {"in", "out", "cacheW5m", "cacheW1h", "cacheR"}
@@ -759,7 +759,7 @@ def validate_config(obj):
             for k in _real_keys(us):
                 if k not in KNOWN_USAGE:
                     warnings.append("unknown usage key %r" % k)
-            for b in ("enabled", "showCost", "backfillOnFirstRun"):
+            for b in ("enabled", "showCost", "backfillOnFirstRun", "shareInJournal"):
                 if b in us and not isinstance(us[b], bool):
                     findings.append("usage.%s must be a boolean" % b)
             for s in ("ledgerDir", "currency", "pricingAsOf"):

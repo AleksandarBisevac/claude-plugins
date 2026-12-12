@@ -332,6 +332,56 @@ def gen_workdirs(work, index):
             os.path.join(work, "genout%d" % (index,)))
 
 
+# --- no address a page's own fixture does not carry ---------------------------
+# A rendered example may name the people its fixture names and nobody else. The
+# worked example once printed the git author of a commit its manifest records,
+# because that commit also exists in this repository's own history: a real
+# person's address in the first page a new user opens. A page that matches a
+# fresh render cannot catch that, since the render run on the same machine
+# prints the same address, so the page is asked about addresses directly.
+# Nothing here prints an address - a finding is a count - because a CI log on
+# a public repository is public.
+_ADDRESS = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
+
+
+def addresses_in(text):
+    """The lower-cased set of e-mail addresses in `text`."""
+    return set(m.group(0).lower() for m in _ADDRESS.finditer(text))
+
+
+def fixture_addresses(project_dir):
+    """The addresses the example's own inputs carry: every `.json` and `.jsonl`
+    under its project directory - the manifest, its shards and the usage
+    ledger. The rendered pages are not inputs and are not read."""
+    found = set()
+    for here, _dirs, names in os.walk(project_dir):
+        for name in names:
+            if not name.endswith((".json", ".jsonl")):
+                continue
+            try:
+                with io.open(os.path.join(here, name), "r",
+                             encoding="utf-8") as fh:
+                    found |= addresses_in(fh.read())
+            except (OSError, UnicodeDecodeError):
+                continue
+    return found
+
+
+def foreign_address_detail(committed, project_dir):
+    """A finding for the addresses `committed` carries that the fixture in
+    `project_dir` does not, or None. Counts only; an address is never echoed."""
+    fixture = fixture_addresses(project_dir)
+    if not fixture:
+        return ("its fixture directory carries no address at all, so no "
+                "address on the page can be shown to come from it")
+    foreign = addresses_in(committed) - fixture
+    if not foreign:
+        return None
+    return ("%d address(es) the example's own fixture does not carry - a "
+            "name read off this repository's git history; re-render it with "
+            "the plan's `meta.reportGitAuthors` set to false" % len(foreign))
+
+
 def drifted(artifacts=None, generated=None):
     """[(path, detail), ...] -- committed artifacts a fresh render disagrees with.
 
@@ -351,6 +401,10 @@ def drifted(artifacts=None, generated=None):
             except (OSError, UnicodeDecodeError):
                 out.append((rel, "cannot be read, so nothing here can compare it"))
                 continue
+            _address = foreign_address_detail(committed,
+                                              os.path.join(REPO, project))
+            if _address:
+                out.append((rel, _address))
             epoch = stamp_epoch(committed)
             if epoch is None:
                 out.append((rel, "carries no generation stamp, so a fresh render "
@@ -1114,6 +1168,45 @@ def _cases(check):
     _live_lines, _live_code = arm_verdict(SELFTEST_ARMS)
     check("ra5 every committed rendered artifact matches what its source renders "
           "today - %r" % (_live_lines,), _live_code == 0)
+
+    # THE ADDRESS GATE, BOTH WAYS, and over the pages themselves. A fixture
+    # that carries one address, a page that adds a second: the second is the
+    # finding, the first never is, and the finding is a count - it must not
+    # echo what it found.
+    _fx = tempfile.mkdtemp(prefix="audit-addr-")
+    try:
+        with io.open(os.path.join(_fx, "audit-plan.json"), "w",
+                     encoding="utf-8") as fh:
+            fh.write('{"owner": "Own@Fixture.example"}')
+        _ra_mixed = foreign_address_detail(
+            "<p>own@fixture.example, @media (x), a@real.test</p>", _fx)
+        _ra_clean = foreign_address_detail("<p>own@fixture.example</p>", _fx)
+        _ra_bare = foreign_address_detail("<p>own@fixture.example</p>",
+                                          os.path.join(_fx, "none"))
+    finally:
+        from _suite import remove_tree   # tools/_suite.py says why the import is here
+        remove_tree(_fx)
+    check("ra32 a page's address is a finding when the fixture does not carry "
+          "it and never when it does (case-blind), CSS `@media` is no address, "
+          "and the finding says how many without saying which: %r / %r"
+          % (_ra_mixed, _ra_clean),
+          _ra_mixed and _ra_mixed.startswith("1 address(es)")
+          and "real.test" not in _ra_mixed and _ra_clean is None)
+    check("ra33 a fixture directory with no address in it is reported rather "
+          "than read as 'nothing foreign': %r" % (_ra_bare,),
+          bool(_ra_bare) and "no address at all" in _ra_bare)
+    _ra_pages = [row[0] for row in ARTIFACTS] + [row[0] for row in COPY_PROVEN]
+    _ra_foreign = []
+    for _rel in _ra_pages:
+        with io.open(os.path.join(REPO, _rel), "r", encoding="utf-8") as fh:
+            _page = fh.read()
+        _why = foreign_address_detail(_page, os.path.join(
+            REPO, os.path.dirname(ARTIFACTS[0][0])))
+        if _why:
+            _ra_foreign.append(_rel)
+    check("ra34 no committed example page or copy of one carries an address the "
+          "example's own fixture does not: %r" % (_ra_foreign,),
+          _ra_foreign == [])
 
     # THE SECOND ROW, DRIVEN FOR REAL. The generated half of the walk built its
     # fixture and its output under two FIXED names, so the row after the first

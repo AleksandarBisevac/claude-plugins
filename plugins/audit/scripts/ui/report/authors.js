@@ -34,11 +34,15 @@
         // did this arithmetic once, and a second implementation here is how a
         // summary ends up disagreeing with the chips it summarises.
         const cost = chip.getAttribute('data-cost');
+        // Where the figure came from - this machine's ledger, the shared
+        // journal, or how much from each - as the renderer worded it.
+        const basis = chip.getAttribute('data-basis');
         const sep = ' \u00b7 ';   // a middot, as an escape so the source stays ASCII
         auNote.textContent = auFilter + ': ' + chip.getAttribute('data-tokens')
           + ' tokens' + (cost ? sep + cost : '')
           + sep + chip.getAttribute('data-msgs') + ' msgs'
-          + sep + chip.getAttribute('data-share') + ' of all spend';
+          + sep + chip.getAttribute('data-share') + ' of all spend'
+          + (basis ? sep + basis : '');
         auNote.hidden = false;
       } else {
         auNote.hidden = true;

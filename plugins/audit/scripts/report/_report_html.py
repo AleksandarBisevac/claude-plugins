@@ -1233,10 +1233,12 @@ def _detail_row(task, phase, owners, ncol, seg, pid, workers=None, view=None,
     a claim the file does not make:
 
       owner      - the AREA's advisory owner, from the plan
-      worked by  - who the USAGE LEDGER metered on this task, strongest spend
-                   first. Absent when there is no ledger, which is the honest
-                   answer rather than a guess: with metering off, nothing on
-                   this machine knows who ran the task.
+      worked by  - the git author of the task's commit, else who the usage
+                   ledger (or, failing that, the shared journal) metered on
+                   the task, strongest spend first - each with the basis it
+                   was read off (`_usage_load.task_authors`). Absent when none
+                   of them names anyone, which is the honest answer rather
+                   than a guess.
 
     Both are labelled as what they are.
 
@@ -1286,13 +1288,16 @@ def _detail_row(task, phase, owners, ncol, seg, pid, workers=None, view=None,
              + list(task.get("dependsOn") or []) if isinstance(w, str)]
     tests = task.get("tests") if isinstance(task.get("tests"), dict) else {}
     skills = task.get("skills")
-    # From the ledger, not from the plan - so it carries its source with it.
-    worked = [w for w in ((workers or {}).get(task.get("id")) or [])
-              if isinstance(w, str) and w]
+    # From git or the meter, not from the plan - so it carries its basis.
+    who = (workers or {}).get(task.get("id"))
+    who = who if isinstance(who, dict) else {}
+    worked = [w for w in (who.get("authors") or []) if isinstance(w, str) and w]
     meta = rows([
         ("owner", " · ".join(owner_bits)),
-        ("worked by", ("%s <span class=\"muted\">(metered on this task)</span>"
-                       % (e(", ".join(worked)),)) if worked else ""),
+        ("worked by", ("%s <span class=\"muted\" data-basis=\"%s\">(%s)</span>"
+                       % (e(", ".join(worked)), e(who.get("basis") or ""),
+                          e(who.get("says") or "basis not recorded")))
+         if worked else ""),
         ("started", e(task.get("startedAt") or "")),
         ("completed", e(task.get("completedAt") or "")),
         ("commit", _commit_cell(task) if task.get("commit") else ""),
@@ -1472,7 +1477,7 @@ def _filter_panel(manifest, evidence=None):
 
 
 # --- header filter row (C1/C2) ----------------------------------------------
-def _global_filter_row(authors, tags, dmin, dmax, owners=None):
+def _global_filter_row(authors, tags, dmin, dmax, owners=None, basis=None):
     """The compact header filter row — author, area, date range — or "".
 
     DESIGN DECISION (C2, delegated): this row is a second line INSIDE the
@@ -1522,11 +1527,21 @@ def _global_filter_row(authors, tags, dmin, dmax, owners=None):
 
     `authors` arrives ordered (by spend, matching the Usage chips); `tags` in
     first-seen order (matching the panel chips). An author set smaller than two
-    renders no select — one author has nothing to filter."""
+    renders no select — one author has nothing to filter.
+
+    `basis` is `_usage_load.author_basis`' map: each author's option titles
+    where its figure came from - this machine's ledger, the shared journal, or
+    how much from each - because the list holds people this machine never
+    metered."""
     bits = []
+
+    def says(author):
+        said = ((basis or {}).get(author) or {}).get("says")
+        return ' title="%s"' % e(said) if said else ""
     if len(authors or []) >= 2:
         opts = '<option value="">All authors</option>' + "".join(
-            '<option value="%s">%s</option>' % (e(a), e(a)) for a in authors)
+            '<option value="%s"%s>%s</option>' % (e(a), says(a), e(a))
+            for a in authors)
         bits.append('<label class="gf"><span class="tbl">Author %s</span>'
                     '<select id="audit-au-select" aria-label="Author (usage): '
                     'scope the Usage section&#39;s per-author views to one '

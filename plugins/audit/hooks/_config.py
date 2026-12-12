@@ -79,7 +79,8 @@ Config keys (all optional; defaults in DEFAULTS below):
         inProgressPolicy ("skip-gate-only" | "skip-all" | "warn-always")
   usage                   obj   — token metering (meter-usage.py, /audit:usage):
         enabled (bool), ledgerDir (str), authorMode ("email"|"name"|"hash"|"none"),
-        showCost (bool), backfillOnFirstRun (bool), maxScanBytes (int),
+        shareInJournal (bool: false leaves the author, costUsd and modelTokens off
+        NEW session.ran rows; committed rows are not rewritten), showCost (bool), backfillOnFirstRun (bool), maxScanBytes (int),
         currency (str), pricingAsOf (str), pricing (obj: model -> USD per MTok),
         bands (obj: highUSD / outlierUSD, both null = calibrate from the project)
   journal                 obj   — the tamper-evident audit trail (audit-journal.py,
@@ -276,6 +277,13 @@ DEFAULTS = {
         "enabled": True,
         "ledgerDir": ".claude/usage",
         "authorMode": "email",
+        # Whether a committed `session.ran` journal row carries the author, the
+        # cost and the per-model tokens. On because those rows already carry
+        # `costUsd` and the journal-writes rows already carry the resolved
+        # author, and because per-person views reach a fresh clone only through
+        # committed rows. Off affects NEW rows only: committed ones are covered
+        # by the journal's hash chain and are not rewritten.
+        "shareInJournal": True,
         "showCost": True,
         "backfillOnFirstRun": True,
         "maxScanBytes": 33554432,

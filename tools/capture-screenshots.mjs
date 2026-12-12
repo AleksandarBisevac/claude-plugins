@@ -119,7 +119,7 @@ import { confirmWrite, COMPOSITION_WRITE, CONFIG_WRITE,
 // for no reason. What they need is handed over as `stageCtx`, built once in main().
 import { assertOverviewWorks, assertHelpDrawerWorks, assertPolicyWorks,
          assertAppearanceWorks,
-         assertCompositionColumns } from './ui-checks/stage-tabs.mjs';
+         assertCompositionColumns, assertFiltHoverBox } from './ui-checks/stage-tabs.mjs';
 
 export { csvFields, firstNonRawNumberLine, scriptIndex, resolveScript,
          livenessAt, assertStillLive, newLivenessTally, assertLivenessWasChecked,
@@ -4874,8 +4874,14 @@ async function assertUncategorizedNamed(page) {
       }
     });
     const marks = [...document.querySelectorAll('#usage .uncat')];
+    // The phase and task lists state the bucket once, in a sentence, instead
+    // of drawing a bar for it.
+    const sentences = [...document.querySelectorAll('#usage .unote')]
+      .filter((n) => /^(No \w+ bars: every row here is unattributed\. )?Unattributed spend/
+        .test((n.textContent || '').trim()));
     return {
       raw, warn,
+      sentences: sentences.length,
       count: marks.length,
       texts: [...new Set(marks.map((m) => m.textContent.trim()))],
       colours: [...new Set(marks.map((m) => getComputedStyle(m).color))],
@@ -4884,10 +4890,14 @@ async function assertUncategorizedNamed(page) {
   if (seen.raw.length) {
     fail(`usage: ${seen.raw.length} element(s) in the Usage tab still read as the `
        + `ledger's storage key rather than a word — ${JSON.stringify(seen.raw.slice(0, 4))}`);
+  } else if (!seen.count && !seen.sentences) {
+    fail('usage: nothing in the Usage tab is marked .uncat and no .unote sentence '
+       + 'names the unattributed spend — the fixture ledger carries unattributed '
+       + 'rows, so the empty bucket must be on screen and named; a check that '
+       + 'finds neither the key nor the label is blind');
   } else if (!seen.count) {
-    fail('usage: nothing in the Usage tab is marked .uncat — the fixture ledger '
-       + 'carries unattributed rows, so the empty bucket must be on screen and '
-       + 'named; a check that finds neither the key nor the label is blind');
+    note(`usage: spend with no plan behind it is stated in ${seen.sentences} `
+       + `sentence(s) and drawn as no bar, so there is no label to paint`);
   } else if (seen.texts.length !== 1 || !seen.texts[0]) {
     fail(`usage: the empty bucket is spelled ${JSON.stringify(seen.texts)} — one `
        + `fact, one word`);
@@ -8914,6 +8924,7 @@ async function main() {
       // and leaves no state behind — but it re-renders #comp, so it keeps to the
       // same block as the why-note leg rather than running before a shutter.
       await assertCompositionColumns(page, stageCtx);
+      await assertFiltHoverBox(page, stageCtx);
       await assertComboSearchCount(page);
       await assertFilterPersistence(page, browser, panel.url);
       await assertSaveNoteLifecycle(page);
