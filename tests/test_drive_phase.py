@@ -1683,7 +1683,9 @@ def _session_print_bound_cases(check):
 
     def wave():
         with _temp_under(_DEEP_TEMP) as deep:
-            root, mpath = _wave_repo("deep-wave", 2)
+            # A short prefix: it is spelled twice in a member tree's path,
+            # which holds the journal from its cut on.
+            root, mpath = _wave_repo("dw", 2)
             code, line = _signal_raw(M, root, mpath)
             _c, raw = _explain_raw(M, root, mpath, "P1.1")
             block = _expand_handles(root, raw)
@@ -12590,6 +12592,94 @@ def _ab_red_at_base(M, prefix, phase_edit=None, base=None, work=None, then=None,
 def _ab_last_row(root, mpath, task_id):
     rows = _evio.oldest_first(_rows_of(root, mpath, task_id))
     return rows[-1] if rows else {}
+
+
+def _tree_plan_status(tree, task_id):
+    """`task_id`'s status in the plan IN a member's tree, or None unreadable."""
+    try:
+        return _mio.tasks_by_id(_mio.load_manifest(os.path.join(
+            tree, "docs", "audit", "audit-plan.json")))[task_id].get("status")
+    except Exception:                                          # noqa: BLE001
+        return None
+
+
+def _member_plan_run(M, prefix, stray=False):
+    """A wave fixture whose P1.1 is blocked in a commit and then unblocked in
+    the phase checkout with no commit - `stray` adds an untracked work file
+    beside it - driven one plain `next`: what the member tree and the checkout
+    read after it."""
+    root, mpath = _wave_repo(prefix, 2)
+    with _Env(root):
+        blocked = _verb(root, "audit-task.py", [
+            "block", "P1.1", mpath, "--project-dir", root, "--reason",
+            "waits on a vendor answer"])
+    for argv in (["add", "-A"], ["commit", "-qm", "P1.1 blocked"]):
+        _harness.git(root, *argv)
+    at = _git_out(root, "rev-parse", "HEAD").strip()
+    with _Env(root):
+        unblocked = _verb(root, "audit-task.py", [
+            "unblock", "P1.1", mpath, "--project-dir", root, "--reason",
+            "the vendor answered"])
+    if stray:
+        with open(os.path.join(root, "src", "stray.txt"), "w",
+                  encoding="utf-8") as fh:
+            fh.write("nobody declared this\n")
+    pending = _git_out(root, "status", "--porcelain")
+    code, text = _next_wave(M, root, mpath, play=False)
+    tree = _tree_of(root, "P1.1")
+    committed = _git_out(root, "diff", "--name-only", at, "HEAD").split()
+    return {"root": root, "mpath": mpath, "code": code, "text": text,
+            "tree": tree, "verbs": (blocked[0], unblocked[0]),
+            "pending": pending, "committed": committed,
+            "inTree": _tree_plan_status(tree, "P1.1") if tree else None,
+            "inCheckout": tasks_of(mpath)["P1.1"].get("status")}
+
+
+def _member_plan_cases(check):
+    """A member tree is cut after the phase checkout's pending plan records are
+    committed, so a task unblocked between drive steps reads in its own tree as
+    the drive started it - not as the blocked task the last commit held."""
+    M, why = _load("drive_phase_member_plan")
+    if M is None:
+        check("mp1 the driver loads", False, why)
+        return
+    run = _member_plan_run(M, "memberplan")
+    check("mp1 an uncommitted unblock reaches the member tree as in_progress: "
+          "the task unblocked in the checkout with no commit is dispatched, and "
+          "the plan in its tree reads it as the drive started it: %r"
+          % ((run["verbs"], run["pending"], run["inTree"], run["inCheckout"],
+              _dispatched(run["text"]), run["text"][-400:]),),
+          run["verbs"] == (0, 0) and "docs/audit" in run["pending"]
+          and "P1.1" in _dispatched(run["text"])
+          and run["inCheckout"] == "in_progress"
+          and run["inTree"] == "in_progress")
+    check("mp2 the commit carrying it is the record alone: every path it "
+          "changed since the blocked commit is under the plan's record, none of "
+          "the work: %r" % (run["committed"],),
+          run["committed"] and all(p.startswith("docs/audit/")
+                                   for p in run["committed"]))
+    # RED TWIN: the drive as it was - no record commit before the cut - cuts
+    # the tree from the committed head, which still holds the task blocked.
+    mutant, _w = _load("drive_phase_member_plan_mutant")
+    mutant.commit_member_records = lambda ctx, task: None
+    twin = _member_plan_run(mutant, "memberplanm")
+    check("mp1m RED TWIN: a driver that cuts the tree without committing the "
+          "pending records leaves the member tree reading the task as blocked: "
+          "%r" % ((twin["inTree"], twin["inCheckout"]),),
+          twin["inTree"] == "blocked" and twin["inCheckout"] == "in_progress")
+    # A change that is not record stops the cut, by name, and nothing is
+    # committed beside it.
+    held = _member_plan_run(M, "memberplanx", stray=True)
+    check("mp3 a phase checkout holding a change that is not the plan's record "
+          "refuses the cut, naming the change, and commits nothing: %r"
+          % ((held["code"], held["tree"], held["committed"],
+              held["text"][-400:]),),
+          held["code"] != 0 and "src/stray.txt" in held["text"]
+          and held["tree"] is None and held["committed"] == [])
+    loose = _member_plan_run(mutant, "memberplanxm", stray=True)
+    check("mp3m RED TWIN: a driver that does not read the checkout before the "
+          "cut cuts the tree beside the stray change: %r" % ((loose["tree"],),),
+          loose["tree"] is not None and "src/stray.txt" not in loose["text"])
 
 
 def _wave_advance_cases(check):
@@ -26028,8 +26118,9 @@ def _gate_tree_units(check):
 
 def _wave_plan_rig(M, tasks, answers=None):
     """Point `M` at a plan holding `tasks` that its verbs move: `start` puts a
-    task in progress and `block` blocks it, as the verbs would. Carries and
-    tree removal are git's and answer nothing here; journal rows are kept in
+    task in progress and `block` blocks it, as the verbs would. Carries, tree
+    removal, the record commit before a cut and the records refreshed into the
+    tree it cuts are git's and answer nothing here; journal rows are kept in
     order. -> (phase, calls, rows, retired)."""
     phase = _step_phase(tasks, key="phase")
     plan_u = _step_plan(phase)
@@ -26050,6 +26141,8 @@ def _wave_plan_rig(M, tasks, answers=None):
     M.wave_row = lambda ctx, action, summary, details: rows.append(action)
     M.drop_carry = lambda ctx, task_id: None
     M.restore_carry = lambda ctx, task_, tree: None
+    M.commit_member_records = lambda ctx, task_: None
+    M.refresh_member_records = lambda ctx, task_, tree: None
     M.retire_member = lambda ctx, task_: retired.append(task_["id"])
     M.note_sessions = lambda ctx, task_, key="writer": None
     M.git_head = lambda ctx: _WAVE_NEW_BASE
@@ -30881,6 +30974,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("wg-block", "_wave_regate_cases"),
           ("rfw-block", "_refile_widen_cases"),
           ("ab-block", "_wave_advance_cases"),
+          ("mp-block", "_member_plan_cases"),
           ("ar-block", "_recut_refused_move_cases"),
           ("ar5-block", "_recut_crash_staged_cases"),
           ("ar9-block", "_recut_precondition_staged_cases"),

@@ -5651,6 +5651,14 @@
         {
           "at": "2026-12-12T11:54:35Z",
           "text": "drive mark: measured for the start of 2026-12-12T10:44:22Z: \"2026-12-12T11:54:30Z.daacc8:sha256-6d54cb00764749933603dc194a5a16c2\""
+        },
+        {
+          "at": "2026-12-12T12:33:48Z",
+          "text": "drive mark: confirmed for the start of 2026-12-12T10:44:22Z"
+        },
+        {
+          "at": "2026-12-12T12:33:57Z",
+          "text": "drive mark: integrated for the start of 2026-12-12T10:44:22Z: {\"followers\":[],\"head\":\"60b9f42c5f753915451bdadf5849462075fc5eef\",\"over\":\"2026-12-12T11:54:30Z.daacc8\",\"paths\":[\"PLUGIN-BUILD-GUIDE.md\",\"plugins/audit/scripts/governance/drive-phase.py\",\"tests/test_drive_phase.py\"],\"regate\":false}"
         }
       ],
       "timing": {
@@ -6043,20 +6051,19 @@
   "drive": {
     "waves": 4,
     "stop": {
-      "at": "2026-12-12T12:18:21Z",
-      "decision": "gate-red-base-unknown",
-      "subject": "P210.11-meb",
-      "basis": "GATE RED: red-first/affected/related: tests/test__affected_tests.py, tests/test_; the base measured for this start was taken for run 2026-12-12T11:42:15Z.31ade2, not for this red (2026-12-12T12:17:59Z.110436), and this red's own reading names no base run",
+      "at": "2026-12-12T12:33:16Z",
+      "decision": "high-risk",
+      "subject": "P210.14-meb",
+      "basis": "decide high-risk P210.14-meb: risk is high, so a human confirms before its commit",
       "options": [
-        "rerun",
-        "measure-base",
+        "confirm",
         "block"
       ]
     },
     "answer": {
-      "word": "block",
-      "reason": "red only on pa10, red at the phase head (full sweep 198/199); P210.17-meb fixes it, then this task is unblocked and gated again",
-      "at": "2026-12-12T12:33:01Z"
+      "word": "confirm",
+      "reason": "standing high-risk approval (owner, 2026-10-14); task gate green, no review finding",
+      "at": "2026-12-12T12:33:45Z"
     },
     "wave": {
       "id": "P210-w4",

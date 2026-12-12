@@ -12706,24 +12706,9 @@ def reopen_integration(ctx, task_id):
     state calls (task, base) done once, so the entry is marked reopened. The
     paths stay, so the bytes the last integration placed are still read as
     this task's, not as a stray change in the phase tree."""
-    try:
-        # A path, so a byte that is not UTF-8 is kept as the same byte
-        # (surrogateescape) rather than replaced by one that names another file.
-        done = subprocess.run(["git", "-C", ctx["gitRoot"], "rev-parse",
-                               "--git-path", INTEGRATION_STATE],
-                              capture_output=True, text=True, encoding="utf-8",
-                              errors="surrogateescape", timeout=60)
-    except (OSError, subprocess.SubprocessError):
-        return
-    rel = done.stdout.strip()
-    path = rel if os.path.isabs(rel) else os.path.join(ctx["gitRoot"], rel)
-    try:
-        with open(path, "r", encoding="utf-8") as fh:
-            body = json.load(fh)
-    except (OSError, ValueError):
-        return
-    entry = ((body.get("tasks") if isinstance(body, dict) else None) or {}).get(task_id)
-    if not isinstance(entry, dict) or entry.get("status") != "done":
+    path, body = integration_state(ctx)
+    entry = (body.get("tasks") or {}).get(task_id)
+    if path is None or not isinstance(entry, dict) or entry.get("status") != "done":
         return
     entry["status"] = "reopened"
     _mio.atomic_write_text(path, json.dumps(body, indent=2, sort_keys=True) + "\n")
@@ -12755,6 +12740,92 @@ def refresh_member_records(ctx, task, tree):
         put_wave(ctx, dict(wave, records=records), "the wave's record paths")
     ctx["did"].append("records of %s at %s" % (
         task["id"], (answer.get("head") or "?")[:7]))
+    return None
+
+
+def integration_state(ctx):
+    """`(path, body)` - where `integrate-task.py` keeps its per-task state in
+    the phase checkout's git directory, and what the file holds, its `tasks`
+    a dict: `{}` when the file is absent or unreadable, `(None, {})` when git
+    cannot name the place."""
+    try:
+        # A path, so a byte that is not UTF-8 is kept as the same byte
+        # (surrogateescape) rather than replaced by one that names another file.
+        done = subprocess.run(["git", "-C", ctx["gitRoot"], "rev-parse",
+                               "--git-path", INTEGRATION_STATE],
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="surrogateescape", timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None, {}
+    rel = done.stdout.strip()
+    if done.returncode != 0 or not rel:
+        return None, {}
+    path = rel if os.path.isabs(rel) else os.path.join(ctx["gitRoot"], rel)
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            body = json.load(fh)
+    except (OSError, ValueError):
+        return path, {}
+    if not isinstance(body, dict) or not isinstance(body.get("tasks"), dict):
+        return path, {}
+    return path, body
+
+
+def commit_member_records(ctx, task):
+    """Commit the phase checkout's uncommitted record paths - the manifest pair,
+    the journal, the filed returns - in a record-only state commit before a
+    member's tree is cut. None, or the stop.
+
+    A member tree reads the plan its own checkout holds, and that is a
+    COMMITTED plan: the cut is a checkout of the wave's base, and the refresh
+    that follows it (`refresh_member_records`) reads the phase HEAD. A plan change the drive acted on but the phase
+    checkout holds uncommitted - `start`'s in_progress, an unblock, a scope
+    widening or a waiver `audit-task.py` wrote between steps - would otherwise
+    be missing from the tree, and the plan gate there refuses the writer's
+    edits against a task it still reads as blocked. The commit is the one the
+    drive makes at a stop (`keep_record`): `commit-task-work.py --state`,
+    which stages the record and never the work.
+
+    A change in the phase checkout that is neither a record path nor a path an
+    integration of the wave in flight placed there (the integration's own
+    `accounted` reading) is the stop, naming each one: the tree would be cut
+    beside work nobody declared, and the record commit would leave it behind
+    unremarked. Nothing is committed when no record path is pending."""
+    code, out, why = carry_git(ctx["gitRoot"], [
+        "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames"])
+    if code != 0:
+        return _stopped(ctx, paths_last(
+            "what the phase checkout holds uncommitted could not be read, so the "
+            "tree of %s is not cut" % (task["id"],),
+            [("why", why or "git status exited %d" % (code,)),
+             ("checkout", ctx["gitRoot"])]))
+    dirty = sorted(set(_git_path(e[3:]) for e in out.split(b"\0") if e))
+    records = member_records(ctx)
+    pending = [p for p in dirty if _invariants.is_record_path(p, records)]
+    wave = held_wave(ctx)
+    placed = set(p for t, entry in (integration_state(ctx)[1].get("tasks") or {}).items()
+                 if t in (wave.get("tasks") or []) and isinstance(entry, dict)
+                 for p in entry.get("paths") or [])
+    work = [p for p in dirty if p not in pending and p not in placed]
+    if work:
+        return _stopped(ctx, paths_last(
+            "the phase checkout holds changes that are not the plan's record, so "
+            "the tree of %s is not cut: its plan would be committed beside work "
+            "nobody declared. Commit or remove them, then run again"
+            % (task["id"],), [("changes", _clip(", ".join(work), 400)),
+                                  ("checkout", ctx["gitRoot"])]))
+    if not pending:
+        return None
+    out, stop = _verb_or_stop(ctx, "commit-task-work.py", [
+        ctx["manifest"], ctx["phase"], "--state", "--project", ctx["project"],
+        "--json"])
+    if stop is not None:
+        return stop
+    made, left = _state_answer(out)
+    ctx["did"].append("record committed at %s before the tree of %s is cut" % (
+        made[:7], task["id"]) if made else
+        "record: nothing to commit before the tree of %s is cut" % (task["id"],))
+    ctx["did"].extend(left)
     return None
 
 
@@ -12821,8 +12892,8 @@ def unsettled_stop(ctx, task, tree):
 
 def advance_member(ctx, task, tree):
     """Bring a member's tree to the phase HEAD before its gate is measured,
-    when the phase has moved past the base the tree was cut at. None, or the
-    stop.
+    when the phase has moved a path that is not a record past the base the
+    tree was cut at. None, or the stop.
 
     A tree measured at its old base charges the task with a red the phase has
     since fixed, and a rerun there measures the same base again. The move is
@@ -12857,6 +12928,14 @@ def advance_member(ctx, task, tree):
 
     def is_record(rel):
         return _invariants.is_record_path(rel, records)
+    # A head that moved by record alone - the drive's record commit before a
+    # sibling's cut (`commit_member_records`), or a stop's - fixed nothing the
+    # tree is measured against: the refresh that follows brings the records,
+    # and the tree stays where it was cut. Could-not-say falls through to the
+    # move.
+    between, _why = _changed_between(ctx["gitRoot"], base, head)
+    if between is not None and all(is_record(p) for p in between):
+        return None
     said = _worktrees.advance_task_tree(tree, task["id"], head, at=_utc_stamp(),
                                         is_record=is_record)
     # Could-not-ask is the move's own to answer: a tree git cannot describe was
@@ -15363,10 +15442,19 @@ def step_member(ctx, task_id):
         if not tree or task_id not in (held_wave(ctx).get("held") or []):
             # A tree the wave does not hold yet - a kept one, or one a lost
             # state left - is adopted by its marker, which `task-add` reads.
+            # The plan the drive acted on is committed first and brought into
+            # the tree after, so the writer's plan gate reads the task as the
+            # drive started it (`commit_member_records`).
+            stop = commit_member_records(ctx, task)
+            if stop is not None:
+                return "stop", stop
             tree, stop = add_tree(ctx, task)
             if stop is not None:
                 return "stop", stop
             restore_carry(ctx, task, tree)
+            stop = refresh_member_records(ctx, task, tree)
+            if stop is not None:
+                return "stop", stop
         ctx[MEMBER_STEP] = task_id
         try:
             said = advance(ctx, manifest, phase, task, tree=tree)

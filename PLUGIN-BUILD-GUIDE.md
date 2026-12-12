@@ -7102,6 +7102,23 @@ queued before it, since a step ending in a dispatch makes no other write of the 
 task cycle, fix-task and close spans from them, since those steps run in subprocesses the
 session's stream never shows.
 
+**A member tree reads the plan the drive acted on.** A tree is a checkout of the wave's base, so
+a plan change the phase checkout holds uncommitted - `start`'s in_progress, an unblock, a scope
+widening or a waiver `audit-task.py` wrote between drive steps - is not in it, and the writer's
+plan gate there judges a plan the drive no longer holds: a task unblocked in the checkout and then
+dispatched read as blocked in its own tree, and every edit of its writer was refused. So before
+`step_member` cuts a tree (`add_tree`), `commit_member_records` commits the checkout's pending
+record paths through `commit-task-work.py --state` - the record-only commit `keep_record` makes
+at a stop - and `refresh_member_records` then brings that committed plan into the new tree
+(`mp1`, red as `mp1m` without the commit). A change in the checkout that is neither a record path
+nor one an integration of the wave in flight placed there stops the cut, naming each path, and
+nothing is committed beside it (`mp3`, `mp3m`). The head those commits move is moved by record
+alone, so `advance_member` leaves a tree where it stands when every path between its base and the
+head is a record (`_changed_between`): the refresh is all such a head owes it, and a move would
+write a `task.tree.advanced` row for a phase that fixed nothing (`ab2`, `ab4`). A recut (`redo`)
+and a move do not commit first: each reads the committed head, so a plan change written between
+steps reaches a tree that already stands only once the drive next commits its record.
+
 **A wave's edges.** A member whose integration the phase tree refuses is offered `redo` and
 `block`, never `retry`, and so is a member whose tree the mover would not bring to the phase
 head because its work changes files that moved there - the one refusal whose `kind` is
