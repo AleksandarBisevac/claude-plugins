@@ -1212,15 +1212,48 @@ surface says `unpriced` beside its tokens, with the total naming how many tokens
 Transcripts are read-only. `usage.authorMode` accepts `email` (default), `name`, `hash`
 (pseudonymous but still groupable) or `none`; `usage.enabled: false` turns the whole thing off.
 The ledger ignores itself by default — every writer drops a `*` .gitignore inside the dir
-(unlike the journal, which must be tracked). To share it across a team, `git add -f` the
-monthly `*.jsonl` files once — tracked files are immune to the marker, while `.cursors`
-stays local, which is what you want — and add
-`*.jsonl merge=union` to `.gitattributes` (append-only NDJSON merges cleanly, and the per-row
-author is what makes cross-developer analytics work).
+(unlike the journal, which must be tracked), and `/audit:doctor` warns about a ledger file
+that is tracked and says to `git rm --cached` it, because the rows carry person identities.
+**A team does not share the ledger; it shares the journal.** Every committed `session.ran`
+journal row carries its session's author and the per-model token totals, under
+`usage.authorMode` (how the person is spelled) and `usage.shareInJournal` (on by default;
+`false` keeps the author, cost and per-model tokens off rows written from then on), so each
+clone that pulls the journal sees every teammate's spend per person without a single ledger
+file being tracked. Nothing here forces an ignored ledger file into git or sets a merge rule
+on one: the journal is committed by the pipeline already, and `.cursors` and the monthly
+`*.jsonl` stay on the machine that metered them. What the shared rows cannot give is the ledger's per-turn detail —
+one total per session and model, one timestamp, no cache, hour or agent split — which is why
+the tiles, the trend and the phase and model charts stay ledger-only.
 
-**Who spent it, honestly scoped.** The ledger's per-row `author` is the only identity the plugin
-records — tasks carry no assignee field — so the surfaces claim exactly what that join supports.
-The report's Usage section grows **author chips** (only when the ledger records more than one
+**Who spent it, honestly scoped.** Tasks carry no assignee field, so a person is read off one
+of three bases, and every surface says which one it used rather than blending them:
+
+* **git** — the author of the commit a task's work landed in (the commit the plan records, else
+  the commit whose `Audit-Task` trailer names the task), spelled as `usage.authorMode` spells a
+  person. It is the one basis any clone can answer, and it is what the task table's author cell
+  reads first, in the report's task drawer.
+* **the shared journal** — the committed `session.ran` rows' author and per-model tokens. It
+  fills a task's cell when git has no commit for it in this clone, and it is the second source
+  of the per-author spend views in the report and the panel (below), counted only for a session the local ledger does not
+  already hold, so a session in both counts once.
+* **the local ledger** — this machine's per-turn rows. It fills a task's cell when git has no
+  commit for it, and the per-author spend views count it first, so on the machine that ran a
+  session the ledger wins.
+
+The per-author spend views of the report (By author, the author chips, each author by model) and
+the panel (the Author select and the person header) read the ledger plus the journal's sessions
+the ledger lacks, and print how much of each figure came from which. `/audit:usage --by author`
+counts this machine's ledger only. A task
+cell is not a spend figure: it names who did the task, and it is left out when none of the three
+bases names anyone, never filled with a guess.
+
+Sessions that plugin 3.6 through 3.9 ran wrote no `session.ran` row, so their spend sits in
+`unattributed` and no basis above can place it. `/audit:usage --place-sessions` places those
+rows once, onto the task their stream file under `<stateDir>/sessions/` names; a second run
+places nothing and says so. It rewrites the ledger's month files, which stay local, so run it on
+each machine whose past you want attributed.
+
+The report's Usage section grows **author chips** (only when those views hold more than one
 author, since a set of one has nothing to compare) that scope that section's per-author views and
 nothing else — the tiles and trend above stay project-wide, the task table has no author to filter
 by, and the page says so. The panel, where the author filter already is the drill-down, adds a

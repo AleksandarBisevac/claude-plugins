@@ -4332,6 +4332,26 @@
         {
           "at": "2026-12-12T09:47:36Z",
           "text": "writer session 4840c74a-60ac-4844-a315-b028b15f3919 round 0: total_cost_usd=0.8236387000000002 (from its own result; stream P211.8.writer.20261212T093027Z.70250.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, no-silent-pass"
+        },
+        {
+          "at": "2026-12-12T09:59:35Z",
+          "text": "drive stop: named the untrusted edits for the start of 2026-12-12T09:29:47Z (03a385234431)"
+        },
+        {
+          "at": "2026-12-12T09:59:52Z",
+          "text": "writer session 4840c74a-60ac-4844-a315-b028b15f3919 round 1: total_cost_usd=0.8468593000000002 (from its own result; stream P211.8.writer.20261212T095937Z.29123.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, no-silent-pass"
+        },
+        {
+          "at": "2026-12-12T10:00:49Z",
+          "text": "drive mark: measured for the start of 2026-12-12T09:29:47Z: \"2026-12-12T10:00:39Z.a1a1c5:sha256-03431844c31e38966ae1b57be71cc527\""
+        },
+        {
+          "at": "2026-12-12T10:00:55Z",
+          "text": "drive mark: measured for the start of 2026-12-12T09:29:47Z: \"2026-12-12T10:00:51Z.56ec7d:sha256-be64b04226b10ff20b07d23d4582bf29\""
+        },
+        {
+          "at": "2026-12-12T10:01:37Z",
+          "text": "drive mark: integrated for the start of 2026-12-12T09:29:47Z: {\"followers\":[],\"head\":\"dee18e46cff3aeb7f3e016e4bcd47c625a59ab63\",\"over\":\"2026-12-12T10:00:51Z.56ec7d\",\"paths\":[\"plugins/audit/README.md\",\"tests/test__doctor_hygiene.py\"],\"regate\":false}"
         }
       ],
       "timing": {
@@ -4348,6 +4368,39 @@
             "ms": 398287,
             "round": 1,
             "startedAt": "2026-12-12T09:30:27Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 4.74 s, task 4.18 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 27224,
+            "startedAt": "2026-12-12T09:47:40Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P211.8.20261212T092947Z.1.jsonl",
+            "kind": "wait",
+            "ms": 6000,
+            "startedAt": "2026-12-12T09:59:31Z"
+          },
+          {
+            "basis": "durationMs in session record P211.8.20261212T092947Z.1.jsonl",
+            "kind": "writer",
+            "ms": 3732,
+            "round": 2,
+            "startedAt": "2026-12-12T09:59:37Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-12T09:59:59Z",
+            "ms": 17827,
+            "basis": "selectionMs in run 2026-12-12T10:00:39Z.a1a1c5's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-12T10:00:39Z.a1a1c5"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-12T10:00:17Z",
+            "ms": 21859,
+            "basis": "durationMs in run 2026-12-12T10:00:39Z.a1a1c5's record (run-test-gate --record)",
+            "runId": "2026-12-12T10:00:39Z.a1a1c5"
           }
         ],
         "firstStartedAt": "2026-12-12T09:29:47Z"
@@ -4373,8 +4426,220 @@
           "head": "a99eea8e1625f9e2bd3b96d8c0b59d3de42071b5",
           "startedAt": "2026-12-12T09:30:27Z",
           "ms": 398287
+        },
+        {
+          "role": "writer",
+          "start": "20261212T092947Z",
+          "seq": 1,
+          "round": 1,
+          "sessionId": "4840c74a-60ac-4844-a315-b028b15f3919",
+          "record": ".claude/state/sessions/drive/P211.8.20261212T092947Z.1.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.8468593000000002,
+          "stream": ".claude/state/sessions/P211.8.writer.20261212T095937Z.29123.jsonl",
+          "head": "a99eea8e1625f9e2bd3b96d8c0b59d3de42071b5",
+          "startedAt": "2026-12-12T09:59:37Z",
+          "ms": 3732
         }
-      ]
+      ],
+      "lastRun": {
+        "runId": "2026-12-12T10:00:51Z.56ec7d",
+        "status": "passed",
+        "durationMs": 900,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateSource": "task",
+        "gateDigest": "sha256:f5cf88e1c42d9920aa0189831dab3998391a0491edb45affd16d3825a21fc8a4",
+        "reuseKey": "1:sha256:2174f9fbd07eedbeb16adcb0d516ed3866a9ea3f8057745441775aad5399bd0e",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-12T10:00:39Z.a1a1c5",
+          "ts": "2026-12-12T10:00:39Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 170,
+        "at": "2026-12-12T10:00:51Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-12T10:00:39Z.a1a1c5",
+          "startedAt": "2026-12-12T10:00:17Z",
+          "durationMs": 21859,
+          "selectionMs": 17827,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:2174f9fbd07eedbeb16adcb0d516ed3866a9ea3f8057745441775aad5399bd0e",
+          "gateDigest": "sha256:f5cf88e1c42d9920aa0189831dab3998391a0491edb45affd16d3825a21fc8a4",
+          "gateSource": "task",
+          "deferred": [
+            "tests/test__deps.py",
+            "tests/test__refs.py",
+            "tests/test__affected_tests.py",
+            "tests/test__help_lints.py",
+            "tests/test__output.py",
+            "tests/test__output_lints.py",
+            "tests/test__panel_settings.py",
+            "tests/test_derive_phase_gate.py",
+            "tests/test_drive_phase.py",
+            "tests/test_run_test_gate.py",
+            "tests/test_stamp_verification.py",
+            "tools/_suite.py",
+            "tools/affected.py",
+            "tools/count-ui-pins.py",
+            "tools/sweep-selftests.py"
+          ],
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-12T09:59:58Z-3f61aa10",
+          "gateReach": {
+            "gaps": [
+              {
+                "path": "plugins/audit/README.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              }
+            ]
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test__doctor_hygiene.py), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__doctor_hygiene.py"
+            ],
+            "coverageBasis": "the runner named 7 path(s); the work under test declares 2 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 1/1 and 2 more; declared but not named by the run: plugins/audit/README.md; breadth: the run named 2 suite path(s) and this task declares 2 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": false,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-12T10:00:39Z",
+          "testedState": {
+            "head": "dee18e46",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:fff7e7956aa3b9b10b9174b03f646405e26e658ca7e0a0ee15ca1759e2ee6f5c",
+            "scopeBasis": "2 declared file(s); 2 read, 0 missing",
+            "scopeListDigest": "sha256:42846ad2df5db6051de51e6851af7191814b8658bb4bf32cce45ee15649efcde",
+            "dirtyDigest": "sha256:6493237c6b361ae9ee43beadfb4e874c1074e1eee6759faebe14847e7432bd37",
+            "dirtyBasis": "git described the tree before the run; 2 dirty path(s)",
+            "treeKey": "6c93a0664464"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 19885,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test__doctor_hygiene.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 1924,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 48,
+                "files": [
+                  {
+                    "path": "tests/test__doctor_hygiene.py",
+                    "cases": 48,
+                    "seconds": 1.7
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test__doctor_hygiene.py 1.7s",
+              "command": "python3 tools/sweep-selftests.py tests/test__doctor_hygiene.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "gateReach",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-12T10:00:39Z.a1a1c5",
+            "launch": "2026-12-12T09:59:58Z-3f61aa10",
+            "status": "passed",
+            "at": "2026-12-12T10:00:39Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-12T10:00:51Z.56ec7d",
+        "status": "passed",
+        "at": "2026-12-12T10:00:51Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-12T09:29:47Z",
+        "round": 1,
+        "at": "2026-12-12T10:01:28Z",
+        "scopeDigest": "sha256:fff7e7956aa3b9b10b9174b03f646405e26e658ca7e0a0ee15ca1759e2ee6f5c",
+        "scope": [
+          "plugins/audit/README.md",
+          "tests/test__doctor_hygiene.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches plugins/audit/README.md, tests/test__doctor_hygiene.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P211.8 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test__doctor_hygiene.py: a repo whose journal is tracked and whose ledger is untracked, as the README's team route now leaves it, gets no hygiene warning, and the README's team paragraph names no command that tracks a ledger file (red before: the README tells the reader to git add -f the ledger files, the very state doctor warns about)"
+          ],
+          "redFirst": {
+            "at": "2026-12-12T10:01:11Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test__doctor_hygiene.py` in a throwaway tree at HEAD exited 1 with 1 of 48 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - tr3 (house FAIL): SELFTEST FAILED: 47/48 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__doctor_hygiene.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:55e09a7f86777b174054bf66ef677f4d196d94d892ca1cab3afce838b74b74b6; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-12T10:00:39Z.a1a1c5, held for this start as run 2026-12-12T10:00:51Z.56ec7d, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test__doctor_hygiene.py` as a step of its own, exit 0 over 48 check(s) - no fewer than the task leg's 48 collected - and named tests/test__doctor_hygiene.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "dee18e46cff3aeb7f3e016e4bcd47c625a59ab63",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__doctor_hygiene.py",
+                  "sha256": "sha256:af8331620dac3115b8f38bd9bd6ce3c3a91013e033db4759bb02c0fc274d0b86"
+                }
+              ],
+              "sha256": "sha256:d4cc29a7e7244bf06640df44b8092a77a69d89b7d7f99f8ce645d4f5e7c166ed"
+            },
+            "fixLegRunId": "2026-12-12T10:00:39Z.a1a1c5"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:e90a3e8daaccb043b4a7623f0d3ee56ad3e564bbf3a477a59acb7f646a006321\",\"dirtyDigest\":\"sha256:6493237c6b361ae9ee43beadfb4e874c1074e1eee6759faebe14847e7432bd37\",\"dirtyPaths\":{\"plugins/audit/README.md\":\"b9e0edc0bb96f65f\",\"tests/test__doctor_hygiene.py\":\"af8331620dac3115\"},\"head\":\"dee18e46\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"plugins/audit/README.md\",\"tests/test__doctor_hygiene.py\"],\"scopeDigest\":\"sha256:fff7e7956aa3b9b10b9174b03f646405e26e658ca7e0a0ee15ca1759e2ee6f5c\",\"v\":2}",
+          "writerClaim": "Clause 1 is delivered. The previous message put prose after the JSON object, so the drive couldn't read it. The JSON is now the last thing in this message.\n\n- **No warning on the team route:** `tr1` builds a repo with the journal tracked and the ledger untracked, as the README's team route leaves it. It gets no hygiene warning and the line \"stay out of git (ledger)\". `tr2` forces one ledger file in and gets the WARNING, so `tr1`'s silence comes from reading git.\n- **README names no tracking command:** `tr3` checks that the team paragraph names no `git add`, `git update-index` or `merge=union`. With the old README restored it failed on `['git add', 'merge=union']`. With the new README it passes (48/48 cases).\n\n```json\n{\"1\": {\"delivered\": true, \"file\": \"tests/test__doctor_hygiene.py\", \"line\": 721}}\n```",
+          "diffPaths": [
+            "plugins/audit/README.md",
+            "tests/test__doctor_hygiene.py"
+          ],
+          "reproofs": [],
+          "testsAddGaps": [
+            "tests/test__doctor_hygiene.py: a repo whose journal is tracked and whose ledger is untracked, as the README's team route now leaves it, gets no hygiene warning, and the README's team paragraph names no command that tracks a ledger file (red before: the README tells the reader to git add -f the ledger files, the very state doctor warns about) - no case id bound (`casesAdded[0]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      }
     },
     {
       "id": "P211.9",
@@ -5855,7 +6120,7 @@
     {
       "id": "P211.12-nnq",
       "title": "The panel pictures are re-captured over the panel this phase now assembles",
-      "status": "in_progress",
+      "status": "done",
       "description": "The panel's assembled page changed under its committed pictures - this phase took main (the panel settings work there) and its own settings task changed the panel too - so tests/test__refs.py cases sc1 and sc2 are red at this phase's head: each panel picture records a source digest the live panel no longer has, and every later task gate reads that as red at base. Re-capture the pictures with node tools/capture-screenshots.mjs (it re-stamps docs/screenshots/captured-at.json), then confirm node tools/capture-screenshots.mjs --check and python3 tests/test__refs.py --selftest are green. Change no UI source; if a picture shows a visibly broken panel, stop and say so instead of committing it.",
       "files": [
         "docs/screenshots/areas.png",
@@ -5903,13 +6168,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "dee18e46cff3",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches docs/screenshots/captured-at.json; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P211.12-nnq written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-12T09:30:07Z",
-      "completedAt": null,
+      "completedAt": "2026-12-12T09:58:53Z",
       "verifiedBy": [],
       "timing": {
         "stages": [
@@ -6004,17 +6269,17 @@
             "ms": 40536,
             "round": 2,
             "startedAt": "2026-12-12T09:57:42Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit dee18e46cff3",
+            "kind": "commit",
+            "ms": 3682,
+            "startedAt": "2026-12-12T09:58:46Z"
           }
         ],
         "firstStartedAt": "2026-12-12T09:30:07Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-12T09:30:07Z",
-        "dirtyPaths": 2,
-        "record": "8abbe5c2d8c6d2813c785ba54fd4e94e"
-      },
       "notes": [
         {
           "at": "2026-12-12T09:30:23Z",
@@ -6494,6 +6759,18 @@
             "returnDigest": "sha256:09bafdf859a59c7e995b31b18c636bbc24f779539d41366f8d814c4d5da1ebdd"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "dee18e46cff3",
+        "at": "2026-12-12T09:58:53Z",
+        "return": "P211.12-nnq `reviewerRecord` (start 2026-12-12T09:30:07Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-12T09:48:22Z",
+        "basis": "tests.mode gate-only: only a tdd task owes a red-first proof",
+        "head": "a99eea8e1625f9e2bd3b96d8c0b59d3de42071b5",
+        "status": "not-attempted"
       }
     }
   ],
@@ -6509,20 +6786,20 @@
   ],
   "drive": {
     "stop": {
-      "at": "2026-12-12T09:24:50Z",
-      "decision": "gate-red-base",
-      "subject": "P211.10",
-      "basis": "GATE RED: affected/related: tests/test__refs.py; red at base too: tests/test__refs.py - run 2026-12-12T09:23:15Z.e70ce8",
+      "at": "2026-12-12T09:59:12Z",
+      "decision": "clauses-uncovered-writer",
+      "subject": "P211.8",
+      "basis": "clause 1: no-json",
       "options": [
-        "block",
-        "rerun"
+        "resume",
+        "block"
       ]
     },
     "waves": 4,
     "answer": {
-      "word": "block",
-      "reason": "red at base only on the panel pictures (test__refs sc1/sc2); P211.12-nnq re-captures them first, then this task is unblocked and gated again",
-      "at": "2026-12-12T09:29:06Z"
+      "word": "resume",
+      "reason": "",
+      "at": "2026-12-12T09:59:28Z"
     },
     "signOff": {
       "continued": [
@@ -6758,6 +7035,9 @@
         "docs/audit/phases/P209.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P211.12-nnq"
       ]
     }
   },
@@ -6769,10 +7049,10 @@
   },
   "startedAt": "2026-12-11T19:04:56Z",
   "ci": {
-    "runId": "48906472017",
-    "sha": "4196e9a0e29ab63072c9d7ae96ca099ba35bb0cd",
-    "at": "2026-12-12T08:55:50Z",
+    "runId": "48954911972",
+    "sha": "221a5830f1c532024b4d031bba863e40c46bfcea",
+    "at": "2026-12-12T09:58:56Z",
     "conclusion": "failure",
-    "supersedes": "48903023080"
+    "supersedes": "48906472017"
   }
 }
