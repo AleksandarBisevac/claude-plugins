@@ -2025,6 +2025,10 @@ GIT_PATH_BASE_EXEMPT = (
     ("_scoped_commit.py", "stage_and_commit", _SCOPED_COMMIT),
     ("_scoped_commit.py", "stage_blobs", _SCOPED_COMMIT),
     ("_scoped_commit.py", "status_paths", _SCOPED_COMMIT),
+    ("_config.py", "file_differs_from_head",
+     "asks git about one pathspec the plan gate hands it, relative to the "
+     "tree git runs in, and reads only whether git listed anything - no path "
+     "git prints is read, so none is compared with a plan entry"),
     ("_config.py", "tree_changed_paths",
      "the hook-side reading of status_paths' listing, kept in _config so the "
      "hook path loads nothing from scripts/; its only reader, "
@@ -2963,6 +2967,8 @@ OTHER_WRITERS = (
     ("hooks/_config.py", "mark_session_ended", "<write>", _PW_HOOK_FILE),
     ("hooks/_config.py", "stamp_running_plugin", "<write>", _PW_HOOK_FILE),
     ("hooks/_config.py", "take_trivial_slot", "<write>", _PW_HOOK_FILE),
+    ("hooks/_config.py", "confirm_trivial_slot", "_config.atomic_write_text",
+     _PW_HOOK_FILE),
     ("hooks/detect-plan-skip.py", "_arm_bypass", ("<write>", "<write>"),
      _PW_HOOK_FILE),
     ("hooks/detect-plan-skip.py", "_observed_message", "<write>", _PW_HOOK_FILE),

@@ -200,6 +200,52 @@ def _cases(check):
           and M.take_trivial_slot(sk_dir, "plain", ["src/y.py"]) is True
           and M.slot_owner(sk_dir, "plain") == {"agent": None, "at": None},
           repr(M.slot_owner(sk_dir, "plain")))
+    sk_key = M.slot_key(sk_a)
+    sk_before = M.trivial_slot_confirmed(sk_dir, sk_key, "src/x.py")
+    sk_other = M.confirm_trivial_slot(sk_dir, sk_key, "src/other.py")
+    sk_still = M.trivial_slot_confirmed(sk_dir, sk_key, "src/other.py")
+    sk_conf = [M.confirm_trivial_slot(sk_dir, sk_key, "src/x.py")
+               for _ in range(2)]
+    check("sk6 a take is unconfirmed until confirmed; confirming a file the "
+          "slot does not name writes nothing; confirming its own file keeps "
+          "the files and the owner, and twice is still once",
+          sk_before is False and sk_other is False and sk_still is False
+          and sk_conf == [True, True]
+          and M.trivial_slot_confirmed(sk_dir, sk_key, "src/x.py") is True
+          and M.trivial_slot(sk_dir, sk_key) == ["src/x.py"]
+          and M.slot_owner(sk_dir, sk_key)["agent"] == "exec-aaaa"
+          and json.loads(_text(M._slot_path(sk_dir, sk_key)))["confirmed"]
+          == ["src/x.py"],
+          repr([sk_before, sk_other, sk_still, sk_conf,
+                _text(M._slot_path(sk_dir, sk_key))]))
+    check("sk7 a take made confirmed (a Post that found the slot free) is "
+          "confirmed for its file and no other; an absent slot confirms nothing",
+          M.take_trivial_slot(sk_dir, "post", ["src/p.py"], confirmed=True)
+          is True
+          and M.trivial_slot_confirmed(sk_dir, "post", "src/p.py") is True
+          and M.trivial_slot_confirmed(sk_dir, "post", "src/q.py") is False
+          and M.confirm_trivial_slot(sk_dir, "absent", "src/p.py") is False
+          and M.trivial_slot_confirmed(sk_dir, "absent", "src/p.py") is False,
+          _text(M._slot_path(sk_dir, "post")))
+    sk_repo = Path(tempfile.mkdtemp(prefix="sk-head-", dir=str(tmp)))
+    (sk_repo / "src").mkdir()
+    for sk_name in ("same.py", "mod.py", "a*.py", "ab.py"):
+        (sk_repo / "src" / sk_name).write_text("A = 1\n", encoding="utf-8")
+    _harness.git(sk_repo, "init", "-q")
+    _harness.git(sk_repo, "add", "-A")
+    _harness.git(sk_repo, "commit", "-q", "-m", "fixture")
+    (sk_repo / "src" / "mod.py").write_text("A = 2\n", encoding="utf-8")
+    (sk_repo / "src" / "new.py").write_text("A = 2\n", encoding="utf-8")
+    (sk_repo / "src" / "ab.py").write_text("A = 2\n", encoding="utf-8")
+    sk_head = [M.file_differs_from_head(sk_repo, r) for r in (
+        "src/same.py", "src/mod.py", "src/new.py", "src/a*.py")]
+    check("sk8 file_differs_from_head: committed and untouched is False, "
+          "modified or untracked is True, and a name holding `*` is that one "
+          "file - not a pattern matching its changed neighbour",
+          sk_head == [False, True, True, False], repr(sk_head))
+    check("sk9 ...and where git cannot answer (no repository) it is False, "
+          "the reading that grades rather than waves through",
+          M.file_differs_from_head(sk_dir, "src/x.py") is False)
 
     # (a) absent config → pure defaults, no error marker
     cfg = M.load(tmp)

@@ -3260,7 +3260,8 @@
         "plugins/audit/hooks/require-plan.py",
         "plugins/audit/hooks/_config.py",
         "tests/test_require_plan.py",
-        "tests/test__config.py"
+        "tests/test__config.py",
+        "tools/lints/_deps.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -3312,6 +3313,30 @@
         {
           "at": "2026-12-12T01:39:52Z",
           "text": "drive mark: measured for the start of 2026-12-12T01:26:09Z: \"2026-12-12T01:39:48Z.b92437:sha256-d8577ee5f041a3e1a9f1cb80b6448821\""
+        },
+        {
+          "at": "2026-12-12T01:54:03Z",
+          "text": "drive mark: confirmed for the start of 2026-12-12T01:26:09Z"
+        },
+        {
+          "at": "2026-12-12T01:54:40Z",
+          "text": "drive mark: undeclared for the start of 2026-12-12T01:26:09Z: {\"answer\":\"widen\",\"paths\":[\"tools/lints/_deps.py\"]}"
+        },
+        {
+          "at": "2026-12-12T01:54:50Z",
+          "text": "files widened by tools/lints/_deps.py: widened by the integration answer"
+        },
+        {
+          "at": "2026-12-12T01:54:52Z",
+          "text": "drive mark: scopeAccepted for the start of 2026-12-12T01:26:09Z: {\"scope\":[\"plugins/audit/hooks/_config.py\",\"plugins/audit/hooks/require-plan.py\",\"tests/test__config.py\",\"tests/test_require_plan.py\",\"tools/lints/_deps.py\"],\"why\":\"widened by the integration answer\"}"
+        },
+        {
+          "at": "2026-12-12T01:54:56Z",
+          "text": "drive mark: integrated for the start of 2026-12-12T01:26:09Z: {\"followers\":[],\"head\":\"e51ce9d47b98fb4108aca38466b3b5c20a22c0fe\",\"over\":\"2026-12-12T01:39:48Z.b92437\",\"paths\":[\"plugins/audit/hooks/_config.py\",\"plugins/audit/hooks/require-plan.py\",\"tests/test__config.py\",\"tests/test_require_plan.py\",\"tools/lints/_deps.py\"],\"regate\":true}"
+        },
+        {
+          "at": "2026-12-12T01:55:47Z",
+          "text": "drive mark: measured for the start of 2026-12-12T01:26:09Z: \"2026-12-12T01:55:44Z.2c02d7:sha256-a3927cfcd4e61d82f53ca73f70046eee\""
         }
       ],
       "timing": {
@@ -3342,6 +3367,20 @@
             "ms": 32928,
             "basis": "durationMs in run 2026-12-12T01:39:48Z.b92437's record (run-test-gate --record)",
             "runId": "2026-12-12T01:39:48Z.b92437"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-12T01:54:59Z",
+            "ms": 11518,
+            "basis": "selectionMs in run 2026-12-12T01:55:44Z.2c02d7's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-12T01:55:44Z.2c02d7"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-12T01:55:11Z",
+            "ms": 33161,
+            "basis": "durationMs in run 2026-12-12T01:55:44Z.2c02d7's record (run-test-gate --record)",
+            "runId": "2026-12-12T01:55:44Z.2c02d7"
           }
         ],
         "firstStartedAt": "2026-12-12T01:26:09Z"
@@ -3370,9 +3409,9 @@
         }
       ],
       "lastRun": {
-        "runId": "2026-12-12T01:39:48Z.b92437",
+        "runId": "2026-12-12T01:55:44Z.2c02d7",
         "status": "passed",
-        "durationMs": 32928,
+        "durationMs": 33161,
         "failed": [],
         "observations": {
           "ranTotal": null,
@@ -3383,10 +3422,10 @@
             "tests/test__config.py",
             "tests/test_require_plan.py"
           ],
-          "coverageBasis": "the runner named 8 path(s); the work under test declares 4 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 2/2 and 3 more; declared but not named by the run: plugins/audit/hooks/_config.py, plugins/audit/hooks/require-plan.py; breadth: the run named 3 suite path(s) and this task declares 4 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+          "coverageBasis": "the runner named 8 path(s); the work under test declares 5 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 2/2 and 3 more; declared but not named by the run: plugins/audit/hooks/_config.py, plugins/audit/hooks/require-plan.py, tools/lints/_deps.py; breadth: the run named 3 suite path(s) and this task declares 5 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
         },
         "banners": [],
-        "recorderHeld": false,
+        "recorderHeld": true,
         "gateReach": {
           "gaps": []
         },
@@ -3435,22 +3474,21 @@
           "tests/test__id_shape.py"
         ],
         "deferredDropped": 155,
-        "reuseKey": "1:sha256:0a7b1eaa9cd7f120de00cc0beef9ed5a976ac51223293f7c47006ced5d363a43",
+        "reuseKey": "1:sha256:ef0d5788a18434f87802383cb2eca90690abe50b54cd66ebc9bd46e3a12e91d2",
         "attempt": 1,
         "via": "cli",
         "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
-        "startedAt": "2026-12-12T01:39:15Z",
-        "selectionMs": 25923,
-        "at": "2026-12-12T01:39:48Z",
+        "startedAt": "2026-12-12T01:55:11Z",
+        "selectionMs": 11518,
+        "at": "2026-12-12T01:55:44Z",
         "testedState": {
-          "head": "5259ada6",
+          "head": "e51ce9d4",
           "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
-          "scopeDigest": "sha256:eb8aa8d360437cf5ca206ab98553dc932699507be7e59ab47769c3d06d86f688",
-          "scopeBasis": "4 declared file(s); 4 read, 0 missing",
-          "scopeListDigest": "sha256:1322a0bca86e1a8b88522d36bd37eb800035b80d91cae0429383c8355f7a9c1c",
-          "dirtyDigest": "sha256:35f0e50afe374fdbdd3498bdd4585da9d8c29f4f963b91d4230337096171de65",
-          "dirtyBasis": "git described the tree before the run; 5 dirty path(s)",
-          "treeKey": "a6a48b48c8e2"
+          "scopeDigest": "sha256:09573c23b3cbe2b616a5e9bed971a545dd0b57582087aec7e6ec99f656b1346d",
+          "scopeBasis": "5 declared file(s); 5 read, 0 missing",
+          "scopeListDigest": "sha256:96658a2020ea54dcbd25940e79eb8f7abee360e61f8212db9e76fa547b314fca",
+          "dirtyDigest": "sha256:affeb3c3e0b2911fc6659612dfeb5a5309515dc9a6ba021dbb57f6510a7f3e3b",
+          "dirtyBasis": "git described the tree before the run; 8 dirty path(s)"
         },
         "steps": [
           {
@@ -3458,7 +3496,7 @@
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 19418,
+            "durationMs": 19657,
             "suiteReader": "none",
             "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
           },
@@ -3467,7 +3505,7 @@
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 13432,
+            "durationMs": 13437,
             "suiteReader": "none",
             "sweepCases": {
               "total": 702,
@@ -3491,20 +3529,21 @@
         "machine": "this run had the machine to itself"
       },
       "testEvidence": {
-        "runId": "2026-12-12T01:39:48Z.b92437",
+        "runId": "2026-12-12T01:55:44Z.2c02d7",
         "status": "passed",
-        "at": "2026-12-12T01:39:48Z"
+        "at": "2026-12-12T01:55:44Z"
       },
       "writerClaim": {
         "start": "2026-12-12T01:26:09Z",
-        "round": 1,
-        "at": "2026-12-12T01:40:10Z",
-        "scopeDigest": "sha256:eb8aa8d360437cf5ca206ab98553dc932699507be7e59ab47769c3d06d86f688",
+        "round": 2,
+        "at": "2026-12-12T01:55:52Z",
+        "scopeDigest": "sha256:09573c23b3cbe2b616a5e9bed971a545dd0b57582087aec7e6ec99f656b1346d",
         "scope": [
           "plugins/audit/hooks/require-plan.py",
           "plugins/audit/hooks/_config.py",
           "tests/test_require_plan.py",
-          "tests/test__config.py"
+          "tests/test__config.py",
+          "tools/lints/_deps.py"
         ],
         "outdatesRun": null,
         "return": {
@@ -3555,7 +3594,16 @@
             "tests/test_require_plan.py: a Pre take followed by its Post still allows the next edit of the same file (allow case), and two files racing the slot still cannot both win it - no case id bound (`casesAdded[1]` is absent or not an id)"
           ],
           "testsAddUnchecked": [],
-          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps",
+          "reboundByDrive": {
+            "act": "widen: the declared files grew by tools/lints/_deps.py after the writer's claim was filed; and its integration: the member's tree was carried into the phase tree",
+            "by": "drive-phase.py",
+            "at": "2026-12-12T01:55:51Z",
+            "head": "e51ce9d47b98fb4108aca38466b3b5c20a22c0fe",
+            "from": "sha256:eb8aa8d360437cf5ca206ab98553dc932699507be7e59ab47769c3d06d86f688",
+            "round": 1,
+            "why": "the drive moved the declared-work digest, not the writer: the files the claim was filed over still hash to its digest in the tree the writer wrote"
+          }
         }
       }
     },
@@ -8696,6 +8744,41 @@
         "head": "0d281c64ec4b55fa8ec7199327f883e1dc6e72cf",
         "status": "not-attempted"
       }
+    },
+    {
+      "id": "P209.22-eiv",
+      "title": "The plan-file encoding probe in the hook config is a named reader outside the plan door, or reads through the existing one",
+      "status": "pending",
+      "description": "tests/test__manifest_io.py case kt9 fails at the phase head: _config._undecodable_plan_file (plugins/audit/hooks/_config.py ~4123), added to tell a plan that will not decode as UTF-8 JSON apart, parses the index and the shards with json outside _manifest_io and has no row in _PARSED_OUTSIDE_DOOR (tests/test__manifest_io.py ~2299). Either fold the probe into _unreadable_plan, which already holds a reason row for exactly this (the hook locator for a plan the door refused; hooks cannot import the door), so one reader remains; or give the new function its own row with the reason stated. Prefer folding if it removes a second parse of the same files. kt9 must go green and stay red-first: a new unnamed reader still fails it.",
+      "files": [
+        "plugins/audit/hooks/_config.py",
+        "tests/test__manifest_io.py",
+        "tests/test__config.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__manifest_io.py tests/test__config.py"
+        ],
+        "gateBasis": "files"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
     }
   ],
   "request": "Low batch L1, the free file set (owner 2026-12-11: no release over open lows; D9 batches lows into one phase per release). Every item re-verified at HEAD 3eab3697 by reading the code or a live call; multi-bullet entries checked bullet by bullet. Runs IN PARALLEL with P208 and the three blocker phases, so no task declares drive-phase.py, _suite_command.py, _manifest_phases.py, audit-lookup.py, run-test-gate.py, _affected_tests.py, tools/sweep-selftests.py, audit-task.py, reference/execute-task.md, PLUGIN-BUILD-GUIDE.md or the drive/suite-command/manifest-phases/audit-lookup/drive-without-model suites. Shared with the other low phases only by distinct hunks: tests/test_audit_journal.py (L2 edits the mr1/mr3 blocks), tools/lints/_deps.py (L3 edits a table row), hooks/_config.py and scripts/manifest/_manifest_io.py (L3 edits other functions). DROPPED as fixed or not a defect at HEAD: the remaining two bullets of the three-frictions entry (context dedupe: remind-tdd POINTER_TEMPLATE, require-plan warned_files 'said in full once already', guard-bash-writes 'once per file per session', detect-plan-skip 'once per session'; invariant breach: reference/phase-signoff.md step 3 runs verify-invariants even after a red gate and stops sign-off on an AskUserQuestion; the .bak bullet closed earlier); writer-session marker bullets for tests/_harness.py (its docstring names _config.WRITER_SESSION_ENV) and tools/capture-demo-gif.py (session_env drops every AUDIT_-prefixed name, AUDIT_WRITER_SESSION included) and the unverifiable -p UserPromptSubmit note; readOnly-help wording bullet (the sentence was in a commit message; 0 hits in CHANGELOG.md, history is not rewritten); _deps.py's second half (the dispatched-executor upgrade note is stated in its changelog by the delete-old-path rule); changelog-fragment bullet 2 (changelog.d is scanned and CHANGELOG.md exempt on purpose: PROSE_SCAN_EXEMPT's reason is 'released history', fragments are unreleased text) and bullet 4 (a released fragment's wording is history); duplicate-key door B6 (validate-manifest's FINDING and audit-status's refusal both name the shard file - probed live with a shard writing /title twice), B9 (tools/bench-hooks.py states why wall clock is not gated, 'WHY THE WALL CLOCK IS NOT THE GATE'), B12 (a lint widening with no instance in the tree), B19 (gate-parity windows timeout: one sighting, every cell green since, last ci/p208 run 48713760449). DEFERRED: the build-guide render items and the stale FOLLOWER_OWNERS entry (every item edits PLUGIN-BUILD-GUIDE.md, which P208 holds; the FOLLOWER_OWNERS row is _evidence_io.py, L2's); the guide's missing blank line before 'A widen or an integration re-files' (PLUGIN-BUILD-GUIDE.md l.7185, held by P208); the close sequence naming claim-unbound-writer and the pre-commit re-filing (reference/execute-task.md, held by P208; 0 hits at HEAD); duplicate-key door B16 (bare shard joins: the lint and most sites are audit-task.py, held by a blocker phase, plus _evidence_io.py, L2's - the two tools/ sites are taken here), B20 (bt4 lives in tests/test_drive_phase.py, held by P208), B18, B21-B24, B30 (full-gate records, _evidence_io.py and run-test-gate.py: L2 and a blocker), B17 (the before-recording wording sits on the evidence boundary state L2 reshapes), B28-B29 (record_rels and the five hand-listed record readers: commit-task-work.py and close-phase.py beside _evidence_io's record_rels, L2's subject), B32 (whether the report's Earlier runs disclosure retires is an owner decision, not a fix).",
@@ -8708,19 +8791,20 @@
   "drive": {
     "waves": 8,
     "stop": {
-      "at": "2026-12-12T01:51:24Z",
-      "decision": "gate-red-base",
-      "subject": "P209.18-9dw",
-      "basis": "GATE RED: python3 tools/sweep-selftests.py tests/test_gen_demo_manifest.py + aff; red at base too: tests/test__manifest_io.py - run 2026-12-12T01:51:09Z.e32e71",
+      "at": "2026-12-12T01:54:10Z",
+      "decision": "undeclared-change",
+      "subject": "P209.8-9dw",
+      "basis": "tools/lints/_deps.py",
       "options": [
-        "block",
-        "rerun"
+        "widen",
+        "discard",
+        "block"
       ]
     },
     "answer": {
-      "word": "block",
-      "reason": "the red is not this task's: kt9 is red at base since the plan-gate task added _config._undecodable_plan_file, a plan parse outside the door with no reason row; a fix task is added and this one is unblocked when it lands",
-      "at": "2026-12-12T01:52:51Z"
+      "word": "widen",
+      "reason": "the lint tables' rows for the two new _config functions this task adds (a git pathspec probe and an atomic write); no other open task holds _deps.py",
+      "at": "2026-12-12T01:54:37Z"
     },
     "signOff": {
       "continued": [

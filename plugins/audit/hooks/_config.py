@@ -1803,14 +1803,9 @@ def slot_owner(state, key):
     """{"agent", "at"} recorded in the slot under `key`; both None for an absent
     slot, one taken without an owner, or one that cannot be read - an
     unrecorded spender is said as unrecorded, never guessed."""
-    none = {"agent": None, "at": None}
-    try:
-        with open(_slot_path(state, key), "r", encoding="utf-8") as fh:
-            loaded = json.load(fh)
-    except Exception:
-        return none
-    if not isinstance(loaded, dict):
-        return none
+    loaded = _slot_record(state, key)
+    if loaded is None:
+        return {"agent": None, "at": None}
     return {k: (loaded.get(k) if isinstance(loaded.get(k), str) else None)
             for k in ("agent", "at")}
 
@@ -1894,19 +1889,107 @@ def trivial_slot(state, session_id):
         return [SLOT_UNREADABLE]
 
 
-def _slot_body(files, owner):
-    """The slot file's JSON: the files, and who took it and when when known."""
+def _slot_body(files, owner, confirmed=()):
+    """The slot file's JSON: the files, who took it and when when known, and
+    which of the files an edit that happened has confirmed (`confirm_trivial_slot`)."""
     body = {"files": list(files)}
     if isinstance(owner, dict):
         body.update((k, owner[k]) for k in ("agent", "at")
                     if isinstance(owner.get(k), str))
+    if confirmed:
+        body["confirmed"] = list(confirmed)
     return body
 
 
-def take_trivial_slot(state, session_id, files, owner=None):
+def _slot_record(state, session_id):
+    """The slot file's parsed body, or None when absent or unreadable."""
+    try:
+        with open(_slot_path(state, session_id), "r", encoding="utf-8") as fh:
+            loaded = json.load(fh)
+    except Exception:
+        return None
+    return loaded if isinstance(loaded, dict) else None
+
+
+def trivial_slot_confirmed(state, session_id, rel):
+    """True when the slot names `rel` as confirmed: the edit that took it, or a
+    later one of the same file, reached its PostToolUse - it happened.
+
+    A TAKE IS NOT AN EDIT. The plan gate takes the slot at PreToolUse, before
+    the tool runs, so the take alone proves only that a payload was graded -
+    which an executor running the hook by hand to ask "would this pass" also
+    does. A slot whose file is unconfirmed and unchanged is therefore no
+    evidence that the file is being worked (require-plan's step 5 reads this,
+    then `file_differs_from_head`). A slot written before this field existed
+    reads as unconfirmed, the stricter direction: its file is graded as a
+    fresh take, which a small edit passes."""
+    loaded = _slot_record(state, session_id)
+    confirmed = loaded.get("confirmed") if loaded is not None else None
+    return isinstance(confirmed, list) and rel in confirmed
+
+
+def confirm_trivial_slot(state, session_id, rel):
+    """Record that an edit of `rel`, a file the slot already names, happened.
+
+    -> True   recorded, or already recorded
+       False  the slot does not name `rel` (absent, unreadable, another file):
+              nothing is written, because a confirmation never takes a slot
+       None   the slot could not be rewritten
+
+    Rewritten whole through `atomic_write_text`, so a reader meets the old body
+    or the new one and never a torn file. The slot file already exists, so a
+    concurrent `take_trivial_slot` still loses its race: the exclusive take is
+    against the NAME, which a replace never frees."""
+    files = trivial_slot(state, session_id)
+    if rel not in files:
+        return False
+    loaded = _slot_record(state, session_id) or {}
+    confirmed = loaded.get("confirmed")
+    confirmed = [f for f in confirmed if isinstance(f, str)] if isinstance(
+        confirmed, list) else []
+    if rel in confirmed:
+        return True
+    try:
+        atomic_write_text(_slot_path(state, session_id), json.dumps(
+            _slot_body(files, loaded, confirmed + [rel])))
+    except Exception:
+        return None
+    return True
+
+
+def file_differs_from_head(root, rel):
+    """True when git lists `rel` (relative to `root`) as changed from HEAD -
+    modified, staged, deleted, or untracked; False when it lists nothing, and
+    False too when git cannot answer (no repository, no git, a timeout).
+
+    The second witness that an edit of a slot's file happened, for a take
+    whose PostToolUse never arrived (`trivial_slot_confirmed`). False on no
+    answer is the stricter reading: the file is graded as a fresh take rather
+    than allowed as already worked. What it cannot tell apart: an untracked
+    or already-modified file the probe never touched reads as changed, so a
+    file dirty before the session is taken as worked - the verdict the slot
+    gave before an unconfirmed take was graded at all.
+
+    `--literal-pathspecs`, so a name holding `*` or `[` is that one file, not
+    a pattern. `subprocess` is imported inside, as `_ask_rev_parse` does: this
+    is reached only for an unconfirmed slot's own file."""
+    import subprocess
+    try:
+        done = subprocess.run(
+            ["git", "--literal-pathspecs", "-C", str(root), "status",
+             "--porcelain", "-z", "--untracked-files=all", "--", str(rel)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            stdin=subprocess.DEVNULL, timeout=5)
+    except Exception:
+        return False
+    return done.returncode == 0 and bool(done.stdout.strip(b"\0"))
+
+
+def take_trivial_slot(state, session_id, files, owner=None, confirmed=False):
     """Take this session's slot (keyed by `slot_key`) for `files`, recording
     `owner` ({"agent", "at"}, see `slot_owner_of`) so a later refusal can name
-    who spent it.
+    who spent it, and `files` as confirmed when `confirmed` - a take at
+    PostToolUse, after the edit ran (`trivial_slot_confirmed`).
 
     -> True   taken
        False  another write took it first: the slot file already exists, so
@@ -1940,13 +2023,15 @@ def take_trivial_slot(state, session_id, files, owner=None):
         fd, tmp = tempfile.mkstemp(dir=str(state), prefix="plan-gate-tmp-",
                                    suffix=".json")
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
-            json.dump(_slot_body(files, owner), fh)
+            json.dump(_slot_body(files, owner,
+                                 files if confirmed else ()), fh)
         try:
             os.link(tmp, str(_slot_path(state, session_id)))
         except FileExistsError:
             raise
         except OSError:
-            return _take_slot_exclusive(state, session_id, files, owner)
+            return _take_slot_exclusive(state, session_id, files, owner,
+                                        confirmed)
         return True
     except FileExistsError:
         return False
@@ -1960,7 +2045,8 @@ def take_trivial_slot(state, session_id, files, owner=None):
                 pass
 
 
-def _take_slot_exclusive(state, session_id, files, owner=None):
+def _take_slot_exclusive(state, session_id, files, owner=None,
+                         confirmed=False):
     """`take_trivial_slot` on a volume that refuses hard links.
 
     FAT/exFAT, some SMB and FUSE mounts and some container bind mounts raise
@@ -1980,7 +2066,8 @@ def _take_slot_exclusive(state, session_id, files, owner=None):
         return None
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
-            json.dump(_slot_body(files, owner), fh)
+            json.dump(_slot_body(files, owner,
+                                 files if confirmed else ()), fh)
         return True
     except Exception:
         return None
