@@ -2668,7 +2668,8 @@
       "P210.4",
       "P210.8-meb",
       "P210.6-meb",
-      "P210.14-meb"
+      "P210.14-meb",
+      "P210.13-meb"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -19616,6 +19617,22 @@
       "reportedAt": "2026-12-12T11:42:59Z",
       "reportedBy": "full-gate.py --ci-run",
       "description": "CI run 48964372200 of phase P210 on ci/p210 at 26f49801a981c3d40f4560a1d62973914c56c259 ended failure. Failed jobs: selftests (linux, floor 1), lint + manifests + e2e (linux), selftests (linux, plain 1), selftests (linux, stress 1), selftests (windows, plain 5). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48964372200 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-125-meb",
+      "title": "CI red on ci/p210 at 9bf0d36 (run 48970101982)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-12T12:34:12Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48970101982 of phase P210 on ci/p210 at 9bf0d362ee5ecdefd829c8fefafd34ecadf019f5 ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (windows, plain 5), selftests (linux, stress 1), selftests (linux, plain 1), selftests (linux, floor 1). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48970101982 Filed by full-gate.py --ci-run.",
       "repro": null,
       "expected": null,
       "actual": null,
