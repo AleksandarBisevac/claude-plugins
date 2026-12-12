@@ -10905,9 +10905,13 @@ def ci_before_signoff(ctx, phase, at_commit=False):
 
 # --- a writer's edit outside the task's files -------------------------------------
 # The writer's prompt is plain's and states no scope, so a writer session may edit
-# a file the task does not declare. On the writer path that edit is SET ASIDE
-# before the commit instead of refusing the whole task: kept as a patch under the
-# drive's state directory, put back to HEAD, named in a note. Which paths those are is
+# a file the task does not declare. On the writer path such an edit the task's
+# green gate measured is the undeclared-change decision before any commit
+# (`settle_undeclared`): the commit would otherwise carry the declared files
+# alone over a verdict taken on a tree holding both. One the gate never measured
+# - written after its green run began - is SET ASIDE before the commit instead
+# of refusing the whole task: kept as a patch under the drive's state
+# directory, put back to HEAD, named in a note. Which paths those are is
 # `commit-task-work.py`'s own answer - the `attempt.during` of its `--json`
 # refusal, paths changed during the attempt that no in_progress task declares -
 # so the drive holds no second reading of "undeclared". The executor path keeps
@@ -11384,14 +11388,111 @@ def settle_aside(ctx, phase, task, paths, code, text):
     return gate_step(ctx, manifest, phase_now, task_now)
 
 
+# The mark an undeclared-change answer carries when the commit asked it
+# (`settle_undeclared`), told apart from the question a wave member's submit
+# asks (`STRAYS_ASKED`), whose word the integration applies.
+COMMIT_ASKED = "commit"
+
+
+def gate_began(ctx, task):
+    """The epoch second the green run `task`'s start holds began running its
+    steps - the `startedAt` of the run that measured it, a repeat read through
+    to its source (`held_and_measured`) - or None when the start holds no green
+    or that run records no start."""
+    held = held_run(ctx, task, GATE_PASSED)
+    if not isinstance(held, dict):
+        return None
+    _row, measured, _why = held_and_measured(ctx, held["runId"])
+    began = (measured or {}).get(_evio.STARTED_KEY) if isinstance(
+        measured, dict) else None
+    return _evio.stamp_moment(began, day_start=False) if began else None
+
+
+def gated_split(top, paths, began):
+    """`(measured, after)` - `paths`, spelled from the checkout `top` as the
+    commit's refusal names them, split by whether the green gate run that began
+    at epoch second `began` read their bytes. A path is `after` only when its
+    file was last written in a second later than the one the run began in: the
+    gate's commands never saw those bytes, as with an artefact written once the
+    gate was green. Every other path is `measured` - one written before, one
+    with no file to date (a deletion), and every path when no green run records
+    a start - so a path the drive cannot date is asked about, never dropped."""
+    measured, after = [], []
+    for path in paths:
+        try:
+            written = os.lstat(os.path.join(top, *path.split("/"))).st_mtime
+        except OSError:
+            written = None
+        late = began is not None and written is not None \
+            and int(written) > int(began)
+        (after if late else measured).append(path)
+    return measured, after
+
+
+def commit_word(ctx, task, paths):
+    """The human's answer to the undeclared-change decision the commit asked
+    over `paths` (plan spelling) on `task`'s current start, `widen` or
+    `discard`; None when none covers every one of them."""
+    word = task_mark(ctx, task, UNDECLARED)
+    if not isinstance(word, dict) or word.get("asked") != COMMIT_ASKED \
+            or word.get("answer") not in ("widen", "discard"):
+        return None
+    return word if set(paths) <= set(word.get("paths") or []) else None
+
+
+def settle_undeclared(ctx, phase, task, paths, code, text):
+    """Settle `paths` - git-spelled, the commit's refusal's paths no
+    in_progress task declares and clean at the start - before the commit is
+    asked again. None when it may be asked, else the stop or the decision.
+
+    NEVER THE DECLARED SUBSET OVER A VERDICT TAKEN ON MORE. Those of `paths`
+    the task's green gate measured (`gated_split` against `gate_began`) are the
+    undeclared-change decision the wave asks (`stray_step`), with its answers:
+    `widen` declares them (`widen_task`) and measures the gate again over the
+    widened task, so the commit carries them; `discard` sets them aside
+    (`settle_aside`), which measures the gate again over the tree the commit
+    will hold; `block` is `apply_answer`'s, as for every decision. The answer
+    is spent once acted on, so a later edit of the same path is asked again.
+    Those the gate never measured are set aside as before, with no decision."""
+    hc = _loader.load_hooks_config(modname="audit__config")
+    top = hc.checkout_top(ctx["gitRoot"]) or ctx["gitRoot"]
+    measured, aside = gated_split(top, paths, gate_began(ctx, task))
+    asked = aside_plan_paths(ctx, measured) if measured else []
+    if asked:
+        word = commit_word(ctx, task, asked)
+        if word is None:
+            return decision(ctx, "undeclared-change", task, _clip(
+                "%s (changed during the attempt in the tree its green gate "
+                "measured; the commit would carry its declared files alone)"
+                % (", ".join(asked),), 160),
+                extra={"paths": asked, "asked": COMMIT_ASKED})
+        stop = note_mark(ctx, task, UNDECLARED, False)
+        if stop is not None:
+            return stop
+        if word["answer"] == "discard":
+            aside = sorted(aside + measured)
+        else:
+            stop = widen_task(ctx, task, asked, "changed during the attempt "
+                              "and measured by its gate, widened by the answer")
+            if stop is not None:
+                return stop
+            if not aside:
+                manifest, phase_now = load_phase(ctx)
+                task_now = _mio.tasks_by_id(manifest).get(task["id"]) or task
+                measure_fresh(ctx, task_now)
+                return gate_step(ctx, manifest, phase_now, task_now)
+    return settle_aside(ctx, phase, task, aside, code, text)
+
+
 def writer_commit(ctx, phase, task, override=None):
     """`(sha, None)` for a commit made, `(None, None)` when there was nothing to
     commit, else `(None, decision)`: the writer path's `commit-task-work.py`,
     asked with `override` (`commit_args`) when a human answered a refusal with
     one. A refusal is read again through `--json` (`refusal_answer`); one whose
-    whole reason is paths no in_progress task declares (`undeclared_split`) sets
-    aside those clean at the start (`settle_aside`) and asks the commit once
-    more. A path dirty before the attempt, or with no snapshot to tell, is never
+    whole reason is paths no in_progress task declares (`undeclared_split`)
+    settles those clean at the start (`settle_undeclared`) - the decision for
+    the ones the gate measured, a set-aside for the rest - and asks the commit
+    once more. A path dirty before the attempt, or with no snapshot to tell, is never
     put back: the refusal is named after the clean ones are set aside and the
     work gated again, so a later close stands on that gate. Any other refusal
     stops at the decision `commit-refused` (`commit_refused`), the verb's own
@@ -11410,8 +11511,8 @@ def writer_commit(ctx, phase, task, override=None):
         return None, commit_refused(ctx, task, code,
                                     (out + err).rstrip("\n") + said,
                                     verdict=carries_verdict(answer))
-    stop = settle_aside(ctx, phase, task, clean, code,
-                        (out + err).rstrip("\n") + said)
+    stop = settle_undeclared(ctx, phase, task, clean, code,
+                             (out + err).rstrip("\n") + said)
     if stop is not None:
         return None, stop
     # Asked again, so a refusal now names what the tree still holds.

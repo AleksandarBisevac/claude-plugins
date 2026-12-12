@@ -6227,7 +6227,15 @@ verb is asked once more with `--json` to say which check refused (`refusal_answe
 records whether that answer carries the gate verdict (`carries_verdict`): `override` is offered only
 then (`_decide.withheld`), since the verb reads `--override-verdict` at its verdict check alone. An
 `override` answer is held for one ask (`COMMIT_OVERRIDE`) and passed to the verb by `commit_args` as
-the one argument `--override-verdict=<reason>`, so a reason with a leading dash is not read as a flag. The decisions made on values alone are `_decide.decide`'s, below. The command body is the
+the one argument `--override-verdict=<reason>`, so a reason with a leading dash is not read as a flag.
+A writer-path refusal whose whole reason is undeclared paths clean at the start (`undeclared_split`) is
+not a `commit-refused`: `settle_undeclared` never commits the declared subset over a green verdict taken
+on a tree that held more. The paths that gate measured - each last written no later than the second
+its green run began (`gated_split`, `gate_began`), or with no file to date - are the wave's
+`undeclared-change` decision, marked `COMMIT_ASKED` apart from a submit's: `widen` declares them
+and gates the widened task again, so the commit carries them; `discard` sets them aside and gates
+the tree the commit will hold. A path written after that run began is an artefact the gate never
+read, and is set aside with no decision (`settle_aside`), as before (`xs1`-`xs7`, `ucd1`-`ucd5`). The decisions made on values alone are `_decide.decide`'s, below. The command body is the
 loop — run `next`, do what it prints, run `next` again — so a task costs the main loop four
 requests: dispatch the executor, `next`, dispatch the reviewer, `next`. `dp2` in
 `tests/test_drive_phase.py` counts them over a drive of a fixture plan. On every config both

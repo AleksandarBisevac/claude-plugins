@@ -4461,6 +4461,24 @@ def _xs_patch_notes(mpath, task_id):
             if _XS_PATCH.search(n)]
 
 
+# The decision as `next --signal` prints it, and as `--explain` names its task.
+_UC_ASKED = re.compile(r"\| undeclared-change: ")
+_UC_EXPLAINED = re.compile(r"^decide undeclared-change (\S+):", re.M)
+
+
+def _xs_discard(M, root, mpath, *extra):
+    """`(code, line, asked)` of the close over an undeclared edit the gate
+    measured: the first `next` is that decision's (`asked`, its print, or ""
+    when none was printed), and when it is printed the second answers it
+    `discard`, so `(code, line)` is what the set-aside leads to."""
+    code, line = _signal_next(M, root, mpath, *extra)
+    if not _UC_ASKED.search(line or ""):
+        return code, line, ""
+    code2, line2 = _signal_next(M, root, mpath, "--answer", "discard",
+                                "--reason", "not this task's work")
+    return code2, line2, line
+
+
 def _writer_scope_cases(check):
     """On the writer path an edit outside the task's files is saved as a patch
     under the run's state, put back to HEAD, named in a note, and left out of
@@ -4482,7 +4500,28 @@ def _writer_scope_cases(check):
                         _XS_ASIDE: _XS_EDIT, _XS_NEW: _XS_NEW_TEXT},
                   result=_WF_CLAIM)
     _file_reviewer(root, mpath, "P1.1")
-    code, line = _signal_next(M, root, mpath)
+    head_before = _git_out(root, "rev-parse", "HEAD").strip()
+    code_a, asked = _signal_next(M, root, mpath)
+    head_asked = _git_out(root, "rev-parse", "HEAD").strip()
+    _c, told = _explain_of(M, root, mpath, "P1.1")
+    with open(os.path.join(root, _XS_ASIDE), encoding="utf-8") as fh:
+        kept = fh.read()
+    # The red for a commit of the declared subset over the gate that measured
+    # both: before the fix this `next` set both paths aside and committed.
+    check("ucd1 a serial task whose writer changed undeclared files, its gate "
+          "green over the tree holding them, is asked undeclared-change naming "
+          "both before any commit: the task stays in progress, HEAD has not "
+          "moved, the edit stands and no patch is noted: %r"
+          % ((code_a, asked[-400:], told[-400:], kept),),
+          code_a == 0 and len(_UC_ASKED.findall(asked)) == 1
+          and _UC_EXPLAINED.findall(told) == ["P1.1"]
+          and _XS_ASIDE in told and _XS_NEW in told
+          and _XS_ASIDE in asked and _XS_NEW in asked
+          and (tasks_of(mpath).get("P1.1") or {}).get("status") == "in_progress"
+          and _git_out(root, "rev-parse", "HEAD").strip() == head_before
+          and kept == _XS_EDIT and _xs_patch_notes(mpath, "P1.1") == [])
+    code, line = _signal_next(M, root, mpath, "--answer", "discard",
+                              "--reason", "not this task's work")
     task = tasks_of(mpath).get("P1.1") or {}
     committed = sorted(_git_out(root, "show", "--name-only", "--format=",
                                 task.get("commit") or "HEAD").split())
@@ -4549,6 +4588,24 @@ def _writer_scope_cases(check):
           and max(str(r.get("ts") or "") for r in runs).replace("-", "")
           .replace(":", "") >= re.search(r"-(\d{8}T\d{6}Z)", patch).group(1))
 
+    gates = _tm_stages(mpath, "gate")
+    stamp = re.search(r"-(\d{8}T\d{6}Z)\.patch$", patch)
+    second = str((gates[-1] if gates else {}).get("startedAt") or "")
+    # The red for a discard that commits on the gate measured before it, or
+    # never reverts: the second gate run begins once the patch is kept.
+    check("ucd2 answering discard reverts the undeclared files and measures the "
+          "gate once more, beginning after the patch was kept, before the "
+          "commit of the declared files alone: %r"
+          % ((len(gates), second, patch, committed, head_asked == head_before),),
+          len(_UC_ASKED.findall(asked)) == 1 and head_asked == head_before
+          and task.get("commit") and task.get("commit") != head_before
+          and len(gates) == 2 and stamp is not None and bool(second)
+          and second.replace("-", "").replace(":", "")[:15] >= stamp.group(1)[:15]
+          and left == _XS_HEAD and not created
+          and work == sorted([_WF_SRC, _WF_TEST]))
+
+    _uc_widen_and_allow_cases(check, M, bindir, log)
+
     root_c, mpath_c = _tdd_writer_repo("xs-cited", (_wf_gate(),))
     _xs_with_aside(root_c)
     _signal_next(M, root_c, mpath_c)
@@ -4557,7 +4614,7 @@ def _writer_scope_cases(check):
                         _XS_ASIDE: _XS_EDIT},
                   result=_said("clause one is in the guide", (1,), _XS_ASIDE))
     _file_reviewer(root_c, mpath_c, "P1.1")
-    code_c, line_c = _signal_next(M, root_c, mpath_c)
+    code_c, line_c, _asked_c = _xs_discard(M, root_c, mpath_c)
     _c, block_c = _explain_of(M, root_c, mpath_c, "P1.1")
     with open(os.path.join(root_c, _XS_ASIDE), encoding="utf-8") as fh:
         left_c = fh.read()
@@ -4601,7 +4658,7 @@ def _writer_scope_cases(check):
                             config_rel: config_edit},
                       result=_WF_CLAIM)
         _file_reviewer(root_g, mpath_g, "P1.1")
-        code_g, line_g = _signal_next(M, root_g, mpath_g)
+        code_g, line_g, _asked_g = _xs_discard(M, root_g, mpath_g)
         _c, block_g = _explain_of(M, root_g, mpath_g, "P1.1")
     finally:
         M._scoped_commit.run_git = real_run_git
@@ -4637,7 +4694,7 @@ def _writer_scope_cases(check):
                         _XS_ASIDE: both, _XS_NEW: _XS_NEW_TEXT},
                   result=_WF_CLAIM)
     _file_reviewer(root_d, mpath_d, "P1.1")
-    code_d, line_d = _signal_next(M, root_d, mpath_d)
+    code_d, line_d, _asked_d = _xs_discard(M, root_d, mpath_d)
     _c, block_d = _explain_of(M, root_d, mpath_d, "P1.1")
     with open(os.path.join(root_d, _XS_ASIDE), encoding="utf-8") as fh:
         left_d = fh.read()
@@ -4707,6 +4764,80 @@ def _writer_scope_cases(check):
                         ".claude/audit.config.json"]
           and owned_tracked == [".claude/audit-backups/plan.json",
                                 ".claude/.gitignore"])
+
+
+def _uc_widen_and_allow_cases(check, M, bindir, log):
+    """The undeclared-change decision a serial task's commit asks: `widen`
+    commits the widened files over a gate measured again, a tree with no
+    undeclared change commits with no decision asked, and only a path written
+    after the green run began is read as one the gate never measured."""
+    root, mpath = _tdd_writer_repo("uc-widen", (_wf_gate(),))
+    _xs_with_aside(root)
+    _signal_next(M, root, mpath)
+    _writer_round(M, root, mpath, bindir, log, "0.47",
+                  edit={_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST,
+                        _XS_ASIDE: _XS_EDIT}, result=_WF_CLAIM)
+    _file_reviewer(root, mpath, "P1.1")
+    _code, asked = _signal_next(M, root, mpath)
+    code, line = _signal_next(M, root, mpath, "--answer", "widen",
+                              "--reason", "the guide documents the change")
+    task = tasks_of(mpath).get("P1.1") or {}
+    committed = sorted(p for p in _git_out(
+        root, "show", "--name-only", "--format=",
+        task.get("commit") or "HEAD").split() if not p.startswith("docs/audit/"))
+    with open(os.path.join(root, _XS_ASIDE), encoding="utf-8") as fh:
+        left = fh.read()
+    gates = _tm_stages(mpath, "gate")
+    check("ucd3 answering widen declares the undeclared file, measures the gate "
+          "again over the widened task, and the commit carries it beside the "
+          "declared files, its bytes the writer's, no patch noted: %r"
+          % ((asked[-200:], code, line[-300:], task.get("status"),
+              task.get("files"), committed, len(gates)),),
+          _UC_ASKED.search(asked) is not None and code == 0
+          and task.get("status") == "done"
+          and _XS_ASIDE in (task.get("files") or [])
+          and committed == sorted([_WF_SRC, _WF_TEST, _XS_ASIDE])
+          and left == _XS_EDIT and len(gates) == 2
+          and _xs_patch_notes(mpath, "P1.1") == [])
+
+    root_n, mpath_n = _tdd_writer_repo("uc-allow", (_wf_gate(),))
+    _xs_with_aside(root_n)
+    _signal_next(M, root_n, mpath_n)
+    _writer_round(M, root_n, mpath_n, bindir, log, "0.48",
+                  edit={_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST},
+                  result=_WF_CLAIM)
+    _file_reviewer(root_n, mpath_n, "P1.1")
+    code_n, line_n, asked_n = _xs_discard(M, root_n, mpath_n)
+    task_n = tasks_of(mpath_n).get("P1.1") or {}
+    committed_n = sorted(p for p in _git_out(
+        root_n, "show", "--name-only", "--format=",
+        task_n.get("commit") or "HEAD").split() if not p.startswith("docs/audit/"))
+    # The allow case: the decision must not fire over a tree that holds only
+    # the declared work.
+    check("ucd4 a serial task whose tree holds no undeclared change commits as "
+          "before, on the first close, with no undeclared-change asked and "
+          "nothing set aside: %r" % ((code_n, line_n[-300:], asked_n[-200:],
+                                      task_n.get("status"), committed_n),),
+          code_n == 0 and asked_n == "" and "undeclared-change" not in line_n
+          and task_n.get("status") == "done"
+          and committed_n == sorted([_WF_SRC, _WF_TEST])
+          and _xs_patch_notes(mpath_n, "P1.1") == [])
+
+    scratch = _harness.fixture_root("uc-split-")
+    for rel, when in (("before.md", 1000), ("same.md", 2000), ("late.md", 2001)):
+        _write_lf(os.path.join(scratch, rel), "x\n")
+        os.utime(os.path.join(scratch, rel), (when + 0.5, when + 0.5))
+    paths = ["before.md", "same.md", "late.md", "gone.md"]
+    split = M.gated_split(scratch, paths, 2000)
+    blind = M.gated_split(scratch, paths, None)
+    # Both directions: a write in the second the run began, or with no file,
+    # is measured; only a later second is not; with no start, every path is.
+    check("ucd5 only a path last written in a second later than the one the "
+          "green run began in is read as unmeasured - one written in that "
+          "second, before it, or with no file to date is measured, and with "
+          "no recorded start every path is: %r" % ((split, blind),),
+          split == (["before.md", "same.md", "gone.md"], ["late.md"])
+          and blind == (paths, []))
 
 
 def _writer_commit_cases(check, M, bindir, log):
@@ -15401,6 +15532,11 @@ def _close_evidence_cases(check):
     with open(os.path.join(root, "notes.txt"), "w", encoding="utf-8") as fh:
         fh.write("an allowlist the gate needed\n")
     code, text = _next(M, root, mpath)
+    # The gate runs after the edit, so it measured the file: the close asks
+    # undeclared-change first, and the set-aside below is the discard answer's.
+    asked = re.search(r"^decide undeclared-change P1\.1:.*notes\.txt", text, re.M)
+    if asked:
+        code, text = _next(M, root, mpath, "--answer", "discard")
     task = tasks_of(mpath).get("P1.1", {})
     sha = task.get("commit")
     # Under a writer session the drive does not refuse the close over that
@@ -15412,6 +15548,7 @@ def _close_evidence_cases(check):
         ("code", code == 0),
         ("status", task.get("status") == "done"),
         ("sha", bool(sha)),
+        ("asked first", asked is not None),
         ("set-aside text", "set aside before the commit" in text),
         ("names notes.txt", "notes.txt" in text),
         ("status clean", _git_out(root, "status", "--porcelain", "--",
@@ -29292,9 +29429,13 @@ def _timing_close_cases(check):
                   edit={_WF_SRC: "v = 2\n", _WF_TEST: _WF_NEW_TEST,
                         _XS_ASIDE: _XS_EDIT}, result=_WF_CLAIM)
     _file_reviewer(root, mpath, "P1.1")
+    # The gate measured the edit, so the first close asks undeclared-change;
+    # the commit that lands is the discard answer's, and it alone is timed.
+    _signal_next(M, root, mpath)
     lengths, put_back = _tm_timed_verb(M, "commit-task-work.py")
     try:
-        code, line = _signal_next(M, root, mpath)
+        code, line = _signal_next(M, root, mpath, "--answer", "discard",
+                                  "--reason", "not this task's work")
     finally:
         put_back()
     task = _tm_task(mpath)
@@ -29304,7 +29445,11 @@ def _timing_close_cases(check):
                   if r.get("taskId") == "P1.1"
                   and r.get(_evio.VERDICT_SOURCE) != _evio.REUSED)
     summary = _task_timing.summarize(task)
-    verb_ms = sum(lengths)
+    # The answer's `next` first computes the decision again - a refused commit
+    # and its `--json` re-ask - before the answer is applied; the commit stage
+    # is the landed commit's calls alone, the ones after those two.
+    landed = lengths[2:]
+    verb_ms = sum(landed)
     # The window's stamps are whole seconds and most stages milliseconds, so
     # the stages may sum past the stamps' difference by under one step of
     # their resolution with nothing overrun; the summary reads the window at
@@ -29328,9 +29473,10 @@ def _timing_close_cases(check):
           % ((code, line[-300:], lengths, commits, [(g.get("runId"), g["ms"])
                                                     for g in gates], runs,
               stamps_ms, summary),),
-          code == 0 and task.get("status") == "done" and len(lengths) >= 2
+          code == 0 and task.get("status") == "done" and len(landed) >= 2
           and len(commits) == 1
-          and verb_ms - len(lengths) <= commits[0]["ms"] <= verb_ms + 250
+          and verb_ms - len(landed) <= commits[0]["ms"] <= verb_ms + 250
+          and ("own %d run(s)" % (len(landed),)) in commits[0]["basis"]
           and "commit-task-work.py" in commits[0]["basis"]
           # One run per subject: the record holds the newest gate run, and
           # the two runs measured are the two gate stages the recorder put on
@@ -30953,6 +31099,12 @@ def _lm_drive(M, label, lose, last="triage-again", refusals=None,
     call("risk-again")
     with open(os.path.join(root, "notes.txt"), "w", encoding="utf-8") as fh:
         fh.write("changed during the attempt, declared by no task\n")
+    # Written after the green gate, so the commit sets it aside with no
+    # undeclared-change asked (`gated_split`). A run reads the gate's start in
+    # whole seconds and counts a write in that same second as measured, so a
+    # fast fixture's write is dated a second on, to be after it on any machine.
+    later = time.time() + 2
+    os.utime(os.path.join(root, "notes.txt"), (later, later))
     if undo:
         _harness.git(root, "checkout", "--", "src/f1.txt")
     call("confirm", "--answer", "confirm")

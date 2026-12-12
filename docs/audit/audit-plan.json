@@ -2665,7 +2665,8 @@
       "P208.6-z1w",
       "P208.7-z1w",
       "P208.8-z1w",
-      "P208.9-z1w"
+      "P208.9-z1w",
+      "P208.11-z1w"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -5779,7 +5780,8 @@
       "P197.2",
       "P197.35-m4f",
       "P199.24-qq3",
-      "P199.25-qq3"
+      "P199.25-qq3",
+      "P208.11-z1w"
     ],
     "plugins/audit/scripts/governance/record-risk-confirmation.py": [
       "P42.6",
@@ -12795,7 +12797,8 @@
       "P208.6-z1w",
       "P208.7-z1w",
       "P208.8-z1w",
-      "P208.10-z1w"
+      "P208.10-z1w",
+      "P208.11-z1w"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -15427,7 +15430,8 @@
       "P199.16",
       "P199.24-qq3",
       "P199.25-qq3",
-      "P201.16-zs2"
+      "P201.16-zs2",
+      "P208.11-z1w"
     ],
     "tests/test_derive_phase_gate.py": [
       "P131.1",
@@ -15748,7 +15752,8 @@
       "P208.6-z1w",
       "P208.7-z1w",
       "P208.8-z1w",
-      "P208.10-z1w"
+      "P208.10-z1w",
+      "P208.11-z1w"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -19497,6 +19502,22 @@
       "taskId": null,
       "fixedIn": null,
       "notes": "one windows cp1252 cell failed tests/test_stamp_verification.py skb1 (throwaway build timeout, events kill/drain twice, builds 479/478 s); P207 changed neither stamp-verification.py nor its suite; the next run at fc9a9992 (48501168905) is success on every cell; recorded as a one-off flake in the register"
+    },
+    {
+      "id": "BUG-129-z1w",
+      "title": "The drive commits a task without undeclared files its gated tree held, so the commit differs from what the gate measured",
+      "status": "in_progress",
+      "severity": "high",
+      "reportedAt": "2026-12-11T16:46:59Z",
+      "reportedBy": "owner",
+      "description": "P208.2's writer changed plugins/audit/scripts/status/audit-lookup.py (a new --beside-gate flag), agents/audit-reviewer.md, tests/test_audit_lookup.py, tests/test_drive_without_model.py and its changelog fragment, none declared in the task's files. The task gate ran green over the tree holding them; the commit then set them aside into .claude/state/set-aside/P208/ and committed drive-phase.py calling --beside-gate, a flag the committed audit-lookup.py does not accept. CI went red on every later SHA of the phase (test_drive_without_model dm85 starts the real claude CLI). Same class as a fragment set aside silently. Fix: a task whose gated tree holds undeclared changes is never committed with them set aside; the drive asks widen|discard before the gate (or regates after a discard), so the committed tree is always the measured one.",
+      "repro": "writer edits a file outside the task's files; gate green; commit",
+      "expected": "commit holds every file the gate measured, or the gate re-runs over the committed tree",
+      "actual": "undeclared files set aside after a green gate; committed code calls a flag that is not committed",
+      "files": [],
+      "taskId": "P208.11-z1w",
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {
