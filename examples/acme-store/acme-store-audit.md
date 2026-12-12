@@ -1,6 +1,6 @@
 # ACME Store — security & correctness audit
 
-repo: acme-store · generated 2026-11-28 15:44 UTC
+repo: acme-store · generated 2026-12-12 00:10 UTC
 
 > Phase 0 (framework upgrade) was finished before this project started recording test runs, so nothing in it points at one — the test-gate column says 'Before recording' rather than 'No evidence', and the no-test-evidence gate excuses it instead of failing it. Phase 1 (auth hardening) is signed off and merged: passwords now use Argon2id and login is rate-limited. Phase 2 (input validation) is in progress with one task blocked on a shared template-escaping decision. Phase 3 (performance) is gated behind Phase 2, and Phase 4 writes down the invariants the audit relied on — documentation work, so it declares no test gate at all. Of five tracked bugs, the logout session leak (BUG-4) is fixed and the cart off-by-one (BUG-3) is being fixed red-first; no high-severity bugs remain unresolved. Phase 5 (sync worker resilience) is queued behind the storefront work, in a different part of the stack — a background Go service rather than the storefront's TypeScript — and its gate is a runner named for what it is: go test rather than npm test.
 
@@ -89,7 +89,8 @@ P2.4, P4.1, P5.1
 | P1 | 31.6M | $29.13 | 266 |
 | BF1 | 15.5M | $20.18 | 127 |
 | P2 | 6.4M | $27.40 | 343 |
-| Uncategorized | 4.0M | $6.09 | 194 |
+
+Unattributed spend (no phase) is 4.0M tokens, 4% of all spend: 4.0M in the main loop, 0 in subagents. It is not drawn as a bar, so it does not set the scale. List it with /audit:usage --attr unattributed.
 
 ### By model
 
@@ -102,11 +103,13 @@ P2.4, P4.1, P5.1
 
 ### By author
 
-| author | tokens | cost | msgs |
-|---|---:|---:|---:|
-| sara@acme.example | 31.2M | $32.20 | 414 |
-| milos@acme.example | 30.9M | $37.63 | 368 |
-| alex@acme.example | 28.2M | $32.77 | 500 |
+| author | tokens | cost | msgs | basis |
+|---|---:|---:|---:|---|
+| sara@acme.example | 31.2M | $32.20 | 414 | metered on this machine |
+| milos@acme.example | 30.9M | $37.63 | 368 | metered on this machine |
+| alex@acme.example | 28.2M | $32.77 | 500 | metered on this machine |
+
+The per-author views (By author, the author chips, each author by model and the Author select) count this machine's ledger and, for every session it does not hold, the shared journal's session.ran rows; each figure says which. The tiles, the trend and the phase and model charts read this machine's ledger only. Read: 5 session(s) from the ledger, 0 from the journal's session.ran rows.
 
 ### Month by month
 
