@@ -4185,85 +4185,66 @@ def _twice_pointers(value, marked, at=""):
 def _unreadable_plan(path, exc):
     """The sentence a plan that will not read is refused under: the reason,
     and - when the reason names no file (a parse error carries an offset
-    only) - the plan file that does not parse, found by reading each."""
+    only) - the plan file at fault, found by one pass over the index and the
+    shards it names.
+
+    A file whose bytes are not UTF-8 text (a byte-order mark, a byte that does
+    not decode) is told apart from one that will not parse, because the remedy
+    for it is a re-save, not the by-hand merge a conflict or a missing shard
+    needs. It wins over a parse failure whichever file holds each. A shard is
+    looked for only through an index that itself parses."""
     why = " ".join(str(exc).split()) or type(exc).__name__
     # The door's refusal (it carries `pointers`) already names its file.
     if str(path) in why or getattr(exc, "pointers", None) is not None:
         return why
-    broken = _undecodable_plan_file(path)
-    if broken is not None:
-        return ("%s cannot be read as a plan (%s) - it is not UTF-8 JSON "
-                "without a byte-order mark (%s); save it as UTF-8 without a "
-                "BOM" % (broken[0], why, broken[1]))
-    where = str(path)
+    base = os.path.dirname(os.path.abspath(str(path)))
+    todo, seen = [str(path)], 0
+    resave, where = None, None
     try:
-        with open(str(path), "r", encoding="utf-8") as fh:
-            index = json.load(fh)
-        base = os.path.dirname(os.path.abspath(str(path)))
-        for stub in (index.get("phases") or []) if isinstance(index, dict) else []:
-            shard = stub.get("shard") if isinstance(stub, dict) else None
-            if not shard:
-                continue
+        while seen < len(todo):
+            name = todo[seen]
+            text, what = _plan_file_text(name)
+            seen += 1
+            if what and resave is None:
+                resave = (name, what)
             try:
-                with open(os.path.join(base, str(shard)), "r",
-                          encoding="utf-8") as fh:
-                    json.load(fh)
-            except (ValueError, OSError):
-                where = os.path.join(base, str(shard))
-                break
-    except (ValueError, OSError):
-        pass
+                if text is None:
+                    raise ValueError(name)
+                value = json.loads(text)
+            except ValueError:
+                where = where or name
+                continue
+            if seen == 1 and isinstance(value, dict):
+                stubs = [s for s in (value.get("phases") or [])
+                         if isinstance(s, dict) and s.get("shard")]
+                todo.extend(os.path.join(base, str(s["shard"])) for s in stubs)
     except Exception:
         pass
+    if resave is not None:
+        return ("%s cannot be read as a plan (%s) - it is not UTF-8 JSON "
+                "without a byte-order mark (%s); save it as UTF-8 without a "
+                "BOM" % (resave[0], why, resave[1]))
     return ("%s cannot be read as a plan (%s) - a conflict left in it, or a "
             "file the index names that is missing, is repaired by hand"
-            % (where, why))
+            % (where or str(path), why))
 
 
-def _encoding_fault(name):
-    """What is wrong with the bytes of the file `name` as UTF-8 text - a leading
-    byte-order mark, or a byte that does not decode - or None when they are
-    fine or the file cannot be opened."""
+def _plan_file_text(name):
+    """`(text, fault)` for the file `name`: its text when the bytes are UTF-8
+    without a byte-order mark; otherwise None with `fault`, the sentence for a
+    leading mark or a byte that does not decode - and `fault` None when the
+    file cannot be opened at all."""
     try:
         with open(name, "rb") as fh:
             raw = fh.read()
     except OSError:
-        return None
+        return None, None
     if raw.startswith(b"\xef\xbb\xbf"):
-        return "it begins with a UTF-8 byte-order mark"
+        return None, "it begins with a UTF-8 byte-order mark"
     try:
-        raw.decode("utf-8")
+        return raw.decode("utf-8"), None
     except UnicodeDecodeError as exc:
-        return "byte %d is not UTF-8" % exc.start
-    return None
-
-
-def _undecodable_plan_file(path):
-    """`(file, what)` for the first of the plan's files - the index, then each
-    shard it names - that is not UTF-8 JSON text, or None when every file
-    decodes.
-
-    The remedy for it is a re-save, not the by-hand merge a conflict or a
-    missing shard needs, so it is told apart before the generic sentence. A
-    shard is looked for only through an index that itself decodes."""
-    try:
-        what = _encoding_fault(str(path))
-        if what:
-            return str(path), what
-        with open(str(path), "r", encoding="utf-8") as fh:
-            index = json.load(fh)
-        base = os.path.dirname(os.path.abspath(str(path)))
-        for stub in (index.get("phases") or []) if isinstance(index, dict) else []:
-            shard = stub.get("shard") if isinstance(stub, dict) else None
-            if not shard:
-                continue
-            name = os.path.join(base, str(shard))
-            what = _encoding_fault(name)
-            if what:
-                return name, what
-    except Exception:
-        pass
-    return None
+        return None, "byte %d is not UTF-8" % exc.start
 
 
 def manifest_problem(root, manifest_rel):
