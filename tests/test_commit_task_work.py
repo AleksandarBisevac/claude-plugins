@@ -2783,19 +2783,28 @@ def _commit_limit_cases(check, repos):
     _dirty_work(fx)
     _gate(fx)
     hook = os.path.join(fx["root"], ".git", "hooks", "pre-commit")
-    with io.open(hook, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write("#!/bin/sh\nsleep 3\n")
-    os.chmod(hook, 0o755)
+
+    def sleeping_hook(seconds):
+        with io.open(hook, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write("#!/bin/sh\nsleep %d\n" % (seconds,))
+        os.chmod(hook, 0o755)
+    # The hook outlives the bound by far more than any kill latency a loaded
+    # machine adds, so "back before the hook finished" is a verdict about the
+    # kill and not about how busy the machine was; the margin is the hook's
+    # sleep over the half of it the command is allowed to take.
+    hook_sleep = 60
+    sleeping_hook(hook_sleep)
     before = _head(fx)
     started = time.time()
     code, text = _cli(fx, "--subject", "the work", "--commit-timeout", "1")
     took = time.time() - started
-    check("lim1 `--commit-timeout 1` kills a pre-commit hook that sleeps 3 s - "
+    check("lim1 `--commit-timeout 1` kills a pre-commit hook that sleeps %d s - "
           "the commit is refused naming the limit, HEAD has not moved, and "
-          "the command came back before the hook would have (%.1f s): %r"
-          % (took, text[:200]),
+          "the command came back well before the hook would have (%.1f s): %r"
+          % (hook_sleep, took, text[:200]),
           code != 0 and "ran past the 1 s" in text and _head(fx) == before
-          and took < 3)
+          and took < hook_sleep / 2)
+    sleeping_hook(3)
     started = time.time()
     code, text = _cli(fx, "--subject", "the work", "--commit-timeout", "20")
     check("lim2 ...and the same hook under 20 s is allowed to finish: the "

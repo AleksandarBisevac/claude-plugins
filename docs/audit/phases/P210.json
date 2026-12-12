@@ -4999,10 +4999,46 @@
         {
           "at": "2026-12-12T10:43:35Z",
           "text": "drive stop: handed out the executor (session) for the start of 2026-12-12T10:43:26Z over scope e134cbe5894d"
+        },
+        {
+          "at": "2026-12-12T11:20:52Z",
+          "text": "writer session b849c8dc-78b3-49a4-95cc-7d3ba95723c3 round 0: total_cost_usd=0.3090825 (from its own result; stream P210.11-meb.writer.20261212T104436Z.51416.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, no-silent-pass"
+        },
+        {
+          "at": "2026-12-12T11:42:24Z",
+          "text": "drive mark: measured for the start of 2026-12-12T10:43:26Z: \"2026-12-12T11:42:15Z.31ade2:sha256-a10d34fe15b3e452a736410561ba96be\""
         }
       ],
       "timing": {
-        "stages": [],
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P210.11-meb.20261212T104326Z.0.jsonl",
+            "kind": "wait",
+            "ms": 59000,
+            "startedAt": "2026-12-12T10:43:37Z"
+          },
+          {
+            "basis": "durationMs in session record P210.11-meb.20261212T104326Z.0.jsonl",
+            "kind": "writer",
+            "ms": 143229,
+            "round": 1,
+            "startedAt": "2026-12-12T10:44:36Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-12T11:24:42Z",
+            "ms": 2536,
+            "basis": "selectionMs in run 2026-12-12T11:42:15Z.31ade2's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-12T11:42:15Z.31ade2"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-12T11:24:45Z",
+            "ms": 1048639,
+            "basis": "durationMs in run 2026-12-12T11:42:15Z.31ade2's record (run-test-gate --record)",
+            "runId": "2026-12-12T11:42:15Z.31ade2"
+          }
+        ],
         "firstStartedAt": "2026-12-12T10:43:26Z"
       },
       "reviewPerTask": "signals",
@@ -5011,6 +5047,331 @@
         "startedAt": "2026-12-12T10:43:26Z",
         "dirtyPaths": 1,
         "record": "c43381e3aaa9eee74fe40b7e4d2bfac2"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261212T104326Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "b849c8dc-78b3-49a4-95cc-7d3ba95723c3",
+          "record": ".claude/state/sessions/drive/P210.11-meb.20261212T104326Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.3090825,
+          "stream": ".claude/state/sessions/P210.11-meb.writer.20261212T104436Z.51416.jsonl",
+          "head": "26f49801a981c3d40f4560a1d62973914c56c259",
+          "startedAt": "2026-12-12T10:44:36Z",
+          "ms": 143229
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-12T11:42:15Z.31ade2",
+        "status": "failed",
+        "durationMs": 1048639,
+        "failed": [
+          "python3 tools/sweep-selftests.py tests/test__deps.py tests/test__output_lints.py + affected/related: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, tests/test__ado_connect.py, tests/test__ado_conventions.py, tests/test__ado_drift.py, tests/test__ado_fetch.py, tests/test__ado_fields.py, tests/test__ado_parent.py, tests/test__ado_tracked.py, tests/test__affected_tests.py, tests/test__areas.py, tests/test__branch.py, tests/test__claude_home.py, tests/test__clause_coverage.py, tests/test__cli_fmt.py, tests/test__commit_trail.py, tests/test__config.py, tests/test__config_rules.py, tests/test__config_rules_lints.py, tests/test__decide.py, tests/test__demo_cast.py, tests/test__doctor_ado.py, tests/test__doctor_completions.py, tests/test__doctor_hygiene.py, tests/test__doctor_policy.py, tests/test__doctor_report.py, tests/test__doctor_setup.py, tests/test__doctor_trail.py, tests/test__evidence_io.py, tests/test__evidence_view.py, tests/test__excerpt.py, tests/test__filed_returns.py, tests/test__fmt.py, tests/test__gate_derive.py, tests/test__gate_feed.py, tests/test__help.py, tests/test__help_lints.py, tests/test__id_refs.py, tests/test__id_shape.py, tests/test__impact.py, tests/test__invariants.py, tests/test__journal_io.py, tests/test__json_schema.py, tests/test__live_copy.py, tests/test__loader.py, tests/test__locks.py, tests/test__machine_paths.py, tests/test__manifest_ado.py, tests/test__manifest_crossrefs.py, tests/test__manifest_io.py, tests/test__manifest_merge.py, tests/test__manifest_phases.py, tests/test__manifest_rules.py, tests/test__manifest_typos.py, tests/test__manifest_vocab.py, tests/test__merge_install.py, tests/test__output.py, tests/test__panel_composition.py, tests/test__panel_discovery.py, tests/test__panel_page.py, tests/test__panel_paths.py, tests/test__panel_policy.py, tests/test__panel_runstate.py, tests/test__panel_settings.py, tests/test__panel_state.py, tests/test__panel_ui.py, tests/test__panel_usage.py, tests/test__panel_viewer.py, tests/test__panel_write.py, tests/test__policy.py, tests/test__priority.py, tests/test__proc_group.py, tests/test__proposals.py, tests/test__refs.py, tests/test__report_html.py, tests/test__report_md.py, tests/test__report_page.py, tests/test__report_ui.py, tests/test__report_usage.py, tests/test__runner_collects.py, tests/test__runner_output.py, tests/test__scope_companions.py, tests/test__scoped_commit.py, tests/test__skill_places.py, tests/test__status_facts.py, tests/test__suite_command.py, tests/test__surface_digest.py, tests/test__task_outputs.py, tests/test__task_timing.py, tests/test__trail_audit.py, tests/test__tree_stamp.py, tests/test__ui_theme.py, tests/test__ui_theme_lints.py, tests/test__usage_bench.py, tests/test__usage_core.py, tests/test__usage_coverage.py, tests/test__usage_detail.py, tests/test__usage_economics.py, tests/test__usage_load.py, tests/test__usage_markdown.py, tests/test__usage_overview.py, tests/test__usage_routing.py, tests/test__usage_spend.py, tests/test__usage_viz.py, tests/test__utc_stamp.py, tests/test__verdict_binding.py, tests/test__warning_groups.py, tests/test__wave.py, tests/test__worktrees.py, tests/test_ado_connect.py, tests/test_audit_doctor.py, tests/test_audit_journal.py, tests/test_audit_lock.py, tests/test_audit_logs.py, tests/test_audit_lookup.py, tests/test_audit_status.py, tests/test_audit_task.py, tests/test_audit_usage.py, tests/test_audit_version.py, tests/test_bench_report.py, tests/test_check_ado_item.py, tests/test_close_phase.py, tests/test_commit_task_work.py, tests/test_derive_phase_gate.py, tests/test_detect_plan_skip.py, tests/test_drive_phase.py, tests/test_drive_without_model.py, tests/test_explain_ado_drift.py, tests/test_fetch_ado_items.py, tests/test_full_gate.py, tests/test_gen_demo_manifest.py, tests/test_gen_demo_usage.py, tests/test_guard_bash_writes.py, tests/test_guard_capabilities.py, tests/test_guard_edits.py, tests/test_guard_history_rewrite.py, tests/test_guard_secrets_read.py, tests/test_hooks.py, tests/test_integrate_task.py, tests/test_journal_writes.py, tests/test_manage_worktrees.py, tests/test_materialize_proposal.py, tests/test_merge_manifest.py, tests/test_meter_usage.py, tests/test_migrate_json_encoding.py, tests/test_migrate_manifest.py, tests/test_panel_server.py, tests/test_plan_window.py, tests/test_propose_gates.py, tests/test_py_launch.py, tests/test_read_ado_links.py, tests/test_record_risk_confirmation.py, tests/test_remind_tdd.py, tests/test_render_report.py, tests/test_repair_commits.py, tests/test_repair_tests_add.py, tests/test_require_plan.py, tests/test_resolve_ado_parent.py, tests/test_resolve_ado_tracked.py, tests/test_resolve_branch.py, tests/test_run_agent_session.py, tests/test_run_test_gate.py, tests/test_set_priority.py, tests/test_stamp_verification.py, tests/test_usage_ledger.py, tests/test_validate_config.py, tests/test_validate_manifest.py, tests/test_verify_invariants.py, tools/_suite.py, tools/affected.py, tools/bench-hooks.py, tools/capture-demo-gif.py, tools/check-browser-install.py, tools/check-committed-pii.py, tools/check-example-ledgers.py, tools/check-example-pins.py, tools/check-git-pipeline.py, tools/check-plan-gate-e2e.py, tools/check-prohibitions.py, tools/check-release-published.py, tools/check-rendered-artifacts.py, tools/ci-verified.py, tools/count-ui-pins.py, tools/gate-parity.py, tools/harvest-worktree.py, tools/measure-affected-miss.py, tools/orchestrator-state.py, tools/prove-gates.py, tools/reach-diff.py, tools/release.py, tools/stream-cost.py, tools/sweep-selftests.py, tools/where.py"
+        ],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 2 more), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [],
+          "coverageBasis": "the runner named 455 path(s); the work under test declares 2 file(s); 5 of them are test paths, matched to the files they are named after; among them: -2.jsonl, -42.jsonl, -ap.jsonl, -fixture.jsonl, <outside-repo>, .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py and 448 more; declared but not named by the run: .claude/skills/fixing-process-stalls/SKILL.md, CLAUDE.md; breadth: the run named 218 suite path(s) and this task declares 2 file(s), and 218 of them are suites the task neither declares nor is named after (<outside-repo>, <outside-repo>, backend/tests/test_x.py, e2e/cart.spec.ts, pkg1/tests/x.test.js, pkg2/tests/x.test.js, pkg_a/tests/test_c.py, pkg_b/tests/test_c.py and 210 more) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [
+          "NO OVERLAP WITH THIS WORK"
+        ],
+        "baseRed": {
+          "head": "8cd6a0fe",
+          "verdict": "no-base",
+          "atBase": [],
+          "introduced": [],
+          "unknown": [],
+          "basis": "no run of this gate is recorded at base 8cd6a0fe on a clean tree, so whether the base is red too is not known"
+        },
+        "stepTime": {
+          "verdict": "no-basis",
+          "steps": [],
+          "basis": "no earlier run of P210.11-meb reached a verdict, so no step has a recorded time to be compared with"
+        },
+        "recorderHeld": false,
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:8bb7d2e736dbb7837276e42e638e8d296972239f97d225b355d7d5f4ceabcafd",
+        "reuseKey": "1:sha256:4b6f32f40758a759895c260dd53d2eb62cb3a58a1d8da48229ae88f658cf7ec7",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-12T11:24:45Z",
+        "launch": "2026-12-12T11:21:01Z-9e8b8db6",
+        "selectionMs": 2536,
+        "at": "2026-12-12T11:42:15Z",
+        "testedState": {
+          "head": "8cd6a0fe",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:96f2e89cc2d8907a9dac4736bced28c36e4fc5e0d72f4a44b4bbacee06bc2c20",
+          "scopeBasis": "2 declared file(s); 2 read, 0 missing",
+          "scopeListDigest": "sha256:1075efc2b262c9fef16c16a56c5c2bfc608add7fde933f24d03ec004b830090b",
+          "dirtyDigest": "sha256:930f49de3b894c53dd077f2994a78ce6182771d74077c13e25c89d8f3d3a42c9",
+          "dirtyBasis": "git described the tree before the run; 2 dirty path(s)",
+          "treeKey": "2d52bb5212a3"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 20516,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test__deps.py tests/test__output_lints.py + affected/related: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, tests/test__ado_connect.py, tests/test__ado_conventions.py, tests/test__ado_drift.py, tests/test__ado_fetch.py, tests/test__ado_fields.py, tests/test__ado_parent.py, tests/test__ado_tracked.py, tests/test__affected_tests.py, tests/test__areas.py, tests/test__branch.py, tests/test__claude_home.py, tests/test__clause_coverage.py, tests/test__cli_fmt.py, tests/test__commit_trail.py, tests/test__config.py, tests/test__config_rules.py, tests/test__config_rules_lints.py, tests/test__decide.py, tests/test__demo_cast.py, tests/test__doctor_ado.py, tests/test__doctor_completions.py, tests/test__doctor_hygiene.py, tests/test__doctor_policy.py, tests/test__doctor_report.py, tests/test__doctor_setup.py, tests/test__doctor_trail.py, tests/test__evidence_io.py, tests/test__evidence_view.py, tests/test__excerpt.py, tests/test__filed_returns.py, tests/test__fmt.py, tests/test__gate_derive.py, tests/test__gate_feed.py, tests/test__help.py, tests/test__help_lints.py, tests/test__id_refs.py, tests/test__id_shape.py, tests/test__impact.py, tests/test__invariants.py, tests/test__journal_io.py, tests/test__json_schema.py, tests/test__live_copy.py, tests/test__loader.py, tests/test__locks.py, tests/test__machine_paths.py, tests/test__manifest_ado.py, tests/test__manifest_crossrefs.py, tests/test__manifest_io.py, tests/test__manifest_merge.py, tests/test__manifest_phases.py, tests/test__manifest_rules.py, tests/test__manifest_typos.py, tests/test__manifest_vocab.py, tests/test__merge_install.py, tests/test__output.py, tests/test__panel_composition.py, tests/test__panel_discovery.py, tests/test__panel_page.py, tests/test__panel_paths.py, tests/test__panel_policy.py, tests/test__panel_runstate.py, tests/test__panel_settings.py, tests/test__panel_state.py, tests/test__panel_ui.py, tests/test__panel_usage.py, tests/test__panel_viewer.py, tests/test__panel_write.py, tests/test__policy.py, tests/test__priority.py, tests/test__proc_group.py, tests/test__proposals.py, tests/test__refs.py, tests/test__report_html.py, tests/test__report_md.py, tests/test__report_page.py, tests/test__report_ui.py, tests/test__report_usage.py, tests/test__runner_collects.py, tests/test__runner_output.py, tests/test__scope_companions.py, tests/test__scoped_commit.py, tests/test__skill_places.py, tests/test__status_facts.py, tests/test__suite_command.py, tests/test__surface_digest.py, tests/test__task_outputs.py, tests/test__task_timing.py, tests/test__trail_audit.py, tests/test__tree_stamp.py, tests/test__ui_theme.py, tests/test__ui_theme_lints.py, tests/test__usage_bench.py, tests/test__usage_core.py, tests/test__usage_coverage.py, tests/test__usage_detail.py, tests/test__usage_economics.py, tests/test__usage_load.py, tests/test__usage_markdown.py, tests/test__usage_overview.py, tests/test__usage_routing.py, tests/test__usage_spend.py, tests/test__usage_viz.py, tests/test__utc_stamp.py, tests/test__verdict_binding.py, tests/test__warning_groups.py, tests/test__wave.py, tests/test__worktrees.py, tests/test_ado_connect.py, tests/test_audit_doctor.py, tests/test_audit_journal.py, tests/test_audit_lock.py, tests/test_audit_logs.py, tests/test_audit_lookup.py, tests/test_audit_status.py, tests/test_audit_task.py, tests/test_audit_usage.py, tests/test_audit_version.py, tests/test_bench_report.py, tests/test_check_ado_item.py, tests/test_close_phase.py, tests/test_commit_task_work.py, tests/test_derive_phase_gate.py, tests/test_detect_plan_skip.py, tests/test_drive_phase.py, tests/test_drive_without_model.py, tests/test_explain_ado_drift.py, tests/test_fetch_ado_items.py, tests/test_full_gate.py, tests/test_gen_demo_manifest.py, tests/test_gen_demo_usage.py, tests/test_guard_bash_writes.py, tests/test_guard_capabilities.py, tests/test_guard_edits.py, tests/test_guard_history_rewrite.py, tests/test_guard_secrets_read.py, tests/test_hooks.py, tests/test_integrate_task.py, tests/test_journal_writes.py, tests/test_manage_worktrees.py, tests/test_materialize_proposal.py, tests/test_merge_manifest.py, tests/test_meter_usage.py, tests/test_migrate_json_encoding.py, tests/test_migrate_manifest.py, tests/test_panel_server.py, tests/test_plan_window.py, tests/test_propose_gates.py, tests/test_py_launch.py, tests/test_read_ado_links.py, tests/test_record_risk_confirmation.py, tests/test_remind_tdd.py, tests/test_render_report.py, tests/test_repair_commits.py, tests/test_repair_tests_add.py, tests/test_require_plan.py, tests/test_resolve_ado_parent.py, tests/test_resolve_ado_tracked.py, tests/test_resolve_branch.py, tests/test_run_agent_session.py, tests/test_run_test_gate.py, tests/test_set_priority.py, tests/test_stamp_verification.py, tests/test_usage_ledger.py, tests/test_validate_config.py, tests/test_validate_manifest.py, tests/test_verify_invariants.py, tools/_suite.py, tools/affected.py, tools/bench-hooks.py, tools/capture-demo-gif.py, tools/check-browser-install.py, tools/check-committed-pii.py, tools/check-example-ledgers.py, tools/check-example-pins.py, tools/check-git-pipeline.py, tools/check-plan-gate-e2e.py, tools/check-prohibitions.py, tools/check-release-published.py, tools/check-rendered-artifacts.py, tools/ci-verified.py, tools/count-ui-pins.py, tools/gate-parity.py, tools/harvest-worktree.py, tools/measure-affected-miss.py, tools/orchestrator-state.py, tools/prove-gates.py, tools/reach-diff.py, tools/release.py, tools/stream-cost.py, tools/sweep-selftests.py, tools/where.py",
+            "exit": 1,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 1027840,
+            "failing": [
+              "tests/test__evidence_io.py: FAIL pa10 `add` (`cmd_add`, and `_write_add`, which writes the shard itself): a  [truncated]"
+            ],
+            "failingBasis": "the 1 check(s) the sweep named as failing, read from its own failure lines",
+            "failingSuites": [
+              "tests/test__affected_tests.py",
+              "tests/test__evidence_io.py"
+            ],
+            "failingSuitesBasis": "the 2 suite file(s) the sweep named as failing, read from its FAIL <path>: <why> line(s)",
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 20450,
+              "files": [
+                {
+                  "path": ".claude/hooks/arm-release-bypass.py",
+                  "cases": 22,
+                  "seconds": 0.2
+                },
+                {
+                  "path": ".claude/hooks/guard-release.py",
+                  "cases": 113,
+                  "seconds": 1.3
+                },
+                {
+                  "path": ".claude/hooks/guard-uncommitted.py",
+                  "cases": 43,
+                  "seconds": 0.5
+                },
+                {
+                  "path": ".claude/hooks/require-claim-block.py",
+                  "cases": 34,
+                  "seconds": 0.7
+                },
+                {
+                  "path": "tests/test__ado_connect.py",
+                  "cases": 49,
+                  "seconds": 0.1
+                },
+                {
+                  "path": "tests/test__ado_conventions.py",
+                  "cases": 83,
+                  "seconds": 0.1
+                },
+                {
+                  "path": "tests/test__ado_drift.py",
+                  "cases": 30,
+                  "seconds": 0.1
+                },
+                {
+                  "path": "tests/test__ado_fetch.py",
+                  "cases": 40,
+                  "seconds": 0.1
+                },
+                {
+                  "path": "tests/test__ado_fields.py",
+                  "cases": 41,
+                  "seconds": 0.1
+                },
+                {
+                  "path": "tests/test__ado_parent.py",
+                  "cases": 85,
+                  "seconds": 0.1
+                },
+                {
+                  "path": "tests/test__ado_tracked.py",
+                  "cases": 46,
+                  "seconds": 0.1
+                },
+                {
+                  "path": "tests/test__areas.py",
+                  "cases": 130,
+                  "seconds": 0.8
+                },
+                {
+                  "path": "tests/test__branch.py",
+                  "cases": 39,
+                  "seconds": 0.1
+                },
+                {
+                  "path": "tests/test__claude_home.py",
+                  "cases": 27,
+                  "seconds": 0.6
+                },
+                {
+                  "path": "tests/test__clause_coverage.py",
+                  "cases": 15,
+                  "seconds": 0.1
+                },
+                {
+                  "path": "tests/test__cli_fmt.py",
+                  "cases": 16,
+                  "seconds": 0.1
+                },
+                {
+                  "path": "tests/test__commit_trail.py",
+                  "cases": 57,
+                  "seconds": 4.2
+                },
+                {
+                  "path": "tests/test__config.py",
+                  "cases": 434,
+                  "seconds": 20.2
+                },
+                {
+                  "path": "tests/test__config_rules.py",
+                  "cases": 226,
+                  "seconds": 0.1
+                },
+                {
+                  "path": "tests/test__config_rules_lints.py",
+                  "cases": 20,
+                  "seconds": 0.1
+                },
+                {
+                  "path": "tests/test__decide.py",
+                  "cases": 21,
+                  "seconds": 0.1
+                },
+                {
+                  "path": "tests/test__demo_cast.py",
+                  "cases": 6,
+                  "seconds": 0.1
+                },
+                {
+                  "path": "tests/test__deps.py",
+                  "cases": 324,
+                  "seconds": 193.8
+                },
+                {
+                  "path": "tests/test__doctor_ado.py",
+                  "cases": 45,
+                  "seconds": 0.1
+                },
+                {
+                  "path": "tests/test__doctor_completions.py",
+                  "cases": 48,
+                  "seconds": 2.1
+                },
+                {
+                  "path": "tests/test__doctor_hygiene.py",
+                  "cases": 44,
+                  "seconds": 1.8
+                },
+                {
+                  "path": "tests/test__doctor_policy.py",
+                  "cases": 60,
+                  "seconds": 0.7
+                },
+                {
+                  "path": "tests/test__doctor_report.py",
+                  "cases": 24,
+                  "seconds": 0.1
+                },
+                {
+                  "path": "tests/test__doctor_setup.py",
+                  "cases": 119,
+                  "seconds": 3.5
+                },
+                {
+                  "path": "tests/test__doctor_trail.py",
+                  "cases": 183,
+                  "seconds": 10.0
+                },
+                {
+                  "path": "tests/test__evidence_io.py",
+                  "cases": 645
+                },
+                {
+                  "path": "tests/test__evidence_view.py",
+                  "cases": 89,
+                  "seconds": 0.4
+                },
+                {
+                  "path": "tests/test__excerpt.py",
+                  "cases": 9,
+                  "seconds": 0.1
+                },
+                {
+                  "path": "tests/test__filed_returns.py",
+                  "cases": 163,
+                  "seconds": 6.7
+                },
+                {
+                  "path": "tests/test__fmt.py",
+                  "cases": 83,
+                  "seconds": 0.1
+                },
+                {
+                  "path": "tests/test__gate_derive.py",
+                  "cases": 62,
+                  "seconds": 1.8
+                },
+                {
+                  "path": "tests/test__gate_feed.py",
+                  "cases": 40,
+                  "seconds": 0.1
+                },
+                {
+                  "path": "tests/test__help.py",
+                  "cases": 84,
+                  "seconds": 0.3
+                },
+                {
+                  "path": "tests/test__help_lints.py",
+                  "cases": 22,
+                  "seconds": 3.1
+                },
+                {
+                  "path": "tests/test__id_refs.py",
+                  "cases": 16,
+                  "seconds": 0.1
+                }
+              ],
+              "filesDropped": 156
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (195 timed); tests/test_drive_phase.py 4214.8s; tests/test__output_lints.py 426.2s; tools/_suite.py 385.1s",
+            "commandSha256": "f73ab270f07181fca41b4c83aadf35ccd914471f505f01d4b32c648891fe6bde",
+            "commandBytes": 5453,
+            "program": "python3"
+          },
+          {
+            "name": "python3 tools/measure-context.py --gate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 93,
+            "suiteReader": "none",
+            "command": "python3 tools/measure-context.py --gate"
+          }
+        ],
+        "machine": "1 other gate run(s) shared this window (2026-12-12T11:35:27Z.69135f). A full suite takes the cores, the ports and the scratch directories, so a red here may be the crowd rather than the work",
+        "attribution": "this run's own verdict - recorded: `startedAt` and `ts`; no run from outside this gate shares that window"
+      },
+      "testEvidence": {
+        "runId": "2026-12-12T11:42:15Z.31ade2",
+        "status": "failed",
+        "at": "2026-12-12T11:42:15Z"
       }
     },
     {
@@ -5048,7 +5409,48 @@
       "completedAt": null,
       "verifiedBy": [],
       "timing": {
-        "stages": [],
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P210.12-meb.20261212T104339Z.0.jsonl",
+            "kind": "wait",
+            "ms": 47000,
+            "startedAt": "2026-12-12T10:43:49Z"
+          },
+          {
+            "basis": "durationMs in session record P210.12-meb.20261212T104339Z.0.jsonl",
+            "kind": "writer",
+            "ms": 163568,
+            "round": 1,
+            "startedAt": "2026-12-12T10:44:36Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-12T11:21:15Z",
+            "ms": 27858,
+            "basis": "selectionMs in run 2026-12-12T11:23:13Z.4ee567's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-12T11:23:13Z.4ee567"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-12T11:21:43Z",
+            "ms": 89715,
+            "basis": "durationMs in run 2026-12-12T11:23:13Z.4ee567's record (run-test-gate --record)",
+            "runId": "2026-12-12T11:23:13Z.4ee567"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P210.12-meb.20261212T104339Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 51000,
+            "startedAt": "2026-12-12T11:23:51Z"
+          },
+          {
+            "basis": "durationMs in session record P210.12-meb.20261212T104339Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 24740,
+            "round": 1,
+            "startedAt": "2026-12-12T11:24:42Z"
+          }
+        ],
         "firstStartedAt": "2026-12-12T10:43:39Z"
       },
       "reviewPerTask": "signals",
@@ -5062,8 +5464,215 @@
         {
           "at": "2026-12-12T10:43:48Z",
           "text": "drive stop: handed out the executor (session) for the start of 2026-12-12T10:43:39Z over scope ecf3a1908fb2"
+        },
+        {
+          "at": "2026-12-12T11:21:07Z",
+          "text": "writer session 48997061-5ed8-4f70-86e0-6e0b7f95cba9 round 0: total_cost_usd=0.31038519999999997 (from its own result; stream P210.12-meb.writer.20261212T104436Z.51417.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-12T11:23:20Z",
+          "text": "drive mark: measured for the start of 2026-12-12T10:43:39Z: \"2026-12-12T11:23:13Z.4ee567:sha256-74deaf54f07627f325228b87f489e474\""
+        },
+        {
+          "at": "2026-12-12T11:23:50Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-12T10:43:39Z over round {\"at\":\"2026-12-12T11:23:37Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-12T11:42:35Z",
+          "text": "reviewer session f485c1cb-708b-4838-a5bd-1a03b6b3fb62 round 0: total_cost_usd=0.18203229999999998 (from its own result; stream P210.12-meb.reviewer.20261212T112442Z.46566.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-12T11:42:44Z",
+          "text": "drive mark: integrated for the start of 2026-12-12T10:43:39Z: {\"followers\":[],\"head\":\"8cd6a0fecf396a14cb141ce17723bd7c73a85eae\",\"over\":\"2026-12-12T11:23:13Z.4ee567\",\"paths\":[\"tests/test_commit_task_work.py\"],\"regate\":false}"
         }
-      ]
+      ],
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261212T104339Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "48997061-5ed8-4f70-86e0-6e0b7f95cba9",
+          "record": ".claude/state/sessions/drive/P210.12-meb.20261212T104339Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.31038519999999997,
+          "stream": ".claude/state/sessions/P210.12-meb.writer.20261212T104436Z.51417.jsonl",
+          "head": "26f49801a981c3d40f4560a1d62973914c56c259",
+          "startedAt": "2026-12-12T10:44:36Z",
+          "ms": 163568
+        },
+        {
+          "role": "reviewer",
+          "start": "20261212T104339Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "f485c1cb-708b-4838-a5bd-1a03b6b3fb62",
+          "record": ".claude/state/sessions/drive/P210.12-meb.20261212T104339Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.18203229999999998,
+          "stream": ".claude/state/sessions/P210.12-meb.reviewer.20261212T112442Z.46566.jsonl",
+          "head": "8cd6a0fecf396a14cb141ce17723bd7c73a85eae",
+          "startedAt": "2026-12-12T11:24:42Z",
+          "ms": 24740
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-12T11:23:13Z.4ee567",
+        "status": "passed",
+        "durationMs": 89715,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_commit_task_work.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test_commit_task_work.py"
+          ],
+          "coverageBasis": "the runner named 8 path(s); the work under test declares 1 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 1/1 and 3 more; every declared file was named by the run; breadth: the run named 3 suite path(s) and this task declares 1 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": false,
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:9df9bde55e1c51e810c68158fa1aed3b3e1c537858b5098b9d91e3c61795af96",
+        "deferred": [
+          "tests/test__refs.py",
+          "tests/test__affected_tests.py",
+          "tests/test__deps.py",
+          "tests/test__help_lints.py",
+          "tests/test__output.py",
+          "tests/test__output_lints.py",
+          "tests/test__panel_settings.py",
+          "tests/test_derive_phase_gate.py",
+          "tests/test_drive_phase.py",
+          "tests/test_run_test_gate.py",
+          "tests/test_stamp_verification.py",
+          "tools/_suite.py",
+          "tools/affected.py",
+          "tools/count-ui-pins.py",
+          "tools/sweep-selftests.py"
+        ],
+        "reuseKey": "1:sha256:fa9ca5ad9d45bb119b601ef826fd16dda96a72fcec430815b6279810ab384e52",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-12T11:21:43Z",
+        "selectionMs": 27858,
+        "at": "2026-12-12T11:23:13Z",
+        "testedState": {
+          "head": "8cd6a0fe",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:04136994ddd7967fb398d608ac9087d37fa7d9cf25ee67cfaa14730ecea79d93",
+          "scopeBasis": "1 declared file(s); 1 read, 0 missing",
+          "scopeListDigest": "sha256:b9177902a48a0ae9d1477b73a3e85ab54c28e0917b026ca30566dc3a57766b11",
+          "dirtyDigest": "sha256:941f474b025444aea9227fb97edf13f6f2c169ba3a33855222119e7a7461a420",
+          "dirtyBasis": "git described the tree before the run; 1 dirty path(s)",
+          "treeKey": "e75dfd621d74"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 29163,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test_commit_task_work.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 60443,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 305,
+              "files": [
+                {
+                  "path": "tests/test_commit_task_work.py",
+                  "cases": 305,
+                  "seconds": 574.2
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_commit_task_work.py 574.2s",
+            "command": "python3 tools/sweep-selftests.py tests/test_commit_task_work.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-12T11:23:13Z.4ee567",
+        "status": "passed",
+        "at": "2026-12-12T11:23:13Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-12T10:43:39Z",
+        "round": 1,
+        "at": "2026-12-12T11:23:37Z",
+        "scopeDigest": "sha256:04136994ddd7967fb398d608ac9087d37fa7d9cf25ee67cfaa14730ecea79d93",
+        "scope": [
+          "tests/test_commit_task_work.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches tests/test_commit_task_work.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P210.12-meb written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_commit_task_work.py: lim1"
+          ],
+          "redFirst": {
+            "at": "2026-12-12T11:23:24Z",
+            "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+            "head": "8cd6a0fecf396a14cb141ce17723bd7c73a85eae",
+            "status": "not-attempted"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:9d55a72cc43955176e4aa05d44144e95f9cbacba9504d802a58a2ec70fc1e54e\",\"dirtyDigest\":\"sha256:941f474b025444aea9227fb97edf13f6f2c169ba3a33855222119e7a7461a420\",\"dirtyPaths\":{\"tests/test_commit_task_work.py\":\"0813bb1f02508dbb\"},\"head\":\"8cd6a0fe\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"tests/test_commit_task_work.py\"],\"scopeDigest\":\"sha256:04136994ddd7967fb398d608ac9087d37fa7d9cf25ee67cfaa14730ecea79d93\",\"v\":2}",
+          "writerClaim": "`lim1` now has a wide margin: the hook sleeps 60 s and the case asserts the command came back in under 30 s. I did not run a mutation to prove `lim1` red. If the kill stopped working, the command would take the full 60 s and fail the 30 s bound, but I only reasoned that through. Both pre-gate lints pass (0 register citations, 0 prose number claims). The sweep on `tests/test_commit_task_work.py` is green, 305/305 cases. A sample run of `lim1` finished in 1.7 s.\n\nThe change is in `tests/test_commit_task_work.py`, in `_commit_limit_cases`:\n- **`lim1`:** the hook sleeps 60 s and the bound is `took < hook_sleep / 2`. The \"refused naming the limit\" check and the \"HEAD unmoved\" check are unchanged. The case text now says \"well before the hook would have\".\n- **`lim2`:** it reuses the same hook under a 20 s limit and expects the commit to land, so a 60 s hook would have killed it. I rewrote the hook to `sleep 3` before `lim2` through a small local helper, `sleeping_hook()`. `lim2` is unchanged otherwise.\n- **`lim3`:** unchanged. A zero limit is refused before any hook starts.\n\nDependants:\n- `.github/sweep-costs.json`: still correct. It holds per-file and per-block timings. This block now runs a few seconds longer only if the kill fails, and not on the green path (1.7 s).\n- `plugins/audit/scripts/governance/commit-task-work.py`: still correct. No source change; only the test's fixture hook and bound changed.\n- `tests/test__filed_returns.py`: still correct, with no edit and no shared code touched.\n- `tests/test__manifest_phases.py`: still correct, for the same reason.\n- `tools/affected.py`: still correct. The declared file set is unchanged.\n- `tools/gate-parity.py`: still correct. No slice, job or time bound changed.\n- `COMPATIBILITY.md`: still correct. The change touches no config key or `meta.version`.\n- `PLUGIN-BUILD-GUIDE.md`: still correct. No module was added or removed.\n- Names used elsewhere (`_attempt_cases`, `_close_evidence_cases`, `_head`, `_history_row`): still correct. I touched none of them, and `_head` is only called as before.\n\nShort-sleep-against-short-bound cases I checked and left unchanged:\n- **`tests/test_commit_task_work.py`:** no other case has this shape. The only other sleeping hook is `lim2`'s 3 s hook, which is bounded by a 20 s limit, so the margin is wide.\n- **`tests/test_drive_phase.py`, `lp9`:** a 40 s stub hang against a 2 s bound, asserted `< 30` s. Already wide, so left.\n- **`tests/test_drive_phase.py`, `pb4`:** a 60 s sleeper torn down, asserted `< 30` s. Already wide, so left.\n- **`tests/test_drive_phase.py`, `bg4`:** a 20 s step that the case kills itself once a flag file appears. It asserts no time bound against the sleep, so left.\n- **`tests/test_drive_phase.py`, `_probe_drain_reads`:** a 30 s sleeper cut by a 1 s probe bound. It asserts no elapsed time, so left.\n- **`tests/test_drive_phase.py`, `tm*`:** the 1 s gate entry is the intended minimum duration, and the assertion is that the measured time is at least that long, so load can only widen the margin. Left.\n- **`tests/test_drive_phase.py`, `rd11`:** `time.sleep(1.5)` makes a gate run read as quiet. It is a wait, not an upper-bound assertion, so left.\n\nclaims:\n1. `tests/test_commit_task_work.py:2785` — `lim1` hook now sleeps 60 s and the bound is `took < 30`; `lim1` passed in the sweep (1.7 s).\n2. `tests/test_commit_task_work.py` — `lim2` re-sleeps 3 s via `sleeping_hook(3)` because a 60 s hook would exceed its 20 s limit; `lim2` passed.\n3. Not proven red by mutation; I reasoned that a non-functioning kill would take 60 s and fail the bound.\n\n```json\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_commit_task_work.py\", \"line\": 2793}}\n```",
+          "diffPaths": [
+            "tests/test_commit_task_work.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n1. `tests/test_commit_task_work.py:2785` — `lim1` hook now sleeps 60 s and the bound is `took < 30`; `lim1` passed in the sweep (1.7 s).\n2. `tests/test_commit_task_work.py` — `lim2` re-sleeps 3 s via `sleeping_hook(3)` because a 60 s hook would exceed its 20 s limit; `lim2` passed.\n3. Not proven red by mutation; I reasoned that a non-functioning kill would take 60 s and fail the bound.",
+          "testsAddGaps": [
+            "tests/test_commit_task_work.py: lim1 - no case id bound (`casesAdded[0]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-12T10:43:39Z",
+        "at": "2026-12-12T11:42:37Z",
+        "return": {
+          "findings": [],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Clause 1: \"let the hook sleep far longer than any plausible kill latency (tens of seconds) ... and keep every other assertion (refused naming the limit, HEAD unmoved)\". The diff sets `hook_sleep = 60` and replaces `took < 3` with `took < hook_sleep / 2`, which is 30 s. `code != 0`, `\"ran past the 1 s\" in text` and `_head(fx) == before` are unchanged. Clause 2: \"Check the same file and tests/test_drive_phase.py for other cases... widen them the same way or name them in the commit as left with why\". The only other sleeping hook in this file is lim2's. A 60 s hook would exceed lim2's 20 s limit and kill the commit lim2 expects to land. So `sleeping_hook(3)` is needed before lim2, and the hook there stays at 3 s against a 20 s limit, so its margin is wide. The executor's claim fits the diff: 60 s, a `< 30` bound, and a `sleeping_hook(3)` rewrite for lim2. It also reports honestly that no red mutation was run. For test_drive_phase.py the executor named lp9 (40 s stub, `< 30`), pb4 (60 s, `< 30`), bg4, `_probe_drain_reads`, tm* and rd11. I opened the file and checked two others it did not name. bt1 has a 30 s base sleep, a 3 s bound and `took < 20`, so its margin is wide. pq2 has a 60 ms gap against `< 5000` ms, which is also wide. Neither needs widening. The clause asks for those to be named in the commit and no commit exists yet, so the writerClaim list is the only record of them. Lim3, the 305/305 sweep and the dependants (a test-only change) all hold against the diff.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "The filed `redFirst` is `not-attempted` with the basis \"tests.mode regression: only a tdd task owes a red-first proof\". That basis holds, because the task changes a test's margin and is not a tdd task. The writer also says plainly that it ran no mutation, so nothing here claims a red it did not see. The recorded gate is green (runId 2026-12-12T11:23:13Z.4ee567, passed). The declared `tests.add` entry (lim1) has no case id bound, which the brief already lists as a gap.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "The gate is `python3 tools/sweep-selftests.py tests/test_commit_task_work.py`, which selects that one file. I read only the `_commit_limit_cases` block (lim1, lim2, lim3) in the diff and in the tree, and I did not read the file's other cases. If `--commit-timeout` were deleted, the 60 s hook would let the commit land. Then lim1's `code != 0`, the `\"ran past the 1 s\"` text check and `took < 30` would all fail. Lim2 would still pass if the limit were deleted, but its job is the allow direction, and lim1 and lim3 cover the other direction. Lim3's `code == 2` needs the usage error."
+          },
+          "verdict": "clean",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-12T10:43:39Z",
+            "round": 1,
+            "tag": "2026-12-12T10:43:39Z round 1 sha256:821fbfa80fe202b268126849db505b4dbb6df4e33232e187725c15b425b7f938",
+            "returnDigest": "sha256:1cbd27ee59d4982ccc4e1f0c56d9aa32d844d803d0748bf0fa3849a2702f5ffb"
+          }
+        }
+      }
     },
     {
       "id": "P210.13-meb",
@@ -5114,7 +5723,7 @@
     {
       "id": "P210.14-meb",
       "title": "A member tree is cut after the phase checkout's pending plan records are committed",
-      "status": "pending",
+      "status": "in_progress",
       "description": "A wave member's tree is cut from the committed phase head, so a plan change the phase checkout holds but has not committed - an unblock, a scope widening or a waiver written by audit-task.py between drive steps - is not in the member tree. Seen: a task unblocked in the phase checkout was dispatched; its writer's tree still read the task as blocked, the plan gate refused every edit of the writer, and the writer stopped with its work in a patch file (a stall that took a hand-applied patch and a resume). Before the drive cuts a member tree (or moves one to the phase head), commit the phase checkout's pending record paths (the manifest pair and the journal) in a record-only commit, as the drive already does at its stops, so every member tree reads the plan state the drive acted on. If the checkout holds non-record changes, refuse to cut the tree and name them. Prove: a fixture phase whose task is unblocked in the checkout without a commit, then dispatched, gives the member tree the task as in_progress (red before: blocked).",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -5137,14 +5746,14 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-12T10:44:22Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -5163,8 +5772,273 @@
           "at": "2026-12-12T10:44:13Z",
           "text": "it reads case ids from the drive's source; the task adds one case and renames none",
           "waives": "tools/affected.py"
+        },
+        {
+          "at": "2026-12-12T10:44:33Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-12T10:44:22Z over scope 63d1afbbd8ae"
+        },
+        {
+          "at": "2026-12-12T11:23:56Z",
+          "text": "writer session d197533a-1481-4180-81d5-07a230256c33 round 0: total_cost_usd=5.150596600000003 (from its own result; stream P210.14-meb.writer.20261212T104436Z.51419.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, no-silent-pass"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P210.14-meb.20261212T104422Z.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-12T10:44:35Z"
+          },
+          {
+            "basis": "durationMs in session record P210.14-meb.20261212T104422Z.0.jsonl",
+            "kind": "writer",
+            "ms": 1465509,
+            "round": 1,
+            "startedAt": "2026-12-12T10:44:36Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-12T11:24:42Z",
+            "ms": 22720,
+            "basis": "selectionMs in run 2026-12-12T11:35:27Z.69135f's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-12T11:35:27Z.69135f"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-12T11:25:05Z",
+            "ms": 621929,
+            "basis": "durationMs in run 2026-12-12T11:35:27Z.69135f's record (run-test-gate --record)",
+            "runId": "2026-12-12T11:35:27Z.69135f"
+          }
+        ],
+        "firstStartedAt": "2026-12-12T10:44:22Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-12T10:44:22Z",
+        "dirtyPaths": 0,
+        "record": "929fbc7c906e1745f57910fd5133cb0b"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261212T104422Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "d197533a-1481-4180-81d5-07a230256c33",
+          "record": ".claude/state/sessions/drive/P210.14-meb.20261212T104422Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 5.150596600000003,
+          "stream": ".claude/state/sessions/P210.14-meb.writer.20261212T104436Z.51419.jsonl",
+          "head": "26f49801a981c3d40f4560a1d62973914c56c259",
+          "startedAt": "2026-12-12T10:44:36Z",
+          "ms": 1465509
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-12T11:35:27Z.69135f",
+        "status": "passed",
+        "durationMs": 621929,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_drive_phase.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test_drive_phase.py"
+          ],
+          "coverageBasis": "the runner named 8 path(s); the work under test declares 3 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 1/1 and 3 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/governance/drive-phase.py; breadth: the run named 3 suite path(s) and this task declares 3 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": false,
+        "gateReach": {
+          "gaps": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            }
+          ]
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:540201968a8778097427844b2ff7845bf6aa4fb7457eb6529fb7229219c3bd35",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          "tests/test__affected_tests.py",
+          "tests/test__config.py",
+          "tests/test__deps.py",
+          "tests/test__evidence_io.py",
+          "tests/test__filed_returns.py",
+          "tests/test__gate_derive.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py",
+          "tests/test__impact.py",
+          "tests/test__invariants.py",
+          "tests/test__journal_io.py",
+          "tests/test__loader.py",
+          "tests/test__manifest_io.py",
+          "tests/test__manifest_phases.py",
+          "tests/test__manifest_vocab.py",
+          "tests/test__output.py",
+          "tests/test__output_lints.py",
+          "tests/test__panel_composition.py",
+          "tests/test__proc_group.py",
+          "tests/test__refs.py",
+          "tests/test__report_usage.py",
+          "tests/test__scoped_commit.py",
+          "tests/test__suite_command.py",
+          "tests/test__worktrees.py",
+          "tests/test_audit_lookup.py",
+          "tests/test_audit_status.py",
+          "tests/test_audit_task.py",
+          "tests/test_close_phase.py",
+          "tests/test_commit_task_work.py",
+          "tests/test_derive_phase_gate.py",
+          "tests/test_detect_plan_skip.py",
+          "tests/test_drive_without_model.py",
+          "tests/test_full_gate.py",
+          "tests/test_gen_demo_manifest.py",
+          "tests/test_gen_demo_usage.py",
+          "tests/test_panel_server.py",
+          "tests/test_render_report.py",
+          "tests/test_run_agent_session.py"
+        ],
+        "deferredDropped": 16,
+        "reuseKey": "1:sha256:98604530643cfc4b2a7d780bb9eead33b76398b199cd86a54228ac36108a122c",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-12T11:25:05Z",
+        "launch": "2026-12-12T11:24:41Z-81dd05f4",
+        "selectionMs": 22720,
+        "at": "2026-12-12T11:35:27Z",
+        "testedState": {
+          "head": "8cd6a0fe",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:7a103d7ee57dfe886225b80bb1af659f09505f6fe834589c5784e22af1087a3b",
+          "scopeBasis": "3 declared file(s); 3 read, 0 missing",
+          "scopeListDigest": "sha256:25cd8ecc7ac3ca75e5245fc2173ad83fba2127ee0a715d08f91999829c42cf25",
+          "dirtyDigest": "sha256:c0d99c7ee977d7831c08df63b38b1c701c3c2ae1651c7e6ac59a0b42f502767e",
+          "dirtyBasis": "git described the tree before the run; 3 dirty path(s)",
+          "treeKey": "ab17e4f5eda6"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 34044,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test_drive_phase.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 587762,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 1413,
+              "files": [
+                {
+                  "path": "tests/test_drive_phase.py",
+                  "cases": 1413,
+                  "seconds": 5672.1
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_drive_phase.py 5672.1s",
+            "command": "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-12T11:35:27Z.69135f",
+        "status": "passed",
+        "at": "2026-12-12T11:35:27Z"
+      }
+    },
+    {
+      "id": "P210.15-meb",
+      "title": "The base-run invariant walk keeps its measuring state however slow the runner is",
+      "status": "pending",
+      "description": "Case bx1 in tests/test_drive_phase.py walks every decision over three base-run states; its measuring state starts a real base run that sleeps and assumes the drive still reads it as measuring while the walk runs. On CI's floor-interpreter shard (run 48964631338, linux, floor 1) the walk's second reading said the run was cut short, so the state the walk staged was not measuring, an answer (clauses-uncovered-writer resume) that is refused only while measuring was taken, and the case went red; the same tree is green locally (1453 cases). A red that depends on how fast the runner is stalls every CI run that hits it. Make the measuring state hold for as long as the walk needs regardless of runner speed - for example hold the base run on a file the case removes after the walk instead of a fixed sleep, or assert the state is measuring before each staged decision and fail naming the state rather than the answer - and keep the invariant the case proves unchanged.",
+      "files": [
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_drive_phase.py: bx1"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P210.16-meb",
+      "title": "A writer that needs an undeclared file asks for it and the drive widens and resumes, instead of the work leaving the tree as a patch",
+      "status": "pending",
+      "description": "When a writer needs a file its task does not declare - because the task text itself names that file (a fix task whose finding says to widen the scope to two tools), or the plan gate refuses its edit - today it cannot widen the scope, so it stops, saves its work as a patch under /tmp outside every tree, and reports undelivered; the orchestrator must find the patch, widen the scope, apply it by hand and resume (seen twice in one phase). Give the writer a supported path: the writer's return carries a scope request (the files and the reason, in the structured return the drive already reads), the drive turns it into one decision for the human or orchestrator (widen these files with this reason / block), and on widen it applies the scope through audit-task.py scope and resumes the same session so the writer finishes the edit in its own tree - no patch leaves the tree. A file the task text names explicitly may be widened without asking, with a journal row naming the clause. Update the writer's brief so it asks instead of saving patches. Prove: a fixture writer return with a scope request yields the decision, and widen resumes the session with the file declared (red before: the return is filed as undelivered).",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "plugins/audit/reference/execute-task.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a writer return with a scope request yields a widen decision that resumes the session"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
     }
   ],
   "request": "Release blockers for 4.0.0, the part that runs beside P208 and the low-batch phase (owner 2026-12-11: everything that can run in parallel runs in parallel). close the release-blocking faults before 4.0.0 (owner: no release over an open med or high fault); group A of the blocker triage: a task gate that defers the suites reading the files it changed lets the next task find their red, and a red at base reaches no writer",
@@ -5215,7 +6089,224 @@
       "widthBasis": "executor.waveWidth 3",
       "held": [
         "P210.11-meb",
-        "P210.12-meb"
+        "P210.12-meb",
+        "P210.14-meb"
+      ],
+      "records": [
+        "docs/audit/audit-plan.json",
+        "docs/audit/phases/P210.json",
+        "docs/audit/phases/P1.json",
+        "docs/audit/phases/P2.json",
+        "docs/audit/phases/P3.json",
+        "docs/audit/phases/P4.json",
+        "docs/audit/phases/P5.json",
+        "docs/audit/phases/P6.json",
+        "docs/audit/phases/P7.json",
+        "docs/audit/phases/P8.json",
+        "docs/audit/phases/P9.json",
+        "docs/audit/phases/P10.json",
+        "docs/audit/phases/P11.json",
+        "docs/audit/phases/P12.json",
+        "docs/audit/phases/P13.json",
+        "docs/audit/phases/P14.json",
+        "docs/audit/phases/BF1.json",
+        "docs/audit/phases/BF2.json",
+        "docs/audit/phases/P15.json",
+        "docs/audit/phases/P16.json",
+        "docs/audit/phases/P17.json",
+        "docs/audit/phases/P18.json",
+        "docs/audit/phases/P19.json",
+        "docs/audit/phases/P20.json",
+        "docs/audit/phases/P21.json",
+        "docs/audit/phases/P22.json",
+        "docs/audit/phases/P23.json",
+        "docs/audit/phases/P24.json",
+        "docs/audit/phases/P25.json",
+        "docs/audit/phases/P26.json",
+        "docs/audit/phases/P27.json",
+        "docs/audit/phases/P28.json",
+        "docs/audit/phases/P29.json",
+        "docs/audit/phases/P31.json",
+        "docs/audit/phases/P32.json",
+        "docs/audit/phases/P33.json",
+        "docs/audit/phases/P34.json",
+        "docs/audit/phases/P35.json",
+        "docs/audit/phases/P36.json",
+        "docs/audit/phases/P37.json",
+        "docs/audit/phases/P38.json",
+        "docs/audit/phases/P39.json",
+        "docs/audit/phases/P40.json",
+        "docs/audit/phases/P41.json",
+        "docs/audit/phases/P42.json",
+        "docs/audit/phases/P43.json",
+        "docs/audit/phases/P44.json",
+        "docs/audit/phases/P45.json",
+        "docs/audit/phases/P46.json",
+        "docs/audit/phases/P47.json",
+        "docs/audit/phases/P48.json",
+        "docs/audit/phases/P49.json",
+        "docs/audit/phases/P50.json",
+        "docs/audit/phases/P51.json",
+        "docs/audit/phases/P52.json",
+        "docs/audit/phases/P53.json",
+        "docs/audit/phases/P54.json",
+        "docs/audit/phases/P55.json",
+        "docs/audit/phases/P56.json",
+        "docs/audit/phases/P57.json",
+        "docs/audit/phases/P58.json",
+        "docs/audit/phases/P59.json",
+        "docs/audit/phases/P60.json",
+        "docs/audit/phases/P61.json",
+        "docs/audit/phases/P62.json",
+        "docs/audit/phases/P63.json",
+        "docs/audit/phases/P64.json",
+        "docs/audit/phases/P65.json",
+        "docs/audit/phases/P66.json",
+        "docs/audit/phases/P67.json",
+        "docs/audit/phases/P68.json",
+        "docs/audit/phases/P69.json",
+        "docs/audit/phases/P70.json",
+        "docs/audit/phases/P71.json",
+        "docs/audit/phases/P72.json",
+        "docs/audit/phases/P73.json",
+        "docs/audit/phases/P74.json",
+        "docs/audit/phases/P75.json",
+        "docs/audit/phases/P76.json",
+        "docs/audit/phases/P77.json",
+        "docs/audit/phases/P78.json",
+        "docs/audit/phases/P79.json",
+        "docs/audit/phases/P80.json",
+        "docs/audit/phases/P81.json",
+        "docs/audit/phases/P82.json",
+        "docs/audit/phases/P83.json",
+        "docs/audit/phases/P85.json",
+        "docs/audit/phases/P86.json",
+        "docs/audit/phases/P84.json",
+        "docs/audit/phases/P87.json",
+        "docs/audit/phases/P88.json",
+        "docs/audit/phases/P89.json",
+        "docs/audit/phases/P90.json",
+        "docs/audit/phases/P91.json",
+        "docs/audit/phases/P92.json",
+        "docs/audit/phases/P93.json",
+        "docs/audit/phases/P94.json",
+        "docs/audit/phases/P95.json",
+        "docs/audit/phases/P96.json",
+        "docs/audit/phases/P97.json",
+        "docs/audit/phases/P98.json",
+        "docs/audit/phases/P99.json",
+        "docs/audit/phases/P100.json",
+        "docs/audit/phases/P101.json",
+        "docs/audit/phases/P102.json",
+        "docs/audit/phases/P103.json",
+        "docs/audit/phases/P104.json",
+        "docs/audit/phases/P105.json",
+        "docs/audit/phases/P106.json",
+        "docs/audit/phases/P107.json",
+        "docs/audit/phases/P108.json",
+        "docs/audit/phases/P109.json",
+        "docs/audit/phases/P110.json",
+        "docs/audit/phases/P111.json",
+        "docs/audit/phases/P112.json",
+        "docs/audit/phases/P113.json",
+        "docs/audit/phases/P114.json",
+        "docs/audit/phases/P115.json",
+        "docs/audit/phases/P116.json",
+        "docs/audit/phases/P117.json",
+        "docs/audit/phases/P118.json",
+        "docs/audit/phases/P119.json",
+        "docs/audit/phases/P120.json",
+        "docs/audit/phases/P121.json",
+        "docs/audit/phases/P122.json",
+        "docs/audit/phases/P123.json",
+        "docs/audit/phases/P124.json",
+        "docs/audit/phases/P126.json",
+        "docs/audit/phases/P127.json",
+        "docs/audit/phases/P125.json",
+        "docs/audit/phases/P128.json",
+        "docs/audit/phases/P129.json",
+        "docs/audit/phases/P130.json",
+        "docs/audit/phases/BF3.json",
+        "docs/audit/phases/BF4.json",
+        "docs/audit/phases/P131.json",
+        "docs/audit/phases/P132.json",
+        "docs/audit/phases/P133.json",
+        "docs/audit/phases/P134.json",
+        "docs/audit/phases/P135.json",
+        "docs/audit/phases/P136.json",
+        "docs/audit/phases/P137.json",
+        "docs/audit/phases/P138.json",
+        "docs/audit/phases/P139.json",
+        "docs/audit/phases/P140.json",
+        "docs/audit/phases/P141.json",
+        "docs/audit/phases/P142.json",
+        "docs/audit/phases/P143.json",
+        "docs/audit/phases/P144.json",
+        "docs/audit/phases/P145.json",
+        "docs/audit/phases/P146.json",
+        "docs/audit/phases/P147.json",
+        "docs/audit/phases/P148.json",
+        "docs/audit/phases/P149.json",
+        "docs/audit/phases/P150.json",
+        "docs/audit/phases/P151.json",
+        "docs/audit/phases/P152.json",
+        "docs/audit/phases/P153.json",
+        "docs/audit/phases/P154.json",
+        "docs/audit/phases/P155.json",
+        "docs/audit/phases/P156.json",
+        "docs/audit/phases/P157.json",
+        "docs/audit/phases/P158.json",
+        "docs/audit/phases/P159.json",
+        "docs/audit/phases/P160.json",
+        "docs/audit/phases/P161.json",
+        "docs/audit/phases/P162.json",
+        "docs/audit/phases/P163.json",
+        "docs/audit/phases/P164.json",
+        "docs/audit/phases/P165.json",
+        "docs/audit/phases/P166.json",
+        "docs/audit/phases/P167.json",
+        "docs/audit/phases/P168.json",
+        "docs/audit/phases/P169.json",
+        "docs/audit/phases/P170.json",
+        "docs/audit/phases/P171.json",
+        "docs/audit/phases/P172.json",
+        "docs/audit/phases/P173.json",
+        "docs/audit/phases/P174.json",
+        "docs/audit/phases/P175.json",
+        "docs/audit/phases/P176.json",
+        "docs/audit/phases/P177.json",
+        "docs/audit/phases/P178.json",
+        "docs/audit/phases/P179.json",
+        "docs/audit/phases/P180.json",
+        "docs/audit/phases/P181.json",
+        "docs/audit/phases/P182.json",
+        "docs/audit/phases/P183.json",
+        "docs/audit/phases/P184.json",
+        "docs/audit/phases/P185.json",
+        "docs/audit/phases/P186.json",
+        "docs/audit/phases/P187.json",
+        "docs/audit/phases/P188.json",
+        "docs/audit/phases/P189.json",
+        "docs/audit/phases/P190.json",
+        "docs/audit/phases/P191.json",
+        "docs/audit/phases/P192.json",
+        "docs/audit/phases/P193.json",
+        "docs/audit/phases/P194.json",
+        "docs/audit/phases/P195.json",
+        "docs/audit/phases/P196.json",
+        "docs/audit/phases/P197.json",
+        "docs/audit/phases/P198.json",
+        "docs/audit/phases/P199.json",
+        "docs/audit/phases/P200.json",
+        "docs/audit/phases/P201.json",
+        "docs/audit/phases/P202.json",
+        "docs/audit/phases/P203.json",
+        "docs/audit/phases/P204.json",
+        "docs/audit/phases/P205.json",
+        "docs/audit/phases/P206.json",
+        "docs/audit/phases/P207.json",
+        "docs/audit/journal",
+        "docs/audit/evidence/returns"
       ]
     }
   },
