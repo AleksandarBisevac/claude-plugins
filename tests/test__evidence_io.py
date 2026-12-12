@@ -6734,7 +6734,8 @@ def _behind_lock_cases(check):
 
         root, mpath, spath = _pa_project(tmp, "add")
         code, wrote, kept = _pa_run(root, mpath, spath, "record", lambda: at.main(
-            ["add", "A second task", "--phase", "P1", "--project-dir", root],
+            ["add", "A second task", "--phase", "P1", "--tests-mode",
+             "gate-only", "--project-dir", root],
             out=_pa_quiet))
         ids = [t.get("id") for t in _lr_shard(spath).get("tasks") or []]
         check("pa10 `add` (`cmd_add`, and `_write_add`, which writes the shard itself): a run "
