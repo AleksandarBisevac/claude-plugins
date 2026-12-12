@@ -7221,7 +7221,7 @@
     {
       "id": "P210.18-meb",
       "title": "Unread-reader refusals arrive complete and early: add lists every reader, the start refusal lists them in one pass",
-      "status": "pending",
+      "status": "in_progress",
       "description": "The start refusal for unread readers (a tracked file reads a file the task declares, and the task neither declares nor waives it) is only met when the drive starts the task, often hours after add, and arrives in batches: today one task met it three times in a row after each round of waivers, and most tasks of three phases met it at least once, each time stopping the whole drive until a human answered. Ask it where it can be answered: audit-task.py add and scope compute the same reader set and print every reader at once with the declare/waive remedy (a warning at add, so add stays usable), and the drive's start refusal lists the complete set in one message - never a subset that a later start extends. A reader whose quoted text is not inside the task's changed region cannot be known at add; keep the start check as the backstop, but make it complete in one pass. Prove: a fixture task with readers found in two passes today (one direct, one through a declared file) gets both in one refusal (red before: two refusals), and add prints the same set.",
       "files": [
         "plugins/audit/scripts/manifest/audit-task.py",
@@ -7244,14 +7244,14 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-12T20:28:01Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -7266,7 +7266,18 @@
           "reads": "plugins/audit/scripts/manifest/audit-task.py",
           "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/manifest/audit-task.py - a section headed by its path"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-12T20:28:01Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-12T20:28:01Z",
+        "dirtyPaths": 1,
+        "record": "f6fbd4324726d9b4f5bc0d4501b01d30"
+      }
     },
     {
       "id": "P210.19-meb",
