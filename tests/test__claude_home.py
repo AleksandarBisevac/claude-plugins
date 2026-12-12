@@ -18,7 +18,6 @@ import os
 import pathlib
 import shlex
 import shutil
-import subprocess
 import sys
 
 import _harness                                    # sets sys.path for scripts/ + hooks/
@@ -185,12 +184,13 @@ def _shared_path_cases(check, root):
           local["gitCommitSha"] == theirs and both["gitCommitSha"] == mine)
 
 
+_FIXTURE_GIT = ("git",) + _harness.NO_AUTO_MAINTENANCE + (
+    "-c", "user.email=t@t.invalid", "-c", "user.name=t",
+    "-c", "commit.gpgsign=false")
+
+
 def _git(cwd, *args):
-    return subprocess.run(["git", "-C", cwd, "-c", "user.email=t@t.invalid",
-                           "-c", "user.name=t", "-c", "commit.gpgsign=false"]
-                          + list(args), stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, universal_newlines=True,
-                          check=True).stdout.strip()
+    return _harness.git(cwd, *args, prefix=_FIXTURE_GIT).strip()
 
 
 def _row(cache, home, project):

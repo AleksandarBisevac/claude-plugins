@@ -19362,8 +19362,8 @@ def _landed_cases(check):
                      "-c", "user.name=Fixture", "-c", "commit.gpgsign=false",
                      "commit", "-qm", message]):
             _harness.git(root, *arg, prefix=_PLAIN_GIT)
-        return subprocess.check_output(
-            ["git", "-C", root, "rev-parse", "HEAD"]).decode().strip()
+        return _harness.git(root, "rev-parse", "HEAD",
+                            prefix=_PLAIN_GIT).strip()
 
     try:
         put(".claude/audit.config.json",
@@ -19484,8 +19484,8 @@ def _landed_cases(check):
                      "-c", "user.name=Fixture", "-c", "commit.gpgsign=false",
                      "commit", "-qm", "empty", "--allow-empty",
                      prefix=_PLAIN_GIT)
-        held["tasks"][1].update(status="done", commit=subprocess.check_output(
-            ["git", "-C", root, "rev-parse", "HEAD"]).decode().strip())
+        held["tasks"][1].update(status="done", commit=_harness.git(
+            root, "rev-parse", "HEAD", prefix=_PLAIN_GIT).strip())
         put("docs/audit/phases/P1.json", json.dumps(held))
         count = len(rows())
         empty = held["tasks"][1]["commit"]

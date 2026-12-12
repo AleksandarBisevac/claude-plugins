@@ -2819,7 +2819,7 @@ def _taskless_bug_cases(check):
               len(second.get("breaches") or []) == 1
               and index_rel in second["breaches"][0])
     finally:
-        shutil.rmtree(root, ignore_errors=True)
+        _harness.remove_tree(root)
 
 
 def _selftest():

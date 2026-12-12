@@ -9529,7 +9529,8 @@ def _carry_target(root, mpath):
         code, out = _verb(root, "audit-task.py", [
             "add", "carried findings", mpath, "--project-dir", root, "--phase",
             "P2", "--files", "src/f3.txt", "--description",
-            "the findings P1 carried", "--gate", "true", "--json"])
+            "the findings P1 carried", "--tests-mode", "gate-only", "--gate", "true",
+            "--json"])
     try:
         return json.loads(out).get("id")
     except ValueError:
@@ -10212,7 +10213,7 @@ def _add_task(root, mpath, gate="true", title="the remedy a human asked for"):
         code, out = _verb(root, "audit-task.py", [
             "add", title, mpath, "--project-dir", root, "--phase", PHASE,
             "--files", "src/f1.txt", "--description", "do what the human asked",
-            "--gate", gate, "--json"])
+            "--tests-mode", "gate-only", "--gate", gate, "--json"])
     try:
         return json.loads(out).get("id")
     except ValueError:
@@ -11211,7 +11212,8 @@ def _sibling_add(root, mpath):
         code, out = _verb(root, "audit-task.py", [
             "add", "a task the sibling phase gained", mpath, "--project-dir", root,
             "--phase", "P2", "--files", "src/f3.txt", "--description",
-            "a sibling's task, added mid-wave", "--gate", "true", "--json"])
+            "a sibling's task, added mid-wave", "--tests-mode", "gate-only", "--gate",
+            "true", "--json"])
     try:
         added = json.loads(out).get("id")
     except ValueError:

@@ -1753,7 +1753,9 @@
       "P176.2-ihj",
       "P199.2",
       "P199.12",
-      "P201.12-zs2"
+      "P201.12-zs2",
+      "P210.11-meb",
+      "P210.13-meb"
     ],
     "COMPATIBILITY.md": [
       "P18.8",
@@ -1974,7 +1976,8 @@
       "P195.9-fj9",
       "P195.18-fj9",
       "P199.12",
-      "P201.12-zs2"
+      "P201.12-zs2",
+      "P210.13-meb"
     ],
     "PLUGIN-BUILD-GUIDE.md": [
       "P2.4",
@@ -5957,7 +5960,8 @@
       "P207.4",
       "P207.5",
       "P207.12-wcw",
-      "P210.1"
+      "P210.1",
+      "P210.13-meb"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
@@ -10492,7 +10496,8 @@
       "P195.3",
       "P199.2",
       "P199.12",
-      "P207.5"
+      "P207.5",
+      "P210.13-meb"
     ],
     "tools/ui-tests/evidence-badge.test.mjs": [
       "P32.7",
@@ -12794,7 +12799,8 @@
       "P207.7-wcw",
       "P207.12-wcw",
       "P207.13-wcw",
-      "P207.14-wcw"
+      "P207.14-wcw",
+      "P210.14-meb"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14208,7 +14214,8 @@
       "P131.1",
       "P109.2",
       "P210.6-meb",
-      "P210.9-meb"
+      "P210.9-meb",
+      "P210.10-meb"
     ],
     "tests/test__cli_fmt.py": [
       "P131.1"
@@ -15431,7 +15438,8 @@
       "P199.25-qq3",
       "P201.16-zs2",
       "P210.3",
-      "P210.8-meb"
+      "P210.8-meb",
+      "P210.12-meb"
     ],
     "tests/test_derive_phase_gate.py": [
       "P131.1",
@@ -15746,7 +15754,8 @@
       "P207.13-wcw",
       "P207.14-wcw",
       "P210.7-meb",
-      "P210.10-meb"
+      "P210.10-meb",
+      "P210.14-meb"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -16083,7 +16092,9 @@
       "P207.12-wcw",
       "P210.1",
       "P210.7-meb",
-      "P210.9-meb"
+      "P210.9-meb",
+      "P210.10-meb",
+      "P210.13-meb"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -17438,6 +17449,9 @@
     ],
     "changelog.d/P210.6-meb.fixed.md": [
       "P210.6-meb"
+    ],
+    ".claude/skills/fixing-process-stalls/SKILL.md": [
+      "P210.11-meb"
     ]
   },
   "bugs": [
