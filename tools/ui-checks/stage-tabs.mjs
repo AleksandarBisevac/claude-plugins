@@ -1601,3 +1601,65 @@ export async function assertCompositionColumns(page, { note, fail, tabTo }) {
        + `long title in it)`);
   }
 }
+
+// --- the composition filter pill's hover state --------------------------------
+
+/**
+ * `.filt` interaction-state parity: the pill's OWN box in its hover state, not
+ * only at rest.
+ *
+ * A stylesheet-source read cannot see a hover rule that is beaten by specificity,
+ * by order, or by an inline style, so the pill is hovered for real and its
+ * computed border colour is read twice: at rest, against the token the rest rule
+ * names, and hovered, against the token the hover rule names. Both tokens are
+ * resolved by the browser (a probe element given `var(--token)`), so the sheet and
+ * this check cannot disagree about a value, and a hover that changed nothing, or
+ * changed it to a colour other than the token, both fail.
+ *
+ * The pill is a `.filt:not(.on)` in #comp: an `.on` pill carries its own accent
+ * border, which is the on-state rule winning by design and says nothing about the
+ * hover. The mouse is parked away first and the read waits past the transition,
+ * because the rule animates `all`.
+ */
+export async function assertFiltHoverBox(page, { note, fail, tabTo }) {
+  await tabTo(page, 'comp');
+  await page.waitForSelector('#comp .filt', { timeout: 15000 });
+  const pill = page.locator('#comp .filt:not(.on)').filter({ visible: true }).first();
+  if (!(await pill.count())) {
+    fail('filt hover: no visible .filt:not(.on) pill in Composition to put in its '
+       + 'hover state, so the hover rule could not be checked');
+    return;
+  }
+  const read = () => pill.evaluate((el) => {
+    const token = (name) => {
+      const probe = document.createElement('i');
+      probe.style.borderTop = `1px solid var(${name})`;
+      el.parentNode.append(probe);
+      const colour = getComputedStyle(probe).borderTopColor;
+      probe.remove();
+      return colour;
+    };
+    return { own: getComputedStyle(el).borderTopColor,
+             rest: token('--field-border'), hover: token('--field-border-hover') };
+  });
+  await pill.scrollIntoViewIfNeeded();
+  await page.mouse.move(1, 1);
+  await page.waitForTimeout(450);
+  const atRest = await read();
+  await pill.hover();
+  await page.waitForTimeout(450);
+  const hovered = await read();
+  await page.mouse.move(1, 1);
+  if (atRest.rest === atRest.hover) {
+    fail(`filt hover: --field-border and --field-border-hover resolve to the same `
+       + `colour (${atRest.rest}), so a hover rule naming either cannot be told from `
+       + 'a hover that did nothing');
+  } else if (atRest.own !== atRest.rest || hovered.own !== hovered.hover) {
+    fail(`filt hover: the pill's own border reads ${atRest.own} at rest (want `
+       + `${atRest.rest}) and ${hovered.own} hovered (want ${hovered.hover}) — the `
+       + 'hover rule is beaten, or the rest rule is');
+  } else {
+    note(`filt hover: the pill's own border moves ${atRest.own} → ${hovered.own}, `
+       + 'the two tokens its rules name');
+  }
+}

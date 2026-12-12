@@ -119,7 +119,7 @@ import { confirmWrite, COMPOSITION_WRITE, CONFIG_WRITE,
 // for no reason. What they need is handed over as `stageCtx`, built once in main().
 import { assertOverviewWorks, assertHelpDrawerWorks, assertPolicyWorks,
          assertAppearanceWorks,
-         assertCompositionColumns } from './ui-checks/stage-tabs.mjs';
+         assertCompositionColumns, assertFiltHoverBox } from './ui-checks/stage-tabs.mjs';
 
 export { csvFields, firstNonRawNumberLine, scriptIndex, resolveScript,
          livenessAt, assertStillLive, newLivenessTally, assertLivenessWasChecked,
@@ -8914,6 +8914,7 @@ async function main() {
       // and leaves no state behind — but it re-renders #comp, so it keeps to the
       // same block as the why-note leg rather than running before a shutter.
       await assertCompositionColumns(page, stageCtx);
+      await assertFiltHoverBox(page, stageCtx);
       await assertComboSearchCount(page);
       await assertFilterPersistence(page, browser, panel.url);
       await assertSaveNoteLifecycle(page);

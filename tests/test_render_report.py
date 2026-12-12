@@ -2168,19 +2168,20 @@ def _cases(check):
                            "position:static")]
           and all(q == "(width>52rem)" for q, _s, _b in _fit))
     # Interaction-state parity for .dtoggle, .shacopy and tr is a browser claim, and
-    # tools/check-report-interactive.mjs already makes it: it hovers each control for
-    # real and compares the control's OWN computed style with its rest state and with
-    # the token the sheet names. A source read of the stylesheet cannot see a hover
-    # rule beaten by specificity or order, so nothing here re-reads the rules; this
-    # binds the three claims to that probe by name, so deleting or renaming one
-    # leaves them unmeasured and fails here rather than passing unnoticed.
+    # tools/check-report-interactive.mjs is where it is measured: it hovers each
+    # control for real and compares the control's OWN computed style with its rest
+    # state and with the token the sheet names. This suite never starts a browser,
+    # so what it can check here is only that each probe is still present under its
+    # name - a deleted or renamed probe fails here instead of leaving the claim
+    # unmeasured. Whether the hover rules WORK is the report browser gate's verdict
+    # alone, and a pass of the name check below says nothing about it.
     with open(os.path.join(_output.REPO_ROOT, "tools", "check-report-interactive.mjs"),
               encoding="utf-8") as _fh:
         _probe_src = _fh.read()
     for _ctl in (".dtoggle", ".shacopy", "tr"):
         _label = "expect('%s interaction-state parity - a clipped snapshot" % _ctl
-        check("%s interaction-state parity is measured in a browser: the report gate "
-              "hovers its own box and carries the claim under this name (%d call(s))"
+        check("%s hover probe is still present in the report browser gate under its "
+              "name (a name binding only; this suite runs no browser) (%d call(s))"
               % (_ctl, _probe_src.count(_label)),
               _probe_src.count(_label) == 1)
     # The panel's composition table sits in an overflow-x frame that never
@@ -2188,19 +2189,46 @@ def _cases(check):
     # move. The declaration was removed; the rest of the header rule stays.
     _comp_css = re.sub(r"/\*.*?\*/", "", _theme.read_asset("panel-css/composition.css"),
                        flags=re.S)
-    # The panel's `.filt` pill has no browser probe, so this is a read of the
-    # stylesheet's source only: its hover rule moves the pill's own border from the
-    # field border to the hover border. It cannot see a rule that outranks it.
+    # The panel's `.filt` pill is hovered for real by `assertFiltHoverBox` in
+    # tools/ui-checks/stage-tabs.mjs, which reads its OWN computed border colour at
+    # rest and hovered against the two tokens its rules name. This suite starts no
+    # browser, so the three checks below are the part it can make: the source says
+    # what the probe expects (rest and hover tokens), no other panel rule names
+    # `.filt` beyond the four accounted for, and the probe is still wired into the
+    # panel capture under its name. Whether the hover rule WINS is that probe's
+    # verdict alone - a rule beaten by an inline style or by a sheet outside
+    # panel-css is invisible here.
     _filt = {}
     for _sel_f, _body_f in _top_level_rules(_comp_css):
         for _one in [s.strip() for s in _sel_f.split(",")]:
             if _one in (".filt", ".filt:hover"):
                 _filt[_one] = _body_f
-    check(".filt hover rule, source only (no browser probe): its own border is "
+    _filt_sels = sorted(
+        _one for _name in _theme.PANEL_CSS_PARTS
+        for _sel_f, _body_f in _top_level_rules(re.sub(
+            r"/\*.*?\*/", "", _theme.read_asset(_name), flags=re.S))
+        for _one in [s.strip() for s in _sel_f.split(",")]
+        if re.search(r"\.filt(?![\w-])", _one))
+    check(".filt hover rule, source only (the browser probe is separate): its own border is "
           "--field-border at rest and --field-border-hover when hovered (%r)" % (_filt,),
           "border:1px solid var(--field-border)" in _filt.get(".filt", "")
           and _filt.get(".filt:hover", "").strip().rstrip(";")
           == "border-color:var(--field-border-hover)")
+    check(".filt is named by exactly four rules across the panel sheets, so no later "
+          "rule can beat its hover (%r)" % (_filt_sels,),
+          _filt_sels == [".filt", ".filt.on", ".filt.on::before", ".filt:hover"])
+    with open(os.path.join(_output.REPO_ROOT, "tools", "ui-checks", "stage-tabs.mjs"),
+              encoding="utf-8") as _fh:
+        _stage_src = _fh.read()
+    with open(os.path.join(_output.REPO_ROOT, "tools", "capture-screenshots.mjs"),
+              encoding="utf-8") as _fh:
+        _cap_src = _fh.read()
+    check(".filt hover probe is defined once and called once in the panel capture "
+          "(a name binding only; this suite runs no browser) (%d defined, %d called)"
+          % (_stage_src.count("export async function assertFiltHoverBox("),
+             _cap_src.count("await assertFiltHoverBox(")),
+          _stage_src.count("export async function assertFiltHoverBox(") == 1
+          and _cap_src.count("await assertFiltHoverBox(") == 1)
     _comp_th = re.findall(r"table\.comp thead th\{([^}]*)\}", _comp_css)
     check("the panel's table.comp header declares no position:sticky (%r)" % (_comp_th,),
           len(_comp_th) == 1 and "sticky" not in _comp_th[0]
