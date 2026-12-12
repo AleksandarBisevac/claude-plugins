@@ -6789,6 +6789,10 @@
           "at": "2026-12-12T20:07:08Z",
           "text": "it quotes execute-task.md's jest and vitest sentence, which the scope-request text does not touch",
           "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-12T20:27:16Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-12T20:27:00Z over scope 85ef998eed38"
         }
       ],
       "timing": {
@@ -7221,7 +7225,8 @@
       "description": "The start refusal for unread readers (a tracked file reads a file the task declares, and the task neither declares nor waives it) is only met when the drive starts the task, often hours after add, and arrives in batches: today one task met it three times in a row after each round of waivers, and most tasks of three phases met it at least once, each time stopping the whole drive until a human answered. Ask it where it can be answered: audit-task.py add and scope compute the same reader set and print every reader at once with the declare/waive remedy (a warning at add, so add stays usable), and the drive's start refusal lists the complete set in one message - never a subset that a later start extends. A reader whose quoted text is not inside the task's changed region cannot be known at add; keep the start check as the backstop, but make it complete in one pass. Prove: a fixture task with readers found in two passes today (one direct, one through a declared file) gets both in one refusal (red before: two refusals), and add prints the same set.",
       "files": [
         "plugins/audit/scripts/manifest/audit-task.py",
-        "tests/test_audit_task.py"
+        "tests/test_audit_task.py",
+        "PLUGIN-BUILD-GUIDE.md"
       ],
       "tests": {
         "mode": "tdd",
@@ -7254,6 +7259,12 @@
           "at": "2026-12-12T12:48:29Z",
           "text": "it reads case ids from the suite's source; this task adds or edits cases and renames none",
           "waives": "tools/affected.py"
+        },
+        {
+          "at": "2026-12-12T20:27:37Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/manifest/audit-task.py - a section headed by its path"
         }
       ]
     },
@@ -7266,7 +7277,8 @@
         "plugins/audit/scripts/governance/drive-phase.py",
         "plugins/audit/scripts/governance/full-gate.py",
         "tests/test_drive_phase.py",
-        "tests/test_full_gate.py"
+        "tests/test_full_gate.py",
+        "PLUGIN-BUILD-GUIDE.md"
       ],
       "tests": {
         "mode": "tdd",
@@ -7294,7 +7306,25 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-12T20:27:42Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/drive-phase.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-12T20:27:44Z",
+          "text": "it reads case ids from the suite's source; cases are added or edited, none renamed",
+          "waives": "tools/affected.py"
+        },
+        {
+          "at": "2026-12-12T20:27:46Z",
+          "text": "it parses the drive's evidence-writing sites; the CI record is a plan record, not an evidence row",
+          "waives": "tests/test__evidence_io.py"
+        }
+      ]
     },
     {
       "id": "P210.20-meb",
@@ -7395,6 +7425,11 @@
           "reader": "PLUGIN-BUILD-GUIDE.md",
           "reads": "plugins/audit/scripts/governance/run-test-gate.py",
           "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/run-test-gate.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-12T20:27:49Z",
+          "text": "it reads case ids from the suite's source; cases are added or edited, none renamed",
+          "waives": "tools/affected.py"
         }
       ]
     },
@@ -7498,7 +7533,8 @@
       "width": 3,
       "widthBasis": "executor.waveWidth 3",
       "held": [
-        "P210.11-meb"
+        "P210.11-meb",
+        "P210.16-meb"
       ],
       "records": [
         "docs/audit/audit-plan.json",
