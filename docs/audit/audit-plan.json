@@ -6698,7 +6698,8 @@
       "P200.2",
       "P210.3",
       "P210.4",
-      "P210.8-meb"
+      "P210.8-meb",
+      "P210.18-meb"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -15352,7 +15353,8 @@
       "P201.16-zs2",
       "P210.3",
       "P210.4",
-      "P210.8-meb"
+      "P210.8-meb",
+      "P210.18-meb"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",

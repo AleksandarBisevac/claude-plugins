@@ -5540,7 +5540,7 @@
     {
       "id": "P210.13-meb",
       "title": "Concurrent gate sweeps on one machine share one worker budget instead of each taking every core",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Every gate the drive launches runs unattended, and tools/sweep-selftests.py default_jobs() gives an unattended run every core (run-test-gate.py marks_unattended sets the mark unless --share-cores). That is right for one gate on a machine and wrong for several: when two or three phases are driven on one machine (separate checkouts, separate drives), each sweep takes all cores, the machine is oversubscribed several times over, and suites time out or miss timing bounds. Measured today: phase and task gates went red on test_drive_phase blocks that did not report, test__affected_tests.py, test__output_lints.py and a commit-timeout case, all green when rerun alone; every such red stalled a phase (a gate-red-base or gate-red-writer decision, a rerun of a 20-minute gate). Make the sweep's worker count a machine-wide budget, not a per-process one: concurrent sweeps on one machine together never run more workers than the budget default_jobs() gives one sweep, whichever checkout or drive started them. Use a stdlib mechanism that survives a killed process (for example slot files under a per-user directory outside every checkout, each held by an fcntl/msvcrt lock, so a dead holder frees its slot), and keep the scheduling unit the sweep already has (a block or a file takes a slot). A sweep that waits for slots says so once in its output with how many it holds and how many others hold, so a slow gate is attributable. CI (CI=true, one job per runner) and --jobs N given by hand keep their current meaning. Windows must not break: if the lock primitive is unavailable, fall back to today's behaviour and say so. Prove with the sweep's own cases: two sweeps started together in a fixture each get part of the budget and their sum never exceeds it (red before: each takes all), and a holder killed mid-run releases its slots.",
       "files": [
         "tools/sweep-selftests.py",
@@ -5567,14 +5567,14 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-12T12:47:02Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -5633,7 +5633,18 @@
           "text": "it quotes CONTRIBUTING.md's 'print it with' wording, which the change leaves",
           "waives": "tools/lints/_deps.py"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-12T12:47:02Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-12T12:47:02Z",
+        "dirtyPaths": 3,
+        "record": "135ebde0f8af6c0eec47617670c633f9"
+      }
     },
     {
       "id": "P210.14-meb",
@@ -6106,6 +6117,42 @@
       "model": "sonnet",
       "skills": [],
       "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
+    },
+    {
+      "id": "P210.18-meb",
+      "title": "Unread-reader refusals arrive complete and early: add lists every reader, the start refusal lists them in one pass",
+      "status": "pending",
+      "description": "The start refusal for unread readers (a tracked file reads a file the task declares, and the task neither declares nor waives it) is only met when the drive starts the task, often hours after add, and arrives in batches: today one task met it three times in a row after each round of waivers, and most tasks of three phases met it at least once, each time stopping the whole drive until a human answered. Ask it where it can be answered: audit-task.py add and scope compute the same reader set and print every reader at once with the declare/waive remedy (a warning at add, so add stays usable), and the drive's start refusal lists the complete set in one message - never a subset that a later start extends. A reader whose quoted text is not inside the task's changed region cannot be known at add; keep the start check as the backstop, but make it complete in one pass. Prove: a fixture task with readers found in two passes today (one direct, one through a declared file) gets both in one refusal (red before: two refusals), and add prints the same set.",
+      "files": [
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_audit_task.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: a task with readers found in two passes is refused once naming both"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
       "blockedBy": [],
       "dependsOn": [],
       "attempts": 0,
