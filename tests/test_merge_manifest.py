@@ -302,6 +302,10 @@ def _whole_value_cases(check, tmp):
           code == 0 and "ours 1, theirs 0 record(s) changed" in err)
 
 
+def _mi_block(added, removed, manifest_rel):
+    return M._mi.is_install_block_change(added, removed, manifest_rel)
+
+
 def _install_cases(check, tmp):
     home = os.path.join(tmp, "home")
     os.makedirs(home)
@@ -320,6 +324,26 @@ def _install_cases(check, tmp):
               code == 0 and first.startswith("*.png binary\n")
               and "docs/audit/plan.json merge=audit-manifest" in first
               and "docs/audit/phases/*.json merge=audit-manifest" in first, first)
+        # The guard that must not report the installer's own write recognises it
+        # through `_mi.is_install_block_change`, never a second copy of the lines:
+        # what install really wrote is the added side, and uninstall's removal the
+        # other. The refusals are the over-fire direction - a guard answering True
+        # for any text, or for any plan, fails them.
+        written = first[len("*.png binary\n"):]
+        check("mm8b the block install wrote is recognised as the installer's, added "
+              "and removed, blank separator and CRLF aside",
+              _mi_block(written, "", "docs/audit/plan.json")
+              and _mi_block("", written, "docs/audit/plan.json")
+              and _mi_block("\r\n" + written.replace("\n", "\r\n"), "",
+                            "docs/audit/plan.json"), written)
+        check("mm8c ...and nothing else is: a foreign line beside it, one side with "
+              "both, its text for another plan, a lone line of it",
+              not _mi_block(written + "*.png binary\n", "", "docs/audit/plan.json")
+              and not _mi_block(written, written, "docs/audit/plan.json")
+              and not _mi_block(written, "", "docs/audit/other.json")
+              and not _mi_block(written.split("\n")[0] + "\n", "",
+                                "docs/audit/plan.json")
+              and not _mi_block("", "", "docs/audit/plan.json"), written)
         _c, drv = _git(repo, env, "config", "--get", "merge.audit-manifest.driver")
         common = os.path.realpath(os.path.join(repo, ".git"))
         shim = os.path.join(common, "audit", "merge-manifest.sh")

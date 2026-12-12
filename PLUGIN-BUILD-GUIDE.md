@@ -651,6 +651,18 @@ per file per session). Needs a git repo; git errors/timeouts (5 s) are silent. C
 `bashWriteCheck.enabled` (default true). `--selftest` (incl. a real `git init`
 integration case).
 
+**The merge-driver installer's block is plugin-owned output.** `merge-manifest.py install`
+writes a header and two pattern lines into `.gitattributes`, which no task could cover; a
+change to that file is let through only when its diff against HEAD (a new file whole) is
+exactly that block added, or exactly that block removed by `uninstall`, blank lines and
+line endings aside. The text is not copied into the hook - `hooks/` may not import `scripts/`,
+so `installer_block_only` loads `_merge_install.py` by basename and asks its
+`is_install_block_change`, the function beside the `attribute_lines` that install writes with.
+Any other edit of `.gitattributes` is graded as before, and so is a hook that cannot load the
+module or read the diff: it answers "not the installer's", which reports. `ib1`-`ib6` in
+`tests/test_guard_bash_writes.py` run the real installer in a scratch repo under a running phase;
+`mm8b`/`mm8c` in `tests/test_merge_manifest.py` hold the recogniser against what install wrote.
+
 **The command's own window.** A path that became dirty before this call began is never this
 call's: `journal-writes`' Pre pass notes the call's start (`_config.record_call_start`) and
 the Bash branch absorbs any new path whose mtime precedes it (`_config.changed_in_window`;
@@ -9251,7 +9263,7 @@ layout has cost: the recent merges whose two sides both changed the plan, replay
 `git merge-tree --write-tree` and the driver swapped for `git merge-file`, which is what a
 clone without it runs - a phase-count threshold would be a proxy for this number, and the
 history can simply count it. It refuses `git log -- <plan>` on purpose: that history
-simplification drops a merge resolved by taking one side. `_merge_install` names the install's pieces once and reads them
+simplification drops a merge resolved by taking one side. `_merge_install` names the install's pieces once - the block's text, and whether a diff is exactly that block (`is_install_block_change`, which `guard-bash-writes` asks) - and reads them
 back, because `merge-manifest status` and the doctor's `merge driver` line must give one answer and
 a doctor module may not reach an entry point. Cases: `tests/test__manifest_merge.py` (the merge) and
 `tests/test__merge_install.py` (locating, and a quoted root read back), `tests/test_merge_manifest.py` (real git: the field report reproduced as a control, both

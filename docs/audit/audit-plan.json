@@ -6400,7 +6400,8 @@
       "P60.5",
       "P62.1",
       "P123.65-64p",
-      "P130.5"
+      "P130.5",
+      "P209.19-eiv"
     ],
     "plugins/audit/scripts/manifest/_priority.py": [
       "P63.8",
@@ -17494,6 +17495,9 @@
     ],
     "changelog.d/P209.5-9dw.fixed.md": [
       "P209.5-9dw"
+    ],
+    "changelog.d/P209.19-eiv.fixed.md": [
+      "P209.19-eiv"
     ]
   },
   "bugs": [
