@@ -6030,7 +6030,7 @@
     {
       "id": "P210.15-meb",
       "title": "The base-run invariant walk keeps its measuring state however slow the runner is",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Case bx1 in tests/test_drive_phase.py walks every decision over three base-run states; its measuring state starts a real base run that sleeps and assumes the drive still reads it as measuring while the walk runs. On CI's floor-interpreter shard (run 48964631338, linux, floor 1) the walk's second reading said the run was cut short, so the state the walk staged was not measuring, an answer (clauses-uncovered-writer resume) that is refused only while measuring was taken, and the case went red; the same tree is green locally (1453 cases). A red that depends on how fast the runner is stalls every CI run that hits it. Make the measuring state hold for as long as the walk needs regardless of runner speed - for example hold the base run on a file the case removes after the walk instead of a fixed sleep, or assert the state is measuring before each staged decision and fail naming the state rather than the answer - and keep the invariant the case proves unchanged.",
       "files": [
         "tests/test_drive_phase.py"
@@ -6051,14 +6051,14 @@
       "risk": "med",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-12T12:48:46Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -6067,7 +6067,18 @@
           "text": "it reads case ids from the suite's source; this task adds or edits cases and renames none",
           "waives": "tools/affected.py"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-12T12:48:46Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-12T12:48:46Z",
+        "dirtyPaths": 1,
+        "record": "667a4e950788817e40c52a894141b2c6"
+      }
     },
     {
       "id": "P210.16-meb",
