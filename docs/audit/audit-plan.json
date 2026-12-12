@@ -3010,7 +3010,8 @@
       "P175.4-i91",
       "P196.2",
       "P200.3",
-      "P209.23-eiv"
+      "P209.23-eiv",
+      "P211.12-nnq"
     ],
     "examples/acme-store/acme-store-audit.html": [
       "P13.3",
@@ -11046,7 +11047,8 @@
       "P169.35-6l3",
       "P175.4-i91",
       "P196.2",
-      "P200.3"
+      "P200.3",
+      "P211.12-nnq"
     ],
     "docs/screenshots/authors.png": [
       "P84.7-791",
@@ -11078,7 +11080,8 @@
       "P169.35-6l3",
       "P175.4-i91",
       "P196.2",
-      "P200.3"
+      "P200.3",
+      "P211.12-nnq"
     ],
     "docs/screenshots/dark.png": [
       "P84.7-791",
@@ -11110,7 +11113,8 @@
       "P169.35-6l3",
       "P175.4-i91",
       "P196.2",
-      "P200.3"
+      "P200.3",
+      "P211.12-nnq"
     ],
     "docs/screenshots/demo-gate.gif": [
       "P84.7-791",
@@ -11121,7 +11125,8 @@
       "P123.30",
       "P123.88-64p",
       "P123.90-64p",
-      "P126.1"
+      "P126.1",
+      "P211.12-nnq"
     ],
     "docs/screenshots/expanded.png": [
       "P84.7-791",
@@ -11153,7 +11158,8 @@
       "P169.35-6l3",
       "P175.4-i91",
       "P196.2",
-      "P200.3"
+      "P200.3",
+      "P211.12-nnq"
     ],
     "docs/screenshots/filtered.png": [
       "P84.7-791",
@@ -11185,7 +11191,8 @@
       "P169.35-6l3",
       "P175.4-i91",
       "P196.2",
-      "P200.3"
+      "P200.3",
+      "P211.12-nnq"
     ],
     "docs/screenshots/filters.png": [
       "P84.7-791",
@@ -11217,7 +11224,8 @@
       "P169.35-6l3",
       "P175.4-i91",
       "P196.2",
-      "P200.3"
+      "P200.3",
+      "P211.12-nnq"
     ],
     "docs/screenshots/mobile.png": [
       "P84.7-791",
@@ -11244,7 +11252,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P211.12-nnq"
     ],
     "docs/screenshots/overview.png": [
       "P84.7-791",
@@ -11276,7 +11285,8 @@
       "P169.35-6l3",
       "P175.4-i91",
       "P196.2",
-      "P200.3"
+      "P200.3",
+      "P211.12-nnq"
     ],
     "docs/screenshots/panel-appearance.png": [
       "P80.8",
@@ -11313,7 +11323,8 @@
       "P169.35-6l3",
       "P175.4-i91",
       "P196.2",
-      "P209.23-eiv"
+      "P209.23-eiv",
+      "P211.12-nnq"
     ],
     "docs/screenshots/panel-blocks.png": [
       "P80.8",
@@ -11349,7 +11360,8 @@
       "P169.16-6l3",
       "P169.35-6l3",
       "P196.2",
-      "P209.23-eiv"
+      "P209.23-eiv",
+      "P211.12-nnq"
     ],
     "docs/screenshots/panel-composition-expanded.png": [
       "P80.8",
@@ -11385,7 +11397,8 @@
       "P169.16-6l3",
       "P169.35-6l3",
       "P196.2",
-      "P209.23-eiv"
+      "P209.23-eiv",
+      "P211.12-nnq"
     ],
     "docs/screenshots/panel-composition.png": [
       "P80.8",
@@ -11421,7 +11434,8 @@
       "P169.16-6l3",
       "P169.35-6l3",
       "P196.2",
-      "P209.23-eiv"
+      "P209.23-eiv",
+      "P211.12-nnq"
     ],
     "docs/screenshots/panel-confirm.png": [
       "P80.8",
@@ -11457,7 +11471,8 @@
       "P169.16-6l3",
       "P169.35-6l3",
       "P196.2",
-      "P209.23-eiv"
+      "P209.23-eiv",
+      "P211.12-nnq"
     ],
     "docs/screenshots/panel-dark.png": [
       "P80.8",
@@ -11493,7 +11508,8 @@
       "P169.16-6l3",
       "P169.35-6l3",
       "P196.2",
-      "P209.23-eiv"
+      "P209.23-eiv",
+      "P211.12-nnq"
     ],
     "docs/screenshots/panel-gate.png": [
       "P80.8",
@@ -11529,7 +11545,8 @@
       "P169.16-6l3",
       "P169.35-6l3",
       "P196.2",
-      "P209.23-eiv"
+      "P209.23-eiv",
+      "P211.12-nnq"
     ],
     "docs/screenshots/panel-guards.png": [
       "P80.8",
@@ -11565,7 +11582,8 @@
       "P169.16-6l3",
       "P169.35-6l3",
       "P196.2",
-      "P209.23-eiv"
+      "P209.23-eiv",
+      "P211.12-nnq"
     ],
     "docs/screenshots/panel-help.png": [
       "P80.8",
@@ -11601,7 +11619,8 @@
       "P169.16-6l3",
       "P169.35-6l3",
       "P196.2",
-      "P209.23-eiv"
+      "P209.23-eiv",
+      "P211.12-nnq"
     ],
     "docs/screenshots/panel-mobile.png": [
       "P80.8",
@@ -11637,7 +11656,8 @@
       "P169.16-6l3",
       "P169.35-6l3",
       "P196.2",
-      "P209.23-eiv"
+      "P209.23-eiv",
+      "P211.12-nnq"
     ],
     "docs/screenshots/panel-monthly.png": [
       "P80.8",
@@ -11673,7 +11693,8 @@
       "P169.16-6l3",
       "P169.35-6l3",
       "P196.2",
-      "P209.23-eiv"
+      "P209.23-eiv",
+      "P211.12-nnq"
     ],
     "docs/screenshots/panel-overview.png": [
       "P80.8",
@@ -11709,7 +11730,8 @@
       "P169.16-6l3",
       "P169.35-6l3",
       "P196.2",
-      "P209.23-eiv"
+      "P209.23-eiv",
+      "P211.12-nnq"
     ],
     "docs/screenshots/panel-person.png": [
       "P80.8",
@@ -11745,7 +11767,8 @@
       "P169.16-6l3",
       "P169.35-6l3",
       "P196.2",
-      "P209.23-eiv"
+      "P209.23-eiv",
+      "P211.12-nnq"
     ],
     "docs/screenshots/panel-policy-expanded.png": [
       "P80.8",
@@ -11782,7 +11805,8 @@
       "P169.35-6l3",
       "P175.4-i91",
       "P196.2",
-      "P209.23-eiv"
+      "P209.23-eiv",
+      "P211.12-nnq"
     ],
     "docs/screenshots/panel-policy.png": [
       "P80.8",
@@ -11819,7 +11843,8 @@
       "P169.35-6l3",
       "P175.4-i91",
       "P196.2",
-      "P209.23-eiv"
+      "P209.23-eiv",
+      "P211.12-nnq"
     ],
     "docs/screenshots/panel-proposals.png": [
       "P80.8",
@@ -11856,7 +11881,8 @@
       "P169.35-6l3",
       "P175.4-i91",
       "P196.2",
-      "P209.23-eiv"
+      "P209.23-eiv",
+      "P211.12-nnq"
     ],
     "docs/screenshots/panel-usage.png": [
       "P80.8",
@@ -11892,7 +11918,8 @@
       "P169.16-6l3",
       "P169.35-6l3",
       "P196.2",
-      "P209.23-eiv"
+      "P209.23-eiv",
+      "P211.12-nnq"
     ],
     "tools/ui-tests/evidence-read-error.test.mjs": [
       "P80.15-rtb"
@@ -20014,6 +20041,22 @@
       "repro": "a writer session spends the free file; a later refusal names the spender",
       "expected": "the refusal names a runner-started session as such, and the docstring states what is written",
       "actual": "'agent writer-session'; the docstring describes a rewrite that never fires",
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-133-nnq",
+      "title": "CI red on ci/p211 at 4196e9a (run 48906472017)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-12T08:55:58Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48906472017 of phase P211 on ci/p211 at 4196e9a0e29ab63072c9d7ae96ca099ba35bb0cd ended failure. Failed jobs: browser (panel), browser (report), lint + manifests + e2e (linux). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48906472017 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
       "files": [],
       "taskId": null,
       "fixedIn": null,

@@ -3773,7 +3773,7 @@
     {
       "id": "P211.7",
       "title": "A team can keep tokens, cost and the author off the committed session rows",
-      "status": "in_progress",
+      "status": "done",
       "description": "Add usage.shareInJournal, default true. On is the default because committed session.ran rows already carry costUsd and journal-writes rows already carry the resolved author, so on adds no new kind of data. It is also the only default under which per-person views reach a fresh clone. When false, new session.ran rows leave actor.author null and drop costUsd and the per-model token key; already-committed rows are not rewritten (the hash chain covers them) - say so where the key is documented. Wire it where the other usage keys live: hooks/_config.py DEFAULTS['usage'], schema/audit-config.schema.json, scripts/config/_config_rules.py, the panel's settings (panel/_panel_settings.py, and ui/panel/settings.js only if the settings view is not derived), templates/audit.config.example.json, the README config table, and the reader in governance/run-agent-session.py. Adding a key is free under COMPATIBILITY.md; do not edit it or SECURITY.md (both held by a running phase, and neither needs a change for an added key). WAITS: hooks/_config.py and ui/panel/settings.js are held by a phase running at planning time - start only after it lands.",
       "files": [
         "plugins/audit/hooks/_config.py",
@@ -3816,14 +3816,18 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "221a5830f1c5",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, plugins/audit/README.md, plugins/audit/hooks/_config.py, plugins/audit/schema/audit-config.schema.json, plugins/audit/scripts/config/_config_rules.py, plugins/audit/scripts/governance/run-agent-session.py, plugins/audit/scripts/panel/_panel_settings.py, plugins/audit/templates/audit.config.example.json, tests/test__config.py, tests/test__config_rules.py, tests/test__panel_settings.py, tests/test_run_agent_session.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P211.7 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-12T08:44:31Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-12T08:55:45Z",
+      "verifiedBy": [
+        "tests/test_run_agent_session.py: with usage.shareInJournal false the session.ran row has a null actor.author and no costUsd or token key (red before: all three present)",
+        "tests/test_run_agent_session.py: with the key absent the row carries all three (allow case: proves the default is on)",
+        "tests/test__config_rules.py: a non-boolean usage.shareInJournal is refused by the config rules (red before: accepted silently)"
+      ],
       "notes": [
         {
           "at": "2026-12-12T08:44:15Z",
@@ -3885,17 +3889,29 @@
             "ms": 36504,
             "basis": "durationMs in run 2026-12-12T08:54:34Z.221656's record (run-test-gate --record)",
             "runId": "2026-12-12T08:54:34Z.221656"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 45.08 s, task 46.17 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 59192,
+            "startedAt": "2026-12-12T08:52:05Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-12T08:54:34Z.221656",
+            "kind": "wait",
+            "ms": 19000,
+            "startedAt": "2026-12-12T08:53:10Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 221a5830f1c5",
+            "kind": "commit",
+            "ms": 7042,
+            "startedAt": "2026-12-12T08:55:32Z"
           }
         ],
         "firstStartedAt": "2026-12-12T08:44:31Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-12T08:44:31Z",
-        "dirtyPaths": 3,
-        "record": "7bbb08005468234373e390efa261a1fd"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -4210,6 +4226,42 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "221a5830f1c5",
+        "at": "2026-12-12T08:55:45Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-12T08:53:04Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_run_agent_session.py tests/test__config_rules.py` in a throwaway tree at HEAD exited 1 with 7 of 155 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - usage.shareInJournal 'false' is refused as non-boolean (house FAIL), usage.shareInJournal 0 is refused as non-boolean (house FAIL) and 5 more: SELFTEST FAILED: 154/155 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test_run_agent_session.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:390bb0487e2040a25baaba75713c7492a8651de273eee10a35e1b247b0034b56; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-12T08:54:34Z.221656, held for this start as run 2026-12-12T08:54:46Z.a8205e, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test_run_agent_session.py tests/test__config_rules.py tests/test__config.py tests/test__panel_settings.py` whole as step `python3 tools/sweep-selftests.py tests/test_run_agent_session.py tests/test__config_rules.py tests/test__config.py tests/test__panel_settings.py`, a gate entry the proof ran cut to the task's own suites, printing tests/test__config.py: 446 case(s), tests/test__config_rules.py: 232 case(s), tests/test__panel_settings.py: 88 case(s), tests/test_run_agent_session.py: 155 case(s), exit 0 over 921 check(s) - no fewer than the task leg's 155 collected - and named tests/test__config.py, tests/test__config_rules.py, tests/test__panel_settings.py, tests/test_run_agent_session.py, its recorded digest of the declared files matching them as filed",
+        "fixLeg": "task-gate",
+        "head": "f319b8e3a2d3bbbb413f5b1b9510d1fd72ad8aa7",
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__config.py",
+              "sha256": "sha256:3cf47078d9da92f9dcad2d478e5f3a2b4283e47ab7569844165a0c17e8664612"
+            },
+            {
+              "path": "tests/test__config_rules.py",
+              "sha256": "sha256:def47e2d90e8e62fe6576cab5ef28212250ecfec7c888154c4225c9f89332ef6"
+            },
+            {
+              "path": "tests/test__panel_settings.py",
+              "sha256": "sha256:809636a46c421defe2b204e3fb0fc6905d293fb04c315897ed84ae7d7639cdeb"
+            },
+            {
+              "path": "tests/test_run_agent_session.py",
+              "sha256": "sha256:913fa38e13ea57d1057d168a8748e04fbefaf0800fd1625620dbe04a480de10b"
+            }
+          ],
+          "sha256": "sha256:3e00a35d9df7f9834fc86255e4753d88d070dc58ab66a996bc7bf955b31bdbd0"
+        },
+        "fixLegRunId": "2026-12-12T08:54:34Z.221656"
       }
     },
     {
@@ -4709,7 +4761,7 @@
     {
       "id": "P211.10",
       "title": "The browser gate measures a sticky header outside the Phases section",
-      "status": "in_progress",
+      "status": "blocked",
       "description": "tools/check-report-interactive.mjs measures sticky headers only on the Phases table, which is why a header offset by the filter bar's height on every other table went unseen. Add a check on the acme-store bugs table (table.data.bugs) at a desktop width where its frame is marked data-fits: scroll so the table's top is above the pinned stack, and assert the first header cell's top equals the bottom of the last pinned layer above it (top bar, plus the strip where it shows), within half a pixel, not that bottom plus the filter bar's height. A frame that is not marked, or a header that is not sticky at that width, fails the check by name; it is never noted as absent. Prove it red on the current rule: render the example with the old tables.css rule restored (tools/redfirst.sh, restoring in the same command) and confirm the new check fails with the measured offset. Keep it inside the file's existing expect()/floor contract. WAITS: this file is held by a phase running at planning time (a task measuring and editing its run time) - start only after it lands, and budget the check's own run time.",
       "files": [
         "tools/check-report-interactive.mjs"
@@ -4762,6 +4814,38 @@
         {
           "at": "2026-12-12T08:53:22Z",
           "text": "drive mark: measured for the start of 2026-12-12T08:45:07Z: \"2026-12-12T08:53:19Z.377b59:sha256-aba1c8f725ca078dda6b7cd522de538b\""
+        },
+        {
+          "at": "2026-12-12T08:56:33Z",
+          "text": "drive mark: measured for the start of 2026-12-12T08:45:07Z: \"2026-12-12T08:56:27Z.af1fb5:sha256-cd46d0be58d5df8ac6e5c3861a2efded\""
+        },
+        {
+          "at": "2026-12-12T08:58:29Z",
+          "text": "drive mark: measured for the start of 2026-12-12T08:45:07Z: \"2026-12-12T08:58:23Z.c5feeb:sha256-87aaa9c0baa5a44e43f611bc5ccaacd6\""
+        },
+        {
+          "at": "2026-12-12T08:58:52Z",
+          "text": "drive mark: spent for the start of 2026-12-12T08:45:07Z: \"2026-12-12T08:58:23Z.c5feeb\""
+        },
+        {
+          "at": "2026-12-12T08:59:31Z",
+          "text": "drive stop: named the untrusted edits for the start of 2026-12-12T08:45:07Z (03a385234431)"
+        },
+        {
+          "at": "2026-12-12T09:16:14Z",
+          "text": "writer session f99197a0-4e1a-4f95-87ea-d73584f13502 round 1: total_cost_usd=0.8792849000000001 (from its own result; stream P211.10.writer.20261212T085935Z.50467.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, no-silent-pass"
+        },
+        {
+          "at": "2026-12-12T09:16:23Z",
+          "text": "test files changed after the red proof (resume round 1): tools/check-report-interactive.mjs; re-proved red over them: could-not-prove - `node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html` in a throwaway tree at HEAD: inline suite tools/check-report-interactive.mjs (its test file is its implementation file): it is not Python, and an inline suite's test hunks are read from Python definitions; run wit..."
+        },
+        {
+          "at": "2026-12-12T09:18:17Z",
+          "text": "drive mark: measured for the start of 2026-12-12T08:45:07Z: \"2026-12-12T09:18:11Z.0e0459:sha256-d95060da54c568a1675e882a6d1f6e20\""
+        },
+        {
+          "at": "2026-12-12T09:29:10Z",
+          "text": "drive mark: spent for the start of 2026-12-12T08:45:07Z: \"2026-12-12T09:18:11Z.0e0459\""
         }
       ],
       "timing": {
@@ -4778,6 +4862,39 @@
             "ms": 136378,
             "round": 1,
             "startedAt": "2026-12-12T08:45:39Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline not run (the proof stopped before it was made: inline suite tools/check-report-interactive.mjs (its test file is its implement...), task not run (the proof stopped before it was made: inline suite tools/check-report-interactive.mjs (its test file is its implement...), fix not run (the proof stopped before it was made: inline suite tools/check-report-interactive.mjs (its test file is its implement...) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 511,
+            "startedAt": "2026-12-12T08:53:16Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P211.10.20261212T084507Z.1.jsonl",
+            "kind": "wait",
+            "ms": 39000,
+            "startedAt": "2026-12-12T08:58:56Z"
+          },
+          {
+            "basis": "durationMs in session record P211.10.20261212T084507Z.1.jsonl",
+            "kind": "writer",
+            "ms": 981414,
+            "round": 2,
+            "startedAt": "2026-12-12T08:59:35Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-12T09:16:31Z",
+            "ms": 5340,
+            "basis": "selectionMs in run 2026-12-12T09:18:11Z.0e0459's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-12T09:18:11Z.0e0459"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-12T09:16:37Z",
+            "ms": 88862,
+            "basis": "durationMs in run 2026-12-12T09:18:11Z.0e0459's record (run-test-gate --record)",
+            "runId": "2026-12-12T09:18:11Z.0e0459"
           }
         ],
         "firstStartedAt": "2026-12-12T08:45:07Z"
@@ -4803,23 +4920,35 @@
           "head": "f319b8e3a2d3bbbb413f5b1b9510d1fd72ad8aa7",
           "startedAt": "2026-12-12T08:45:39Z",
           "ms": 136378
+        },
+        {
+          "role": "writer",
+          "start": "20261212T084507Z",
+          "seq": 1,
+          "round": 1,
+          "sessionId": "f99197a0-4e1a-4f95-87ea-d73584f13502",
+          "record": ".claude/state/sessions/drive/P211.10.20261212T084507Z.1.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.8792849000000001,
+          "stream": ".claude/state/sessions/P211.10.writer.20261212T085935Z.50467.jsonl",
+          "head": "221a5830f1c532024b4d031bba863e40c46bfcea",
+          "startedAt": "2026-12-12T08:59:35Z",
+          "ms": 981414
         }
       ],
       "lastRun": {
-        "runId": "2026-12-12T08:53:19Z.377b59",
-        "status": "no-checks",
-        "durationMs": 0,
-        "failed": [],
-        "observations": {
-          "ranTotal": 0,
-          "countsBasis": "every step of this gate (node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html) is left to the phase gate by executor.phaseGateOnly, and phase P211's gate runs it at sign-off - nothing ran here, so no check was counted",
-          "treeMutated": null,
-          "treeBasis": "every step of this gate (node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html) is left to the phase gate by executor.phaseGateOnly, and phase P211's gate runs it at sign-off - nothing ran here, so the tree was not bracketed",
-          "coverage": null,
-          "coverageBasis": "every step of this gate (node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html) is left to the phase gate by executor.phaseGateOnly, and phase P211's gate runs it at sign-off - nothing ran here, so no runner named a path"
-        },
-        "gateSource": "task",
+        "runId": "2026-12-12T09:18:11Z.0e0459",
+        "at": "2026-12-12T09:18:11Z",
+        "startedAt": "2026-12-12T09:16:37Z",
+        "durationMs": 88862,
+        "selectionMs": 5340,
+        "status": "failed",
+        "failed": [
+          "affected/related: tests/test__refs.py"
+        ],
+        "reuseKey": "1:sha256:7bbb9a40b58d72cee1b8589374e5a9e57c7eabc0d79115e23757281274d14e8b",
         "gateDigest": "sha256:24f8495bcb700f0e0efcf9cfc618b1034cda04ca1c2bb92ff35e5686b2e9b481",
+        "gateSource": "task",
         "leftToPhaseGate": [
           {
             "name": "node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html",
@@ -4828,19 +4957,166 @@
             "matched": "check-report-interactive.mjs"
           }
         ],
-        "attempt": 1,
-        "via": "cli",
-        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
-        "at": "2026-12-12T08:53:19Z",
-        "steps": [],
+        "testedState": {
+          "head": "221a5830",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:1115f32d5ae193bd033d0df799f8c31e246917c0cdab1f041ff7ab9dda0df1cf",
+          "scopeBasis": "1 declared file(s); 1 read, 0 missing",
+          "scopeListDigest": "sha256:8acc45cb43ab1c1db2e879842c1cee819767388c406f72647068fcf6a37ae3b1",
+          "dirtyDigest": "sha256:501525b3a7d623a7e45ff743f97cbbaa5e14c75127412f46706a110d0d05f4e9",
+          "dirtyBasis": "git described the tree before the run; 1 dirty path(s)",
+          "treeKey": "4d88ee1b975a"
+        },
+        "banners": [
+          "NO OVERLAP WITH THIS WORK"
+        ],
         "machine": "this run had the machine to itself",
-        "attribution": "this run's own verdict - derived: `ts` less `durationMs`, because this row predates `startedAt`; no run from outside this gate shares that window"
+        "attribution": "this run's own verdict - recorded: `startedAt` and `ts`; no run from outside this gate shares that window",
+        "baseRed": {
+          "head": "221a5830",
+          "verdict": "no-base",
+          "atBase": [],
+          "introduced": [],
+          "unknown": [],
+          "basis": "no run of this gate is recorded at base 221a5830 on a clean tree, so whether the base is red too is not known",
+          "baseRuns": [
+            {
+              "runId": "2026-12-12T09:20:32Z.3b7d4a",
+              "at": "2026-12-12T09:20:32Z",
+              "startedAt": "2026-12-12T09:18:34Z",
+              "durationMs": 118028,
+              "status": "cancelled",
+              "testedState": {
+                "head": "221a5830",
+                "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+                "scopeDigest": null,
+                "scopeBasis": "the work under test declares no files, so there is nothing to fingerprint",
+                "scopeListDigest": null,
+                "dirtyDigest": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                "dirtyBasis": "git described the tree before the run; 0 dirty path(s)",
+                "treeKey": "f3f23fa33997"
+              },
+              "steps": [],
+              "baseOf": "2026-12-12T09:18:11Z.0e0459"
+            },
+            {
+              "runId": "2026-12-12T09:23:15Z.e70ce8",
+              "at": "2026-12-12T09:23:15Z",
+              "status": "failed",
+              "durationMs": 121374,
+              "startedAt": "2026-12-12T09:21:13Z",
+              "baseOf": "2026-12-12T09:18:11Z.0e0459",
+              "testedState": {
+                "head": "221a5830",
+                "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+                "scopeDigest": null,
+                "scopeBasis": "the work under test declares no files, so there is nothing to fingerprint",
+                "scopeListDigest": null,
+                "dirtyDigest": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                "dirtyBasis": "git described the tree before the run; 0 dirty path(s)",
+                "treeKey": "f4b24db3d695"
+              },
+              "steps": [
+                {
+                  "name": "affected/related: tests/test__refs.py",
+                  "exit": 1,
+                  "ran": null,
+                  "measured": "not-knowable",
+                  "durationMs": 121109,
+                  "failing": [
+                    "tests/test__refs.py: FAIL sc1 every committed screenshot records the build plugin.json names - the live clai [truncated]",
+                    "tests/test__refs.py: FAIL sc2 ...and it cleared a real set rather than an empty one - sc1 returns [] over a  [truncated]"
+                  ],
+                  "failingBasis": "the 2 check(s) the sweep named as failing, read from its own failure lines",
+                  "failingSuites": [
+                    "tests/test__refs.py"
+                  ],
+                  "failingSuitesBasis": "the 1 suite file(s) the sweep named as failing, read from its FAIL <path>: <why> line(s)",
+                  "suiteReader": "none",
+                  "sweepCases": {
+                    "total": 0,
+                    "files": [
+                      {
+                        "path": "tests/test__refs.py",
+                        "cases": 293
+                      }
+                    ]
+                  },
+                  "commandSha256": "7518766440c34710cce86bba4322645182bb3e3e5d11bf1a7ce1f87036f82233",
+                  "commandBytes": 52,
+                  "program": "python3"
+                }
+              ]
+            }
+          ]
+        },
+        "stepTime": {
+          "verdict": "no-basis",
+          "steps": [],
+          "basis": "no earlier run of P211.10 reached a verdict, so no step has a recorded time to be compared with"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 44371,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "affected/related: tests/test__refs.py",
+            "exit": 1,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 44222,
+            "failing": [
+              "tests/test__refs.py: FAIL sc1 every committed screenshot records the build plugin.json names - the live clai [truncated]",
+              "tests/test__refs.py: FAIL sc2 ...and it cleared a real set rather than an empty one - sc1 returns [] over a  [truncated]"
+            ],
+            "failingBasis": "the 2 check(s) the sweep named as failing, read from its own failure lines",
+            "failingSuites": [
+              "tests/test__refs.py"
+            ],
+            "failingSuitesBasis": "the 1 suite file(s) the sweep named as failing, read from its FAIL <path>: <why> line(s)",
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 0,
+              "files": [
+                {
+                  "path": "tests/test__refs.py",
+                  "cases": 293
+                }
+              ]
+            },
+            "commandBytes": 52,
+            "commandSha256": "7518766440c34710cce86bba4322645182bb3e3e5d11bf1a7ce1f87036f82233",
+            "program": "python3"
+          }
+        ],
+        "gateReach": {
+          "gaps": []
+        },
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, affected/related: tests/test__refs.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [],
+          "coverageBasis": "the runner named 152 path(s); the work under test declares 1 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 148 more; declared but not named by the run: tools/check-report-interactive.mjs; breadth: the run named 6 suite path(s) and this task declares 1 file(s), and 6 of them are suites the task neither declares nor is named after (plugins/audit/tests/test_present.py, tests/_harness.py, tests/test__config.py, tests/test__refs.py, tests/test_present.py, tests/test_widget.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "recorderHeld": false,
+        "via": "cli",
+        "attempt": 1,
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f"
       },
       "testEvidence": {
-        "runId": "2026-12-12T08:53:19Z.377b59",
-        "status": "no-checks",
-        "at": "2026-12-12T08:53:19Z"
-      }
+        "runId": "2026-12-12T09:18:11Z.0e0459",
+        "status": "failed",
+        "at": "2026-12-12T09:18:11Z"
+      },
+      "blockedReason": "red at base only on the panel pictures (test__refs sc1/sc2); P211.12-nnq re-captures them first, then this task is unblocked and gated again"
     },
     {
       "id": "P211.11-nnq",
@@ -5507,6 +5783,66 @@
         "head": "4ca1f0ba33b2a48d8089514c80560283e1a0c6ff",
         "status": "not-attempted"
       }
+    },
+    {
+      "id": "P211.12-nnq",
+      "title": "The panel pictures are re-captured over the panel this phase now assembles",
+      "status": "pending",
+      "description": "The panel's assembled page changed under its committed pictures - this phase took main (the panel settings work there) and its own settings task changed the panel too - so tests/test__refs.py cases sc1 and sc2 are red at this phase's head: each panel picture records a source digest the live panel no longer has, and every later task gate reads that as red at base. Re-capture the pictures with node tools/capture-screenshots.mjs (it re-stamps docs/screenshots/captured-at.json), then confirm node tools/capture-screenshots.mjs --check and python3 tests/test__refs.py --selftest are green. Change no UI source; if a picture shows a visibly broken panel, stop and say so instead of committing it.",
+      "files": [
+        "docs/screenshots/areas.png",
+        "docs/screenshots/authors.png",
+        "docs/screenshots/captured-at.json",
+        "docs/screenshots/dark.png",
+        "docs/screenshots/demo-gate.gif",
+        "docs/screenshots/expanded.png",
+        "docs/screenshots/filtered.png",
+        "docs/screenshots/filters.png",
+        "docs/screenshots/mobile.png",
+        "docs/screenshots/overview.png",
+        "docs/screenshots/panel-appearance.png",
+        "docs/screenshots/panel-blocks.png",
+        "docs/screenshots/panel-composition-expanded.png",
+        "docs/screenshots/panel-composition.png",
+        "docs/screenshots/panel-confirm.png",
+        "docs/screenshots/panel-dark.png",
+        "docs/screenshots/panel-gate.png",
+        "docs/screenshots/panel-guards.png",
+        "docs/screenshots/panel-help.png",
+        "docs/screenshots/panel-mobile.png",
+        "docs/screenshots/panel-monthly.png",
+        "docs/screenshots/panel-overview.png",
+        "docs/screenshots/panel-person.png",
+        "docs/screenshots/panel-policy-expanded.png",
+        "docs/screenshots/panel-policy.png",
+        "docs/screenshots/panel-proposals.png",
+        "docs/screenshots/panel-usage.png"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "node tools/capture-screenshots.mjs --check",
+          "python3 tools/sweep-selftests.py tests/test__refs.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
     }
   ],
   "request": "owner decision 2026-12-11: fix the three med usage/report bugs filed that day - table headers outside the Phases section stick one filter-bar height too low; the documented way to share the usage ledger contradicts doctor and stops at the next month, so per-person views show only the local author; one unattributed usage bucket sets the scale of every phase chart - and add a one-time backfill placing the ledger rows of sessions run by plugin 3.6-3.9 on their tasks. Owner accepted both per-person routes: who did a task from the git author of its commit, and the committed session.ran row carrying the author and per-model tokens, with a config switch",
@@ -5521,20 +5857,20 @@
   ],
   "drive": {
     "stop": {
-      "at": "2026-12-12T00:31:22Z",
-      "decision": "no-reviewer-return",
-      "subject": "P211.9",
-      "basis": "decide no-reviewer-return P211.9: the reviewer was dispatched and filed no return for this start",
+      "at": "2026-12-12T09:24:50Z",
+      "decision": "gate-red-base",
+      "subject": "P211.10",
+      "basis": "GATE RED: affected/related: tests/test__refs.py; red at base too: tests/test__refs.py - run 2026-12-12T09:23:15Z.e70ce8",
       "options": [
-        "redispatch",
-        "not-asked"
+        "block",
+        "rerun"
       ]
     },
     "waves": 3,
     "answer": {
-      "word": "not-asked",
-      "reason": "the reviewer ran out of its budget on a diff of generated pages (about 1.2 MB of rendered HTML); the render gate is green (fresh render matches, the page stays interactive), and the phase review reads the source changes that produced it",
-      "at": "2026-12-12T00:31:48Z"
+      "word": "block",
+      "reason": "red at base only on the panel pictures (test__refs sc1/sc2); P211.12-nnq re-captures them first, then this task is unblocked and gated again",
+      "at": "2026-12-12T09:29:06Z"
     },
     "signOff": {
       "continued": [
@@ -5770,6 +6106,9 @@
         "docs/audit/phases/P209.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P211.7"
       ]
     }
   },
@@ -5781,10 +6120,10 @@
   },
   "startedAt": "2026-12-11T19:04:56Z",
   "ci": {
-    "runId": "48903023080",
-    "sha": "16652990e68585853aa83b47f41bfc9b144e0c46",
-    "at": "2026-12-12T00:32:00Z",
+    "runId": "48906472017",
+    "sha": "4196e9a0e29ab63072c9d7ae96ca099ba35bb0cd",
+    "at": "2026-12-12T08:55:50Z",
     "conclusion": "failure",
-    "supersedes": "48878159378"
+    "supersedes": "48903023080"
   }
 }
