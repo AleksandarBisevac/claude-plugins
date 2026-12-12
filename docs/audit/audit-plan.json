@@ -1318,7 +1318,7 @@
     {
       "id": "P208",
       "title": "A task's fixed cost stops paying for steps whose result is discarded: inline self-tests prove red-first, a due review runs beside the gate, red-first never waits ahead of it, and a writer starts sooner",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P208.json"
     },
     {

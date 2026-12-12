@@ -1,7 +1,7 @@
 {
   "id": "P208",
   "title": "A task's fixed cost stops paying for steps whose result is discarded: inline self-tests prove red-first, a due review runs beside the gate, red-first never waits ahead of it, and a writer starts sooner",
-  "status": "in_progress",
+  "status": "done",
   "description": "Measured on remeasure-a2cff90a, 11 of 16 pairs analysed (scratchpad wall-fixed-overhead.md): the plugin's gap over plain is 4719 s: task gate 77%, red-first 10% (mostly hidden), task reviewer 8%, unattributed 13% (30-51 s before every writer: two CLI boots, hooks, start verbs); the writer itself is 0.92x plain. The per-task fixed cost is 167-541 s, which is why short tasks read 1.7-5x and long ones 1.05-1.3x. (1) BF4.2 ran reviewer + send-back + second full gate on every draw (1463 s, 31% of the gap): its red-first can never prove because its tests.add names tools/gate-parity.py, whose tests are its own --selftest mode, and is_suite_path (scripts/manifest/_manifest_phases.py) reads only a test mark, a test_ prefix or a test directory, so _suite_command.py answers 'no tests.add file ... is read as a suite'. A could-not-prove red-first dispatches a task reviewer under every review.perTask value (reviewer_due, drive-phase.py ~2211; documented in README and reference/execute-task.md). The reviewer found a real med defect every time. (2) The reviewer is dispatched only after gate_step (drive-phase.py ~11510-11528), so a send-back pays a second full gate and the first one measured a tree the fix round replaced. (3) BF3.1 and P128.38 ran red-first ahead of the gate (17 s) plus a fix leg after it (16 s); beside_due (~8707-8752) requires gate_in_background, which a narrow gate may not satisfy; the drive's did-line saying why is not kept. (4) Before the writer's first turn 30-51 s pass; one extra CLI boot is inherent to a separate writer session, the rest (SessionStart hooks, start verbs) was not split. Predicted W1 with (1)-(3): about 1.58; per-task gate narrowing is excluded (owner's call).",
   "desiredOutcome": "On runs of the shape of remeasure-a2cff90a (8 tasks, plugin a2cff90a), every task still ends done with the same gate verdicts and the same full-sweep task gate, and W1 falls from 1.729 toward 1.5: a task whose new test lives in a file's own --selftest mode gets a red-first proof instead of a could-not-prove, a due task reviewer overlaps the gate and a send-back costs one gate instead of two, red-first runs beside every gate including narrow ones and the fix leg, and the time before the writer's first turn is cut to what a separate writer session needs",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "a2cff90ac7e642710e4ff71a104ede3177595436",
   "branch": "audit/p208-a-task-s-fixed-cost-stops-payi",
-  "mergedAt": null,
+  "mergedAt": "2026-12-12T10:42:23Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -7000,9 +7000,6 @@
       "word": "no-ff",
       "reason": "main carries P209, landed first; P208 merges beside it",
       "at": "2026-12-12T10:41:17Z"
-    },
-    "signOff": {
-      "noFf": true
     }
   },
   "ci": {
@@ -7725,5 +7722,6 @@
     "runId": "2026-12-12T10:05:05Z.9b865b",
     "status": "passed",
     "at": "2026-12-12T10:05:05Z"
-  }
+  },
+  "mergedHead": "12627cde386ee9c8f82d29916171a1ae01c712db"
 }
