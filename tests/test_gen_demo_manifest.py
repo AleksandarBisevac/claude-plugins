@@ -845,7 +845,7 @@ def _cases(check):
         }
     # ...and the phase that declares no gate is one NOTHING RAN AGAINST. Taking
     # the gate off a phase the fixture records runs for would publish a plan whose
-    # own ledger says a gate ran that the plan does not declare - and the states
+    # own record says a gate ran that the plan does not declare - and the states
     # above all survive that, so only this asks the question.
     _ungated = {}
     for _np, _nt in ((6, 3), (40, 5), (12, 6)):
@@ -875,8 +875,8 @@ def _cases(check):
           "it: %r" % (_blank_runs,),
           bool(_signed) and _blank_runs == [])
     check("the phase that declares no gate is one the fixture records NO run "
-          "against, at every size - a gateless phase with runs in the ledger "
-          "would publish a plan its own record contradicts: %r" % (_ungated,),
+          "against, at every size - a gateless phase with a run recorded "
+          "would publish a plan that contradicts itself: %r" % (_ungated,),
           all(len(names) == 1 and with_runs == []
               for names, with_runs in _ungated.values()))
     check("both published sizes carry a verdict either way, a gate that checked "
@@ -989,8 +989,9 @@ def _cases(check):
             [t for t, v in _ev["tasks"].items() if v["key"] == "dangling"]
             + [q for q, e in _ev["phases"].items()
                if e["own"]["key"] == "dangling"])
-        check("...and NOT ONE pointer dangles. A block whose `runId` the ledger "
-              "does not answer to renders as `Pointer without evidence`, and "
+        check("...and NOT ONE pointer dangles. A block whose `runId` neither a "
+              "record nor a ledger row answers to renders as `Pointer without "
+              "evidence`, and "
               "publishing that state by accident on the page this project shows "
               "itself with is the whole reason those exemptions existed: %r"
               % (_dangling,), _dangling == [])
@@ -1008,16 +1009,16 @@ def _cases(check):
         # apart from `No evidence`, on the argument that a field published
         # without its state demonstrates nothing. Carrying the key and excusing
         # nobody would be that same gap wearing a covered field, so the two are
-        # asserted in one place: the boundary is DERIVED off the ledger rather
-        # than typed, and there are subjects on both sides of it.
+        # asserted in one place: the boundary is DERIVED off the runs the plan
+        # holds rather than typed, and there are subjects on both sides of it.
         _since = (back.get("meta") or {}).get("evidenceSince") or {}
         _excused = sorted(t for t, v in _ev["tasks"].items()
                           if v["key"] == "before-recording")
         _after = sorted(t for t, v in _ev["tasks"].items()
                         if v["key"] == "no-evidence")
         check("the fixture is a MID-FLIGHT ADOPTER, which is what makes the "
-              "boundary visible: `meta.evidenceSince` names the first run the "
-              "ledger holds, and the plan carries done subjects on both sides "
+              "boundary visible: `meta.evidenceSince` names the earliest run "
+              "the plan holds, and the plan carries done subjects on both sides "
               "of it - %d excused, %d not" % (len(_excused), len(_after)),
               _since.get("at") == _ev_bd["at"]
               and _since.get("at") == M._evidence_io.earliest_recorded(
@@ -1095,15 +1096,16 @@ def _cases(check):
               and _fcounts.get("resolved") == _fcounts.get("pointers"),
               repr((_fproblem, _pointerish[:2])))
 
-        # The two passes that must not disagree. `generate()` derives the
-        # pointers from rows built against a placeholder root and the writer
-        # derives the rows against the real one; nothing a pointer caches is a
-        # path, so the two are the same three fields either way - asserted rather
-        # than trusted, because it is what keeps the plan and the ledger in step.
+        # The two roots that must not disagree. `generate()` derives the
+        # pointers from rows built against a placeholder root, and the cases here
+        # read rows built against the directory the fixture was written to;
+        # nothing a pointer caches is a path, so the two are the same three
+        # fields either way - asserted rather than trusted, because it is what
+        # keeps the stamped pointers in step with those rows.
         _rows_a = M.evidence_rows(m, M.EVIDENCE_POINTER_ROOT)
         _rows_b = M.evidence_rows(m, tmp)
-        check("the pointer pass and the write pass agree on every field a "
-              "pointer caches, whichever root they measure a path against",
+        check("rows built against the placeholder root and against the written "
+              "directory agree on every field a pointer caches",
               [M._evidence_io.pointer_for(r) for r in _rows_a]
               == [M._evidence_io.pointer_for(r) for r in _rows_b]
               and bool(_rows_a))
@@ -1180,9 +1182,9 @@ def _cases(check):
               and any(r.get("banners") == [] for r in _results))
 
         # THE RECORD IS THE RECORDER'S, read back off the stamped plan: each
-        # subject's `lastRun` is `run_record` over the newest row the ledger
-        # holds for it, its pointer is derived from that record, and the record
-        # pass agrees with the write pass for the pointer case's reason.
+        # subject's `lastRun` is `run_record` over the newest row `evidence_rows`
+        # builds for it, its pointer is derived from that record, and the records
+        # agree across both roots for the pointer case's reason.
         _best = M._evidence_io.latest_by_subject(_rows_a)
         _held = [(t.get("id"), t) for p in m["phases"] for t in [p] + p["tasks"]
                  if M._evidence_io.RECORD_KEY in t]
@@ -1194,8 +1196,8 @@ def _cases(check):
                   not in [r["runId"] for r in _best.values()]]
         check("every stamped subject carries the record `run_record` builds from "
               "its newest row and the pointer derived from it, the gate's source "
-              "and digest on each, and the record pass agrees with the write "
-              "pass: wrong=%r held=%d" % (_wrong, len(_held)),
+              "and digest on each, and the records agree across both "
+              "roots: wrong=%r held=%d" % (_wrong, len(_held)),
               _held and _wrong == []
               and all(t[M._evidence_io.RECORD_KEY].get("gateSource")
                       and t[M._evidence_io.RECORD_KEY].get("gateDigest")
@@ -1424,7 +1426,7 @@ def _history_cases(check):
               _who == [getattr(M, "HISTORY_IDENTITY", None)])
 
         # THE THREE ANSWERS, asked the way every surface asks them: the real
-        # ledger reader, the real gate resolution, the real `full_status`
+        # run reader, the real gate resolution, the real `full_status`
         # putting the real git to work.
         ev = M._evidence_io
         rows = ev.read_rows(one, config={"manifestPath": "audit-plan.json"},

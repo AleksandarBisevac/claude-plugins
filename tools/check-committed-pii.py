@@ -141,12 +141,11 @@ import _machine_paths  # noqa: E402  (shape_fires: the detector's home-path pred
 # directory in a sentence.
 _JOURNAL_RE = re.compile(r"(?:^|/)journal/(?:archive/)?[^/]+\.jsonl$")
 # THE EVIDENCE LEDGER, WHICH IS THE JOURNAL'S ARGUMENT ONE DIRECTORY OVER.
-# `_evidence_io` says in as many words that a run record "sits beside the manifest
-# and is COMMITTED, exactly like the journal", and an evidence row carries the
-# things this file exists to read: gate commands and repo-relative paths, written
-# by a machine rather than typed by a human. Until the recorder shipped no such
-# file existed anywhere, so the domain had never been widened to it and a leak
-# there would have been committed unread.
+# Earlier releases appended a row per recorded run to files committed beside the
+# manifest, and a repository may still hold them (`_evidence_io` calls such a
+# directory a frozen ledger; a run recorded now lives in the plan). An evidence row
+# carries the things this file exists to read: gate commands and repo-relative
+# paths, written by a machine rather than typed by a human.
 #
 # THE SHAPE IS `_JOURNAL_RE`'s AND THE LIMIT IS THE SAME LIMIT. Both directory
 # names are `DEFAULT_DIRNAME` conventions a project may override (`journal.dir`,
@@ -263,11 +262,12 @@ _WRITER_SHAPES = (
 )
 
 
-# The surfaces whose FILE NAME carries a writer id. Both are written by one
-# function - `_journal_io.file_for` composes `<month>.<writerId>.jsonl` for the
-# journal and `_evidence_io.append_row` calls that same function - so one leak
-# reaches both names, and a rule that read only the older of the two would be
-# describing the code as it was before the recorder shipped.
+# The surfaces whose FILE NAME carries a writer id. `_journal_io.file_for`
+# composes `<month>.<writerId>.jsonl` for the journal, and the ledger files
+# earlier releases wrote were named by that same function, so one leak reaches
+# both names. No command of the plugin appends a ledger row now;
+# `_evidence_io.append_row`, which still calls `file_for`, is kept for a caller
+# that seeds a ledger in that format.
 _WRITER_NAMED = ("journal", "evidence")
 
 # The `.wt-<8 hex>` key a linked worktree's writer id carries after the minted
@@ -279,13 +279,10 @@ def writer_id_problem(basename):
     """Why a record file's writer id is not one of the shapes this plugin mints.
 
     Checked for BOTH surfaces in `_WRITER_NAMED`, because both names come out of
-    `_journal_io.writer_id` and a machine name lands in them identically. What
-    differs is the REPAIR and not the finding: a journal name has none at all --
-    `genesis_prev()` seeds the chain from these bytes, so correcting one breaks
-    `verify()` on every clone that already holds the file -- while an evidence
-    file is chained to nothing and can simply be renamed. A cheaper repair is not
-    a reason to look away from the leak, and saying which one applies is what
-    stops the journal's argument being read as the only argument.
+    `_journal_io.writer_id` and a machine name lands in them identically. A rename
+    is not a free repair for either: `genesis_prev()` seeds a chain from these
+    bytes, so renaming a journal file, or an evidence file whose rows are chained,
+    breaks its verification. That is not a reason to look away from the leak.
     """
     stem = basename[:-len(".jsonl")] if basename.endswith(".jsonl") else basename
     _month, _dot, wid = stem.partition(".")
@@ -1116,10 +1113,10 @@ def _foreign_cases(check):
                                        ("a foreign tree", crun)))
         erun = scan(evidence)
         check("q22 the EVIDENCE LEDGER is in the domain and is really scanned - "
-              "`_evidence_io` commits a run record beside the manifest exactly as "
-              "the journal is committed, and a row carries gate commands and "
-              "repo-relative paths, so until this rule the first such file to land "
-              "would have been committed unread: %r, %r"
+              "earlier releases wrote it beside the manifest to be committed "
+              "exactly as the journal is, and a row carries gate commands and "
+              "repo-relative paths, so without this rule such a file would be "
+              "committed unread: %r, %r"
               % (erun["surfaces"], sorted((r[1], r[2]) for r in erun["rows"])),
               erun["surfaces"] == ["evidence"]
               and sorted((r[1], r[2]) for r in erun["rows"])
