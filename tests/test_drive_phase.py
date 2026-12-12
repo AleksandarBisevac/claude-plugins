@@ -32395,6 +32395,12 @@ with open("src/f1.txt", encoding="utf-8") as fh:
 if which == "base" and os.path.exists("gate-out/sleep.txt"):
     with open("gate-out/sleep.txt", encoding="utf-8") as fh:
         time.sleep(float(fh.read()))
+if which == "base" and os.path.exists("gate-out/hold.txt"):
+    with open("gate-out/hold.txt", encoding="utf-8") as fh:
+        held = fh.read().strip()
+    ceiling = time.monotonic() + 900
+    while os.path.exists(held) and time.monotonic() < ceiling:
+        time.sleep(0.1)
 with open("gate-out/%s.txt" % (which,), encoding="utf-8") as fh:
     text = fh.read()
 sys.stdout.write(text)
@@ -32404,10 +32410,13 @@ raise SystemExit(1 if "\nFAIL  " in "\n" + text else 0)
 
 def _base_measure_repo(M, prefix, base_text, task_text, sleep=None,
                        play_gate=True, seed_ms=None, tests_add=None, extra=(),
-                       work=None, phase_gated=False):
+                       work=None, phase_gated=False, hold=None):
     """A one-task writer fixture whose gate prints `task_text` over the writer's
-    work and `base_text` at HEAD - after sleeping `sleep` seconds there, when
-    given - played up to the gate run after the writer's session: `(root,
+    work and `base_text` at HEAD - after sleeping `sleep` seconds there, and
+    then for as long as the file `hold` names exists, when given (the base
+    run's tree is a copy at HEAD, so the file to remove lives outside it and
+    the gate is handed its path; the wait is capped, so a run nobody released
+    still ends) - played up to the gate run after the writer's session: `(root,
     mpath, log, line, block)` - `line` the `next` that ran that gate, `block`
     the explain of the task after it; both None when `play_gate` is False and
     the fixture stops before that `next`. `seed_ms` records one run of the
@@ -32436,6 +32445,8 @@ def _base_measure_repo(M, prefix, base_text, task_text, sleep=None,
                ("gate-out/task.txt", task_text)) + tuple(extra)
     if sleep is not None:
         planted += (("gate-out/sleep.txt", "%s" % (sleep,)),)
+    if hold is not None:
+        planted += (("gate-out/hold.txt", hold),)
     for rel, text in planted:
         path = os.path.join(root, *rel.split("/"))
         if not os.path.isdir(os.path.dirname(path)):
@@ -33731,8 +33742,13 @@ def _base_answer_cases(check):
                   _bx_walk(M, i_root, i_mpath)))
 
     if hasattr(os, "killpg"):
+        # The measuring state holds on a file this case removes, never on a
+        # clock: a walk that outlasts any fixed sleep on a slow runner would
+        # find the run finished and stage a settled base, not a measuring one.
+        hold = os.path.join(_harness.fixture_root("drive-bx-hold-"), "hold")
+        _write_lf(hold, "held by bx1\n")
         r_root, r_mpath, _rl, _rline, _rb = _base_measure_repo(
-            M, "bx-running", k02, k02, sleep=90, seed_ms=slow_ms)
+            M, "bx-running", k02, k02, seed_ms=slow_ms, hold=hold)
         r_argv = _base_run_argv(M, r_root, r_mpath)
         _signal_next(M, r_root, r_mpath)
         proc, mark = _run_base_until_measuring(M, r_root, r_argv)
@@ -33741,8 +33757,14 @@ def _base_answer_cases(check):
             first.append((r_code, r_held,
                           _waiting(r_root)))
             walks.append(("measuring", _bx_walk(M, r_root, r_mpath)))
+            # Read again once the walk is done: the state it was staged over
+            # must still be the measuring one, or the walk proved the
+            # invariant over a state it did not name.
+            still_measuring = bool(M.base_running(_base_mark(r_root, M)))
         finally:
             _kill_base(proc, mark, M, r_root)
+            if os.path.exists(hold):
+                os.remove(hold)
         walks.append(("stopped before it left a reading",
                       _bx_walk(M, r_root, r_mpath)))
         # The next call reads the stopped run as cut short and removes the
@@ -33758,6 +33780,9 @@ def _base_answer_cases(check):
     priced = sorted(set(a for d, a in owed if _bx_spends(M, d, a)))
     rows = [(s, r) for s, walk in walks for r in walk]
     wrong = [(s,) + w for s, walk in walks for w in _bx_wrong(walk)]
+    if hasattr(os, "killpg") and not still_measuring:
+        wrong.append(("measuring", "the state", "the base run was no longer "
+                      "measuring when its walk ended"))
     refused = sorted(set(r["answer"] for _s, r in rows if r["refused"]))
     check("bx1 THE INVARIANT, WALKED: each base state is first met as the drive "
           "meets it - wait-base, and no decision waiting - and then every "
