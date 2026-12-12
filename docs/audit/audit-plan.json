@@ -14207,7 +14207,8 @@
     "tests/test__claude_home.py": [
       "P131.1",
       "P109.2",
-      "P210.6-meb"
+      "P210.6-meb",
+      "P210.9-meb"
     ],
     "tests/test__cli_fmt.py": [
       "P131.1"
@@ -16078,7 +16079,8 @@
       "P207.11-wcw",
       "P207.12-wcw",
       "P210.1",
-      "P210.7-meb"
+      "P210.7-meb",
+      "P210.9-meb"
     ],
     "tests/test_set_priority.py": [
       "P131.1"

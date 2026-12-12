@@ -307,11 +307,12 @@ def _add_cases(check):
         # ---- (a) add + phase resolution -----------------------------------
         proj, mpath = mk("a-single", base_manifest())
         code, txt = run(["add", "New guard", "--phase", "P2",
-                         "--project-dir", proj])
+                         "--project-dir", proj, "--tests-add",
+                         "tests/guard.test.ts: it blocks the edit"])
         check("a1 explicit --phase add exits 0", code == 0)
         check("a2 gaps are history: P2.1 + P2.3 allocate P2.4, P2.2 is "
               "never re-minted", task_in(mpath, "P2.4") is not None)
-        code, txt = run(["add", "Default phase", "--project-dir", proj])
+        code, txt = run(["add", "Default phase", "--project-dir", proj, "--tests-mode", "gate-only"])
         check("a3 --phase absent lands in the single in_progress phase",
               code == 0 and task_in(mpath, "P2.5") is not None)
 
@@ -349,7 +350,7 @@ def _add_cases(check):
         two_one_stale["phases"][2]["status"] = "in_progress"
         two_one_stale["phases"][2]["mergedAt"] = "2026-01-01T00:00:00Z"
         proj5, m5 = mk("a-two-one-stale", two_one_stale)
-        code, txt = run(["add", "Y", "--project-dir", proj5])
+        code, txt = run(["add", "Y", "--project-dir", proj5, "--tests-mode", "gate-only"])
         check("a5c CONTROL a genuinely running phase beside a merged-and-"
               "stale one is still found and used as the default target",
               code == 0 and task_in(m5, "P2.4") is not None)
@@ -387,7 +388,7 @@ def _add_cases(check):
         due["phases"][2].update(status="in_progress",
                                 tasks=[{"id": "P3.1", "title": "s", "status": "done"}])
         proj_du, m_du = mk("a-due-beside-running", due)
-        code, txt = run(["add", "Y", "--project-dir", proj_du])
+        code, txt = run(["add", "Y", "--project-dir", proj_du, "--tests-mode", "gate-only"])
         check("a5s the default target is the RUNNING phase: a phase only awaiting "
               "sign-off beside it is in_progress on the page and has no work left, "
               "so it does not make the default ambiguous: %r" % (txt[-120:],),
@@ -431,7 +432,7 @@ def _add_cases(check):
 
         # ---- (i) reserved / parked ids ------------------------------------
         code, _txt = run(["add", "Third", "--phase", "P2",
-                          "--project-dir", proj])
+                          "--project-dir", proj, "--tests-mode", "gate-only"])
         check("i1 sequential adds keep counting (P2.6 after P2.5)",
               code == 0 and task_in(mpath, "P2.6") is not None)
 
@@ -486,7 +487,8 @@ def _add_cases(check):
               "phase's testGate - and `gateBasis` records WHICH arm produced "
               "that list, because the arm is the thing a rule needs and the "
               "sentence the report prints is thrown away: %r" % (t.get("tests"),),
-              t.get("tests") == {"mode": "tdd", "add": [],
+              t.get("tests") == {"mode": "tdd",
+                                 "add": ["tests/guard.test.ts: it blocks the edit"],
                                  "expectRedFirst": True, "gate": ["test"],
                                  "gateBasis": "phase-no-spelling"})
         check("t4 model floors at sonnet, risk defaults low",
@@ -520,18 +522,55 @@ def _add_cases(check):
         # Its OWN project, because the ids in `proj` are positional and a task
         # added mid-suite renumbers every case after it.
         _tdd_proj, _tdd_mp = mk("a-tdd-note", base_manifest())
+        _tdd_before = open(_tdd_mp, "rb").read()
         code, _txt_tdd = run(["add", "No case named", "--phase", "P2",
                               "--project-dir", _tdd_proj, "--tests-mode", "tdd"])
-        check("t5b a tdd task created with no --tests-add is NOTED at creation, "
-              "not only at the next validate. A live run made two of these and "
-              "the operator noticed later, by which point the work was already "
-              "with an executor told to prove a red first with nothing to prove "
-              "it with: %r" % (_txt_tdd[-260:],),
-              code == 0 and "tests.add is empty" in _txt_tdd
-              and "--tests-add" in _txt_tdd)
-        check("t5c ...and a tdd task that DID name one is not noted, so the line "
-              "means something when it appears",
-              "tests.add is empty" not in _txt, repr(_txt[-160:]))
+        check("tn1 `add --tests-mode tdd` naming no `--tests-add` is REFUSED with "
+              "the usage code, the line names both ways out, and the plan is "
+              "byte-identical - it used to exit 0 with a NOTE and write the task, "
+              "which left an executor told to prove a red first with nothing to "
+              "prove it with: %r" % ((code, _txt_tdd[-300:]),),
+              code == M.E_USAGE and "--tests-add" in _txt_tdd
+              and "--tests-mode" in _txt_tdd and "regression|gate-only" in _txt_tdd
+              and "given with --tests-mode" in _txt_tdd
+              and open(_tdd_mp, "rb").read() == _tdd_before)
+        # THE ALLOW TWINS, which are what fail if the refusal over-fires: the
+        # same call naming a case, and the same call naming either other mode.
+        for _tn_args, _tn_want in (
+                (["--tests-mode", "tdd", "--tests-add",
+                  "tests/named.test.ts: it is named"], "tdd"),
+                (["--tests-mode", "regression"], "regression"),
+                (["--tests-mode", "gate-only"], "gate-only")):
+            _tn_proj, _tn_mp = mk("a-tdd-twin-" + _tn_want, base_manifest())
+            code, _tn_txt = run(["add", "Twin " + _tn_want, "--phase", "P2",
+                                 "--project-dir", _tn_proj] + _tn_args)
+            check("tn1b ALLOW: `add` under %s with %s is written, not refused: %r"
+                  % (_tn_want, _tn_args, (code, _tn_txt[-160:])),
+                  code == 0 and ((task_in(_tn_mp, "P2.4") or {}).get("tests")
+                                 or {}).get("mode") == _tn_want)
+        # `scope` is the other writer of `expectRedFirst`; the refusal is asked of
+        # it when the call SETS the mode, over a task holding no case.
+        _tn_man = base_manifest()
+        _tn_man["phases"][1]["tasks"][1]["tests"] = {
+            "mode": "gate-only", "add": [], "expectRedFirst": False,
+            "gate": ["test"]}
+        _tns_proj, _tns_mp = mk("a-tdd-scope", _tn_man)
+        _tns_before = open(_tns_mp, "rb").read()
+        code, _tns_txt = run(["scope", "P2.3", "--tests-mode", "tdd",
+                              "--project-dir", _tns_proj])
+        check("tn2 `scope --tests-mode tdd` on a task whose tests.add is empty is "
+              "refused with the usage code, naming both ways out, and the plan is "
+              "byte-identical: %r" % ((code, _tns_txt[-300:]),),
+              code == M.E_USAGE and "--tests-add" in _tns_txt
+              and "regression|gate-only" in _tns_txt
+              and open(_tns_mp, "rb").read() == _tns_before)
+        code, _tns_txt = run(["scope", "P2.3", "--tests-mode", "tdd",
+                              "--tests-add", "tests/scoped.test.ts: it holds",
+                              "--project-dir", _tns_proj])
+        check("tn2b ALLOW: the same `scope` naming a case is written, and "
+              "expectRedFirst follows: %r" % ((code, _tns_txt[-160:]),),
+              code == 0 and ((task_in(_tns_mp, "P2.3") or {}).get("tests") or {})
+              .get("expectRedFirst") is True)
         check("t6b ...and the PATH the entry names is in `files`, unioned rather "
               "than left for the operator to type twice - the path and not the "
               "sentence around it: %r" % (t.get("files"),),
@@ -722,7 +761,7 @@ def _add_cases(check):
               and t.get("description") == "why and how")
         code, _txt = run(["add", "Explicit model", "--phase", "P2",
                           "--project-dir", proj, "--risk", "high",
-                          "--model", "sonnet"])
+                          "--model", "sonnet", "--tests-mode", "gate-only"])
         check("t8 an explicit --model wins over the risk escalation",
               code == 0 and (task_in(mpath, "P2.8") or {}).get("model")
               == "sonnet")
@@ -732,12 +771,12 @@ def _add_cases(check):
               (task_in(mpath, "P2.4") or {}).get("skills") == [])
         code, _txt = run(["add", "With skills", "--phase", "P2",
                           "--project-dir", proj,
-                          "--skills", "clean-typescript,web-security"])
+                          "--skills", "clean-typescript,web-security", "--tests-mode", "gate-only"])
         check("s2 --skills a,b lands as the list",
               code == 0 and (task_in(mpath, "P2.9") or {}).get("skills")
               == ["clean-typescript", "web-security"])
         code, _txt = run(["add", "Opted out", "--phase", "P2",
-                          "--project-dir", proj, "--skills", "null"])
+                          "--project-dir", proj, "--skills", "null", "--tests-mode", "gate-only"])
         s3t = task_in(mpath, "P2.10") or {}
         check("s3 --skills null is the explicit opt-out: key present, "
               "value None", code == 0 and "skills" in s3t
@@ -750,7 +789,7 @@ def _add_cases(check):
         # ---- (x) fileIndex -------------------------------------------------
         code, txt = run(["add", "Indexed", "--phase", "P2",
                          "--project-dir", proj,
-                         "--files", "src/a.ts,src/new.ts"])
+                         "--files", "src/a.ts,src/new.ts", "--tests-mode", "gate-only"])
         fidx = (_mio.load_manifest(mpath).get("fileIndex") or {})
         check("x1 an existing fileIndex entry is EXTENDED, other tasks kept",
               code == 0 and fidx.get("src/a.ts") == ["P2.1", "P2.11"])
@@ -778,7 +817,7 @@ def _add_cases(check):
             _fh.write("x\n")
         code, txt = run(["add", "Suffixed and real", "--phase", "P2",
                          "--project-dir", proj, "--json",
-                         "--files", "src/real.ts:5-9,src/still-missing.ts"])
+                         "--files", "src/real.ts:5-9,src/still-missing.ts", "--tests-mode", "gate-only"])
         _x34 = json.loads(txt)
         check("x3 a suffixed entry naming a file that EXISTS does not join "
               "`filesNotOnDisk` under either spelling: %r"
@@ -855,7 +894,7 @@ def _add_cases(check):
         # ---- (r) validator rollback ----------------------------------------
         before = open(mpath, "rb").read()
         code, txt = run(["add", "Bad ref", "--phase", "P2",
-                         "--project-dir", proj, "--blocked-by", "P9.9"])
+                         "--project-dir", proj, "--blocked-by", "P9.9", "--tests-mode", "gate-only"])
         check("r1 a reference the validator refuses -> exit 1 with the "
               "findings", code == 1 and "does not resolve" in txt)
         check("r2 ...and the manifest is rolled back byte-for-byte",
@@ -881,7 +920,7 @@ def _add_cases(check):
         p1_before = open(shard_of["P1"], "rb").read()
         idx_before = open(mpaths, "rb").read()
         code, _txt = run(["add", "Sharded add", "--phase", "P2",
-                          "--project-dir", projs])
+                          "--project-dir", projs, "--tests-mode", "gate-only"])
         check("y1 the task lands in the phase SHARD and survives a reload",
               code == 0 and (task_in(mpaths, "P2.4") or {}).get("title")
               == "Sharded add")
@@ -890,7 +929,7 @@ def _add_cases(check):
         check("y3 no --files -> the index itself is untouched",
               open(mpaths, "rb").read() == idx_before)
         code, _txt = run(["add", "Sharded indexed", "--phase", "P2",
-                          "--project-dir", projs, "--files", "src/new.ts"])
+                          "--project-dir", projs, "--files", "src/new.ts", "--tests-mode", "gate-only"])
         check("y4 --files updates the fileIndex ON THE INDEX",
               code == 0 and (_mio.load_manifest(mpaths).get("fileIndex")
                              or {}).get("src/new.ts") == ["P2.5"])
@@ -900,7 +939,7 @@ def _add_cases(check):
         idx_before2 = open(mpaths, "rb").read()
         code, _txt = run(["add", "Bad", "--phase", "P2",
                           "--project-dir", projs, "--blocked-by", "NOPE",
-                          "--files", "src/x.ts"])
+                          "--files", "src/x.ts", "--tests-mode", "gate-only"])
         check("y5 sharded rollback restores shard AND index byte-for-byte",
               code == 1 and open(shard_of["P2"], "rb").read() == p2_before
               and open(mpaths, "rb").read() == idx_before2)
@@ -951,14 +990,14 @@ def _add_cases(check):
         # NOTHING about the index, or the note becomes a line every plain
         # `add` prints and nobody reads.
         code, ix_quiet_txt = run(["add", "Quiet add", "--phase", "P2",
-                                  "--project-dir", ixp])
+                                  "--project-dir", ixp, "--tests-mode", "gate-only"])
         check("ix4 SECOND-DIRECTION CASE: a write that dirties only the "
               "shard names no tool and no index, because there is nothing "
               "to land: %r" % (ix_quiet_txt[-200:],),
               code == 0 and "commit-task-work.py" not in ix_quiet_txt
               and "DIRTY" not in ix_quiet_txt)
         code, ix_quiet_json_txt = run(["add", "Quiet add json", "--phase",
-                                       "P2", "--project-dir", ixp, "--json"])
+                                       "P2", "--project-dir", ixp, "--json", "--tests-mode", "gate-only"])
         ix_quiet_json = json.loads(ix_quiet_json_txt)
         check("ix5 ...and the JSON key is ABSENT rather than null or empty, "
               "the same 'nothing to say' shape `stdinNotes`/`projectBasis` "
@@ -1083,7 +1122,7 @@ def _add_cases(check):
                                         "status": "in_progress"}]
         projh, mpathh = mk("h-heal", healm)
         code, txt = run(["add", "Heal me", "--phase", "P3",
-                         "--project-dir", projh])
+                         "--project-dir", projh, "--tests-mode", "gate-only"])
         p3 = [p for p in _mio.load_manifest(mpathh)["phases"]
               if p.get("id") == "P3"][0]
         check("h1 a pending phase holding an in_progress task is healed in "
@@ -1104,7 +1143,7 @@ def _add_cases(check):
                                          "status": "in_progress"}]
         projhs, mpathhs = mk("h-heal-sharded", healsh, sharded=True)
         codehs, _txths = run(["add", "Heal me", "--phase", "P3",
-                              "--project-dir", projhs])
+                              "--project-dir", projhs, "--tests-mode", "gate-only"])
         hs_idx = _mio.read_json(mpathhs)
         hs_stub = [s for s in hs_idx["phases"]
                    if isinstance(s, dict) and s.get("id") == "P3"][0]
@@ -1121,7 +1160,7 @@ def _add_cases(check):
         # which is what keeps a phase's WORK out of the shared file.
         hs_before = open(mpathhs, "rb").read()
         codehs2, _txths2 = run(["add", "Second task", "--phase", "P3",
-                                "--project-dir", projhs])
+                                "--project-dir", projhs, "--tests-mode", "gate-only"])
         check("h4 ...and a second write that moves no mirrored key leaves the "
               "index byte-identical - the mirror is refreshed on a phase's own "
               "transition, never on the work inside it, or two phase branches "
@@ -1131,7 +1170,7 @@ def _add_cases(check):
         # ---- (j) --json + the journal ---------------------------------------
         projj, _mj = mk("j-json", base_manifest())
         code, txt = run(["add", "Json add", "--phase", "P2",
-                         "--project-dir", projj, "--json"])
+                         "--project-dir", projj, "--json", "--tests-mode", "gate-only"])
         parsed = None
         try:
             parsed = json.loads(txt)
@@ -1215,7 +1254,7 @@ def _add_cases(check):
                     check("k2b ...but nothing is seized or written yet",
                           open(mpathk, "rb").read() == kb)
                     code, txt = run(["add", "Taken over", "--phase", "P2",
-                                     "--project-dir", projk, "--takeover"])
+                                     "--project-dir", projk, "--takeover", "--tests-mode", "gate-only"])
                     check("k3 --takeover seizes the abandoned lock and writes",
                           code == 0 and (task_in(mpathk, "P2.4") or {}).get("title")
                           == "Taken over")
@@ -1244,7 +1283,7 @@ def _add_cases(check):
         projn_foreign, mpn = mk("n-foreign", base_manifest())
         try:
             _pin(projn_home, projn_home)
-            code, txt = run(["add", "Foreign add", mpn, "--phase", "P2"])
+            code, txt = run(["add", "Foreign add", mpn, "--phase", "P2", "--tests-mode", "gate-only"])
         finally:
             _unpin()
         jm2 = _panel_write._journalmod()
@@ -1264,7 +1303,7 @@ def _add_cases(check):
         projn_f2, mpn2 = mk("n-foreign2", base_manifest())
         projn_h2, _mn2 = mk("n-home2", base_manifest())
         code, _txt = run(["add", "Explicit wins", mpn2, "--phase", "P2",
-                          "--project-dir", projn_h2])
+                          "--project-dir", projn_h2, "--tests-mode", "gate-only"])
         h2rows = [r for r in (jm2.read_all(projn_h2) if jm2 else [])
                   if r.get("action") == "task.add"]
         check("n4 an explicit --project-dir wins over the named manifest's "
@@ -1276,7 +1315,7 @@ def _add_cases(check):
         try:
             _pin(projn_home, projn_home)
             code, _txt = run(["add", "Sharded foreign", mpsh,
-                              "--phase", "P2"])
+                              "--phase", "P2", "--tests-mode", "gate-only"])
         finally:
             _unpin()
         check("n5 a NAMED sharded manifest is writable from a foreign cwd "
@@ -1287,7 +1326,7 @@ def _add_cases(check):
         projn_env, mpe = mk("n-env", base_manifest())
         try:
             _pin(tmp, projn_env)
-            code, _txt = run(["add", "Env project", "--phase", "P2"])
+            code, _txt = run(["add", "Env project", "--phase", "P2", "--tests-mode", "gate-only"])
         finally:
             _unpin()
         check("n6 with nothing named, CLAUDE_PROJECT_DIR answers before the "
@@ -1307,7 +1346,7 @@ def _add_cases(check):
         projb, mpb = mk_bare("n-markerless", base_manifest())
         try:
             _pin(projn_home, projn_home)
-            code, _txt = run(["add", "Markerless", mpb, "--phase", "P2"])
+            code, _txt = run(["add", "Markerless", mpb, "--phase", "P2", "--tests-mode", "gate-only"])
         finally:
             _unpin()
         brows = [r for r in (jm2.read_all(projb) if jm2 else [])
@@ -1324,7 +1363,7 @@ def _add_cases(check):
                                rel="plan.json")
         try:
             _pin(projn_home, projn_home)
-            code, _txt = run(["add", "Bare layout", mpb2, "--phase", "P2"])
+            code, _txt = run(["add", "Bare layout", mpb2, "--phase", "P2", "--tests-mode", "gate-only"])
         finally:
             _unpin()
         jdir = os.path.join(projb2, "journal")
@@ -1413,7 +1452,7 @@ def _add_cases(check):
         # environment-independent - whether an author resolves at all depends
         # on the machine, whether the two agree does not.
         projac, mpac = mk("c-actor", base_manifest())
-        run(["add", "Actor probe", "--phase", "P2", "--project-dir", projac])
+        run(["add", "Actor probe", "--phase", "P2", "--project-dir", projac, "--tests-mode", "gate-only"])
         run(["cancel", "P3", mpac, "--reason", "shelved",
              "--project-dir", projac])
         jmac = _panel_write._journalmod()
@@ -1561,7 +1600,7 @@ def _add_cases(check):
             _fh.write(".field input {\n  outline: none;\n}\n")
         code, _txt = run(["add", "Style the refund form, no pseudo", "--phase",
                           "P2", "--project-dir", projip2,
-                          "--files", "styles/plain.css"])
+                          "--files", "styles/plain.css", "--tests-mode", "gate-only"])
         added2 = (task_in(mpip2, "P2.4") or {}).get("tests", {}).get("add") or []
         check("ip2 RED TWIN: a CSS file with neither pseudo-class gets no "
               "synthesized entry: %r" % (added2,), code == 0 and added2 == [])
@@ -2035,7 +2074,8 @@ def _reshape_cases(check):
             with open(os.path.join(sc_proj, "src", _f), "w") as _fh:
                 _fh.write("x\n")
         code, txt = run(["scope", "P2.3", "--files", "src/b.ts,src/c.ts",
-                         "--tests-mode", "tdd", "--project-dir", sc_proj])
+                         "--tests-mode", "tdd", "--tests-add",
+                         "src/b.ts: the scope holds", "--project-dir", sc_proj])
         _sct = task_in(sc_mp, "P2.3")
         _idx = (_mio.load_manifest(sc_mp).get("fileIndex") or {})
         check("sc1 scope writes the files AND re-derives fileIndex from them - "
@@ -2132,7 +2172,7 @@ def _reshape_cases(check):
               code == 2 and _mv_new in txt and _mv_after == _mv_before)
         code, txt = run(["add", "Py file not written yet", "--phase", "P2",
                          "--project-dir", sc_proj,
-                         "--files", _mv_gone])
+                         "--files", _mv_gone, "--tests-mode", "gate-only"])
         check("mvf2 ...and a `.py` path that exists nowhere, whose basename "
               "exists nowhere either, is still accepted - a file the task is "
               "about to create, which `manifest_moved_files` would file as "
@@ -2335,7 +2375,7 @@ def _reshape_cases(check):
         # touches only its shard, and a write that names the index has given that
         # up whether or not the bytes came out the same.
         code, txt = run(["add", "Sharded add, no stub key moved", "--phase",
-                         "P2", "--project-dir", rns_proj, "--json"])
+                         "P2", "--project-dir", rns_proj, "--json", "--tests-mode", "gate-only"])
         _rns_written = []
         try:
             _rns_written = (json.loads(txt) or {}).get("written") or []
@@ -2766,7 +2806,7 @@ def _reshape_cases(check):
         # became unconditional: a gate resolved to `[]` for every add would satisfy
         # ag1 forever while deleting the inheritance the template is built on.
         code, txt = run(["add", "Ordinary work", "--phase", "P2",
-                         "--project-dir", ag_proj])
+                         "--project-dir", ag_proj, "--tests-mode", "gate-only"])
         _agi = task_in(ag_mp, "P2.5") or {}
         check("ag3 SECOND-DIRECTION CASE: an add with NO gate flag still inherits "
               "the phase's testGate, and says nothing about an empty gate - the "
@@ -2775,7 +2815,7 @@ def _reshape_cases(check):
               code == 0 and (_agi.get("tests") or {}).get("gate") == ["test"]
               and "the gate is EMPTY" not in txt)
         code, txt = run(["add", "Explicit gate", "--phase", "P2",
-                         "--gate", "pytest -q", "--project-dir", ag_proj])
+                         "--gate", "pytest -q", "--project-dir", ag_proj, "--tests-mode", "gate-only"])
         _agg = task_in(ag_mp, "P2.6") or {}
         # NOT about the branch ORDER, which was this case's first claim and was
         # untestable: `_gate_contradiction` refuses the pair, so `--gate` and
@@ -2813,7 +2853,7 @@ def _reshape_cases(check):
               % (sorted(set([ag_add_txt, ag_scope_txt, ag_rt_txt])),),
               ag_add_txt != "" and ag_add_txt == ag_scope_txt == ag_rt_txt)
         code, txt = run(["add", "Into an ungated phase", "--phase", "P3",
-                         "--project-dir", ag_proj])
+                         "--project-dir", ag_proj, "--tests-mode", "gate-only"])
         _agp = task_in(ag_mp, "P3.1") or {}
         check("ag7 the line is printed off the STATE, so a task inheriting an "
               "already-empty phase gate says it too - a creation has no prior "
@@ -2901,7 +2941,7 @@ def _reshape_cases(check):
         # THE SHARPEST ONE: `files` unchanged while another field moves. A fix that
         # returned early on an unchanged files list would lose the other field.
         code, txt = run(["scope", "P2.3", "--files", "src/g.ts",
-                         "--tests-mode", "tdd", "--project-dir", fn_proj])
+                         "--tests-mode", "regression", "--project-dir", fn_proj])
         _fn_last = ((fn_rows()[-1].get("details") or {}).get("changes")
                     if fn_rows() else [])
         check("fn3 an unchanged --files alongside a field that DID move writes the "
@@ -2914,7 +2954,7 @@ def _reshape_cases(check):
               "the only evidence: %r"
               % ((task_in(fn_mp, "P2.3") or {}).get("tests"),),
               ((task_in(fn_mp, "P2.3") or {}).get("tests") or {}).get("mode")
-              == "tdd")
+              == "regression")
 
         # ---- (sf) the three fields `scope` did not reach -----------------------
         # `_build_task` initializes eleven fields. `scope` reached five, the panel's
@@ -3077,7 +3117,7 @@ def _reshape_cases(check):
         # COPIES, and comparing it across two live runs is what goes red if either
         # call site re-spells it.
         code, sf_add_txt = run(["add", "Ready at birth", "--phase", "P2",
-                                "--project-dir", sf_proj])
+                                "--project-dir", sf_proj, "--tests-mode", "gate-only"])
 
         def sf_handoff(text, tid):
             for line in text.splitlines():
@@ -3770,7 +3810,7 @@ def _reshape_cases(check):
               code == 0 and "waiting on: P2 (phase)" in txt
               and "ready now" not in txt)
         code, txt = run(["add", "More of the same", "--phase", "P3",
-                         "--project-dir", pb_proj])
+                         "--project-dir", pb_proj, "--tests-mode", "gate-only"])
         check("pb2 ...and neither does `add`, which reaches the same answer "
               "through the same lookup - both call sites held the owning phase "
               "already and neither was asking it: %r" % (txt[-120:],),
@@ -3797,7 +3837,7 @@ def _reshape_cases(check):
         pbm2["phases"][2]["blockedBy"] = ["P1"]
         pb2_proj, pb2_mp = mk("pb-phaseclear", pbm2)
         code, txt = run(["add", "Ready under a satisfied phase", "--phase", "P3",
-                         "--project-dir", pb2_proj])
+                         "--project-dir", pb2_proj, "--tests-mode", "gate-only"])
         check("pb4 SECOND-DIRECTION CASE: a phase whose OWN blockedBy is done "
               "holds nothing back, so the handoff is printed - the term is "
               "evaluated rather than merely appended: %r" % (txt[-90:],),
@@ -3907,7 +3947,7 @@ def _reshape_cases(check):
         code, txt = run(["add", "Ordinary brief", "--phase", "P2",
                          "--description",
                          "gating on the status, returning it untouched "
-                         "otherwise.", "--project-dir", eb_proj])
+                         "otherwise.", "--project-dir", eb_proj, "--tests-mode", "gate-only"])
         _eb_ok = [t for t in (_mio.tasks_by_id(_mio.load_manifest(eb_mp))
                               or {}).values()
                   if t.get("title") == "Ordinary brief"]
@@ -3921,7 +3961,8 @@ def _reshape_cases(check):
         # The repair itself. `-` is the dialect five ADO scripts here already
         # speak; a brief that comes this way never meets a shell at all.
         code, txt = run_on_stdin(["add", "From stdin", "--phase", "P2",
-                                  "--description", "-",
+                                  "--description", "-", "--tests-mode",
+                                  "gate-only",
                                   "--project-dir", eb_proj], _WHOLE + "\n")
         _eb_in = [t for t in (_mio.tasks_by_id(_mio.load_manifest(eb_mp))
                               or {}).values()
@@ -3934,7 +3975,8 @@ def _reshape_cases(check):
               and _eb_in[0].get("description") == _WHOLE)
         # THE DOOR, and it is what makes refusing defensible rather than a trap.
         code, txt = run_on_stdin(["add", "Gap on purpose", "--phase", "P2",
-                                  "--description", "-",
+                                  "--description", "-", "--tests-mode",
+                                  "gate-only",
                                   "--project-dir", eb_proj], _EATEN + "\n")
         _eb_gap = [t for t in (_mio.tasks_by_id(_mio.load_manifest(eb_mp))
                                or {}).values()
@@ -4066,7 +4108,7 @@ def _reshape_cases(check):
               "-- it is the fix for the SHAPE, not only for backtick damage: "
               "%r" % (gm_brief,),
               run_on_stdin(["add", "Ternary via stdin", "--phase", "P2",
-                            "--description", "-",
+                            "--description", "-", "--tests-mode", "gate-only",
                             "--project-dir", gm_proj], gm_brief + "\n")[0] == 0)
         gm_help = M.build_parser().format_help()
         check("gm6 `--help` on the flag itself now says something -- before "
@@ -4545,7 +4587,8 @@ def _flag_cases(check):
         _vf_seed_proj, _vf_seed_mp = mk_empty("vf-seed")
         _vf_ok = {}
         for _vfargv, _vfwhat in (
-                (["add", "Files ok", "--phase", "P2", "--files", "src/a.ts"],
+                (["add", "Files ok", "--phase", "P2", "--files", "src/a.ts",
+                  "--tests-mode", "gate-only"],
                  "add/--files"),
                 (["add-phase", "Gate ok", "--outcome", "o", "--gate", "true"],
                  "add-phase/--gate"),
@@ -7669,7 +7712,7 @@ def _close_cases(check):
         codetg, txttg = run(
             ["add", "Cache the facet counts", "--phase", "P1",
              "--project-dir", tg_proj, "--files",
-             "src/search/facets.test.ts"])
+             "src/search/facets.test.ts", "--tests-mode", "gate-only"])
         check("tg2 DEFAULT TWO: no case named, so the task's `files` go in "
               "instead - same spelling, same sibling, and the basis says which "
               "of the two it was. A SUITE PATH, deliberately: a gate-only task "
@@ -7730,7 +7773,7 @@ def _close_cases(check):
 
         codetg, txttg = run(
             ["add", "Nothing named at all", "--phase", "P1",
-             "--project-dir", tg_proj])
+             "--project-dir", tg_proj, "--tests-mode", "gate-only"])
         check("tg6 ALLOW CASE at the other end: the sibling IS path-scoped and "
               "this task names no file, so there is nothing to point a gate at - "
               "the wide entry, and a DIFFERENT reason, because `no spelling` and "
@@ -7755,7 +7798,7 @@ def _close_cases(check):
         # ---- the two flags still win, and still say so ------------------------
         codetg, txttg = run(
             ["add", "Explicit", "--phase", "P1", "--project-dir", tg_proj,
-             "--gate", "npx vitest run src/x.test.ts"])
+             "--gate", "npx vitest run src/x.test.ts", "--tests-mode", "gate-only"])
         check("tg8 `--gate` is not a default and is not derived from: what the "
               "caller typed, reported as theirs: %r"
               % ((tg_gate("P1.6"), "from --gate" in txttg),),
@@ -8098,7 +8141,8 @@ def _close_cases(check):
               "gitconfig names as the default branch: %r" % (_tw_heads,),
               _tw_heads == ["main", "main"])
         _tw_argv = (
-            ("add", ["add", "Fresh", "--phase", "P2"]),
+            ("add", ["add", "Fresh", "--phase", "P2", "--tests-mode",
+                     "gate-only"]),
             ("add-phase", ["add-phase", "Later", "--outcome", "it ships"]),
             ("scope", ["scope", "P2.3", "--files", "src/a.ts"]),
             ("start", ["start", "P2.3"]),
@@ -9761,7 +9805,7 @@ def _record_cases(check):
         git(projb, "checkout", "-q", "-b", "feature/x")
         sfx = _id_shape.branch_suffix("feature/x", base_manifest())
         code, txt = run(["add", "On a side branch", "--phase", "P2",
-                         "--project-dir", projb])
+                         "--project-dir", projb, "--tests-mode", "gate-only"])
         check("bs1 a task added on a side branch carries that branch's suffix, so a "
               "second branch adding to P2 cannot mint the same id: %s" % (txt,),
               code == 0 and task_in(mpathb, "P2.4-%s" % sfx) is not None)
@@ -9774,7 +9818,7 @@ def _record_cases(check):
               code == 0 and any(p.get("id") == "P4" for p in
                                 _mio.load_manifest(mpathb)["phases"]))
         code, txt = run(["add", "In the side phase", "--phase", "P4",
-                         "--project-dir", projb])
+                         "--project-dir", projb, "--tests-mode", "gate-only"])
         check("bs3 ...while a task added to it on that branch still carries the suffix: %s"
               % (txt,),
               code == 0 and task_in(mpathb, "P4.1-%s" % sfx) is not None)
@@ -9782,7 +9826,7 @@ def _record_cases(check):
         check("bs4 next-id bug on a side branch prints BUG-<max+1>-<suffix>: %r" % (txt,),
               code == 0 and txt.strip().splitlines()[-1] == "BUG-1-%s" % sfx)
         git(projb, "checkout", "-q", "main")
-        code, txt = run(["add", "On main", "--phase", "P2", "--project-dir", projb])
+        code, txt = run(["add", "On main", "--phase", "P2", "--project-dir", projb, "--tests-mode", "gate-only"])
         check("bs5 SECOND DIRECTION: on the development branch the id is exactly what "
               "it was before - P2.5, no suffix, the number continuing past the "
               "suffixed sibling: %s" % (txt,),
@@ -9861,13 +9905,13 @@ def _record_cases(check):
         git(projc, "checkout", "-q", "-b", "main")
         git(projc, "commit", "-q", "--allow-empty", "-m", "base")
         git(projc, "checkout", "-q", "-b", "feature/p3-parked")
-        code, txt = run(["add", "Found while on P3", "--project-dir", projc])
+        code, txt = run(["add", "Found while on P3", "--project-dir", projc, "--tests-mode", "gate-only"])
         sfc = _id_shape.branch_suffix("feature/p3-parked", two)
         check("cb1 with two phases in_progress, a task added without --phase goes to the "
               "one whose recorded branch is checked out, and says why: %s" % (txt,),
               code == 0 and task_in(mpathc, "P3.1-%s" % sfc) is not None
               and "feature/p3-parked" in txt)
-        code, txt = run(["add", "Found again", "--project-dir", projc, "--json"])
+        code, txt = run(["add", "Found again", "--project-dir", projc, "--json", "--tests-mode", "gate-only"])
         try:
             payload = json.loads(txt)
         except ValueError as exc:
@@ -11102,7 +11146,7 @@ def _record_cases(check):
         with open(mpdr, "rb") as _fh:
             _dr_before = _fh.read()
         code, txt = run(["add", "Would be", "--phase", "P2", "--files", "src/a.ts",
-                         "--dry-run", "--project-dir", projdr])
+                         "--dry-run", "--project-dir", projdr, "--tests-mode", "gate-only"])
         with open(mpdr, "rb") as _fh:
             _dr_after = _fh.read()
         _dr_rows = [r for r in _journal_io.read_all(projdr)
@@ -11113,7 +11157,7 @@ def _record_cases(check):
               code == 0 and "DRY RUN" in txt and "P2.4" in txt
               and _dr_after == _dr_before and _dr_rows == [])
         code, txt = run(["add", "Bad dep", "--phase", "P2", "--depends-on", "P9.9",
-                         "--dry-run", "--project-dir", projdr])
+                         "--dry-run", "--project-dir", projdr, "--tests-mode", "gate-only"])
         with open(mpdr, "rb") as _fh:
             _dr_after2 = _fh.read()
         check("dr2 ...and it VALIDATES what it built: a dependency on nothing is the "
@@ -11122,7 +11166,7 @@ def _record_cases(check):
               code == M.E_INVALID and "FINDING" in txt and "P9.9" in txt
               and _dr_after2 == _dr_before)
         code, txt = run(["add", "Would be", "--phase", "P2", "--dry-run", "--json",
-                         "--project-dir", projdr])
+                         "--project-dir", projdr, "--tests-mode", "gate-only"])
         try:
             _dr_js = json.loads(txt)
         except ValueError:
@@ -11136,7 +11180,8 @@ def _record_cases(check):
         projjr, mpjr = mk("jr-refusals", base_manifest())
         _jr = {}
         for _jrwhat, _jrargv in (
-                ("validator", ["add", "Bad", "--phase", "P2", "--depends-on", "P9.9"]),
+                ("validator", ["add", "Bad", "--phase", "P2", "--depends-on", "P9.9",
+                       "--tests-mode", "gate-only"]),
                 ("argv-gap", ["add", "Gap", "--phase", "P2", "--description",
                               " leading space"]),
                 ("usage", ["add", "No phase", "--phase", "P9"])):
@@ -11159,7 +11204,7 @@ def _record_cases(check):
               and any("P9.9" in f for f in _jr["validator"][1]["findings"])
               and _jr["argv-gap"][0] == 2 and _jr["usage"][0] == 2)
         code, txt = run(["add", "Fine", "--phase", "P2", "--json",
-                         "--project-dir", projjr])
+                         "--project-dir", projjr, "--tests-mode", "gate-only"])
         try:
             _jr_ok = json.loads(txt)
         except ValueError:
@@ -11173,7 +11218,7 @@ def _record_cases(check):
         code, txt = run(["add", "Repeated", "--phase", "P2",
                          "--depends-on", "P2.1", "--depends-on", "P2.3",
                          "--files", "src/a.ts", "--files", "src/b.ts,src/c.ts",
-                         "--project-dir", projlf])
+                         "--project-dir", projlf, "--tests-mode", "gate-only"])
         _lf_t = task_in(mplf, "P2.4") or {}
         check("lf1 a list flag REPEATS and still splits on commas: two --depends-on "
               "and a mixed --files land as one list each, in order: %r"
@@ -11262,7 +11307,7 @@ def _record_cases(check):
         _cg_texts = ("params :id and :key are validated",
                      "the route takes :slug and :_token")
         _cg = [run(["add", "Colon %d" % i, "--phase", "P2", "--description", t,
-                    "--project-dir", projcg])[0] for i, t in enumerate(_cg_texts)]
+                    "--project-dir", projcg, "--tests-mode", "gate-only"])[0] for i, t in enumerate(_cg_texts)]
         _cg_stored = sorted(t.get("description") for t in
                             _mio.tasks_by_id(_mio.load_manifest(mpcg)).values()
                             if (t.get("title") or "").startswith("Colon"))
@@ -11328,7 +11373,7 @@ def _record_cases(check):
         projgd, _mpgd = mk("gd-dir", base_manifest())
         os.makedirs(os.path.join(projgd, "src"), exist_ok=True)
         code, txt = run(["add", "Dir gate", "--phase", "P2", "--gate", "src",
-                         "--project-dir", projgd])
+                         "--project-dir", projgd, "--tests-mode", "gate-only"])
         _gd = [ln for ln in txt.splitlines() if "directory" in ln and "src" in ln]
         check("gd1 a gate entry that is one token, no buildCommands key, and a "
               "DIRECTORY in the project tree is warned about - it names no command "
@@ -11344,7 +11389,7 @@ def _record_cases(check):
         # rather than the absence of a directory.
         os.makedirs(os.path.join(projgd, "test"), exist_ok=True)
         code, txt = run(["add", "Key gate", "--phase", "P2", "--gate", "test",
-                         "--gate", "pytest src", "--project-dir", projgd])
+                         "--gate", "pytest src", "--project-dir", projgd, "--tests-mode", "gate-only"])
         check("gd3 SECOND DIRECTION: a buildCommands key and a command that merely "
               "NAMES a directory draw no such warning: %s" % (txt[-200:],),
               code == 0 and not [ln for ln in txt.splitlines()
@@ -11382,7 +11427,7 @@ def _record_cases(check):
         projrv2, mprv2 = mk("rv-move-reissue", base_manifest())
         run(["move", "P2.3", "--to", "P3", "--project-dir", projrv2])
         code, txt = run(["add", "After the move", "--phase", "P2", "--json",
-                         "--project-dir", projrv2])
+                         "--project-dir", projrv2, "--tests-mode", "gate-only"])
         try:
             _rv2_id = json.loads(txt).get("id")
         except ValueError:
@@ -11498,7 +11543,7 @@ def _record_cases(check):
         code, txt = run(["scope", "P2.3", "--files", "src/q.ts:10-20",
                          "--project-dir", projrvx])
         code2, txt2 = run(["add", "Ranged", "--phase", "P2", "--files",
-                           "src/r.ts:1-5", "--project-dir", projrvx])
+                           "src/r.ts:1-5", "--project-dir", projrvx, "--tests-mode", "gate-only"])
         _rvx = _mio.load_manifest(mprvx).get("fileIndex") or {}
         check("fx1 `scope` and `add` key a `:line-range` entry's fileIndex row by the "
               "PATH - the key the plan gate and the validator match on: %r" % (_rvx,),
@@ -12065,7 +12110,7 @@ def _record_cases(check):
                                              "FAIL <path> header(s)")}]})
         codeff, txtff = run(
             ["add", "Fix on a jest-shaped row", "--phase", "P1",
-             "--project-dir", ff_proj, "--failing-from", "RUN-JEST"])
+             "--project-dir", ff_proj, "--failing-from", "RUN-JEST", "--tests-mode", "gate-only"])
         check("ff2 MUTATION GUARD (dg21): the suite is read off "
               "`failingSuites`, a FILE, never off `failing`, a CHECK's own "
               "title with no path in it at all: %r"
@@ -12234,7 +12279,7 @@ def _record_cases(check):
         try:
             codesp, txtsp = run(
                 ["add", "Fix read through the spy", "--phase", "P1",
-                 "--project-dir", ff_proj, "--failing-from", "RUN-VITEST"])
+                 "--project-dir", ff_proj, "--failing-from", "RUN-VITEST", "--tests-mode", "gate-only"])
         finally:
             _ff_ev.named_failing_suites = _sp_real
         check("ff9 the failing-from gate is read through "
@@ -12326,7 +12371,7 @@ def _record_cases(check):
 
         coderr, txtrr = run(
             ["add", "Fix the old suite", "--phase", "P1",
-             "--project-dir", rr_proj, "--failing-from", "RUN-REL"])
+             "--project-dir", rr_proj, "--failing-from", "RUN-REL", "--tests-mode", "gate-only"])
         check("ff10 RED-FIRST: a runner that names its suite relative to its "
               "own directory (`test_old.py`) gets the one tracked path it "
               "names, spelled from the project root the gate runs in - not "
@@ -12363,7 +12408,7 @@ def _record_cases(check):
 
         coderr, txtrr = run(
             ["add", "Fix the root suite", "--phase", "P1",
-             "--project-dir", rr_proj, "--failing-from", "RUN-ROOT"])
+             "--project-dir", rr_proj, "--failing-from", "RUN-ROOT", "--tests-mode", "gate-only"])
         check("ff12 ONE RULE FOR AMBIGUITY: a spelling that exists from the "
               "project root while a deeper tracked file ends in it too is "
               "ambiguous - the resolver's own rule, that an exact-equal path "
@@ -12415,7 +12460,7 @@ def _record_cases(check):
 
         coderr, txtrr = run(
             ["add", "Fix from an absolute path inside", "--phase", "P1",
-             "--project-dir", rr_proj, "--failing-from", "RUN-ABSIN"])
+             "--project-dir", rr_proj, "--failing-from", "RUN-ABSIN", "--tests-mode", "gate-only"])
         check("ff16 an ABSOLUTE spelling inside the project is written "
               "relative to it - no machine path reaches the plan: %r"
               % ((coderr, rr_tests("P1.7").get("gate")),),
@@ -12426,7 +12471,7 @@ def _record_cases(check):
 
         coderr, txtrr = run(
             ["add", "Fix from an absolute path outside", "--phase", "P1",
-             "--project-dir", rr_proj, "--failing-from", "RUN-ABSOUT"])
+             "--project-dir", rr_proj, "--failing-from", "RUN-ABSOUT", "--tests-mode", "gate-only"])
         check("ff17 an ABSOLUTE spelling OUTSIDE the project is refused with "
               "the reason and gates on the failed step - the file exists, so "
               "only where it lies can refuse it: %r"
@@ -12440,7 +12485,7 @@ def _record_cases(check):
 
         coderr, txtrr = run(
             ["add", "Fix from a dot-slash spelling", "--phase", "P1",
-             "--project-dir", rr_proj, "--failing-from", "RUN-DOT"])
+             "--project-dir", rr_proj, "--failing-from", "RUN-DOT", "--tests-mode", "gate-only"])
         check("ff18 `./test_old.py` is normalized before the resolver reads "
               "it, and pins the one tracked path it names: %r"
               % ((coderr, rr_tests("P1.9").get("gate")),),
@@ -12538,7 +12583,7 @@ def _record_cases(check):
             _ls_after_nogit = len(_ls_calls)
             codeon, _txton = run(
                 ["add", "Fix a suite on disk", "--phase", "P1",
-                 "--project-dir", ff_proj, "--failing-from", "RUN-VITEST"])
+                 "--project-dir", ff_proj, "--failing-from", "RUN-VITEST", "--tests-mode", "gate-only"])
         finally:
             M._worktrees._git = _ls_real
         check("ff14 FAIL LOUD: where git cannot list the tracked files, a "
@@ -13972,11 +14017,28 @@ def _success_line_cases(check):
     # What the write itself decided survives the short form: the gate basis,
     # the next command, and a warning about the id it wrote. A warning about
     # another id was there before the write and is still dropped.
+    #
+    # THE WARNING IS ONE A NEW TASK CAN STILL EARN: a project recording how its
+    # runner takes a subset and a task naming no file to point it at is left on
+    # the phase's wide gate with an unanswered basis, which the validator names
+    # per task. (A tdd task naming no case used to be the example; it is
+    # refused at the write now, so it can no longer be the one the add earns.)
     held = project("held")
-    _cli(["add", "Earlier", "--phase", "P1", "--files", "src/c.ts",
-          "--tests-mode", "tdd"], held)
-    acode, added = _cli(["add", "Later", "--phase", "P1", "--files", "src/b.ts",
-                         "--tests-mode", "tdd"], held)
+    _held_mp = os.path.join(held, "docs", "audit", "audit-plan.json")
+    _held_doc = _mio.read_json(_held_mp)
+    _held_doc["meta"]["phaseGate"] = {"derived": {
+        "spelling": "runner {paths}", "verifiedOn": None}}
+    # THE EARLIER TASK IS A LEGACY ONE, written by hand: a plan from before the
+    # refusal can still hold a tdd task naming no case, and its warning is
+    # worded differently from the new task's, so the two do not fold into one
+    # grouped line that names both.
+    _held_doc["phases"][0]["tasks"].append({
+        "id": "P1.2", "title": "Earlier", "status": "pending",
+        "tests": {"mode": "tdd", "add": [], "expectRedFirst": True,
+                  "gate": ["test"], "gateBasis": "declared"}})
+    _panel_write._atomic_write_json(_held_mp, _held_doc)
+    acode, added = _cli(["add", "Later", "--phase", "P1",
+                         "--tests-mode", "regression"], held)
     alines = added.splitlines()
     check("sl6 an `add` keeps, beside its headline, the gate basis, the ready "
           "line and the warning naming the task it added, and drops the "
@@ -19762,7 +19824,8 @@ def _change_kind_discipline_cases(check):
     try:
         proj, mpath = project("feature")
         code, text = verb(proj, "add", "Add a new export button",
-                          "--phase", "P1",
+                          "--phase", "P1", "--tests-add",
+                          "tests/export.test.ts: it downloads the CSV",
                           "--description", "lets the user download a CSV")
         t = task(mpath)
         check("ck1 a planned task that adds behaviour, naming no mode and no "
@@ -19772,6 +19835,18 @@ def _change_kind_discipline_cases(check):
               code == 0 and (t.get("tests") or {}).get("mode") == "tdd"
               and (t.get("tests") or {}).get("expectRedFirst") is True
               and "tdd" in notes(t))
+
+        # THE DERIVED DEFAULT, WITH NO CASE: refused, and the line says the mode
+        # was never typed and which word of the title chose it.
+        proj, mpath = project("feature-no-case")
+        code, text = verb(proj, "add", "Add a new export button",
+                          "--phase", "P1")
+        check("ck1b a title that reads as a change, with no mode and no case, is "
+              "refused naming that the mode was DERIVED and the title reading "
+              "that chose it, and writes nothing: %r" % ((code, text[-420:]),),
+              code == 2 and "derived, not typed" in text
+              and "tdd by default" in text and "--tests-add" in text
+              and "--tests-mode" in text and not task(mpath))
 
         proj, mpath = project("refactor")
         code, text = verb(proj, "add", "Refactor the export module",
@@ -19801,6 +19876,7 @@ def _change_kind_discipline_cases(check):
         proj, mpath = project("explicit-not-overridden")
         code, text = verb(proj, "add", "Refactor the export module",
                           "--phase", "P1", "--tests-mode", "tdd",
+                          "--tests-add", "tests/export.test.ts: it formats",
                           "--description", "extract the shared formatter, no "
                           "behaviour change")
         t = task(mpath)
@@ -19827,7 +19903,8 @@ def _change_kind_discipline_cases(check):
                  "refactor the formatter and extract the CSV writer, update "
                  "the docs and a comment")):
             proj, mpath = project("head-" + key)
-            argv = ["add", title, "--phase", "P1"]
+            argv = ["add", title, "--phase", "P1", "--tests-add",
+                    "tests/head.test.ts: the case the title's mode owes"]
             if desc:
                 argv += ["--description", desc]
             code, text = verb(proj, *argv)
@@ -19928,7 +20005,8 @@ def _introduces_cases(check):
     try:
         proj, mpath = project("dep")
         code, text = verb(proj, "add", "Add next-intl", "--phase", "P1", "--files",
-                          "proxy.ts", "--introduces", "dependency:next-intl")
+                          "proxy.ts", "--introduces", "dependency:next-intl",
+                          "--tests-mode", "gate-only")
         t = tasks(mpath).get("P1.2") or {}
         check("cz1 add --introduces dependency:next-intl on a pnpm repo writes "
               "package.json and pnpm-lock.yaml into `files` AND `fileIndex`, after "
@@ -19942,7 +20020,8 @@ def _introduces_cases(check):
               len(rows) == 1 and "pnpm-lock.yaml" in rows[0] and "next-intl" in rows[0])
 
         proj, mpath = project("dep-allow")
-        code, text = verb(proj, "add", "Plain", "--phase", "P1", "--files", "proxy.ts")
+        code, text = verb(proj, "add", "Plain", "--phase", "P1", "--files", "proxy.ts",
+                          "--tests-mode", "gate-only")
         t = tasks(mpath).get("P1.2") or {}
         check("cz3 ALLOW: without the flag nothing is added - files is what was "
               "declared and the index holds no companion: %r" % ((t.get("files"),),),
@@ -19960,7 +20039,8 @@ def _introduces_cases(check):
               and open(mpath, "rb").read() == before)
 
         proj, mpath = project("scope")
-        verb(proj, "add", "Strings", "--phase", "P1", "--files", "proxy.ts")
+        verb(proj, "add", "Strings", "--phase", "P1", "--files", "proxy.ts",
+             "--tests-mode", "gate-only")
         code, text = verb(proj, "scope", "P1.2", "--introduces", "user-strings")
         t = tasks(mpath).get("P1.2") or {}
         check("cz5 scope --introduces user-strings widens the task onto every "
@@ -20400,7 +20480,8 @@ def _introduces_cases(check):
 
         proj, mpath = project("fx-record-scope")
         write(proj, "src/a.ts")
-        verb(proj, "add", "Plain", "--phase", "P1", "--files", "src/a.ts")
+        verb(proj, "add", "Plain", "--phase", "P1", "--files", "src/a.ts",
+             "--tests-mode", "gate-only")
         before = open(mpath, "rb").read()
         code, text = verb(proj, "scope", "P1.2", "--files",
                           "src/a.ts,docs/audit/audit-plan.json")
@@ -21057,15 +21138,12 @@ def _batch_fix_cases(check):
                                     ("gate-only", False, False),
                                     ("gate-only", False, False)])
 
-        # ---- the add-time NOTE follows the stored field, not the mode ---------
+        # ---- the add-time refusal follows the stored field, not the mode -------
         # Both tasks below are tdd with an empty tests.add; only the stored
         # expectRedFirst differs (a fix task is born false, a planned one true).
-        # The twin is the mutant that keys the NOTE on the mode again: it would
-        # print for the fix task; one that never prints would miss the planned one.
-        # `--verbose`: the short form keeps only the lines naming an id the
-        # write decided, and drops this one, so a case reading the short form
-        # would pass whichever way the NOTE is keyed.
-        note = "NOTE: mode is 'tdd' and tests.add is empty"
+        # The twin is the mutant that keys the refusal on the mode again: it would
+        # refuse the fix task; one that never refuses would write the planned one.
+        refusal = "tests.add names no case to prove it by"
         proj, mpath = project("noteowed", findings[3:4], ())
         code_f, txt_f = _cli_in(["add", "fix it", "--phase", "P1", "--fixes",
                                  "P1-R4", "--verbose"], proj, "")
@@ -21074,17 +21152,30 @@ def _batch_fix_cases(check):
         txt_f, txt_p = " ".join(txt_f.split()), " ".join(txt_p.split())
         tasks, _named = state(mpath)
         mode_f = (tasks.get("P1.2") or {}).get("tests") or {}
-        mode_p = (tasks.get("P1.3") or {}).get("tests") or {}
-        check("bx13 a tdd fix task born with expectRedFirst false is not told to "
-              "name a case to prove a red by, while the planned tdd task with an "
-              "empty tests.add (expectRedFirst true) still is: %r"
+        check("bx13 a tdd fix task born with expectRedFirst false is not refused "
+              "for naming no case, while the planned tdd task with an empty "
+              "tests.add (expectRedFirst true) is refused and never written: %r"
               % ((code_f, code_p, mode_f.get("mode"), mode_f.get("expectRedFirst"),
-                  mode_p.get("mode"), mode_p.get("expectRedFirst"),
-                  note in txt_f, note in txt_p),),
-              code_f == 0 and code_p == 0
+                  "P1.3" in tasks, refusal in txt_f, refusal in txt_p),),
+              code_f == 0 and code_p == 2
               and (mode_f.get("mode"), mode_f.get("expectRedFirst")) == ("tdd", False)
-              and (mode_p.get("mode"), mode_p.get("expectRedFirst")) == ("tdd", True)
-              and note not in txt_f and note in txt_p)
+              and "P1.3" not in tasks and refusal not in txt_f
+              and refusal in txt_p)
+
+        # ALLOW CASE, with the mode TYPED: a fix task under an explicit tdd and no
+        # case is still written, because `_expects_red_first` is false for it.
+        proj, mpath = project("noteowed-typed", findings[3:4], ())
+        code_t, txt_t = _cli_in(["add", "fix it typed", "--phase", "P1",
+                                 "--fixes", "P1-R4", "--tests-mode", "tdd"],
+                                proj, "")
+        tasks_t, _named_t = state(mpath)
+        mode_t = (tasks_t.get("P1.2") or {}).get("tests") or {}
+        check("tn3 ALLOW: `add --fixes <finding> --tests-mode tdd` with no "
+              "--tests-add is still accepted, born with expectRedFirst false: %r"
+              % ((code_t, mode_t.get("mode"), mode_t.get("expectRedFirst"),
+                  txt_t[-200:]),),
+              code_t == 0 and (mode_t.get("mode"), mode_t.get("expectRedFirst"))
+              == ("tdd", False))
 
         # WHERE THE FIX LIVES: a finding whose `file` LEADS with a test - the
         # case that passes without the fix - is a fix to that test, so a red
@@ -21388,7 +21479,7 @@ def _crossfile_cases(check):
         fx["bugs"] = [a_bug("BUG-1")]
         proj, mpath = mk("xf-link", fx, sharded=True)
         code, txt = run(["add", "Fix BUG-1", "--phase", "P2", "--bug", "BUG-1",
-                         "--files", "src/x.ts", "--project-dir", proj])
+                         "--files", "src/x.ts", "--project-dir", proj, "--tests-mode", "gate-only"])
         linked = bug_of(mpath, "BUG-1")
         check("xf4b ALLOW: an open bug with no task is linked through the normal "
               "flow - both halves in one write, the task's `bugId` in the shard "
@@ -24560,7 +24651,8 @@ def _stale_wide_gate_cases(check):
         add_tdd("cleared", "--tests-add", suite)                   # P2.6
         add_tdd("started", "--tests-add", suite)                   # P2.7
         add_tdd("ran once", "--tests-add", suite)                  # P2.8
-        add_tdd("no paths")                                        # P2.9
+        run(["add", "no paths", "--phase", "P2", "--tests-mode", "regression",
+             "--project-dir", proj])                              # P2.9
         before = dict((t, tests_of(t)) for t in
                       ("P2.4", "P2.5", "P2.6", "P2.7", "P2.8", "P2.9"))
         check("wg1 PRECONDITION: a task added before the project records a "
@@ -24906,7 +24998,7 @@ def _record_run_cases(check):
         ledger = _rr_ev.evidence_dir(proj)
         tests_of = lambda tid: (task_in(mpath, tid) or {}).get("tests") or {}  # noqa: E731
         code, text = run(["add", "Fix the cart total", "--phase", "P1",
-                          "--project-dir", proj, "--failing-from", "RUN-REC"])
+                          "--project-dir", proj, "--failing-from", "RUN-REC", "--tests-mode", "gate-only"])
         check("rrd1 --failing-from a run held ONLY as the phase's record, with no "
               "evidence directory, gates the new task on the suite that run "
               "named as failing, as the same run's ledger row does (ff1): %r"

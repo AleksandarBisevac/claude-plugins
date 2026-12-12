@@ -1562,6 +1562,47 @@ def _owed_case_gate_refusal(tid, phase, task, remedy, at_close=False):
             "Nothing written." % (tid, mode, why, remedy))
 
 
+def _unnamed_case_refusal(tid, task, basis):
+    """The refusal line for a task whose resulting `tests` expect a red first
+    and whose `tests.add` names no case, or None.
+
+    ASKED OF THE RESULTING BLOCK, via `_expects_red_first`, so a fix task
+    (`--fixes`), which is born tdd with nothing it can place, is never asked
+    for a case it cannot have, and `--tests-mode regression|gate-only` is the
+    way out the line names. A red-first expectation with no case is an
+    instruction to prove a red with nothing to prove it by: the validator
+    only warns, and an executor handed the task finds out at its submit.
+
+    `basis` says where the mode came from, because the default is read off the
+    title (`_change_kind_discipline`) and a caller who never typed `tdd` is
+    owed the word that chose it."""
+    tests = task.get("tests") if isinstance(task, dict) else None
+    if not isinstance(tests, dict) or not tests.get("expectRedFirst") \
+            or tests.get("add"):
+        return None
+    return ("[audit-task] REFUSED: %s is tests.mode %s (%s), which expects a "
+            "red first, and tests.add names no case to prove it by -- a "
+            "red-first task with nothing that can go red. Pass --tests-add "
+            "\"<file>: <case>\" to name the case, or --tests-mode "
+            "regression|gate-only if no new test is owed. Nothing written."
+            % (tid, tests.get("mode"), basis))
+
+
+def _mode_basis(typed, settled, title, description):
+    """The clause saying where an `add`'s `tests.mode` came from, for the
+    refusal that names it: the caller's own flag, a default read off the title,
+    or the one a bug / an inline suite settled before the title was asked.
+    `typed` is `--tests-mode` as the caller passed it, `settled` the mode once
+    those stronger signals had run (None when the title is still to decide)."""
+    if typed is not None:
+        return "given with --tests-mode"
+    if settled is None:
+        return "derived, not typed: " + _change_kind_discipline(
+            title, description)[1]
+    return ("derived, not typed: settled from the task's --bug or inline "
+            "suite, which name no case of their own")
+
+
 # What a task not yet closing does about it: either field may be the wrong one.
 _OWED_CASE_WRITE_REMEDY = ("Pass --gate <a command that runs its case> (with "
                            "--replace when it leaves out an entry the gate "
@@ -4431,6 +4472,7 @@ def _locked_add(args, project, config, mpath, title, out):
     if isinstance(phase, int):
         return phase
     phase_id = phase.get("id")
+    typed_mode = args.tests_mode
 
     # `add` reads `--gate-clear` now, so it owes the same refusal the other
     # two verbs give -- asked HERE, in their position: after the target is
@@ -4503,6 +4545,7 @@ def _locked_add(args, project, config, mpath, title, out):
     by_runner = _unit_runner_paths(phase, assembled, project, declared) if fixes else {}
     companions, companion_notes = _companions_for(project, declared, intent, by_runner)
     task_id = _allocate_id(assembled, phase_id, _mint_suffix(mpath, assembled))
+    mode_before_build = args.tests_mode
     task, unnamed_add, gate_basis = _build_task(task_id, title, args, phase,
                                                 assembled, failing_row,
                                                 project, companions,
@@ -4516,7 +4559,11 @@ def _locked_add(args, project, config, mpath, title, out):
         return E_USAGE
     gate_refusal = (_files_gate_refusal(task, phase, assembled)
                     or _owed_case_gate_refusal(task_id, phase, task,
-                                               _OWED_CASE_WRITE_REMEDY))
+                                               _OWED_CASE_WRITE_REMEDY)
+                    or _unnamed_case_refusal(
+                        task_id, task,
+                        _mode_basis(typed_mode, mode_before_build, title,
+                                    args.description)))
     if gate_refusal:
         out(gate_refusal)
         return E_USAGE
@@ -4655,20 +4702,6 @@ def _locked_add(args, project, config, mpath, title, out):
     for line in _gate_directory_notes(project, task["tests"]["gate"],
                                       assembled.get("meta")):
         out(line)
-    if task["tests"]["expectRedFirst"] and not task["tests"]["add"]:
-        # The stored expectation, not the mode: a fix task born tdd with no case
-        # to place has it false (`_expects_red_first`), owes no red, and is not
-        # told to name one.
-        # SAID HERE AS WELL AS BY THE VALIDATOR, and the reason is when. A
-        # live run created two tdd tasks with no case named, and the operator only
-        # noticed later — by which point the plan was written and the work was
-        # being handed to an executor told to prove a red first with nothing to
-        # prove it with. Validation catches it on the next `validate` call; this
-        # catches it in the sentence that says the task was created.
-        out("  NOTE: mode is 'tdd' and tests.add is empty - a red-first task "
-            "naming no case cannot be shown to have gone red. Name it with "
-            "`/audit:task scope %s --tests-add \"<case>\"`, or use --tests-mode "
-            "regression / gate-only if no new test is owed" % (task_id,))
     if not task["tests"]["gate"]:
         # `scope`'s and `retarget`'s rule at the third write site: an empty gate is
         # a designed state and silence over it reads as breakage. It is printed off
@@ -11870,6 +11903,16 @@ def _locked_scope(args, project, config, mpath, tid, out):
             if tests_writes else None)
     if owed:
         out(owed)
+        return E_USAGE
+    # ASKED ONLY WHEN THIS CALL SET THE MODE: a `scope` that moves a gate or a
+    # file on a task an older plan already holds tdd with no case is not the
+    # call that wrote the missing case, and refusing it would lock that task's
+    # other repairs behind this one. Setting the mode is the act that makes
+    # the expectation, so that is where it is asked.
+    unnamed = (_unnamed_case_refusal(tid, node, "given with --tests-mode")
+               if args.tests_mode is not None else None)
+    if unnamed:
+        out(unnamed)
         return E_USAGE
 
     # WHAT THE TWO SURFACES BELOW ANNOUNCE, split once here rather than twice

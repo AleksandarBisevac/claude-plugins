@@ -1578,7 +1578,7 @@
     {
       "id": "P210.4",
       "title": "add and scope refuse a tdd task that names no case to prove red",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Today plugins/audit/scripts/manifest/audit-task.py _build_task's output (~4663-4670) only prints 'NOTE: mode is 'tdd' and tests.add is empty', and _locked_scope (~11349, the derivation ~11696) accepts the same; a whole phase of tdd tasks was added with the case only in the description, and none of its red-first proofs could run (zero of seven proven). Refuse instead: _locked_add (~4402) and _locked_scope exit with the usage code and write nothing when the task's resulting tests expect red-first (_expects_red_first) and tests.add is empty, naming both ways out: --tests-add \"<file>: <case>\" or --tests-mode regression|gate-only. Fix tasks (--fixes) are unaffected because _expects_red_first is already false for them. The default mode comes from _change_kind_discipline, so a plain add whose title reads as a change can be refused - the refusal must say the mode was derived and from what. The validator in _manifest_phases.py (~2114-2122) stays a warning so plans already written do not go red. Check that drive-phase.py's add_fix_tasks (~17466) still adds fix tasks (it adds with --fixes). Many cases in tests/test_audit_task.py add with --tests-mode tdd and no --tests-add (about 34 call sites): give them a case or a mode, do not loosen the refusal. Update plugins/audit/commands/task.md's add help where tests.add is described and PLUGIN-BUILD-GUIDE.md's audit-task section.",
       "files": [
         "plugins/audit/scripts/manifest/audit-task.py",
@@ -1610,14 +1610,14 @@
       "dependsOn": [
         "P210.3"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-12T03:30:40Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -1650,8 +1650,296 @@
           "at": "2026-12-11T10:04:38Z",
           "text": "the quoted refusal wording in run-test-gate.py is kept unchanged",
           "waives": "tools/check-example-ledgers.py"
+        },
+        {
+          "at": "2026-12-12T03:31:22Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-12T03:30:40Z over scope c35da174b7c0"
+        },
+        {
+          "at": "2026-12-12T04:34:15Z",
+          "text": "writer session d54f5fa6-a2bb-4132-85db-37fe02f987f0 round 0: total_cost_usd=3.3267757 (from its own result; stream P210.4.writer.20261212T033253Z.12498.jsonl, runner exit 0)"
+        },
+        {
+          "at": "2026-12-12T04:36:58Z",
+          "text": "drive mark: measured for the start of 2026-12-12T03:30:40Z: \"2026-12-12T04:36:52Z.36e4a0:sha256-eabbcd960c944d0bde00d044a7f3c095\""
+        },
+        {
+          "at": "2026-12-12T04:38:03Z",
+          "text": "set aside before the commit, outside the task's files: tests/test__evidence_io.py, tests/test_commit_task_work.py, tests/test_drive_phase.py - the writer's change kept as .claude/state/set-aside/P210/P210.4-20261212T043759Z.patch (`git apply` it from the checkout's top to take it back) and put back to HEAD; the drive proves and gates the declared work again, then asks the commit again"
+        },
+        {
+          "at": "2026-12-12T04:41:43Z",
+          "text": "drive mark: measured for the start of 2026-12-12T03:30:40Z: \"2026-12-12T04:41:29Z.0e2e9a:sha256-85e4699aeac16bb72b90e483a09528e4\""
         }
-      ]
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P210.4.20261212T033040Z.0.jsonl",
+            "kind": "wait",
+            "ms": 84000,
+            "startedAt": "2026-12-12T03:31:29Z"
+          },
+          {
+            "basis": "durationMs in session record P210.4.20261212T033040Z.0.jsonl",
+            "kind": "writer",
+            "ms": 3670331,
+            "round": 1,
+            "startedAt": "2026-12-12T03:32:53Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-12T04:34:59Z",
+            "ms": 23335,
+            "basis": "selectionMs in run 2026-12-12T04:36:52Z.36e4a0's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-12T04:36:52Z.36e4a0"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-12T04:35:23Z",
+            "ms": 88373,
+            "basis": "durationMs in run 2026-12-12T04:36:52Z.36e4a0's record (run-test-gate --record)",
+            "runId": "2026-12-12T04:36:52Z.36e4a0"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-12T04:38:10Z",
+            "ms": 52885,
+            "basis": "selectionMs in run 2026-12-12T04:41:29Z.0e2e9a's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-12T04:41:29Z.0e2e9a"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-12T04:39:03Z",
+            "ms": 145559,
+            "basis": "durationMs in run 2026-12-12T04:41:29Z.0e2e9a's record (run-test-gate --record)",
+            "runId": "2026-12-12T04:41:29Z.0e2e9a"
+          }
+        ],
+        "firstStartedAt": "2026-12-12T03:30:40Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-12T03:30:40Z",
+        "dirtyPaths": 2,
+        "record": "0b08e87c5f0bcfe242c6e588531cc327"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261212T033040Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "d54f5fa6-a2bb-4132-85db-37fe02f987f0",
+          "record": ".claude/state/sessions/drive/P210.4.20261212T033040Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 3.3267757,
+          "stream": ".claude/state/sessions/P210.4.writer.20261212T033253Z.12498.jsonl",
+          "head": "10cfeb27addefe49a2cbcdc7ef40ad0b380c2679",
+          "startedAt": "2026-12-12T03:32:53Z",
+          "ms": 3670331
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-12T04:41:29Z.0e2e9a",
+        "status": "passed",
+        "durationMs": 145559,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_audit_task.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test_audit_task.py"
+          ],
+          "coverageBasis": "the runner named 8 path(s); the work under test declares 4 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 1/1 and 3 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, plugins/audit/commands/task.md, plugins/audit/scripts/manifest/audit-task.py; breadth: the run named 3 suite path(s) and this task declares 4 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": [
+            {
+              "path": "plugins/audit/commands/task.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            },
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            }
+          ]
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:827504f057810c8b28992d80a9212aad1de27bbdcff68fdc254f12cbfef3aa1b",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          "tests/test__ado_connect.py",
+          "tests/test__ado_conventions.py",
+          "tests/test__ado_drift.py",
+          "tests/test__ado_fetch.py",
+          "tests/test__ado_fields.py",
+          "tests/test__ado_parent.py",
+          "tests/test__ado_tracked.py",
+          "tests/test__affected_tests.py",
+          "tests/test__areas.py",
+          "tests/test__branch.py",
+          "tests/test__claude_home.py",
+          "tests/test__clause_coverage.py",
+          "tests/test__cli_fmt.py",
+          "tests/test__commit_trail.py",
+          "tests/test__config.py",
+          "tests/test__config_rules.py",
+          "tests/test__config_rules_lints.py",
+          "tests/test__decide.py",
+          "tests/test__demo_cast.py",
+          "tests/test__deps.py",
+          "tests/test__doctor_ado.py",
+          "tests/test__doctor_completions.py",
+          "tests/test__doctor_hygiene.py",
+          "tests/test__doctor_policy.py",
+          "tests/test__doctor_report.py",
+          "tests/test__doctor_setup.py",
+          "tests/test__doctor_trail.py",
+          "tests/test__evidence_io.py",
+          "tests/test__evidence_view.py",
+          "tests/test__excerpt.py",
+          "tests/test__filed_returns.py",
+          "tests/test__fmt.py",
+          "tests/test__gate_derive.py",
+          "tests/test__gate_feed.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py",
+          "tests/test__id_refs.py",
+          "tests/test__id_shape.py"
+        ],
+        "deferredDropped": 155,
+        "reuseKey": "1:sha256:e478e1a62709beff13a768359f8cec0bccb402dd43e690178f789fa857d48618",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-12T04:39:03Z",
+        "selectionMs": 52885,
+        "at": "2026-12-12T04:41:29Z",
+        "testedState": {
+          "head": "10cfeb27",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:5453e21e9ec58ff16effc42b4fc2d753116116f6db43da7c3c5fe59acfabb142",
+          "scopeBasis": "4 declared file(s); 4 read, 0 missing",
+          "scopeListDigest": "sha256:f13fafdb2f38847d1d30de7d10fa30abc14c595c4680eb3e2548638f6c8033f9",
+          "dirtyDigest": "sha256:33201b0e808a1f42dbc39ce4c2167f3036846aadf36684e1f18deaf7c66878d3",
+          "dirtyBasis": "git described the tree before the run; 7 dirty path(s)"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 62325,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test_audit_task.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 83022,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 1357,
+              "files": [
+                {
+                  "path": "tests/test_audit_task.py",
+                  "cases": 1357,
+                  "seconds": 653.1
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_audit_task.py 653.1s",
+            "command": "python3 tools/sweep-selftests.py tests/test_audit_task.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-12T04:41:29Z.0e2e9a",
+        "status": "passed",
+        "at": "2026-12-12T04:41:29Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-12T03:30:40Z",
+        "round": 1,
+        "at": "2026-12-12T04:37:42Z",
+        "scopeDigest": "sha256:5453e21e9ec58ff16effc42b4fc2d753116116f6db43da7c3c5fe59acfabb142",
+        "scope": [
+          "plugins/audit/scripts/manifest/audit-task.py",
+          "tests/test_audit_task.py",
+          "plugins/audit/commands/task.md",
+          "PLUGIN-BUILD-GUIDE.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, plugins/audit/commands/task.md, plugins/audit/scripts/manifest/audit-task.py, tests/test__evidence_io.py, tests/test_audit_task.py, tests/test_commit_task_work.py, tests/test_drive_phase.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P210.4 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_audit_task.py: add --tests-mode tdd with no --tests-add exits with the usage code naming --tests-add and --tests-mode, and the plan is byte-identical (red before: exit 0 with a NOTE and the task written)",
+            "tests/test_audit_task.py: scope setting --tests-mode tdd on a task with an empty tests.add is refused (red before: accepted)",
+            "tests/test_audit_task.py: add --fixes <bug> under tdd with no case is still accepted (allow case)"
+          ],
+          "redFirst": {
+            "at": "2026-12-12T04:34:53Z",
+            "basis": "`python3 tests/test_audit_task.py --selftest --stage at1-block --stage ck-block --stage bx-block` in a throwaway tree at HEAD exited 1 with 4 of 163 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - tn1 (house FAIL), tn2 (house FAIL), ck1b (house FAIL), bx13 (house FAIL): SELFTEST FAILED: 159/163 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; no ignored dependency directory linked from the project root; no .npmrc to carry or drop; ran blocks at1-block, ck-block, bx-block of tests/test_audit_task.py, the blocks holding the task's new cases bx13, ck1b, tn1, tn1b, tn2, tn2b, tn3; deadline: 480s, the default - the command is not a sweep naming suites, so there is no recorded cost to size it from; task leg keyed on the declared tests' code without comments (sha256:345e449e1b4161ab0b57a1749a98749bc355bce797adf3bbd2663260148aa300; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-12T04:36:52Z.36e4a0, held for this start, ran the proof's command `python3 tools/sweep-selftests.py tests/test_audit_task.py` as a step of its own, exit 0 over 1357 check(s) - no fewer than the task leg's 163 collected - and named tests/test_audit_task.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "10cfeb27addefe49a2cbcdc7ef40ad0b380c2679",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test_audit_task.py",
+                  "sha256": "sha256:c664901bcfc5ab6cba168a976dd6e51258a584ca71830882efa35744b92e0bf0"
+                }
+              ],
+              "sha256": "sha256:1f2b6af00ddac5e161bf711c855997bdc57a05aec079575668af6e1f3f9745fa"
+            },
+            "fixLegRunId": "2026-12-12T04:36:52Z.36e4a0"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:3ce48eb9a4984e3ee622c41616ab860ee1b2be03443c45f8906a123be836c5c1\",\"dirtyDigest\":\"sha256:8900b814518c36c2cf813a335738259ae1c3bd3211692184dccc45efc052209e\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"89f51ded8bc9d420\",\"plugins/audit/commands/task.md\":\"aaf8969e5aeda8bc\",\"plugins/audit/scripts/manifest/audit-task.py\":\"729d7ad08bce4986\",\"tests/test__evidence_io.py\":\"7c94107c3080c6f9\",\"tests/test_audit_task.py\":\"c664901bcfc5ab6c\",\"tests/test_commit_task_work.py\":\"e3b03ec508170c10\",\"tests/test_drive_phase.py\":\"9293fe4ad7397857\"},\"head\":\"10cfeb27\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"plugins/audit/commands/task.md\",\"plugins/audit/scripts/manifest/audit-task.py\",\"tests/test_audit_task.py\"],\"scopeDigest\":\"sha256:5453e21e9ec58ff16effc42b4fc2d753116116f6db43da7c3c5fe59acfabb142\",\"v\":2}",
+          "writerClaim": "`add` and `scope --tests-mode` now refuse a tdd task that names no case: exit code 2, nothing written, and the line names `--tests-add \"<file>: <case>\"` and `--tests-mode regression|gate-only` as the two ways out. The three new cases are red against the old behaviour and green now. `tests/test_audit_task.py` passes 1357/1357 when run directly, and `--register-citations` and `--prose-numbers` are clean. The sweep run of `tests/test_audit_task.py` plus `tests/test__refs.py` ended 2/3 files ok. The one failure was the checkout's `.claude/state/sessions/P210.4.writer…jsonl` being rewritten, which looks like this live session's own writer-session file; the suites themselves passed.\n\n## What changed\n- **`_unnamed_case_refusal` and `_mode_basis`** in `audit-task.py` build the refusal. `_locked_add` asks it after the gate refusals. `_locked_scope` asks it only when the call itself sets the mode, so a gate or file repair on an older tdd task with no case is not locked behind it.\n- **Derived modes say so.** The line says `given with --tests-mode` for a typed mode. For a title-derived mode it says `derived, not typed:` and quotes the title reading that chose it.\n- **The old `NOTE`** at the end of `_locked_add` could no longer print, so I removed it.\n- **Fix tasks** are unaffected because `_expects_red_first` is already false for them. `drive-phase.py`'s `add_fix_tasks` adds through `--from-file` with `fixes`, so it still adds fix tasks. The validator in `_manifest_phases.py` is untouched and stays a warning.\n- **`task.md`** now says a tdd task must name a case. `measure-context.py --gate` caps `/audit:task add` at 8000 bytes and it already sat at 7999, so I trimmed equal bytes elsewhere in that command; it ends at 7999.\n- **`PLUGIN-BUILD-GUIDE.md`** has a new paragraph on the refusal in the audit-task section.\n\n## Test changes\nThe existing cases that added a task with the default tdd mode and no case now give it a case or a mode. About 60 call sites in `tests/test_audit_task.py` got `--tests-mode gate-only`, `--tests-mode regression` or a `--tests-add`. I also changed call sites in `tests/test__evidence_io.py`, `tests/test_commit_task_work.py` and `tests/test_drive_phase.py`, which other suites reach through `add`.\n\n- **`tn1`** is `add --tests-mode tdd` with no case: exit 2, names both flags, plan byte-identical. It replaces the old note cases.\n- **`tn1b`** is the allow twins: a case, regression and gate-only all still write.\n- **`tn2`** is `scope --tests-mode tdd` over an empty `tests.add`: refused, plan byte-identical. `tn2b` is its allow twin.\n- **`tn3`** is `add --fixes <finding> --tests-mode tdd` with no case: still accepted. This uses a finding id, since `--fixes` takes findings rather than bugs.\n- **Added beyond the three clauses:** `ck1b` covers the derived basis, and `bx13` is rewritten for the new behaviour.\n- **`sl6`** relied on the old tdd-empty warning, so it now seeds a legacy task and earns a different task-named warning.\n- **Red-first:** with the refusal disabled, `tn1`, `tn2`, `ck1b` and `bx13` go red. With it always firing, `tn1b`, `tn2b`, `tn3` and `bx13` go red along with most add cases. The source was restored and checked byte-for-byte.\n\n## Not clean\n- **`add --from-file`** is not asked. The task names only `add` and `scope`, and a tdd batch task with no case is still accepted. Extending it passed `tests/test_audit_task.py`, but I did not run the other suites against it, so I left it out.\n- **Dependant suites:** the sweep over the other suites that call `add` left three reds in `tests/test_commit_task_work.py` and `tests/test_drive_phase.py` after my fixes, and I did not trace any of them to the change.\n  - `lim1` is a 3-second commit-timeout case that returned in 3.9 s while all 22 suites ran in parallel. It looks like a timing flake.\n  - A `tests/test_drive_phase.py` case, named `P125-R156` in the output, reports bypasses at `test_run_test_gate.py` lines 19365 and 19487. I never edited that file.\n  - `tests/test_drive_phase.py`'s `ar-block` stage timed out at 300 s on the first dependants run.\n- **Dependants sweep:** `tests/test_run_test_gate.py` failed the first dependants run only on the same `.claude` writer-session rewrite. It was not rerun after the call-site fixes.\n- **Changelog:** I added no `changelog.d` fragment, since the task declares only four files. The release step will need one.\n\n## Dependants\n- **`full-gate.py`, `run-test-gate.py`, `tests/test__doctor_trail.py`, `tests/test__evidence_io.py`, `tests/test__invariants.py`, `tests/test__scoped_commit.py`, `tests/test_close_phase.py`:** still correct. They import names unchanged by this task. The new helpers only add names, and `_expects_red_first`, `_build_task` and `_build_phase` keep their signatures. `tests/test__evidence_io.py` changed in one way: its `pa10` case adds a task through `at.main` with the default mode, so I gave that call `--tests-mode gate-only`.\n- **`tests/test_audit_task.py`:** changed, as described under Test changes.\n- **Names used elsewhere** (`_acquire_lock`, `_allocate_phase_id`, `_answered_readers`, `_cancel_task`): still correct, untouched.\n- **`PLUGIN-BUILD-GUIDE.md` prose mentions and `verbs-in-full.md`:** still correct. They describe the `review.*` verbs and `trail-since`, which I did not touch.\n- **`manifest-conventions.md`:** still correct, same reason.\n- **`tests/test_commit_task_work.py`:** changed in one place. Its mid-phase `add` call now passes `--tests-mode gate-only`.\n- **`.github/sweep-costs.json`, `tools/affected.py`, `tools/sweep-selftests.py`, `CHANGELOG.md`, `tests/test__filed_returns.py`, `tests/test__suite_command.py`:** still correct. They refer to the suite by path.\n- **`task.md` dependants** (`tools/lints/_refs.py`, `tools/prove-gates.py`, `docs/research/pipeline-cost-design.md`, `_journal_io.py`, `run-test-gate.py`, `audit-status.py`, `tests/test__journal_io.py`, `tests/test__refs.py`): still correct. They reference the file by path or basename. `tests/test__refs.py` passes with the edited text.\n- **`PLUGIN-BUILD-GUIDE.md` dependants** (`before-you-claim/evals/evals.json`, `bugfix/case.yaml`, `guard-stop/case.yaml`, `run-test-gate.py`, `_doctor_hygiene.py`, `tests/test__affected_tests.py`, `tests/test__config.py`, `tests/test__deps.py`): still correct. They reference the guide by name, and no heading or tree line they might parse moved.\n\nclaims:\n1 audit-task.py:1565 `_unnamed_case_refusal` is the refusal the task.md and guide sentences describe. It is wired at `_locked_add` after the gate refusals and at `_locked_scope` after the owed-case check.\n2 Refusal disabled: `tn1`, `tn2`, `ck1b`, `bx13` red. Refusal always firing: `tn1b`, `tn2b`, `tn3`, `bx13` red, and the add cases red. Source restored and `cmp`'d, `__pycache__` purged between runs.\n3 The bare shape is `_build_task(` call sites: `_locked_add` is fixed. The `--from-file` batch is left because the task names only add and scope, and I did not run the other suites against it. The validator warning is left as the task requires.\n4 The rule in task.md is enforced by `_unnamed_case_refusal`, which exits 2. The sentence says \"exits 2 and writes nothing\".\n5 n/a — no property recorded.\n6 n/a — no guard reading a command's spelling.\n7 n/a — no number written into prose.\n\n```json\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_audit_task.py\", \"line\": 528}, \"2\": {\"delivered\": true, \"file\": \"tests/test_audit_task.py\", \"line\": 561}, \"3\": {\"delivered\": true, \"file\": \"tests/test_audit_task.py\", \"line\": 21173}}\n```",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "plugins/audit/commands/task.md",
+            "plugins/audit/scripts/manifest/audit-task.py",
+            "tests/test__evidence_io.py",
+            "tests/test_audit_task.py",
+            "tests/test_commit_task_work.py",
+            "tests/test_drive_phase.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n1 audit-task.py:1565 `_unnamed_case_refusal` is the refusal the task.md and guide sentences describe. It is wired at `_locked_add` after the gate refusals and at `_locked_scope` after the owed-case check.\n2 Refusal disabled: `tn1`, `tn2`, `ck1b`, `bx13` red. Refusal always firing: `tn1b`, `tn2b`, `tn3`, `bx13` red, and the add cases red. Source restored and `cmp`'d, `__pycache__` purged between runs.\n3 The bare shape is `_build_task(` call sites: `_locked_add` is fixed. The `--from-file` batch is left because the task names only add and scope, and I did not run the other suites against it. The validator warning is left as the task requires.\n4 The rule in task.md is enforced by `_unnamed_case_refusal`, which exits 2. The sentence says \"exits 2 and writes nothing\".\n5 n/a — no property recorded.\n6 n/a — no guard reading a command's spelling.\n7 n/a — no number written into prose.",
+          "testsAddGaps": [
+            "tests/test_audit_task.py: add --tests-mode tdd with no --tests-add exits with the usage code naming --tests-add and --tests-mode, and the plan is byte-identical (red before: exit 0 with a NOTE and the task written) - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tests/test_audit_task.py: scope setting --tests-mode tdd on a task with an empty tests.add is refused (red before: accepted) - no case id bound (`casesAdded[1]` is absent or not an id)",
+            "tests/test_audit_task.py: add --fixes <bug> under tdd with no case is still accepted (allow case) - no case id bound (`casesAdded[2]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      }
     },
     {
       "id": "P210.5-meb",
@@ -3149,6 +3437,40 @@
       "startedAt": null,
       "completedAt": null,
       "verifiedBy": []
+    },
+    {
+      "id": "P210.9-meb",
+      "title": "Three test fixtures reach git through the fixture helper, not a checked subprocess call around it",
+      "status": "pending",
+      "description": "tests/test_drive_phase.py's lint case (every .py under tests/ is scanned, and none reaches git through a checked subprocess call outside the fixture helper) is red at the phase head on three lines landed earlier in this phase: tests/test__claude_home.py:189 (a local _git wrapper running subprocess.run on git) and tests/test_run_test_gate.pylines 19365 and 19487 (subprocess.check_output on git rev-parse HEAD). Route each through _harness.git (or the helper the lint names), keeping each fixture's identity and config pairs through its prefix argument as the neighbouring calls already do. The lint case goes green; the suites' own cases stay green. Change tests only.",
+      "files": [
+        "tests/test__claude_home.py",
+        "tests/test_run_test_gate.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__claude_home.py tests/test_run_test_gate.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
     }
   ],
   "request": "Release blockers for 4.0.0, the part that runs beside P208 and the low-batch phase (owner 2026-12-11: everything that can run in parallel runs in parallel). close the release-blocking faults before 4.0.0 (owner: no release over an open med or high fault); group A of the blocker triage: a task gate that defers the suites reading the files it changed lets the next task find their red, and a red at base reaches no writer",
@@ -3185,242 +3507,6 @@
       "word": "block",
       "reason": "red only on the tests-reach-git lint in test_drive_phase, red at base on three fixtures landed earlier in this phase; a fix task is added and this one is unblocked when it lands (its work stays in its wave tree)",
       "at": "2026-12-12T03:29:46Z"
-    },
-    "wave": {
-      "id": "P210-w2",
-      "base": "432f9f750d8e784843b4c2e520010be50b18f650",
-      "tasks": [
-        "P210.3",
-        "P210.6-meb",
-        "P210.7-meb"
-      ],
-      "width": 3,
-      "widthBasis": "executor.waveWidth 3",
-      "held": [
-        "P210.3",
-        "P210.6-meb",
-        "P210.7-meb"
-      ],
-      "records": [
-        "docs/audit/audit-plan.json",
-        "docs/audit/phases/P210.json",
-        "docs/audit/phases/P1.json",
-        "docs/audit/phases/P2.json",
-        "docs/audit/phases/P3.json",
-        "docs/audit/phases/P4.json",
-        "docs/audit/phases/P5.json",
-        "docs/audit/phases/P6.json",
-        "docs/audit/phases/P7.json",
-        "docs/audit/phases/P8.json",
-        "docs/audit/phases/P9.json",
-        "docs/audit/phases/P10.json",
-        "docs/audit/phases/P11.json",
-        "docs/audit/phases/P12.json",
-        "docs/audit/phases/P13.json",
-        "docs/audit/phases/P14.json",
-        "docs/audit/phases/BF1.json",
-        "docs/audit/phases/BF2.json",
-        "docs/audit/phases/P15.json",
-        "docs/audit/phases/P16.json",
-        "docs/audit/phases/P17.json",
-        "docs/audit/phases/P18.json",
-        "docs/audit/phases/P19.json",
-        "docs/audit/phases/P20.json",
-        "docs/audit/phases/P21.json",
-        "docs/audit/phases/P22.json",
-        "docs/audit/phases/P23.json",
-        "docs/audit/phases/P24.json",
-        "docs/audit/phases/P25.json",
-        "docs/audit/phases/P26.json",
-        "docs/audit/phases/P27.json",
-        "docs/audit/phases/P28.json",
-        "docs/audit/phases/P29.json",
-        "docs/audit/phases/P31.json",
-        "docs/audit/phases/P32.json",
-        "docs/audit/phases/P33.json",
-        "docs/audit/phases/P34.json",
-        "docs/audit/phases/P35.json",
-        "docs/audit/phases/P36.json",
-        "docs/audit/phases/P37.json",
-        "docs/audit/phases/P38.json",
-        "docs/audit/phases/P39.json",
-        "docs/audit/phases/P40.json",
-        "docs/audit/phases/P41.json",
-        "docs/audit/phases/P42.json",
-        "docs/audit/phases/P43.json",
-        "docs/audit/phases/P44.json",
-        "docs/audit/phases/P45.json",
-        "docs/audit/phases/P46.json",
-        "docs/audit/phases/P47.json",
-        "docs/audit/phases/P48.json",
-        "docs/audit/phases/P49.json",
-        "docs/audit/phases/P50.json",
-        "docs/audit/phases/P51.json",
-        "docs/audit/phases/P52.json",
-        "docs/audit/phases/P53.json",
-        "docs/audit/phases/P54.json",
-        "docs/audit/phases/P55.json",
-        "docs/audit/phases/P56.json",
-        "docs/audit/phases/P57.json",
-        "docs/audit/phases/P58.json",
-        "docs/audit/phases/P59.json",
-        "docs/audit/phases/P60.json",
-        "docs/audit/phases/P61.json",
-        "docs/audit/phases/P62.json",
-        "docs/audit/phases/P63.json",
-        "docs/audit/phases/P64.json",
-        "docs/audit/phases/P65.json",
-        "docs/audit/phases/P66.json",
-        "docs/audit/phases/P67.json",
-        "docs/audit/phases/P68.json",
-        "docs/audit/phases/P69.json",
-        "docs/audit/phases/P70.json",
-        "docs/audit/phases/P71.json",
-        "docs/audit/phases/P72.json",
-        "docs/audit/phases/P73.json",
-        "docs/audit/phases/P74.json",
-        "docs/audit/phases/P75.json",
-        "docs/audit/phases/P76.json",
-        "docs/audit/phases/P77.json",
-        "docs/audit/phases/P78.json",
-        "docs/audit/phases/P79.json",
-        "docs/audit/phases/P80.json",
-        "docs/audit/phases/P81.json",
-        "docs/audit/phases/P82.json",
-        "docs/audit/phases/P83.json",
-        "docs/audit/phases/P85.json",
-        "docs/audit/phases/P86.json",
-        "docs/audit/phases/P84.json",
-        "docs/audit/phases/P87.json",
-        "docs/audit/phases/P88.json",
-        "docs/audit/phases/P89.json",
-        "docs/audit/phases/P90.json",
-        "docs/audit/phases/P91.json",
-        "docs/audit/phases/P92.json",
-        "docs/audit/phases/P93.json",
-        "docs/audit/phases/P94.json",
-        "docs/audit/phases/P95.json",
-        "docs/audit/phases/P96.json",
-        "docs/audit/phases/P97.json",
-        "docs/audit/phases/P98.json",
-        "docs/audit/phases/P99.json",
-        "docs/audit/phases/P100.json",
-        "docs/audit/phases/P101.json",
-        "docs/audit/phases/P102.json",
-        "docs/audit/phases/P103.json",
-        "docs/audit/phases/P104.json",
-        "docs/audit/phases/P105.json",
-        "docs/audit/phases/P106.json",
-        "docs/audit/phases/P107.json",
-        "docs/audit/phases/P108.json",
-        "docs/audit/phases/P109.json",
-        "docs/audit/phases/P110.json",
-        "docs/audit/phases/P111.json",
-        "docs/audit/phases/P112.json",
-        "docs/audit/phases/P113.json",
-        "docs/audit/phases/P114.json",
-        "docs/audit/phases/P115.json",
-        "docs/audit/phases/P116.json",
-        "docs/audit/phases/P117.json",
-        "docs/audit/phases/P118.json",
-        "docs/audit/phases/P119.json",
-        "docs/audit/phases/P120.json",
-        "docs/audit/phases/P121.json",
-        "docs/audit/phases/P122.json",
-        "docs/audit/phases/P123.json",
-        "docs/audit/phases/P124.json",
-        "docs/audit/phases/P126.json",
-        "docs/audit/phases/P127.json",
-        "docs/audit/phases/P125.json",
-        "docs/audit/phases/P128.json",
-        "docs/audit/phases/P129.json",
-        "docs/audit/phases/P130.json",
-        "docs/audit/phases/BF3.json",
-        "docs/audit/phases/BF4.json",
-        "docs/audit/phases/P131.json",
-        "docs/audit/phases/P132.json",
-        "docs/audit/phases/P133.json",
-        "docs/audit/phases/P134.json",
-        "docs/audit/phases/P135.json",
-        "docs/audit/phases/P136.json",
-        "docs/audit/phases/P137.json",
-        "docs/audit/phases/P138.json",
-        "docs/audit/phases/P139.json",
-        "docs/audit/phases/P140.json",
-        "docs/audit/phases/P141.json",
-        "docs/audit/phases/P142.json",
-        "docs/audit/phases/P143.json",
-        "docs/audit/phases/P144.json",
-        "docs/audit/phases/P145.json",
-        "docs/audit/phases/P146.json",
-        "docs/audit/phases/P147.json",
-        "docs/audit/phases/P148.json",
-        "docs/audit/phases/P149.json",
-        "docs/audit/phases/P150.json",
-        "docs/audit/phases/P151.json",
-        "docs/audit/phases/P152.json",
-        "docs/audit/phases/P153.json",
-        "docs/audit/phases/P154.json",
-        "docs/audit/phases/P155.json",
-        "docs/audit/phases/P156.json",
-        "docs/audit/phases/P157.json",
-        "docs/audit/phases/P158.json",
-        "docs/audit/phases/P159.json",
-        "docs/audit/phases/P160.json",
-        "docs/audit/phases/P161.json",
-        "docs/audit/phases/P162.json",
-        "docs/audit/phases/P163.json",
-        "docs/audit/phases/P164.json",
-        "docs/audit/phases/P165.json",
-        "docs/audit/phases/P166.json",
-        "docs/audit/phases/P167.json",
-        "docs/audit/phases/P168.json",
-        "docs/audit/phases/P169.json",
-        "docs/audit/phases/P170.json",
-        "docs/audit/phases/P171.json",
-        "docs/audit/phases/P172.json",
-        "docs/audit/phases/P173.json",
-        "docs/audit/phases/P174.json",
-        "docs/audit/phases/P175.json",
-        "docs/audit/phases/P176.json",
-        "docs/audit/phases/P177.json",
-        "docs/audit/phases/P178.json",
-        "docs/audit/phases/P179.json",
-        "docs/audit/phases/P180.json",
-        "docs/audit/phases/P181.json",
-        "docs/audit/phases/P182.json",
-        "docs/audit/phases/P183.json",
-        "docs/audit/phases/P184.json",
-        "docs/audit/phases/P185.json",
-        "docs/audit/phases/P186.json",
-        "docs/audit/phases/P187.json",
-        "docs/audit/phases/P188.json",
-        "docs/audit/phases/P189.json",
-        "docs/audit/phases/P190.json",
-        "docs/audit/phases/P191.json",
-        "docs/audit/phases/P192.json",
-        "docs/audit/phases/P193.json",
-        "docs/audit/phases/P194.json",
-        "docs/audit/phases/P195.json",
-        "docs/audit/phases/P196.json",
-        "docs/audit/phases/P197.json",
-        "docs/audit/phases/P198.json",
-        "docs/audit/phases/P199.json",
-        "docs/audit/phases/P200.json",
-        "docs/audit/phases/P201.json",
-        "docs/audit/phases/P202.json",
-        "docs/audit/phases/P203.json",
-        "docs/audit/phases/P204.json",
-        "docs/audit/phases/P205.json",
-        "docs/audit/phases/P206.json",
-        "docs/audit/phases/P207.json",
-        "docs/audit/journal",
-        "docs/audit/evidence/returns"
-      ],
-      "retired": [
-        "P210.3",
-        "P210.6-meb"
-      ]
     }
   },
   "ci": {

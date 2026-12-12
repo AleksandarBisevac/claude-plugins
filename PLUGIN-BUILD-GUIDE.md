@@ -8660,6 +8660,17 @@ suite, its cases in the file they test — makes the task `regression` and says 
 (`_inline_suite_discipline`); `scope` gives the same default to a task whose mode is absent or
 `gate-only`, and leaves one somebody made `tdd` alone.
 
+**A tdd task names its case, or the write is refused.** `add` and `scope --tests-mode` ask
+`_unnamed_case_refusal` of the `tests` block the call leaves: when `_expects_red_first` holds
+(tdd, and for a `--fixes` task also a named case, so fix tasks are never asked) and `tests.add`
+is empty, the verb exits 2 with the usage code and writes nothing, naming `--tests-add "<file>:
+<case>"` and `--tests-mode regression|gate-only` as the two ways out. With no `--tests-mode` the
+mode is the title's reading (`_change_kind_discipline`), so the line says the mode was derived and
+quotes the clause that chose it (`_mode_basis`); a typed mode is reported as given. `scope` asks it
+only when the call sets the mode, so a gate or file repair on a task an older plan holds tdd with
+no case is not locked behind it. The validator's warning in `_manifest_phases.py` stays a warning,
+so a plan written before this keeps validating; the `add --from-file` batch is not asked.
+
 **Every option that repeats is read once, by `read_list_flags`, before any verb's door.**
 `LIST_FLAG_READINGS` gives each such option a reading: `split` for the id and path lists, where
 a comma separates entries, a one-entry-per-flag reading for `--tests-add`, the gate flags,
