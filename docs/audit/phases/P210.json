@@ -3430,7 +3430,7 @@
     {
       "id": "P210.8-meb",
       "title": "A bug no task links rides the next commit that carries the plan",
-      "status": "in_progress",
+      "status": "done",
       "description": "A bug close (plugins/audit/scripts/manifest/audit-task.py _locked_bug_close ~15729-15800) writes only the index's bugs[] (index_fields=('bugs',)); a task commit carries the index part its phase owns through plugins/audit/scripts/manifest/_invariants.py owned_index (~592-665), which takes a bug row only when a task in the phase shard links it (task.bugId) and the bug's taskId names that task back. A bug with taskId None - the case observed, a CI-red bug closed by hand - is owned by no task commit, _index_dirty_note returns None for a one-file write, and only a whole-mode state commit carries it: the closed bug stayed open in every committed SHA after the close and reddened the status gate of each of those CI runs until a hand state commit. Fix: owned_index also takes, whole from the source index, a bug whose taskId is None or names no task of any shard and whose row differs from the base index, and reports it in changes['bugLinks'] with no task; commit_scope (_invariants ~667) uses the same function, so the commit writer and the grader stay one rule. _locked_bug_close and bug add print one line saying the next commit that carries the plan carries the row. Consequence to state in the commit: a filed bug with no task now reaches the branch with the next task commit, so a filed high bug reddens CI there - which is what the status gate is for. Update commit-task-work.py's docstring (~38-45, what a task commit stages) and PLUGIN-BUILD-GUIDE.md's _invariants section. The implementation already exists and passed this gate: apply <home>/dev/audit-plugin/p210-work/work.patch with git apply (the whole change, kept outside the repository; <home> is your home directory), copy changelog.d/P210.3.fixed.md from <home>/dev/audit-plugin/p210-work/ into changelog.d/ under this task's id, then verify the change against this description, run the gate, and fix anything the gate or the tests.add cases show missing.",
       "files": [
         "plugins/audit/scripts/governance/_invariants.py",
@@ -3464,14 +3464,18 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "5652a0e2591a",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P210.3.fixed.md, plugins/audit/scripts/governance/_invariants.py, plugins/audit/scripts/governance/_scoped_commit.py, plugins/audit/scripts/governance/commit-task-work.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__invariants.py, tests/test_audit_task.py, tests/test_commit_task_work.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P210.8-meb written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-12T04:46:17Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-12T05:41:25Z",
+      "verifiedBy": [
+        "tests/test__invariants.py: owned_index over a source index in which a bug with taskId None was closed returns a document carrying the closed row (red before: the base's open row is kept)",
+        "tests/test_commit_task_work.py: a task commit made after closing an unlinked bug holds that bug closed in bugs[] at the new commit (git show) (red before: still open there)",
+        "tests/test__invariants.py: commit_scope grades that commit in scope, and a bug linked to a task of another phase is still not carried (allow case)"
+      ],
       "notes": [
         {
           "at": "2026-12-12T04:44:23Z",
@@ -3571,17 +3575,17 @@
             "ms": 59076,
             "round": 1,
             "startedAt": "2026-12-12T05:17:34Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 5652a0e2591a",
+            "kind": "commit",
+            "ms": 5893,
+            "startedAt": "2026-12-12T05:41:14Z"
           }
         ],
         "firstStartedAt": "2026-12-12T04:46:17Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-12T04:46:17Z",
-        "dirtyPaths": 3,
-        "record": "18c523b6bd4e915896ea108264eec07d"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -3908,12 +3912,75 @@
             "returnDigest": "sha256:37f943c06c8112c2ca43b1aed2ce80e990647207f423d11d7f1b16c78fcf38e6"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "5652a0e2591a",
+        "at": "2026-12-12T05:41:25Z",
+        "return": "P210.8-meb `reviewerRecord` (start 2026-12-12T04:46:17Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-12T05:13:54Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test__invariants.py tests/test_commit_task_work.py` in a throwaway tree at HEAD exited 1 with failing cases tb1 (house FAIL), lim1 (house FAIL), tbc1 (house FAIL), but HEAD's own tests on HEAD's code are not green (SELFTEST FAILED: 292/301 cases passed) - the command is already red (or unreadable) at HEAD - narrow it to the task's cases - SELFTEST FAILED: 303/305 cases passed; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__invariants.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:5f4245b177ff9e85b2e924459f6849d9dd5e233c28b984310bf9e7d0e7bca973; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "3792a0eaf89d67a58ea04db7a8c8720916542472",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "sha256": "sha256:abc8584b253913ddc773c566847840d08d0f06973e9726073552c02e9aeb0830"
+            },
+            {
+              "path": "changelog.d/P210.3.fixed.md",
+              "sha256": "sha256:7977dd5317674a070ca24cf74ec674b6c3ae9929f6710674590160b6dec0b0d7"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/_invariants.py",
+              "sha256": "sha256:0285bfa3973c0c01fbbb4ccd162a34f087151f60bd07c6edfc8569439134c87d"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/_scoped_commit.py",
+              "sha256": "sha256:7bd55bb31a4788363a9f58c639f68edce43c072cd3ed11c5b17c830ebf8d7351"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/commit-task-work.py",
+              "sha256": "sha256:5828f9a08543e0db912fd31a29aed03a9374383b01a792dfd647fb70b9b3e139"
+            },
+            {
+              "path": "plugins/audit/scripts/manifest/audit-task.py",
+              "sha256": "sha256:73177f499e64a8f25d10cf2ac2a67be903fa30724993fc3f25a4ca52c5c9d765"
+            }
+          ],
+          "sha256": "sha256:746b41abb3623fae9bea1f36c38235afc77c72faa3d1643660ba2862152eeba6"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__invariants.py",
+              "sha256": "sha256:c5275c5e1240096985975b7841a1cf987baac8cbc76930c411bcfdc53725d364"
+            },
+            {
+              "path": "tests/test__scoped_commit.py",
+              "sha256": "sha256:d39c0d85ce68f7b435e06f28ef3cc52bf751da2d7920140131a4ed91b410bafe"
+            },
+            {
+              "path": "tests/test_audit_task.py",
+              "sha256": "sha256:1443915f96eb4cb8dd984bb282cb89bb94b249bf5f4300fdfe7e9a9b24187a42"
+            },
+            {
+              "path": "tests/test_commit_task_work.py",
+              "sha256": "sha256:9430a842a74a63277e8e61174b38aaaf2e9169d7f9eb4c56900715ed0467939d"
+            }
+          ],
+          "sha256": "sha256:54f4bb1590902779b8e40a301076251946d9c97014c312cfff24b21cc8ff3753"
+        }
       }
     },
     {
       "id": "P210.9-meb",
       "title": "Three test fixtures reach git through the fixture helper, not a checked subprocess call around it",
-      "status": "in_progress",
+      "status": "blocked",
       "description": "tests/test_drive_phase.py's lint case (every .py under tests/ is scanned, and none reaches git through a checked subprocess call outside the fixture helper) is red at the phase head on three lines landed earlier in this phase: tests/test__claude_home.py:189 (a local _git wrapper running subprocess.run on git) and tests/test_run_test_gate.pylines 19365 and 19487 (subprocess.check_output on git rev-parse HEAD). Route each through _harness.git (or the helper the lint names), keeping each fixture's identity and config pairs through its prefix argument as the neighbouring calls already do. The lint case goes green; the suites' own cases stay green. Change tests only.",
       "files": [
         "tests/test__claude_home.py",
@@ -3971,6 +4038,20 @@
             "ms": 1293443,
             "basis": "durationMs in run 2026-12-12T05:40:43Z.95c84b's record (run-test-gate --record)",
             "runId": "2026-12-12T05:40:43Z.95c84b"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-12T05:45:07Z",
+            "ms": 30620,
+            "basis": "selectionMs in run 2026-12-12T06:01:46Z.85a355's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-12T06:01:46Z.85a355"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-12T05:45:38Z",
+            "ms": 962358,
+            "basis": "durationMs in run 2026-12-12T06:01:46Z.85a355's record (run-test-gate --record)",
+            "runId": "2026-12-12T06:01:46Z.85a355"
           }
         ],
         "firstStartedAt": "2026-12-12T04:47:30Z"
@@ -3990,6 +4071,18 @@
         {
           "at": "2026-12-12T05:17:21Z",
           "text": "writer session 75bc5929-9495-4f27-8a6c-bd1ae8e263cc round 0: total_cost_usd=0.5258686999999999 (from its own result; stream P210.9-meb.writer.20261212T044951Z.69001.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-12T05:42:06Z",
+          "text": "drive mark: measured for the start of 2026-12-12T04:47:30Z: \"2026-12-12T05:40:43Z.95c84b:sha256-957bb449202c3d3a2d50402dded8f793\""
+        },
+        {
+          "at": "2026-12-12T06:02:15Z",
+          "text": "drive mark: measured for the start of 2026-12-12T04:47:30Z: \"2026-12-12T06:01:46Z.85a355:sha256-2524e8883dc30afc064ac41a38f0a443\""
+        },
+        {
+          "at": "2026-12-12T08:26:25Z",
+          "text": "drive mark: spent for the start of 2026-12-12T04:47:30Z: \"2026-12-12T06:01:46Z.85a355\""
         }
       ],
       "sessions": [
@@ -4009,53 +4102,21 @@
         }
       ],
       "lastRun": {
-        "runId": "2026-12-12T05:40:43Z.95c84b",
+        "runId": "2026-12-12T06:01:46Z.85a355",
+        "at": "2026-12-12T06:01:46Z",
+        "startedAt": "2026-12-12T05:45:38Z",
+        "durationMs": 962358,
+        "selectionMs": 30620,
         "status": "failed",
-        "durationMs": 1293443,
         "failed": [
-          "python3 tools/sweep-selftests.py tests/test__claude_home.py tests/test_run_test_gate.py tests/test_drive_phase.py + affected/related: tests/test__refs.py, tests/test_commit_task_work.py, tests/test_drive_without_model.py + affected/walk: tests/test__affected_tests.py, tests/test__deps.py, tests/test__help_lints.py, tests/test__output.py, tests/test__output_lints.py, tests/test__panel_settings.py, tests/test_derive_phase_gate.py, tests/test_stamp_verification.py, tools/_suite.py, tools/affected.py, tools/count-ui-pins.py, tools/sweep-selftests.py"
+          "red-first/python3 tools/sweep-selftests.py tests/test__claude_home.py tests/test_run_test_gate.py tests/test_drive_phase.py + affected/base: tests/test_drive_phase.py",
+          "red-first/affected/walk: tests/test__affected_tests.py, tests/test__output_lints.py, tools/_suite.py"
         ],
-        "observations": {
-          "ranTotal": null,
-          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 1 more), so the size of this gate is not knowable from its output",
-          "treeMutated": [],
-          "treeBasis": "git described the tree before and after",
-          "coverage": [
-            "tests/test__claude_home.py",
-            "tests/test_run_test_gate.py"
-          ],
-          "coverageBasis": "the runner named 1202 path(s); the work under test declares 2 file(s); 4 of them are test paths, matched to the files they are named after; among them: -P210-P210.9-meb/plugins/audit/scripts/governance/drive-phase.py, -fixture-session.jsonl, .claude/.gitignore and 1199 more; every declared file was named by the run; breadth: the run named 59 suite path(s) and this task declares 2 file(s), and 56 of them are suites the task neither declares nor is named after (backend/tests/test_mine.py, docs/test_mine.py, e2e/checkout.spec.ts, lib/store.test.mjs, lib/store.test.ts, plugins-P210-P210.9-meb/tests/_harness.py and 50 more) - this gate asks more than the task changed; that is reported, not refused"
-        },
-        "banners": [],
-        "baseRed": {
-          "head": "3792a0ea",
-          "verdict": "no-base",
-          "atBase": [],
-          "introduced": [],
-          "unknown": [],
-          "basis": "no run of this gate is recorded at base 3792a0ea on a clean tree, so whether the base is red too is not known"
-        },
-        "stepTime": {
-          "verdict": "no-basis",
-          "steps": [],
-          "basis": "no earlier run of P210.9-meb reached a verdict, so no step has a recorded time to be compared with"
-        },
-        "recorderHeld": false,
-        "gateReach": {
-          "gaps": []
-        },
-        "gateSource": "task",
+        "reuseKey": "1:sha256:4019b687cd6cd79e9bb3c2b5168d164bb68e7db4a1d9fb2edd62d21956b641fc",
         "gateDigest": "sha256:5e2611368aa057904e10e1260b3a3fbda224f8e014c40a2c408588398faee4cd",
-        "reuseKey": "1:sha256:4e518076d02615cd8a67c547fce8451aab96875e74a0d4de5a1c007a61f9a85e",
-        "attempt": 1,
-        "via": "cli",
-        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
-        "startedAt": "2026-12-12T05:19:06Z",
-        "launch": "2026-12-12T05:17:30Z-ff6ad5b6",
-        "selectionMs": 91951,
-        "at": "2026-12-12T05:40:43Z",
+        "gateSource": "task",
         "testedState": {
-          "head": "3792a0ea",
+          "head": "5652a0e2",
           "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
           "scopeDigest": "sha256:085d434c38d803b575db8b1fc4ef46d298e1f6ba40abe5c8126d6f8c9cdb7543",
           "scopeBasis": "2 declared file(s); 2 read, 0 missing",
@@ -4064,136 +4125,297 @@
           "dirtyBasis": "git described the tree before the run; 2 dirty path(s)",
           "treeKey": "ce11725fe67b"
         },
+        "banners": [],
+        "machine": "this run had the machine to itself",
+        "attribution": "this run's own verdict - recorded: `startedAt` and `ts`; no run from outside this gate shares that window",
+        "launch": "2026-12-12T05:44:47Z-1a9bb32a",
+        "baseRed": {
+          "head": "5652a0e2",
+          "verdict": "no-base",
+          "atBase": [],
+          "introduced": [],
+          "unknown": [],
+          "basis": "no run of this gate is recorded at base 5652a0e2 on a clean tree, so whether the base is red too is not known",
+          "baseRuns": [
+            {
+              "runId": "2026-12-12T06:15:10Z.0be1a3",
+              "at": "2026-12-12T06:15:10Z",
+              "status": "failed",
+              "durationMs": 758807,
+              "startedAt": "2026-12-12T06:02:31Z",
+              "baseOf": "2026-12-12T06:01:46Z.85a355",
+              "testedState": {
+                "head": "5652a0e2",
+                "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+                "scopeDigest": null,
+                "scopeBasis": "the work under test declares no files, so there is nothing to fingerprint",
+                "scopeListDigest": null,
+                "dirtyDigest": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                "dirtyBasis": "git described the tree before the run; 0 dirty path(s)",
+                "treeKey": "a10cf60d92c4"
+              },
+              "steps": [
+                {
+                  "name": "red-first/python3 tools/sweep-selftests.py tests/test__claude_home.py tests/test_run_test_gate.py tests/test_drive_phase.py + affected/base: tests/test_drive_phase.py",
+                  "exit": 1,
+                  "ran": null,
+                  "measured": "not-knowable",
+                  "durationMs": 557942,
+                  "failing": [
+                    "tests/test_drive_phase.py: FAIL da2 the remedy task is driven, the triage comes back with the answer still f [truncated]",
+                    "tests/test_drive_phase.py: FAIL wq1 a wave is cut, the phase tree then commits a record-only commit (a task  [truncated]",
+                    "tests/test_drive_phase.py: FAIL wq2 the refresh touches record paths only - a member's work files, and every [truncated]",
+                    "tests/test_drive_phase.py: FAIL wq4 a task added to a sibling phase while a wave member is in flight leaves  [truncated]",
+                    "tests/test_drive_phase.py: FAIL the case P125-R156 asks for, locking the behaviour at HEAD (every .py in the [truncated]",
+                    "tests/test_drive_phase.py: FAIL rf1 a task added while the drive stands at the triage is dispatched by the n [truncated]",
+                    "tests/test_drive_phase.py: FAIL rf2 THE TWIN: a task added at the triage and blocked, so nothing is ready, i [truncated]",
+                    "tests/test_drive_phase.py: FAIL rf12 --answer sign-off sent to a triage after a task was added is not applie [truncated]",
+                    "tests/test_drive_phase.py: FAIL rf13 --answer decline --reason sent to a runtime-boot decision after a task  [truncated]",
+                    "tests/test_drive_phase.py: FAIL rf14 ...once the added task closed, the runtime-boot decision comes out agai [truncated]"
+                  ],
+                  "failingBasis": "the 10 check(s) the sweep named as failing, read from its own failure lines",
+                  "failingSuites": [
+                    "tests/test_drive_phase.py"
+                  ],
+                  "failingSuitesBasis": "the 1 suite file(s) the sweep named as failing, read from its FAIL <path>: <why> line(s)",
+                  "suiteReader": "none",
+                  "sweepCases": {
+                    "total": 0,
+                    "files": [
+                      {
+                        "path": "tests/test_drive_phase.py",
+                        "cases": 1408
+                      }
+                    ]
+                  },
+                  "command": "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+                },
+                {
+                  "name": "red-first/affected/walk: tests/test__affected_tests.py, tests/test__output_lints.py, tools/_suite.py",
+                  "exit": 1,
+                  "ran": null,
+                  "measured": "not-knowable",
+                  "durationMs": 200249,
+                  "failing": [
+                    "tools/_suite.py: FAIL s23 the live tests tree has no unexcused bare removal of a staged fixture, and the exe [truncated]"
+                  ],
+                  "failingBasis": "the 1 check(s) the sweep named as failing, read from its own failure lines",
+                  "failingSuites": [
+                    "tools/_suite.py"
+                  ],
+                  "failingSuitesBasis": "the 1 suite file(s) the sweep named as failing, read from its FAIL <path>: <why> line(s)",
+                  "suiteReader": "none",
+                  "sweepCases": {
+                    "total": 281,
+                    "files": [
+                      {
+                        "path": "tests/test__affected_tests.py",
+                        "cases": 92,
+                        "seconds": 199.9
+                      },
+                      {
+                        "path": "tests/test__output_lints.py",
+                        "cases": 189,
+                        "seconds": 195.3
+                      },
+                      {
+                        "path": "tools/_suite.py",
+                        "cases": 35
+                      }
+                    ]
+                  },
+                  "sweepBasis": "longest files by the seconds the sweep printed (2 timed); tests/test__affected_tests.py 199.9s; tests/test__output_lints.py 195.3s",
+                  "command": "python3 tools/sweep-selftests.py tests/test__affected_tests.py tests/test__output_lints.py tools/_suite.py"
+                }
+              ]
+            }
+          ]
+        },
+        "stepTime": {
+          "run": "2026-12-12T05:40:43Z.95c84b",
+          "verdict": "within",
+          "steps": [],
+          "basis": "1 step(s) compared, each with the newest run that timed it: pre-gate/preGate with run 2026-12-12T05:40:43Z.95c84b"
+        },
         "steps": [
           {
             "name": "pre-gate/preGate",
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 119194,
+            "durationMs": 31296,
             "suiteReader": "none",
             "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
           },
           {
-            "name": "python3 tools/sweep-selftests.py tests/test__claude_home.py tests/test_run_test_gate.py tests/test_drive_phase.py + affected/related: tests/test__refs.py, tests/test_commit_task_work.py, tests/test_drive_without_model.py + affected/walk: tests/test__affected_tests.py, tests/test__deps.py, tests/test__help_lints.py, tests/test__output.py, tests/test__output_lints.py, tests/test__panel_settings.py, tests/test_derive_phase_gate.py, tests/test_stamp_verification.py, tools/_suite.py, tools/affected.py, tools/count-ui-pins.py, tools/sweep-selftests.py",
+            "name": "red-first/python3 tools/sweep-selftests.py tests/test__claude_home.py tests/test_run_test_gate.py tests/test_drive_phase.py + affected/base: tests/test_drive_phase.py",
             "exit": 1,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 1173493,
+            "durationMs": 601333,
             "failing": [
-              "tests/test_commit_task_work.py: FAIL ov1 RED-FIRST: after `<outside-repo> add` put None into the running pha [truncated]",
-              "tests/test_commit_task_work.py: FAIL ov2 SECOND-DIRECTION CASE: the index the task commit carries is the par [truncated]",
-              "tests/test_commit_task_work.py: FAIL ov3 ...and the grader reads the same commit and calls it clean: an inde [truncated]",
-              "tests/test_commit_task_work.py: FAIL ov4 RED-FIRST: the state commit after an interrupted run is made by the [truncated]",
-              "tests/test_commit_task_work.py: FAIL oi1 RED-FIRST: when another session's index commit lands after this com [truncated]",
-              "tests/test_commit_task_work.py: FAIL oi3 RED-FIRST: after `<outside-repo> move` takes None to P2, P1's state [truncated]",
-              "tests/test_commit_task_work.py: FAIL lk6 RED-FIRST: a `<outside-repo> add` landing between the state commit' [truncated]",
-              "tests/test_commit_task_work.py: FAIL lk7 RED-FIRST: a `<outside-repo> add` landing between the task commit's [truncated]",
               "tests/test_drive_phase.py: FAIL da2 the remedy task is driven, the triage comes back with the answer still f [truncated]",
-              "tests/test_drive_phase.py: FAIL wq1 a wave is cut, the phase tree then commits a record-only commit (a task  [truncated]"
+              "tests/test_drive_phase.py: FAIL wq1 a wave is cut, the phase tree then commits a record-only commit (a task  [truncated]",
+              "tests/test_drive_phase.py: FAIL wq2 the refresh touches record paths only - a member's work files, and every [truncated]",
+              "tests/test_drive_phase.py: FAIL wq4 a task added to a sibling phase while a wave member is in flight leaves  [truncated]",
+              "tests/test_drive_phase.py: FAIL rf1 a task added while the drive stands at the triage is dispatched by the n [truncated]",
+              "tests/test_drive_phase.py: FAIL rf2 THE TWIN: a task added at the triage and blocked, so nothing is ready, i [truncated]",
+              "tests/test_drive_phase.py: FAIL rf12 --answer sign-off sent to a triage after a task was added is not applie [truncated]",
+              "tests/test_drive_phase.py: FAIL rf13 --answer decline --reason sent to a runtime-boot decision after a task  [truncated]",
+              "tests/test_drive_phase.py: FAIL rf14 ...once the added task closed, the runtime-boot decision comes out agai [truncated]"
             ],
-            "failingBasis": "10 of the 17 check(s) the sweep named as failing; the rest are not carried",
+            "failingBasis": "the 9 check(s) the sweep named as failing, read from its own failure lines",
             "failingSuites": [
-              "tests/test__affected_tests.py",
-              "tests/test__output_lints.py",
-              "tests/test_commit_task_work.py",
-              "tests/test_drive_phase.py",
-              "tools/_suite.py"
+              "tests/test_drive_phase.py"
             ],
-            "failingSuitesBasis": "the 5 suite file(s) the sweep named as failing, read from its FAIL <path>: <why> line(s)",
+            "failingSuitesBasis": "the 1 suite file(s) the sweep named as failing, read from its FAIL <path>: <why> line(s)",
             "suiteReader": "none",
             "sweepCases": {
-              "total": 2544,
+              "total": 0,
               "files": [
-                {
-                  "path": "tests/test__claude_home.py",
-                  "cases": 27,
-                  "seconds": 2.3
-                },
-                {
-                  "path": "tests/test__deps.py",
-                  "cases": 324,
-                  "seconds": 924.7
-                },
-                {
-                  "path": "tests/test__help_lints.py",
-                  "cases": 22,
-                  "seconds": 14.4
-                },
-                {
-                  "path": "tests/test__output.py",
-                  "cases": 94,
-                  "seconds": 117.7
-                },
-                {
-                  "path": "tests/test__panel_settings.py",
-                  "cases": 84,
-                  "seconds": 2.0
-                },
-                {
-                  "path": "tests/test__refs.py",
-                  "cases": 293,
-                  "seconds": 127.2
-                },
-                {
-                  "path": "tests/test_commit_task_work.py",
-                  "cases": 301
-                },
-                {
-                  "path": "tests/test_derive_phase_gate.py",
-                  "cases": 40,
-                  "seconds": 94.6
-                },
                 {
                   "path": "tests/test_drive_phase.py",
                   "cases": 1408
-                },
-                {
-                  "path": "tests/test_drive_without_model.py",
-                  "cases": 75,
-                  "seconds": 50.0
-                },
-                {
-                  "path": "tests/test_run_test_gate.py",
-                  "cases": 890,
-                  "seconds": 579.0
-                },
-                {
-                  "path": "tests/test_stamp_verification.py",
-                  "cases": 442,
-                  "seconds": 474.0
-                },
-                {
-                  "path": "tools/affected.py",
-                  "cases": 68,
-                  "seconds": 290.3
-                },
-                {
-                  "path": "tools/count-ui-pins.py",
-                  "cases": 9,
-                  "seconds": 23.2
-                },
-                {
-                  "path": "tools/sweep-selftests.py",
-                  "cases": 176,
-                  "seconds": 198.8
                 }
               ]
             },
-            "sweepBasis": "longest files by the seconds the sweep printed (13 timed); tests/test__deps.py 924.7s; tests/test_run_test_gate.py 579.0s; tests/test_stamp_verification.py 474.0s",
-            "commandSha256": "1952c4bb77c1aee762575aad160ad42c15f4203325345df5c119c6ae04ff0bef",
-            "commandBytes": 501,
+            "command": "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+          },
+          {
+            "name": "red-first/affected/related: tests/test_commit_task_work.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 52718,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 305,
+              "files": [
+                {
+                  "path": "tests/test_commit_task_work.py",
+                  "cases": 305,
+                  "seconds": 500.0
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_commit_task_work.py 500.0s",
+            "command": "python3 tools/sweep-selftests.py tests/test_commit_task_work.py"
+          },
+          {
+            "name": "red-first/affected/walk: tests/test__affected_tests.py, tests/test__output_lints.py, tools/_suite.py",
+            "exit": 1,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 276478,
+            "failing": [
+              "tools/_suite.py: FAIL s23 the live tests tree has no unexcused bare removal of a staged fixture, and the exe [truncated]"
+            ],
+            "failingBasis": "the 1 check(s) the sweep named as failing, read from its own failure lines",
+            "failingSuites": [
+              "tools/_suite.py"
+            ],
+            "failingSuitesBasis": "the 1 suite file(s) the sweep named as failing, read from its FAIL <path>: <why> line(s)",
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 281,
+              "files": [
+                {
+                  "path": "tests/test__affected_tests.py",
+                  "cases": 92,
+                  "seconds": 276.2
+                },
+                {
+                  "path": "tests/test__output_lints.py",
+                  "cases": 189,
+                  "seconds": 258.0
+                },
+                {
+                  "path": "tools/_suite.py",
+                  "cases": 35
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (2 timed); tests/test__affected_tests.py 276.2s; tests/test__output_lints.py 258.0s",
+            "command": "python3 tools/sweep-selftests.py tests/test__affected_tests.py tests/test__output_lints.py tools/_suite.py"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test__claude_home.py tests/test_run_test_gate.py tests/test_drive_phase.py + affected/related: tests/test__refs.py, tests/test_commit_task_work.py, tests/test_drive_without_model.py + affected/walk: tests/test__affected_tests.py, tests/test__deps.py, tests/test__help_lints.py, tests/test__output.py, tests/test__output_lints.py, tests/test__panel_settings.py, tests/test_derive_phase_gate.py, tests/test_stamp_verification.py, tools/_suite.py, tools/affected.py, tools/count-ui-pins.py, tools/sweep-selftests.py",
+            "exit": null,
+            "ran": null,
+            "measured": "not-knowable",
+            "outcome": "could-not-run",
+            "outcomeBasis": "not run: red-first (red-first/python3 tools/sweep-selftests.py tests/test__claude_home.py tests/test_run_tes [truncated]",
+            "commandBytes": 370,
+            "commandSha256": "b74bdcedea10248eeb3ead1685df73af1143a8258a405ae31e1cd7cdc7a0b455",
             "program": "python3"
           }
         ],
-        "machine": "this run had the machine to itself",
-        "attribution": "this run's own verdict - recorded: `startedAt` and `ts`; no run from outside this gate shares that window"
+        "gateReach": {
+          "gaps": []
+        },
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 4 more), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test_run_test_gate.py"
+          ],
+          "coverageBasis": "the runner named 1016 path(s); the work under test declares 2 file(s); 4 of them are test paths, matched to the files they are named after; among them: -P210-P210.9-meb/plugins/audit/scripts/governance/drive-phase.py, -fixture-session.jsonl, .claude/.gitignore, .claude/audit-backups/plan.json and 1012 more; declared but not named by the run: tests/test__claude_home.py; breadth: the run named 49 suite path(s) and this task declares 2 file(s), and 48 of them are suites the task neither declares nor is named after (backend/tests/test_mine.py, docs/test_mine.py, e2e/checkout.spec.ts, lib/store.test.mjs, lib/store.test.ts, plugins-P210-P210.9-meb/tests/_harness.py and 42 more) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-12T05:40:43Z.95c84b",
+            "launch": "2026-12-12T05:17:30Z-ff6ad5b6",
+            "status": "failed",
+            "at": "2026-12-12T05:40:43Z"
+          }
+        ],
+        "recorderHeld": false,
+        "via": "cli",
+        "attempt": 1,
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f"
       },
       "testEvidence": {
-        "runId": "2026-12-12T05:40:43Z.95c84b",
+        "runId": "2026-12-12T06:01:46Z.85a355",
         "status": "failed",
-        "at": "2026-12-12T05:40:43Z"
-      }
+        "at": "2026-12-12T06:01:46Z"
+      },
+      "blockedReason": "the base reds are this phase's own: fixture adds refused by the tdd-case rule and a bare rmtree in test__invariants; P210.10-meb fixes them, then this task is unblocked and gated again"
+    },
+    {
+      "id": "P210.10-meb",
+      "title": "The drive suite's fixture task adds name their test mode, and the invariants suite removes its git fixture through the helper",
+      "status": "pending",
+      "description": "Two suites went red at this phase's head from this phase's own earlier tasks, so every later task gate reads them as red at base. (1) audit-task.py add now refuses a task whose tests.mode expects a red first while tests.add names no case. The drive suite's fixture helpers still add remedy tasks through the verb with no tests flags: _add_task in tests/test_drive_phase.py and every other fixture call of audit-task.py add there. The add is refused and the cases that drive the added task fail: da2, wq1, wq2, wq4, rf1, rf2, rf12, rf13, rf14. Make each fixture add say what it means - a remedy whose gate is the given command is --tests-mode gate-only unless the case is about a tdd task, in which case it names a case with --tests-add. Do not weaken the refusal. (2) The commit that made a bug no task links ride the next plan commit added a case to tests/test__invariants.py whose cleanup is a bare shutil.rmtree over a git fixture (in the finally after case tb4); the scratch-removal rule in tools/_suite.py (case s23) convicts it. Use _harness.remove_tree as the rest of the file does. Prove: python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__invariants.py tools/_suite.py is green, and the nine named cases fail before the fixture change.",
+      "files": [
+        "tests/test_drive_phase.py",
+        "tests/test__invariants.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__invariants.py"
+        ],
+        "gateBasis": "files"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": []
     }
   ],
   "request": "Release blockers for 4.0.0, the part that runs beside P208 and the low-batch phase (owner 2026-12-11: everything that can run in parallel runs in parallel). close the release-blocking faults before 4.0.0 (owner: no release over an open med or high fault); group A of the blocker triage: a task gate that defers the suites reading the files it changed lets the next task find their red, and a red at base reaches no writer",
@@ -4217,10 +4439,10 @@
   "drive": {
     "waves": 3,
     "stop": {
-      "at": "2026-12-12T03:17:58Z",
+      "at": "2026-12-12T06:15:28Z",
       "decision": "gate-red-base",
-      "subject": "P210.7-meb",
-      "basis": "GATE RED: red-first/python3 tools/sweep-selftests.py tests/test_run_test_gate.py; red at base too: tests/test_drive_phase.py - run 2026-12-12T03:17:46Z.fb73d8",
+      "subject": "P210.9-meb",
+      "basis": "GATE RED: red-first/python3 tools/sweep-selftests.py tests/test__claude_home.py ; red at base too: tests/test_drive_phase.py, tools/_suite.py - run 2026-12-12T06:15:10Z.0be1a3",
       "options": [
         "block",
         "rerun"
@@ -4228,8 +4450,8 @@
     },
     "answer": {
       "word": "block",
-      "reason": "red only on the tests-reach-git lint in test_drive_phase, red at base on three fixtures landed earlier in this phase; a fix task is added and this one is unblocked when it lands (its work stays in its wave tree)",
-      "at": "2026-12-12T03:29:46Z"
+      "reason": "the base reds are this phase's own: fixture adds refused by the tdd-case rule and a bare rmtree in test__invariants; P210.10-meb fixes them, then this task is unblocked and gated again",
+      "at": "2026-12-12T08:26:20Z"
     },
     "wave": {
       "id": "P210-w3",
@@ -4459,14 +4681,17 @@
         "docs/audit/phases/P207.json",
         "docs/audit/journal",
         "docs/audit/evidence/returns"
+      ],
+      "retired": [
+        "P210.8-meb"
       ]
     }
   },
   "ci": {
-    "runId": "48920746889",
-    "sha": "52a8f5e31a8ae72098a07bff8284cb5231645430",
-    "at": "2026-12-12T04:42:33Z",
+    "runId": "48932251389",
+    "sha": "3792a0eaf89d67a58ea04db7a8c8720916542472",
+    "at": "2026-12-12T05:41:28Z",
     "conclusion": "failure",
-    "supersedes": "48783698980"
+    "supersedes": "48920746889"
   }
 }
