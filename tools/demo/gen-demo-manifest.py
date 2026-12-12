@@ -977,6 +977,13 @@ SCHEMA_EXEMPTIONS = {
         "surface reads it yet, so a stamped value would publish a boundary that "
         "divides nothing. REVISIT when a surface counts the history before it "
         "apart.",
+    "meta.reportGitAuthors":
+        "switches the report's 'worked by' cell off git, for a plan whose "
+        "recorded commits belong to another repository's history. This fixture "
+        "generates its own repository, so its commits ARE the plan's and the "
+        "demo shows the git-authored cell on purpose; the worked example under "
+        "examples/ is the plan that sets it. REVISIT if this fixture stops "
+        "generating its own history.",
     "<root>.$schema":
         "names a URL so an EDITOR can validate a document while a human types it. "
         "This fixture is generated into a temp directory, rendered, and thrown "

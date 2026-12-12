@@ -28,6 +28,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -489,6 +490,50 @@ def _cases(check):
               in got["taskAuthors"]["P0.1"]["says"])
     finally:
         shutil.rmtree(root4, ignore_errors=True)
+
+    # --- a plan that keeps git out of "worked by" ---
+    root5 = _harness.fixture_root("qg-ul-git-authors-")
+    try:
+        def _g(*a):
+            return subprocess.run(
+                ["git", "-C", root5, "-c", "user.email=own@fixture.example",
+                 "-c", "user.name=Own"] + list(a), stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL)
+        _g("init", "-q")
+        with io.open(os.path.join(root5, "f.txt"), "w", encoding="utf-8") as fh:
+            fh.write("x")
+        _g("add", "-A")
+        _g("commit", "-q", "-m", "c")
+        sha = _g("rev-parse", "HEAD").stdout.decode().strip()
+
+        manifest, mpath = _write_project(
+            root5, [_row("2026-07-01T03", tokens=400, sessionId="s-a")])
+        manifest["phases"][0]["tasks"][0]["commit"] = sha
+
+        def _load(**meta):
+            plan = dict(manifest, meta=dict(manifest["meta"], **meta))
+            return M.load_usage(plan, mpath, root5)["taskAuthors"]["P0.1"]
+        on = _load()
+        check("ul36 a plan that records a reachable commit names the commit's "
+              "author, saying it is git's: %r" % (on,),
+              on["basis"] == "git" and on["authors"] == ["own@fixture.example"])
+        off = _load(reportGitAuthors=False)
+        check("ul37 ...and with meta.reportGitAuthors false the same commit is "
+              "never looked up: the metered author, and the cell says WHY git "
+              "was not read rather than that the commit is unreachable: %r"
+              % (off,),
+              off["basis"] == "ledger" and off["authors"] == ["a@x.example"]
+              and "switched off" in off["says"]
+              and "not reachable" not in off["says"])
+        check("ul38 only the boolean false switches it off - null, true and a "
+              "string leave git authorship on: %r"
+              % ([M.git_authors_off({"meta": {"reportGitAuthors": v}})
+                  for v in (None, True, "false", 0)],),
+              not any(M.git_authors_off({"meta": {"reportGitAuthors": v}})
+                      for v in (None, True, "false", 0))
+              and M.git_authors_off({"meta": {"reportGitAuthors": False}}))
+    finally:
+        _harness.remove_tree(root5)
 
     # --- the aliases ---
     _names = ("load_usage", "_iso_day", "_pricing_stale", "_hourly")

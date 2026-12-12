@@ -2925,7 +2925,8 @@
       "P165.6-r5e",
       "P169.35-6l3",
       "P175.4-i91",
-      "P211.9"
+      "P211.9",
+      "P211.15-nnq"
     ],
     "docs/screenshots": [
       "P53.9",
@@ -3044,7 +3045,8 @@
       "P163.6-d6t",
       "P169.35-6l3",
       "P175.4-i91",
-      "P211.9"
+      "P211.9",
+      "P211.15-nnq"
     ],
     "examples/acme-store/acme-store-audit.md": [
       "P13.3",
@@ -3067,11 +3069,13 @@
       "P163.6-d6t",
       "P169.35-6l3",
       "P175.4-i91",
-      "P211.9"
+      "P211.9",
+      "P211.15-nnq"
     ],
     "examples/acme-store/audit-plan.json": [
       "P50.3",
-      "P51.1"
+      "P51.1",
+      "P211.15-nnq"
     ],
     "examples/acme-store/evidence/2026-06.e7c1a94b2f08d635.jsonl": [
       "P32.10",
@@ -3285,7 +3289,8 @@
       "P211.3",
       "P211.7",
       "P211.8",
-      "P211.4"
+      "P211.4",
+      "P211.15-nnq"
     ],
     "plugins/audit/SECURITY.md": [
       "P72.1"
@@ -4762,7 +4767,8 @@
       "P197.35-m4f",
       "P199.9",
       "P199.33-qq3",
-      "P199.34-qq3"
+      "P199.34-qq3",
+      "P211.15-nnq"
     ],
     "plugins/audit/scripts/_deps.py": [
       "P15.1",
@@ -6422,7 +6428,8 @@
       "P184.1",
       "P188.1",
       "P195.13-fj9",
-      "P199.9"
+      "P199.9",
+      "P211.15-nnq"
     ],
     "plugins/audit/scripts/manifest/_merge_install.py": [
       "P60.5",
@@ -11947,7 +11954,8 @@
       "P125.61-0h5",
       "P130.2",
       "P130.9",
-      "P131.2"
+      "P131.2",
+      "P211.15-nnq"
     ],
     "plugins/audit/scripts/governance/propose-gates.py": [
       "P80.15-rtb",
@@ -12376,7 +12384,8 @@
       "P131.2",
       "P199.14",
       "P211.2",
-      "P211.5"
+      "P211.5",
+      "P211.15-nnq"
     ],
     "plugins/audit/tests/test__usage_load.py": [
       "P104.1",
@@ -15204,7 +15213,8 @@
       "P131.1",
       "P199.14",
       "P211.2",
-      "P211.5"
+      "P211.5",
+      "P211.15-nnq"
     ],
     "tests/test__usage_markdown.py": [
       "P131.1",
@@ -16403,7 +16413,8 @@
       "P184.1",
       "P188.1",
       "P195.13-fj9",
-      "P199.9"
+      "P199.9",
+      "P211.15-nnq"
     ],
     "tools/demo/gen-demo-usage.py": [
       "P131.2",
@@ -17649,6 +17660,9 @@
     ],
     "changelog.d/P211.2.fixed.md": [
       "P211.2"
+    ],
+    "changelog.d/P211.15-nnq.fixed.md": [
+      "P211.15-nnq"
     ]
   },
   "bugs": [

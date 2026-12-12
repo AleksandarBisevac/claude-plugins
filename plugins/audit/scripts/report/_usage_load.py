@@ -284,9 +284,11 @@ def _spenders(rows, ul, basis):
         for tid, per in spend.items())
 
 
-def _no_commit_reason(task):
-    """Why a task's cell falls back from git: its recorded commit is not in
-    this clone, or nothing records one."""
+def _no_commit_reason(task, off=False):
+    """Why a task's cell falls back from git: the plan switched git authorship
+    off, its recorded commit is not in this clone, or nothing records one."""
+    if off:
+        return "git authorship is switched off for this plan (meta.reportGitAuthors)"
     sha = task.get("commit") if isinstance(task, dict) else None
     if sha:
         return ("its recorded commit %s is not reachable in this clone"
@@ -305,6 +307,7 @@ def task_authors(manifest, by_git, rows, ul):
     is then left out rather than filled with a guess."""
     metered = _spenders(rows, ul, _trail_audit.LEDGER_BASIS)
     shared = _spenders(rows, ul, _trail_audit.JOURNAL_BASIS)
+    off = git_authors_off(manifest)
     out = {}
     for tid, task in _report_html._tasks_by_id(manifest).items():
         commit = by_git.get(tid)
@@ -317,11 +320,11 @@ def task_authors(manifest, by_git, rows, ul):
         elif metered.get(tid):
             out[tid] = {"authors": metered[tid], "basis": "ledger",
                         "says": "%s on this task; %s"
-                                % (METERED_HERE, _no_commit_reason(task))}
+                                % (METERED_HERE, _no_commit_reason(task, off))}
         elif shared.get(tid):
             out[tid] = {"authors": shared[tid], "basis": "journal",
                         "says": "%s on this task; %s"
-                                % (FROM_JOURNAL, _no_commit_reason(task))}
+                                % (FROM_JOURNAL, _no_commit_reason(task, off))}
     return out
 
 
@@ -333,12 +336,25 @@ def _git_root(manifest, project):
     return os.path.abspath(project if rel == "." else os.path.join(project, rel))
 
 
+def git_authors_off(manifest):
+    """True when the plan has switched git authorship off for its report:
+    `meta.reportGitAuthors` is the boolean False. Anything else - absent, null,
+    a string - leaves it on, so only a plan that said so loses it.
+
+    A plan that shares its report, or keeps it as a fixture in a repository
+    whose history is not its own, names who did a task from the ledger and the
+    journal alone; a SHA it records is then never looked up."""
+    meta = (manifest or {}).get("meta") if isinstance(manifest, dict) else None
+    return isinstance(meta, dict) and meta.get("reportGitAuthors") is False
+
+
 def commit_authors(manifest, manifest_path, project_dir=None):
     """`_commit_trail.task_commit_authors` for this plan, under the project's
     `usage.authorMode` - the mode the ledger and the journal record authors
-    in, so the three spell one person alike. `{}` when nothing could be read:
+    in, so the three spell one person alike. `{}` when nothing could be read,
+    or when the plan has switched git authorship off (`git_authors_off`):
     every task then falls back to its metered authors."""
-    if not manifest or not manifest_path:
+    if not manifest or not manifest_path or git_authors_off(manifest):
         return {}
     project, config = _evidence_io.project_config_for(manifest_path,
                                                       project_dir=project_dir)

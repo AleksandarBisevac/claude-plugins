@@ -487,7 +487,7 @@ KNOWN_META = {"version", "repo", "title", "createdISO", "node",
               "runtimeBoot", "nodePreamble", "commit", "buildCommands", "ado",
               # report rendering (render-report.py): narrative summary box +
               # custom output-file basename. Neither affects orchestration.
-              "reportSummary", "reportBasename",
+              "reportSummary", "reportBasename", "reportGitAuthors",
               # v0.28: the registry a phase's `area` tag can name (_areas.py).
               # Registration is optional in both directions — see _check_areas.
               "areas",

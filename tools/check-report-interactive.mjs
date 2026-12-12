@@ -298,6 +298,9 @@ const CONDITIONAL_EXPECTS = [
          + 'to compare against',
     why: 'rides the same branch as the name check above it',
     instead: 'with no ledger authors for any task, no worked-by row is claimed' },
+  { label: 'every worked-by name carries the basis it was read off',
+    why: 'rides the same branch as the name check above it',
+    instead: 'with no ledger authors for any task, no worked-by row is claimed' },
   { label: 'a plan with nothing active opens on all phases',
     why: 'the else-half of the default-view branch: it runs only on a plan whose '
        + 'default view is not "active"',
@@ -946,16 +949,28 @@ if (seg0.defaultView === 'active' && seg0.archived > 0) {
         sel ? [...sel.options].map((o) => o.value).filter(Boolean).join(' ') : '',
         only ? only.textContent : '',
       ].join(' ').trim();
-      const shown = [...document.querySelectorAll('tr.taskdetail')].map((d) => {
+      // A cell is `names <span class="muted" data-basis>(what it was read off)</span>`:
+      // the NAMES are what the author filter's options say, the span is the
+      // basis the report states beside them. Reading the cell's whole text
+      // compared a name plus its label with a bare ledger name, so the two
+      // halves are read apart - the names here, the basis just below.
+      const cells = [...document.querySelectorAll('tr.taskdetail')].map((d) => {
         const cell = [...d.querySelectorAll('.dt-r')]
           .find((r) => (r.querySelector('.dt-k') || {}).textContent === 'worked by');
-        return cell
-          ? cell.querySelector('.dt-v').textContent
-              .replace(/\(metered on this task\)/, '').trim()
-          : '';
+        return cell ? cell.querySelector('.dt-v') : null;
       }).filter(Boolean);
+      const shown = cells.map((v) => {
+        const bare = v.cloneNode(true);
+        bare.querySelectorAll('.muted').forEach((m) => m.remove());
+        return bare.textContent.trim();
+      }).filter(Boolean);
+      const basisless = cells.filter((v) => {
+        const b = v.querySelector('.muted[data-basis]');
+        return !b || !['git', 'ledger', 'journal'].includes(b.getAttribute('data-basis'))
+          || !/^\(.+\)$/.test(b.textContent.trim());
+      }).length;
       const names = [...new Set(shown.join(', ').split(',').map((x) => x.trim()).filter(Boolean))];
-      return { oracle, named: shown.length, names,
+      return { oracle, named: shown.length, names, basisless,
                unknown: oracle ? names.filter((n) => oracle.indexOf(n) < 0) : [] };
     });
     if (!who.named) {
@@ -969,6 +984,8 @@ if (seg0.defaultView === 'active' && seg0.archived > 0) {
         who.unknown.join(', '), '');
       expect('...and the check is not vacuous - the report really does list '
         + 'authors to compare against', who.oracle.length > 0, true);
+      expect('every worked-by name carries the basis it was read off',
+        who.basisless, 0);
     }
   }
   // Parked proposals are ON the page. An /audit:init that parks everything
@@ -1626,7 +1643,13 @@ if (await page.$('#audit-authors .fchip')) {
     const note = document.getElementById('audit-au-note');
     return {
       vis: vis.length,
-      head: vis.length === 1 ? vis[0].querySelector('h4').textContent : null,
+      // The heading is the author's name plus a muted span saying which basis
+      // the spend came from; the chip and the filter hold the bare name.
+      head: vis.length === 1 ? (() => {
+        const h = vis[0].querySelector('h4').cloneNode(true);
+        h.querySelectorAll('.muted').forEach((m) => m.remove());
+        return h.textContent.trim();
+      })() : null,
       note: note && !note.hidden ? note.textContent : '',
       hash: location.hash,
     };

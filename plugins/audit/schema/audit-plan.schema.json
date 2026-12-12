@@ -196,6 +196,13 @@
           ],
           "description": "Optional basename for the generated report files, e.g. 'q3-audit' => q3-audit.html/.md (default 'audit-report'). Sanitized to [A-Za-z0-9-_]; overridable per-run with render-report.py --basename."
         },
+        "reportGitAuthors": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Set false to keep git out of the report's 'worked by' cell: a task's authors are then read from the usage ledger and the shared journal only, and a commit SHA the plan records is never looked up for its author. Absent or null leaves git authorship on."
+        },
         "runtimeBoot": {
           "type": [
             "object",
