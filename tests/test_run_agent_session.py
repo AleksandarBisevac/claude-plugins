@@ -2225,6 +2225,19 @@ def _who_cases(check, root, bindir, project):
           run[0] == 0 and len(rows) == 1 and "author" in actor
           and actor["author"] is None
           and det.get("modelTokens") == MODEL_TOKENS)
+    run, rows, actor, det = ran("sw4", {"usage": {"shareInJournal": False}})
+    check("sw4 usage.shareInJournal false: the new row's author is null and it "
+          "carries neither costUsd nor modelTokens (the run itself is unchanged): "
+          "%r %r" % (actor, sorted(det)),
+          run[0] == 0 and len(rows) == 1 and "author" in actor
+          and actor["author"] is None and "costUsd" not in det
+          and "modelTokens" not in det and det.get("role") == "writer")
+    # ALLOW: the key absent is the default, on - sw1 holds all three together
+    run, rows, actor, det = ran("sw5", {"usage": {"shareInJournal": True}})
+    check("sw5 ALLOW: usage.shareInJournal true keeps all three, as with the "
+          "key absent (sw1): %r %r" % (actor, sorted(det)),
+          run[0] == 0 and len(rows) == 1 and actor.get("author") == AUTHOR
+          and det.get("costUsd") == 1.25 and det.get("modelTokens") == MODEL_TOKENS)
     run, rows, actor, det = ran("sw3", {"usage": {"authorMode": "hash"}})
     check("sw3 the mode is the project's: under hash the author is the ledger's "
           "pseudonym, not the address: %r" % (actor,),

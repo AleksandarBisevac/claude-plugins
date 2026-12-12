@@ -248,6 +248,10 @@
           ],
           "description": "How the spender is recorded: git user.email (default), git user.name, a short salt-free sha256 ('hash', pseudonymous but still groupable), or no author at all."
         },
+        "shareInJournal": {
+          "type": "boolean",
+          "description": "Whether new session.ran journal rows carry the author, costUsd and the per-model token counts. Default true: those rows already carry costUsd and journal-writes rows already carry the resolved author, so on adds no new kind of data, and it is the only default under which per-person views reach a fresh clone. When false, new rows leave actor.author null and drop costUsd and modelTokens. Rows already committed are NOT rewritten - the journal's hash chain covers them."
+        },
         "showCost": {
           "type": "boolean",
           "description": "Show equivalent API cost alongside tokens. Default true. Labelled 'equiv' because subscription plans carry no per-token bill."

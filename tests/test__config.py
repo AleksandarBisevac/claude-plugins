@@ -281,6 +281,10 @@ def _cases(check):
           and u["pricing"]["claude-haiku-4-5"]["in"] == 1.0)
     check("b3 ledger_dir is repo-relative and outside stateDir",
           str(M.ledger_dir(tmp, cfg)).endswith(".claude/usage".replace("/", os.sep)))
+    check("b3b usage.shareInJournal defaults on and an override is merged in",
+          M.usage_cfg({})["shareInJournal"] is True
+          and M.usage_cfg({"usage": {"shareInJournal": False}})["shareInJournal"]
+          is False)
     check("b4 usage_enabled defaults true", M.usage_enabled({}) is True)
     check("b5 usage_enabled honours an explicit false",
           M.usage_enabled({"usage": {"enabled": False}}) is False)

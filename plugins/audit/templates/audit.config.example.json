@@ -99,11 +99,12 @@
       "areas": {}
     }
   },
-  "//usage": "Token metering (meter-usage.py + /audit:usage). Rates are USD per MILLION tokens and live here on purpose: a price change is a one-line edit in your repo, not a plugin release. Cost is priced and stored when a row is written, so editing this table never rewrites history. Only list the models you actually run - anything unlisted resolves by longest name prefix, then your own '_default' row if you add one (the shipped table ships none, so an unrecognized model with no '_default' here is unpriced rather than guessed at). The shipped rates and pricingAsOf are read from https://platform.claude.com/docs/en/about-claude/pricing - copy each rate from there rather than deriving it, since the cache-read multiplier differs between models. authorMode: email|name|hash|none. The ledger records counts, model ids, timestamps, branch and author - never prompt content.",
+  "//usage": "Token metering (meter-usage.py + /audit:usage). Rates are USD per MILLION tokens and live here on purpose: a price change is a one-line edit in your repo, not a plugin release. Cost is priced and stored when a row is written, so editing this table never rewrites history. Only list the models you actually run - anything unlisted resolves by longest name prefix, then your own '_default' row if you add one (the shipped table ships none, so an unrecognized model with no '_default' here is unpriced rather than guessed at). The shipped rates and pricingAsOf are read from https://platform.claude.com/docs/en/about-claude/pricing - copy each rate from there rather than deriving it, since the cache-read multiplier differs between models. authorMode: email|name|hash|none. shareInJournal (default true): false leaves the author null and drops costUsd and modelTokens from NEW session.ran journal rows - rows already committed are not rewritten (the hash chain covers them). The ledger records counts, model ids, timestamps, branch and author - never prompt content.",
   "usage": {
     "enabled": true,
     "ledgerDir": ".claude/usage",
     "authorMode": "email",
+    "shareInJournal": true,
     "showCost": true,
     "backfillOnFirstRun": true,
     "pricingAsOf": "2026-10-10",

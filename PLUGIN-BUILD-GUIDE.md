@@ -8390,7 +8390,10 @@ a `claude -p` session reports its own `total_cost_usd`, and that figure is what 
 `record`, `resumed` and `lastMessage`. `exitReason` is the result's subtype when the run ended on a
 result, else `refused`, `io-error`, `could-not-run` or `interrupted` (`exit_reason`), and only a run
 that ended on a result carries a session id, a cost or a last message. A fact the run did not learn
-is left out rather than defaulted. The row's id is a `phaseId` under `--purpose phase-review` or for
+is left out rather than defaulted. `usage.shareInJournal` (default true; `shares_in_journal`)
+decides whether the row carries the spender and the spend: false leaves `actor.author` null and drops
+`costUsd` and `modelTokens` from rows written from then on, and a row already committed is not
+rewritten, since the hash chain covers it. The row's id is a `phaseId` under `--purpose phase-review` or for
 a `--task` with no dot, else a `taskId`. `--project` names whose journal it is, else the checkout of
 the cwd; `--purpose` is one of `PURPOSES`. The append sits in a `finally`, so an unforeseen exception
 still leaves a row; a command line that does not parse, a SIGKILL, and a SIGTERM that arrives outside

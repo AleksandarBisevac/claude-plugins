@@ -1157,12 +1157,28 @@ def model_tokens(result):
     return tokens or None
 
 
+def shares_in_journal(config):
+    """Whether the run's `session.ran` row may carry who ran it and what it
+    spent: `usage.shareInJournal`, on unless it is exactly false (a malformed
+    value is `validate-config.py`'s to refuse, and reads as the default here).
+    Rows already committed are not touched by a later change of this key - the
+    journal's hash chain covers them - so the key governs new rows only."""
+    try:
+        usage = _loader.load_hooks_config().usage_cfg(config) or {}
+        return usage.get("shareInJournal") is not False
+    except Exception:  # noqa: BLE001 - unreadable config keeps the default
+        return True
+
+
 def session_author(project, config):
     """`actor.author` for the run's row: `usage_ledger.resolve_author` under
     `usage.authorMode`, the call the ledger and the journal-writes hook make,
     so one person carries one name across the ledger and the trail. None
-    under mode `none`, and None when it cannot be asked - never a stand-in
-    name, since a wrong author would be counted as somebody's spend."""
+    under mode `none`, None when `usage.shareInJournal` is false, and None
+    when it cannot be asked - never a stand-in name, since a wrong author
+    would be counted as somebody's spend."""
+    if not shares_in_journal(config):
+        return None
     try:
         usage = _loader.load_hooks_config().usage_cfg(config) or {}
         return usage_ledger.resolve_author(str(project),
@@ -1171,9 +1187,10 @@ def session_author(project, config):
         return None
 
 
-def session_event(args, code, ran):
+def session_event(args, code, ran, share=True):
     """`(ids, details)` of the run's `session.ran` row, holding only what the run
-    was told or learned.
+    was told or learned. With `share` false (`usage.shareInJournal`) the spend
+    is left out: no `costUsd` and no `modelTokens`.
 
     A phase id is told from a task id by `--purpose phase-review`, or by the dot the
     plan's allocator puts in a task id and not in a phase id."""
@@ -1193,7 +1210,9 @@ def session_event(args, code, ran):
         ("record", os.path.abspath(args.record) if args.record else None),
         ("resumed", args.resume), ("lastMessage", heard.get("result")),
         ("modelTokens", model_tokens(result)))
-    return ids, dict((key, value) for key, value in facts if value is not None)
+    spend = ("costUsd", "modelTokens")
+    return ids, dict((key, value) for key, value in facts
+                     if value is not None and (share or key not in spend))
 
 
 def log_session(args, code, ran):
@@ -1208,7 +1227,8 @@ def log_session(args, code, ran):
             return "--project %s is not a directory" % project
         project = os.path.abspath(project)
         config = _journal_io.load_config(project)
-        ids, details = session_event(args, code, ran)
+        ids, details = session_event(args, code, ran,
+                                     share=shares_in_journal(config))
         path, why = _journal_io.append_event(
             project, _journal_io.SESSION_RAN_ACTION, ids, details, config=config,
             author=session_author(project, config))
