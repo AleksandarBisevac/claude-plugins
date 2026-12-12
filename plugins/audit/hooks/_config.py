@@ -4072,6 +4072,11 @@ def _unreadable_plan(path, exc):
     # The door's refusal (it carries `pointers`) already names its file.
     if str(path) in why or getattr(exc, "pointers", None) is not None:
         return why
+    broken = _undecodable_plan_file(path)
+    if broken is not None:
+        return ("%s cannot be read as a plan (%s) - it is not UTF-8 JSON "
+                "without a byte-order mark (%s); save it as UTF-8 without a "
+                "BOM" % (broken[0], why, broken[1]))
     where = str(path)
     try:
         with open(str(path), "r", encoding="utf-8") as fh:
@@ -4095,6 +4100,52 @@ def _unreadable_plan(path, exc):
     return ("%s cannot be read as a plan (%s) - a conflict left in it, or a "
             "file the index names that is missing, is repaired by hand"
             % (where, why))
+
+
+def _encoding_fault(name):
+    """What is wrong with the bytes of the file `name` as UTF-8 text - a leading
+    byte-order mark, or a byte that does not decode - or None when they are
+    fine or the file cannot be opened."""
+    try:
+        with open(name, "rb") as fh:
+            raw = fh.read()
+    except OSError:
+        return None
+    if raw.startswith(b"\xef\xbb\xbf"):
+        return "it begins with a UTF-8 byte-order mark"
+    try:
+        raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        return "byte %d is not UTF-8" % exc.start
+    return None
+
+
+def _undecodable_plan_file(path):
+    """`(file, what)` for the first of the plan's files - the index, then each
+    shard it names - that is not UTF-8 JSON text, or None when every file
+    decodes.
+
+    The remedy for it is a re-save, not the by-hand merge a conflict or a
+    missing shard needs, so it is told apart before the generic sentence. A
+    shard is looked for only through an index that itself decodes."""
+    try:
+        what = _encoding_fault(str(path))
+        if what:
+            return str(path), what
+        with open(str(path), "r", encoding="utf-8") as fh:
+            index = json.load(fh)
+        base = os.path.dirname(os.path.abspath(str(path)))
+        for stub in (index.get("phases") or []) if isinstance(index, dict) else []:
+            shard = stub.get("shard") if isinstance(stub, dict) else None
+            if not shard:
+                continue
+            name = os.path.join(base, str(shard))
+            what = _encoding_fault(name)
+            if what:
+                return name, what
+    except Exception:
+        pass
+    return None
 
 
 def manifest_problem(root, manifest_rel):
@@ -5179,7 +5230,9 @@ def plan_gate_cause(cfg, state, manifest_rel):
     with none running, or the phase that is. One copy, so a refusal cannot say
     "a phase is in_progress" when none is - which is what a cause written per
     hook said once the ladder grew a deny step with nothing running. Asked only
-    once the tier is deny, so a `planGate` pin here is the "deny" pin."""
+    once the tier is deny - or, for a plan that will not read, once the tier is
+    warn and pinned, where the warn text says the same cause. So a `planGate` pin
+    here is named for the tier it sets."""
     step = plan_gate_step(cfg, state)
     unreadable = (state or {}).get("unreadable")
     # A plan that will not read is named whatever step chose the tier: a pin
@@ -5189,6 +5242,12 @@ def plan_gate_cause(cfg, state, manifest_rel):
             " The plan in %s also cannot be read: %s. An edit to the plan's "
             "own files is how the repair lands, and stays allowed."
             % (manifest_rel, unreadable))
+    if step == "planGate" and plan_gate_knob(cfg) != "deny":
+        # A pin below deny (warn is the one that reaches a plan that will not
+        # read) holds the tier whatever the plan says; it refuses nothing.
+        return ("planGate is set to \"%s\" in .claude/audit.config.json - "
+                "that tier holds regardless of what is running.%s"
+                % (plan_gate_knob(cfg), also))
     if step == "planGate":
         return ("planGate is set to \"deny\" in .claude/audit.config.json - "
                 "refused regardless of what is running.%s" % also)

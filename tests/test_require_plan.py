@@ -2724,6 +2724,28 @@ def _unreadable_plan_cases(check):
                       for p in pins)
               and "planGate is set" in pins[0][1][1]
               and "enforce: true is set" in pins[1][1][1])
+        # A PINNED WARN over a plan that will not read: the tier is advisory,
+        # so nothing is refused - but "start a phase" is no remedy for a plan
+        # that starts nothing, and the text names the plan and the repair.
+        wroot, _s = _ur_project("warnpin", ('"title": "One",',
+                                            '"title": "One",\n  "title": "Uno",'))
+        roots.append(wroot)
+        (wroot / ".claude").mkdir(exist_ok=True)
+        (wroot / ".claude" / "audit.config.json").write_text(
+            json.dumps({"planGate": "warn"}), encoding="utf-8")
+        wn = run(wroot, "ur-warnpin")
+        check("ur8 RED-FIRST: with planGate 'warn' pinned over a plan writing "
+              "a key twice, the warn text names the unreadable plan - the "
+              "shard, the key's pointer, the repair - and does not send the "
+              "reader to start a phase; nothing is refused: %r"
+              % ([(v[0], v[1][-500:]) for v in wn],),
+              wn[0][0] == "allow" and wn[1][0] == "warn"
+              and os.path.join("phases", "P1.json") in wn[1][1]
+              and "/title" in wn[1][1] and "written twice" in wn[1][1]
+              and "planGate is set to \"warn\"" in wn[1][1]
+              and "Repair the plan file named above" in wn[1][1]
+              and "start one with" not in wn[1][1]
+              and "/audit:next" not in wn[1][1])
     finally:
         if held is None:
             os.environ.pop("CLAUDE_PROJECT_DIR", None)

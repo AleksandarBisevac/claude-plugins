@@ -1213,6 +1213,23 @@ def decide(data, *, cfg=None, state_dir=None, logs_dir=None,
                 "reason": reason, "sessionId": session_id})
             if not repeat:
                 _record_warned(sd, session_id, warned + [rel])
+        if state.get("unreadable"):
+            # ONLY A PINNED warn REACHES HERE WITH A PLAN THAT WILL NOT READ -
+            # unpinned, such a plan holds phases and is refused. "Start one"
+            # is no remedy for a plan that declares and starts nothing: the
+            # remedy is the repair `plan_gate_cause` names, said every time
+            # because it is not the session-wide paragraph the throttle
+            # above relays once.
+            return (
+                "warn",
+                "Tell the human this verbatim: "
+                "%s is not covered by an in_progress task (%s). The edit has "
+                "already been made - this tier does not stop anything.\n%s\n"
+                "Repair the plan file named above, then the gate can say "
+                "what covers this file."
+                % (rel, reason,
+                   _config.plan_gate_cause(cfg, state, manifest_rel)),
+            )
         if warned:
             return (
                 "warn",

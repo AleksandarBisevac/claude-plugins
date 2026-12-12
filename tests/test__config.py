@@ -5742,6 +5742,40 @@ def _unreadable_plan_state_cases(check):
               % ((door["clean"][0], fall["clean"][0], absent),),
               door["clean"][0] == want and fall["clean"][0] == want_fall
               and "unreadable" not in absent and absent["exists"] is False)
+        # A FILE THAT WILL NOT DECODE has its own remedy: a re-save, not the
+        # by-hand merge a conflict or a missing shard takes. The fixtures differ
+        # from a conflict in bytes alone, so the sentence is the only thing
+        # that can tell them apart - and a conflict still gets the old one.
+        enc = {}
+        for name, raw in (
+                ("bom", b"\xef\xbb\xbf" + _GU_PLAN.encode("utf-8")),
+                ("latin", _GU_PLAN.replace("One", "Un\u00e9").encode("latin-1")),
+                ("conflict", marks.encode("utf-8"))):
+            for no_mio in (False, True):
+                root = tmp / ("enc-%s-%s" % (name, "fallback" if no_mio else "door"))
+                rel = _gu_plan(root, "")
+                (root / rel).write_bytes(raw)
+                if no_mio:
+                    M._load_scripts_module = lambda *_a, **_k: None
+                try:
+                    enc[(name, no_mio)] = M._read_manifest_assembled(root / rel)
+                finally:
+                    M._load_scripts_module = real
+        check("gu5 RED-FIRST: a plan with a UTF-8 BOM, or bytes that are not "
+              "UTF-8, is refused naming the encoding and the re-save - not "
+              "with a conflict's by-hand merge - through the door and the "
+              "fallback: %r" % ({k: v[1][:200] for k, v in enc.items()},),
+              all(enc[(n, m)][0] == {} and enc[(n, m)][1]
+                  and "audit-plan.json" in enc[(n, m)][1]
+                  and "without a BOM" in enc[(n, m)][1]
+                  and "a conflict left in it" not in enc[(n, m)][1]
+                  for n in ("bom", "latin") for m in (False, True)))
+        check("gu5b ...and a conflict marker keeps the by-hand sentence and "
+              "says nothing of an encoding: %r"
+              % ({m: enc[("conflict", m)][1][:200] for m in (False, True)},),
+              all("a conflict left in it" in enc[("conflict", m)][1]
+                  and "BOM" not in enc[("conflict", m)][1]
+                  for m in (False, True)))
     finally:
         M._load_scripts_module = real
         _harness.remove_tree(str(tmp))
