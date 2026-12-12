@@ -5026,6 +5026,10 @@
         {
           "at": "2026-12-12T20:06:36Z",
           "text": "drive stop: handed out the executor (session) for the start of 2026-12-12T20:06:06Z over scope e134cbe5894d"
+        },
+        {
+          "at": "2026-12-12T20:26:55Z",
+          "text": "drive stop: named the untrusted edits for the start of 2026-12-12T20:06:06Z (03a385234431)"
         }
       ],
       "timing": {
@@ -6730,7 +6734,7 @@
     {
       "id": "P210.16-meb",
       "title": "A writer that needs an undeclared file asks for it and the drive widens and resumes, instead of the work leaving the tree as a patch",
-      "status": "pending",
+      "status": "in_progress",
       "description": "When a writer needs a file its task does not declare - because the task text itself names that file (a fix task whose finding says to widen the scope to two tools), or the plan gate refuses its edit - today it cannot widen the scope, so it stops, saves its work as a patch under /tmp outside every tree, and reports undelivered; the orchestrator must find the patch, widen the scope, apply it by hand and resume (seen twice in one phase). Give the writer a supported path: the writer's return carries a scope request (the files and the reason, in the structured return the drive already reads), the drive turns it into one decision for the human or orchestrator (widen these files with this reason / block), and on widen it applies the scope through audit-task.py scope and resumes the same session so the writer finishes the edit in its own tree - no patch leaves the tree. A file the task text names explicitly may be widened without asking, with a journal row naming the clause. Update the writer's brief so it asks instead of saving patches. Prove: a fixture writer return with a scope request yields the decision, and widen resumes the session with the file declared (red before: the return is filed as undelivered).",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -6754,14 +6758,14 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-12T20:27:00Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -6786,7 +6790,18 @@
           "text": "it quotes execute-task.md's jest and vitest sentence, which the scope-request text does not touch",
           "waives": "tools/prove-gates.py"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-12T20:27:00Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-12T20:27:00Z",
+        "dirtyPaths": 2,
+        "record": "60ddc5e45bc84f60e6506c3b66c92fed"
+      }
     },
     {
       "id": "P210.17-meb",
