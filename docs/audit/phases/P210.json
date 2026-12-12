@@ -2245,7 +2245,7 @@
     {
       "id": "P210.6-meb",
       "title": "Doctor's plugin-files row compares the cache against this project's install record, not another project's that shares the path",
-      "status": "in_progress",
+      "status": "done",
       "description": "The Claude home's plugins/installed_plugins.json can hold several project-scope records for audit@quality-gates that share one installPath with different gitCommitSha: a later install from another project rewrites the shared cache. plugins/audit/scripts/status/_claude_home.py (~90-99, the 'installed_plugins.json names this path' lookup) matches a record on installPath alone, so /audit:doctor in project B compares the cache against project A's older commit and warns 'cannot produce commit' (shallow marketplace clone) or 'tracked files do NOT match the commit it was installed from' - a false warning on a healthy install. Fix: choose the record whose projectPath equals the project doctor is asked about; fall back to user/local scope only when no project record matches; when several records share the installPath with different commits, compare against the one with the newest lastUpdated and say that a later install from another project rewrote the shared cache (name it), never report a mismatch for that. On a shallow marketplace clone that cannot produce the commit, the row's fix line names 'git -C <clone> fetch --unshallow'. Find which doctor module renders the row and update its wording there.",
       "files": [
         "plugins/audit/scripts/status/_claude_home.py",
@@ -2277,14 +2277,17 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "52a8f5e31a8a",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, changelog.d/P210.6-meb.fixed.md, plugins/audit/scripts/status/_claude_home.py, plugins/audit/scripts/status/_doctor_setup.py, tests/test__claude_home.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P210.6-meb written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-11T14:52:56Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-12T02:41:42Z",
+      "verifiedBy": [
+        "tests/test__claude_home.py: two project records sharing one installPath with different commits resolve to the record whose projectPath is the asked project (red before: the first record on the path)",
+        "tests/test__claude_home.py: with no record for the asked project the user-scope record is used (allow case)"
+      ],
       "notes": [
         {
           "at": "2026-12-11T14:52:36Z",
@@ -2403,17 +2406,17 @@
             "ms": 61315,
             "basis": "durationMs in run 2026-12-12T02:41:16Z.8f48dc's record (run-test-gate --record)",
             "runId": "2026-12-12T02:41:16Z.8f48dc"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 52a8f5e31a8a",
+            "kind": "commit",
+            "ms": 5933,
+            "startedAt": "2026-12-12T02:41:31Z"
           }
         ],
         "firstStartedAt": "2026-12-11T14:52:56Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-11T14:52:56Z",
-        "dirtyPaths": 2,
-        "record": "172d8803b3a6363e7219cc527693c6c9"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -2687,12 +2690,43 @@
             "returnDigest": "sha256:a0c6183cc0ddf11787d53a14032b682fa5281e34280222ac0768ebe8d2d86af6"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "52a8f5e31a8a",
+        "at": "2026-12-12T02:41:42Z",
+        "return": "P210.6-meb `reviewerRecord` (start 2026-12-11T14:52:56Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-11T15:12:10Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test__claude_home.py` in a throwaway tree at HEAD exited 1, but no test was collected or none reached an assertion: SELFTEST FAILED: 16/17 cases passed; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names '_own_record': TypeError: install_record() takes 2 positional arguments but 3 were given; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names '_records_at': TypeError: install_record() takes 2 positional arguments but 3 were given; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names '_text': TypeError: install_record() takes 2 positional arguments but 3 were given; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names '_updated': TypeError: install_record() takes 2 positional arguments but 3 were given; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names 'same_dir': TypeError: install_record() takes 2 positional arguments but 3 were given; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__claude_home.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:9f49f367c1f1a0fdfedebcda6947796dd792b544f95d13da52040eb3e8a371cc; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "432f9f750d8e784843b4c2e520010be50b18f650",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "plugins/audit/scripts/status/_claude_home.py",
+              "sha256": "sha256:37a18f6713a2bcad43a9524229f4b5d5c1c6632bc97780c6773a92abed19edd0"
+            }
+          ],
+          "sha256": "sha256:840e9e16f0caad46c1baa0b84f19e724fcb737b86574e49afdf2016ee4e01156"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__claude_home.py",
+              "sha256": "sha256:19e59de3d5fc612529f61ccb552dec534278b609de9476c947365c84b05e282f"
+            }
+          ],
+          "sha256": "sha256:ac185ed1118f26da3a0ef2ac279d4905ec583f6258d26351337c55cd08f593bb"
+        }
       }
     },
     {
       "id": "P210.7-meb",
       "title": "The phase branch's two suites red at base go green: the plan's fileIndex names the moved invariants module, and the gate suite reaches git outside the fixture helper",
-      "status": "in_progress",
+      "status": "blocked",
       "description": "On this phase's branch two suites are red before any task's change: tests/test__refs.py q1 (the dogfood plan's fileIndex still names plugins/audit/scripts/manifest/_invariants.py, which moved to plugins/audit/scripts/governance/_invariants.py - repoint the tasks with work left via audit-task.py scope, never by hand), and tests/test_drive_phase.py's scan of the tests directory (tests/test_run_test_gate.py now reaches git through a checked subprocess call around the fixture helper - route it through the fixture helper the scan expects). Find which earlier task of this phase introduced each and say so in the outcome.",
       "files": [
         "tests/test_run_test_gate.py",
@@ -2748,6 +2782,22 @@
         {
           "at": "2026-12-11T15:25:41Z",
           "text": "drive mark: measured for the start of 2026-12-11T14:54:37Z: \"2026-12-11T15:23:58Z.258b5b:sha256-b4be5a391d0192de4ef37dd237e38dc7\""
+        },
+        {
+          "at": "2026-12-12T02:58:13Z",
+          "text": "drive mark: measured for the start of 2026-12-11T14:54:37Z: \"2026-12-12T02:57:51Z.73a10b:sha256-3716566540b661d190374066b730dd20\""
+        },
+        {
+          "at": "2026-12-12T02:59:38Z",
+          "text": "drive mark: spent for the start of 2026-12-11T14:54:37Z: \"2026-12-12T02:57:51Z.73a10b\""
+        },
+        {
+          "at": "2026-12-12T03:11:23Z",
+          "text": "drive mark: measured for the start of 2026-12-11T14:54:37Z: \"2026-12-12T03:11:12Z.bea561:sha256-3a5c15505038c3d06a59bc3fa88f3649\""
+        },
+        {
+          "at": "2026-12-12T03:29:55Z",
+          "text": "drive mark: spent for the start of 2026-12-11T14:54:37Z: \"2026-12-12T03:11:12Z.bea561\""
         }
       ],
       "timing": {
@@ -2778,6 +2828,34 @@
             "ms": 674327,
             "basis": "durationMs in run 2026-12-11T15:23:58Z.258b5b's record (run-test-gate --record)",
             "runId": "2026-12-11T15:23:58Z.258b5b"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-12T02:42:36Z",
+            "ms": 20185,
+            "basis": "selectionMs in run 2026-12-12T02:57:51Z.73a10b's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-12T02:57:51Z.73a10b"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-12T02:42:57Z",
+            "ms": 889564,
+            "basis": "durationMs in run 2026-12-12T02:57:51Z.73a10b's record (run-test-gate --record)",
+            "runId": "2026-12-12T02:57:51Z.73a10b"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-12T03:00:16Z",
+            "ms": 4484,
+            "basis": "selectionMs in run 2026-12-12T03:11:12Z.bea561's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-12T03:11:12Z.bea561"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-12T03:00:21Z",
+            "ms": 648681,
+            "basis": "durationMs in run 2026-12-12T03:11:12Z.bea561's record (run-test-gate --record)",
+            "runId": "2026-12-12T03:11:12Z.bea561"
           }
         ],
         "firstStartedAt": "2026-12-11T14:54:37Z"
@@ -2806,20 +2884,20 @@
         }
       ],
       "lastRun": {
-        "runId": "2026-12-11T15:23:58Z.258b5b",
-        "at": "2026-12-11T15:23:58Z",
-        "startedAt": "2026-12-11T15:12:41Z",
-        "durationMs": 674327,
-        "selectionMs": 17627,
+        "runId": "2026-12-12T03:11:12Z.bea561",
+        "at": "2026-12-12T03:11:12Z",
+        "startedAt": "2026-12-12T03:00:21Z",
+        "durationMs": 648681,
+        "selectionMs": 4484,
         "status": "failed",
         "failed": [
-          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__refs.py tests/test_drive_phase.py + affected/related: tests/test_commit_task_work.py, tests/test_drive_without_model.py + affected/walk: tests/test__affected_tests.py, tests/test__deps.py, tests/test__help_lints.py, tests/test__output.py, tests/test__output_lints.py, tests/test__panel_settings.py, tests/test_derive_phase_gate.py, tests/test_stamp_verification.py, tools/_suite.py, tools/affected.py, tools/count-ui-pins.py, tools/sweep-selftests.py"
+          "red-first/python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__refs.py tests/test_drive_phase.py + affected/base: tests/test_drive_phase.py"
         ],
-        "reuseKey": "1:sha256:af1980d4642db7ea6732330341074155f47bfd9c22ad7e5d6a93bb11be2dad1e",
+        "reuseKey": "1:sha256:126b26b8d794aa7e9423010edf1f1d3c4279f8013dda81d29fc51fd3eaf9be97",
         "gateDigest": "sha256:45c7ead7744b1326bf0890f1cd274fc549e442c4c6c6b4cbf264496da5cce4aa",
         "gateSource": "task",
         "testedState": {
-          "head": "432f9f75",
+          "head": "52a8f5e3",
           "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
           "scopeDigest": "sha256:178ec34fc6ef2140025afe9c1b6b803602c38c64cc6fdf112bcea822af2f9d4b",
           "scopeBasis": "3 declared file(s); 3 read, 0 missing",
@@ -2829,47 +2907,47 @@
           "treeKey": "47ecf6d29dbe"
         },
         "banners": [],
-        "machine": "2 other gate run(s) shared this window (2026-12-11T15:15:38Z.25cded, 2026-12-11T15:13:17Z.e76119). A full suite takes the cores, the ports and the scratch directories, so a red here may be the crowd rather than the work",
+        "machine": "this run had the machine to itself",
         "attribution": "this run's own verdict - recorded: `startedAt` and `ts`; no run from outside this gate shares that window",
-        "launch": "2026-12-11T15:12:22Z-e972f856",
+        "launch": "2026-12-12T02:59:51Z-c12205fa",
         "baseRed": {
-          "head": "432f9f75",
+          "head": "52a8f5e3",
           "verdict": "no-base",
           "atBase": [],
           "introduced": [],
           "unknown": [],
-          "basis": "no run of this gate is recorded at base 432f9f75 on a clean tree, so whether the base is red too is not known",
+          "basis": "no run of this gate is recorded at base 52a8f5e3 on a clean tree, so whether the base is red too is not known",
           "baseRuns": [
             {
-              "runId": "2026-12-11T15:26:35Z.fbf494",
-              "at": "2026-12-11T15:26:35Z",
+              "runId": "2026-12-12T03:17:46Z.fb73d8",
+              "at": "2026-12-12T03:17:46Z",
               "status": "failed",
-              "durationMs": 31528,
-              "startedAt": "2026-12-11T15:26:04Z",
-              "baseOf": "2026-12-11T15:23:58Z.258b5b",
+              "durationMs": 365020,
+              "startedAt": "2026-12-12T03:11:41Z",
+              "baseOf": "2026-12-12T03:11:12Z.bea561",
               "testedState": {
-                "head": "432f9f75",
+                "head": "52a8f5e3",
                 "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
                 "scopeDigest": null,
                 "scopeBasis": "the work under test declares no files, so there is nothing to fingerprint",
                 "scopeListDigest": null,
                 "dirtyDigest": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
                 "dirtyBasis": "git described the tree before the run; 0 dirty path(s)",
-                "treeKey": "600d90ca804a"
+                "treeKey": "630bad93e420"
               },
               "steps": [
                 {
-                  "name": "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__refs.py tests/test_drive_phase.py",
+                  "name": "red-first/python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__refs.py tests/test_drive_phase.py + affected/base: tests/test_drive_phase.py",
                   "exit": 1,
                   "ran": null,
                   "measured": "not-knowable",
-                  "durationMs": 31432,
+                  "durationMs": 364579,
                   "failing": [
-                    "tests/test__refs.py: FAIL q1 the dogfood plan records no moved file, over 7030 recorded .py paths - the coun [truncated]"
+                    "tests/test_drive_phase.py: FAIL the case P125-R156 asks for, locking the behaviour at HEAD (every .py in the [truncated]"
                   ],
                   "failingBasis": "the 1 check(s) the sweep named as failing, read from its own failure lines",
                   "failingSuites": [
-                    "tests/test__refs.py"
+                    "tests/test_drive_phase.py"
                   ],
                   "failingSuitesBasis": "the 1 suite file(s) the sweep named as failing, read from its FAIL <path>: <why> line(s)",
                   "suiteReader": "none",
@@ -2877,23 +2955,22 @@
                     "total": 0,
                     "files": [
                       {
-                        "path": "tests/test__refs.py",
-                        "cases": 293
+                        "path": "tests/test_drive_phase.py",
+                        "cases": 1408
                       }
                     ]
                   },
-                  "commandSha256": "7518766440c34710cce86bba4322645182bb3e3e5d11bf1a7ce1f87036f82233",
-                  "commandBytes": 52,
-                  "program": "python3"
+                  "command": "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
                 }
               ]
             }
           ]
         },
         "stepTime": {
-          "verdict": "no-basis",
+          "run": "2026-12-12T02:57:51Z.73a10b",
+          "verdict": "within",
           "steps": [],
-          "basis": "no earlier run of P210.7-meb reached a verdict, so no step has a recorded time to be compared with"
+          "basis": "1 step(s) compared, each with the newest run that timed it: pre-gate/preGate with run 2026-12-12T02:57:51Z.73a10b"
         },
         "steps": [
           {
@@ -2901,117 +2978,90 @@
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 20842,
+            "durationMs": 47776,
             "suiteReader": "none",
             "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
           },
           {
-            "name": "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__refs.py tests/test_drive_phase.py + affected/related: tests/test_commit_task_work.py, tests/test_drive_without_model.py + affected/walk: tests/test__affected_tests.py, tests/test__deps.py, tests/test__help_lints.py, tests/test__output.py, tests/test__output_lints.py, tests/test__panel_settings.py, tests/test_derive_phase_gate.py, tests/test_stamp_verification.py, tools/_suite.py, tools/affected.py, tools/count-ui-pins.py, tools/sweep-selftests.py",
+            "name": "red-first/python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__refs.py tests/test_drive_phase.py + affected/base: tests/test_drive_phase.py",
             "exit": 1,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 653285,
+            "durationMs": 455337,
             "failing": [
-              "tests/test__refs.py: FAIL q1 the dogfood plan records no moved file, over 7030 recorded .py paths - the coun [truncated]"
+              "tests/test_drive_phase.py: FAIL the case P125-R156 asks for, locking the behaviour at HEAD (every .py in the [truncated]"
             ],
             "failingBasis": "the 1 check(s) the sweep named as failing, read from its own failure lines",
             "failingSuites": [
-              "tests/test__refs.py"
+              "tests/test_drive_phase.py"
             ],
             "failingSuitesBasis": "the 1 suite file(s) the sweep named as failing, read from its FAIL <path>: <why> line(s)",
             "suiteReader": "none",
             "sweepCases": {
-              "total": 4249,
+              "total": 0,
+              "files": [
+                {
+                  "path": "tests/test_drive_phase.py",
+                  "cases": 1408
+                }
+              ]
+            },
+            "command": "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+          },
+          {
+            "name": "red-first/affected/related: tests/test_commit_task_work.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 47081,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 301,
+              "files": [
+                {
+                  "path": "tests/test_commit_task_work.py",
+                  "cases": 301,
+                  "seconds": 449.5
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_commit_task_work.py 449.5s",
+            "command": "python3 tools/sweep-selftests.py tests/test_commit_task_work.py"
+          },
+          {
+            "name": "red-first/affected/walk: tests/test__affected_tests.py, tests/test__output_lints.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 98093,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 281,
               "files": [
                 {
                   "path": "tests/test__affected_tests.py",
                   "cases": 92,
-                  "seconds": 136.6
-                },
-                {
-                  "path": "tests/test__deps.py",
-                  "cases": 324,
-                  "seconds": 380.4
-                },
-                {
-                  "path": "tests/test__help_lints.py",
-                  "cases": 22,
-                  "seconds": 4.5
-                },
-                {
-                  "path": "tests/test__output.py",
-                  "cases": 94,
-                  "seconds": 47.4
+                  "seconds": 97.9
                 },
                 {
                   "path": "tests/test__output_lints.py",
                   "cases": 189,
-                  "seconds": 132.3
-                },
-                {
-                  "path": "tests/test__panel_settings.py",
-                  "cases": 84,
-                  "seconds": 1.2
-                },
-                {
-                  "path": "tests/test__refs.py",
-                  "cases": 293
-                },
-                {
-                  "path": "tests/test_commit_task_work.py",
-                  "cases": 301,
-                  "seconds": 359.4
-                },
-                {
-                  "path": "tests/test_derive_phase_gate.py",
-                  "cases": 40,
-                  "seconds": 26.3
-                },
-                {
-                  "path": "tests/test_drive_phase.py",
-                  "cases": 1408,
-                  "seconds": 3734.0
-                },
-                {
-                  "path": "tests/test_drive_without_model.py",
-                  "cases": 75,
-                  "seconds": 18.3
-                },
-                {
-                  "path": "tests/test_run_test_gate.py",
-                  "cases": 890,
-                  "seconds": 340.1
-                },
-                {
-                  "path": "tests/test_stamp_verification.py",
-                  "cases": 442,
-                  "seconds": 373.0
-                },
-                {
-                  "path": "tools/_suite.py",
-                  "cases": 35,
-                  "seconds": 80.5
-                },
-                {
-                  "path": "tools/affected.py",
-                  "cases": 68,
-                  "seconds": 61.0
-                },
-                {
-                  "path": "tools/count-ui-pins.py",
-                  "cases": 9,
-                  "seconds": 16.3
-                },
-                {
-                  "path": "tools/sweep-selftests.py",
-                  "cases": 176,
-                  "seconds": 68.1
+                  "seconds": 95.8
                 }
               ]
             },
-            "sweepBasis": "longest files by the seconds the sweep printed (16 timed); tests/test_drive_phase.py 3734.0s; tests/test__deps.py 380.4s; tests/test_stamp_verification.py 373.0s",
-            "commandBytes": 474,
-            "commandSha256": "d8b274b2b56fc9be5022ae2f5865e43121b7851319a29a80e4bb1b4e37bfa02f",
+            "sweepBasis": "longest files by the seconds the sweep printed (2 timed); tests/test__affected_tests.py 97.9s; tests/test__output_lints.py 95.8s",
+            "command": "python3 tools/sweep-selftests.py tests/test__affected_tests.py tests/test__output_lints.py"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__refs.py tests/test_drive_phase.py + affected/related: tests/test_commit_task_work.py, tests/test_drive_without_model.py + affected/walk: tests/test__affected_tests.py, tests/test__deps.py, tests/test__help_lints.py, tests/test__output.py, tests/test__output_lints.py, tests/test__panel_settings.py, tests/test_derive_phase_gate.py, tests/test_stamp_verification.py, tools/_suite.py, tools/affected.py, tools/count-ui-pins.py, tools/sweep-selftests.py",
+            "exit": null,
+            "ran": null,
+            "measured": "not-knowable",
+            "outcome": "could-not-run",
+            "outcomeBasis": "not run: red-first (red-first/python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__refs. [truncated]",
+            "commandBytes": 359,
+            "commandSha256": "525bfdbc674e69e5d4a437f55759e394b6a9f6ffbf1bd18db30ec7b59e4c487b",
             "program": "python3"
           }
         ],
@@ -3020,26 +3070,40 @@
         },
         "observations": {
           "ranTotal": null,
-          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 1 more), so the size of this gate is not knowable from its output",
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 4 more), so the size of this gate is not knowable from its output",
           "treeMutated": [],
           "treeBasis": "git described the tree before and after",
           "coverage": [
-            "tests/test__refs.py",
             "tests/test_drive_phase.py",
             "tests/test_run_test_gate.py"
           ],
-          "coverageBasis": "the runner named 160 path(s); the work under test declares 3 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 156 more; every declared file was named by the run; breadth: the run named 24 suite path(s) and this task declares 3 file(s), and 19 of them are suites the task neither declares nor is named after (plugins/audit/tests/test_present.py, test__deps.py, test__output.py, test_commit_task_work.py, test_stamp_verification.py, tests/_harness.py and 13 more) - this gate asks more than the task changed; that is reported, not refused"
+          "coverageBasis": "the runner named 988 path(s); the work under test declares 3 file(s); 4 of them are test paths, matched to the files they are named after; among them: -P210-P210.7-meb/plugins/audit/scripts/governance/drive-phase.py, -fixture-session.jsonl, .claude/.gitignore, .claude/audit-backups/plan.json and 984 more; declared but not named by the run: tests/test__refs.py; breadth: the run named 47 suite path(s) and this task declares 3 file(s), and 44 of them are suites the task neither declares nor is named after (backend/tests/test_mine.py, docs/test_mine.py, e2e/checkout.spec.ts, lib/store.test.mjs, lib/store.test.ts, plugins-P210-P210.7-meb/tests/_harness.py and 38 more) - this gate asks more than the task changed; that is reported, not refused"
         },
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-12T02:57:51Z.73a10b",
+            "launch": "2026-12-12T02:42:19Z-838b3458",
+            "status": "failed",
+            "at": "2026-12-12T02:57:51Z"
+          },
+          {
+            "runId": "2026-12-11T15:23:58Z.258b5b",
+            "launch": "2026-12-11T15:12:22Z-e972f856",
+            "status": "failed",
+            "at": "2026-12-11T15:23:58Z"
+          }
+        ],
         "recorderHeld": false,
         "via": "cli",
         "attempt": 1,
         "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f"
       },
       "testEvidence": {
-        "runId": "2026-12-11T15:23:58Z.258b5b",
+        "runId": "2026-12-12T03:11:12Z.bea561",
         "status": "failed",
-        "at": "2026-12-11T15:23:58Z"
-      }
+        "at": "2026-12-12T03:11:12Z"
+      },
+      "blockedReason": "red only on the tests-reach-git lint in test_drive_phase, red at base on three fixtures landed earlier in this phase; a fix task is added and this one is unblocked when it lands (its work stays in its wave tree)"
     },
     {
       "id": "P210.8-meb",
@@ -3108,20 +3172,19 @@
   "drive": {
     "waves": 2,
     "stop": {
-      "at": "2026-12-12T02:34:38Z",
-      "decision": "undeclared-change",
-      "subject": "P210.6-meb",
-      "basis": "PLUGIN-BUILD-GUIDE.md, changelog.d/P210.6-meb.fixed.md, plugins/audit/scripts/status/_doctor_setup.py",
+      "at": "2026-12-12T03:17:58Z",
+      "decision": "gate-red-base",
+      "subject": "P210.7-meb",
+      "basis": "GATE RED: red-first/python3 tools/sweep-selftests.py tests/test_run_test_gate.py; red at base too: tests/test_drive_phase.py - run 2026-12-12T03:17:46Z.fb73d8",
       "options": [
-        "widen",
-        "discard",
-        "block"
+        "block",
+        "rerun"
       ]
     },
     "answer": {
-      "word": "widen",
-      "reason": "the doctor's plugin-files row the task title names is built in _doctor_setup.cache_integrity, the guide section describes install_record's changed answer, and the changelog fragment is the task's own; the two pending tasks holding the guide edit other sections",
-      "at": "2026-12-12T02:35:39Z"
+      "word": "block",
+      "reason": "red only on the tests-reach-git lint in test_drive_phase, red at base on three fixtures landed earlier in this phase; a fix task is added and this one is unblocked when it lands (its work stays in its wave tree)",
+      "at": "2026-12-12T03:29:46Z"
     },
     "wave": {
       "id": "P210-w2",
@@ -3355,14 +3418,16 @@
         "docs/audit/evidence/returns"
       ],
       "retired": [
-        "P210.3"
+        "P210.3",
+        "P210.6-meb"
       ]
     }
   },
   "ci": {
-    "runId": "48765533187",
-    "sha": "7475bbcbcc18b0b605d2d2b28f2c0623f17eca51",
-    "at": "2026-12-11T12:34:44Z",
-    "conclusion": "failure"
+    "runId": "48783698980",
+    "sha": "bbbc4d5013a96ae488a234a4836796d0aa7d3844",
+    "at": "2026-12-12T02:41:45Z",
+    "conclusion": "failure",
+    "supersedes": "48765533187"
   }
 }
