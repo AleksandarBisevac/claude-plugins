@@ -3872,7 +3872,7 @@
     {
       "id": "P211.9",
       "title": "Committed reports are re-rendered over the fixed stylesheet, usage charts and author views",
-      "status": "in_progress",
+      "status": "done",
       "description": "The sticky, unattributed and author-views tasks each change rendered bytes and deliberately leave the committed pages alone, so the pages change once, here. Re-render every page tools/check-rendered-artifacts.py covers: examples/acme-store/acme-store-audit.html and .md through examples/report.sh, docs/demo-large.html through the generated recipe the tool prints, and docs/index.html as the byte copy verify.sh cmp's against the example. Then run `python3 tools/check-rendered-artifacts.py --before-commit` and `node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html`, and read both exit codes. Do not hand-edit a rendered page. A diff that touches anything other than the stylesheet, the usage section and the author views is a finding to report, not to commit.",
       "files": [
         "examples/acme-store/acme-store-audit.html",
@@ -3904,13 +3904,13 @@
       ],
       "attempts": 2,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "4196e9a0e29a",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches docs/demo-large.html, docs/index.html, examples/acme-store/acme-store-audit.html, examples/acme-store/acme-store-audit.md; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P211.9 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-12T00:10:11Z",
-      "completedAt": null,
+      "completedAt": "2026-12-12T00:31:58Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -4056,17 +4056,24 @@
             "ms": 14120,
             "round": 1,
             "startedAt": "2026-12-12T00:30:56Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 4196e9a0e29a",
+            "kind": "commit",
+            "ms": 3650,
+            "startedAt": "2026-12-12T00:31:51Z"
+          },
+          {
+            "basis": "durationMs in run 2026-12-12T00:26:16Z.b46a34",
+            "kind": "base",
+            "ms": 5036,
+            "runId": "2026-12-12T00:26:16Z.b46a34",
+            "startedAt": "2026-12-12T00:26:11Z"
           }
         ],
         "firstStartedAt": "2026-12-11T21:29:25Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-11T21:29:25Z",
-        "dirtyPaths": 3,
-        "record": "38be362b83f34d02773168e51f84d719"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -4298,6 +4305,18 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "4196e9a0e29a",
+        "at": "2026-12-12T00:31:58Z",
+        "basis": "the reviewer ran out of its budget on a diff of generated pages (about 1.2 MB of rendered HTML); the render gate is green (fresh render matches, the page stays interactive), and the phase review reads the source changes that produced it"
+      },
+      "redFirst": {
+        "at": "2026-12-12T00:11:45Z",
+        "basis": "tests.mode gate-only: only a tdd task owes a red-first proof",
+        "head": "16652990e68585853aa83b47f41bfc9b144e0c46",
+        "status": "not-attempted"
       }
     },
     {
@@ -5056,10 +5075,10 @@
   },
   "startedAt": "2026-12-11T19:04:56Z",
   "ci": {
-    "runId": "48878159378",
-    "sha": "de6dcdb0abdb9406786336cba803cc7b0e2a394b",
-    "at": "2026-12-12T00:04:39Z",
+    "runId": "48903023080",
+    "sha": "16652990e68585853aa83b47f41bfc9b144e0c46",
+    "at": "2026-12-12T00:32:00Z",
     "conclusion": "failure",
-    "supersedes": "48871534543"
+    "supersedes": "48878159378"
   }
 }
