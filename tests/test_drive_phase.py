@@ -23626,12 +23626,14 @@ def _ahead_rig(modname, rows):
 
 
 def _proof_ahead_row(check):
-    """`rfa1`: the measured shape - the proof's command the selftest sweep over a
-    STAGED suite, which `one_job_proof` refuses beside the gate - under a full
-    gate (BF3.1's: the bare sweep entry) and under a narrow selected gate
-    (P128.38's: one sweep command over that suite). The narrow gate is due in
-    the background under `auto` all the same (`gate_in_background`), so the
-    staged suite is what keeps the proof ahead; each shape writes exactly ONE
+    """`rfa1`: the proof's command the selftest sweep over a STAGED suite the
+    helper would run WHOLE (the fixture is no repository and holds no new case
+    to cut to), which `one_job_proof` refuses beside the gate - under a full
+    gate (the bare sweep entry) and under a narrow selected gate (one sweep
+    command over that suite). The narrow gate is due in the background under
+    `auto` all the same (`gate_in_background`), so the staged suite is what
+    keeps the proof ahead; the same narrow gate over a staged suite the helper
+    CUTS to a block goes beside it, which `rfa4` pins. Each shape writes exactly ONE
     journal row naming that reason, beside the did-line. `rfa1t`, the twin: a
     suite with no STAGES table goes beside and writes none."""
     rows = []
