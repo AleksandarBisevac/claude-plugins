@@ -974,21 +974,28 @@ def _auto_base_cases(check):
         root, mpath, log, _l, _b = dp._base_measure_repo(
             M, "dwm-base-rec", k02, k02, play_gate=False, seed_ms=10 * 60 * 1000)
         world.update(root=root, mpath=mpath)
-        code, text, ran = _auto_of(M, dp, root, mpath)
+        # The task's red-first is not `proved`, so its reviewer runs beside
+        # the gate under `auto`: a session of its own, through the stub.
+        with dp._review_stub_env(log, mpath):
+            code, text, ran = _auto_of(M, dp, root, mpath)
     finally:
         M.launch_base = real_launch
     _t, base_rows = dp._ledger_of(root)
     measured = dp._base_mark(root)
     check("dm85 auto over a red whose record commit moved HEAD measures the "
           "base in its background child and ends on gate-red-base, needing a "
-          "model only for that ask, with one gate run and no writer round: %r"
+          "model only for that ask, with one gate run and no writer round - "
+          "the one session past the writer's is the reviewer beside the "
+          "gate, whose clean review leaves the red to decide: %r"
           % ((code, text[-600:], world["commits"], measured.get("said"),
               len(base_rows), len(dp._red_rows(root)), len(dp._stub_runs(log))),),
           code == M.AUTO_NEEDS_MODEL and len(world["commits"]) == 1
           and "gate-red-base" in text and "gate-red-base-unknown" not in text
           and measured.get("verdict") == "base-only"
           and len(base_rows) == 1 and len(dp._red_rows(root)) == 1
-          and len(dp._stub_runs(log)) == 1
+          and len(dp._stub_runs(log)) == 2
+          and sum("audit-reviewer" in (run.get("argv") or [])
+                  for run in dp._stub_runs(log)) == 1
           and "P1.1's base measured at" in ran)
 
     M2, why = dp._load("dwm_base_twice")

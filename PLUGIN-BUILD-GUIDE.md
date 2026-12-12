@@ -4942,6 +4942,24 @@ reason. The driven prompt says that `drive` entry's run with
 a command made from a held gate step), since no gate step carries it. With no `project`
 nothing is read and every answer is the plan's alone.
 
+A file whose cases are its own `--selftest` mode is such a suite too, though no test mark,
+`test_` prefix or test directory names it (`tools/gate-parity.py`): `is_selftest_file`
+reads it from the `project`, so `added_suites` hands it to `red`, the entries and `alone`
+beside every file `is_suite_path` reads. The source decides, not the directory: a file on
+disk is one when its top-level `__main__` block accepts `--selftest` (compares it with
+`sys.argv`, or hands the command line to `staged_main`), and a file there whose block
+accepts no such option is not one whatever its entry says; a file the task has not written
+yet is one when its `tests.add` entry names the `--selftest` mode. Where the project has its
+own sweep, a Python file that sweep does not start is never one under either reading - in
+this repository that keeps a shipped module under `plugins/audit/{hooks,scripts}/`, which
+answers no `--selftest`, from being run as one. Its command is the interpreter prefix, the
+file and `--selftest`, nothing else; added beside one ordinary suite the ordinary suite keeps
+its own `red` and the file is named as not run, in the basis and in its entry, which names no
+command and says why (`SELFTEST_UNRUN`); beside two suites of any kind it is no `red`. This reading lives here and not in
+`is_suite_path`, which classifies paths a runner printed: such a path carries neither the
+source nor the entry, and a run naming no suite path is read as not knowable, never as
+having run nothing.
+
 The writer's own check is cut to blocks where the task names them. `named_stages` reads the
 `STAGES` table of a suite whose main block calls `staged_main` and the block labels the
 task's `tests.add` entries for that suite name; when every such entry names one, `alone`
@@ -4963,12 +4981,18 @@ binding) passes `project` as `suite_project` - the project's directory inside th
 tree red-first runs in - so a self-running suite's `red` is red-first's command as it is
 the driven prompt's, and the helper runs it as it runs any other: in its throwaway, with
 the same environment dropped, graded case by case red at HEAD and green on the task's
-implementation (the `wf4s` case in `tests/test_drive_phase.py`). It
-runs no command: the answers come from the plan, the strings handed in and, given a
-`project`, the added suite's own file. Cases:
+implementation (the `wf4s` case in `tests/test_drive_phase.py`). It also holds the
+red-first helper's cut of a staged suite to the blocks holding a task's new cases
+(`narrow_command`, with `split_scope`, `stage_rows`, `new_check_calls` and `SuiteRuns`), and
+the reading of where it finds a task's test files (`project_offset`, `checkout_task`,
+`expand_declared`, `red_split`), which `stamp-verification.py` names rather than copies: the
+drive asks the same question, over the same inputs, before it decides whether that helper's
+proof may run beside a task gate (`proof_cut`). It runs one command, the git listing a declared
+directory is read as (`expand_declared`); otherwise the answers come from the plan, the strings
+handed in and, given a `project`, the added suite's own file. Cases:
 `tests/test__suite_command.py` for the functions, the `sp` cases holding the
 prompt to `suite_plan`'s entries and the `sr` cases for a suite run as its own
-program, the `ws` cases in
+program, the `nc` cases for the cut below, the `ws` cases in
 `tests/test_audit_lookup.py` for the prompt.
 
 ### `plugins/audit/scripts/governance/_gate_derive.py`
@@ -6215,7 +6239,15 @@ verb is asked once more with `--json` to say which check refused (`refusal_answe
 records whether that answer carries the gate verdict (`carries_verdict`): `override` is offered only
 then (`_decide.withheld`), since the verb reads `--override-verdict` at its verdict check alone. An
 `override` answer is held for one ask (`COMMIT_OVERRIDE`) and passed to the verb by `commit_args` as
-the one argument `--override-verdict=<reason>`, so a reason with a leading dash is not read as a flag. The decisions made on values alone are `_decide.decide`'s, below. The command body is the
+the one argument `--override-verdict=<reason>`, so a reason with a leading dash is not read as a flag.
+A writer-path refusal whose whole reason is undeclared paths clean at the start (`undeclared_split`) is
+not a `commit-refused`: `settle_undeclared` never commits the declared subset over a green verdict taken
+on a tree that held more. The paths that gate measured - each last written no later than the second
+its green run began (`gated_split`, `gate_began`), or with no file to date - are the wave's
+`undeclared-change` decision, marked `COMMIT_ASKED` apart from a submit's: `widen` declares them
+and gates the widened task again, so the commit carries them; `discard` sets them aside and gates
+the tree the commit will hold. A path written after that run began is an artefact the gate never
+read, and is set aside with no decision (`settle_aside`), as before (`xs1`-`xs7`, `ucd1`-`ucd5`). The decisions made on values alone are `_decide.decide`'s, below. The command body is the
 loop — run `next`, do what it prints, run `next` again — so a task costs the main loop four
 requests: dispatch the executor, `next`, dispatch the reviewer, `next`. `dp2` in
 `tests/test_drive_phase.py` counts them over a drive of a fixture plan. On every config both
@@ -6527,9 +6559,11 @@ verb exit here that does not stop the drive: it is a warning carrying the verb's
 task starts on the wide gate it holds, which measures more than it needs and never less. The `ssg`
 cases in `tests/test_drive_phase.py` drive it.
 
-**The recorded gate stays before the reviewer.** The gate is recorded and the executor's stamp
-graded in the `next` that writes the reviewer's brief, so the reviewer reads the driver's run
-instead of making its own. A stale stamp prints the fields that moved (`moved_fields`, off the
+**The recorded gate stays before the reviewer under `next`; under `auto` the two run together.**
+Under `next` the gate is recorded and the executor's stamp graded in the `next` that writes the
+reviewer's brief, so the reviewer reads the driver's run instead of making its own. Under `auto`
+a reviewer due for the round is launched beside the gate instead (below, *the task reviewer beside
+the task gate*); its prompt then says the gate is measuring this tree and names no earlier run. A stale stamp prints the fields that moved (`moved_fields`, off the
 comparison's own `fields`), so nothing is left for the model to look up; a comparison git could
 not answer says so and never reads as unchanged.
 
@@ -6694,7 +6728,12 @@ inherits that red until it lands. That run is `_evidence_io.base_run`'s: its tes
 clean (`tested_tree_clean`), so a task gate red on its own uncommitted work is not one, and it is
 no ready task's own run (`red_at_base`); with none recorded nothing is reordered. It is a run of
 the ready tasks' own gates, and only those steps' suites are read (`gate_step_names`) - the filter
-`run-test-gate.base_red` puts on the same question. `bb3` and `bb5` drive it. A base run is
+`run-test-gate.base_red` puts on the same question. `bb3` and `bb5` drive it. The reading is
+taken once per reading of the plan (`ready_red_at_base`, held against the manifest object
+`load_phase` returned): under a wave width above 1 the wave's pick asks it first and, picking
+fewer than two, hands the serial step the same question over the same plan, and each answer is a
+pass over the ledger and every plan record spent before the writer is spawned. `ob1` counts the
+reads of the `next` that starts a task. A base run is
 needed only when a red could predate the task (`base_need`, the table above `OWN_RED_WHY`): none is
 started for a red whose every failing suite is a file the task's `tests.add` created - a regular
 file in the tree the gate ran in (a symlink measures), whose repository path no file of the base
@@ -7015,7 +7054,10 @@ holding a finding above `low`, or intent `diverges`, `cannot-tell` or red-first 
 goes back to the task's writer before the commit, once per start (`sendback_dispatch`, noted as
 `REVIEW_SENT_BACK`, printed as the `sendback-writer` dispatch): the same route as the phase
 review's hand-back (`findings_dispatch`, which resumes the writer's session while it is warm), its
-low findings filed to the phase at the send-back. The review of the fix round closes the task and
+low findings filed to the phase at the send-back. Under `auto`, a review run beside the task gate
+that sends the task back first has that gate's run stopped and spent with no verdict
+(`stop_gate_for_review`, *the task reviewer beside the task gate* below), so the fix round is the
+one gated. The review of the fix round closes the task and
 files what it holds - unless it still holds a `high` finding or one whose `kind` is `regression`
 (`review_blocks`). That review is answered by no confirm and no commit: the advance point `held`
 (`_held_turn`), asked before the `risk` point, prints `decide review-high`, whose `fix` files the
@@ -7503,7 +7545,19 @@ a serial step under `auto`, a proof the helper would run (`proof_owed`), a comma
 beside the gate, and every step `advance` takes between this one and the launch quiet - no stale
 brief, no launch marked, no green or red stored for the start, no base measurement pending, and
 the writer's answer reading whole (`answer_reading`, which decides nothing). A decision any of
-those would ask is then asked after the proof, as before. The child (`prove_beside`) makes the
+those would ask is then asked after the proof, as before. Under `auto`, a proof the helper will
+make that stays ahead of the gate for any of these reasons - the cores below included - says
+which, on the step's did-line and in one `redfirst.ahead` journal row holding the task and the
+reason (`beside_reading` finds it, `proof_ahead` writes both), because the did-line is the step's
+output and nothing keeps it: a measurement of a run could see a proof ahead of its gate and not
+why. A proof launched beside the gate and then made in the step says so the same way, once,
+from the step that makes it (`proof_step`): one its child left (a run at one job that ended
+other than `proved` or `not-attempted`), one whose child never started, and one whose child is
+gone without its result (that one's line is the step's warning). Under `next` the proof's place ahead is the schedule itself, and nothing is written. The
+`rfa1` cases hold the measured shape - a sweep over a staged suite, under a full gate and under a
+narrow selected gate, both due in the background - each writing exactly one row, and the twin
+over an unstaged suite going beside and writing none; `rfa3` the three proofs made in the step
+after a launch, one row each and none from the child. The child (`prove_beside`) makes the
 proof as `prove_and_hold` does, through `proof_reading`, decides nothing, and writes its outcome
 on a mark kept on the writer's hand-out beside the proof it holds (`keep_beside`); it asks the helper for the fix leg
 itself (`writer_prove` without `by_gate`), since beside the gate that leg costs no wall time, and
@@ -7549,8 +7603,16 @@ command is read as it would run beside the gate (`one_job_proof`): a selftest sw
 one job (`one_job`, `--jobs 1`), which starts one child at a time and so is no pool - but only over
 suites with no `STAGES` table. The helper cuts a sweep to the blocks holding the task's new cases
 only when the sweep names suites and nothing else, so `--jobs 1` would have it run a staged suite
-whole; a sweep naming one stays ahead of the gate at its own width, and the step says so. A suite
-with no table the helper runs whole anyway, so the cap costs it nothing. Never for a proof whose
+whole. A sweep naming one is therefore never capped: the drive asks the helper's own
+`_suite_command.narrow_command` what it will run (`proof_cut`, over the helper's own inputs: the
+tree it is handed, the task's entries prefixed with the project's place under the checkout
+(`project_offset`, `checkout_task`), each declared directory as the files git lists in it
+(`red_split`), and those files' working-tree text and HEAD's), and when that is the suites cut
+to their blocks - one process per suite, the shape the fix leg below already goes beside in - the
+sweep is handed over as it is and the cut command is what admission reads. A staged sweep the
+helper would run whole stays ahead of the gate at its own width, and the step says why, the
+helper's own reason included. A suite with no table the helper runs whole anyway, so the cap
+costs it nothing. Never for a proof whose
 command starts a pool a runner is known to start - pytest-xdist, jest or vitest without their
 one-process flag, mocha's `--parallel`, `node --test`, `go test` and `cargo test` without theirs,
 and the sweep at any other width. THE CAP MAY COST TIME, NEVER THE VERDICT: a proof whose command the cap changed (`one_job`
@@ -7579,6 +7641,84 @@ run that ended first, a held `could-not-prove` with and without its digests (ove
 reading), a child never started, alive and gone, the halt in both directions, the cap - a real
 derived sweep through the real cap, its staged twin, a capped proof left to the step and an uncapped one held, and a
 left proof refused in the step spending the gate, with its mark and without - and the serial fix leg made up front.
+
+**A fix leg the proof left to the gate runs beside the gate, too.** A proof made ahead of the gate
+- a staged suite's sweep above that the helper runs whole, or any command that does not fit - leaves
+its fix leg to the gate, and whether the gate's run can stand for that leg is
+known only once it has run (`gate_binding`: a step that repeated another run's measurement
+cannot), so the leg used to be made after the gate, on the critical path. The held proof now keeps
+the command the helper's own runs were made with (`RAN_FIELD`, the payload's `run.argv`: the
+declared command, or the blocks it was cut to), and under `auto` a gate launched while such a
+proof is held (`chosen_task_gate`) goes out with the fix leg as its second `run:` line
+(`launch_fix_beside`, the verb `drive-phase.py fix-leg-beside`) when that command fits beside the
+gate by the same admission as a proof (`fix_beside_due`, `beside_fits`): a staged suite cut to a
+block is one process. The child asks the helper exactly what `fix_leg_proof` asks it -
+`writer_prove` without `by_gate`, whose baseline and task legs the helper replays from its leg
+store - keeps the answer on the writer's hand-out (`FIX_BESIDE_FIELD`), halts nothing and decides
+nothing. The answer is read only where `fix_leg_proof` would have asked the helper, and only when
+it is a block taken over this very tree - HEAD, the test files the held proof locked, and the
+implementation it read (`fix_made_beside`); a refusal, a child that never finished, or a tree
+that moved since is dropped and the helper asked at the filing, as before. A gate run that stands
+for the leg binds the filing exactly as it would have with nothing beside it, and the answer is
+dropped unread - so no verdict moves, only when the leg ran. A leg whose command does not fit
+stays with the gate and says why in the same journal row. A round already filed owes the leg
+nothing - the filing bound it to the gate it was filed over or made it (`fix_leg_proof`) - so a
+later gate of that round, the one integration re-runs, runs alone (`round_filed`: the writer's
+record for the start filed after the newest writer dispatch was handed out). It is read off the
+dispatch, not the proof: a send-back keeps the held proof, and a by-gate proof reads no
+implementation, so an implementation-only fix round makes no new one; that round's dispatch is
+handed out after the filing, so it reads unfiled and its leg still goes beside. `rfa2` holds the schedule and
+the filing that asks the helper nothing after the gate's run, `rfa2t` the twin over a sweep's
+pool, `rfa2m` a leg taken over an implementation that moved since, `rfa2f` a filed round
+re-gating alone and `rfa2s` its send-back twin keeping the older proof; `rfa4` a narrow selected
+gate over a staged suite whose proof goes beside it cut to its block, and the twins the helper
+runs whole, each kept ahead - `rfa4t` a case outside every block, `rfa4n` a project nested under
+its checkout, `rfa4d` a declared test directory.
+
+**Under `auto` the task reviewer runs beside the task gate, too.** A reviewer due for a writer
+round reads the return the drive filed and the tree the gate measures, and the gate reads nothing
+the reviewer writes, so the two need not run in series. When the held red-first makes a reviewer
+due (`reviewer_due` over the held block: anything but `proved` under every key, and a `proved`
+block too under `always`, or under `signals` when `signals_fired` names a signal, so a round
+proved under `always` is filed ahead of its gate with its reviewer beside it) or a send-back
+owes the review again (`REVIEW_SENT_BACK`), the round is filed ahead of its gate
+(`files_before_gate`, which `file_writer_return` is told with `gate=False`: a green held over a
+tree the round moved is spent, not measured there), since the reviewer's brief carries that
+return; never for a proof whose fix leg is the gate's, whose filing binds the green run. The gate
+step then hands the reviewer out as `dispatch` does and launches the gate with the reviewer as its
+second `run:` line under one token (`launch_review_beside`, the verb `drive-phase.py
+review-beside`), where `review_beside_due` allows it - the proof's conditions: a serial step under
+`auto`, no launch marked, no red stored, no base pending, and a gate that runs something. A proof
+already running beside the gate gets there from its child: once `prove_beside` holds a proof that
+makes the reviewer due (`review_owed_by_proof`), `review_after_proof` files the return, hands the
+reviewer out, marks the gate's launch with it and runs it, the gate still running, and exits
+non-zero on a send-back exactly as `review-beside` does; anything that does not go through is left
+to the next step, which files and reviews in order. That filing is made while the gate's launch is
+out, and the gate may already have ended: it names the run carrying the launch's token as the run it
+is filed over, green or red (`filed_over_run`), so the record outdates no run that measured the
+filed tree and a red still stands; a ledger it cannot read files nothing. The window between that
+read and `file-return`'s own read of the task's newest run is not closed - a run landing inside it
+is outdated, and the next step gates the tree again. The reviewer's brief is written for a
+reviewer beside the gate (`brief_args` passes `audit-lookup.py brief --beside-gate`, whose
+`BESIDE_GATE_LINES` stand where the recorded gate run would): it says the gate is measuring this
+tree, that its verdict is deliberately not an input and its absence no ground for `cannot-tell` -
+which would send the task back and stop the very gate - and names no earlier run, since one taken
+over a tree the round replaced would read as this round's. The brief file itself says so, not only
+the prompt built from it. The
+child runs the session and judges the return it left through the `sendback` point's own arm
+(`review_sends_back`), over the findings as `submit` files them (`floor_contradicted_clause`, so a
+`low` naming a contradicted clause halts the gate as the `med` it is filed as); it files and decides nothing, and exits non-zero only for a send-back, which
+`auto_run`'s `halts` reads as the order to tear the gate's run down. The next step files the review
+as any reviewer's, and `stop_gate_for_review` spends a run that ended with no verdict - a
+`cancelled` row, or none when it was stopped before its first step - as stopped: the launch is
+spent, so no row of that run is read back as the task's evidence, and a `gate.stopped` journal row
+holds the task, the run when it recorded one (`runId`) and why (`reason`) - no verdict. The send-back then goes out, and the fix
+round is filed and gated once, its re-review beside it. A run that ended in a verdict is read back
+as it always was, so a review that finished before a gate that then went red leaves the red to
+decide; a clean review stops nothing, and the task waits for the gate. The `rbs` cases hold each
+direction. Under `next` the reviewer stays after the gate, for the proof's reason; so does a wave
+member's, whose gate step first brings the member's tree to the phase head and refreshes its records
+(`advance_member`, `refresh_member_records`) - steps a launch beside the reviewer would skip.
 
 ### `plugins/audit/scripts/governance/propose-gates.py`
 A plan proposal that reads what previous runs in THIS repository actually ran and what they

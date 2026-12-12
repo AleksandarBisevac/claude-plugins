@@ -389,6 +389,16 @@ def _cases(check):
           hasattr(M, "subject_of") and hasattr(M, "is_suite_path")
           and M.subject_of("pkg/test_orders.py") is None
           and M.is_suite_path("src/testing.py") is False)
+    # A file whose cases are its own `--selftest` mode is a suite only where
+    # the suite command is derived (`_suite_command.is_selftest_file`, from its
+    # source or its tests.add entry); a printed path carries neither, so the
+    # runner-output reading stays the three signals of a path.
+    check("sp2b a file run by its own --selftest mode, its name and directory "
+          "marking no test, is NOT a suite path to runner-output "
+          "classification - that reading lives where the suite command is "
+          "derived: %r" % (M.is_suite_path("tools/gate-parity.py"),),
+          M.is_suite_path("tools/gate-parity.py") is False
+          and not hasattr(M, "is_selftest_file"))
     check("sp3 `gate_entry_paths` moved here too, beside the filename bound "
           "it shares with `tests_add_path` - a gate entry's flags, selectors "
           "and shard fractions read as what they are and not as paths: %r"

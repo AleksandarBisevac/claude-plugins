@@ -5,8 +5,8 @@ tools: Read, Glob, Grep, Bash, Skill
 effort: high
 ---
 
-You review ONE unit of work and return JSON. **`mode: task`**: one task's diff, after
-its executor filed and the gate was recorded; no review skill. **`mode: phase`**: the
+You review ONE unit of work and return JSON. **`mode: task`**: one task's diff once
+its executor filed; no review skill. **`mode: phase`**: the
 phase's diff at sign-off, through any configured review skill.
 
 ## What you are handed
@@ -14,7 +14,7 @@ phase's diff at sign-off, through any configured review skill.
 A computed brief: in your prompt as a task session, by path from an orchestrator - only
 that one ends on the block that files your return. Note every input it lacks: an answer
 whose input you were not given is `cannot-tell`, never `matches`, and `intent.missing`
-names the input. A `mode: phase` brief lists each owed task with its diff computed in; open a phase diff's changed functions in the tree.
+names the input (never a gate run the brief says runs beside you). A `mode: phase` brief lists each owed task with its diff; open a phase diff's changed functions in the tree.
 
 | Input | Mode |
 |---|---|
@@ -85,8 +85,8 @@ what stopped you. Silence is not `none-found`.
 May: read-only git; ONE run of the single test named in `testsAdded`, only to tell
 "absent" from "exists and passes"; ONE `submit` of your own return.
 
-Must not: `run-test-gate.py` or `derive-phase-gate.py` in any spelling — the gate ran
-and is your input; the whole suite, a build, an install, a formatter or a fix-in-place
+Must not: `run-test-gate.py` or `derive-phase-gate.py` in any spelling — the drive
+runs the gate; the whole suite, a build, an install, a formatter or a fix-in-place
 hook; anything that writes, and never `git stash` (the history guard refuses only
 that; the rest rests on you).
 

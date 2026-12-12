@@ -315,6 +315,33 @@ verb writes and refuses, and what the run commands leave behind, is
         goes back to the recorded session (`gate-red-writer`) while a resume round
         is left; with no recorded session, or past the last round, it is the plain
         `gate-red`.
+        **Under `auto` a reviewer due for the round runs beside this gate, not after it.**
+        When `reviewer_due` makes a reviewer due over the held red-first - anything but
+        `proved` under every `review.perTask` key, and a `proved` one too under `always`, or
+        under `signals` when `signals_fired` names a signal; never a `proved` one under
+        `phase` - or a send-back owes the review again, the round is filed first
+        (step 4, with no gate ahead of it, since the reviewer's brief carries the filed
+        return) and one `dispatch-gate` step launches the gate with the reviewer's session as
+        its second `run:` line (`drive-phase.py review-beside`), over the same tree. When the
+        proof itself ran beside the gate, its child does the same once the proof is held: it
+        files the return, hands the reviewer out and runs it while the gate still runs. That
+        filing names the run carrying the gate's launch token, when one is recorded, as the run
+        it is filed over, green or red (`filed_over_run`), so a gate that ended first still
+        decides. The
+        brief of a reviewer beside the gate is written for that (`audit-lookup.py brief
+        --beside-gate`): in place of the recorded gate run it says the gate is measuring this
+        tree and is deliberately not an input, and prints no earlier run. The child judges the
+        review as its filing records it, a `low` naming a contradicted clause raised to `med`
+        (`floor_contradicted_clause`). A review
+        that sends the task back stops the gate's run, which ends with no verdict: the next
+        step spends it as stopped - a `gate.stopped` journal row with the run's id and the reason and no
+        verdict, the run never read back as the task's evidence - and sends the
+        task back, so the fix round is gated once. A clean review stops nothing; the task
+        waits for the gate, and a red gate decides as above whichever finished first. Under
+        `next` the gate still comes first and the reviewer after it: the main loop starts the
+        runs, and nothing could stop the gate's. So it does for a wave member, whose gate step
+        first brings its tree to the phase head, and for a proof whose fix leg is the gate's,
+        whose filing binds the green run.
      4. **At the green gate, the stamp and the filing**, `audit-task.py file-return`, with
         a return the drive builds: the diff's paths, the proof's block with its HEAD and
         digest, every re-proof, the stamp, `casesAddedBasis` saying why no case is bound
@@ -533,7 +560,10 @@ verb writes and refuses, and what the run commands leave behind, is
    - **Which task gets a reviewer of its own is `review.perTask`'s answer, read by the driver's
      `reviewer_due` and nowhere else.** Under every key, a task whose red-first did not come back
      `proved` (`could-not-prove`, `not-attempted`, `failed`, or none recorded) is reviewed before
-     it closes. Under `phase` - the shipped default - no other task gets a reviewer of its own.
+     it closes. A `proved` one is reviewed too under `always`, and under `signals` when
+     `signals_fired` names a signal - and a round proved under `always` is filed ahead of its
+     gate with its reviewer beside it, as the paragraph on a reviewer beside the gate above
+     says. Under `phase` - the shipped default - no other task gets a reviewer of its own.
      There the close records `intentCheck.answer = "deferred"` itself, reviewed or not, refuses
      every `--intent` word (a recorded fix task's `not-asked` excepted), and the phase review
      still answers every task at sign-off, which refuses until it has. A per-task review under
