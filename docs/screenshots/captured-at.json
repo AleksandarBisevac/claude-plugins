@@ -2,178 +2,178 @@
   "note": "Written by tools/capture-screenshots.mjs. Each entry is the plugin version that was in the picture when that file was written, the hash of the bytes it was written as, the surface it is a picture of, and the digest of the page that surface sends at the moment of the shutter (_surface_digest.py). _refs.screenshot_capture_drift() compares all of them; an entry missing the digest is a finding, not silence.",
   "images": {
     "areas.png": {
-      "sha256": "b8a5a4a3a388a36be2c40fb3f6017a1f869c0975bf0170fa1c026f94fd557116",
+      "sha256": "ba11a6ad63947c4e690ddad5e620f8f84f541d78f9411fa2b24b65bc0234d10a",
       "version": "3.9.0",
       "surface": "report",
       "nativeDateInput": {
         "regionalFormat": "en_US"
       },
-      "uiDigest": "e0dc4d660e398cc721c95d993bc2e976e5f2b44f7672ae1c0f165170121043f9"
+      "uiDigest": "9922ccd5e17724e451d5a5fd0c745015eb75bcca009d93852ea9df39ddb626e2"
     },
     "authors.png": {
-      "sha256": "9bf744cb634eb020f400d905de2856c0949b7decd51710a70a5c1fd70df8c3e0",
+      "sha256": "ec114f698a0b6e65ed298bc5d888b31fb7638ff0cbf6d38dbc45308550d24c0f",
       "version": "3.9.0",
       "surface": "report",
       "nativeDateInput": {
         "regionalFormat": "en_US"
       },
-      "uiDigest": "e0dc4d660e398cc721c95d993bc2e976e5f2b44f7672ae1c0f165170121043f9"
+      "uiDigest": "9922ccd5e17724e451d5a5fd0c745015eb75bcca009d93852ea9df39ddb626e2"
     },
     "dark.png": {
-      "sha256": "66da8f7dc88a82dff7923e68270d4fec4c455115148a3719a206f18d88dae9c7",
+      "sha256": "40a54f8788727d28a1f0ec64a95b902cdf99b11832d344b6b5e5b6e1c8d42e28",
       "version": "3.9.0",
       "surface": "report",
       "nativeDateInput": {
         "regionalFormat": "en_US"
       },
-      "uiDigest": "e0dc4d660e398cc721c95d993bc2e976e5f2b44f7672ae1c0f165170121043f9"
+      "uiDigest": "9922ccd5e17724e451d5a5fd0c745015eb75bcca009d93852ea9df39ddb626e2"
     },
     "expanded.png": {
-      "sha256": "d2b1970eeb1a6d3b62f9bc2f5785c2b57b503b7c87930039ce7944d50fbbbdfe",
+      "sha256": "2c495db75ddaf2fa3c0653915ed4db105de663bf55362b6b667c85917e38ae84",
       "version": "3.9.0",
       "surface": "report",
       "nativeDateInput": {
         "regionalFormat": "en_US"
       },
-      "uiDigest": "e0dc4d660e398cc721c95d993bc2e976e5f2b44f7672ae1c0f165170121043f9"
+      "uiDigest": "9922ccd5e17724e451d5a5fd0c745015eb75bcca009d93852ea9df39ddb626e2"
     },
     "filtered.png": {
-      "sha256": "5ba9f699b2b789eb280470ebbaa97a9dfccf848c5628c06a2696ff96075d6459",
+      "sha256": "35cf02c1061e1c7b44b2f184e552a2e7b34a3d7833ea6dd498955fca3ba6bf76",
       "version": "3.9.0",
       "surface": "report",
       "nativeDateInput": {
         "regionalFormat": "en_US"
       },
-      "uiDigest": "e0dc4d660e398cc721c95d993bc2e976e5f2b44f7672ae1c0f165170121043f9"
+      "uiDigest": "9922ccd5e17724e451d5a5fd0c745015eb75bcca009d93852ea9df39ddb626e2"
     },
     "filters.png": {
-      "sha256": "81f4d73d5006d70dc5711c568e914eef395f937bf63769375a5472a5df39bb61",
+      "sha256": "37f7c4b88ee1c7b77a8011f6b727427cc84ba2e0507d8d04aed5e7804f9dd7ed",
       "version": "3.9.0",
       "surface": "report",
       "nativeDateInput": {
         "regionalFormat": "en_US"
       },
-      "uiDigest": "e0dc4d660e398cc721c95d993bc2e976e5f2b44f7672ae1c0f165170121043f9"
+      "uiDigest": "9922ccd5e17724e451d5a5fd0c745015eb75bcca009d93852ea9df39ddb626e2"
     },
     "mobile.png": {
-      "sha256": "f6ebcd5071af996d17383c632903b13d80a53476de977c3ad7fea9023218e8f0",
+      "sha256": "e05c748d62d9e5e56265c3cffe67ebf318950fa19bd63bda61b7f94c5f719b72",
       "version": "3.9.0",
       "surface": "report",
       "nativeDateInput": {
         "regionalFormat": "en_US"
       },
-      "uiDigest": "e0dc4d660e398cc721c95d993bc2e976e5f2b44f7672ae1c0f165170121043f9"
+      "uiDigest": "9922ccd5e17724e451d5a5fd0c745015eb75bcca009d93852ea9df39ddb626e2"
     },
     "overview.png": {
-      "sha256": "c478b0ae881db21ed4a7462cb6352f93f62c586c55efc11e020d89a28a7e41e5",
+      "sha256": "5059e6e7db4886e0cd111bf7e4b5a472a7c76e12da3f4377e97d4ab550c6e414",
       "version": "3.9.0",
       "surface": "report",
       "nativeDateInput": {
         "regionalFormat": "en_US"
       },
-      "uiDigest": "e0dc4d660e398cc721c95d993bc2e976e5f2b44f7672ae1c0f165170121043f9"
+      "uiDigest": "9922ccd5e17724e451d5a5fd0c745015eb75bcca009d93852ea9df39ddb626e2"
     },
     "panel-appearance.png": {
       "sha256": "29db4e7e1560262832d501d22ce8084192d0398b9bcadd396c1939d9d523fb5d",
       "version": "3.9.0",
       "surface": "panel",
-      "uiDigest": "6989d4e84c9e082c3f847784962406f66d32ffbc077cf87e737b07609c1ae051"
+      "uiDigest": "084d8e58d3e2c5189702f59f3fc3a07a62dc3aaefe1bbc931c79ca9323211bf5"
     },
     "panel-blocks.png": {
       "sha256": "32ec16e5dd5bbf9027bdb846d8cacf1a93c6c5cc89143923df944b3d4ac1744b",
       "version": "3.9.0",
       "surface": "panel",
-      "uiDigest": "6989d4e84c9e082c3f847784962406f66d32ffbc077cf87e737b07609c1ae051"
+      "uiDigest": "084d8e58d3e2c5189702f59f3fc3a07a62dc3aaefe1bbc931c79ca9323211bf5"
     },
     "panel-composition-expanded.png": {
-      "sha256": "b45f45b16362af3d1514bf80a5c1bc71095932593c697077452584911715d6ef",
+      "sha256": "d840254a1c8ff6d0729a0d416e8ef5cec1832c7b675918bdae1eee0626e92da1",
       "version": "3.9.0",
       "surface": "panel",
-      "uiDigest": "6989d4e84c9e082c3f847784962406f66d32ffbc077cf87e737b07609c1ae051"
+      "uiDigest": "084d8e58d3e2c5189702f59f3fc3a07a62dc3aaefe1bbc931c79ca9323211bf5"
     },
     "panel-composition.png": {
-      "sha256": "f81bd827f38d9bb816799918f97e50a7be50485d371da617cd277eec1a73ff82",
+      "sha256": "27a9c45c8f2723926e61f59f6e3c7337edc58efa4bf7f2405b96120635968ade",
       "version": "3.9.0",
       "surface": "panel",
-      "uiDigest": "6989d4e84c9e082c3f847784962406f66d32ffbc077cf87e737b07609c1ae051"
+      "uiDigest": "084d8e58d3e2c5189702f59f3fc3a07a62dc3aaefe1bbc931c79ca9323211bf5"
     },
     "panel-confirm.png": {
-      "sha256": "123d36a0180134ef473acf322440b39d6779f1d280c05c70dbe594685feb5295",
+      "sha256": "c06dde8f622959ea0767f66fcea121a5992f04e0aa1aeedfb8a299bb60e499ee",
       "version": "3.9.0",
       "surface": "panel",
-      "uiDigest": "6989d4e84c9e082c3f847784962406f66d32ffbc077cf87e737b07609c1ae051"
+      "uiDigest": "084d8e58d3e2c5189702f59f3fc3a07a62dc3aaefe1bbc931c79ca9323211bf5"
     },
     "panel-dark.png": {
-      "sha256": "1207976f25e17e31e685d1f014977648e271810209b85cc0098f682e5ae4c491",
+      "sha256": "cb9968b364bb7fe13317d8aecd0605623f15b0fbf4c25f0f39e348b30143d814",
       "version": "3.9.0",
       "surface": "panel",
-      "uiDigest": "6989d4e84c9e082c3f847784962406f66d32ffbc077cf87e737b07609c1ae051"
+      "uiDigest": "084d8e58d3e2c5189702f59f3fc3a07a62dc3aaefe1bbc931c79ca9323211bf5"
     },
     "panel-gate.png": {
       "sha256": "f7635372e1c8fa95b6db49ba345da6803e4f118c11be4460a87900cdc8282827",
       "version": "3.9.0",
       "surface": "panel",
-      "uiDigest": "6989d4e84c9e082c3f847784962406f66d32ffbc077cf87e737b07609c1ae051"
+      "uiDigest": "084d8e58d3e2c5189702f59f3fc3a07a62dc3aaefe1bbc931c79ca9323211bf5"
     },
     "panel-guards.png": {
       "sha256": "bd983f83a3f9c1a5b5772424f66f7918e998c7f8eb31c383d691452065c9b44b",
       "version": "3.9.0",
       "surface": "panel",
-      "uiDigest": "6989d4e84c9e082c3f847784962406f66d32ffbc077cf87e737b07609c1ae051"
+      "uiDigest": "084d8e58d3e2c5189702f59f3fc3a07a62dc3aaefe1bbc931c79ca9323211bf5"
     },
     "panel-help.png": {
       "sha256": "04706e2fa25f70b67de132f922e2c4e404b62ea233d53c84c072e2014e0e0096",
       "version": "3.9.0",
       "surface": "panel",
-      "uiDigest": "6989d4e84c9e082c3f847784962406f66d32ffbc077cf87e737b07609c1ae051"
+      "uiDigest": "084d8e58d3e2c5189702f59f3fc3a07a62dc3aaefe1bbc931c79ca9323211bf5"
     },
     "panel-mobile.png": {
       "sha256": "1658ae43dd2cc789ccb18730b2c89cc5f96c3c145f1c5094840864185b35f875",
       "version": "3.9.0",
       "surface": "panel",
-      "uiDigest": "6989d4e84c9e082c3f847784962406f66d32ffbc077cf87e737b07609c1ae051"
+      "uiDigest": "084d8e58d3e2c5189702f59f3fc3a07a62dc3aaefe1bbc931c79ca9323211bf5"
     },
     "panel-monthly.png": {
-      "sha256": "51755ad6838080abde6168bef3bf5e8633bf4e57fc1f9f5ab2d8115e5cd5dc02",
+      "sha256": "e0c6983434fe3f22a6ef00a484c79e60837031d611b4cbcbe3dfa209b1d50f3c",
       "version": "3.9.0",
       "surface": "panel",
-      "uiDigest": "6989d4e84c9e082c3f847784962406f66d32ffbc077cf87e737b07609c1ae051"
+      "uiDigest": "084d8e58d3e2c5189702f59f3fc3a07a62dc3aaefe1bbc931c79ca9323211bf5"
     },
     "panel-overview.png": {
       "sha256": "c9d109eac169e4dc924ed47b6dd7ffd12a729710ba8dfc5063e8690602fb8bf9",
       "version": "3.9.0",
       "surface": "panel",
-      "uiDigest": "6989d4e84c9e082c3f847784962406f66d32ffbc077cf87e737b07609c1ae051"
+      "uiDigest": "084d8e58d3e2c5189702f59f3fc3a07a62dc3aaefe1bbc931c79ca9323211bf5"
     },
     "panel-person.png": {
-      "sha256": "9f35d315c2c4e263db349f869a26257abe8f6d161687413e78e87f4c720eb74d",
+      "sha256": "5b5bc5d1079681f0acb474f3c749368183edf833b24c5ad7c14f1a11473883ae",
       "version": "3.9.0",
       "surface": "panel",
-      "uiDigest": "6989d4e84c9e082c3f847784962406f66d32ffbc077cf87e737b07609c1ae051"
+      "uiDigest": "084d8e58d3e2c5189702f59f3fc3a07a62dc3aaefe1bbc931c79ca9323211bf5"
     },
     "panel-policy-expanded.png": {
       "sha256": "177c3b6298a4b57e010a7b22b1c5ffa9c10c8995f3156bcd640bb7300d513899",
       "version": "3.9.0",
       "surface": "panel",
-      "uiDigest": "6989d4e84c9e082c3f847784962406f66d32ffbc077cf87e737b07609c1ae051"
+      "uiDigest": "084d8e58d3e2c5189702f59f3fc3a07a62dc3aaefe1bbc931c79ca9323211bf5"
     },
     "panel-policy.png": {
       "sha256": "bca420db02a9c9741d94313a970f41c63b65576d6aa640a05b2f663a9f64d8b0",
       "version": "3.9.0",
       "surface": "panel",
-      "uiDigest": "6989d4e84c9e082c3f847784962406f66d32ffbc077cf87e737b07609c1ae051"
+      "uiDigest": "084d8e58d3e2c5189702f59f3fc3a07a62dc3aaefe1bbc931c79ca9323211bf5"
     },
     "panel-proposals.png": {
       "sha256": "b6c6b9d6404c1564f2b24afcdd7306a87d1f51f86c23d29a0cfb0166180eda45",
       "version": "3.9.0",
       "surface": "panel",
-      "uiDigest": "6989d4e84c9e082c3f847784962406f66d32ffbc077cf87e737b07609c1ae051"
+      "uiDigest": "084d8e58d3e2c5189702f59f3fc3a07a62dc3aaefe1bbc931c79ca9323211bf5"
     },
     "panel-usage.png": {
-      "sha256": "a8861af9eb9390d6736ed9db72195885fb463ad0144219f29b19166c130ff6d1",
+      "sha256": "323785256b73c30f318e3daaad4c14f4564b4e9150803d9f33779f7d0ad0364a",
       "version": "3.9.0",
       "surface": "panel",
-      "uiDigest": "6989d4e84c9e082c3f847784962406f66d32ffbc077cf87e737b07609c1ae051"
+      "uiDigest": "084d8e58d3e2c5189702f59f3fc3a07a62dc3aaefe1bbc931c79ca9323211bf5"
     }
   },
   "gifs": {
