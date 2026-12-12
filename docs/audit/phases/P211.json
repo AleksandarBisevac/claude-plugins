@@ -9916,19 +9916,19 @@
   ],
   "drive": {
     "stop": {
-      "at": "2026-12-12T22:16:35Z",
-      "decision": "triage",
+      "at": "2026-12-12T22:55:13Z",
+      "decision": "not-fast-forward",
       "subject": "P211",
-      "basis": "no phase review is due; no finding open",
+      "basis": "exit 3",
       "options": [
-        "sign-off",
-        "fix",
-        "carry",
-        "leave",
-        "accept",
-        "decline",
-        "re-review"
-      ]
+        "no-ff",
+        "leave"
+      ],
+      "parked": {
+        "decision": "not-fast-forward",
+        "task": null,
+        "start": null
+      }
     },
     "waves": 6,
     "answer": {
