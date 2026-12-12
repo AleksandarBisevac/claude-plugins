@@ -140,6 +140,7 @@ def _cases(check):
     tmp = tempfile.mkdtemp(prefix="merge-manifest-selftest-")
     try:
         _driver_cases(check, tmp)
+        _whole_value_cases(check, tmp)
         ran, why = _harness.attempt(_driver_twice_cases, check, tmp)
         if not ran:
             check("mk0 the driver's key-written-twice block ran to its end "
@@ -241,6 +242,64 @@ def _driver_cases(check, tmp):
     code, err = _run_driver(paths)
     check("mm7 SECOND DIRECTION: a finding already present on a side does not make the "
           "merge fail", code == 0 and "no new findings" in err, err)
+
+
+def _whole_value_cases(check, tmp):
+    """(wv) The advice the driver leaves with a conflict names the command that
+    compares a whole value, and a count is made only against a base that holds a
+    value."""
+    base = _plan()
+    ours, theirs = copy.deepcopy(base), copy.deepcopy(base)
+    for side, run in ((ours, "R2"), (theirs, "R3")):
+        side["phases"][0]["tasks"][0]["lastRun"] = {"runId": run, "status": "passed"}
+    paths = _driver_files(tmp, "wv1", base, ours, theirs)
+    code, err = _run_driver(paths)
+    check("wv1 RED-FIRST: a conflict on a whole value (one task's run recorded on "
+          "both sides, no id collision) names merge-manifest.py resolve, and says it "
+          "writes nothing without a collision: exit %r, said %r" % (code, err),
+          code == 1 and "merge-manifest.py resolve docs/audit/plan.json --renumber "
+                        "ours|theirs" in err and "writes nothing" in err
+          and "lastRun" in err and "validate-manifest.py" in err)
+
+    # SECOND DIRECTION: a conflict on a value that is not whole is not one
+    # `resolve` compares, so the advice does not send the person there.
+    o2, t2 = copy.deepcopy(base), copy.deepcopy(base)
+    o2["phases"][0]["title"] = "ours"
+    t2["phases"][0]["title"] = "theirs"
+    paths = _driver_files(tmp, "wv2", base, o2, t2)
+    code, err = _run_driver(paths)
+    check("wv2 ALLOW: a conflict on a title does not name resolve: exit %r, said %r"
+          % (code, err), code == 1 and "phases[P1].title" in err
+          and "merge-manifest.py resolve" not in err)
+
+    # An id minted on both sides is the collision line's, and still named once.
+    o3, t3 = _add_phase(base, "BF11", "src/c.ts"), _add_phase(base, "BF11", "src/d.ts")
+    paths = _driver_files(tmp, "wv3", base, o3, t3)
+    code, err = _run_driver(paths)
+    check("wv3 an id collision still names resolve exactly once: %r" % (err,),
+          code == 1 and err.count("merge-manifest.py resolve") == 1)
+
+    check("wv4 the verdicts this module reads as whole are the merge's own: %r vs %r"
+          % (M._WHOLE_VERDICTS, M._manifest_merge._UNIT_VERDICTS),
+          M._WHOLE_VERDICTS == M._manifest_merge._UNIT_VERDICTS)
+
+    # Both sides identical over a base whose title is written twice: nothing
+    # either side did is a change against a value that was never established.
+    same = copy.deepcopy(base)
+    paths = _driver_files(tmp, "wv5", _base_twice(base), same, copy.deepcopy(same))
+    code, err = _run_driver(paths)
+    check("wv5 RED-FIRST: both sides identical over a base holding an unknown value "
+          "report 'ours 0, theirs 0 record(s) changed': exit %r, said %r" % (code, err),
+          code == 0 and "ours 0, theirs 0 record(s) changed" in err)
+
+    # SECOND DIRECTION: a record the base holds a value in is still counted, in
+    # the same merge, beside the one it cannot count.
+    paths = _driver_files(tmp, "wv6", _base_twice(base), _add_phase(same, "BF12", "src/c.ts"),
+                          copy.deepcopy(same))
+    code, err = _run_driver(paths)
+    check("wv6 ALLOW: a phase one side added over that base is still counted: exit "
+          "%r, said %r" % (code, err),
+          code == 0 and "ours 1, theirs 0 record(s) changed" in err)
 
 
 def _install_cases(check, tmp):

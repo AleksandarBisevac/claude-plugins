@@ -1949,7 +1949,9 @@
       "description": "merge-manifest.py's driver (plugins/audit/scripts/manifest/merge-manifest.py ~293-304) advises 'Resolve, then run validate-manifest.py on the plan' for every record conflict and names `resolve` only for an id collision; for a whole value (a run record, a sign-off verdict, a CI record) a value assembled by hand from both sides meets no check, because only resolve compares against base/ours/theirs. Name `resolve` in the advice for every conflict on a whole value (verify first what resolve does with no collision and which --renumber it needs then; if it refuses, make the advice say the exact command that does run the comparison). Also: check_plan_text at ~285 and ~615 runs over text rendered from dicts, which cannot write a key twice - either remove the dead calls or state in the comment beside them that they are a belt for the renderer, and make no document call them a live guard (grep CHANGELOG.md's Unreleased text and the README/reference). And the 'ours N, theirs N record(s) changed' count rises when the base holds an unknown value: both sides identical over an unknown base reports ours 1, theirs 1 where HEAD reports 0/0 - reproduce, then count a change against the base only when the base is known.",
       "files": [
         "plugins/audit/scripts/manifest/merge-manifest.py",
-        "tests/test_merge_manifest.py"
+        "tests/test_merge_manifest.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "changelog.d/P209.5-9dw.fixed.md"
       ],
       "tests": {
         "mode": "tdd",
@@ -2005,6 +2007,30 @@
         {
           "at": "2026-12-11T21:10:56Z",
           "text": "drive mark: measured for the start of 2026-12-11T20:23:01Z: \"2026-12-11T21:10:53Z.e2afe9:sha256-ba23a1c2fe2db20fd1cfa83a61d81b31\""
+        },
+        {
+          "at": "2026-12-11T23:54:57Z",
+          "text": "drive mark: undeclared for the start of 2026-12-11T20:23:01Z: {\"answer\":\"widen\",\"paths\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P209.5-9dw.fixed.md\"]}"
+        },
+        {
+          "at": "2026-12-11T23:55:08Z",
+          "text": "files widened by PLUGIN-BUILD-GUIDE.md, changelog.d/P209.5-9dw.fixed.md: widened by the integration answer"
+        },
+        {
+          "at": "2026-12-11T23:55:11Z",
+          "text": "drive mark: scopeAccepted for the start of 2026-12-11T20:23:01Z: {\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P209.5-9dw.fixed.md\",\"plugins/audit/scripts/manifest/merge-manifest.py\",\"tests/test_merge_manifest.py\"],\"why\":\"widened by the integration answer\"}"
+        },
+        {
+          "at": "2026-12-11T23:55:17Z",
+          "text": "drive mark: integrated for the start of 2026-12-11T20:23:01Z: {\"followers\":[],\"head\":\"9ab84f7d81501824e4603bd35e60b607b7726f39\",\"over\":\"2026-12-11T21:10:53Z.e2afe9\",\"paths\":[\"PLUGIN-BUILD-GUIDE.md\",\"changelog.d/P209.5-9dw.fixed.md\",\"plugins/audit/scripts/manifest/merge-manifest.py\",\"tests/test_merge_manifest.py\"],\"regate\":true}"
+        },
+        {
+          "at": "2026-12-12T00:20:31Z",
+          "text": "drive mark: measured for the start of 2026-12-11T20:23:01Z: \"2026-12-12T00:20:08Z.2d0276:sha256-e43ebf7179e743bc634b92c0a2cfc0a8\""
+        },
+        {
+          "at": "2026-12-12T00:20:41Z",
+          "text": "drive mark: measured for the start of 2026-12-11T20:23:01Z: \"2026-12-12T00:20:35Z.f0d394:sha256-0d701a706d97274607dcd128d07ab45e\""
         }
       ],
       "timing": {
@@ -2035,6 +2061,20 @@
             "ms": 373933,
             "basis": "durationMs in run 2026-12-11T20:55:19Z.da0e4a's record (run-test-gate --record)",
             "runId": "2026-12-11T20:55:19Z.da0e4a"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-12T00:16:53Z",
+            "ms": 50485,
+            "basis": "selectionMs in run 2026-12-12T00:20:08Z.2d0276's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-12T00:20:08Z.2d0276"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-12T00:17:44Z",
+            "ms": 143549,
+            "basis": "durationMs in run 2026-12-12T00:20:08Z.2d0276's record (run-test-gate --record)",
+            "runId": "2026-12-12T00:20:08Z.2d0276"
           }
         ],
         "firstStartedAt": "2026-12-11T20:23:01Z"
@@ -2063,9 +2103,9 @@
         }
       ],
       "lastRun": {
-        "runId": "2026-12-11T21:10:53Z.e2afe9",
+        "runId": "2026-12-12T00:20:35Z.f0d394",
         "status": "passed",
-        "durationMs": 848,
+        "durationMs": 1162,
         "failed": [],
         "observations": {
           "ranTotal": null,
@@ -2076,33 +2116,30 @@
           "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
         },
         "banners": [],
-        "gateReach": {
-          "gaps": []
-        },
         "gateSource": "task",
         "gateDigest": "sha256:7a325e4e57a45b6f38519b63f06b7fcbe54340e0d4273c33f52fa7147d1ef8c2",
         "deferredDropped": 157,
-        "reuseKey": "1:sha256:025c9363abcdb89a49836d04d778e3b1935bab9bce9d2b42b2a97b73212dcf50",
+        "reuseKey": "1:sha256:d2682b1eb456ca57a6974e141dfb77ca7e074f6e273e9fb85b3393491238689f",
         "verdictSource": "reused",
         "reusedFrom": {
-          "runId": "2026-12-11T20:55:19Z.da0e4a",
-          "ts": "2026-12-11T20:55:19Z",
+          "runId": "2026-12-12T00:20:08Z.2d0276",
+          "ts": "2026-12-12T00:20:08Z",
           "status": "passed"
         },
         "attempt": 1,
         "via": "cli",
         "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
-        "selectionMs": 183,
-        "at": "2026-12-11T21:10:53Z",
+        "selectionMs": 304,
+        "at": "2026-12-12T00:20:35Z",
         "machine": "this run had the machine to itself",
         "repeatedRun": {
-          "runId": "2026-12-11T20:55:19Z.da0e4a",
-          "startedAt": "2026-12-11T20:49:05Z",
-          "durationMs": 373933,
-          "selectionMs": 27554,
+          "runId": "2026-12-12T00:20:08Z.2d0276",
+          "startedAt": "2026-12-12T00:17:44Z",
+          "durationMs": 143549,
+          "selectionMs": 50485,
           "status": "passed",
           "failed": [],
-          "reuseKey": "1:sha256:025c9363abcdb89a49836d04d778e3b1935bab9bce9d2b42b2a97b73212dcf50",
+          "reuseKey": "1:sha256:d2682b1eb456ca57a6974e141dfb77ca7e074f6e273e9fb85b3393491238689f",
           "gateDigest": "sha256:7a325e4e57a45b6f38519b63f06b7fcbe54340e0d4273c33f52fa7147d1ef8c2",
           "gateSource": "task",
           "deferred": [
@@ -2150,9 +2187,18 @@
           "deferredDropped": 157,
           "banners": [],
           "machine": "this run had the machine to itself",
-          "launch": "2026-12-11T20:48:35Z-4cbac2e1",
+          "launch": "2026-12-11T23:55:26Z-2e3a0d66",
           "gateReach": {
-            "gaps": []
+            "gaps": [
+              {
+                "path": "PLUGIN-BUILD-GUIDE.md",
+                "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+                "suites": [
+                  "tests/test__deps.py",
+                  "tests/test__refs.py"
+                ]
+              }
+            ]
           },
           "observations": {
             "ranTotal": null,
@@ -2162,20 +2208,20 @@
             "coverage": [
               "tests/test_merge_manifest.py"
             ],
-            "coverageBasis": "the runner named 7 path(s); the work under test declares 2 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 1/1 and 2 more; declared but not named by the run: plugins/audit/scripts/manifest/merge-manifest.py; breadth: the run named 2 suite path(s) and this task declares 2 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+            "coverageBasis": "the runner named 7 path(s); the work under test declares 4 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 1/1 and 2 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, changelog.d/P209.5-9dw.fixed.md, plugins/audit/scripts/manifest/merge-manifest.py; breadth: the run named 2 suite path(s) and this task declares 4 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
           },
           "recorderHeld": false,
           "via": "cli",
           "attempt": 1,
           "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
-          "at": "2026-12-11T20:55:19Z",
+          "at": "2026-12-12T00:20:08Z",
           "testedState": {
-            "head": "efbd0884",
+            "head": "9ab84f7d",
             "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
-            "scopeDigest": "sha256:b386e2233f0c2f2c5558d8554b8e4fe4fc9769a94d1e4659b8d634e34fe154e1",
-            "scopeBasis": "2 declared file(s); 2 read, 0 missing",
-            "scopeListDigest": "sha256:ff09f8fb23391bcfd1743b454cae7c23dcad16a1aa2ed5e3e61cd55f1b79e226",
-            "dirtyDigest": "sha256:1e59476045d73b4b2a848c5ad53a396d93442888cf5fbe52c5034d5f81fcd532",
+            "scopeDigest": "sha256:55b0b8b63de847e549d20ebe3a3fa1abc36fee11912b64657b6b34d0499676c5",
+            "scopeBasis": "4 declared file(s); 4 read, 0 missing",
+            "scopeListDigest": "sha256:e3102ec9ca639cb2050bbd955b11c02128314d42ae9761c9a74d60d88fe01f96",
+            "dirtyDigest": "sha256:cbab01144d82027f62038d4961ffe46b09d31c1fe7a2a5cdfc3be8b255c81df2",
             "dirtyBasis": "git described the tree before the run; 4 dirty path(s)",
             "treeKey": "25ac86350451"
           },
@@ -2185,7 +2231,7 @@
               "exit": 0,
               "ran": null,
               "measured": "not-knowable",
-              "durationMs": 43563,
+              "durationMs": 38464,
               "suiteReader": "none",
               "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
             },
@@ -2194,7 +2240,7 @@
               "exit": 0,
               "ran": null,
               "measured": "not-knowable",
-              "durationMs": 330102,
+              "durationMs": 104988,
               "suiteReader": "none",
               "sweepCases": {
                 "total": 92,
@@ -2202,20 +2248,27 @@
                   {
                     "path": "tests/test_merge_manifest.py",
                     "cases": 92,
-                    "seconds": 329.3
+                    "seconds": 104.7
                   }
                 ]
               },
-              "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_merge_manifest.py 329.3s",
+              "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_merge_manifest.py 104.7s",
               "command": "python3 tools/sweep-selftests.py tests/test_merge_manifest.py"
             }
           ]
         },
         "sharedWithRepeated": [
           "deferred",
+          "gateReach",
           "steps"
         ],
         "replacedLaunches": [
+          {
+            "runId": "2026-12-12T00:20:08Z.2d0276",
+            "launch": "2026-12-11T23:55:26Z-2e3a0d66",
+            "status": "passed",
+            "at": "2026-12-12T00:20:08Z"
+          },
           {
             "runId": "2026-12-11T20:55:19Z.da0e4a",
             "launch": "2026-12-11T20:48:35Z-4cbac2e1",
@@ -2225,18 +2278,20 @@
         ]
       },
       "testEvidence": {
-        "runId": "2026-12-11T21:10:53Z.e2afe9",
+        "runId": "2026-12-12T00:20:35Z.f0d394",
         "status": "passed",
-        "at": "2026-12-11T21:10:53Z"
+        "at": "2026-12-12T00:20:35Z"
       },
       "writerClaim": {
         "start": "2026-12-11T20:23:01Z",
-        "round": 1,
-        "at": "2026-12-11T21:11:14Z",
-        "scopeDigest": "sha256:b386e2233f0c2f2c5558d8554b8e4fe4fc9769a94d1e4659b8d634e34fe154e1",
+        "round": 2,
+        "at": "2026-12-12T00:20:58Z",
+        "scopeDigest": "sha256:55b0b8b63de847e549d20ebe3a3fa1abc36fee11912b64657b6b34d0499676c5",
         "scope": [
           "plugins/audit/scripts/manifest/merge-manifest.py",
-          "tests/test_merge_manifest.py"
+          "tests/test_merge_manifest.py",
+          "PLUGIN-BUILD-GUIDE.md",
+          "changelog.d/P209.5-9dw.fixed.md"
         ],
         "outdatesRun": null,
         "return": {
@@ -2282,7 +2337,16 @@
             "tests/test_merge_manifest.py: both sides identical over a base with an unknown value reports 'ours 0, theirs 0 record(s) changed' (red before: ours 1, theirs 1) - no case id bound (`casesAdded[1]` is absent or not an id)"
           ],
           "testsAddUnchecked": [],
-          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps",
+          "reboundByDrive": {
+            "act": "widen: the declared files grew by PLUGIN-BUILD-GUIDE.md, changelog.d/P209.5-9dw.fixed.md after the writer's claim was filed; and its integration: the member's tree was carried into the phase tree",
+            "by": "drive-phase.py",
+            "at": "2026-12-12T00:20:56Z",
+            "head": "9ab84f7d81501824e4603bd35e60b607b7726f39",
+            "from": "sha256:b386e2233f0c2f2c5558d8554b8e4fe4fc9769a94d1e4659b8d634e34fe154e1",
+            "round": 1,
+            "why": "the drive moved the declared-work digest, not the writer: the files the claim was filed over still hash to its digest in the tree the writer wrote"
+          }
         }
       }
     },
@@ -6937,21 +7001,20 @@
   "drive": {
     "waves": 6,
     "stop": {
-      "at": "2026-12-11T23:53:12Z",
-      "decision": "gate-red-writer",
-      "subject": "P209.18-9dw",
-      "basis": "GATE RED: red-first/affected/related: tests/test__affected_tests.py, tests/test_; no base run is started: every red step was measured at base 5f76f932 already (run 2026-12-11T22:41:50Z.b70045), and a second run of them there measures the same; session 4d8a7cbd, round 1/2",
+      "at": "2026-12-11T23:54:13Z",
+      "decision": "undeclared-change",
+      "subject": "P209.5-9dw",
+      "basis": "PLUGIN-BUILD-GUIDE.md, changelog.d/P209.5-9dw.fixed.md",
       "options": [
-        "resume",
-        "retry",
-        "rerun",
+        "widen",
+        "discard",
         "block"
       ]
     },
     "answer": {
-      "word": "block",
-      "reason": "red at base: test__affected_tests times out at 300s beside test_drive_phase even alone on the machine; P209.21-eiv fixes the cause, then this task is unblocked and re-gated",
-      "at": "2026-12-11T23:53:57Z"
+      "word": "widen",
+      "reason": "the guide sentence called check_plan_text a guard; the task stops calling dead checks guards, and no task in this wave holds the guide",
+      "at": "2026-12-11T23:54:54Z"
     },
     "signOff": {
       "continued": [

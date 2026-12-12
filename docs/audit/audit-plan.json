@@ -2658,7 +2658,8 @@
       "P207.4",
       "P207.12-wcw",
       "P207.13-wcw",
-      "P207.14-wcw"
+      "P207.14-wcw",
+      "P209.5-9dw"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -17479,6 +17480,9 @@
     ],
     "changelog.d/P209.15-9dw.fixed.md": [
       "P209.15-9dw"
+    ],
+    "changelog.d/P209.5-9dw.fixed.md": [
+      "P209.5-9dw"
     ]
   },
   "bugs": [

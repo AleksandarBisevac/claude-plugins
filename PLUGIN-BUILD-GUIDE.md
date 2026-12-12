@@ -9217,8 +9217,10 @@ above 128 aborts the whole merge - so every failure path writes git's own line m
 `_manifest_io`'s door (`parse_json_text`; the module calls no `json.load` of its own, `mk5`): a
 side writing a key twice is not merged by record but left as markers with each key named, a line
 merge that comes out clean holding one - each side adding the same key in a different hunk - is
-written as one whole-file block instead, and the merged text and every text `resolve` writes are
-asked by `check_plan_text` first, `resolve` refusing the whole write. A merged single-file plan is revalidated and only findings NEITHER side had fail it; an index or
+written as one whole-file block instead. The merged text and every text `resolve` writes are also
+asked by `check_plan_text` first, but that is a belt for the renderer and not what holds this: a
+text rendered from dicts cannot write a key twice, so the ask raises only if the renderer began to
+emit one. A merged single-file plan is revalidated and only findings NEITHER side had fail it; an index or
 shard cannot be validated alone and the driver says so. git config names a POSIX-sh shim under the
 git common dir, never the plugin cache (which moves on every upgrade): the shim records the plugin
 root, and when that root is gone - or the driver exits non-zero with `%A` unchanged, the
