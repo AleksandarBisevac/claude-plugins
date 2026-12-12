@@ -44,9 +44,16 @@
         "file": "tests/test__affected_tests.py:640-665",
         "issue": "Nothing pins that the shared graph and reading are served. If a later edit drops the `reach_graph` rebinding or the `pyReading` hand-over, every case still passes and the suite silently goes back to roughly three times the CPU, which is the failure this task fixes. The executor's own mutation emptying every file's imports in the shared reading stayed 92/92 green, because af27 and af29 also get the module's suite from the related listing. So no case here discriminates between the python arm reading shared refs and re-measuring them.",
         "resolution": "Add one case that counts how many times the shared graph or reading is built. Wrap `built` with a counter, or check that `select` took `facts['pyReading']` by identity. Assert the count is 1 across af27, af29 and af36. Alternatively, give the python arm a case where only the reading's refs, not the related listing, produce the selected suite."
+      },
+      {
+        "id": "P209-R4",
+        "severity": "low",
+        "file": "docs/screenshots/panel-guards.png",
+        "issue": "The task asks to look at each new picture and confirm that a toggle with no configured value is drawn off. The writer opened 3 of the 17 and said so. In panel-guards.png the first Write-guards checkbox is drawn checked and the save bar covers the rest of the section. The picture alone cannot show that every unset toggle is off. All 17 PNGs are byte-identical to the committed ones and their sha256 values still match the sidecar. The pixels therefore did not change, but nothing handed shows that the committed pixels satisfy the unset-is-off rule.",
+        "resolution": "Open the Write-guards section of the panel page at a scroll position the save bar does not cover, or read that checkbox's configured default. If it is a real default-on setting, the rule holds. If not, record a bug rather than fixing it in this task."
       }
     ],
-    "outcome": "[findings: 3 - 0 high, 0 med, 3 low; 0 with a recorded fix commit]"
+    "outcome": "[findings: 4 - 0 high, 0 med, 4 low; 0 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -10003,6 +10010,10 @@
         {
           "at": "2026-12-12T02:48:19Z",
           "text": "drive mark: spent for the start of 2026-12-12T02:24:40Z: \"2026-12-12T02:42:00Z.439940\""
+        },
+        {
+          "at": "2026-12-12T02:51:07Z",
+          "text": "The first round's change (kt9 green under it; the gate was red only on stale panel screenshots, red at base) was reverted from the phase checkout so the re-capture task could start; it is kept at <home>/dev/audit-plugin/p209-work/P209.22.patch. Apply it with git apply, verify it against the description, and run the gate."
         }
       ],
       "timing": {
@@ -10415,6 +10426,518 @@
         "at": "2026-12-12T02:42:00Z"
       },
       "blockedReason": "the only red is tests/test__refs.py sc1/sc2, red at base: the panel screenshots predate the panel-defaults task; a re-capture task is added and this one is unblocked when it lands"
+    },
+    {
+      "id": "P209.23-eiv",
+      "title": "The panel screenshots are re-captured from the panel the boolean-defaults change now draws",
+      "status": "in_progress",
+      "description": "tests/test__refs.py cases sc1 and sc2 fail at the phase head: every docs/screenshots/panel-*.png records the digest of the panel page it was captured from, and the panel page changed when every boolean the panel shows got a default in the payload, so each picture shows a page that no longer exists. Re-run node tools/capture-screenshots.mjs (it writes the panel shots and their recorded digest), check node tools/capture-screenshots.mjs --check passes, and look at each new picture: a toggle with no configured value must be drawn off. Only re-capture; change no code. If a picture shows something wrong, say so in the outcome instead of fixing it here.",
+      "files": [
+        "docs/screenshots/panel-appearance.png",
+        "docs/screenshots/panel-blocks.png",
+        "docs/screenshots/panel-composition-expanded.png",
+        "docs/screenshots/panel-composition.png",
+        "docs/screenshots/panel-confirm.png",
+        "docs/screenshots/panel-dark.png",
+        "docs/screenshots/panel-gate.png",
+        "docs/screenshots/panel-guards.png",
+        "docs/screenshots/panel-help.png",
+        "docs/screenshots/panel-mobile.png",
+        "docs/screenshots/panel-monthly.png",
+        "docs/screenshots/panel-overview.png",
+        "docs/screenshots/panel-person.png",
+        "docs/screenshots/panel-policy-expanded.png",
+        "docs/screenshots/panel-policy.png",
+        "docs/screenshots/panel-proposals.png",
+        "docs/screenshots/panel-usage.png",
+        "docs/screenshots/captured-at.json"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__refs.py",
+          "node tools/capture-screenshots.mjs --check"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-12T02:52:11Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P209.23-eiv.20261212T025211Z.0.jsonl",
+            "kind": "wait",
+            "ms": 3000,
+            "startedAt": "2026-12-12T02:53:03Z"
+          },
+          {
+            "basis": "durationMs in session record P209.23-eiv.20261212T025211Z.0.jsonl",
+            "kind": "writer",
+            "ms": 488552,
+            "round": 1,
+            "startedAt": "2026-12-12T02:53:06Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-12T03:02:21Z",
+            "ms": 11100,
+            "basis": "selectionMs in run 2026-12-12T03:06:14Z.855766's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-12T03:06:14Z.855766"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-12T03:02:33Z",
+            "ms": 221407,
+            "basis": "durationMs in run 2026-12-12T03:06:14Z.855766's record (run-test-gate --record)",
+            "runId": "2026-12-12T03:06:14Z.855766"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-12T03:06:14Z.855766",
+            "kind": "wait",
+            "ms": 3000,
+            "startedAt": "2026-12-12T03:02:18Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P209.23-eiv.20261212T025211Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 2000,
+            "startedAt": "2026-12-12T03:08:13Z"
+          },
+          {
+            "basis": "durationMs in session record P209.23-eiv.20261212T025211Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 72953,
+            "round": 1,
+            "startedAt": "2026-12-12T03:08:15Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-12T03:10:51Z",
+            "ms": 2198,
+            "basis": "selectionMs in run 2026-12-12T03:11:45Z.a0c585's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-12T03:11:45Z.a0c585"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-12T03:10:54Z",
+            "ms": 51648,
+            "basis": "durationMs in run 2026-12-12T03:11:45Z.a0c585's record (run-test-gate --record)",
+            "runId": "2026-12-12T03:11:45Z.a0c585"
+          }
+        ],
+        "firstStartedAt": "2026-12-12T02:52:11Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-12T02:52:11Z",
+        "dirtyPaths": 3,
+        "record": "e7d8ef501622e0cfc5b14ac3d502dbbb"
+      },
+      "notes": [
+        {
+          "at": "2026-12-12T02:52:54Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-12T02:52:11Z over scope 4d9225e763b5"
+        },
+        {
+          "at": "2026-12-12T03:01:56Z",
+          "text": "writer session 76a6c149-aac5-4bae-8143-b9570987ddda round 0: total_cost_usd=0.4098591999999999 (from its own result; stream P209.23-eiv.writer.20261212T025306Z.9014.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-12T03:06:35Z",
+          "text": "drive mark: measured for the start of 2026-12-12T02:52:11Z: \"2026-12-12T03:06:14Z.855766:sha256-b9665ff34834f972618e9f772c859226\""
+        },
+        {
+          "at": "2026-12-12T03:06:54Z",
+          "text": "drive mark: measured for the start of 2026-12-12T02:52:11Z: \"2026-12-12T03:06:42Z.64faf3:sha256-c7187439eaba780ac67e4c5b1c9e92d6\""
+        },
+        {
+          "at": "2026-12-12T03:08:09Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-12T02:52:11Z over round {\"at\":\"2026-12-12T03:07:49Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-12T03:09:41Z",
+          "text": "reviewer session dbb5e84a-20b7-4c45-bcb6-d7ad609cf518 round 0: total_cost_usd=0.17640309999999998 (from its own result; stream P209.23-eiv.reviewer.20261212T030815Z.57737.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-12T03:09:54Z",
+          "text": "drive mark: commitRefusal for the start of 2026-12-12T02:52:11Z: {\"code\":1,\"digest\":\"f263651dd53cf467\",\"run\":\"2026-12-12T03:06:42Z.64faf3\",\"verdict\":false}"
+        },
+        {
+          "at": "2026-12-12T03:12:00Z",
+          "text": "drive mark: measured for the start of 2026-12-12T02:52:11Z: \"2026-12-12T03:11:45Z.a0c585:sha256-250056b81a2450688878eaf600bd3013\""
+        },
+        {
+          "at": "2026-12-12T03:12:14Z",
+          "text": "drive mark: measured for the start of 2026-12-12T02:52:11Z: \"2026-12-12T03:12:06Z.8cc703:sha256-112c5d27893f91978f36aa6f36156194\""
+        },
+        {
+          "at": "2026-12-12T03:15:38Z",
+          "text": "drive mark: scopeAccepted for the start of 2026-12-12T02:52:11Z: {\"scope\":[\"docs/screenshots/captured-at.json\",\"docs/screenshots/panel-appearance.png\",\"docs/screenshots/panel-blocks.png\",\"docs/screenshots/panel-composition-expanded.png\",\"docs/screenshots/panel-composition.png\",\"docs/screenshots/panel-confirm.png\",\"docs/screenshots/panel-dark.png\",\"docs/screenshots/panel-gate.png\",\"docs/screenshots/panel-guards.png\",\"docs/screenshots/panel-help.png\",\"docs/screenshots/panel-mobile.png\",\"docs/screenshots/panel-monthly.png\",\"docs/screenshots/panel-overview.png\",\"docs/screenshots/panel-person.png\",\"docs/screenshots/panel-policy-expanded.png\",\"docs/screenshots/panel-policy.png\",\"docs/screenshots/panel-proposals.png\",\"docs/screenshots/panel-usage.png\"],\"why\":\"the added file is the digest record the re-capture writes; the gate is green over all eighteen, and the pictures are byte-identical\"}"
+        }
+      ],
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261212T025211Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "76a6c149-aac5-4bae-8143-b9570987ddda",
+          "record": ".claude/state/sessions/drive/P209.23-eiv.20261212T025211Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.4098591999999999,
+          "stream": ".claude/state/sessions/P209.23-eiv.writer.20261212T025306Z.9014.jsonl",
+          "head": "823155106ce054962abfa22f071614d25b736332",
+          "startedAt": "2026-12-12T02:53:06Z",
+          "ms": 488552
+        },
+        {
+          "role": "reviewer",
+          "start": "20261212T025211Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "dbb5e84a-20b7-4c45-bcb6-d7ad609cf518",
+          "record": ".claude/state/sessions/drive/P209.23-eiv.20261212T025211Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.17640309999999998,
+          "stream": ".claude/state/sessions/P209.23-eiv.reviewer.20261212T030815Z.57737.jsonl",
+          "head": "823155106ce054962abfa22f071614d25b736332",
+          "startedAt": "2026-12-12T03:08:15Z",
+          "ms": 72953
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-12T03:12:06Z.8cc703",
+        "status": "passed",
+        "durationMs": 2117,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:fa9a5726bbd790850cb2b4982a72459cc82a99ec91fc41ef6606be6d1a71049e",
+        "reuseKey": "1:sha256:255c8c998f2b857644a18580cae74e0a8c78f1e5a5c85046b836b21d7db2393c",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-12T03:11:45Z.a0c585",
+          "ts": "2026-12-12T03:11:45Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 486,
+        "at": "2026-12-12T03:12:06Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-12T03:11:45Z.a0c585",
+          "startedAt": "2026-12-12T03:10:54Z",
+          "durationMs": 51648,
+          "selectionMs": 2198,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:255c8c998f2b857644a18580cae74e0a8c78f1e5a5c85046b836b21d7db2393c",
+          "gateDigest": "sha256:fa9a5726bbd790850cb2b4982a72459cc82a99ec91fc41ef6606be6d1a71049e",
+          "gateSource": "task",
+          "leftToPhaseGate": [
+            {
+              "name": "node tools/capture-screenshots.mjs --check",
+              "arm": "declared",
+              "basis": "executor.phaseGateOnly",
+              "matched": "capture-screenshots.mjs"
+            }
+          ],
+          "banners": [
+            "NO OVERLAP WITH THIS WORK"
+          ],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-12T03:10:35Z-20a01f77",
+          "gateReach": {
+            "gaps": [
+              {
+                "path": "docs/screenshots/panel-appearance.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-blocks.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-composition-expanded.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-composition.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-confirm.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-dark.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-gate.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-guards.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-help.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-mobile.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-monthly.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-overview.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-person.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-policy-expanded.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-policy.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-proposals.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/panel-usage.png",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              },
+              {
+                "path": "docs/screenshots/captured-at.json",
+                "why": "no suite reaches it by the affected-test derivation's reading - its recorded listing, its import graph and its walks",
+                "suites": []
+              }
+            ]
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test__refs.py), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [],
+            "coverageBasis": "the runner named 7 path(s); the work under test declares 18 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 1/1 and 2 more; declared but not named by the run: docs/screenshots/captured-at.json, docs/screenshots/panel-appearance.png, docs/screenshots/panel-blocks.png, docs/screenshots/panel-composition-expanded.png and 14 more; breadth: the run named 2 suite path(s) and this task declares 18 file(s), and 2 of them are suites the task neither declares nor is named after (tests/_harness.py, tests/test__refs.py) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-12T03:11:45Z",
+          "testedState": {
+            "head": "82315510",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:40cf3398595dff1e877f81d47d48449e669ef62e911e96189f977fbcc2823dd0",
+            "scopeBasis": "18 declared file(s); 18 read, 0 missing",
+            "scopeListDigest": "sha256:55c219f2f79e04a54b1c22ec67b99883ab23ca2a2f7f7ddcce43d2497a106c02",
+            "dirtyDigest": "sha256:b5110bb164b4e02e7a2a46acfacac8c37d814e836f420a01308b6e0585172412",
+            "dirtyBasis": "git described the tree before the run; 4 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 21336,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test__refs.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 30187,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 293,
+                "files": [
+                  {
+                    "path": "tests/test__refs.py",
+                    "cases": 293,
+                    "seconds": 29.9
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test__refs.py 29.9s",
+              "command": "python3 tools/sweep-selftests.py tests/test__refs.py"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "banners",
+          "gateReach",
+          "leftToPhaseGate",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-12T03:11:45Z.a0c585",
+            "launch": "2026-12-12T03:10:35Z-20a01f77",
+            "status": "passed",
+            "at": "2026-12-12T03:11:45Z"
+          },
+          {
+            "runId": "2026-12-12T03:06:14Z.855766",
+            "launch": "2026-12-12T03:02:18Z-6e358c9f",
+            "status": "passed",
+            "at": "2026-12-12T03:06:14Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-12T03:12:06Z.8cc703",
+        "status": "passed",
+        "at": "2026-12-12T03:12:06Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-12T02:52:11Z",
+        "round": 2,
+        "at": "2026-12-12T03:15:50Z",
+        "scopeDigest": "sha256:40cf3398595dff1e877f81d47d48449e669ef62e911e96189f977fbcc2823dd0",
+        "scope": [
+          "docs/screenshots/panel-appearance.png",
+          "docs/screenshots/panel-blocks.png",
+          "docs/screenshots/panel-composition-expanded.png",
+          "docs/screenshots/panel-composition.png",
+          "docs/screenshots/panel-confirm.png",
+          "docs/screenshots/panel-dark.png",
+          "docs/screenshots/panel-gate.png",
+          "docs/screenshots/panel-guards.png",
+          "docs/screenshots/panel-help.png",
+          "docs/screenshots/panel-mobile.png",
+          "docs/screenshots/panel-monthly.png",
+          "docs/screenshots/panel-overview.png",
+          "docs/screenshots/panel-person.png",
+          "docs/screenshots/panel-policy-expanded.png",
+          "docs/screenshots/panel-policy.png",
+          "docs/screenshots/panel-proposals.png",
+          "docs/screenshots/panel-usage.png",
+          "docs/screenshots/captured-at.json"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches docs/screenshots/captured-at.json; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P209.23-eiv written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [],
+          "redFirst": {
+            "at": "2026-12-12T03:02:07Z",
+            "basis": "tests.mode gate-only: only a tdd task owes a red-first proof",
+            "head": "823155106ce054962abfa22f071614d25b736332",
+            "status": "not-attempted"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:03c3d49f5b00ec49ff9a28564680b6284db8af32efa28584439c688c3d8ea9de\",\"dirtyDigest\":\"sha256:2630f801dddf1fafb33af75f8a235b92df0dc3500a06d2c60c6790286b92561a\",\"dirtyPaths\":{\"docs/screenshots/captured-at.json\":\"4b1105b482eba97b\"},\"head\":\"82315510\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"docs/screenshots/panel-appearance.png\",\"docs/screenshots/panel-blocks.png\",\"docs/screenshots/panel-composition-expanded.png\",\"docs/screenshots/panel-composition.png\",\"docs/screenshots/panel-confirm.png\",\"docs/screenshots/panel-dark.png\",\"docs/screenshots/panel-gate.png\",\"docs/screenshots/panel-guards.png\",\"docs/screenshots/panel-help.png\",\"docs/screenshots/panel-mobile.png\",\"docs/screenshots/panel-monthly.png\",\"docs/screenshots/panel-overview.png\",\"docs/screenshots/panel-person.png\",\"docs/screenshots/panel-policy-expanded.png\",\"docs/screenshots/panel-policy.png\",\"docs/screenshots/panel-proposals.png\",\"docs/screenshots/panel-usage.png\"],\"scopeDigest\":\"sha256:dbd9ffb877524644afd8c5f045bcf01bc58582dc9e060655fb03c6d22f781689\",\"v\":2}",
+          "writerClaim": "I re-captured the panel shots and the recorded digest in `docs/screenshots/captured-at.json` is updated. The re-capture produced no change to any picture. The drive still has to run `tests/test__refs.py` (sc1 and sc2), and I did not run `--check` or the sweep.\n\nThe capture needed `npx --package=playwright` plus a temporary `node_modules` symlink, because this worktree has none. I removed the symlink afterwards, so `git status` shows only `docs/screenshots/captured-at.json` (17 `uiDigest` lines changed from `6989d4e8…` to `662211df…`) plus the plan-state files that were already modified.\n\nAll 17 `panel-*.png` files re-rendered byte-identical to the committed ones, so no PNG is modified on disk. The boolean-defaults change altered the page's digest but not its pixels.\n\nThe pre-gate (`--register-citations` and `--prose-numbers`) passes with 0 findings. I ran the capture with `--only panel`, the panel half.\n\n**Pictures I looked at:**\n- **`panel-guards`:** the first Write-guards checkbox is drawn checked, but the save bar covers most of the section, so I can't confirm from the picture that every unset toggle is drawn off. Whether that checkbox's default is on, I did not check.\n- **`panel-appearance` and `panel-confirm`:** nothing wrong.\n- **Not opened:** the other 14. The capture log's settings step showed `bashWriteCheck.enabled` going \"not set→false\", which fits the unset-is-off rule.\n\n**Dependants:**\n- `plugins/audit/README.md` (embeds all the shots, by path): still correct, because the filenames and pixels are unchanged.\n- `docs/screenshots/captured-at.json` (basename): changed. It now records the new panel `uiDigest` for every panel shot, which is what this task is for.\n- `tools/affected.py` (path, `panel-blocks.png`): still correct, since it maps by path and no path moved.\n- `plugins/audit/scripts/panel/_panel_runstate.py`, `_panel_write.py`, `plugins/audit/scripts/ui/panel/overview.js`, `tests/test__panel_page.py`, `tests/test__panel_runstate.py`, `tools/ui-tests/armed-reason.test.mjs`, `PLUGIN-BUILD-GUIDE.md` (all path references to `panel-gate.png`, 8 of the 9 shown): still correct, since the picture is unchanged and I edited no code.\n- The one unshown `panel-gate.png` dependant and the 5 unshown files for the other declared images: not checked. The lookup command in the brief would list them.\n\n{}",
+          "diffPaths": [
+            "docs/screenshots/captured-at.json"
+          ],
+          "reproofs": [],
+          "testsAddGaps": [],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps",
+          "reboundByDrive": {
+            "act": "widen: the declared files grew by docs/screenshots/captured-at.json after the writer's claim was filed",
+            "by": "drive-phase.py",
+            "at": "2026-12-12T03:15:49Z",
+            "head": "823155106ce054962abfa22f071614d25b736332",
+            "from": "sha256:dbd9ffb877524644afd8c5f045bcf01bc58582dc9e060655fb03c6d22f781689",
+            "round": 1,
+            "why": "the drive moved the declared-work digest, not the writer: the files the claim was filed over still hash to its digest in the tree the writer wrote"
+          }
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-12T02:52:11Z",
+        "at": "2026-12-12T03:09:43Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "low",
+              "file": "docs/screenshots/panel-guards.png",
+              "issue": "The task asks to look at each new picture and confirm that a toggle with no configured value is drawn off. The writer opened 3 of the 17 and said so. In panel-guards.png the first Write-guards checkbox is drawn checked and the save bar covers the rest of the section. The picture alone cannot show that every unset toggle is off. All 17 PNGs are byte-identical to the committed ones and their sha256 values still match the sidecar. The pixels therefore did not change, but nothing handed shows that the committed pixels satisfy the unset-is-off rule.",
+              "resolution": "Open the Write-guards section of the panel page at a scroll position the save bar does not cover, or read that checkbox's configured default. If it is a real default-on setting, the rule holds. If not, record a bug rather than fixing it in this task."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "The task says: \"Re-run node tools/capture-screenshots.mjs ... check node tools/capture-screenshots.mjs --check passes ... Only re-capture; change no code.\" The diff changes only docs/screenshots/captured-at.json: 17 uiDigest lines, all panel entries, from 6989d4e8… to 662211df…. No code changed. Every panel PNG still hashes to its recorded sha256, and all 17 panel entries carry the same new digest. Running tests/test__refs.py printed ALL PASS: 293/293 cases passed, so sc1 and sc2 hold. The sweep wrapper then reported a stray write under .claude/state/sessions, which is the reviewer session's own state file and not something the diff did. The recorded gate run is `passed`. The claim says the pixels are unchanged and only the digest moved, and that matches the diff. One clause is only partly met: \"look at each new picture\". The writer opened 3 and left 14 unopened. The claim's dependant notes are accurate for the files it names, and it says plainly which dependants it did not check.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "The filed redFirst is not-attempted with the basis \"tests.mode gate-only: only a tdd task owes a red-first proof\". tests.add is none, so the task owes none.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "I read tests/test__refs.py cases sc1, sc2 and sc11–sc15, which the first gate command selects. sc1 and sc2 compare each recorded screenshot digest with the plugin.json version and the live _surface_digest. sc11–sc15 cover a changed panel page, a changed report page, both moving, a digest that differs from the assembled surface, and an entry with no source digest. Each of these fails if the sidecar digest is stale or missing. The second gate command, `node tools/capture-screenshots.mjs --check`, is recorded as passed. I did not re-run it."
+          },
+          "verdict": "findings",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-12T02:52:11Z",
+            "round": 1,
+            "tag": "2026-12-12T02:52:11Z round 1 sha256:8564eb51412cd0b314f63df36ba28b251efd3da36b642d0bebafd8f5d833e7bb",
+            "returnDigest": "sha256:6c4671c70c6876e1db0602b480d2525055e0978951abeebbdba0ccd82abdff42"
+          }
+        }
+      }
     }
   ],
   "request": "Low batch L1, the free file set (owner 2026-12-11: no release over open lows; D9 batches lows into one phase per release). Every item re-verified at HEAD 3eab3697 by reading the code or a live call; multi-bullet entries checked bullet by bullet. Runs IN PARALLEL with P208 and the three blocker phases, so no task declares drive-phase.py, _suite_command.py, _manifest_phases.py, audit-lookup.py, run-test-gate.py, _affected_tests.py, tools/sweep-selftests.py, audit-task.py, reference/execute-task.md, PLUGIN-BUILD-GUIDE.md or the drive/suite-command/manifest-phases/audit-lookup/drive-without-model suites. Shared with the other low phases only by distinct hunks: tests/test_audit_journal.py (L2 edits the mr1/mr3 blocks), tools/lints/_deps.py (L3 edits a table row), hooks/_config.py and scripts/manifest/_manifest_io.py (L3 edits other functions). DROPPED as fixed or not a defect at HEAD: the remaining two bullets of the three-frictions entry (context dedupe: remind-tdd POINTER_TEMPLATE, require-plan warned_files 'said in full once already', guard-bash-writes 'once per file per session', detect-plan-skip 'once per session'; invariant breach: reference/phase-signoff.md step 3 runs verify-invariants even after a red gate and stops sign-off on an AskUserQuestion; the .bak bullet closed earlier); writer-session marker bullets for tests/_harness.py (its docstring names _config.WRITER_SESSION_ENV) and tools/capture-demo-gif.py (session_env drops every AUDIT_-prefixed name, AUDIT_WRITER_SESSION included) and the unverifiable -p UserPromptSubmit note; readOnly-help wording bullet (the sentence was in a commit message; 0 hits in CHANGELOG.md, history is not rewritten); _deps.py's second half (the dispatched-executor upgrade note is stated in its changelog by the delete-old-path rule); changelog-fragment bullet 2 (changelog.d is scanned and CHANGELOG.md exempt on purpose: PROSE_SCAN_EXEMPT's reason is 'released history', fragments are unreleased text) and bullet 4 (a released fragment's wording is history); duplicate-key door B6 (validate-manifest's FINDING and audit-status's refusal both name the shard file - probed live with a shard writing /title twice), B9 (tools/bench-hooks.py states why wall clock is not gated, 'WHY THE WALL CLOCK IS NOT THE GATE'), B12 (a lint widening with no instance in the tree), B19 (gate-parity windows timeout: one sighting, every cell green since, last ci/p208 run 48713760449). DEFERRED: the build-guide render items and the stale FOLLOWER_OWNERS entry (every item edits PLUGIN-BUILD-GUIDE.md, which P208 holds; the FOLLOWER_OWNERS row is _evidence_io.py, L2's); the guide's missing blank line before 'A widen or an integration re-files' (PLUGIN-BUILD-GUIDE.md l.7185, held by P208); the close sequence naming claim-unbound-writer and the pre-commit re-filing (reference/execute-task.md, held by P208; 0 hits at HEAD); duplicate-key door B16 (bare shard joins: the lint and most sites are audit-task.py, held by a blocker phase, plus _evidence_io.py, L2's - the two tools/ sites are taken here), B20 (bt4 lives in tests/test_drive_phase.py, held by P208), B18, B21-B24, B30 (full-gate records, _evidence_io.py and run-test-gate.py: L2 and a blocker), B17 (the before-recording wording sits on the evidence boundary state L2 reshapes), B28-B29 (record_rels and the five hand-listed record readers: commit-task-work.py and close-phase.py beside _evidence_io's record_rels, L2's subject), B32 (whether the report's Earlier runs disclosure retires is an owner decision, not a fix).",
@@ -10427,19 +10950,20 @@
   "drive": {
     "waves": 9,
     "stop": {
-      "at": "2026-12-12T02:43:25Z",
-      "decision": "gate-red-base",
-      "subject": "P209.22-eiv",
-      "basis": "GATE RED: python3 tools/sweep-selftests.py tests/test__manifest_io.py tests/test; red at base too: tests/test__refs.py - run 2026-12-12T02:43:09Z.d560aa",
+      "at": "2026-12-12T03:12:19Z",
+      "decision": "scope-changed",
+      "subject": "P209.23-eiv",
+      "basis": "filed under 17 files, now 18; added [docs/screenshots/captured-at.json]; dropped []",
       "options": [
-        "block",
-        "rerun"
+        "retry",
+        "close",
+        "block"
       ]
     },
     "answer": {
-      "word": "block",
-      "reason": "the only red is tests/test__refs.py sc1/sc2, red at base: the panel screenshots predate the panel-defaults task; a re-capture task is added and this one is unblocked when it lands",
-      "at": "2026-12-12T02:47:51Z"
+      "word": "close",
+      "reason": "the added file is the digest record the re-capture writes; the gate is green over all eighteen, and the pictures are byte-identical",
+      "at": "2026-12-12T03:15:30Z"
     },
     "signOff": {
       "continued": [

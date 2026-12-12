@@ -2997,7 +2997,8 @@
       "P169.35-6l3",
       "P175.4-i91",
       "P196.2",
-      "P200.3"
+      "P200.3",
+      "P209.23-eiv"
     ],
     "examples/acme-store/acme-store-audit.html": [
       "P13.3",
@@ -11275,7 +11276,8 @@
       "P169.16-6l3",
       "P169.35-6l3",
       "P175.4-i91",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-blocks.png": [
       "P80.8",
@@ -11310,7 +11312,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-composition-expanded.png": [
       "P80.8",
@@ -11345,7 +11348,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-composition.png": [
       "P80.8",
@@ -11380,7 +11384,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-confirm.png": [
       "P80.8",
@@ -11415,7 +11420,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-dark.png": [
       "P80.8",
@@ -11450,7 +11456,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-gate.png": [
       "P80.8",
@@ -11485,7 +11492,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-guards.png": [
       "P80.8",
@@ -11520,7 +11528,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-help.png": [
       "P80.8",
@@ -11555,7 +11564,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-mobile.png": [
       "P80.8",
@@ -11590,7 +11600,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-monthly.png": [
       "P80.8",
@@ -11625,7 +11636,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-overview.png": [
       "P80.8",
@@ -11660,7 +11672,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-person.png": [
       "P80.8",
@@ -11695,7 +11708,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-policy-expanded.png": [
       "P80.8",
@@ -11731,7 +11745,8 @@
       "P169.16-6l3",
       "P169.35-6l3",
       "P175.4-i91",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-policy.png": [
       "P80.8",
@@ -11767,7 +11782,8 @@
       "P169.16-6l3",
       "P169.35-6l3",
       "P175.4-i91",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-proposals.png": [
       "P80.8",
@@ -11803,7 +11819,8 @@
       "P169.16-6l3",
       "P169.35-6l3",
       "P175.4-i91",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "docs/screenshots/panel-usage.png": [
       "P80.8",
@@ -11838,7 +11855,8 @@
       "P169.9",
       "P169.16-6l3",
       "P169.35-6l3",
-      "P196.2"
+      "P196.2",
+      "P209.23-eiv"
     ],
     "tools/ui-tests/evidence-read-error.test.mjs": [
       "P80.15-rtb"
