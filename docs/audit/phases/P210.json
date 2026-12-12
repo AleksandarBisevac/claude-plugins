@@ -3055,7 +3055,7 @@
     {
       "id": "P210.7-meb",
       "title": "The phase branch's two suites red at base go green: the plan's fileIndex names the moved invariants module, and the gate suite reaches git outside the fixture helper",
-      "status": "blocked",
+      "status": "pending",
       "description": "On this phase's branch two suites are red before any task's change: tests/test__refs.py q1 (the dogfood plan's fileIndex still names plugins/audit/scripts/manifest/_invariants.py, which moved to plugins/audit/scripts/governance/_invariants.py - repoint the tasks with work left via audit-task.py scope, never by hand), and tests/test_drive_phase.py's scan of the tests directory (tests/test_run_test_gate.py now reaches git through a checked subprocess call around the fixture helper - route it through the fixture helper the scan expects). Find which earlier task of this phase introduced each and say so in the outcome.",
       "files": [
         "tests/test_run_test_gate.py",
@@ -3431,8 +3431,7 @@
         "runId": "2026-12-12T03:11:12Z.bea561",
         "status": "failed",
         "at": "2026-12-12T03:11:12Z"
-      },
-      "blockedReason": "red only on the tests-reach-git lint in test_drive_phase, red at base on three fixtures landed earlier in this phase; a fix task is added and this one is unblocked when it lands (its work stays in its wave tree)"
+      }
     },
     {
       "id": "P210.8-meb",
@@ -4387,7 +4386,7 @@
     {
       "id": "P210.10-meb",
       "title": "The drive suite's fixture task adds name their test mode, and the invariants suite removes its git fixture through the helper",
-      "status": "in_progress",
+      "status": "done",
       "description": "Two suites went red at this phase's head from this phase's own earlier tasks, so every later task gate reads them as red at base. (1) audit-task.py add now refuses a task whose tests.mode expects a red first while tests.add names no case. The drive suite's fixture helpers still add remedy tasks through the verb with no tests flags: _add_task in tests/test_drive_phase.py and every other fixture call of audit-task.py add there. The add is refused and the cases that drive the added task fail: da2, wq1, wq2, wq4, rf1, rf2, rf12, rf13, rf14. Make each fixture add say what it means - a remedy whose gate is the given command is --tests-mode gate-only unless the case is about a tdd task, in which case it names a case with --tests-add. Do not weaken the refusal. (2) The commit that made a bug no task links ride the next plan commit added a case to tests/test__invariants.py whose cleanup is a bare shutil.rmtree over a git fixture (in the finally after case tb4); the scratch-removal rule in tools/_suite.py (case s23) convicts it. Use _harness.remove_tree as the rest of the file does. Prove: python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__invariants.py tools/_suite.py is green, and the nine named cases fail before the fixture change.",
       "files": [
         "tests/test_drive_phase.py",
@@ -4411,13 +4410,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "26f49801a981",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches tests/test__claude_home.py, tests/test__invariants.py, tests/test_drive_phase.py, tests/test_run_test_gate.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P210.10-meb written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-12T08:27:28Z",
-      "completedAt": null,
+      "completedAt": "2026-12-12T10:39:51Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -4563,17 +4562,30 @@
             "ms": 64940,
             "round": 1,
             "startedAt": "2026-12-12T10:38:23Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 26f49801a981",
+            "kind": "commit",
+            "ms": 3603,
+            "startedAt": "2026-12-12T10:39:44Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-12T09:15:39Z.1a8157",
+            "kind": "wait",
+            "ms": 11000,
+            "startedAt": "2026-12-12T09:05:20Z"
+          },
+          {
+            "basis": "durationMs in run 2026-12-12T09:15:39Z.1a8157",
+            "kind": "base",
+            "ms": 607952,
+            "runId": "2026-12-12T09:15:39Z.1a8157",
+            "startedAt": "2026-12-12T09:05:31Z"
           }
         ],
         "firstStartedAt": "2026-12-12T08:27:28Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-12T08:27:28Z",
-        "dirtyPaths": 2,
-        "record": "fe8317c3abf889b5223df743e4616439"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -4925,6 +4937,18 @@
             "returnDigest": "sha256:9be83b10e2069b1af6b45ad28c377fd0bd0622e3488c5562d2b734ac2b938875"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "26f49801a981",
+        "at": "2026-12-12T10:39:51Z",
+        "return": "P210.10-meb `reviewerRecord` (start 2026-12-12T08:27:28Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-12T08:54:20Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "94b31dd3289e3a981f34fba066ffd493256cd401",
+        "status": "not-attempted"
       }
     },
     {
@@ -4960,7 +4984,19 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-12T10:43:02Z",
+          "text": "it quotes the Hard rules line about annotations, which this task leaves as it is; the rule is added as a new line",
+          "waives": "tests/test__output_lints.py"
+        },
+        {
+          "at": "2026-12-12T10:43:04Z",
+          "text": "its section on CLAUDE.md is about what the file costs a session to read, not the rules this task adds",
+          "waives": "docs/research/pipeline-cost-levers.md"
+        }
+      ]
     },
     {
       "id": "P210.12-meb",
@@ -5099,7 +5135,7 @@
   },
   "startedAt": "2026-12-11T10:04:44Z",
   "drive": {
-    "waves": 3,
+    "waves": 4,
     "stop": {
       "at": "2026-12-12T09:42:48Z",
       "decision": "gate-red-base-unknown",
@@ -5115,13 +5151,25 @@
       "word": "rerun",
       "reason": "the failing suites pass alone; the red is machine load from concurrent gates, filed as P210.13",
       "at": "2026-12-12T10:28:53Z"
+    },
+    "wave": {
+      "id": "P210-w4",
+      "base": "26f49801a981c3d40f4560a1d62973914c56c259",
+      "tasks": [
+        "P210.11-meb",
+        "P210.12-meb",
+        "P210.14-meb"
+      ],
+      "width": 3,
+      "widthBasis": "executor.waveWidth 3",
+      "held": []
     }
   },
   "ci": {
-    "runId": "48932251389",
-    "sha": "3792a0eaf89d67a58ea04db7a8c8720916542472",
-    "at": "2026-12-12T05:41:28Z",
+    "runId": "48937575156",
+    "sha": "5652a0e2591a3ae45a8d6283e61ff07b1fd187ac",
+    "at": "2026-12-12T10:39:53Z",
     "conclusion": "failure",
-    "supersedes": "48920746889"
+    "supersedes": "48932251389"
   }
 }
