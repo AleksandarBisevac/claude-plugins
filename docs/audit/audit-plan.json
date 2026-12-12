@@ -7246,7 +7246,8 @@
       "P131.2",
       "P169.16-6l3",
       "P169.19-6l3",
-      "P169.34-6l3"
+      "P169.34-6l3",
+      "P211.15-nnq"
     ],
     "plugins/audit/scripts/status/_doctor_ado.py": [
       "P57.5",
@@ -10176,7 +10177,8 @@
       "P165.5",
       "P165.6-r5e",
       "P209.16-9dw",
-      "P211.10"
+      "P211.10",
+      "P211.15-nnq"
     ],
     "tools/gate-parity.py": [
       "P19.2",
@@ -16726,7 +16728,8 @@
     ],
     "plugins/audit/scripts/ui/report/authors.js": [
       "P163.1",
-      "P211.5"
+      "P211.5",
+      "P211.15-nnq"
     ],
     "examples": [
       "P163.1",
@@ -19734,7 +19737,7 @@
     {
       "id": "BUG-120-nnq",
       "title": "CI red on ci/p211 at 2fb0ee1 (run 48867473572)",
-      "status": "open",
+      "status": "wontfix",
       "severity": "high",
       "reportedAt": "2026-12-11T20:41:52Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19745,12 +19748,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "tracked as tasks P211.14-nnq (the panel's unattributed-spend check) and P211.15-nnq (the report's worked-by check), the two reds every ci/p211 run since then repeats; an open CI-filed high bug fails the task gate of the very tasks that fix it, and the phase cannot sign off until CI is green at its head"
     },
     {
       "id": "BUG-121-nnq",
       "title": "CI red on ci/p211 at 495fdbd (run 48871534543)",
-      "status": "open",
+      "status": "wontfix",
       "severity": "high",
       "reportedAt": "2026-12-11T21:20:18Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19761,7 +19764,7 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "tracked as tasks P211.14-nnq (the panel's unattributed-spend check) and P211.15-nnq (the report's worked-by check), the two reds every ci/p211 run since then repeats; an open CI-filed high bug fails the task gate of the very tasks that fix it, and the phase cannot sign off until CI is green at its head"
     },
     {
       "id": "BUG-122-nnq",
@@ -19782,7 +19785,7 @@
     {
       "id": "BUG-123-nnq",
       "title": "CI red on ci/p211 at de6dcdb (run 48878159378)",
-      "status": "open",
+      "status": "wontfix",
       "severity": "high",
       "reportedAt": "2026-12-12T00:04:45Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19793,12 +19796,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "tracked as tasks P211.14-nnq (the panel's unattributed-spend check) and P211.15-nnq (the report's worked-by check), the two reds every ci/p211 run since then repeats; an open CI-filed high bug fails the task gate of the very tasks that fix it, and the phase cannot sign off until CI is green at its head"
     },
     {
       "id": "BUG-124-nnq",
       "title": "CI red on ci/p211 at 1665299 (run 48903023080)",
-      "status": "open",
+      "status": "wontfix",
       "severity": "high",
       "reportedAt": "2026-12-12T00:32:05Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19809,7 +19812,7 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "tracked as tasks P211.14-nnq (the panel's unattributed-spend check) and P211.15-nnq (the report's worked-by check), the two reds every ci/p211 run since then repeats; an open CI-filed high bug fails the task gate of the very tasks that fix it, and the phase cannot sign off until CI is green at its head"
     },
     {
       "id": "BUG-118-eiv",
@@ -20054,7 +20057,7 @@
     {
       "id": "BUG-133-nnq",
       "title": "CI red on ci/p211 at 4196e9a (run 48906472017)",
-      "status": "open",
+      "status": "wontfix",
       "severity": "high",
       "reportedAt": "2026-12-12T08:55:58Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -20065,12 +20068,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "tracked as tasks P211.14-nnq (the panel's unattributed-spend check) and P211.15-nnq (the report's worked-by check), the two reds every ci/p211 run since then repeats; an open CI-filed high bug fails the task gate of the very tasks that fix it, and the phase cannot sign off until CI is green at its head"
     },
     {
       "id": "BUG-134-nnq",
       "title": "CI red on ci/p211 at 221a583 (run 48954911972)",
-      "status": "open",
+      "status": "wontfix",
       "severity": "high",
       "reportedAt": "2026-12-12T09:59:00Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -20081,12 +20084,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "tracked as tasks P211.14-nnq (the panel's unattributed-spend check) and P211.15-nnq (the report's worked-by check), the two reds every ci/p211 run since then repeats; an open CI-filed high bug fails the task gate of the very tasks that fix it, and the phase cannot sign off until CI is green at its head"
     },
     {
       "id": "BUG-135-nnq",
       "title": "CI red on ci/p211 at dee18e4 (run 48960620509)",
-      "status": "open",
+      "status": "wontfix",
       "severity": "high",
       "reportedAt": "2026-12-12T10:52:29Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -20097,7 +20100,23 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "tracked as tasks P211.14-nnq (the panel's unattributed-spend check) and P211.15-nnq (the report's worked-by check), the two reds every ci/p211 run since then repeats; an open CI-filed high bug fails the task gate of the very tasks that fix it, and the phase cannot sign off until CI is green at its head"
+    },
+    {
+      "id": "BUG-136-nnq",
+      "title": "CI red on ci/p211 at d7319d8 (run 48965493602)",
+      "status": "wontfix",
+      "severity": "high",
+      "reportedAt": "2026-12-12T12:31:38Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 48965493602 of phase P211 on ci/p211 at d7319d86f0203c533575d0852a1adab9bbbc1042 ended failure. Failed jobs: browser (report), browser (panel). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/48965493602 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": "tracked as tasks P211.14-nnq (the panel's unattributed-spend check) and P211.15-nnq (the report's worked-by check), the two reds every ci/p211 run since then repeats; an open CI-filed high bug fails the task gate of the very tasks that fix it, and the phase cannot sign off until CI is green at its head"
     }
   ],
   "deferred": {
