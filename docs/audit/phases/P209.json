@@ -1,7 +1,7 @@
 {
   "id": "P209",
   "title": "Low batch, free file set: stamps, samples, help, merges, hooks, doctor, tools and the journal say what is true and refuse what they cannot read",
-  "status": "in_progress",
+  "status": "done",
   "description": "Items from the low batch's free group, each re-verified at HEAD 3eab3697. Live probes: _usage_core.parse_ts('2026-01-32T00:00:00Z') -> 1769904000.0 and a zoneless stamp reads as UTC; audit-journal.py show --action task.return.filed --limit 3 printed task.note and manifest.edit rows; a UTF-8 BOM plan is refused by the hook with the remedy for conflict markers and missing shards; the panel's ci.pushCarry has no entry in _config.DEFAULTS while settings.js boolField reads a missing default as true; release.py assembled_findings returns no finding once every fragment is gone; the browser (report) job of CI run 48713760449 spent 15m45s in its verify slice. Tasks are grouped by file; the four that share hooks/_config.py run in a chain, the two that share tests/test__manifest_io.py likewise, everything else is one wave.",
   "desiredOutcome": "Every low below is fixed with a case that was red before it, or closed with the evidence that it no longer holds; no task touches a file P208 or the blocker phases hold, so the phase runs as waves beside them; the full sweep, verify.sh's lint slice and the report browser slice stay green, and the report slice's wall time is measured before and after.",
   "testGate": [
@@ -18,7 +18,7 @@
   "blockedBy": [],
   "baseRef": "a2cff90ac7e642710e4ff71a104ede3177595436",
   "branch": "audit/p209-low-batch-free-file-set-stamps",
-  "mergedAt": null,
+  "mergedAt": "2026-12-12T08:36:27Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -12525,5 +12525,6 @@
     "runId": "2026-12-12T07:41:21Z.7a00c7",
     "status": "passed",
     "at": "2026-12-12T07:41:21Z"
-  }
+  },
+  "mergedHead": "fa4abbc04db3613757c3877aaca88cbe8ba9c3c6"
 }
