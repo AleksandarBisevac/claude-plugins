@@ -5354,7 +5354,8 @@
       "P194.3-4hm",
       "P195.5-fj9",
       "P212.5",
-      "P212.11-wn7"
+      "P212.11-wn7",
+      "P212.15-wn7"
     ],
     "plugins/audit/scripts/governance/_evidence_io.py": [
       "P29.4",
@@ -12132,7 +12133,8 @@
       "P212.6",
       "P212.12-wn7",
       "P212.13-wn7",
-      "P212.14-wn7"
+      "P212.14-wn7",
+      "P212.16-wn7"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -15216,7 +15218,8 @@
       "P201.14-zs2",
       "P208.6-z1w",
       "P208.7-z1w",
-      "P210.7-meb"
+      "P210.7-meb",
+      "P212.16-wn7"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -15717,7 +15720,8 @@
       "P212.1",
       "P212.7",
       "P212.13-wn7",
-      "P212.14-wn7"
+      "P212.14-wn7",
+      "P212.16-wn7"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -16155,7 +16159,8 @@
       "P212.7",
       "P212.12-wn7",
       "P212.13-wn7",
-      "P212.14-wn7"
+      "P212.14-wn7",
+      "P212.16-wn7"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -16300,7 +16305,8 @@
       "P156.3",
       "P194.3-4hm",
       "P212.5",
-      "P212.11-wn7"
+      "P212.11-wn7",
+      "P212.15-wn7"
     ],
     "tests/test_materialize_proposal.py": [
       "P131.1"
@@ -16794,7 +16800,8 @@
       "P199.28-qq3",
       "P200.2",
       "P200.4",
-      "P209.2-9dw"
+      "P209.2-9dw",
+      "P212.15-wn7"
     ],
     "tests/test__ui_theme_lints.py": [
       "P131.2",
@@ -21108,6 +21115,22 @@
       "actual": null,
       "files": [],
       "taskId": "P212.14-wn7",
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-147-wn7",
+      "title": "A deferred-red fix task declares only the red suite, is charged to every task that deferred it, and cannot point at a fix task already queued",
+      "status": "open",
+      "severity": "med",
+      "reportedAt": "2026-12-13T22:40:09Z",
+      "reportedBy": null,
+      "description": "First live deferred-red in P212: (1) the fix tasks it added declared only tests/test__output_lints.py and tests/test__refs.py - the lints themselves - so a writer could only make the suite green by weakening the check; the source that broke it (manage-worktrees.py; the new cases in test_audit_task/test_drive_phase) was not in scope. (2) Both reds were charged to P212.2, P212.4, P212.5, P212.8 - every task whose deferred list held the suite - while P212.7, which introduced the c5 red, was not named; the introducer is knowable from the failing case (file/line) or by bisecting the closed tasks. (3) fix tasks P212.11/P212.14 already queued for the same reds could not be named; the only answers were fix (duplicates) or block (blocks the queued fix). Expected: the fix task declares the files the failing cases name (and the introducing task files), the charge names the introducing task, and an answer accepts an existing task as the fix.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
       "fixedIn": null,
       "notes": null
     }

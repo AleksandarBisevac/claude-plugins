@@ -107,9 +107,25 @@
         "file": "changelog.d/ (no P212.12-wn7.*.md)",
         "issue": "The task adds a drive step and a decision but no changelog fragment. The repo rule (CLAUDE.md, Releasing) is that a task's entry goes in `changelog.d/<task-id>.<kind>.md`.",
         "resolution": "Add `changelog.d/P212.12-wn7.changed.md` describing the deferred-suite run and `deferred-red`. Check it with `python3 tools/release.py changelog-check`."
+      },
+      {
+        "id": "P212-R13",
+        "severity": "high",
+        "file": "tests/test__output_lints.py",
+        "issue": "tests/test__output_lints.py is red at efd1350; the task gate of P212.2, P212.4, P212.5, P212.8 deferred it to the phase gate, so the task closed green without running it",
+        "resolution": "make tests/test__output_lints.py pass at the phase head; the cause is in what P212.2, P212.4, P212.5, P212.8 changed",
+        "fixTask": "P212.15-wn7"
+      },
+      {
+        "id": "P212-R14",
+        "severity": "high",
+        "file": "tests/test__refs.py",
+        "issue": "tests/test__refs.py is red at efd1350; the task gate of P212.2, P212.4, P212.5, P212.8 deferred it to the phase gate, so the task closed green without running it",
+        "resolution": "make tests/test__refs.py pass at the phase head; the cause is in what P212.2, P212.4, P212.5, P212.8 changed",
+        "fixTask": "P212.16-wn7"
       }
     ],
-    "outcome": "[findings: 12 - 0 high, 1 med, 11 low; 0 with a recorded fix commit]"
+    "outcome": "[findings: 14 - 2 high, 1 med, 11 low; 0 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -4941,7 +4957,7 @@
     {
       "id": "P212.11-wn7",
       "title": "The setup record is written through a text handle that names its newline, so the text-handle lint is green at the phase head",
-      "status": "blocked",
+      "status": "cancelled",
       "description": "write_setup_record in plugins/audit/scripts/git/manage-worktrees.py opens its record with io.open(path, \"w\", encoding=\"utf-8\") and no newline argument; tests/test__output_lints.py nw4 refuses every text-mode open for writing that names no newline. Pass newline=\"\\n\" as the rest of scripts/ does. Fixes BUG-145-wn7.",
       "files": [
         "plugins/audit/scripts/git/manage-worktrees.py",
@@ -4968,10 +4984,10 @@
       "commit": null,
       "outcome": {
         "technical": null,
-        "descriptive": null
+        "descriptive": "Cancelled: superseded by P212.15-wn7, the fix task the deferred-red answer added for the same nw4 red"
       },
       "startedAt": "2026-12-13T20:24:08Z",
-      "completedAt": null,
+      "completedAt": "2026-12-13T22:39:53Z",
       "verifiedBy": [],
       "bugId": "BUG-145-wn7",
       "notes": [
@@ -5036,12 +5052,6 @@
         "firstStartedAt": "2026-12-13T20:24:08Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-13T20:24:08Z",
-        "dirtyPaths": 1,
-        "record": "efd962455e3afa1d570f4a8758b002c5"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -6086,7 +6096,7 @@
     {
       "id": "P212.14-wn7",
       "title": "The repoint cases spell their fixture script paths so the script-reference lint does not read them as references",
-      "status": "pending",
+      "status": "cancelled",
       "description": "tests/test__refs.py c5 fails on literals in tests/test_audit_task.py (_mvd_probe.py near the repoint case) and tests/test_drive_phase.py (_rrp_probe.py, _rrp_other.py): they name scripts that exist only in each case fixture. Build those paths so c5 does not read them as references to the real tree, the way neighbouring cases do (read how c5 recognises a reference in tools/lints/_refs.py and how other fixture paths avoid it, and follow that idiom); do not add an exemption unless that is the house idiom. The cases must still test the same thing.",
       "files": [
         "tests/test_audit_task.py",
@@ -6115,10 +6125,10 @@
       "commit": null,
       "outcome": {
         "technical": null,
-        "descriptive": null
+        "descriptive": "Cancelled: superseded by P212.16-wn7, the fix task the deferred-red answer added for the same c5 red"
       },
       "startedAt": null,
-      "completedAt": null,
+      "completedAt": "2026-12-13T22:39:55Z",
       "verifiedBy": [],
       "bugId": "BUG-146-wn7",
       "notes": [
@@ -6128,6 +6138,135 @@
           "reads": "tests/test_drive_phase.py",
           "text": "declared to answer a reading: tools/affected.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`"
         }
+      ]
+    },
+    {
+      "id": "P212.15-wn7",
+      "title": "fix P212-R13: tests/test__output_lints.py is red at efd1350; the task gate of...",
+      "status": "in_progress",
+      "description": "tests/test__output_lints.py is red at efd1350; the task gate of P212.2, P212.4, P212.5, P212.8 deferred it to the phase gate, so the task closed green without running it\n\nResolution asked: make tests/test__output_lints.py pass at the phase head; the cause is in what P212.2, P212.4, P212.5, P212.8 changed",
+      "files": [
+        "tests/test__output_lints.py",
+        "plugins/audit/scripts/git/manage-worktrees.py",
+        "tests/test_manage_worktrees.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test__output_lints.py: the case P212-R13 asks for, locking the behaviour at HEAD"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__output_lints.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-13T22:39:16Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-13T22:39:11Z",
+          "text": "scope: tests/test__output_lints.py, every path the finding(s) P212-R13 name"
+        },
+        {
+          "at": "2026-12-13T22:39:11Z",
+          "text": "no test runner in this task's gate for the test P212-R13 asks for: the gate is ['python3 tools/sweep-selftests.py tests/test__output_lints.py'], derived as narrowed to this task's tests.add paths, in the spelling meta.phaseGate.derived.spelling records; name the runner with `retarget --gate-set`, or the test will have nothing that runs it"
+        },
+        {
+          "at": "2026-12-13T22:39:21Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-13T22:39:16Z over scope a50809bd8ce5"
+        },
+        {
+          "at": "2026-12-13T22:39:42Z",
+          "text": "the guide's manage-worktrees section describes what the script does; naming the newline of one open changes nothing it says",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
+        },
+        {
+          "at": "2026-12-13T22:39:44Z",
+          "text": "The red case is nw4: write_setup_record in plugins/audit/scripts/git/manage-worktrees.py opens its record with io.open(path, 'w', encoding='utf-8') and no newline. Fix the SOURCE: pass newline='\\n' as the rest of scripts/ does. Do NOT edit tests/test__output_lints.py or the lint - the lint is right."
+        }
+      ],
+      "fixes": [
+        "P212-R13"
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-13T22:39:16Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-13T22:39:16Z",
+        "dirtyPaths": 3,
+        "record": "bb7191f161f361a352c3a12db5747d3f"
+      }
+    },
+    {
+      "id": "P212.16-wn7",
+      "title": "fix P212-R14: tests/test__refs.py is red at efd1350; the task gate of P212.2,...",
+      "status": "pending",
+      "description": "tests/test__refs.py is red at efd1350; the task gate of P212.2, P212.4, P212.5, P212.8 deferred it to the phase gate, so the task closed green without running it\n\nResolution asked: make tests/test__refs.py pass at the phase head; the cause is in what P212.2, P212.4, P212.5, P212.8 changed",
+      "files": [
+        "tests/test__refs.py",
+        "tests/test_audit_task.py",
+        "tests/test_drive_phase.py",
+        "tools/affected.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test__refs.py: the case P212-R14 asks for, locking the behaviour at HEAD"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__refs.py tests/test_audit_task.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-13T22:39:11Z",
+          "text": "scope: tests/test__refs.py, every path the finding(s) P212-R14 name"
+        },
+        {
+          "at": "2026-12-13T22:39:11Z",
+          "text": "no test runner in this task's gate for the test P212-R14 asks for: the gate is ['python3 tools/sweep-selftests.py tests/test__refs.py'], derived as narrowed to this task's tests.add paths, in the spelling meta.phaseGate.derived.spelling records; name the runner with `retarget --gate-set`, or the test will have nothing that runs it"
+        },
+        {
+          "at": "2026-12-13T22:39:51Z",
+          "text": "The red case is c5: literals in tests/test_audit_task.py (_mvd_probe.py, near the repoint case) and tests/test_drive_phase.py (_rrp_probe.py, _rrp_other.py) name scripts that exist only in each case's fixture. Fix those CASES: build the paths so c5 does not read them as references to the real tree, following how neighbouring fixture paths avoid c5 (read tools/lints/_refs.py). Do NOT edit tests/test__refs.py or the lint - the lint is right; the cases must still test the same thing."
+        }
+      ],
+      "fixes": [
+        "P212-R14"
       ]
     }
   ],
@@ -6141,20 +6280,58 @@
   "drive": {
     "waves": 2,
     "stop": {
-      "at": "2026-12-13T21:38:02Z",
-      "decision": "undeclared-change",
-      "subject": "P212.12-wn7",
-      "basis": "plugins/audit/scripts/governance/_decide.py",
+      "at": "2026-12-13T22:38:32Z",
+      "decision": "deferred-red",
+      "subject": "P212.2",
+      "basis": "tests/test__output_lints.py deferred by P212.2, P212.4, P212.5, P212.8; tests/test__refs.py deferred by P212.2, P212.4, P212.5, P212.8 red at efd1350; the next task is not started over it",
       "options": [
-        "widen",
-        "discard",
+        "fix",
         "block"
       ]
     },
     "answer": {
-      "word": "widen",
+      "word": "fix",
       "reason": "",
-      "at": "2026-12-13T21:38:51Z"
+      "at": "2026-12-13T22:39:08Z"
+    },
+    "deferredRun": {
+      "red": {
+        "head": "efd135041f29ecd91ec90bf7e706be475f6472fa",
+        "records": {
+          "P212.1": "2026-12-13T12:55:12Z.64c03f",
+          "P212.2": "2026-12-13T13:58:26Z.b7d60f",
+          "P212.3": "2026-12-13T14:28:46Z.4864db",
+          "P212.4": "2026-12-13T15:06:49Z.c7f55c",
+          "P212.5": "2026-12-13T15:37:11Z.732004",
+          "P212.6": "2026-12-13T16:15:32Z.eb3382",
+          "P212.7": "2026-12-13T17:04:53Z.a0cb87",
+          "P212.8": "2026-12-13T12:57:11Z.590d2b",
+          "P212.12-wn7": "2026-12-13T21:50:19Z.5613df"
+        },
+        "failing": {
+          "tests/test__output_lints.py": [
+            "P212.2",
+            "P212.4",
+            "P212.5",
+            "P212.8"
+          ],
+          "tests/test__refs.py": [
+            "P212.2",
+            "P212.4",
+            "P212.5",
+            "P212.8"
+          ]
+        },
+        "tails": {
+          "tests/test__output_lints.py": "n before 3.12\"), ('sub_plain.py', 5, \"its sub-parsers (line 3) are built without `parser_class=_output.IntermixedParser`, so an option may not come before this positional's value on python before 3.12\")]\nPASS op5 no entry point under scripts/ or hooks/ declares an optional positional it reads with plain parse_args: []\nPASS op6 the scan is not green over an empty walk: the AST reads a declaration in every file that spells a `?` one, and in drive-phase.py among them: spelled but not read []\n\nSELFTEST FAILED: 188/189 cases passed\n\nFAIL  tests/test__output_lints.py: exited 1\n0/1 files ok, 0 cases\n",
+          "tests/test__refs.py": " submit verb'), ('reference/c.md', 'writerModel as the headless condition')], 4)\nPASS ed4 a plugin directory that does not exist reads no file: ([], 0)\nPASS nx1 no tool, usage script or policy docstring names the removed executor agent (git grep exit 1, hits [])\nPASS nx2 the pathspecs reach files at all: a word they hold is found (exit 0, 33 file(s))\nPASS nx3 THE RED TWIN: a file under a listed pathspec that names the agent is reported by path, and one outside the list is not: (0, ['tools/x.py'])\n\nSELFTEST FAILED: 292/293 cases passed\n\nFAIL  tests/test__refs.py: exited 1\n0/1 files ok, 0 cases\n"
+        },
+        "at": "2026-12-13T22:38:27Z",
+        "findings": [
+          "P212-R13",
+          "P212-R14"
+        ]
+      }
     }
   },
   "reviewPerTask": "signals",
