@@ -5008,12 +5008,18 @@
         "startedAt": "2026-12-13T20:24:39Z",
         "dirtyPaths": 2,
         "record": "8ddb6cc159c0e39dfc93871a6ab3ad39"
-      }
+      },
+      "notes": [
+        {
+          "at": "2026-12-13T20:24:53Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-13T20:24:39Z over scope 6b90e3b48fdf"
+        }
+      ]
     },
     {
       "id": "P212.13-wn7",
       "title": "A phase's unanswered readers are named for every pending task at once, so one round of declare or waive answers the whole phase",
-      "status": "pending",
+      "status": "cancelled",
       "description": "start refuses a task whose declared files have tracked readers it neither declares nor waives, and the drive stops on that refusal one task at a time: in P212 it stopped on P212.2, then on P212.3 for the same two readers of drive-phase.py, then on P212.7 for a guide section, though all were knowable at phase start. Fix: when the drive stops on a reader refusal, its stop names every pending task of the phase with unanswered readers (task, reader, why), computed by the same reader check start uses, and audit-task.py gains a read-only way to print that phase-wide list (e.g. a readers verb or a flag on an existing read-only verb) so an operator can answer all before the next start. The refusal of start itself is unchanged. Fixes BUG-141-wn7.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -5050,10 +5056,10 @@
       "commit": null,
       "outcome": {
         "technical": null,
-        "descriptive": null
+        "descriptive": "Cancelled: moved out to land P212 sooner (owner agreed 2026-12-13); re-added as the first task of the next phase, BUG-141-wn7 stays open"
       },
       "startedAt": null,
-      "completedAt": null,
+      "completedAt": "2026-12-13T20:35:32Z",
       "verifiedBy": [],
       "bugId": "BUG-141-wn7"
     },
@@ -5130,7 +5136,8 @@
       "width": 3,
       "widthBasis": "executor.waveWidth 3",
       "held": [
-        "P212.11-wn7"
+        "P212.11-wn7",
+        "P212.12-wn7"
       ],
       "records": [
         "docs/audit/audit-plan.json",
