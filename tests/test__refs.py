@@ -680,6 +680,22 @@ def _cases(check):
     _res = M.missing_references()
     check("c5 nothing in the real tree references a script that is not there: %r"
           % (_res["missing"],), _res["missing"] == [])
+    # The moved-file fixtures of the two suites below name plugin paths that exist
+    # only inside a scratch repo. They stay out of `missing` by carrying the declared
+    # marker, which files them under `fixtures` - counted, so a marker lost from one
+    # line reads here as a short count and not only as a red c5 with nothing to say
+    # why. The count is the number of probe path lines those suites hold today.
+    _probe_fixtures = [h for h in _res["fixtures"]
+                       if h[0] in ("tests/test_audit_task.py",
+                                   "tests/test_drive_phase.py")
+                       and ("_mvd_probe.py" in h[3] or "_rrp_" in h[3])]
+    check("c5b the moved-file probe paths of test_audit_task.py and "
+          "test_drive_phase.py are declared fixtures, none missing "
+          "and none stale: %r, stale %r"
+          % ([h[:2] for h in _probe_fixtures], _res["staleFixtures"]),
+          len(_probe_fixtures) == 5 and _res["staleFixtures"] == []
+          and not [h for h in _res["missing"] if "_mvd_probe" in h[3]
+                   or "_rrp_" in h[3]])
     # The two prose uses of `scripts/*.py` in the guide have to survive as CLASSIFIED
     # placeholders. Counted, not merely found: one of the two disappearing would leave
     # a `>= 1` assertion green.

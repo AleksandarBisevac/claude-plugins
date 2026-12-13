@@ -6893,8 +6893,8 @@ def _start_moved_cases(check):
     tmp = tempfile.mkdtemp(prefix="audit-task-selftest-")
     (run, _run_on_stdin, base_manifest, mk, _mk_empty, task_in, _pin, _unpin,
      _PD_SHA, _pd_fixture, _pd_repo, _git) = _at_kit(tmp)
-    old = "plugins/audit/scripts/manifest/_mvd_probe.py"
-    new = "plugins/audit/scripts/governance/_mvd_probe.py"
+    old = "plugins/audit/scripts/manifest/_mvd_probe.py"  # refs: fixture
+    new = "plugins/audit/scripts/governance/_mvd_probe.py"  # refs: fixture
     try:
         def fixture(path):
             fx = base_manifest()

@@ -13248,8 +13248,8 @@ def _refile_repoint_cases(check):
         check("rrp1 the driver loads", False, why)
         return
     import _journal_io
-    old = "plugins/audit/scripts/manifest/_rrp_probe.py"
-    new = "plugins/audit/scripts/governance/_rrp_probe.py"
+    old = "plugins/audit/scripts/manifest/_rrp_probe.py"  # refs: fixture
+    new = "plugins/audit/scripts/governance/_rrp_probe.py"  # refs: fixture
 
     def repointed(prefix, target):
         root, mpath = _repo(prefix, task_ids=TASKS[:1], per_task="always")
@@ -13303,7 +13303,7 @@ def _refile_repoint_cases(check):
     # THE TWIN: a dropped path whose basename the plugin holds nowhere else is
     # no move, so nothing names a target for it - the same flow, the planted
     # file under another name, is not re-filed and the commit refuses.
-    other = "plugins/audit/scripts/governance/_rrp_other.py"
+    other = "plugins/audit/scripts/governance/_rrp_other.py"  # refs: fixture
     first, scoped, asked, closed, task, rows, root = repointed(
         "refile-repoint-twin", other)
     check("rrp2 THE TWIN: the same flow with the old path dropped for a file "
