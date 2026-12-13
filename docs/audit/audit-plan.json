@@ -12131,7 +12131,8 @@
       "P212.7",
       "P212.6",
       "P212.12-wn7",
-      "P212.13-wn7"
+      "P212.13-wn7",
+      "P212.14-wn7"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -21049,7 +21050,7 @@
     {
       "id": "BUG-143-wn7",
       "title": "A task gate that edits an agent or command page never runs the context-ceiling gate, so a ceiling breach lands green and turns the next task red at base",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "med",
       "reportedAt": "2026-12-13T16:46:20Z",
       "reportedBy": null,
@@ -21059,7 +21060,7 @@
       "actual": null,
       "files": [],
       "taskId": "P212.12-wn7",
-      "fixedIn": null,
+      "fixedIn": "214ac0c5fe30",
       "notes": null
     },
     {
