@@ -73,7 +73,29 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-13T11:34:20Z",
+          "text": "it quotes one guide sentence this task does not reword - the task adds or edits its own feature's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tests/test__affected_tests.py"
+        },
+        {
+          "at": "2026-12-13T11:34:24Z",
+          "text": "it quotes one guide sentence this task does not reword - the task adds or edits its own feature's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tests/test__doctor_trail.py"
+        },
+        {
+          "at": "2026-12-13T11:34:27Z",
+          "text": "it quotes one guide sentence this task does not reword - the task adds or edits its own feature's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-13T11:35:35Z",
+          "text": "it quotes one guide sentence this task does not reword - the task adds or edits its own feature's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tests/test_drive_phase.py"
+        }
+      ]
     },
     {
       "id": "P212.2",
@@ -121,7 +143,24 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-13T11:34:31Z",
+          "text": "it quotes one guide sentence this task does not reword - the task adds or edits its own feature's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tests/test__affected_tests.py"
+        },
+        {
+          "at": "2026-12-13T11:34:36Z",
+          "text": "it quotes one guide sentence this task does not reword - the task adds or edits its own feature's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tests/test__doctor_trail.py"
+        },
+        {
+          "at": "2026-12-13T11:34:40Z",
+          "text": "it quotes one guide sentence this task does not reword - the task adds or edits its own feature's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tools/prove-gates.py"
+        }
+      ]
     },
     {
       "id": "P212.3",
@@ -173,6 +212,21 @@
         {
           "at": "2026-12-13T11:33:15Z",
           "text": "fixes BUG-122-nnq"
+        },
+        {
+          "at": "2026-12-13T11:34:45Z",
+          "text": "it quotes one guide sentence this task does not reword - the task adds or edits its own feature's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tests/test__affected_tests.py"
+        },
+        {
+          "at": "2026-12-13T11:34:49Z",
+          "text": "it quotes one guide sentence this task does not reword - the task adds or edits its own feature's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tests/test__doctor_trail.py"
+        },
+        {
+          "at": "2026-12-13T11:34:53Z",
+          "text": "it quotes one guide sentence this task does not reword - the task adds or edits its own feature's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tools/prove-gates.py"
         }
       ]
     },
@@ -222,7 +276,24 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-13T11:34:58Z",
+          "text": "it quotes one guide sentence this task does not reword - the task adds or edits its own feature's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tests/test__affected_tests.py"
+        },
+        {
+          "at": "2026-12-13T11:35:03Z",
+          "text": "it quotes one guide sentence this task does not reword - the task adds or edits its own feature's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tests/test__doctor_trail.py"
+        },
+        {
+          "at": "2026-12-13T11:35:08Z",
+          "text": "it quotes one guide sentence this task does not reword - the task adds or edits its own feature's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tools/prove-gates.py"
+        }
+      ]
     },
     {
       "id": "P212.5",
@@ -271,7 +342,24 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-13T11:35:13Z",
+          "text": "it quotes one guide sentence this task does not reword - the task adds or edits its own feature's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tests/test__affected_tests.py"
+        },
+        {
+          "at": "2026-12-13T11:35:18Z",
+          "text": "it quotes one guide sentence this task does not reword - the task adds or edits its own feature's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tests/test__doctor_trail.py"
+        },
+        {
+          "at": "2026-12-13T11:35:22Z",
+          "text": "it quotes one guide sentence this task does not reword - the task adds or edits its own feature's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tools/prove-gates.py"
+        }
+      ]
     },
     {
       "id": "P212.6",
@@ -315,7 +403,29 @@
       },
       "startedAt": null,
       "completedAt": null,
-      "verifiedBy": []
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-13T11:35:26Z",
+          "text": "it quotes one guide sentence this task does not reword - the task adds or edits its own feature's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tests/test__affected_tests.py"
+        },
+        {
+          "at": "2026-12-13T11:35:29Z",
+          "text": "it quotes one guide sentence this task does not reword - the task adds or edits its own feature's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tests/test__doctor_trail.py"
+        },
+        {
+          "at": "2026-12-13T11:35:32Z",
+          "text": "it quotes one guide sentence this task does not reword - the task adds or edits its own feature's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-13T11:35:37Z",
+          "text": "it quotes one guide sentence this task does not reword - the task adds or edits its own feature's lines; if it did reword it, that reader's suite is named by the gate's related listing",
+          "waives": "tests/test_drive_phase.py"
+        }
+      ]
     },
     {
       "id": "P212.7",
@@ -457,5 +567,20 @@
     "The machine-wide core budget is a lease of slots held in files under a per-user directory that every checkout on the machine shares (chosen), not a per-checkout lock, which cannot see the sibling phase checkout's gate; a command that starts its own pool outside the sweep (vitest, pytest-xdist) takes the lease at the width its runner is known to use",
     "How a generated file is recognised for the reviewer brief: by a follower owner's claim or a .gitattributes generated or -diff mark (chosen), with a byte bound as the backstop for a file neither names, never by extension alone",
     "The defect where test__affected_tests does not finish beside test_drive_phase is not fixed here: the pending task in the sibling phase that makes that two-suite sweep finish owns it; this phase only makes concurrent drives share one core budget and label a red that ran under another run's load"
-  ]
+  ],
+  "drive": {
+    "wave": {
+      "id": "P212-w1",
+      "base": "08d37507a98bb9754533c9b482b9c6e8848b4a71",
+      "tasks": [
+        "P212.1",
+        "P212.8",
+        "P212.9"
+      ],
+      "width": 3,
+      "widthBasis": "executor.waveWidth 3",
+      "held": []
+    },
+    "waves": 1
+  }
 }
