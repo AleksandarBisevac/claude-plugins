@@ -12821,6 +12821,71 @@ def _member_plan_cases(check):
     check("mp3m RED TWIN: a driver that does not read the checkout before the "
           "cut cuts the tree beside the stray change: %r" % ((loose["tree"],),),
           loose["tree"] is not None and "src/stray.txt" not in loose["text"])
+    _nested_plan_cases(check)
+
+
+def _nested_plan_run(M, prefix, stray=False):
+    """`commit_member_records` over a repository whose plan sits one directory
+    BELOW the checkout's top (`app/`, the git root the plan names being that
+    directory), a record dirty beside an optional stray work file: `(stop,
+    verbs, said)` - the stop it answered, the record-commit verbs it called,
+    and what it logged. Only the commit verb and the plan readers are stood in
+    for; git is real, so the paths it prints are the ones the drive reads."""
+    top = os.path.realpath(_harness.fixture_root("drive-nested-%s-" % (prefix,)))
+    app = os.path.join(top, "app")
+    os.makedirs(os.path.join(app, "docs", "audit"))
+    os.makedirs(os.path.join(app, "src"))
+    _write_lf(os.path.join(app, "docs", "audit", "audit-plan.json"), "{}\n")
+    _write_lf(os.path.join(app, "src", "f1.txt"), "v0\n")
+    for argv in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "nested plan"]):
+        _harness.git(top, *argv)
+    _write_lf(os.path.join(app, "docs", "audit", "audit-plan.json"), "{\"a\": 1}\n")
+    if stray:
+        _write_lf(os.path.join(app, "src", "stray.txt"), "nobody declared this\n")
+    verbs = []
+    ctx = {"gitRoot": app, "project": app, "manifest": os.path.join(
+        app, "docs", "audit", "audit-plan.json"), "phase": "P1", "did": []}
+    saved = dict((n, getattr(M, n)) for n in (
+        "member_records", "held_wave", "integration_state", "_verb_or_stop",
+        "_state_answer"))
+    try:
+        M.member_records = lambda c: ["docs/audit/audit-plan.json"]
+        M.held_wave = lambda c: {}
+        M.integration_state = lambda c: (None, {})
+        M._verb_or_stop = lambda c, script, argv: (verbs.append(script) or "{}",
+                                                   None)
+        M._state_answer = lambda out: ("abcdef0123", [])
+        stop = M.commit_member_records(ctx, {"id": "P1.1"})
+    finally:
+        for name, value in saved.items():
+            setattr(M, name, value)
+    return stop, verbs, ctx["did"]
+
+
+def _nested_plan_cases(check):
+    """A plan below the checkout's top: git prints `app/docs/...` from the top
+    while the records are spelled from the plan's own git root, so the pending
+    record is told from work only once each printed path goes through the pair."""
+    M, why = _load("drive_phase_nested_plan")
+    if M is None:
+        check("mp4 the driver loads", False, why)
+        return
+    stop, verbs, did = _nested_plan_run(M, "plain")
+    check("mp4 a plan below the checkout's top commits its pending record: the "
+          "record `app/docs/audit/audit-plan.json` git prints from the top is "
+          "the plan's `docs/audit/audit-plan.json`, so the state commit runs and "
+          "nothing stops the cut: %r" % ((stop, verbs, did),),
+          stop is None and verbs == ["commit-task-work.py"]
+          and any("record committed at abcdef0" in d for d in did))
+    stop_s, verbs_s, _did_s = _nested_plan_run(M, "stray", stray=True)
+    # Spelled the plan's way, not from the top: `src/stray.txt`, never
+    # `app/src/stray.txt` - the second direction of mp4's rebase.
+    said = stop_s[1] if stop_s else ""
+    check("mp5 the same layout with a stray work file stops the cut naming the "
+          "file as the plan spells it, and commits nothing: %r"
+          % ((verbs_s, said[-300:]),),
+          stop_s is not None and verbs_s == [] and "src/stray.txt" in said
+          and "app/src/stray.txt" not in said)
 
 
 def _wave_advance_cases(check):

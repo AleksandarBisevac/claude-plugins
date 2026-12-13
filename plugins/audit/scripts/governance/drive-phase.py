@@ -13053,7 +13053,13 @@ def commit_member_records(ctx, task):
             "tree of %s is not cut" % (task["id"],),
             [("why", why or "git status exited %d" % (code,)),
              ("checkout", ctx["gitRoot"])]))
-    dirty = sorted(set(_git_path(e[3:]) for e in out.split(b"\0") if e))
+    # git prints these from the checkout's top, `records` and the integration's
+    # `paths` are spelled from `ctx["gitRoot"]`, and the two are different
+    # directories when the plan sits below the top: spell each through the pair.
+    hc = _loader.load_hooks_config(modname="audit__config")
+    top = hc.checkout_top(ctx["gitRoot"]) or ctx["gitRoot"]
+    dirty = sorted(set(hc.git_to_plan(_git_path(e[3:]), top, ctx["gitRoot"])
+                       for e in out.split(b"\0") if e))
     records = member_records(ctx)
     pending = [p for p in dirty if _invariants.is_record_path(p, records)]
     wave = held_wave(ctx)
