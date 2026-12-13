@@ -2217,7 +2217,8 @@ def _gate_exemption_cases(check):
                               unknown) == ["open-high-bugs"])
 
 
-# The reporter `full-gate.py --ci-run` files a red run's bug under, read off the
+# The reporter a bug for a red CI run is filed under - an earlier release's
+# `full-gate.py --ci-run` did, `bug-add --ci-run` still can - read off the
 # module so a case runs (and fails) on a copy that has none.
 _CI_REPORTER = getattr(M, "CI_BUG_REPORTER", "full-gate.py --ci-run")
 

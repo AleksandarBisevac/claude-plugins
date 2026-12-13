@@ -25695,8 +25695,61 @@ def _ci_bug_mark_cases(check):
               "%r" % ((allowed, reporters),),
               sorted(allowed.values()) == [0, 0]
               and reporters == sorted(["alice", "not " + _CBM_REPORTER]))
+
+        rproj, _rmpath = mk("cbm-words", fixture(red))
+        _rcode, rtxt = run(["bug-add", "T", "--severity", "high",
+                            "--description", "d", "--ci-run", "902",
+                            "--phase", "P2", "--project-dir", rproj])
+        _hcode, htxt = run(["bug-add", "T", "--severity", "high",
+                            "--description", "d", "--reported-by",
+                            _CBM_REPORTER, "--project-dir", rproj])
+        check("cbm5 RED-FIRST: the refusals of `bug-add --ci-run` and of the "
+              "cadence's reporter do not say `full-gate.py` files a bug for a "
+              "red run - it opens `ci.red` and files none: %r"
+              % ((rtxt[-240:], htxt[-240:]),),
+              "records the run" in rtxt and "files its bug" not in rtxt
+              and "earlier release" in htxt
+              and "cadence files for a red run" not in htxt)
     finally:
         _harness.remove_tree(tmp)
+
+
+# Text that said a red CI run files a bug, in the surfaces a reader meets
+# before the code: each phrase was true until `full-gate.py --ci-run` began to
+# open the phase's `ci.red` record instead.
+_RED_RUN_STALE = (
+    ("plugins/audit/reference/config.md", "files one `high` bug"),
+    ("plugins/audit/reference/config.md", "The bug a red run files"),
+    ("plugins/audit/reference/config.md", "no second bug is filed"),
+    ("plugins/audit/commands/status.md", "the one `full-gate.py --ci-run`\nfiles"),
+    ("plugins/audit/commands/status.md",
+     "so a red CI run holds the phase until the bug is closed"),
+    ("plugins/audit/README.md", "a red files a bug naming the run"))
+
+
+def _red_run_surface_cases(check):
+    """The documents that describe a red CI run say it opens `ci.red`, files
+    no bug, and the release owes a changelog fragment saying so."""
+    def read(rel):
+        with open(os.path.join(_output.REPO_ROOT, rel), encoding="utf-8") as fh:
+            return fh.read()
+
+    stale = [(rel, phrase) for rel, phrase in _RED_RUN_STALE
+             if phrase in read(rel)]
+    check("rrs1 RED-FIRST: no reference page, command page or README says a "
+          "red CI run files a bug: %r" % (stale,), stale == [])
+    fragments = [name for name in os.listdir(
+        os.path.join(_output.REPO_ROOT, "changelog.d"))
+        if name.startswith("P210.19") and name.endswith(".md")]
+    check("rrs2 RED-FIRST: the change to what a red CI run does has its "
+          "changelog fragment: %r" % (fragments,), len(fragments) == 1)
+    said = [rel for rel in ("plugins/audit/reference/config.md",
+                            "plugins/audit/commands/status.md",
+                            "plugins/audit/README.md")
+            if "ci.red" not in read(rel)]
+    check("rrs3 SECOND DIRECTION: each of the three says what a red run does "
+          "now, not only what it no longer does; missing from %r" % (said,),
+          said == [])
 
 
 STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("at2-block", "_reshape_cases"),
@@ -25741,7 +25794,8 @@ STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("
           ("wg-block", "_stale_wide_gate_cases"),
           ("wgt-block", "_settle_task_scope_cases"),
           ("cis-block", "_ci_schema_cases"),
-          ("cbm-block", "_ci_bug_mark_cases"))
+          ("cbm-block", "_ci_bug_mark_cases"),
+          ("rrs-block", "_red_run_surface_cases"))
 
 
 if __name__ == "__main__":

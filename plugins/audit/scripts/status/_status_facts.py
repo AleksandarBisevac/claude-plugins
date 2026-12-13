@@ -146,28 +146,32 @@ BUDGET_WARN_PCT = 80.0
 # settled.
 CLOSED_BUG = ("fixed",) + _mio.HUMAN_BUG_VERDICT
 
-# The reporter a red CI run's bug is filed under - the one place the verb that
-# writes it (`audit-task.py bug-add --ci-run`), the verb that asks for it
-# (`full-gate.py --ci-run`) and the gate that reads it take it from. Such a bug
-# is CI's own verdict on an earlier run, and the CI job's OWN status step - the
-# gate asked with `ci_job`, which `audit-status.py --ci-job` alone asks - sets
-# it aside (`gate_set_aside`): a CI run grading the plan that holds it would
-# otherwise be red on that bug alone, and the cadence reading that run would
-# file another, a loop that never ends on the code. Every other gate - a
-# task's, sign-off's, a person's - counts it, so a red run holds the phase, and
-# a release check reading the plan's open bugs still counts it (this
+# The reporter a red CI run's bug was filed under - the one place the verb that
+# writes it (`audit-task.py bug-add --ci-run`), the verb that once asked for it
+# (`full-gate.py --ci-run`) and the gate that reads it take it from.
+# `full-gate.py --ci-run` files no bug any more - a red run is the phase's
+# `ci.red` record, which no status gate reads, so a task gate is not red for
+# it and the drive and the release guard hold sign-off, landing and a release
+# on it. What is left is a bug an earlier release filed, or one `bug-add
+# --ci-run` writes by hand: such a bug is CI's own verdict on an earlier run,
+# and the CI job's OWN status step - the gate asked with `ci_job`, which
+# `audit-status.py --ci-job` alone asks - sets it aside (`gate_set_aside`): a
+# CI run grading the plan that holds it would otherwise be red on that bug
+# alone. Every other gate - a task's, sign-off's, a person's - counts it, and a
+# release check reading the plan's open bugs still counts it (this
 # repository's `.claude/hooks/guard-release.py` does).
 #
 # A MARK NO HAND-FILED BUG CAN CARRY: `bug-add` refuses this reporter from
 # `--reported-by` and writes it only under `--ci-run <run> --phase <P>`, for a
 # run that phase's `ci` records with a conclusion in `CI_RED` - the record
-# `full-gate.py --ci-run` writes from GitHub's answer before it files the bug.
+# `full-gate.py --ci-run` writes from GitHub's answer.
 CI_BUG_REPORTER = "full-gate.py --ci-run"
 
-# The CI conclusions a bug is filed for: the run failed, ran out of time, or
-# never started. Every other conclusion (success, cancelled, skipped, ...) is
-# recorded and files nothing. Here because both the verb that files the bug and
-# the verb that writes its mark ask it.
+# The CI conclusions that are red: the run failed, ran out of time, or never
+# started. A red run opens the phase's `ci.red` record (`full-gate.py`); every
+# other conclusion (success, cancelled, skipped, ...) is recorded and opens
+# nothing. Here because both the verb that writes the record and the verb that
+# writes the reporter's mark ask it.
 CI_RED = ("failure", "timed_out", "startup_failure")
 
 # How many ready tasks /audit:status lists before folding. A wide-open plan can
@@ -1861,7 +1865,7 @@ def evaluate_gate(summary, conditions, exempt=None, ci_job=False):
     status step alone (`audit-status.py --ci-job`): there both bug conditions
     set aside the open bugs the CI cadence filed (`CI_BUG_REPORTER`), read off
     the summary itself. False - every other gate, sign-off's and a task's
-    among them - counts them, so a red CI run holds the phase."""
+    among them - counts them."""
     failed = []
     for c in conditions:
         if c == "invalid" and not summary["valid"]:

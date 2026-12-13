@@ -15770,9 +15770,10 @@ def _reporter_refusal(args):
     if args.ci_run is None:
         if (args.reported_by or "").strip() == reporter:
             return ("[audit-task] --reported-by %r is reserved: it marks the "
-                    "bug the CI cadence files for a red run, which the CI "
-                    "job's own status step sets aside, so a bug filed by hand "
-                    "may not carry it. Name who found the bug, or leave "
+                    "bug an earlier release's CI cadence filed for a red run, "
+                    "which the CI job's own status step sets aside, so a bug "
+                    "filed by hand may not carry it. Name who found the "
+                    "bug, or leave "
                     "--reported-by out. Nothing written." % (reporter,))
         return None
     if not str(args.ci_run).strip():
@@ -15807,9 +15808,9 @@ def _ci_run_bug_refusal(plan, run_id, phase_id):
         record.get("conclusion") or "not reported"))
     return ("[audit-task] --ci-run %s: phase %s's ci records no red run %s "
             "(it holds %s), so the CI cadence's reporter is not written. "
-            "`full-gate.py --ci-run %s --phase %s` records the run and files "
-            "its bug. Nothing written." % (run_id, phase_id, run_id, held,
-                                            run_id, phase_id))
+            "`full-gate.py --ci-run %s --phase %s` records the run. "
+            "Nothing written." % (run_id, phase_id, run_id, held,
+                                  run_id, phase_id))
 
 
 def _imported_link(raw, flag, provenance, moment, now):
@@ -17714,9 +17715,10 @@ def build_parser():
     p.add_argument("--reported-by", dest="reported_by", default=None,
                    metavar="NAME",
                    help="bug-add: who reported the bug (the ledger identity)")
-    # `bug-add` only, for `full-gate.py --ci-run`: the red CI run this bug is
-    # filed for, and `--phase` the phase whose `ci` records it. The one way
-    # to write the CI cadence's reporter (`_ci_run_bug_refusal`).
+    # `bug-add` only: the red CI run this bug is filed for, and `--phase` the
+    # phase whose `ci` records it. The one way to write the CI cadence's
+    # reporter (`_ci_run_bug_refusal`); `full-gate.py --ci-run` no longer
+    # files a bug, so only a person or an older release writes it.
     p.add_argument("--ci-run", dest="ci_run", default=None, metavar="RUNID",
                    help="bug-add: file the CI cadence's bug for this red run, "
                         "which --phase's ci records")
