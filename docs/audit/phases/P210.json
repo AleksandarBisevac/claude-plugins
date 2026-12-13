@@ -13464,6 +13464,10 @@
           "at": "2026-12-13T08:05:37Z",
           "text": "it quotes status.md's usage line '[--view active|archived|all]', which a fix to the CI-red paragraph does not touch",
           "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-13T08:06:00Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-13T08:05:48Z over scope 30418436b49e"
         }
       ],
       "fixes": [
@@ -13552,7 +13556,7 @@
     {
       "id": "P210.30-meb",
       "title": "fix P210-R12: contradicts task clause: 'closed by the drive when a ci/<phase>...",
-      "status": "pending",
+      "status": "in_progress",
       "description": "contradicts task clause: 'closed by the drive when a ci/<phase> run at a later head is green'. `_red_after` closes the open record on any green run, with no comparison of the run's `sha` to the red record's `sha`. A green run of the very head CI graded red closes it. So does a late read of a green run for an older head. The executor disclosed this and chose it on purpose. The drive only reads the run for its newest dispatch, so the stale-run path is narrow, but the code does not enforce the clause. The test `wv9c` covers only a green run at a genuinely later head, so nothing pins either behaviour.\n\nResolution asked: Close only when the green run's `sha` differs from the red record's `sha`, and say so in the docstring. If same-head closing is wanted for flaky reds, keep it and add a case that fixes that behaviour, then record the departure from the task clause.",
       "files": [
         "plugins/audit/scripts/governance/full-gate.py",
@@ -13575,14 +13579,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-13T08:06:04Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -13603,7 +13607,18 @@
       ],
       "fixes": [
         "P210-R12"
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-13T08:06:04Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-13T08:06:04Z",
+        "dirtyPaths": 2,
+        "record": "a8fd8b92dfe5f0ae0c2d7920024c1c9a"
+      }
     },
     {
       "id": "P210.31-meb",
@@ -13745,7 +13760,8 @@
       "width": 3,
       "widthBasis": "executor.waveWidth 3",
       "held": [
-        "P210.26-meb"
+        "P210.26-meb",
+        "P210.28-meb"
       ],
       "records": [
         "docs/audit/audit-plan.json",
