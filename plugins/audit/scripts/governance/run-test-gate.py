@@ -587,6 +587,7 @@ def unattributable_failure(failed, ran_total, before, owns, named):
 BASE_RED_AT = "red at base too"
 BASE_RED_ONLY = "red only where the base is red"
 BASE_RED_INTRODUCED = "red the task introduced"
+BASE_RED_NO_CHECK = "red with no failing check"
 # The basis `failing_lines` and `failing_suites` give a list they cut at its
 # bound: a case or a suite past the cut is on no row, so the list is not every
 # one that failed. The phrase is `_evidence_io`'s, which the drive reads too.
@@ -675,6 +676,39 @@ def step_cases(step):
     return out
 
 
+# A SUITE THE SWEEP NAMED RED WITH NO FAILING CHECK IN IT. The sweep prints a
+# `FAIL  <path>: <why>` line for a file it stopped at its bound, one that crashed
+# before any case, or one that wrote outside its fixtures, and the row keeps the
+# path (`failingSuites`) but not the why. Where the base step answering it was red
+# too, on suites its runner named, the run's FAILING CHECKS are what tell the
+# task's red from the base's - and a suite holding none of them is charged to the
+# task only by being a member of a red step the base step was red on as well. So
+# it is charged to nobody: `base_red` names it apart (`noCheck`) on a line of its
+# own, and a reading whose every failing check is red at base stays `base-only` -
+# still red, still binding as red. Without the why, a crash before any case reads
+# the same as a stop at the bound; the price is that such a crash waits for the
+# base to be fixed before it is charged. Only where the step's case list is complete, holds a case, and every
+# line of it names its suite (`_no_failing_check`): a list cut at its bound, a tail
+# of output, or a jest title naming no file cannot say that a suite holds no case.
+# A base step that was green answers as before - the step went red with the task's
+# work alone, so a red suite in it is the task's.
+NO_CHECK = "no-check"
+
+
+def _no_failing_check(step, suite):
+    """Whether `step`'s failing lines are a complete list of cases, each under
+    the suite it belongs to (`step_cases`), naming no line at all in `suite`."""
+    cases = step_cases(step)
+    return cases is not None and None not in cases and suite not in cases
+
+
+def _no_check_said(suite):
+    """The sentence a suite red with no failing check is named under."""
+    return ("%s (the sweep named it red, but no failing check of this run is in "
+            "it and the base run, red too, named its own failing suites without "
+            "it, so its red is not charged to the task)" % (suite,))
+
+
 def _suite_at_base(suite, step, answering):
     """`"at-base"`, `"introduced"` or the reason the base cannot say, for one
     suite `step` names as failing, against the base steps `answering` for it.
@@ -689,7 +723,9 @@ def _suite_at_base(suite, step, answering):
     ended (the escape label matches any other crash), and a base run that
     raised before naming a case the task's names. An answering step that is
     green, or names other suites, ran it green - unless it named only as many
-    suites as its row carries, or none at all, when it cannot say."""
+    suites as its row carries, or none at all, when it cannot say. Where it
+    named other suites and the task's complete case list names no line in this
+    one, the answer is `NO_CHECK`: no failing check of the task's run is in it."""
     red = [st for st in answering if _ev._counts_as_failed(st)
            and suite in _ev.named_failing_suites([st])]
     if not red:
@@ -701,6 +737,8 @@ def _suite_at_base(suite, step, answering):
             return ("%s (the base run's failing suites were cut at their "
                     "bound, so whether it was red there too is not known)"
                     % (suite,))
+        if failed and _no_failing_check(step, suite):
+            return NO_CHECK
         return "introduced"
     mine = (step_cases(step) or {}).get(suite)
     theirs = [(step_cases(st) or {}).get(suite) for st in red]
@@ -725,7 +763,17 @@ def _suite_at_base(suite, step, answering):
 
 def _charge_step(step, base_steps, per_suite=None):
     """`(at_base, introduced, unknown)` for one red step against the base run's
-    steps.
+    steps (`_charge_words`), a suite red with no failing check said among the
+    unknown - the reading for a caller that keeps three lists."""
+    at_base, introduced, unknown, no_check = _charge_words(step, base_steps,
+                                                           per_suite)
+    return at_base, introduced, unknown + [_no_check_said(s) for s in no_check]
+
+
+def _charge_words(step, base_steps, per_suite=None):
+    """`(at_base, introduced, unknown, no_check)` for one red step against the
+    base run's steps; `no_check` the suites `_suite_at_base` answers
+    `NO_CHECK` for.
 
     A declared step is answered by the base step of its name (`_base_step`). A
     DERIVED step's name carries its suite list, so a base run spells the same
@@ -757,13 +805,13 @@ def _charge_step(step, base_steps, per_suite=None):
                      for st in base_steps or [])
         return [], [], ["%s (%s)" % (step["name"], "the base run's step of that "
                                      "name reached no verdict" if silent else
-                                     "the base run has no such step")]
+                                     "the base run has no such step")], []
     if not named:
         if not _ev._counts_as_failed(same):
-            return [], [step["name"]], []
+            return [], [step["name"]], [], []
         return [], [], ["%s (red at base too, and neither run named its failing "
-                        "suites)" % (step["name"],)]
-    at_base, introduced, unknown = [], [], []
+                        "suites)" % (step["name"],)], []
+    at_base, introduced, unknown, no_check = [], [], [], []
     if _suites_cut(step):
         unknown.append("%s (its runner named more failing suites than the row "
                        "carries, so a suite past the cut is compared with "
@@ -787,9 +835,11 @@ def _charge_step(step, base_steps, per_suite=None):
             at_base.append(suite)
         elif word == "introduced":
             introduced.append(suite)
+        elif word == NO_CHECK:
+            no_check.append(suite)
         else:
             unknown.append(word)
-    return at_base, introduced, unknown
+    return at_base, introduced, unknown, no_check
 
 
 def base_red(steps, head, task_id, rows):
@@ -807,7 +857,16 @@ def base_red(steps, head, task_id, rows):
     `introduced` when any red is the task's own, `not-knowable` when some red
     cannot be compared, and `no-base` when no such run is recorded at `head` -
     or `head` itself is unknown. None when nothing in `steps` is red.
-    `base_reading` adds the one more word, `unreadable`."""
+    `base_reading` adds the one more word, `unreadable`.
+
+    `noCheck`, present only when some suite is one, names the suites red with
+    no failing check of the run in them where the base step was red too
+    (`NO_CHECK`): charged to nobody and printed on a line of their own
+    (`base_red_lines`). They never stand alone: the case lines that say no
+    check is in them name the suites holding those checks, and each of those
+    is read at base, introduced or not comparable itself. A row keeps the
+    reading's fixed keys (`_evidence_io._base_red`), so not this one: what a
+    row says of such a suite is that it charges it to nobody."""
     red = [st for st in steps or [] if isinstance(st, dict)
            and _ev._counts_as_failed(st)]
     if not red:
@@ -836,18 +895,22 @@ def base_red(steps, head, task_id, rows):
     out["run"], out["task"] = runs[-1].get("runId"), runs[-1].get("taskId")
     if len(runs) > 1:
         out[BASE_RUNS_READ_KEY] = [r.get("runId") for r in runs]
+    no_check = []
     for step, answers in zip(red, per_suite):
         if base is None and answers is None:
             unknown = ["%s (no run at base %s on a clean tree holds it)"
                        % (step.get("name"), head)]
-            at, mine = [], []
+            at, mine, bare = [], [], []
         else:
-            at, mine, unknown = _charge_step(
+            at, mine, unknown, bare = _charge_words(
                 step, base_steps, None if answers is None else dict(
                     (suite, st) for suite, (_r, st) in answers.items()))
         out["atBase"] += [s for s in at if s not in out["atBase"]]
         out["introduced"] += [s for s in mine if s not in out["introduced"]]
         out["unknown"] += unknown
+        no_check += [s for s in bare if s not in no_check]
+    if no_check:
+        out["noCheck"] = no_check
     if out["introduced"]:
         out["verdict"] = "introduced"
     elif out["unknown"]:
@@ -946,6 +1009,9 @@ def base_red_lines(found):
                                    ", ".join(found["introduced"])))
     for item in found.get("unknown") or []:
         lines.append("  not comparable with the base: %s" % (item,))
+    if found.get("noCheck"):
+        lines.append("  %s: %s" % (BASE_RED_NO_CHECK, "; ".join(
+            _no_check_said(s) for s in found["noCheck"])))
     if found.get("verdict") == "base-only":
         lines.append("  verdict: %s - this run is still red and binds as red; "
                      "land the task that fixes the base first, or the owner "

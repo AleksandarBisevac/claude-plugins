@@ -16365,6 +16365,126 @@ def _pytest_red(*suites):
             + "%d failed, 4 passed in 0.02s\n" % (len(suites),))
 
 
+def _no_check_cases(check):
+    """A red-first stage whose sweep named one suite red with no failing check
+    in it - a `FAIL  <path>: <why>` line for a file it stopped at its bound or
+    that crashed before any case - while every failing check was in suites red
+    at base too: the suite is charged to nobody, the stage reads red at base,
+    and the suite is named apart in the reading and its printed lines. The
+    shape of a real stage that charged a green suite to the writer on every
+    rerun."""
+    repo = _mini_repo("rtg-nocheck-")
+    head = "d9a44384"
+    clean_digest, clean_basis = _tree_stamp.dirty_digest([])
+    quiet, refs, drive = ("tests/test__affected_tests.py", "tests/test__refs.py",
+                          "tests/test_drive_phase.py")
+    name = "%s%srelated: %s, %s, %s" % (M.RED_FIRST_PREFIX,
+                                         _ev_io.DERIVED_STEP_PREFIX,
+                                         quiet, refs, drive)
+    command = "python3 tools/sweep-selftests.py %s %s %s" % (quiet, refs, drive)
+
+    cases = sum((92, 293, 1408))
+
+    def _sweep(blocks, ok, files=3):
+        """The sweep's own output: each red file's block, its FAIL lines, then
+        the summary. `blocks` is `[(path, why, body)]`."""
+        text = "".join("\n--- %s: %s ---\n%s" % (p, why, body)
+                       for p, why, body in blocks)
+        text += "\n" + "".join("FAIL  %s: %s\n" % (p, why)
+                               for p, why, _b in blocks)
+        return text + "%d/%d files ok, %d cases\n" % (ok, files, cases)
+
+    def _res(text, code=1):
+        return M.run_gate(repo, [(name, command)],
+                          runner=lambda _p, _c, _t=None: (code, text, {}))
+
+    refs_red = (refs, "exited 1",
+                "FAIL q1 the dogfood plan records no moved file\n"
+                "SELFTEST FAILED: 292/293 cases passed\n")
+    drive_red = (drive, "exited 1",
+                 "FAIL dp7 the case the base already fails\n"
+                 "SELFTEST FAILED: 1407/1408 cases passed\n")
+    stopped = (quiet, "did not finish within 288s", "(no output)\n")
+    crashed = (quiet, "exited 1",
+               "Traceback (most recent call last):\nImportError: nope\n")
+    broke = (quiet, "exited 1", "FAIL a1 a case the task's change broke\n"
+                                "SELFTEST FAILED: 91/92 cases passed\n")
+
+    def _read(task_text, base_text, base_code=1):
+        base = _ev_io.row_for(repo, _res(base_text, base_code), "base",
+                              {"phaseId": "P1"},
+                              {"runId": "r-base", "ts": "2026-12-11T13:06:08Z"})
+        base["testedState"] = dict(base.get("testedState") or {}, head=head,
+                                   dirtyDigest=clean_digest,
+                                   dirtyBasis=clean_basis)
+        task = _res(task_text)
+        found = M.base_red(task["steps"], head, "P210.5", [base])
+        lines = []
+        M.render(dict(task, baseRed=found), out=lines.append)
+        return task["steps"][0], found, "\n".join(lines)
+
+    try:
+        base_red_two = _sweep([refs_red, drive_red], 1)
+        step, timed, timed_text = _read(
+            _sweep([stopped, refs_red, drive_red], 0), base_red_two)
+        kept = _ev_io._base_red(repo, timed)
+        _s, crash, _t = _read(_sweep([crashed, refs_red, drive_red], 0),
+                              base_red_two)
+        _s, twin, twin_text = _read(_sweep([broke, refs_red, drive_red], 0),
+                                    base_red_two)
+        # The base step GREEN: the stage went red with the task's work alone -
+        # a case list naming a case beside the suite holding none, so only the
+        # base step's colour tells this from nk1.
+        _s, green, _t = _read(_sweep([stopped, refs_red], 1),
+                              _sweep([], 3), base_code=0)
+        # The base red on suites the task's run passes, and the task's run
+        # naming no failing case at all: its case list cannot say a suite
+        # holds none, so the rule does not reach it.
+        _s, alone, alone_text = _read(_sweep([stopped], 2), base_red_two)
+    finally:
+        _harness.remove_tree(repo)
+    told = (timed_text.split(M.BASE_RED_INTRODUCED, 1) + [""])[1]
+    check("nk1 a red stage of three suites whose sweep names failing checks "
+          "only in the two suites red at base is graded red at base, the "
+          "third - named red by the sweep with no failing check in it - is "
+          "charged to nobody, and the reading and its printed lines name it "
+          "apart, while the reading a row keeps charges it to nobody: "
+          "%r / %r / %r"
+          % (step.get("failingSuites"), timed, kept),
+          step.get("failingSuites") == [quiet, refs, drive]
+          and timed.get("verdict") == "base-only"
+          and timed.get("atBase") == [refs, drive]
+          and timed.get("introduced") == [] and timed.get("unknown") == []
+          and timed.get("noCheck") == [quiet]
+          and M.BASE_RED_INTRODUCED not in timed_text and quiet not in told
+          and timed_text.count(M.BASE_RED_NO_CHECK) == 1
+          and quiet in timed_text.split(M.BASE_RED_NO_CHECK, 1)[1]
+          and kept.get("verdict") == "base-only"
+          and kept.get("introduced") == [] and kept.get("unknown") == [])
+    check("nk2 the same suite crashed before any case is read the same way - "
+          "no failing check of the run is in it - while the twin with a real "
+          "failing case in it is still charged to the task: %r / %r"
+          % (crash, twin),
+          crash.get("verdict") == "base-only" and crash.get("noCheck") == [quiet]
+          and crash.get("introduced") == []
+          and twin.get("verdict") == "introduced"
+          and twin.get("introduced") == [quiet]
+          and twin.get("atBase") == [refs, drive] and not twin.get("noCheck")
+          and quiet in twin_text.split(M.BASE_RED_INTRODUCED, 1)[1])
+    # The second direction: the rule must not reach a stage whose base step
+    # was green, nor turn the only red there is into "red at base".
+    check("nk3 a suite red with no failing check is still the task's where the "
+          "base step was green, and where the run names no failing case at all, "
+          "since that list cannot say a suite holds none - never base-only: "
+          "%r / %r" % (green, alone),
+          green.get("verdict") == "introduced"
+          and green.get("introduced") == [quiet, refs]
+          and not green.get("noCheck")
+          and alone.get("verdict") == "introduced"
+          and alone.get("introduced") == [quiet] and not alone.get("noCheck")
+          and M.BASE_RED_ONLY not in alone_text)
+
+
 def _base_red_cases(check):
     """A task gate red on a suite its base is red on too: the verdict says so
     and names the base run, a suite red only in the task's run is charged to
@@ -19661,6 +19781,7 @@ STAGES = (("swc-block", "_sweep_cases_cases"),
           ("fo-block", "_follower_cases"),
           ("br-block", "_base_red_cases"),
           ("brc-block", "_base_red_case_cases"),
+          ("nck-block", "_no_check_cases"),
           ("bre-block", "_base_red_evidence_cases"),
           ("rcw-block", "_recorder_writes_cases"),
           ("gc-block", "_cases"),

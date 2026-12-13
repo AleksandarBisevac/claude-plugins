@@ -98,10 +98,46 @@
         {
           "at": "2026-12-13T11:36:27Z",
           "text": "drive stop: handed out the executor (session) for the start of 2026-12-13T11:36:12Z over scope b4749da3fbb9"
+        },
+        {
+          "at": "2026-12-13T12:52:33Z",
+          "text": "writer session 694e821f-7113-4578-93c7-97d7d731f05e round 0: total_cost_usd=5.375978599999999 (from its own result; stream P212.1.writer.20261213T113745Z.79325.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: no-silent-pass"
+        },
+        {
+          "at": "2026-12-13T12:55:15Z",
+          "text": "drive mark: measured for the start of 2026-12-13T11:36:12Z: \"2026-12-13T12:55:12Z.64c03f:sha256-2da70dd8695cdc3b363fdf725e991bb9\""
         }
       ],
       "timing": {
-        "stages": [],
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P212.1.20261213T113612Z.0.jsonl",
+            "kind": "wait",
+            "ms": 77000,
+            "startedAt": "2026-12-13T11:36:28Z"
+          },
+          {
+            "basis": "durationMs in session record P212.1.20261213T113612Z.0.jsonl",
+            "kind": "writer",
+            "ms": 2885068,
+            "round": 1,
+            "startedAt": "2026-12-13T11:37:45Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-13T12:53:56Z",
+            "ms": 32238,
+            "basis": "selectionMs in run 2026-12-13T12:55:12Z.64c03f's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-13T12:55:12Z.64c03f"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-13T12:54:29Z",
+            "ms": 43379,
+            "basis": "durationMs in run 2026-12-13T12:55:12Z.64c03f's record (run-test-gate --record)",
+            "runId": "2026-12-13T12:55:12Z.64c03f"
+          }
+        ],
         "firstStartedAt": "2026-12-13T11:36:12Z"
       },
       "reviewPerTask": "signals",
@@ -110,6 +146,239 @@
         "startedAt": "2026-12-13T11:36:12Z",
         "dirtyPaths": 1,
         "record": "74d262a76b1511054fc9b18eafd7aa61"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261213T113612Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "694e821f-7113-4578-93c7-97d7d731f05e",
+          "record": ".claude/state/sessions/drive/P212.1.20261213T113612Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 5.375978599999999,
+          "stream": ".claude/state/sessions/P212.1.writer.20261213T113745Z.79325.jsonl",
+          "head": "08d37507a98bb9754533c9b482b9c6e8848b4a71",
+          "startedAt": "2026-12-13T11:37:45Z",
+          "ms": 2885068
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-13T12:55:12Z.64c03f",
+        "status": "passed",
+        "durationMs": 43379,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__manifest_phases.py tests/test__gate_derive.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test__gate_derive.py",
+            "tests/test__manifest_phases.py",
+            "tests/test_audit_task.py"
+          ],
+          "coverageBasis": "the runner named 11 path(s); the work under test declares 7 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 7 more; declared but not named by the run: PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/governance/_gate_derive.py, plugins/audit/scripts/manifest/_manifest_phases.py and 1 more; breadth: the run named 5 suite path(s) and this task declares 7 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "why": "the affected-test derivation selects suites for it, and the gate runs none of them",
+              "suites": [
+                "tests/test__deps.py",
+                "tests/test__refs.py"
+              ]
+            }
+          ]
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:0f80378a395d87cad2189623ae055369959cbac3b1dc0745c3c15691e0cc5169",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          "tests/test__ado_connect.py",
+          "tests/test__ado_conventions.py",
+          "tests/test__ado_drift.py",
+          "tests/test__ado_fetch.py",
+          "tests/test__ado_fields.py",
+          "tests/test__ado_parent.py",
+          "tests/test__ado_tracked.py",
+          "tests/test__affected_tests.py",
+          "tests/test__areas.py",
+          "tests/test__branch.py",
+          "tests/test__claude_home.py",
+          "tests/test__clause_coverage.py",
+          "tests/test__cli_fmt.py",
+          "tests/test__commit_trail.py",
+          "tests/test__config.py",
+          "tests/test__config_rules.py",
+          "tests/test__config_rules_lints.py",
+          "tests/test__decide.py",
+          "tests/test__demo_cast.py",
+          "tests/test__deps.py",
+          "tests/test__doctor_ado.py",
+          "tests/test__doctor_completions.py",
+          "tests/test__doctor_hygiene.py",
+          "tests/test__doctor_policy.py",
+          "tests/test__doctor_report.py",
+          "tests/test__doctor_setup.py",
+          "tests/test__doctor_trail.py",
+          "tests/test__evidence_io.py",
+          "tests/test__evidence_view.py",
+          "tests/test__excerpt.py",
+          "tests/test__filed_returns.py",
+          "tests/test__fmt.py",
+          "tests/test__gate_feed.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py",
+          "tests/test__id_refs.py",
+          "tests/test__id_shape.py",
+          "tests/test__impact.py"
+        ],
+        "deferredDropped": 153,
+        "reuseKey": "1:sha256:821ff4284e881f96a2bffd2cde6a34e5172f1cca1da84c4b2ca1faf7236173e9",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-13T12:54:29Z",
+        "selectionMs": 32238,
+        "at": "2026-12-13T12:55:12Z",
+        "testedState": {
+          "head": "08d37507a",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:01f07ff9a647742f2cb743638125f71c2e24545f8f9701a1c9d82ae63e8d4153",
+          "scopeBasis": "7 declared file(s); 7 read, 0 missing",
+          "scopeListDigest": "sha256:acca4558352bb8417ceb7c3d36b121fca99bbc84d7e961f57ae6295c93ec68dd",
+          "dirtyDigest": "sha256:a4a4f34d82607caf98e199abfb9812a0e3c6532f259b17f681d8d5bbe1c45d21",
+          "dirtyBasis": "git described the tree before the run; 10 dirty path(s)",
+          "treeKey": "547332539a59"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 17944,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__manifest_phases.py tests/test__gate_derive.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 25384,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 1608,
+              "files": [
+                {
+                  "path": "tests/test__manifest_phases.py",
+                  "cases": 164,
+                  "seconds": 0.2
+                },
+                {
+                  "path": "tests/test_audit_task.py",
+                  "cases": 1378,
+                  "seconds": 191.9
+                },
+                {
+                  "path": "tests/test__gate_derive.py",
+                  "cases": 66,
+                  "seconds": 1.9
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (3 timed); tests/test_audit_task.py 191.9s; tests/test__gate_derive.py 1.9s; tests/test__manifest_phases.py 0.2s",
+            "command": "python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__manifest_phases.py tests/test__gate_derive.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-13T12:55:12Z.64c03f",
+        "status": "passed",
+        "at": "2026-12-13T12:55:12Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-13T11:36:12Z",
+        "round": 1,
+        "at": "2026-12-13T12:55:34Z",
+        "scopeDigest": "sha256:01f07ff9a647742f2cb743638125f71c2e24545f8f9701a1c9d82ae63e8d4153",
+        "scope": [
+          "plugins/audit/scripts/manifest/audit-task.py",
+          "plugins/audit/scripts/governance/_gate_derive.py",
+          "plugins/audit/scripts/manifest/_manifest_phases.py",
+          "tests/test_audit_task.py",
+          "tests/test__gate_derive.py",
+          "tests/test__manifest_phases.py",
+          "PLUGIN-BUILD-GUIDE.md"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/governance/_gate_derive.py, plugins/audit/scripts/manifest/_manifest_phases.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__gate_derive.py, tests/test__manifest_phases.py, tests/test_audit_task.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P212.1 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_audit_task.py: add with --tests-add naming a tests/test_x.py case, a tools/ui-tests/x.test.mjs case and a .css file, under the sweep spelling and a vitest build command, derives a sweep entry naming only tests/test_x.py plus `npx vitest run tools/ui-tests/x.test.mjs`, and the basis names the .css as left out (red before: one sweep entry naming all three paths)",
+            "tests/test_audit_task.py: add with --gate 'python3 tests/test_x.py' exits with the usage code naming --selftest, and the plan is byte-identical (red before: exit 0 and the entry written)",
+            "tests/test_audit_task.py: scope --gate-set with a sweep entry naming a .mjs path is refused naming that path (red before: accepted)",
+            "tests/test__manifest_phases.py: gate_entry_shape_problem accepts `python3 tests/test_x.py --selftest` and `python3 tools/sweep-selftests.py tests/test_a.py tools/gate-parity.py` (allow case: a --selftest tool file and a bare suite with its flag are not refused)"
+          ],
+          "redFirst": {
+            "at": "2026-12-13T12:53:48Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__manifest_phases.py` in a throwaway tree at HEAD exited 1 with 5 of 1378 collected tests failing an assertion, the task's own among them (HEAD's own tests green on HEAD's code) - gr1 (house FAIL), gr1b (house FAIL), gr2 (house FAIL), gr3 (house FAIL), gr4 (house FAIL): SELFTEST FAILED: 1373/1378 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__manifest_phases.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:ae025f96bd4f380e9368d8afeb7fbb452770c042295b0d8d9f86e597b90e601e; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-13T12:55:12Z.64c03f, held for this start, ran the proof's command `python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__manifest_phases.py tests/test__gate_derive.py` whole as step `python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__manifest_phases.py tests/test__gate_derive.py`, a gate entry the proof ran cut to the task's own suites, printing tests/test__gate_derive.py: 66 case(s), tests/test__manifest_phases.py: 164 case(s), tests/test_audit_task.py: 1378 case(s), exit 0 over 1608 check(s) - no fewer than the task leg's 1378 collected - and named tests/test__gate_derive.py, tests/test__manifest_phases.py, tests/test_audit_task.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "08d37507a98bb9754533c9b482b9c6e8848b4a71",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__gate_derive.py",
+                  "sha256": "sha256:99c13cb658a82582511de2956f93d2d9cf71805235b8ffa6455344fee3c28de5"
+                },
+                {
+                  "path": "tests/test__manifest_phases.py",
+                  "sha256": "sha256:712ba855c80cae8408d0dd70bba27d997a768eeec5042174b27ce9df81f37b3a"
+                },
+                {
+                  "path": "tests/test_audit_task.py",
+                  "sha256": "sha256:fd83cbafb3f51bd01e736652c03f998d251b6da8be21465039f8f204de3de3a5"
+                }
+              ],
+              "sha256": "sha256:772f4864d88be1c1367679ccb0a94b687e9625529a6d20a2aa5fb0967934affe"
+            },
+            "fixLegRunId": "2026-12-13T12:55:12Z.64c03f"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:f1940e5595a24f7b2667587f7ee29515db2b3d5ac761022011b21cf24a0b84eb\",\"dirtyDigest\":\"sha256:fee23c0e7ea9b8a7d5df7f94935e3202b73a3d9f5ec6a9c48a30bbd61720cce3\",\"dirtyPaths\":{\"PLUGIN-BUILD-GUIDE.md\":\"c44608c7f2248cd0\",\"plugins/audit/scripts/governance/_gate_derive.py\":\"b797f555627cd983\",\"plugins/audit/scripts/manifest/_manifest_phases.py\":\"816cac68b5de7b0e\",\"plugins/audit/scripts/manifest/audit-task.py\":\"1b0c843dcd281a8e\",\"tests/test__gate_derive.py\":\"99c13cb658a82582\",\"tests/test__manifest_phases.py\":\"712ba855c80cae84\",\"tests/test_audit_task.py\":\"fd83cbafb3f51bd0\"},\"head\":\"08d37507a\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"PLUGIN-BUILD-GUIDE.md\",\"plugins/audit/scripts/governance/_gate_derive.py\",\"plugins/audit/scripts/manifest/_manifest_phases.py\",\"plugins/audit/scripts/manifest/audit-task.py\",\"tests/test__gate_derive.py\",\"tests/test__manifest_phases.py\",\"tests/test_audit_task.py\"],\"scopeDigest\":\"sha256:01f07ff9a647742f2cb743638125f71c2e24545f8f9701a1c9d82ae63e8d4153\",\"v\":2}",
+          "writerClaim": "All four requested cases are in and pass. Both directions are fixed: a gate built from a task's paths now gives each path to the command that actually runs it, and `add`, the bulk add and `scope` refuse an entry that would exit 2 before running anything, writing nothing. The changes are uncommitted, as asked.\n\n**One failure is left that this change did not cause.** `lsw4` in `tests/test_drive_phase.py` fails under the sweep in this worktree (on all four runs). On a clean HEAD worktree it passed both times, but it fails there too once that worktree's path is as long as this one's. The drive cuts its status line short (`...`), and in a long checkout path the cut falls before the `wave resumed over P1.2:` text the case looks for. It passes when run on its own. Its fixture doesn't reach any code I changed. I didn't file it in the manifest, because this session's manifest belongs to the drive. Please file it with `/audit:bug`. It will make any sweep of `test_drive_phase.py` red in a checkout with a path this long.\n\n**What changed**\n- **Building the gate** (`_gate_derive.route_task_paths`, used by `_point_routed` in `audit-task.py`):\n  - Paths the sweep runs (a `.py` under its directories, including a file whose cases are its own `--selftest` mode) go to the sweep entry.\n  - A `*.test.mjs` or other JS/TS suite goes to one entry built from `meta.buildCommands.vitest` plus the file.\n  - A stylesheet, document, config or fixture goes to no command, and the printed basis says it was left out and why.\n  - If no runner runs any of the paths, the task gets the phase's wide gate, with that said.\n  - I applied the same routing to the `files` arms. They had the same gap: their filter accepts a `.test.mjs` for the sweep. That arm is an addition beyond the task text, covered by its own case.\n- **Where the sweep's directories come from**: they are read from `SWEEP_DIRS` in `tools/sweep-selftests.py` itself (via `_runner_collects`), so there is no second copy. Case `rt1` checks this reading equals the tuple the sweep holds.\n- **Refusing before writing**: `gate_entry_shape_problem` takes a new optional `sweep_roots` argument. When it is given, it also refuses a sweep entry handed a path the sweep doesn't run, and a suite run as a program without `--selftest`. Each refusal names the path or the word and the command that would run it. The plan validator doesn't pass the argument, so it reads existing plans exactly as before.\n- That check lives in its own function, `_gate_runs_refusal`, called once in `add`, the bulk add, and `scope` (both a declared gate and a re-derived one). The sibling task's empty-`tests.add` check can sit next to it as one more call.\n- **Docs**: `PLUGIN-BUILD-GUIDE.md`'s `_gate_derive` and `audit-task` sections describe the routing and the refusal.\n\n**Checks run**\n- Pre-gate: `--register-citations` and `--prose-numbers` both found 0; ruff is clean.\n- Sweep of `test_audit_task`, `test__manifest_phases`, `test_derive_phase_gate`, `test_run_test_gate`, `test__output_lints`, `test__deps`, `test_close_phase` and `test_commit_task_work`: all green. `test__gate_derive` passes 66/66.\n- Each new case went red when I put the old behaviour back and green when I restored it:\n  - handing every path to every command → `gr1`, `gr1b`, `gr4` red;\n  - removing the write-time refusal → `gr2`, `gr3` red;\n  - a predicate that never refuses → `gxr2` red; one that always refuses → `gxr1` red;\n  - removing the routing → `rt2`–`rt4` red.\n- I confirmed `python3 tests/test_x.py` without the flag really exits 2 here.\n\n**Dependants**\n- `full-gate.py`, `run-test-gate.py`: still correct. They don't use the gate derivation I changed.\n- `tests/test__doctor_trail.py`, `tests/test__evidence_io.py`, `tests/test__invariants.py`, `tests/test__scoped_commit.py`: still correct. They import helpers this change didn't touch.\n- `tests/test_close_phase.py`: still correct, swept green.\n- `tests/test_audit_task.py`: changed — new block `gr-block` (`gr1`–`gr4`). Older cases are unchanged and green: their fixtures have no sweep script, so nothing new is read.\n- `_affected_tests.py`, `derive-phase-gate.py`, `drive-phase.py`: still correct. The `_gate_derive` additions are new functions only. `test_derive_phase_gate` is green; `test_drive_phase` fails only `lsw4`, for the path-length reason above.\n- `audit-task.py` (as an importer of `_gate_derive`): changed — calls `route_task_paths` and `sweep_roots`.\n- `tests/test__gate_derive.py`: changed — `_route_cases` (`rt1`–`rt4`).\n- `tests/test_run_test_gate.py`: still correct, swept green.\n- `PLUGIN-BUILD-GUIDE.md`: changed — the two sections.\n- `_manifest_phases` importers (`_scoped_commit`, `_suite_command`, `run-test-gate`, `_manifest_rules`, `derive-phase-gate`, `drive-phase`, `_affected_tests`, `_gate_derive`): still correct. The new argument defaults to `None`, so old calls behave as before.\n- `tests/test__manifest_phases.py`: changed — `gxr1`/`gxr2`. Named `gxr` because `gr1`/`gr2` were already taken in that file.\n- `tests/test__filed_returns.py`, `tests/test__manifest_rules.py`, `tests/test_repair_tests_add.py`: still correct, swept green.\n- Files that mention `PLUGIN-BUILD-GUIDE.md` by name (evals, `run-test-gate.py`, `_doctor_hygiene.py`, the `tests/` suites): still correct. No section or heading was renamed.\n\nclaims:\n1 `_gate_derive.py:872` `route_task_paths` does the routing the guide and docstrings describe; `_manifest_phases.py:1711` `_command_run_problem` holds both refusals; `audit-task.py:1706` `_gate_runs_refusal` is called at `audit-task.py:4632`, `11094`, `11939` and `11974` (add, bulk add, scope re-derive, scope declared)\n2 routing removed → gr1, gr1b, gr4, rt2–rt4 red; refusal removed → gr2, gr3 red; never-refuse → gxr2 red; always-refuse (over-fire) → gxr1 allow case red; each restored → green, `__pycache__` purged between runs\n3 the class \"a path handed to a command that does not run it\": the tests.add arm (fixed), the gate-only files arm and the tdd/regression files arm (`slot_takes` accepts a `.test.mjs` for the sweep — fixed, gr4), and write-time validation of declared and derived gates (fixed). Left: a runner other than the sweep handed a path it does not collect, which the refusal cannot judge — its docstring says so (`audit-task.py`, `_files_gate_refusal`)\n4 n/a — no rule addressed to an agent; the refusals are mechanisms\n5 lsw4: failed 4 of 4 runs of my tree under the sweep, passed 2 of 2 clean-HEAD runs at a short path, failed 1 of 1 clean-HEAD run at an equal-length path, passed standalone 4 of 4 — runs separated by 20 s gaps\n6 the decisions read the operation: which program the command runs (the first path word, through `gate_entry_commands`) and where the sweep's own `SWEEP_DIRS` say its suites are; allow cases (gxr1, gr2, gr3) shown quiet\n7 n/a — no number written into prose\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_audit_task.py\", \"line\": 23128}, \"2\": {\"delivered\": true, \"file\": \"tests/test_audit_task.py\", \"line\": 23147}, \"3\": {\"delivered\": true, \"file\": \"tests/test_audit_task.py\", \"line\": 23168}, \"4\": {\"delivered\": true, \"file\": \"tests/test__manifest_phases.py\", \"line\": 1625}}",
+          "diffPaths": [
+            "PLUGIN-BUILD-GUIDE.md",
+            "plugins/audit/scripts/governance/_gate_derive.py",
+            "plugins/audit/scripts/manifest/_manifest_phases.py",
+            "plugins/audit/scripts/manifest/audit-task.py",
+            "tests/test__gate_derive.py",
+            "tests/test__manifest_phases.py",
+            "tests/test_audit_task.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n1 `_gate_derive.py:872` `route_task_paths` does the routing the guide and docstrings describe; `_manifest_phases.py:1711` `_command_run_problem` holds both refusals; `audit-task.py:1706` `_gate_runs_refusal` is called at `audit-task.py:4632`, `11094`, `11939` and `11974` (add, bulk add, scope re-derive, scope declared)\n2 routing removed → gr1, gr1b, gr4, rt2–rt4 red; refusal removed → gr2, gr3 red; never-refuse → gxr2 red; always-refuse (over-fire) → gxr1 allow case red; each restored → green, `__pycache__` purged between runs\n3 the class \"a path handed to a command that does not run it\": the tests.add arm (fixed), the gate-only files arm and the tdd/regression files arm (`slot_takes` accepts a `.test.mjs` for the sweep — fixed, gr4), and write-time validation of declared and derived gates (fixed). Left: a runner other than the sweep handed a path it does not collect, which the refusal cannot judge — its docstring says so (`audit-task.py`, `_files_gate_refusal`)\n4 n/a — no rule addressed to an agent; the refusals are mechanisms\n5 lsw4: failed 4 of 4 runs of my tree under the sweep, passed 2 of 2 clean-HEAD runs at a short path, failed 1 of 1 clean-HEAD run at an equal-length path, passed standalone 4 of 4 — runs separated by 20 s gaps\n6 the decisions read the operation: which program the command runs (the first path word, through `gate_entry_commands`) and where the sweep's own `SWEEP_DIRS` say its suites are; allow cases (gxr1, gr2, gr3) shown quiet\n7 n/a — no number written into prose",
+          "testsAddGaps": [
+            "tests/test_audit_task.py: add with --tests-add naming a tests/test_x.py case, a tools/ui-tests/x.test.mjs case and a .css file, under the sweep spelling and a vitest build command, derives a sweep entry naming only tests/test_x.py plus `npx vitest run tools/ui-tests/x.test.mjs`, and the basis names the .css as left out (red before: one sweep entry naming all three paths) - no case id bound (`casesAdded[0]` is absent or not an id)",
+            "tests/test_audit_task.py: add with --gate 'python3 tests/test_x.py' exits with the usage code naming --selftest, and the plan is byte-identical (red before: exit 0 and the entry written) - no case id bound (`casesAdded[1]` is absent or not an id)",
+            "tests/test_audit_task.py: scope --gate-set with a sweep entry naming a .mjs path is refused naming that path (red before: accepted) - no case id bound (`casesAdded[2]` is absent or not an id)",
+            "tests/test__manifest_phases.py: gate_entry_shape_problem accepts `python3 tests/test_x.py --selftest` and `python3 tools/sweep-selftests.py tests/test_a.py tools/gate-parity.py` (allow case: a --selftest tool file and a bare suite with its flag are not refused) - no case id bound (`casesAdded[3]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
       }
     },
     {
@@ -555,10 +824,50 @@
         {
           "at": "2026-12-13T11:37:08Z",
           "text": "drive stop: handed out the executor (session) for the start of 2026-12-13T11:36:57Z over scope 13f89abc3144"
+        },
+        {
+          "at": "2026-12-13T12:55:44Z",
+          "text": "writer session 65dd587d-3837-4d8a-8142-76fd383c3c56 round 0: total_cost_usd=4.807638000000002 (from its own result; stream P212.8.writer.20261213T113745Z.79326.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-13T12:57:14Z",
+          "text": "drive mark: measured for the start of 2026-12-13T11:36:57Z: \"2026-12-13T12:57:11Z.590d2b:sha256-7109ca80a1ce04136688b3a3221b0d0c\""
+        },
+        {
+          "at": "2026-12-13T12:57:40Z",
+          "text": "drive mark: integrated for the start of 2026-12-13T11:36:57Z: {\"followers\":[],\"head\":\"e0be5de3ebfe35ab15c5589bf8013d8bb18ee9bc\",\"over\":\"2026-12-13T12:57:11Z.590d2b\",\"paths\":[\"plugins/audit/scripts/governance/run-test-gate.py\",\"tests/test_run_test_gate.py\"],\"regate\":false}"
         }
       ],
       "timing": {
-        "stages": [],
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P212.8.20261213T113657Z.0.jsonl",
+            "kind": "wait",
+            "ms": 35000,
+            "startedAt": "2026-12-13T11:37:10Z"
+          },
+          {
+            "basis": "durationMs in session record P212.8.20261213T113657Z.0.jsonl",
+            "kind": "writer",
+            "ms": 766184,
+            "round": 1,
+            "startedAt": "2026-12-13T11:37:45Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-13T12:56:03Z",
+            "ms": 27110,
+            "basis": "selectionMs in run 2026-12-13T12:57:11Z.590d2b's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-13T12:57:11Z.590d2b"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-13T12:56:31Z",
+            "ms": 40368,
+            "basis": "durationMs in run 2026-12-13T12:57:11Z.590d2b's record (run-test-gate --record)",
+            "runId": "2026-12-13T12:57:11Z.590d2b"
+          }
+        ],
         "firstStartedAt": "2026-12-13T11:36:57Z"
       },
       "reviewPerTask": "signals",
@@ -567,6 +876,194 @@
         "startedAt": "2026-12-13T11:36:57Z",
         "dirtyPaths": 0,
         "record": "0d9e528c6d4b54c4414c9db7986e5e70"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261213T113657Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "65dd587d-3837-4d8a-8142-76fd383c3c56",
+          "record": ".claude/state/sessions/drive/P212.8.20261213T113657Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "cost": 4.807638000000002,
+          "stream": ".claude/state/sessions/P212.8.writer.20261213T113745Z.79326.jsonl",
+          "head": "08d37507a98bb9754533c9b482b9c6e8848b4a71",
+          "startedAt": "2026-12-13T11:37:45Z",
+          "ms": 766184
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-13T12:57:11Z.590d2b",
+        "status": "passed",
+        "durationMs": 40368,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/sweep-selftests.py tests/test_run_test_gate.py), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test_run_test_gate.py"
+          ],
+          "coverageBasis": "the runner named 9 path(s); the work under test declares 2 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 5 more; declared but not named by the run: plugins/audit/scripts/governance/run-test-gate.py; breadth: the run named 3 suite path(s) and this task declares 2 file(s), and 1 of them are suites the task neither declares nor is named after (tests/_harness.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:ddd075e2e68def43012d9d63e6a711e4b708eb3b66d36713300f486563c10afe",
+        "deferred": [
+          ".claude/hooks/arm-release-bypass.py",
+          ".claude/hooks/guard-release.py",
+          "tests/test__affected_tests.py",
+          "tests/test__config.py",
+          "tests/test__deps.py",
+          "tests/test__evidence_io.py",
+          "tests/test__filed_returns.py",
+          "tests/test__gate_derive.py",
+          "tests/test__help.py",
+          "tests/test__help_lints.py",
+          "tests/test__impact.py",
+          "tests/test__invariants.py",
+          "tests/test__journal_io.py",
+          "tests/test__loader.py",
+          "tests/test__manifest_io.py",
+          "tests/test__manifest_phases.py",
+          "tests/test__manifest_vocab.py",
+          "tests/test__output.py",
+          "tests/test__output_lints.py",
+          "tests/test__panel_composition.py",
+          "tests/test__proc_group.py",
+          "tests/test__refs.py",
+          "tests/test__report_usage.py",
+          "tests/test__scoped_commit.py",
+          "tests/test__suite_command.py",
+          "tests/test__worktrees.py",
+          "tests/test_audit_lookup.py",
+          "tests/test_audit_status.py",
+          "tests/test_audit_task.py",
+          "tests/test_close_phase.py",
+          "tests/test_commit_task_work.py",
+          "tests/test_derive_phase_gate.py",
+          "tests/test_detect_plan_skip.py",
+          "tests/test_drive_phase.py",
+          "tests/test_drive_without_model.py",
+          "tests/test_full_gate.py",
+          "tests/test_gen_demo_manifest.py",
+          "tests/test_gen_demo_usage.py",
+          "tests/test_panel_server.py",
+          "tests/test_render_report.py"
+        ],
+        "deferredDropped": 16,
+        "reuseKey": "1:sha256:ef18fb02fed6a30c4068d1c8437a79bae5e7c4fd7945d4cfecdecc5647115f11",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-13T12:56:31Z",
+        "selectionMs": 27110,
+        "at": "2026-12-13T12:57:11Z",
+        "testedState": {
+          "head": "08d37507a",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:5806f108ef1fc875d322f72e31ae42d1b7ea73973249354d8a361538fb7ac78b",
+          "scopeBasis": "2 declared file(s); 2 read, 0 missing",
+          "scopeListDigest": "sha256:37abb11e096243eda45fff6dd784fdd86b64557fa7284e21172c1964f5dad1ae",
+          "dirtyDigest": "sha256:c6ddae0515602f6a041d2147721f4d11cd893a3125a830ff8a0ed67217fd8c9a",
+          "dirtyBasis": "git described the tree before the run; 5 dirty path(s)",
+          "treeKey": "a5cac0767f7c"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 17932,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test_run_test_gate.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 22386,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 895,
+              "files": [
+                {
+                  "path": "tests/test_run_test_gate.py",
+                  "cases": 895,
+                  "seconds": 153.6
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_run_test_gate.py 153.6s",
+            "command": "python3 tools/sweep-selftests.py tests/test_run_test_gate.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-13T12:57:11Z.590d2b",
+        "status": "passed",
+        "at": "2026-12-13T12:57:11Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-13T11:36:57Z",
+        "round": 1,
+        "at": "2026-12-13T12:57:32Z",
+        "scopeDigest": "sha256:5806f108ef1fc875d322f72e31ae42d1b7ea73973249354d8a361538fb7ac78b",
+        "scope": [
+          "plugins/audit/scripts/governance/run-test-gate.py",
+          "tests/test_run_test_gate.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches plugins/audit/scripts/governance/run-test-gate.py, tests/test_run_test_gate.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P212.8 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_run_test_gate.py: a red stage of three suites whose sweep names failures only in two base-red suites is graded red-at-base, and the third suite is not charged (red before: it is named as introduced); the twin with a real failure in the third still charges it"
+          ],
+          "redFirst": {
+            "at": "2026-12-13T12:55:58Z",
+            "basis": "`python3 tests/test_run_test_gate.py --selftest --stage nck-block` in a throwaway tree at HEAD exited 1 with 2 of 3 collected tests failing an assertion, the task's own among them (HEAD's own tests on HEAD's code failing only the unknown-stage check for `nck-block`, which the task's test files add - the stage is new at HEAD: its cases did not exist at HEAD, which is red for them) - nk1 (house FAIL), nk2 (house FAIL): SELFTEST FAILED: 1/3 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran blocks nck-block of tests/test_run_test_gate.py, the blocks holding the task's new cases nk1, nk2, nk3; deadline: 480s, the default - the command is not a sweep naming suites, so there is no recorded cost to size it from; task leg keyed on the declared tests' code without comments (sha256:77871efbbadaa99a41f57eadfd7ccf0f00280ff184af09819ccb4bfca803d513; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-13T12:57:11Z.590d2b, held for this start, ran the proof's command `python3 tools/sweep-selftests.py tests/test_run_test_gate.py` as a step of its own, exit 0 over 895 check(s) - no fewer than the task leg's 3 collected - and named tests/test_run_test_gate.py, its recorded digest of the declared files matching them as filed",
+            "fixLeg": "task-gate",
+            "head": "08d37507a98bb9754533c9b482b9c6e8848b4a71",
+            "source": "red-first-helper",
+            "status": "proved",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test_run_test_gate.py",
+                  "sha256": "sha256:d00177be78a3f84fba0e0de5f20371e8be5bc00fb0d0c3c0dfd1763c190d4fee"
+                }
+              ],
+              "sha256": "sha256:8c48c80ecc428ed7e77caaf7aba534cf3cfbdc80c942b524f1a135b1ec65c4ec"
+            },
+            "fixLegRunId": "2026-12-13T12:57:11Z.590d2b"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:c08a1ec3f682178cce3b560d2d5bf3c4a4f2528e27ebf944696e1b839e86da09\",\"dirtyDigest\":\"sha256:c5bd082fca8ddab6228e55eb1f8a784fba0ecaa61a2de76d29d55b48e5f2198b\",\"dirtyPaths\":{\"plugins/audit/scripts/governance/run-test-gate.py\":\"9863bac84de3613e\",\"tests/test_run_test_gate.py\":\"d00177be78a3f84f\"},\"head\":\"08d37507a\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"plugins/audit/scripts/governance/run-test-gate.py\",\"tests/test_run_test_gate.py\"],\"scopeDigest\":\"sha256:5806f108ef1fc875d322f72e31ae42d1b7ea73973249354d8a361538fb7ac78b\",\"v\":2}",
+          "writerClaim": "The task's third suite is no longer charged to the writer. A three-suite red stage whose only failing checks are in the two suites red at base now reads `base-only`. The twin with a real failing case in the third suite still reads `introduced`. Both required checks pass:\n- the pre-gate (`--register-citations` and `--prose-numbers` both report 0);\n- `python3 tools/sweep-selftests.py tests/test_run_test_gate.py`, which printed `1/1 files ok, 895 cases` and exited 0.\n\nThe changes are left uncommitted.\n\n**The brief's diagnosis doesn't match the recorded run, so the fix is aimed at what actually happened.** The grader never subtracts base-red suites from the stage's list. I rebuilt run `2026-12-11T14:49:35Z.aa01ba` from git history:\n- Its `failingSuites` held all three suites, with the basis \"the 3 suite file(s) the sweep named as failing, read from its FAIL <path>: <why> line(s)\".\n- But it held only two failing checks (\"the 2 check(s)\").\n- `tests/test__affected_tests.py` has no entry in that step's `sweepCases`.\n\nSo the sweep did print a `FAIL  <path>: <why>` line for it, but with no failing check inside. That is what the sweep prints when it stops a file at its time bound or a file crashes before any case. The base run had named only the other two suites, so `_suite_at_base` returned \"introduced\". A probe with that output shape reproduces the recorded verdict exactly.\n\n**The fix** (`run-test-gate.py`): a new answer, `NO_CHECK`. It applies when three things hold:\n- the base step answering the suite was red on other suites, which its runner named;\n- the task step's failing lines are a complete list of cases;\n- every line names its suite, and none is in this suite.\n\nSuch a suite is charged to nobody. `base_red` lists it under a new `noCheck` key, and `base_red_lines` prints it on its own \"red with no failing check\" line. A stage that is otherwise base-only stays `base-only`, so it is still red and still blocks the commit.\n\n**Limits you should know about:**\n- **A real crash looks the same as a timeout.** The row records which suites the sweep failed but not why, so a crash the task caused before any case ran also reads as no-check. It gets charged once the base is fixed and the base step goes green. If that's not acceptable, the fix is to record the sweep's per-file reason on the row. That touches `_evidence_io.py`, outside this task's files.\n- **The new key lives only in the gate's printed output, not the stored record.** `_evidence_io._base_red` keeps a fixed set of keys, so the stored reading says `base-only` and doesn't mention the third suite. The drive's message won't name it. I didn't put it in the `basis` text because that field is cut at 120 characters and the sentence got truncated.\n- **One guard has no test.** The check that every failing line names its suite (so a jest step's bare titles can't trigger no-check) isn't covered by any case.\n\n**Tests** (new block `nck-block`, `_no_check_cases`):\n- `nk1` is the P210.5 shape.\n- `nk2` covers a crash with no case, plus the twin with a real failing case.\n- `nk3` covers the other direction: a green base step, and a run that names no case at all. Both still charge the suite.\n\nI checked that the tests can fail:\n- With the new rule disabled (`if False:`), `nk1` and `nk2` fail.\n- With the base-must-be-red condition removed, `nk3` fails.\n\nThe source file was restored byte-for-byte both times.\n\nDependants:\n- `drive-phase.py` (import): **still correct.** `base_red_why` reads `run`, `atBase`, `introduced` and `verdict`, and none of them changed shape. The new `noCheck` key only appears when there is a no-check suite, and nothing reads it there.\n- `full-gate.py` (import): **still correct.** It doesn't use `_charge_step` or `base_red_lines`, and the verdict words are unchanged.\n- `tests/test__evidence_io.py`, `test__panel_composition.py`, `test__proc_group.py`, `test_audit_lookup.py`, `test_commit_task_work.py`, `test_derive_phase_gate.py` (import): **still correct.** None of them calls `_charge_step` or `_suite_at_base`. `_evidence_io._base_red` keeps a fixed set of keys, so stored rows don't change.\n- `tests/test_run_test_gate.py`: **changed.** It gained `nck-block`. Its existing calls to `_charge_step` still get three lists back: the function now wraps `_charge_words` and reports a no-check suite as an unknown entry, never as introduced. The full sweep is green.\n- The prose mentions (`PLUGIN-BUILD-GUIDE.md`, `_evidence_io.py`, `test_audit_lookup.py`): **still correct.** They name `pre-gate`, `executor.phaseGateOnly` and `run-test-gate.py`, none of which changed.\n- Files that use `tests/test_run_test_gate.py` (`test_commit_task_work.py`, `test_drive_phase.py`, `test_drive_without_model.py`, `test__tree_stamp.py`, `test_full_gate.py`, `tools/affected.py`, `tools/sweep-selftests.py`): **still correct.** No helper they import changed. In `.github/sweep-costs.json` the new block has no recorded cost yet, so the sweep weighs it at the suite's average per block until costs are re-recorded.\n\nclaims:\n- \"the row keeps the path (`failingSuites`) but not the why\": `observed_step` stores only the paths from `failing_suites()`. `STEP_KEYS` has no field for the reason.\n- \"they never stand alone\": a no-check suite needs case lines in some other failing suite, and that suite is always given its own verdict (at base, introduced, or not comparable). Shown by reading the code, not by a test.\n- The test proves the new rule only fires when the base step is red: removing that condition turns `nk3` red.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_run_test_gate.py\", \"line\": 16447}}",
+          "diffPaths": [
+            "plugins/audit/scripts/governance/run-test-gate.py",
+            "tests/test_run_test_gate.py"
+          ],
+          "reproofs": [],
+          "claims": "claims:\n- \"the row keeps the path (`failingSuites`) but not the why\": `observed_step` stores only the paths from `failing_suites()`. `STEP_KEYS` has no field for the reason.\n- \"they never stand alone\": a no-check suite needs case lines in some other failing suite, and that suite is always given its own verdict (at base, introduced, or not comparable). Shown by reading the code, not by a test.\n- The test proves the new rule only fires when the base step is red: removing that condition turns `nk3` red.",
+          "testsAddGaps": [
+            "tests/test_run_test_gate.py: a red stage of three suites whose sweep names failures only in two base-red suites is graded red-at-base, and the third suite is not charged (red before: it is named as introduced); the twin with a real failure in the third still charges it - no case id bound (`casesAdded[0]` is absent or not an id)"
+          ],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
       }
     },
     {
@@ -614,6 +1111,10 @@
           "at": "2026-12-13T11:37:26Z",
           "text": "it quotes one CONTRIBUTING.md sentence; this task adds a setup step and rewords none of the quoted sentences",
           "waives": "tools/sweep-selftests.py"
+        },
+        {
+          "at": "2026-12-13T11:37:43Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-13T11:37:32Z over scope 19e5b0943fd1"
         }
       ],
       "timing": {
@@ -650,7 +1151,8 @@
       "widthBasis": "executor.waveWidth 3",
       "held": [
         "P212.1",
-        "P212.8"
+        "P212.8",
+        "P212.9"
       ],
       "records": [
         "docs/audit/audit-plan.json",
