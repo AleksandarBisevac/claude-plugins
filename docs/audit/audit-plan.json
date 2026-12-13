@@ -3469,7 +3469,8 @@
       "P201.6-zs2",
       "P208.6-z1w",
       "P208.7-z1w",
-      "P212.6"
+      "P212.6",
+      "P212.10-wn7"
     ],
     "plugins/audit/commands/audit.md": [
       "P1.6",
@@ -21002,6 +21003,38 @@
       "reportedAt": "2026-12-13T14:01:31Z",
       "reportedBy": null,
       "description": "In P212 the drive stopped on P212.2 and again on P212.3 for the same two readers of drive-phase.py (tests/test__evidence_io.py, tools/affected.py), though four pending tasks declare that file. Each stop costs an operator answer and a commit. Expected: at phase start (or at the first such stop) the refusal names every pending task whose declared files have unanswered readers, so one round of declare/waive answers the whole phase.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-142-wn7",
+      "title": "The reviewer agent's start is over its context ceiling at the phase head, so every later task whose gate runs tests/test_audit_task.py is red at base",
+      "status": "in_progress",
+      "severity": "med",
+      "reportedAt": "2026-12-13T16:46:18Z",
+      "reportedBy": null,
+      "description": "P212.6 added a Generated files paragraph and table row to plugins/audit/agents/audit-reviewer.md; measure-context.py --gate now reports BREACH reviewer: the agent start is 7448 bytes, over 7000, and tests/test_audit_task.py fb15 (which runs that gate) fails at 878a18af7. P212.7 stopped on gate-red-base.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": "P212.10-wn7",
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-143-wn7",
+      "title": "A task gate that edits an agent or command page never runs the context-ceiling gate, so a ceiling breach lands green and turns the next task red at base",
+      "status": "open",
+      "severity": "med",
+      "reportedAt": "2026-12-13T16:46:20Z",
+      "reportedBy": null,
+      "description": "P212.6 declared plugins/audit/agents/audit-reviewer.md; its derived gate held the suites of its code files but not measure-context.py --gate nor tests/test_audit_task.py (fb15), the readers that measure that page. The breach was found only by P212.7 gate-red-base. Expected: a task declaring a page measure-context loads has that gate (or the suites that run it) in its derived gate.",
       "repro": null,
       "expected": null,
       "actual": null,
