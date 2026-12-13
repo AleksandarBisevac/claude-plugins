@@ -6031,7 +6031,7 @@
     {
       "id": "P210.13-meb",
       "title": "Concurrent gate sweeps on one machine share one worker budget instead of each taking every core",
-      "status": "blocked",
+      "status": "pending",
       "description": "Every gate the drive launches runs unattended, and tools/sweep-selftests.py default_jobs() gives an unattended run every core (run-test-gate.py marks_unattended sets the mark unless --share-cores). That is right for one gate on a machine and wrong for several: when two or three phases are driven on one machine (separate checkouts, separate drives), each sweep takes all cores, the machine is oversubscribed several times over, and suites time out or miss timing bounds. Measured today: phase and task gates went red on test_drive_phase blocks that did not report, test__affected_tests.py, test__output_lints.py and a commit-timeout case, all green when rerun alone; every such red stalled a phase (a gate-red-base or gate-red-writer decision, a rerun of a 20-minute gate). Make the sweep's worker count a machine-wide budget, not a per-process one: concurrent sweeps on one machine together never run more workers than the budget default_jobs() gives one sweep, whichever checkout or drive started them. Use a stdlib mechanism that survives a killed process (for example slot files under a per-user directory outside every checkout, each held by an fcntl/msvcrt lock, so a dead holder frees its slot), and keep the scheduling unit the sweep already has (a block or a file takes a slot). A sweep that waits for slots says so once in its output with how many it holds and how many others hold, so a slow gate is attributable. CI (CI=true, one job per runner) and --jobs N given by hand keep their current meaning. Windows must not break: if the lock primitive is unavailable, fall back to today's behaviour and say so. Prove with the sweep's own cases: two sweeps started together in a fixture each get part of the budget and their sum never exceeds it (red before: each takes all), and a holder killed mid-run releases its slots.",
       "files": [
         "tools/sweep-selftests.py",
@@ -6719,8 +6719,7 @@
         "runId": "2026-12-13T04:52:27Z.160e82",
         "status": "failed",
         "at": "2026-12-13T04:52:27Z"
-      },
-      "blockedReason": "red only on test__manifest_merge wv23, red at the phase head since P210.18; P210.24-meb fixes it, then this is unblocked"
+      }
     },
     {
       "id": "P210.14-meb",
@@ -11045,7 +11044,7 @@
     {
       "id": "P210.24-meb",
       "title": "The merge suite's co-write scan answers the reader question's hypothetical task copy",
-      "status": "in_progress",
+      "status": "done",
       "description": "tests/test__manifest_merge.py wv23 is red at the phase head since P210.18-meb (769698f97): its co-write scan finds `files` and `notes` set together at plugins/audit/scripts/manifest/audit-task.py `_with_answers` (reported as bug/decision/task files+notes at audit-task.py:6662) and nothing answers it. `_with_answers` builds a hypothetical copy of a task that `start` asks its reader question about; the copy is never written to the plan, so the merge never meets it. Answer the finding the way the case allows: either make the scan not report a co-write on a dict copy that is never stored (preferred if the scan can tell, with a wv25/wv26-style fixture proving the copy is quiet and a stored co-write still loud), or add the three rows to `_CO_WRITES_APART` with that reason. Every gate whose related suites include test__manifest_merge is red at base until this lands.",
       "files": [
         "tests/test__manifest_merge.py",
@@ -11067,13 +11066,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "09689a770f88",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches tests/test__manifest_merge.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P210.24-meb written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-13T04:54:26Z",
-      "completedAt": null,
+      "completedAt": "2026-12-13T05:08:27Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -11154,17 +11153,17 @@
             "ms": 20942,
             "round": 1,
             "startedAt": "2026-12-13T05:07:34Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 09689a770f88",
+            "kind": "commit",
+            "ms": 3546,
+            "startedAt": "2026-12-13T05:08:20Z"
           }
         ],
         "firstStartedAt": "2026-12-13T04:54:26Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-13T04:54:26Z",
-        "dirtyPaths": 0,
-        "record": "1776c0de9ed8da253fbbaa7ac7d2ff47"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -11451,6 +11450,18 @@
             "returnDigest": "sha256:fd3ed35369113c6bd7c94cbd426a4b702f673afe3ecdfebb126dd36d193013ab"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "09689a770f88",
+        "at": "2026-12-13T05:08:27Z",
+        "return": "P210.24-meb `reviewerRecord` (start 2026-12-13T04:54:26Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-13T04:57:50Z",
+        "basis": "tests.mode gate-only: only a tdd task owes a red-first proof",
+        "head": "98da8650d912875976f3761f48ce9c976155b430",
+        "status": "not-attempted"
       }
     }
   ],
@@ -11496,9 +11507,9 @@
     }
   },
   "ci": {
-    "runId": "49062312865",
-    "sha": "84b659e6cdbbfeb8ac33b53462dd8e470f2ff630",
-    "at": "2026-12-13T04:04:40Z",
+    "runId": "49064769522",
+    "sha": "cc03dbc594fac74637b9a810bddd6758fdadf80a",
+    "at": "2026-12-13T05:08:30Z",
     "conclusion": "failure",
     "failing": [
       {
@@ -11508,7 +11519,7 @@
         ]
       },
       {
-        "job": "selftests (linux, stress 2)",
+        "job": "selftests (linux, floor 2)",
         "steps": [
           "verify slice"
         ]
@@ -11520,19 +11531,19 @@
         ]
       },
       {
-        "job": "selftests (windows, plain 1)",
+        "job": "selftests (linux, stress 2)",
         "steps": [
           "verify slice"
         ]
       },
       {
-        "job": "selftests (linux, floor 2)",
+        "job": "selftests (windows, plain 1)",
         "steps": [
           "verify slice"
         ]
       }
     ],
-    "supersedes": "49054841490",
+    "supersedes": "49062312865",
     "history": [
       {
         "runId": "49033356162",
@@ -11621,13 +11632,51 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "49064769522",
+        "sha": "cc03dbc594fac74637b9a810bddd6758fdadf80a",
+        "conclusion": "failure",
+        "at": "2026-12-13T05:08:30Z",
+        "failing": [
+          {
+            "job": "lint + manifests + e2e (linux)",
+            "steps": [
+              "verify slices"
+            ]
+          },
+          {
+            "job": "selftests (linux, floor 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, plain 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, stress 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 1)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "49062312865",
-      "sha": "84b659e6cdbbfeb8ac33b53462dd8e470f2ff630",
+      "runId": "49064769522",
+      "sha": "cc03dbc594fac74637b9a810bddd6758fdadf80a",
       "conclusion": "failure",
-      "at": "2026-12-13T04:04:40Z",
+      "at": "2026-12-13T05:08:30Z",
       "failing": [
         {
           "job": "lint + manifests + e2e (linux)",
@@ -11636,7 +11685,7 @@
           ]
         },
         {
-          "job": "selftests (linux, stress 2)",
+          "job": "selftests (linux, floor 2)",
           "steps": [
             "verify slice"
           ]
@@ -11648,13 +11697,13 @@
           ]
         },
         {
-          "job": "selftests (windows, plain 1)",
+          "job": "selftests (linux, stress 2)",
           "steps": [
             "verify slice"
           ]
         },
         {
-          "job": "selftests (linux, floor 2)",
+          "job": "selftests (windows, plain 1)",
           "steps": [
             "verify slice"
           ]
