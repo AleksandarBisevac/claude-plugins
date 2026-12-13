@@ -3450,8 +3450,9 @@ plan that has never recorded a run must not start failing builds on upgrade, and
 read phases as well as tasks). `--gate --ci-job` is the CI job's own status step, and only
 there do `open-high-bugs` and `open-bugs` set aside the bugs the CI cadence filed
 (`_status_facts.gate_set_aside`, read off the mark `CI_BUG_REPORTER`): a run counting them
-would be red on CI's earlier verdict and its read would file another. Every other gate counts
-them, so a red run holds the phase; the flag is refused beside `--task` and without `--gate`,
+would be red on CI's earlier verdict. The cadence no longer files such a bug - a red run is the
+phase's `ci.red` record, which no status gate reads (`full-gate.py`, below) - so the mark is found
+only on bugs an earlier release filed, and every other gate still counts those; the flag is refused beside `--task` and without `--gate`,
 and `tools/verify.sh` passes it when `CI=true`. The human render carries the same words in a `tests`
 column, which — like the report's optional columns — is drawn only when a task in view
 has recorded a run, so an unchanged plan renders exactly as it did before. The run-record read
@@ -5587,8 +5588,8 @@ CI job's status command as its `gate` - has that word taken out of the command a
 runs (`_without_ci_job`, which leaves every other word as written) and the run prints a line
 saying so: `audit-status.py` refuses `--ci-job` beside `--task`, so leaving it in would hand
 every task gate a usage error (exit 2) instead of the gate's verdict, and a task's gate counts
-the bug the CI cadence filed in any case. A phase or sign-off run (no task) runs the step as
-declared, `--ci-job` included, so there it sets that bug aside.
+a bug an earlier release's CI cadence filed in any case. A phase or sign-off run (no task) runs
+the step as declared, `--ci-job` included, so there it sets that bug aside.
 
 **`-uall` is load-bearing, and its limit is stated rather than left to be assumed.**
 Without it git collapses a **wholly untracked** directory to one `?? dir/` entry, so a
@@ -6205,25 +6206,41 @@ case stubs) - reads it with `read_ci_run`, and writes the phase's `ci` record th
 `_evidence_io.write_plan_file` under the `index` lock. Before the save the assembled plan is
 revalidated with the record in place by `_manifest_rules.bound_validator`, and a finding or a
 schema line the record adds - including a keyword the reader could not check - refuses the write,
-exit 1, with the refusal naming the repair and the way on without CI. A red run (`CI_RED`) files one
-high bug through `audit-task.py bug-add --ci-run RUNID --phase P` - the one writer of the cadence's
-mark, `_status_facts.CI_BUG_REPORTER`, which the CI job's own status step (`audit-status.py --gate
---ci-job`) sets aside and every other gate counts - its description on stdin, naming the run, the branch, the
-head and the failed jobs; the jobs are a second call (`read_ci_jobs`), so jobs `gh` cannot list
-put `gh`'s words in the bug and never refuse the run. A bug with that title in any status is the
-one it owes, so reading the same run again files nothing. A run whose core cannot be read - `gh`
+exit 1, with the refusal naming the repair and the way on without CI. **A red run (`CI_RED`) files
+no bug: it updates the phase's one record of "CI red at the phase head", `ci.red`** - the run, the
+head, the conclusion, `failing` (each failing job with its failing steps, a step that ended
+`cancelled` standing in when a job ran out of time) or `failingWhy` when that list cannot say them,
+and `openedBy`, the run that turned the phase red. A later red run updates the same record rather
+than adding one, a run that is neither red nor green leaves it as it was, and a green run closes it
+(`closedBy`, `closedSha`, `closedAt`) where it stays (`_red_after`). Every record written is also
+appended to `ci.history`, so no run is dropped from the plan. The jobs are a second call
+(`read_ci_jobs`), so jobs `gh` cannot list put `gh`'s words in `failingWhy` and never refuse the
+run. This replaced one high bug per red run: an open high bug fails `status --gate`, which every
+task gate runs, so the tasks fixing the red could not pass their own gates, each red run added a
+bug the last had not merged with, and the bug reddened the next CI run's status step. `ci.red` is
+read by no status gate; the drive holds sign-off and landing on it (below), and this repository's
+release guard (`.claude/hooks/guard-release.py`) holds a release on it: `read_held_phases` lists
+every phase whose `ci.red` is open, merged or not and under any cadence or none, read through
+`full-gate.py`'s own `open_red`, beside the provisional and unanswerable phases. A run whose core cannot be read - `gh`
 absent or failing, output that is not the run asked for, a completed run with no conclusion - is
 refused with its own exit, `E_UNREAD` (6, above the lock codes), nothing written. A run not yet
 concluded is recorded with a `basis` and no `conclusion`, and `--ci-unreported SHA --phase P
 --basis TEXT|- [--run RUNID]` records the same way a run not listed, or listed and not readable;
 the basis says which. A record written also appends a `phase.ci` journal row (the phase, the run
-id, the sha as `head`, the conclusion, the basis), since the phase holds its newest record only:
-a run recorded after another leaves both rows, and reading the same run again writes neither a
-record nor a row (`fgcr1`–`fgcr3`). The module docstring holds the table of what each case writes
+id, the sha as `head`, the conclusion, the basis): a run recorded after another leaves both rows,
+and reading the same run again writes neither a record nor a row (`fgcr1`–`fgcr3`). The module docstring holds the table of what each case writes
 and what the drive does after it. The drive's CI cadence (`drive-phase.ci_settle`) only finds the run and hands
 it here: at a close anything unread is a did-line, and just before the sign-off commit every outcome
-is recorded, so the drive stops only on a refused record, a usage error or the lock - each stop
-followed by `CI_WAY_ON` - and nothing in the drive files a bug.
+is recorded, so the read stops only on a refused record, a usage error or the lock - each stop
+followed by `CI_WAY_ON` - and nothing in the drive files a bug. **An open `ci.red` holds sign-off
+and landing** (`drive-phase.ci_red_stop`, asked before the triage and again before the sign-off
+commit), and the stop names the record and what closes it: with no run out and a head CI has not
+graded since, the drive dispatches one there (`ci_dispatch`); with a run out, the next `next` reads
+it; at the very head CI graded red, a task that fixes it comes first, and its gate does not count
+the record. Under no `ci.cadence` the drive makes no CI call and holds neither sign-off nor landing
+on CI - it says the open record in a did-line - so `CI_WAY_ON` stays a way on; the release guard
+still holds a release on the record until a green run closes it or the owner types the bypass
+keyword.
 
 ### `plugins/audit/scripts/governance/drive-phase.py`
 `drive-phase.py next <phaseId|taskId> [manifest] [--project-dir DIR] [--task] [--answer OPTION]
@@ -9071,7 +9088,8 @@ refuses by name a card any record already links. `--reported-by` refuses the CI 
 reporter (`_status_facts.CI_BUG_REPORTER`), a mark the CI job's own status step sets aside, so
 no hand-filed bug carries it; `--ci-run RUNID --phase P` writes it, refused unless that phase's
 `ci` records the run with a conclusion in `_status_facts.CI_RED` - the record `full-gate.py
---ci-run` writes before it files.
+--ci-run` writes. `full-gate.py` itself no longer asks for it: a red run is the phase's `ci.red`
+record, not a bug.
 
 `bug-close <bugId> --status wontfix|not_a_bug|fixed --reason TEXT [--commit <sha>]` is the one
 writer of a human close: the word, the reason as `notes`, `fixedIn` for a `fixed` close given a

@@ -10017,8 +10017,9 @@ floor_contradicted_clause = _fr.floor_contradicted_clause
 # phase tip to `ci/<phase>` and dispatches the workflow there, and it never
 # waits - the verdict is read at the NEXT close (and at sign-off, so the last
 # run is not dropped). The drive only finds the run; `full-gate.py --ci-run`
-# reads it, records it on the phase as `ci` and files the bug a red one owes -
-# the one path from CI to the plan, so nothing here files a bug. At a close
+# reads it and records it on the phase as `ci` - a red one as the phase's one
+# `ci.red` record, which holds sign-off and landing (`ci_red_stop`) and no task
+# gate - the one path from CI to the plan, so nothing here files a bug. At a close
 # whatever is not concluded or not readable is a did-line; just before the
 # sign-off commit every outcome is recorded (`ci_settle`), so that commit
 # carries what CI had said by then and a CI read never leaves a phase with no
@@ -10234,7 +10235,7 @@ def ci_settle(ctx, phase, cadence, at_commit=False):
     unread or still going, so nothing is dispatched on top of it.
 
     The drive files nothing itself: a listed run goes to `full-gate.py
-    --ci-run`, which records it on the phase and files a red one's bug. At a
+    --ci-run`, which records it on the phase - a red one as `ci.red`. At a
     close, a run still going, not listed, or unreadable (the list or the run)
     is a did-line and nothing is recorded. `at_commit` is the read made just
     before the sign-off commit, and there every outcome leaves a record, so
@@ -10388,6 +10389,82 @@ def ci_before_signoff(ctx, phase, at_commit=False):
     if ci_left_out(ctx, phase) is None:
         return None
     return ci_settle(ctx, phase, cadence, at_commit=at_commit)[1]
+
+
+# --- the phase's one CI-red record holds sign-off and landing --------------------
+# A red run is recorded by `full-gate.py --ci-run` as the phase's ONE record of
+# "CI red at the phase head", `ci.red`: updated by each later red run, closed by
+# a green one. It files no bug, so no status gate reads it and the tasks that
+# fix the red pass their own gates; what it holds is the decisions that need a
+# green CI - sign-off and landing (`ci_red_stop`) - and this repository's
+# release guard holds a release on it as well (`guard-release.py`'s
+# `read_held_phases`, through `full-gate.open_red`). While it holds, the drive
+# owes the run that can close it: a head CI has not graded since is dispatched,
+# once nothing is left out. Under no `ci.cadence` the drive makes no CI call and
+# holds neither sign-off nor landing on CI - the record is said in a did-line -
+# so `CI_WAY_ON` stays true; the release guard still holds a release on it.
+# `full-gate.py`'s `CI_RED_KEY`; an entry point is not imported, so a case
+# holds the two equal.
+CI_RED_KEY = "red"
+
+
+def ci_open_red(phase):
+    """The open "CI red at the phase head" record `phase.ci` holds, or None -
+    None too once a green run closed it (`closedBy`)."""
+    held = phase.get("ci") if isinstance(phase.get("ci"), dict) else {}
+    red = held.get(CI_RED_KEY)
+    return red if isinstance(red, dict) and not red.get("closedBy") else None
+
+
+def ci_red_said(red):
+    """The run, head, conclusion and failing jobs with their failing steps an
+    open red record names, in one clause."""
+    named = ["%s%s" % (f.get("job"), " (step %s)" % (", ".join(
+        str(x) for x in f["steps"]),) if f.get("steps") else "")
+        for f in red.get("failing") or [] if isinstance(f, dict)]
+    return "run %s at %s ended %s, %s (red since run %s)" % (
+        red.get("runId"), str(red.get("sha") or "")[:7], red.get("conclusion"),
+        "failing " + "; ".join(named) if named
+        else red.get("failingWhy") or "its failing jobs not recorded",
+        red.get("openedBy") or red.get("runId"))
+
+
+def ci_red_stop(ctx, phase, what):
+    """The stop an open `ci.red` makes `what` - "sign-off" or "landing" -
+    or None. Under a cadence the phase is read fresh, since a run read just
+    before may have closed it; under none `phase` is read as handed in, for
+    the did-line alone, and nothing is asked of git or the plan. The stop names the record and the step that closes it: a head
+    CI has not graded since is dispatched here (`ci_dispatch`) when no run is
+    left out, a run left out is read at the next `next`, and a head CI already
+    graded red needs a task that fixes it first."""
+    cadence, _problem = _config_rules.ci_cadence_setting(ctx.get("config"))
+    if cadence is None:
+        red = ci_open_red(phase)
+        if red is not None:
+            ctx["did"].append(_clip("CI red record open and not held (no "
+                                    "ci.cadence): %s" % (ci_red_said(red),),
+                                    200))
+        return None
+    phase = load_phase(ctx)[1]
+    red = ci_open_red(phase)
+    if red is None:
+        return None
+    head = git_head(ctx) or ""
+    graded = str(red.get("sha") or "")
+    if ci_left_out(ctx, phase) is not None:
+        then = ("the run at %s is out; the next `next` reads it, and a green "
+                "one closes the record" % (ci_dispatched(ctx, phase["id"])
+                                           or "")[:7])
+    elif head and graded and not head.startswith(graded):
+        ci_dispatch(ctx, phase, cadence)
+        then = ("a run at the head %s is dispatched; the next `next` reads "
+                "it, and a green one closes the record" % (head[:7],))
+    else:
+        then = ("the head is the one CI graded red, so add a task that fixes "
+                "it (`/audit:task add`) - a task gate does not count this "
+                "record - and the run at its head is read the same way")
+    return _stopped(ctx, "%s is held: CI is red at the phase head - %s. %s. %s"
+                    % (what, ci_red_said(red), then, CI_WAY_ON))
 
 
 # --- a writer's edit outside the task's files -------------------------------------
@@ -19089,6 +19166,9 @@ def finish_signoff(ctx, phase):
     stop = ci_before_signoff(ctx, phase, at_commit=True)
     if stop is not None:
         return stop
+    stop = ci_red_stop(ctx, phase, "landing")
+    if stop is not None:
+        return stop
     sha, stop = commit_signoff(ctx, phase)
     if stop is not None:
         return stop
@@ -19270,6 +19350,9 @@ def sign_off(ctx, manifest, phase):
                 if phase.get("mergedAt") else ""))
         return finish_signoff(ctx, phase)
     stop = ci_before_signoff(ctx, phase)
+    if stop is not None:
+        return stop
+    stop = ci_red_stop(ctx, phase, "sign-off")
     if stop is not None:
         return stop
     # A phase gate launched in the background was launched by a sign-off

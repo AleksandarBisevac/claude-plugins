@@ -25599,7 +25599,7 @@ def _e2e_ci_cycle(check, M):
           bool(heads) and signed is not None
           and signed.get("runId") == "501" and signed.get("sha") == heads[0]
           and signed.get("conclusion") == "success" and signed.get("at"))
-    _e2e_ci_red_filed(check, M, root, mpath, heads)
+    _e2e_ci_red_record(check, M, root, mpath, heads)
 
 
 def _signoff_ci(root):
@@ -25670,79 +25670,128 @@ def _gh_on_path(runs):
         _harness.remove_tree(where)
 
 
-def _e2e_ci_red_filed(check, M, root, mpath, heads):
+def _task_gate(root, mpath, task_id):
+    """`(exit, output)` of `audit-status.py <plan> --gate --task <task_id>` with
+    its default conditions - the status gate a task's gate runs."""
+    proc = subprocess.run(
+        [sys.executable, _loader.script_path("audit-status.py"),
+         os.path.abspath(mpath), "--gate", "--task", task_id],
+        cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, encoding="utf-8", errors="replace")
+    return proc.returncode, proc.stdout
+
+
+def _e2e_ci_red_record(check, M, root, mpath, heads):
     """The red half of the cycle, over the same fixture and with no second
-    drive: the run the list names is handed to the real `full-gate.py
-    --ci-run`, whose `gh run view` is the stub on PATH, and the bug it owes is
-    filed through the real `audit-task.py bug-add` - so a verb that renamed a
-    flag, refused `--description -` or grew a required one stops the filing
-    here rather than in production, where every rigged case (the `_ci_units`
-    ones assert only the argv) stays green."""
-    sha = heads[0] if heads else "0" * 40
-    red = {"databaseId": 777, "headSha": sha, "headBranch": "ci/p1",
-           "status": "completed", "conclusion": "failure",
-           "url": "https://example.invalid/r/777",
-           "jobs": [{"name": "lint", "conclusion": "success"},
-                    {"name": "windows", "conclusion": "failure"}]}
+    drive: each run the list names is handed to the real `full-gate.py
+    --ci-run`, whose `gh run view` is the stub on PATH. Two red runs at two
+    heads leave ONE open "CI red at the phase head" record naming the newer
+    run - where each used to file a high bug of its own - a task's status gate
+    over that plan is not red for it, and a green run at a later head closes
+    it, every run kept in the record's history."""
+    red_sha = heads[0] if heads else "0" * 40
+    newer_sha, green_sha = "ab" * 20, "cd" * 20
+
+    def run_of(run_id, sha, conclusion, jobs):
+        return {"databaseId": run_id, "headSha": sha, "headBranch": "ci/p1",
+                "status": "completed", "conclusion": conclusion,
+                "url": "https://example.invalid/r/%s" % (run_id,), "jobs": jobs}
+    runs = {
+        "777": run_of(777, red_sha, "failure", [
+            {"name": "lint", "conclusion": "success"},
+            {"name": "windows", "conclusion": "failure",
+             "steps": [{"name": "checkout", "conclusion": "success"},
+                       {"name": "sweep", "conclusion": "failure"}]}]),
+        "778": run_of(778, newer_sha, "failure", [
+            {"name": "windows", "conclusion": "failure",
+             "steps": [{"name": "sweep", "conclusion": "failure"}]},
+            {"name": "linux", "conclusion": "timed_out",
+             "steps": [{"name": "browser gates", "conclusion": "cancelled"}]}]),
+        "779": run_of(779, green_sha, "success", [])}
     ctx = _verb_ctx(root, mpath)
-
-    def listed(ctx_, argv):
-        if list(argv[:3]) == ["gh", "run", "list"]:
-            return 0, json.dumps([red]), ""
-        return 1, "", "unexpected %r" % (argv,)
+    listed = {}
     real_ci = M.ci_run
-    reads = []
 
-    def counted(ctx_, argv):
-        reads.append(tuple(argv[:3]))
-        return listed(ctx_, argv)
-    M.ci_run = counted
-    # The run left out is the commit the cadence's mark names while the phase
-    # records no conclusion for it: the mark is planted naming the red head,
-    # and the phase read before the record is handed in both times, so the
-    # second read asks full-gate.py again - whose own idempotence wv9b grades.
-    planted = M.ci_mark(ctx, PHASE, {"sha": sha, "at": 0.0, "done": []})
+    def lister(ctx_, argv):
+        if list(argv[:3]) == ["gh", "run", "list"]:
+            return 0, json.dumps([listed["row"]]), ""
+        return 1, "", "unexpected %r" % (argv,)
+    M.ci_run = lister
+
+    def settle(run_id, phase):
+        row = runs[run_id]
+        listed["row"] = row
+        M.ci_mark(ctx, PHASE, {"sha": row["headSha"], "at": 0.0, "done": []})
+        return M.ci_settle(ctx, phase, {"workflow": "ci.yml"})
+
+    def ci_now():
+        return (_mio.load_manifest(mpath)["phases"][0]).get("ci") or {}
     before = _phase_of(mpath)
     try:
-        with _gh_on_path({"777": red}):
-            first = M.ci_settle(ctx, dict(before, ci=None), {"workflow": "ci.yml"})
+        with _gh_on_path(runs):
+            # The first read is handed the phase as it stood before any red,
+            # with no ci, so the run is out whatever the cycle recorded.
+            first = settle("777", dict(before, ci=None))
+            after_first = ci_now()
+            second = settle("778", _phase_of(mpath))
+            after_second = ci_now()
             bugs = _mio.load_manifest(mpath).get("bugs") or []
-            recorded = (_mio.load_manifest(mpath)["phases"][0]).get("ci")
-            again = M.ci_settle(ctx, dict(before, ci=None), {"workflow": "ci.yml"})
-            bugs_again = _mio.load_manifest(mpath).get("bugs") or []
-            recorded_again = (_mio.load_manifest(mpath)["phases"][0]).get("ci")
-            read_before = len(reads)
-            fresh = M.ci_settle(ctx, _phase_of(mpath), {"workflow": "ci.yml"})
-            read_fresh = len(reads) - read_before
+            gate_exit, gate_out = _task_gate(root, mpath, CI_TASKS[0])
+            third = settle("779", _phase_of(mpath))
+            after_green = ci_now()
     finally:
         M.ci_run = real_ci
-    bug = bugs[0] if len(bugs) == 1 else {}
-    description = bug.get("description") or ""
-    title = "CI red on ci/p1 at %s (run 777)" % (sha[:7],)
-    check("wv9 a red run the drive's list names is read and filed by the real "
-          "full-gate.py --ci-run through the real audit-task.py bug-add: no "
-          "stop, one open high bug titled with the branch, commit and run, its "
-          "description naming run 777, the failed job and not the green one, "
-          "and the run recorded on the phase: %r"
-          % ((first, bugs, recorded, ctx["did"], ctx["log"][-1:]),),
-          first == (True, None) and bool(heads) and len(bugs) == 1
-          and bug.get("status") == "open" and bug.get("severity") == "high"
-          and bug.get("title") == title
-          and "run 777" in description and "windows" in description
-          and "lint" not in description
-          and (recorded or {}).get("runId") == "777"
-          and (recorded or {}).get("sha") == sha
-          and (recorded or {}).get("conclusion") == "failure")
-    check("wv9b the same run read again files nothing and leaves the record as "
-          "it was: %r" % ((again, len(bugs_again), recorded_again),),
-          again == (True, None) and len(bugs_again) == 1
-          and recorded_again == recorded)
-    check("wv9p the mark is planted through the drive's own writer: %r"
-          % (planted,), planted == (True, ""))
-    check("wv9c ...and read off the phase as it is now, whose ci records that "
-          "commit's conclusion, the run is no longer out: nothing is asked of "
-          "gh: %r" % ((fresh, read_fresh),),
-          fresh == (True, None) and read_fresh == 0)
+    red = after_second.get("red") or {}
+    history = [h.get("runId") for h in after_second.get("history") or []]
+    check("wv9 RED-FIRST: two red CI runs leave one open record naming the newer "
+          "run - the real full-gate.py --ci-run, read by the drive's list, "
+          "opens ONE CI-red record on the phase at the first red and updates it "
+          "at the second (its run, head and failing jobs with their failing "
+          "steps), still naming the run that opened it, both runs in its "
+          "history - and files no bug, where each red run used to file a high "
+          "bug of its own: %r"
+          % ((first, second, red, history, bugs, ctx["did"][-3:]),),
+          first == (True, None) and second == (True, None) and bool(heads)
+          and (after_first.get("red") or {}).get("runId") == "777"
+          and red.get("runId") == "778" and red.get("sha") == newer_sha
+          and red.get("openedBy") == "777" and "closedBy" not in red
+          and red.get("failing") == [{"job": "windows", "steps": ["sweep"]},
+                                     {"job": "linux",
+                                      "steps": ["browser gates"]}]
+          and M.ci_open_red({"ci": after_second}) == red
+          and history[-2:] == ["777", "778"] and bugs == [])
+    check("wv9g RED-FIRST: a task gate is not red for an open CI record - "
+          "`audit-status.py --gate --task` over the plan holding it passes, so "
+          "the tasks that fix the red can pass their own gates, where the high "
+          "bug a red run used to file failed it on open-high-bugs: %r"
+          % ((gate_exit, gate_out[-400:]),),
+          bool(red) and gate_exit == 0 and "GATE FAILED" not in gate_out)
+    closed = after_green.get("red") or {}
+    check("wv9c a green run at a later head closes it: the record stays, naming "
+          "the green run and its head, the drive reads no open record any more, "
+          "and the history holds all three runs: %r"
+          % ((third, closed, after_green.get("history")),),
+          third == (True, None) and closed.get("closedBy") == "779"
+          and closed.get("closedSha") == green_sha
+          and closed.get("openedBy") == "777"
+          and M.ci_open_red({"ci": after_green}) is None
+          and [h.get("runId") for h in after_green.get("history") or []][-3:]
+          == ["777", "778", "779"])
+    # SECOND DIRECTION: the same task gate over the same plan goes red on an
+    # open high bug a person filed, so wv9g's pass is the record not being
+    # counted, never a gate that counts nothing.
+    filed = subprocess.run(
+        [sys.executable, _loader.script_path("audit-task.py"), "bug-add",
+         "a defect a person found", os.path.abspath(mpath), "--severity",
+         "high", "--description", "found by reading the code"],
+        cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, encoding="utf-8", errors="replace")
+    held_exit, held_out = _task_gate(root, mpath, CI_TASKS[0])
+    check("wv9h ...and the same task gate fails on open-high-bugs once a person "
+          "files a high bug, so it is a gate that can go red here: %r"
+          % ((filed.returncode, held_exit, held_out[-300:]),),
+          filed.returncode == 0 and held_exit == 1
+          and "open-high-bugs" in held_out)
 
 
 # --- waves, the CI cadence and the writer path, decided on facts -----------------
@@ -25774,6 +25823,7 @@ def _wave_unit_cases(check):
         check("wz1 the driver loads", False, why)
         return
     _ci_units(check)
+    _ci_red_hold_units(check)
     _gate_tree_units(check)
     _width_units(check)
     _hooks_units(check)
@@ -25911,7 +25961,7 @@ def _ci_row(conclusion, status="completed"):
 
 
 _CI_RECORDED = "[full-gate] recorded run 777 (%s) on P1.ci%s\n"
-_CI_RED_SAID = _CI_RECORDED % ("failure", "; filed a high bug")
+_CI_RED_SAID = _CI_RECORDED % ("failure", "; CI red at the phase head is open")
 # The arguments every `full-gate.py --ci-run` the drive makes over `_unit_ctx`
 # carries: the plan, the run the list named, the phase, the project.
 _CI_VERB_RUN = ["audit-plan.json", "--ci-run", "777", "--phase", PHASE,
@@ -26049,9 +26099,86 @@ def _ci_no_dead_end_units(check, M):
               for v in stops.values()))
 
 
+def _ci_red_hold_units(check):
+    """(crh) The phase's open CI-red record holds sign-off and landing, and the
+    drive owes the run that can close it; a closed record, or no cadence,
+    holds nothing. What writes the record is `test_full_gate`'s; that no task
+    gate reads it is wv9g's."""
+    red = {"runId": "778", "sha": _HEAD_A, "conclusion": "failure",
+           "openedBy": "777", "at": "2026-12-01T00:00:00Z",
+           "failing": [{"job": "windows", "steps": ["sweep"]}]}
+    cadence = {"ci": {"cadence": {"closes": 3}}}
+
+    def held(name, head, left_out, config=cadence, record=red, what="sign-off"):
+        M, _w = _unit_driver(name)
+        phase = dict(_CI_PHASE, ci={"runId": "778", "sha": _HEAD_A,
+                                    "conclusion": "failure",
+                                    "at": "2026-12-01T00:00:00Z",
+                                    "red": record})
+        M.load_phase = lambda ctx: ({"phases": [phase]}, phase)
+        M.git_head = lambda ctx: head
+        M.ci_left_out = lambda ctx, phase_: left_out
+        M.ci_dispatched = lambda ctx, phase_id: _HEAD_B
+        sent = []
+        M.ci_dispatch = lambda ctx, phase_, cadence_: sent.append(phase_["id"])
+        ctx = _unit_ctx(config=config)
+        return _caught(M.ci_red_stop, ctx, phase, what), sent, ctx["did"], M, phase
+
+    def text(said):
+        return said[1] if isinstance(said, tuple) and len(said) == 2 else ""
+    said, sent, _did, M, _p = held("drive_phase_crh_same", _HEAD_A, None)
+    check("crh1 RED-FIRST: an open CI-red record at the head CI graded holds "
+          "sign-off - a stop naming the run, the head, the failing job and its "
+          "step, and the run that opened it - and says a fix task is the way "
+          "on, dispatching nothing: %r" % ((said, sent),),
+          isinstance(said, tuple) and said[0] == M.E_STOPPED and sent == []
+          and "sign-off is held" in text(said) and "run 778" in text(said)
+          and "windows (step sweep)" in text(said)
+          and "red since run 777" in text(said) and "add a task" in text(said))
+    said, sent, _did, _M, _p = held("drive_phase_crh_later", _HEAD_B, None)
+    check("crh2 ...at a later head with no run out, the drive dispatches the run "
+          "that can close it, once, and still holds: %r" % ((said, sent),),
+          sent == [PHASE] and "dispatched" in text(said)
+          and "is held" in text(said))
+    said, sent, _did, _M, _p = held("drive_phase_crh_out", _HEAD_B,
+                                    {"sha": _HEAD_B, "branch": "ci/p1"})
+    check("crh3 ...and with a run already out it dispatches nothing more and "
+          "says the next `next` reads it: %r" % ((said, sent),),
+          sent == [] and "is out" in text(said) and "is held" in text(said))
+    closed = dict(red, closedBy="779", closedSha=_HEAD_B)
+    said, sent, _did, _M, _p = held("drive_phase_crh_closed", _HEAD_B, None,
+                                    record=closed)
+    check("crh4 SECOND DIRECTION: a record a green run closed holds nothing and "
+          "dispatches nothing: %r" % ((said, sent),), said is None and sent == [])
+    said, sent, did, _M, _p = held("drive_phase_crh_nocadence", _HEAD_B, None,
+                                   config={})
+    check("crh5 with no ci.cadence the drive makes no CI call and holds nothing "
+          "on CI, and says the open record in a did-line: %r"
+          % ((said, sent, did),),
+          said is None and sent == []
+          and any("not held" in d and "run 778" in d for d in did))
+
+    said, _s, _d, M, phase = held("drive_phase_crh_signoff", _HEAD_A, None)
+    calls = []
+    M.ci_before_signoff = lambda ctx, phase_, at_commit=False: None
+    M.signed_off = lambda phase_: False
+    M.triage = lambda *a, **k: calls.append("triage")
+    M.commit_signoff = lambda *a, **k: calls.append("commit") or ("c" * 40, None)
+    M.land = lambda *a, **k: calls.append("land") or ("landed", None)
+    ctx = _unit_ctx(config=cadence)
+    at_signoff = _caught(M.sign_off, ctx, {"phases": [phase]}, phase)
+    at_landing = _caught(M.finish_signoff, ctx, phase)
+    check("crh6 RED-FIRST: the drive's sign-off step stops on the open record "
+          "before the triage, and the landing step stops on it before the "
+          "sign-off commit and the merge: %r" % ((at_signoff, at_landing, calls),),
+          "sign-off is held" in text(at_signoff)
+          and "landing is held" in text(at_landing) and calls == [])
+
+
 def _ci_units(check):
     """What a close owes `ci.cadence`: the run left out is read and handed to
-    the one verb that records it and files a red one's bug, a run still going
+    the one verb that records it - a red one as the phase's CI-red record - a
+    run still going
     is left alone at a close and recorded as not reported just before the
     sign-off commit, and no key asks nothing."""
     cadence = {"ci": {"cadence": {"closes": 3}}}
@@ -26060,16 +26187,16 @@ def _ci_units(check):
     bugs = [(a, i) for s, a, i in verbs if s == "audit-task.py" and a[:1] == ["bug-add"]]
     fg = [(a, i) for s, a, i in verbs if s == "full-gate.py"]
     check(_ci_clause("a red run read at the next close is handed, by its id, to "
-                     "full-gate.py --ci-run - which records it on the phase and "
-                     "files its bug - and the drive files no bug of its own; the "
+                     "full-gate.py --ci-run - which records it on the phase - "
+                     "and the drive files no bug of its own; the "
                      "did-line is the verb's own summary, and no dispatch is made "
                      "below the cadence; whether the run is still out is the "
                      "phase's ci record that verb writes, read by `ci_left_out` "
                      "(cr2): %r" % ((said, calls, fg, bugs, did, state),)),
           said is None and len(calls) == 1 and calls[0][:3] == ("gh", "run", "list")
           and bugs == [] and fg == [(_CI_VERB_RUN, None)]
-          and did == ["CI aaaaaaa: recorded run 777 (failure) on P1.ci; filed a "
-                      "high bug"]
+          and did == ["CI aaaaaaa: recorded run 777 (failure) on P1.ci; CI red "
+                      "at the phase head is open"]
           and state == {"sha": _HEAD_A, "closes": 1})
 
     said, calls, verbs, did, state = _ci_close(
@@ -26146,17 +26273,20 @@ def _ci_units(check):
     gate_consts = [n.value for n in ast.walk(ast.parse(gate_source))
                    if isinstance(n, ast.Constant) and isinstance(n.value, str)]
     FG = _loader.load_script("full-gate.py", "full_gate_cib1", cache=False)
-    check("cib1 RED-FIRST: the bug a CI run owes is reached from one module - "
-          "drive-phase.py names no `bug-add` and holds no `ci_file_red`, it "
-          "hands the run to full-gate.py's `--ci-run`, and full-gate.py is "
-          "where the bug verb is spelled; the one exit the drive does not stop "
-          "on is full-gate.py's own E_UNREAD: %r"
+    check("cib1 RED-FIRST: a CI run is recorded from one module and files no "
+          "bug anywhere - drive-phase.py names no `bug-add` and holds no "
+          "`ci_file_red`, it hands the run to full-gate.py's `--ci-run`, and "
+          "full-gate.py holds no CI bug filer; the red record's key is one "
+          "spelling in both, and the one exit the drive does not stop on is "
+          "full-gate.py's own E_UNREAD: %r"
           % ((consts.count("bug-add"), hasattr(M, "ci_file_red"),
-              "--ci-run" in consts, gate_consts.count("bug-add"),
+              "--ci-run" in consts, hasattr(FG, "file_ci_bug"),
+              getattr(M, "CI_RED_KEY", None), getattr(FG, "CI_RED_KEY", None),
               getattr(M, "CI_UNREAD_EXIT", None), getattr(FG, "E_UNREAD", None)),),
           "bug-add" not in consts and not hasattr(M, "ci_file_red")
           and "--ci-run" in consts and "--ci-unreported" in consts
-          and "bug-add" in gate_consts and "--ci-run" in gate_consts
+          and not hasattr(FG, "file_ci_bug") and "--ci-run" in gate_consts
+          and getattr(M, "CI_RED_KEY", None) == getattr(FG, "CI_RED_KEY", 0)
           and getattr(M, "CI_UNREAD_EXIT", None) == getattr(FG, "E_UNREAD", 0)
           and getattr(FG, "E_UNREAD", None) not in (FG.E_OK, FG.E_FAIL,
                                                      FG.E_USAGE, 3, 4, 5))

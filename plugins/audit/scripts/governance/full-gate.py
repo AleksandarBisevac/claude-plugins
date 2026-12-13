@@ -47,46 +47,50 @@ plan, where the full list is the tasks' own files. And a miss an OPEN bug
 already tracks, or a coupling that already covers every source named - a
 push retried on the same red would otherwise file the same bug each time.
 
-A PHASE'S CI RUN IS RECORDED HERE, AND A RED ONE FILED HERE - THE ONE PATH
-FROM CI TO THE PLAN. `--ci-run <runId> --phase <P>` reads that run from GitHub
-(`gh run view`, through `ci_view`, the one seam), writes it on the phase as
-`ci` {runId, sha, conclusion, at} - `sha` the head the run graded, as CI
-reports it - and, for a red conclusion (`CI_RED`), files one bug naming the
-run and its failed jobs. The step driver hands every run its `ci.cadence`
-dispatched to this verb; it files no bug of its own.
+A PHASE'S CI RUN IS RECORDED HERE - THE ONE PATH FROM CI TO THE PLAN.
+`--ci-run <runId> --phase <P>` reads that run from GitHub (`gh run view`,
+through `ci_view`, the one seam), writes it on the phase as `ci` {runId, sha,
+conclusion, at} - `sha` the head the run graded, as CI reports it - and keeps
+every earlier record in `ci.history`. The step driver hands every run its
+`ci.cadence` dispatched to this verb.
 
-THE BUG IS FILED AS THE CADENCE'S OWN, so CI's own status step never grades
-it. It is filed through `bug-add --ci-run <run> --phase <P>`, which writes
-the reporter `_status_facts.CI_BUG_REPORTER` only for a run the phase's `ci`
-records red - the record this verb writes first - and refuses that reporter
-from `--reported-by`, so no bug filed by hand carries it. The next close
-commits the bug and the next dispatch runs CI on a plan holding it; the CI
-job's status step (`audit-status.py --gate --ci-job`) sets it aside, since
-counting it there would make that run red on the bug alone and reading that
-run would file another - one bug per run, forever, while the code was green.
-Every other gate counts it: a task's, sign-off's and a person's
-`--gate` fail on it while it is open, so a red run holds the phase, and a
-release check reading the plan's open bugs counts it too.
+A RED RUN UPDATES ONE RECORD; IT FILES NO BUG. A red conclusion (`CI_RED`)
+writes `ci.red`, the phase's one record of "CI red at the phase head": the
+head, the run, the conclusion, the failing jobs with each one's failing steps
+(`failing`, or `failingWhy` when that list cannot say them), and `openedBy`,
+the run that turned the phase red. A later red run updates that record rather
+than adding another, and a green run closes it (`closedBy`) - see
+`_red_after`. This used to file one high bug per red run, and an open high bug
+fails every task gate: the tasks fixing the red could not pass their own gate
+while it was open, each red run added another bug, and the bug reddened the
+next CI run's status step, which filed another. `ci.red` is read by no status
+gate, so a task gate - the fix tasks' - is not red for it; the drive reads it
+(`drive-phase.ci_red_stop`) and holds sign-off and landing while it is open,
+and this repository's release guard (`.claude/hooks/guard-release.py`,
+`read_held_phases`) reads it through `open_red` below and refuses a release
+while any phase holds one open - merged or not, under any cadence or none.
 
-WHAT THE RECORD NEEDS IS READ APART FROM WHAT THE BUG ADDS. The run's id,
+WHAT THE RECORD NEEDS IS READ APART FROM WHAT A RED RUN ADDS. The run's id,
 head, status and conclusion are read first (`CI_CORE_FIELDS`); only they
 being unreadable is "the run cannot be read". The jobs are read in a second
-call, for a red run alone: jobs gh cannot list are said in the bug, in gh's
-words, and the run is recorded all the same. `--ci-unreported` records a run
-whose word no read got - not listed at the sign-off commit, or listed and not
-readable, which `--run` names - and the basis says which. What each state
+call, for a red run alone: jobs gh cannot list are said in `failingWhy`, in
+gh's words, and the run is recorded all the same. `--ci-unreported` records a
+run whose word no read got - not listed at the sign-off commit, or listed and
+not readable, which `--run` names - and the basis says which. What each state
 writes, and what the step driver then does (`drive-phase.ci_settle`):
 
   known                    | written on phase.ci    | exit | the drive
   -------------------------+------------------------+------+----------------
   run concluded            | runId, sha,            | 0    | did-line; run
                            |   conclusion, at       |      |   no longer held
-    ...red (CI_RED)        | ...and one bug, unless | 0    | did-line
-                           |   one exists           |      |
-    ...red, jobs unread    | ...and one bug saying  | 0    | did-line
-                           |   they could not be    |      |
-                           |   read, in gh's words  |      |
-  same run read again      | nothing; no second bug | 0    | did-line
+    ...red (CI_RED)        | ...and ci.red opened,  | 0    | did-line;
+                           |   or updated, naming   |      |   sign-off and
+                           |   failing jobs, steps  |      |   landing held
+    ...red, jobs unread    | ...ci.red saying they  | 0    | the same
+                           |   could not be read,   |      |
+                           |   in gh's words        |      |
+    ...green (success)     | ...ci.red closed       | 0    | did-line
+  same run read again      | nothing                | 0    | did-line
   run not concluded        | runId, sha, at, basis  | 0    | at a close: not
                            |   (its status), never  |      |   asked; at the
                            |   a conclusion         |      |   commit: asked
@@ -107,9 +111,6 @@ writes, and what the step driver then does (`drive-phase.ci_settle`):
   plan lock held or stale  | nothing - refused,     | 1    | the same stop
                            |   naming the rerun or  |      |
                            |   the lock command     |      |
-  red, bug verb refused    | the record stands; no  | 1    | the same stop;
-                           |   bug, saying a rerun  |      |   the rerun files
-                           |   files it             |      |   it
   flags asked wrongly      | nothing; GitHub not    | 2    | the same stop
                            |   asked                |      |
   CI not configured, or    | nothing: no verb is    | -    | -
@@ -124,9 +125,8 @@ out of the audit config is the way on that needs no CI at all.
 No conclusion is ever filled in: a run CI had not concluded is written with
 the `basis` that says so, never left out and never given a default. The same
 run read again with nothing new writes nothing; a different run replaces the
-record and names the one it replaced (`supersedes`). A bug is filed once per
-run: its title is built from the run's own fields, and any bug of that title,
-open or not, means it is filed.
+record, names the one it replaced (`supersedes`) and appends itself to
+`history`, so no run recorded here is ever dropped from the plan.
 
 A RECORDED RUN IS LEARNED FROM WITHOUT RUNNING IT AGAIN. `--learn-from
 <runId>` runs NOTHING: it reads that run as the recorded runs hold it - the
@@ -155,7 +155,7 @@ Exit codes:
      --learn-from, the run was refused, the recorded runs could not be read,
      a learning verb failed, or the learning raised; with --ci-run or
      --ci-unreported, the record was refused (the plan would not validate
-     with it) or not written (the plan lock), or a red run's bug verb failed
+     with it) or not written (the plan lock)
   2  usage error (an unknown flag - --writer among them, which names a ledger
      file no run writes any more - a CI flag beside another
      mode, no --phase, a phase the plan lacks, --basis missing or stray,
@@ -738,30 +738,30 @@ def learn_from(manifest_path, project, run_id, out):
     return E_OK
 
 
-# --- a phase's CI run: read, recorded on the phase, a red one filed ---------------
+# --- a phase's CI run: read, recorded on the phase, a red one held ------------
 # The table of what each state writes is in the module docstring; the code below
-# is its rows, in order: read the run (`ci_view`, `read_ci_run`), compose the
-# record (`ci_record`, `unreported_record`), revalidate the plan with it in place
-# and write it under the plan lock (`write_ci`), then file the bug a red run owes
-# (`file_ci_bug`), once.
+# is its rows, in order: read the run (`ci_view`, `read_ci_run`, and for a red
+# one `read_ci_jobs`), compose the record (`ci_record`, `unreported_record`),
+# then revalidate the plan with it in place and write it under the plan lock,
+# with its history and the phase's one red record (`write_ci`, `_put_ci`).
 CI_KEY = "ci"
-# The conclusions a bug is filed for, read from `_status_facts`, where
-# `bug-add --ci-run` reads the same tuple before it writes the bug's mark.
+# The conclusions that open or update `ci.red`, read from `_status_facts`, the
+# one copy of which conclusions are red.
 CI_RED = _status_facts.CI_RED
 # What a record NEEDS, read first and alone: a `gh` that cannot answer for
 # these cannot say which run it graded or how it ended. The jobs are detail
-# for a red run's bug, read in a second call, so a `gh` that cannot list them
-# (an older one that does not know the field) costs the bug its job names and
-# never costs the run its record.
+# for a red run's record, read in a second call, so a `gh` that cannot list
+# them (an older one that does not know the field) costs the record its job
+# names and never costs the run its record.
 CI_CORE_FIELDS = "databaseId,headSha,headBranch,status,conclusion,url"
 CI_JOBS_FIELDS = "jobs"
 CI_TIMEOUT = 120
 # The run's core could not be read: nothing was written, and the caller may go
-# on without it. Distinct from E_FAIL (a record or a bug that was refused), and
+# on without it. Distinct from E_FAIL (a record that was refused), and
 # above the codes `_locks` gives a held, stale or own lock (3, 4, 5), so no
 # reader of an exit code takes one for the other.
 E_UNREAD = 6
-# How much of gh's own words a refusal or a bug quotes: one line, folded, cut
+# How much of gh's own words a refusal or a record quotes: one line, folded, cut
 # by `_output.clip_bytes` and marked when cut.
 CI_SAID_BYTES = 200
 
@@ -838,11 +838,24 @@ def read_ci_run(run_id, code, text, err):
             "url": str(body.get("url") or "")}, None
 
 
+def _failed_steps(job):
+    """The names of a red `job`'s failing steps, in the order gh lists them:
+    those whose conclusion is in `CI_RED` - else those that ended `cancelled`,
+    since a job that ran out of time or was killed ends the step it was in as
+    cancelled rather than failed - and empty when gh lists neither."""
+    steps = [s for s in (job.get("steps") if isinstance(job.get("steps"), list)
+                         else []) if isinstance(s, dict)]
+    red = [s for s in steps if s.get("conclusion") in CI_RED]
+    return [str(s.get("name")) for s in red or [
+        s for s in steps if s.get("conclusion") == "cancelled"]]
+
+
 def read_ci_jobs(code, text, err):
-    """`(jobs, None)` - `{"count", "failed"}`, the names of the jobs whose
-    conclusion is in `CI_RED` - or `(None, why)`, gh's words when it could not
-    list them. Detail for a red run's bug: an answer refused here is said in
-    the bug, never a reason to refuse the run."""
+    """`(jobs, None)` - `{"count", "failing"}`, `failing` one `{"job",
+    "steps"}` per job whose conclusion is in `CI_RED`, `steps` that job's
+    failing steps (`_failed_steps`) - or `(None, why)`, gh's words when it
+    could not list them. Detail for a red run's record: an answer refused here
+    is said in the record, never a reason to refuse the run."""
     if code != 0:
         return None, "gh exited %d: %s" % (code, _said(err or text))
     try:
@@ -853,20 +866,35 @@ def read_ci_jobs(code, text, err):
     if not isinstance(jobs, list):
         return None, "gh's answer holds no list of jobs"
     return {"count": len(jobs),
-            "failed": [str(j.get("name")) for j in jobs if isinstance(j, dict)
-                       and j.get("conclusion") in CI_RED]}, None
+            "failing": [{"job": str(j.get("name")), "steps": _failed_steps(j)}
+                        for j in jobs if isinstance(j, dict)
+                        and j.get("conclusion") in CI_RED]}, None
 
 
-def ci_record(run, at):
+def ci_record(run, at, jobs=None, jobs_why=None):
     """The `ci` a read run writes: its conclusion once CI reported one, else
-    the basis saying it had not - never a conclusion filled in."""
+    the basis saying it had not - never a conclusion filled in. A red run also
+    names what failed: `failing` (`read_ci_jobs`), and `failingWhy` when that
+    list cannot say it - the jobs could not be read (`jobs_why`, gh's words),
+    or none of the jobs the run lists ended red."""
     record = {"runId": run["runId"], "sha": run["sha"], "at": at}
-    if run["status"] == "completed":
-        record["conclusion"] = run["conclusion"]
-    else:
+    if run["status"] != "completed":
         record["basis"] = ("run %s was %s when read at %s, so CI had not "
                            "reported a conclusion" % (run["runId"],
                                                       run["status"], at))
+        return record
+    record["conclusion"] = run["conclusion"]
+    if run["conclusion"] not in CI_RED:
+        return record
+    if jobs is None:
+        record["failingWhy"] = ("the failing jobs could not be read (%s); "
+                                "open the run for them" % (jobs_why,))
+        return record
+    record["failing"] = jobs["failing"]
+    if not jobs["failing"]:
+        record["failingWhy"] = ("none of the %d job(s) the run lists ended %s; "
+                                "open the run for why"
+                                % (jobs["count"], ", ".join(CI_RED)))
     return record
 
 
@@ -908,17 +936,70 @@ CI_REFUSED_NEXT = (
     "without recording CI, take `ci.cadence` out of the audit config.")
 
 
+# What a phase's `ci` keeps beside its newest run. `history` holds every record
+# written, in order - the phase used to hold its newest run alone, so a run a
+# later one replaced was left to the journal. `red` is the ONE record of "CI red
+# at the phase head": the newest red run's head, run, conclusion and failing
+# jobs and steps, and `openedBy`, the run that turned the phase red. A later
+# red run UPDATES it - one open record per phase, never one per run - and a
+# green run closes it (`closedBy`, `closedSha`, `closedAt`), where it stays. A
+# run that says neither - cancelled, skipped, not concluded, not listed -
+# leaves it as it was: CI has not said the head is green.
+CI_HISTORY_KEY = "history"
+CI_RED_KEY = "red"
+CI_GREEN = ("success",)
+# The fields of a written record that `history` and `red` copy: never the
+# history itself, the red record, or `supersedes`, which history's order says.
+CI_RUN_FIELDS = ("runId", "sha", "conclusion", "basis", "at", "failing",
+                 "failingWhy")
+
+
+def open_red(record):
+    """The open "CI red at the phase head" record a phase's `ci` holds, or
+    None - None for a `red` record a green run closed, and for a plan written
+    before `red` existed, whose red runs were filed as bugs instead."""
+    red = record.get(CI_RED_KEY) if isinstance(record, dict) else None
+    return red if isinstance(red, dict) and not red.get("closedBy") else None
+
+
+def _run_entry(record):
+    return dict((k, record[k]) for k in CI_RUN_FIELDS if k in record)
+
+
+def _red_after(previous_red, written):
+    """What `red` holds once `written` is the phase's newest run: updated by a
+    red run (keeping the run that opened it), closed by a green one, and
+    otherwise as it was - None when there was none and the run is not red."""
+    conclusion = written.get("conclusion")
+    held = open_red({CI_RED_KEY: previous_red})
+    if conclusion in CI_RED:
+        red = _run_entry(written)
+        red.pop("basis", None)
+        red["openedBy"] = str((held or {}).get("openedBy")
+                              or (held or {}).get("runId")
+                              or written.get("runId") or "")
+        return red
+    if held is not None and conclusion in CI_GREEN:
+        return dict(held, closedBy=str(written.get("runId") or ""),
+                    closedSha=written.get("sha"), closedAt=written.get("at"))
+    return previous_red if isinstance(previous_red, dict) else None
+
+
 def _unchanged(previous, record):
-    """Whether `record` says nothing `previous` did not but when it was read."""
-    return (dict((k, v) for k, v in previous.items() if k != "at")
-            == dict((k, v) for k, v in record.items() if k != "at"))
+    """Whether `record` says nothing `previous` did not but when it was read -
+    `history` and `red` are kept by the write, never compared."""
+    kept = ("at", CI_HISTORY_KEY, CI_RED_KEY)
+    return (dict((k, v) for k, v in previous.items() if k not in kept)
+            == dict((k, v) for k, v in record.items() if k not in kept))
 
 
 def _put_ci(body, sharded, phase_id, record, check):
     """`write_plan_file`'s change: `(body | None, problem | None, (previous,
-    written))`. The record names the run it replaced; the same record again
-    is no change at all; a record `check` refuses (`ci_validation_problem`) is
-    never put."""
+    written))`. The record names the run it replaced, carries every earlier
+    run in `history` - a record written before `history` existed is its first
+    entry - and the phase's one `red` record as this run leaves it
+    (`_red_after`); the same record again is no change at all; a record `check`
+    refuses (`ci_validation_problem`) is never put."""
     phases = [body] if sharded else [
         p for p in (body.get("phases") or [])
         if isinstance(p, dict) and str(p.get("id")) == str(phase_id)]
@@ -934,6 +1015,13 @@ def _put_ci(body, sharded, phase_id, record, check):
         written["supersedes"] = previous["supersedes"]
     if previous is not None and _unchanged(previous, written):
         return None, None, (previous, previous)
+    history = list((previous or {}).get(CI_HISTORY_KEY) or [])
+    if previous and not history:
+        history = [_run_entry(previous)]
+    written[CI_HISTORY_KEY] = history + [_run_entry(written)]
+    red = _red_after((previous or {}).get(CI_RED_KEY), written)
+    if red is not None:
+        written[CI_RED_KEY] = red
     problem = check(written)
     if problem:
         return None, ("the plan with this record would not validate (%s), so "
@@ -945,9 +1033,10 @@ def _put_ci(body, sharded, phase_id, record, check):
 def _say_ci(project, phase_id, record):
     """The `phase.ci` journal row of the `ci` record just written on phase
     `phase_id`: the run id, the sha (as `head`), the conclusion and the basis,
-    a field the record does not hold left out. The phase holds its newest CI
-    record only; this row stays when a later one replaces it. ADVISORY: the
-    record is written whether or not the row lands."""
+    a field the record does not hold left out. The phase keeps every record
+    in `ci.history` as well; this row is the journal's own copy, which the
+    trail audit matches the phase's newest run against. ADVISORY: the record
+    is written whether or not the row lands."""
     ids = {"phaseId": str(phase_id)}
     if record.get("runId"):
         ids["runId"] = record["runId"]
@@ -991,66 +1080,31 @@ def write_ci(project, manifest_path, phase_id, record):
             "releaseRefused": got["releaseRefused"]}
 
 
-def ci_bug_title(run, phase_id):
-    """One title per run, built from the run's own fields, so the same run read
-    twice asks after the same bug - and a bug the drive filed for it before
-    this verb existed reads as that bug."""
-    return "CI red on %s at %s (run %s)" % (
-        run["branch"] or "phase %s" % (phase_id,), run["sha"][:7], run["runId"])
+def failing_said(red):
+    """The failing jobs and their failing steps a red record names, in one
+    clause - or its `failingWhy` when the list cannot say them."""
+    named = ["%s%s" % (f.get("job"), " (step %s)" % (", ".join(f["steps"]),)
+                       if f.get("steps") else " (no failing step listed)")
+             for f in red.get("failing") or [] if isinstance(f, dict)]
+    return ("failing " + "; ".join(named) if named
+            else red.get("failingWhy") or "its failing jobs are not recorded")
 
 
-def ci_bug_description(run, phase_id, jobs, jobs_why):
-    """The run, the head, how it ended and which jobs failed - that none of
-    the jobs it lists is the failure, or that the jobs could not be read, in
-    gh's words (`jobs_why`); the run's page then has to say."""
-    if jobs is None:
-        listed = ("The failed jobs could not be read (%s); open the run for "
-                  "them." % (jobs_why,))
-    elif jobs["failed"]:
-        listed = "Failed jobs: %s." % (", ".join(jobs["failed"]),)
-    else:
-        listed = ("None of the %d job(s) the run lists ended %s; open the run "
-                  "for why." % (jobs["count"], ", ".join(CI_RED)))
-    return ("CI run %s of phase %s on %s at %s ended %s. %s %s Filed by "
-            "full-gate.py --ci-run." % (
-                run["runId"], phase_id, run["branch"] or "its branch",
-                run["sha"], run["conclusion"], listed,
-                run["url"] or "The run names no URL."))
-
-
-def file_ci_bug(run, phase_id, manifest_path, project, out):
-    """`(clause, failed)` - the bug a red run owes, filed unless a bug of its
-    title is already in the plan, open or not: the clause the summary line
-    carries, and whether the bug verb failed. The jobs are read here, in their
-    own call, only when a bug is to be filed. It is filed through `bug-add
-    --ci-run`, which writes the cadence's reporter - the mark the CI job's
-    own status step sets aside (module docstring)."""
-    title = ci_bug_title(run, phase_id)
-    try:
-        bugs = _mio.load_manifest(manifest_path).get("bugs") or []
-    except Exception as exc:
-        out("%s cannot ask whether run %s's bug is filed: the plan could not "
-            "be re-read (%s); the record stands, and running this again files "
-            "it" % (PREFIX, run["runId"], exc))
-        return "", True
-    held = [b for b in bugs if isinstance(b, dict) and b.get("title") == title]
-    if held:
-        return ("; a bug for it is already filed (%s), none filed"
-                % (held[0].get("id"),)), False
-    jcode, jtext, jerr = ci_view(run["runId"], project, CI_JOBS_FIELDS)
-    jobs, jobs_why = read_ci_jobs(jcode, jtext, jerr)
-    label, test, argv, stdin = _verb_with_text(
-        "bug-add", "run %s" % (run["runId"],),
-        ["bug-add", title, "--severity", "high", "--ci-run",
-         str(run["runId"]), "--phase", str(phase_id)], "--description",
-        ci_bug_description(run, phase_id, jobs, jobs_why))
-    code = _run_verb(label, test, argv, stdin, manifest_path, project, out)
-    if code != 0:
-        return ("; its bug could not be filed (audit-task.py exited %d, its "
-                "words above); the record stands, and running this again "
-                "files the bug" % (code,)), True
-    return "; filed a high bug%s" % (
-        "" if jobs is not None else ", its failed jobs unread"), False
+def red_clause(previous, written):
+    """The clause the summary line carries for what this run did to the
+    phase's one CI-red record: opened, updated, closed, or nothing."""
+    before, after = open_red(previous), (written or {}).get(CI_RED_KEY)
+    after = after if isinstance(after, dict) else None
+    if after is not None and not after.get("closedBy") and (
+            before is None or before != after):
+        return ("; CI red at the phase head is %s (opened by run %s), %s - it "
+                "holds sign-off and landing, not a task gate, until a green "
+                "run" % ("updated" if before is not None else "open",
+                         after.get("openedBy"), failing_said(after)))
+    if before is not None and after is not None and after.get("closedBy"):
+        return ("; it closes the CI-red record opened by run %s"
+                % (after.get("openedBy"),))
+    return ""
 
 
 def record_ci_run(manifest_path, project, phase_id, run_id, unreported, out):
@@ -1069,7 +1123,11 @@ def record_ci_run(manifest_path, project, phase_id, run_id, unreported, out):
                 "not be read with --ci-unreported <sha> --run %s --basis TEXT"
                 % (PREFIX, run_id, why, run_id, run_id))
             return E_UNREAD
-        record = ci_record(run, at)
+        jobs, jobs_why = None, None
+        if run["status"] == "completed" and run["conclusion"] in CI_RED:
+            jcode, jtext, jerr = ci_view(run_id, project, CI_JOBS_FIELDS)
+            jobs, jobs_why = read_ci_jobs(jcode, jtext, jerr)
+        record = ci_record(run, at, jobs, jobs_why)
     else:
         sha, basis, listed = unreported
         record = unreported_record(sha, basis, at, listed)
@@ -1089,14 +1147,16 @@ def record_ci_run(manifest_path, project, phase_id, run_id, unreported, out):
         out("%s recorded run %s as not reported on %s (%s)"
             % (PREFIX, run_id, where, run["status"]))
         return E_OK
-    tail, failed = "", False
-    if run["conclusion"] in CI_RED:
-        tail, failed = file_ci_bug(run, phase_id, manifest_path, project, out)
     said = ("recorded run %s (%s) on %s" if got["written"]
             else "run %s (%s) is already recorded on %s") % (
                 run_id, run["conclusion"], where)
+    tail = red_clause(got.get("previous"), got.get("record")) \
+        if got["written"] else ""
+    if not got["written"] and open_red(got.get("record")):
+        tail = "; CI red at the phase head stays open, %s" % (
+            failing_said(open_red(got["record"])),)
     out("%s %s%s" % (PREFIX, said, tail))
-    return E_FAIL if failed else E_OK
+    return E_OK
 
 
 def _ci_usage(args, manifest):
