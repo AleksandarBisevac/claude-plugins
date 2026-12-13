@@ -12709,6 +12709,106 @@ def _wave_regate_cases(check):
           and "re-gate" not in false_text)
 
 
+
+def _phase_setup_command(log, fail_in_checkout=False):
+    """An `executor.worktreeSetup` that appends the directory it ran in to
+    `log`, outside every tree, so a run in the phase checkout is COUNTED apart
+    from the runs in the members' trees; with `fail_in_checkout` it exits 5
+    where `.git` is a directory - the phase checkout, never a linked task
+    tree, whose `.git` is a file."""
+    code = "import os,sys; open('%s','a').write(os.getcwd()+chr(10))" % (
+        log.replace("\\", "/"),)
+    if fail_in_checkout:
+        code += "; sys.exit(5 if os.path.isdir('.git') else 0)"
+    return '"%s" -c "%s"' % (sys.executable, code)
+
+
+def _checkout_runs(log, root):
+    """How many times the setup logged by `_phase_setup_command` ran in the
+    phase checkout `root`."""
+    try:
+        with open(log, encoding="utf-8") as fh:
+            lines = [ln.strip() for ln in fh if ln.strip()]
+    except OSError:
+        return 0
+    return sum(1 for ln in lines
+               if os.path.realpath(ln) == os.path.realpath(root))
+
+
+def _phase_setup_regate_cases(check):
+    """The integration re-gate runs in the phase checkout, so the drive makes
+    the checkout's `executor.worktreeSetup` environment before it: the setup
+    runs where the checkout's git directory holds no record of it, a record
+    naming the configured command is left alone, and a setup that fails there
+    is could-not-run - no gate runs, so no red is recorded."""
+    M, why = _load("drive_phase_phase_setup")
+    if M is None:
+        check("pcs1 the driver loads", False, why)
+        return
+    logs = os.path.realpath(_harness.fixture_root("drive-phase-setup-log-"))
+    seen = {}
+    for label in ("fresh", "recorded", "fails"):
+        log = os.path.join(logs, "%s.log" % (label,))
+        cmd = _phase_setup_command(log, fail_in_checkout=label == "fails")
+        root, mpath = _wave_repo("phasesetup-" + label, 2, setup=cmd)
+        if label == "recorded":
+            git_dir = _git_out(root, "rev-parse", "--absolute-git-dir").strip()
+            with open(os.path.join(git_dir, "audit-setup.json"), "w",
+                      encoding="utf-8") as fh:
+                json.dump({"command": cmd, "status": "ran",
+                           "at": "2026-12-13T00:00:00Z"}, fh)
+        _code, first = _next_wave(M, root, mpath)
+        _file_wave_executors(root, mpath, _dispatched(first))
+        before = _checkout_runs(log, root)
+        rows_before = len(_rows_of(root, mpath, "P1.1"))
+        real_run = M.run_verb
+        calls = []
+
+        def saying(ctx, script, args, stdin=None):
+            code, out, err = real_run(ctx, script, args, stdin=stdin)
+            if script == "run-test-gate.py" and "--tree" not in args \
+                    and "--task" in args:
+                calls.append(("gate", args[args.index("--task") + 1],
+                              _checkout_runs(log, root)))
+            if script == "manage-worktrees.py" and args[:1] == ["phase-setup"]:
+                calls.append(("setup", code, _checkout_runs(log, root)))
+            if script == "integrate-task.py":
+                body = json.loads(out)
+                body["regate"] = None
+                out = json.dumps(body)
+            return code, out, err
+        M.run_verb = saying
+        try:
+            _code, text = _next_wave(M, root, mpath, by_submit=True, keep=True)
+        finally:
+            M.run_verb = real_run
+        new_rows = _rows_of(root, mpath, "P1.1")[rows_before:]
+        seen[label] = (before, _checkout_runs(log, root), calls, text, new_rows)
+    before, after, calls, text, _rows = seen["fresh"]
+    gates = [c for c in calls if c[0] == "gate"]
+    check("pcs1 the integration re-gate on a phase checkout with no setup record "
+          "runs the configured setup there ONCE, before the first gate in it: "
+          "%r %r" % (calls, text[-400:]),
+          before == 0 and after == 1 and len(gates) == 2
+          and all(g[2] == 1 for g in gates)
+          and "re-gate P1.1 green" in text and "re-gate P1.2 green" in text)
+    before, after, calls, text, _rows = seen["recorded"]
+    check("pcs2 ALLOW: a phase checkout whose record names the configured command "
+          "is not set up again, and its re-gates still run: %r %r"
+          % (calls, text[-400:]),
+          before == 0 and after == 0
+          and len([c for c in calls if c[0] == "gate"]) == 2
+          and "re-gate P1.1 green" in text)
+    before, after, calls, text, rows = seen["fails"]
+    check("pcs3 a setup that exits non-zero on the phase checkout stops as "
+          "could-not-run, runs no gate there and records no red gate row: "
+          "%r %r %r" % (calls, rows, text[-400:]),
+          after == before + 1
+          and [c for c in calls if c[0] == "setup"][:1] == [("setup", 6, 1)]
+          and not [c for c in calls if c[0] == "gate"]
+          and "could not run" in text and "phase checkout's setup" in text
+          and not [r for r in rows if r.get("status") == "failed"])
+
 # --- a writer's claim filed again after a widen -------------------------------
 # P1.2's base, its own edit and the sibling's edit of it: three lines apart, so
 # the integration merges them and the phase tree holds bytes neither tree does.
@@ -32900,6 +33000,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("vc-block", "_verdict_current_cases"),
           ("ir-block", "_refusal_once_cases"),
           ("wg-block", "_wave_regate_cases"),
+          ("psr-block", "_phase_setup_regate_cases"),
           ("rfw-block", "_refile_widen_cases"),
           ("mrg-block", "_moved_regate_cases"),
           ("ab-block", "_wave_advance_cases"),

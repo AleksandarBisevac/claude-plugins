@@ -1356,7 +1356,7 @@ A second run says "already integrated", from the state file or, if that is lost,
 per task. Its cases are `tests/test_integrate_task.py`.
 
 ### `plugins/audit/scripts/git/manage-worktrees.py`
-`list`, `add`, `remove`, `sweep`, `task-add`, `task-remove` — the account of what `/audit:worktree` created, which the prose
+`list`, `add`, `remove`, `sweep`, `task-add`, `task-remove`, `phase-setup` — the account of what `/audit:worktree` created, which the prose
 composed as a path (`../<repo>-<phaseId>`) and then recorded nowhere. Git's own list is the
 registry; the phase is joined onto it through `phase.branch`.
 
@@ -1403,6 +1403,20 @@ recorded base, with its setup run again unless the marker records it completed, 
 crashed mid-setup resumes instead of stopping; there is never a second tree, because `task-remove`
 finds its tree by that marker and a duplicate would be unreachable. The sweep keeps a
 task tree and names the task.
+
+**A phase checkout gets the environment a task tree gets, and a gate there waits for it.** `add`
+copies the `.worktreeinclude` files and runs `executor.worktreeSetup` in the checkout it makes, as
+`task-add`'s `provision` does in a task tree. A checkout made by hand never went through `add`, so
+the setup's outcome is not taken on trust from how the checkout was made: `ensure_tree_setup`
+writes the command and its outcome to `SETUP_RECORD` in the checkout's git directory (what
+`git rev-parse --absolute-git-dir` prints there), and `phase-setup` runs the setup whenever that
+record is absent, names another command, or records a failure. The drive asks `phase-setup`
+before every gate it runs in the phase checkout — the re-gate after an integration
+(`chosen_task_gate` with no tree) and the phase gate at sign-off (`chosen_phase_gate`) — through
+`phase_setup_stop`, which starts no verb when no setup is declared. A setup that fails or times out
+is exit 6, could-not-run, as in a task tree: the drive stops before the gate, so no red is charged
+to the task or to the base. Without this, the re-gate on the phase checkout ran `npx vitest` with
+no `node_modules` and read the missing install as the task's red.
 
 **Exit 5 means there was nothing to examine.** A sweep that looked at nothing and a sweep that
 looked at everything and found it healthy are otherwise the same exit code and very nearly the same

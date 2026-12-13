@@ -1,7 +1,7 @@
 ---
 description: 'Audit pipeline: the worktrees this plan owns — list them with their merge state, add one for a phase so it can run in a parallel session, remove one, or sweep the ones whose work has already landed. The sweep is read-only until you name a verb; a worktree is only ever reaped when its branch is contained in its parent AND its tree is clean.'
 disable-model-invocation: true
-argument-hint: '<list|add|remove|sweep|task-add|task-remove> [phaseId|taskId] [--path DIR] [--force] [--apply] [--remove-worktrees] [--delete-branches] [--prune] [--json]'
+argument-hint: '<list|add|remove|sweep|task-add|task-remove|phase-setup> [phaseId|taskId] [--path DIR] [--force] [--apply] [--remove-worktrees] [--delete-branches] [--prune] [--json]'
 allowed-tools: Read, Bash
 ---
 
@@ -21,7 +21,7 @@ nothing could enumerate what had been created and nothing ever cleaned up.
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/git/manage-worktrees.py" \
-    <list|add|remove|sweep|task-add|task-remove> <manifestPath> [phaseId|taskId] --project <projectDir>
+    <list|add|remove|sweep|task-add|task-remove|phase-setup> <manifestPath> [phaseId|taskId] --project <projectDir>
 ```
 
 Resolve `manifestPath` and `gitRoot` from `.claude/audit.config.json` first (read-only).
@@ -44,10 +44,14 @@ and whether the branch needs creating are all answered before git is called, bec
 refusals here arrive with three different exit codes. `--path` names somewhere other than the
 default `../<repo>-<phaseId>`.
 
-**A new worktree has no installed dependencies.** Git checks out tracked files only, so an ignored
-`node_modules/`, a virtualenv or a build cache is not there. Say so in the next step, and install
-inside the worktree with the project's own command before the phase runs its test gate. Do not
-symlink the main checkout's `node_modules` in: the link resolves to a path outside the worktree,
+**A new worktree has no installed dependencies until its setup runs.** Git checks out tracked
+files only, so an ignored `node_modules/`, a virtualenv or a build cache is not there. `add`
+provisions the checkout as `task-add` provisions a task tree: the `.worktreeinclude` files are
+copied in and the command `executor.worktreeSetup` names runs in the new checkout, its outcome
+recorded in that checkout's git directory. A setup that fails or times out leaves the checkout
+made and exits `6` (below). With no `executor.worktreeSetup` declared nothing is installed: say so
+in the next step, and install inside the worktree with the project's own command before the phase
+runs its test gate. Do not symlink the main checkout's `node_modules` in: the link resolves to a path outside the worktree,
 and a dev server that confines file access to the project root — Vite's `server.fs.allow`, for
 one — refuses to serve through it.
 
@@ -85,6 +89,15 @@ integration reads a rewrite as a change the task never declared. `--path` names 
 than the default `../<repo>-<taskId>`. Harness-made
 isolation is not a substitute: it lives under the exempt `.claude/` and branches from the default
 branch.
+
+**`phase-setup [--tree DIR]`** — runs `executor.worktreeSetup` in a phase checkout that already
+exists (`--tree`, the git root by default): one made by hand, or one made before the setup was
+declared. It reads the record the setup leaves in the checkout's git directory and runs nothing
+while that record names the configured command as completed; an absent record, one naming another
+command, or one recording a failure runs the setup again. With no setup declared there is nothing
+to run and no record is read or written. The phase driver asks this before every gate it runs in
+the phase checkout — the re-gate after a wave member's integration and the phase gate at
+sign-off — so a gate there never measures a missing `node_modules` instead of the code.
 
 **`task-remove <taskId>`** — removes the tree whose marker names **that** task; a marker for
 another task is not ours and is named in the refusal. It refuses a dirty tree, an unreadable one
@@ -183,10 +196,11 @@ is the `--takeover` above, since no `/audit` command takes a user lock over.
 
 `0` it ran · `1` it could not (for `task-add`: a root inside the project, a base that is no commit, a non-empty target; for `task-remove`: no tree marked for the task, or a dirty one; for `remove` and `task-remove`, forced or not: a move's copy of the work or its tombstone beside the tree, with `drive-phase.py restore <taskId>` in the reason, or a tree whose git directory git will not name, whose reason names no command), and the reason names a path · `2` usage (an unknown task included) · `4` git could not be
 **asked** · `5` there was nothing to examine — which is **not** the same as "everything is clean",
-and must not be reported as if it were · `6` `task-add` only: the tree is made and marked, and the
-declared `executor.worktreeSetup` failed or timed out in it — could-not-run, not a red, and no
-attempt is spent on it; the answer carries the setup's exit code, its duration and the tail of its
-output, and the next `task-add` adopts the tree and runs the setup again.
+and must not be reported as if it were · `6` `task-add`, `add` and `phase-setup`: the tree stands
+(for `task-add`, made and marked), and the declared `executor.worktreeSetup` failed or timed out in
+it — could-not-run, not a red, and no attempt is spent on it; the answer carries the setup's exit
+code, its duration and the tail of its output, and the next `task-add` adopts the tree and runs the
+setup again, as the next `phase-setup` does for a phase checkout.
 
 ## After a phase signs off
 

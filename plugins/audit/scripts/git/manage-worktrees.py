@@ -33,6 +33,7 @@ filesystem.
 Usage:
   manage-worktrees.py list   <manifest> [--project DIR] [--json]
   manage-worktrees.py add    <manifest> <phaseId> [--project DIR] [--path DIR]
+  manage-worktrees.py phase-setup <manifest> [--project DIR] [--tree DIR]
   manage-worktrees.py remove <manifest> <phaseId> [--project DIR] [--force]
   manage-worktrees.py sweep  <manifest> [--project DIR] [--apply]
                              [--remove-worktrees] [--delete-branches] [--prune]
@@ -49,6 +50,15 @@ Usage:
   only a tree whose marker names THIS task, refuses a dirty one without `--force`,
   and the sweep never removes one.
 
+  A PHASE CHECKOUT is provisioned as a task tree is: `add` copies the include and
+  runs `executor.worktreeSetup` in the checkout it makes, and `phase-setup` runs it
+  in a checkout that already exists (`--tree`, the git root by default) -- one made
+  by hand, or one made before the setup was declared. Both leave a record of the
+  command and its outcome in the checkout's git directory (`SETUP_RECORD`), and
+  `phase-setup` runs nothing while that record names the configured command as
+  completed. The drive asks `phase-setup` before every gate it launches in the
+  phase checkout.
+
   The verb is mandatory and `sweep` without `--apply` is the read-only half -- the
   same grammar `/audit:logs prune` already uses. `--apply` needs at least one of the
   three verbs; `--apply` alone is a usage error, because "sweep everything" is not
@@ -61,7 +71,7 @@ Exit codes:
   4  it could not be ASKED -- git would not describe the worktrees. NOT 0 with an
      empty list: an unreadable list rendered as "no worktrees" is the clean sheet
      this whole file exists to avoid
-  6  `task-add` only: the tree exists and is marked, but the declared
+  6  `task-add`, `add` and `phase-setup`: the tree exists, but the declared
      `executor.worktreeSetup` failed or timed out in it. COULD-NOT-RUN -- not a red,
      and no attempt is spent on it. The answer carries the setup's exit code, its
      duration and the tail of its output
@@ -128,7 +138,8 @@ INCLUDE_FILE = ".worktreeinclude"
 # siblings' trees.
 NEVER_COPY = ("node_modules",)
 
-VERBS = ("list", "add", "remove", "sweep", "task-add", "task-remove")
+VERBS = ("list", "add", "remove", "sweep", "task-add", "task-remove",
+         "phase-setup")
 
 # The two do-nothing outcomes, worded APART because they are different states of the
 # world and a reader acts on them differently. Folded into one line they would both
@@ -225,8 +236,13 @@ def do_list(git_root, manifest, run=None):
                   "missing": sorted(missing), "examined": len(rows)}
 
 
-def do_add(git_root, manifest, phase_id, path=None, run=None):
-    """(exit, answer) -- create the worktree, after asking OUR questions first.
+def do_add(git_root, manifest, phase_id, path=None, run=None, setup=None,
+           setup_timeout=SETUP_TIMEOUT):
+    """(exit, answer) -- create the worktree, after asking OUR questions first,
+    then provision it as `task-add` provisions a task tree: the include copied in
+    and `setup` run there, its outcome recorded where `phase-setup` reads it
+    (`ensure_tree_setup`), so a gate the drive later runs in this checkout finds
+    the environment already made.
 
     Git's own refusals arrive with three different exit codes -- a non-empty target
     is 128, `-b` on an existing branch is 255, a branch checked out elsewhere is 128
@@ -287,7 +303,7 @@ def do_add(git_root, manifest, phase_id, path=None, run=None):
     # with the worktree and cannot outlive it to authorise removing whatever next
     # occupies the path.
     marker, why = write_provenance(target, phase_id, branch, run=run)
-    return E_OK, {"path": target, "branch": branch, "parent": parent,
+    answer = {"path": target, "branch": branch, "parent": parent,
                   "created": not exists, "argv": argv,
                   "provenance": marker,
                   "provenanceWhy": why,
@@ -298,6 +314,9 @@ def do_add(git_root, manifest, phase_id, path=None, run=None):
                            "worktree (%s), so nothing will reap it automatically - "
                            "which is the safe direction, and you remove it by hand"
                            % (why,))}
+    included = copy_worktree_include(git_root, target)
+    code, set_up = ensure_tree_setup(target, setup, setup_timeout, run=run)
+    return code, dict(set_up, **dict(answer, include=included))
 
 
 def do_remove(git_root, manifest, phase_id, force=False, run=None, path=None,
@@ -683,18 +702,105 @@ def provision(git_root, target, record, answer, setup, setup_timeout, run=None):
         _write_record(target, dict(record, setup=ran["status"]), run=run)
     answer = dict(answer, include=included, setup=ran)
     if ran["status"] in ("failed", "timeout"):
-        # COULD-NOT-RUN, not red: the task's code never executed in this tree, so
-        # nothing about the task is known and no attempt is spent on it.
-        answer["couldNotRun"] = True
-        answer["spendsAttempt"] = False
-        answer["error"] = ("the setup command %s in %s after %.1fs%s; the tree is "
-                           "kept and marked" % (
-                               "timed out" if ran["status"] == "timeout"
-                               else "exited %s" % (ran["exitCode"],),
-                               target, ran["seconds"],
-                               ": " + ran["output"][-300:] if ran["output"] else ""))
-        return E_SETUP, answer
+        return E_SETUP, dict(answer, **setup_failed(ran, target, "kept and marked"))
     return E_OK, answer
+
+
+def setup_failed(ran, target, kept):
+    """The fields a setup that failed or timed out in `target` adds to an answer.
+
+    COULD-NOT-RUN, not red: no code under test executed in this tree, so nothing
+    about the task or the base is known and no attempt is spent on it. `kept`
+    says what is left of the tree."""
+    return {"couldNotRun": True, "spendsAttempt": False,
+            "error": "the setup command %s in %s after %.1fs%s; the tree is %s" % (
+                "timed out" if ran["status"] == "timeout"
+                else "exited %s" % (ran["exitCode"],),
+                target, ran["seconds"],
+                ": " + ran["output"][-300:] if ran["output"] else "", kept)}
+
+
+# --- the phase checkout's setup ---------------------------------------------------
+
+# WHERE A PHASE CHECKOUT SAYS ITS SETUP RAN: a file in the checkout's own git
+# directory (`git rev-parse --absolute-git-dir` - `.git` for the main tree, the
+# admin directory for a linked one), so it is never a working-tree file a gate
+# or a commit could see, it dies with a linked checkout, and a checkout made by
+# hand has none until `phase-setup` writes it. A task tree records its setup on
+# its marker instead (`provision`); the two never share a file.
+SETUP_RECORD = "audit-setup.json"
+
+
+def setup_record_path(tree, run=None):
+    """(path, why) -- where `tree`'s setup record lives, or (None, why) when git
+    cannot name the tree's git directory."""
+    code, out, err = _wt._runner(run)(tree, ["rev-parse", "--absolute-git-dir"])
+    found = (out or "").strip() if code == 0 else ""
+    if not found:
+        return None, ((err or out or "").strip()
+                      or "git rev-parse --absolute-git-dir answered nothing")
+    return os.path.join(found, SETUP_RECORD), ""
+
+
+def read_setup_record(path):
+    """The record at `path` as a dict, or None when there is none or it cannot be
+    read - either way it says nothing ran, and the setup runs again."""
+    try:
+        with io.open(path, encoding="utf-8") as fh:
+            body = json.load(fh)
+    except Exception:
+        return None
+    return body if isinstance(body, dict) else None
+
+
+def setup_holds(record, setup):
+    """True when `record` says `setup` - this exact command - completed. A
+    record naming another command is a setup the checkout has not had."""
+    return bool(record) and record.get("command") == setup \
+        and record.get("status") == "ran"
+
+
+def ensure_tree_setup(tree, setup, setup_timeout=SETUP_TIMEOUT, run=None):
+    """(exit, answer) -- `setup` run in the checkout `tree` unless its record
+    already names it as completed, and the outcome recorded.
+
+    No setup configured is nothing to run and no record to read: `none`, exit 0.
+    A setup that fails or times out is `E_SETUP` with `setup_failed`'s fields,
+    and its record says so, so the next ask runs it again. A record that cannot
+    be written is named (`recordWhy`) and costs only a second run of the setup
+    next time."""
+    if not setup:
+        return E_OK, {"path": tree, "setup": run_setup(None, tree)}
+    path, why = setup_record_path(tree, run=run)
+    if path is None:
+        return E_NO_BASIS, {"path": tree, "error": "cannot find the git directory "
+                            "of %s, so whether its setup ran is unknown: %s"
+                            % (tree, why)}
+    held = read_setup_record(path)
+    if setup_holds(held, setup):
+        return E_OK, {"path": tree, "record": path, "setup": {
+            "command": setup, "status": SETUP_KEPT, "exitCode": None,
+            "seconds": 0.0, "output": "",
+            "recorded": "ran at %s" % (held.get("at"),)}}
+    ran = run_setup(setup, tree, timeout=setup_timeout)
+    answer = {"path": tree, "record": path, "setup": ran,
+              "recordWhy": write_setup_record(path, ran)}
+    if ran["status"] in ("failed", "timeout"):
+        return E_SETUP, dict(answer, **setup_failed(ran, tree, "kept"))
+    return E_OK, answer
+
+
+def write_setup_record(path, ran):
+    """"" once `ran`'s command and outcome are written to `path`, else why not."""
+    body = {"createdBy": _wt.PROVENANCE_MARK, "command": ran["command"],
+            "status": ran["status"], "exitCode": ran["exitCode"],
+            "seconds": ran["seconds"], "at": _utc_stamp.utc_stamp()}
+    try:
+        with io.open(path, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(body, indent=2, sort_keys=True) + "\n")
+    except Exception as exc:
+        return "%s" % (exc,)
+    return ""
 
 
 def adopt_task_tree(git_root, path, held, setup, setup_timeout, run=None):
@@ -874,7 +980,8 @@ def render(verb, answer, out=print):
             % (answer["examined"],
                answer["examined"] - len(answer["strangers"])))
         return
-    for key in ("path", "task", "base", "branch", "parent", "removed", "note"):
+    for key in ("path", "task", "base", "branch", "parent", "removed", "note",
+                "error"):
         if answer.get(key):
             out("  %-8s %s" % (key + ":", answer[key]))
     inc = answer.get("include")
@@ -887,7 +994,7 @@ def render(verb, answer, out=print):
     if ran is not None:
         out("  setup:   %s" % ("none configured (executor.worktreeSetup is absent)"
                               if ran["status"] == "none" else
-                              "completed when the tree was made (%s); not run "
+                              "completed already (%s); not run "
                               "again" % (ran.get("recorded"),)
                               if ran["status"] == SETUP_KEPT else
                               "%s in %.1fs: %s" % (ran["status"], ran["seconds"],
@@ -929,6 +1036,10 @@ def build_parser():
     ta.add_argument("task")
     ta.add_argument("--base", default=None)
     ta.add_argument("--path", default=None)
+    ps = sub.add_parser("phase-setup", parents=[common],
+                        help="run executor.worktreeSetup in a phase checkout "
+                             "unless its record says it completed there")
+    ps.add_argument("--tree", default=None)
     tr = sub.add_parser("task-remove", parents=[common],
                         help="remove the worktree marked for one task")
     tr.add_argument("task")
@@ -999,15 +1110,21 @@ def main(argv, out=print):
             "worktrees can be established. Nothing was changed.")
         return E_NO_BASIS
 
-    if args.verb == "list":
-        code, answer = do_list(git_root, manifest)
-    elif args.verb == "add":
-        code, answer = do_add(git_root, manifest, args.phase, path=args.path)
-    elif args.verb == "task-add":
+    setup = None
+    if args.verb in ("add", "task-add", "phase-setup"):
         setup, setup_why = read_worktree_setup(project)
         if setup_why:
             out("[worktrees] %s" % (setup_why,))
             return E_FAIL
+    if args.verb == "list":
+        code, answer = do_list(git_root, manifest)
+    elif args.verb == "add":
+        code, answer = do_add(git_root, manifest, args.phase, path=args.path,
+                              setup=setup)
+    elif args.verb == "phase-setup":
+        code, answer = ensure_tree_setup(os.path.abspath(args.tree or git_root),
+                                         setup)
+    elif args.verb == "task-add":
         code, answer = do_task_add(git_root, manifest, args.task, args.base,
                                    project=project, path=args.path, setup=setup)
     elif args.verb == "task-remove":

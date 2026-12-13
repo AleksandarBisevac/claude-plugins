@@ -614,6 +614,72 @@ def _env_cases(check, root):
           "caller can say it", cmd is None and why, repr((cmd, why)))
     check("su11 no config file at all is a plain none, with no reason",
           M.read_worktree_setup(os.path.join(root, "nowhere")) == (None, ""))
+    _phase_setup_cases(check, root, proj)
+
+
+def _phase_setup_cases(check, root, proj):
+    """A PHASE checkout is provisioned as a task tree is: `add` runs the setup in
+    the checkout it makes and records it in that checkout's git directory, and
+    `ensure_tree_setup` (the `phase-setup` verb) runs it again only when that
+    record is absent, names another command, or says it did not complete. The
+    setup appends a line per run, so a run is COUNTED, not just found."""
+    phase_tree = os.path.join(root, "envphase")
+    cmd = _py("open('phase-setup.txt','a').write('ran\\n')")
+    try:
+        code, ans = M.do_add(proj, TASK_PLAN, "P1", path=phase_tree, setup=cmd)
+    except TypeError as exc:
+        code, ans = None, {"error": "do_add takes no setup: %s" % (exc,)}
+    mark = os.path.join(phase_tree, "phase-setup.txt")
+
+    def runs():
+        if not os.path.isfile(mark):
+            return 0
+        with open(mark) as fh:
+            return fh.read().count("ran")
+
+    git_dir = _g(phase_tree, "rev-parse", "--absolute-git-dir")[1] \
+        if os.path.isdir(phase_tree) else ""
+    record = M.read_setup_record(os.path.join(git_dir, M.SETUP_RECORD)) \
+        if git_dir and hasattr(M, "SETUP_RECORD") else None
+    check("ps1 `add` over a config with executor.worktreeSetup runs the setup ONCE "
+          "in the new phase checkout and records the command as completed in that "
+          "checkout's git directory",
+          code == M.E_OK and runs() == 1
+          and not os.path.exists(os.path.join(proj, "phase-setup.txt"))
+          and (record or {}).get("command") == cmd
+          and (record or {}).get("status") == "ran", repr((code, ans, record))[:400])
+    if not hasattr(M, "ensure_tree_setup"):
+        check("ps0 the phase checkout's setup check exists", False,
+              "no ensure_tree_setup")
+        return
+    code, ans = M.ensure_tree_setup(phase_tree, cmd)
+    check("ps2 a checkout whose record names the configured command as completed "
+          "is not set up again", code == M.E_OK and runs() == 1
+          and (ans.get("setup") or {}).get("status") == M.SETUP_KEPT, repr(ans)[:300])
+    other = _py("open('phase-setup.txt','a').write('ran\\n') or None")
+    code, ans = M.ensure_tree_setup(phase_tree, other)
+    check("ps3 ...a record naming a DIFFERENT command is a setup the checkout has "
+          "not had, so it runs", code == M.E_OK and runs() == 2, repr(ans)[:300])
+    code, ans = M.ensure_tree_setup(phase_tree, _py("import sys;sys.exit(4)"))
+    check("ps4 a setup that fails in the phase checkout is could-not-run, with "
+          "its own exit code", code == M.E_SETUP and ans.get("couldNotRun") is True
+          and (ans.get("setup") or {}).get("exitCode") == 4, repr(ans)[:300])
+    code, ans = M.ensure_tree_setup(phase_tree, other)
+    check("ps5 ...and the record it left does not count as completed: the next ask "
+          "runs the setup again", code == M.E_OK and runs() == 3, repr(ans)[:300])
+    bare = os.path.join(root, "envphase-bare")
+    code, ans = M.do_add(proj, dict(TASK_PLAN, phases=[dict(
+        TASK_PLAN["phases"][0], id="P9", branch="audit/p9-nine")]), "P9",
+        path=bare, setup=None)
+    bare_dir = _g(bare, "rev-parse", "--absolute-git-dir")[1] \
+        if os.path.isdir(bare) else ""
+    check("ps6 no setup configured is nothing to run and no record written",
+          code == M.E_OK and (ans.get("setup") or {}).get("status") == "none"
+          and bare_dir and not os.path.exists(os.path.join(bare_dir, M.SETUP_RECORD)),
+          repr((code, ans))[:300])
+    for made in (phase_tree, bare):
+        if os.path.isdir(made):
+            _g(proj, "worktree", "remove", "--force", made)
 
 
 def _run_cases(check, root):

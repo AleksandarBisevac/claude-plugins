@@ -13058,8 +13058,14 @@ def chosen_task_gate(ctx, phase, task, tree=None, manifest=None):
     (`background_gate`). A launch already marked is always read back. The
     gate's steps are read off `manifest`, the plan as loaded from disk when
     the caller holds none. A fix leg the held proof left to the gate goes
-    beside a gate launched here when it fits (`fix_beside_due`)."""
+    beside a gate launched here when it fits (`fix_beside_due`). A gate with
+    no `tree` runs in the phase checkout, so the checkout's setup is made
+    first (`phase_setup_stop`)."""
     if not isinstance(read_launch(ctx, task), dict):
+        if tree is None:
+            stop = phase_setup_stop(ctx)
+            if stop is not None:
+                return stop, None
         if manifest is None:
             manifest = _mio.load_manifest(ctx["manifest"])
         # A setting the reader cannot use leaves nothing out here; the runner
@@ -13073,6 +13079,43 @@ def chosen_task_gate(ctx, phase, task, tree=None, manifest=None):
             return launch_fix_beside(ctx, phase, task, why), None
         return launch_gate(ctx, phase, task, tree, why=why), None
     return background_gate(ctx, phase, task, tree)
+
+
+def phase_setup_stop(ctx):
+    """None once the phase checkout holds `executor.worktreeSetup`'s
+    environment, else the stop that says why no gate ran there.
+
+    `manage-worktrees.py add` provisions a checkout it makes, but a checkout
+    made by hand, or before the setup was declared, never had it - and a gate
+    run there measures the missing environment (`npx vitest` with no
+    `node_modules`), not the code. So before any gate the drive launches in the
+    phase checkout, `phase-setup` reads the record the setup leaves in the
+    checkout's git directory and runs the setup when that record is absent,
+    names another command, or says it did not complete. A setup that fails or
+    times out is could-not-run: no gate runs, so no red is charged to the task
+    or the base. No setup configured is nothing to run, and no verb is
+    started for it; a value the verb cannot use is its refusal, relayed."""
+    executor = (ctx.get("config") or {}).get("executor")
+    if not isinstance(executor, dict) or "worktreeSetup" not in executor:
+        return None
+    code, out, err = run_verb(ctx, "manage-worktrees.py", [
+        "phase-setup", ctx["manifest"], "--project", ctx["project"],
+        "--tree", ctx["gitRoot"], "--json"])
+    try:
+        made = json.loads(out)
+    except ValueError:
+        made = {}
+    made = made if isinstance(made, dict) else {}
+    if code == SETUP_FAILED:
+        return _stopped(ctx, "the phase checkout's setup did not complete, so "
+                        "no gate ran there - could not run, not red, and nothing "
+                        "is charged to the task or the base; the next run sets "
+                        "it up again: %s" % (_clip(made.get("error") or "", 200),))
+    if code != 0:
+        return relay_refusal(ctx, "manage-worktrees.py", code, out + err)
+    if (made.get("setup") or {}).get("status") == "ran":
+        ctx["did"].append("setup ran in the phase checkout")
+    return None
 
 
 def gate_said(ctx, subject, argv, phase_gate=False, why=None, beside=None,
@@ -13821,8 +13864,9 @@ TASK_INTEGRATED, TASK_INTEGRATION_REFUSED = "task.integrated", "task.integration
 # which is what goes red if either drifts.
 INTEGRATE_REFUSED, INTEGRATE_DECIDE = 1, 3
 INTEGRATION_STATE = "audit-wave-integration.json"
-# `manage-worktrees.py task-add`'s exit when the tree was made and its declared
-# setup failed in it: could-not-run, never a red.
+# `manage-worktrees.py`'s exit when a tree - a task's, from `task-add`, or the
+# phase checkout, from `phase-setup` - stands and its declared setup failed in
+# it: could-not-run, never a red.
 SETUP_FAILED = 6
 TASK_TREE_ADVANCED = "task.tree.advanced"
 # Returned by `wave_step` when no wave applies, so the serial step runs; None
@@ -19655,11 +19699,15 @@ def chosen_phase_gate(ctx, phase, head, named=()):
     launch marked with no launch token, whose run cannot be named. `named` is
     the sign-off's phase mark (`held_names`): the runs this drive saw the
     phase gate record at `head`, the only ones a run here may repeat, beside
-    a background run's own receipt."""
+    a background run's own receipt. The phase checkout's setup is made before
+    a gate is run or launched there (`phase_setup_stop`)."""
     launched = read_launch(ctx)
     if not isinstance(launched, dict) or launched.get("head") != head \
             or not launched.get("launch"):
         spend_launch(ctx)
+        stop = phase_setup_stop(ctx)
+        if stop is not None:
+            return stop, None
         failed = derive_phase_gate(ctx, phase)
         if failed is not None:
             return None, failed
