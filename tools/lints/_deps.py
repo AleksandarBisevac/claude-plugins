@@ -3057,6 +3057,11 @@ OTHER_WRITERS = (
      "<write>",
      "the untracked files `.worktreeinclude` names, copied into a new task "
      "tree"),
+    ("scripts/git/manage-worktrees.py", "ensure_tree_setup",
+     "manage-worktrees.write_setup_record",
+     "the setup record of a checkout's `executor.worktreeSetup` run (command, "
+     "status, exit code, seconds), at `setup_record_path`'s place in that "
+     "checkout's git directory - never a plan file"),
     ("scripts/governance/audit-journal.py", "cmd_merge",
      "_journal_io.write_merged",
      "the conflicted journal or evidence file named on the command line, "
