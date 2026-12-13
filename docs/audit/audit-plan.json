@@ -14197,7 +14197,8 @@
       "P209.6-9dw",
       "P209.8-9dw",
       "P210.20-meb",
-      "P212.6"
+      "P212.6",
+      "P212.10-wn7"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -14664,7 +14665,8 @@
       "P205.7-ex3",
       "P208.10-z1w",
       "P209.3-9dw",
-      "P210.20-meb"
+      "P210.20-meb",
+      "P212.10-wn7"
     ],
     "tests/test__doctor_ado.py": [
       "P131.1"
@@ -21035,6 +21037,22 @@
       "reportedAt": "2026-12-13T16:46:20Z",
       "reportedBy": null,
       "description": "P212.6 declared plugins/audit/agents/audit-reviewer.md; its derived gate held the suites of its code files but not measure-context.py --gate nor tests/test_audit_task.py (fb15), the readers that measure that page. The breach was found only by P212.7 gate-red-base. Expected: a task declaring a page measure-context loads has that gate (or the suites that run it) in its derived gate.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-144-wn7",
+      "title": "The writer-table lint is red at the phase head: ensure_tree_setup writes a setup record no table classifies",
+      "status": "open",
+      "severity": "med",
+      "reportedAt": "2026-12-13T16:55:33Z",
+      "reportedBy": null,
+      "description": "P212.5 added ensure_tree_setup (scripts/git/manage-worktrees.py), which writes through write_setup_record; tests/test__deps.py pw1 fails at 878a18af7 because no PLAN_WRITERS or OTHER_WRITERS row classifies it. Its task gate did not run tests/test__deps.py (same class as BUG-143-wn7).",
       "repro": null,
       "expected": null,
       "actual": null,
