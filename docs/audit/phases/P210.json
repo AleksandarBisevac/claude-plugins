@@ -13244,7 +13244,8 @@
       "description": "`ci_dispatch`'s result is ignored. When the push or `gh workflow run` fails, it appends 'CI not dispatched: …' to `did`, and the stop still says 'a run at the head %s is dispatched'. The stop text then claims something false. No case covers the failure.\n\nResolution asked: Have `ci_dispatch` return whether it dispatched, and word the stop from that. Add a case with a failing push.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
-        "tests/test_drive_phase.py"
+        "tests/test_drive_phase.py",
+        "PLUGIN-BUILD-GUIDE.md"
       ],
       "tests": {
         "mode": "tdd",
@@ -13280,6 +13281,22 @@
         {
           "at": "2026-12-13T08:02:40Z",
           "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)"
+        },
+        {
+          "at": "2026-12-13T08:04:05Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/drive-phase.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-13T08:04:09Z",
+          "text": "it parses the drive's evidence-writing sites; this change adds no evidence row writer",
+          "waives": "tests/test__evidence_io.py"
+        },
+        {
+          "at": "2026-12-13T08:04:13Z",
+          "text": "it reads case ids from the suite's source; cases are added, none renamed",
+          "waives": "tools/affected.py"
         }
       ],
       "fixes": [
@@ -13293,7 +13310,8 @@
       "description": "When the head equals the sha CI graded red, the only way on is 'add a task that fixes it'. An infrastructure or flaky red, such as a timed-out job, has no drive path that re-runs CI at the same head. It needs a new commit or a hand edit, which recreates a small version of the deadlock this task removes.\n\nResolution asked: Offer a same-head re-dispatch as the way on for non-failure conclusions such as `timed_out`. Alternatively, name the person's way to close the record.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
-        "tests/test_drive_phase.py"
+        "tests/test_drive_phase.py",
+        "PLUGIN-BUILD-GUIDE.md"
       ],
       "tests": {
         "mode": "tdd",
@@ -13329,6 +13347,22 @@
         {
           "at": "2026-12-13T08:02:45Z",
           "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)"
+        },
+        {
+          "at": "2026-12-13T08:04:18Z",
+          "reader": "PLUGIN-BUILD-GUIDE.md",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: PLUGIN-BUILD-GUIDE.md reads plugins/audit/scripts/governance/drive-phase.py - a section headed by its path"
+        },
+        {
+          "at": "2026-12-13T08:04:23Z",
+          "text": "it parses the drive's evidence-writing sites; this change adds no evidence row writer",
+          "waives": "tests/test__evidence_io.py"
+        },
+        {
+          "at": "2026-12-13T08:04:27Z",
+          "text": "it reads case ids from the suite's source; cases are added, none renamed",
+          "waives": "tools/affected.py"
         }
       ],
       "fixes": [
@@ -13578,6 +13612,31 @@
         {
           "at": "2026-12-13T08:03:06Z",
           "text": "no tests.add clause for P210-R18: no test file is named, placed or mapped for it; name the case with `scope --tests-add \"<path>: <what it asserts>\"`"
+        },
+        {
+          "at": "2026-12-13T08:04:30Z",
+          "text": "the fix bounds one wait inside the sweep; it rewords no quoted text, renames no case and moves no definition",
+          "waives": "plugins/audit/scripts/governance/stamp-verification.py"
+        },
+        {
+          "at": "2026-12-13T08:04:36Z",
+          "text": "the fix bounds one wait inside the sweep; it rewords no quoted text, renames no case and moves no definition",
+          "waives": "tests/test__runner_collects.py"
+        },
+        {
+          "at": "2026-12-13T08:04:42Z",
+          "text": "the fix bounds one wait inside the sweep; it rewords no quoted text, renames no case and moves no definition",
+          "waives": "tests/test_stamp_verification.py"
+        },
+        {
+          "at": "2026-12-13T08:04:48Z",
+          "text": "the fix bounds one wait inside the sweep; it rewords no quoted text, renames no case and moves no definition",
+          "waives": "tools/affected.py"
+        },
+        {
+          "at": "2026-12-13T08:04:54Z",
+          "text": "the fix bounds one wait inside the sweep; it rewords no quoted text, renames no case and moves no definition",
+          "waives": "tools/prove-gates.py"
         }
       ],
       "fixes": [
