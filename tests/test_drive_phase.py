@@ -5569,6 +5569,46 @@ def _no_json_one_gate_case(check, M, bindir, log, edit):
           and body.get("writerClaim") == _said("all of it", (1, 2, 3)))
 
 
+def _no_json_prose_after_case(check, M, bindir, log, edit):
+    """A writer whose complete answer is followed by a note is graded no-json,
+    and the decision's why and the prompt it is resumed with both carry the
+    parser's reason once, instead of one `no-json` per clause."""
+    root, mpath = _tdd_writer_repo("wc-prose", (_wf_gate(),), _WC_DESCRIPTION)
+    _signal_next(M, root, mpath)
+    note = "Note: the docs were left alone."
+    _code, line = _writer_round(
+        M, root, mpath, bindir, log, "0.59", edit=edit,
+        result="%s\n%s" % (_answer_json((1, 2, 3)), note))
+    _argv, fed_text = _clause_prompt(M, root, mpath)
+    stops = [d for d in _event_rows(root, "drive.stop")
+             if d.get("decision") == "clauses-uncovered-writer"]
+    why = str(stops[0].get("basis")) if stops else ""
+    answered = [d for d in _event_rows(root, "drive.answer")
+                if d.get("decision") == "clauses-uncovered-writer"]
+    given = str(answered[0].get("reason")) if answered else ""
+    lines = fed_text.splitlines()
+    head = lines.index(M.CLAUSES_UNCOVERED_HEAD) if M.CLAUSES_UNCOVERED_HEAD in lines else -1
+    after = [ln for ln in lines[head + 1:] if ln.strip()] if head >= 0 else []
+    first = after[0] if after else ""
+    # Red before: the why was `clause 1: no-json; clause 2: no-json; ...` and the
+    # prompt's first line under its heading was the clause list's own, so the
+    # writer was never told which mistake it had made.
+    check("wk15 a complete answer followed by a note is resumed with the "
+          "parser's reason once: the stop's why names the prose after the JSON "
+          "and says no-json once, and the first line under the prompt's heading "
+          "says it too: %r" % ((line, why, first, given),),
+          len(stops) == 1 and "prose follow" in why
+          and why.count("no-json") == 1 and "clause 1: no-json" not in why
+          and "put any note before the JSON" in first
+          and first.startswith("Your last message")
+          and "clause 1:" not in first
+          # the answer row carries the parser's reason too, clipped to the
+          # journal's value limit and led by the drive's own mark
+          and len(answered) == 1 and given.startswith(M.NO_JSON_REASON)
+          and "prose follow" in given
+          and len(given) <= M._journal_io.MAX_VALUE_CHARS)
+
+
 def _no_json_clause_cases(check, M, bindir, log, edit):
     """A writer's last message with no readable JSON answer has graded nothing,
     so the drive resumes the session itself, once per start, recording the stop
@@ -5598,7 +5638,8 @@ def _no_json_clause_cases(check, M, bindir, log, edit):
           and _filed_body(bare_path, "P1.1") is None
           and len(stops) == 1 and len(answers) == 1
           and answers[0].get("word") == "resume"
-          and answers[0].get("reason") == M.NO_JSON_REASON)
+          and str(answers[0].get("reason")).startswith(M.NO_JSON_REASON)
+          and "does not end with a JSON object" in str(answers[0].get("reason")))
     before = _gate_rows_before_resume(bare)
     # Red before: the task gate ran in full over the writer's tree, its
     # `task.testEvidence` row journaled, and only then was the answer read and
@@ -5608,6 +5649,7 @@ def _no_json_clause_cases(check, M, bindir, log, edit):
           "row ahead of it: %r" % (before,),
           before == (True, 0))
     _no_json_one_gate_case(check, M, bindir, log, edit)
+    _no_json_prose_after_case(check, M, bindir, log, edit)
 
     _code_b, line_b = _writer_round(M, bare, bare_path, bindir, log, "0.58",
                                     edit={}, result="still all of it, no JSON")
@@ -5615,11 +5657,12 @@ def _no_json_clause_cases(check, M, bindir, log, edit):
     answers_b = [d for d in _event_rows(bare, "drive.answer")
                  if d.get("decision") == "clauses-uncovered-writer"]
     check("wk8 a second message with no JSON on the same start is asked, not "
-          "resumed again: the decision is `clauses-uncovered-writer` with all "
-          "three clauses named, its answers resume and block, and no second "
+          "resumed again: the decision is `clauses-uncovered-writer` with the "
+          "parser's reason said once, its answers resume and block, and no second "
           "answer is in the journal: %r" % ((line_b, said_b[-300:], answers_b),),
           "clauses-uncovered-writer" in line_b
-          and "clause 1:" in said_b and "clause 3:" in said_b
+          and said_b.count("no-json") == 1
+          and "the message does not end with a JSON object" in said_b
           and "--answer resume|block" in said_b and len(answers_b) == 1
           and _filed_body(bare_path, "P1.1") is None)
 

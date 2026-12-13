@@ -8109,7 +8109,14 @@ both rather than in either - two entry points may not load each other. `check(cl
 changed, root)` reads the JSON object the message ends with and returns `covered`, or a `gaps` list
 with one record per clause: `no-answer`, `malformed`, `path-not-in-diff` (with the `path`), or, for
 every clause at once, `no-json`. **A missing or unparsable object is never covered**, and an object
-followed by more prose is not the answer, because the closing line asks for it last. The check reads
+followed by more prose is not the answer, because the closing line asks for it last. `no-json` is one
+cause for all the clauses, so it is reported once, with the parser's reason: `parse_answer` tells a
+complete object that has text after it (it counts that text, quotes its start and says to put any note
+before the JSON) from a message with no object that parses. `gap_summary` is that one sentence when
+every gap is `no-json` - and `clauses-uncovered`'s why carries it - and `resume_text` puts the reason
+on its first line, ahead of the clause list; the writer's closing line says the object must be the last
+thing in the message. The drive's own `resume` answer carries `NO_JSON_REASON` followed by the
+parser's reason, clipped to the journal's value limit, so the answer row says which mistake the writer made. The check reads
 whether each clause was answered and whether the cited path changed - never whether the cited line
 delivers the clause, which the recorded gate and the reviewer judge. `delivered: false` with a reason
 is an answer, listed as `declined`. A gap - read by `writer_answer` before the task gate is launched, so a resumed round is what

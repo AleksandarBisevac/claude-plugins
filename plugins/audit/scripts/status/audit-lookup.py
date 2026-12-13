@@ -871,7 +871,10 @@ def writer_closing_line(task):
             "per acceptance clause, keyed by the clause's number: %s. Each entry "
             "is {\"delivered\": true, \"file\": \"<path>\", \"line\": <number>} "
             "naming the file and line that deliver the clause, or "
-            "{\"delivered\": false, \"reason\": \"<why it is not delivered>\"}."
+            "{\"delivered\": false, \"reason\": \"<why it is not delivered>\"}. "
+            "The JSON object must be the last thing in your message - put any "
+            "note before it, because text after the object makes the whole "
+            "message unreadable as an answer."
             % (", and ".join(parts),))
 
 

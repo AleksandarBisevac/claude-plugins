@@ -129,6 +129,55 @@ def _verdict_cases(check):
           "object - the fence is not text the writer answered with: %r"
           % (fenced["gaps"],), fenced["covered"] is True)
 
+    note = "Note: I also touched the docs, nothing else changed."
+    fenced_note = "Done.\n```json\n%s\n```\n%s" % (good, note)
+    got, why = M.parse_answer(fenced_note)
+    # Red before: the generic `the message does not end with a JSON object`,
+    # which sent a writer holding a complete object to look for a fault in it.
+    check("cc5c a complete fenced object followed by a prose line is refused "
+          "with a reason that says prose follows a JSON object that parses, "
+          "counts it and quotes its start - not the generic one: %r" % (why,),
+          got is None and why is not None
+          and "a JSON object parses" in why
+          and "%d characters of prose" % (len(note),) in why
+          and json.dumps(note[:40].rstrip() + "...") in why
+          and "put any note before the JSON" in why
+          and "does not end with" not in why)
+    plain_prose = M.parse_answer("I finished everything and it all passes.")[1]
+    unparsable = M.parse_answer('Done.\n{"1": {"delivered": true, ')[1]
+    # THE OTHER DIRECTION: the new reason must not fire when no object parses,
+    # or every no-JSON message would be told to move a note that is not there.
+    check("cc5d a message with no object that parses keeps the generic reasons, "
+          "not the prose-after-JSON one: %r" % ((plain_prose, unparsable),),
+          plain_prose == "the message does not end with a JSON object"
+          and "prose follow" not in plain_prose and "prose follow" not in unparsable)
+    # THE ALLOW CASE: the fence rule is unchanged - an object closed by its fence
+    # is the answer, whether or not a note sits ABOVE it.
+    closed, closed_why = M.parse_answer("A note first.\n```json\n%s\n```\n" % (good,))
+    check("cc5e a message ending with the JSON inside a closing code fence "
+          "parses, a note before it or not: %r" % (closed_why,),
+          closed == _full(PATHS) and closed_why is None
+          and M.parse_answer("```\n%s\n```" % (good,))[0] == _full(PATHS))
+
+    said = M.check(clauses, fenced_note, PATHS)
+    summary = M.gap_summary(said)
+    check("cc5f when every gap is no-json the summary says it once with the "
+          "parser's reason, not once per clause without it: %r" % (summary,),
+          summary.count("no-json") == 1 and "prose follow" in summary
+          and "clause 1" not in summary)
+    mixed = M.check(clauses, _answer(**{k: v for k, v in _full(PATHS).items()
+                                        if k != "4"}), PATHS)
+    check("cc5g a result with a clause answered keeps one clause per gap and "
+          "no no-json sentence: %r" % (M.gap_summary(mixed),),
+          M.gap_summary(mixed) == "clause 4: no-answer"
+          and M.no_json_reason(mixed) is None)
+    lines = M.resume_text(said, clauses).splitlines()
+    check("cc5h the resume text's first line is the parser's reason, ahead of "
+          "the clause list: %r" % (lines[:2],),
+          "prose follow" in lines[0] and lines[1].startswith("These acceptance")
+          and lines[2].startswith("clause 1:")
+          and sum(ln.count("prose follow") for ln in lines) == 1)
+
     broken = _full(PATHS)
     broken["1"] = "yes, delivered"
     broken["2"] = {"delivered": True, "line": 4}

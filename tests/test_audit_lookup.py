@@ -2478,6 +2478,12 @@ def _writer_prompt_cases(check):
           "clauses 1 to 2" in closing and "clauses 3 to 5" in closing
           and "(1) to (3)" in closing and "delivered" in closing
           and "reason" in closing)
+    # Red before: the line asked only to finish with one JSON object, and a
+    # writer that put a note after it was graded no-json three sessions running.
+    check("wp7b the closing line says the JSON object must be the last thing in "
+          "the message and that a note goes before it: %r" % (closing,),
+          "must be the last thing in your message" in closing
+          and "put any note before it" in closing)
     check("wp8 the clause list the closing line is built from, read straight "
           "off the task: %r" % ([(c["n"], c["kind"]) for c in M.task_clauses(
               man["phases"][0]["tasks"][0])],),

@@ -8145,19 +8145,28 @@ def clauses_uncovered(ctx, task, result, clauses, left=(), short=None):
         return answered_by_drive(ctx, dict(
             {"decision": "clauses-uncovered-writer", "task": task["id"],
              "start": start_key(task), "why": why, "kind": NO_JSON_KIND},
-            **extra), "resume", NO_JSON_REASON)
+            **extra), "resume", _no_json_answer_reason(result))
     return decision(ctx, "clauses-uncovered-writer", task, why, extra=extra)
+
+
+def _no_json_answer_reason(result):
+    """`NO_JSON_REASON` and the parser's reason after it, the reason clipped so
+    the pair fits the journal's per-value clip."""
+    cause = _cc.no_json_reason(result)
+    room = _journal_io.MAX_VALUE_CHARS - len(NO_JSON_REASON)
+    return NO_JSON_REASON + _clip(cause if cause is not None else "", room)
 
 
 # The kind of round a resume sent with no model turn is (`clauses_uncovered`):
 # a writer message holding no readable JSON answer. It is read off the start's
 # hand-outs to take that resume once per start, and `cap_note` names it.
 NO_JSON_KIND = "clause coverage, no JSON answer"
-# The reason the drive's own `resume` is recorded with, beside the stop: short
-# enough that the journal's per-value clip (`_journal_io.MAX_VALUE_CHARS`) keeps
-# it whole, since it is the one word on the row saying no model or owner gave it.
-NO_JSON_REASON = ("the drive's own answer: the writer's last message held no "
-                  "readable JSON answer; resumed once on this start")
+# The reason the drive's own `resume` is recorded with, beside the stop: this
+# lead is the one thing on the row saying no model or owner gave the answer, and
+# `clauses_uncovered` appends the parser's reason after it, clipped so the whole
+# stays inside the journal's per-value clip (`_journal_io.MAX_VALUE_CHARS`) -
+# the row says which mistake the writer made, and the lead is never what is cut.
+NO_JSON_REASON = "the drive's own answer, no readable JSON: "
 
 
 # The runner's word for a result that ended on the session's own message

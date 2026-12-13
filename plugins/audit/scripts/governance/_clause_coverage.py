@@ -60,6 +60,9 @@ _output.install_path()
 
 # --- the clauses ----------------------------------------------------------------
 ACCEPTANCE_MARK = "Acceptance:"
+# How much of the text after a JSON object a refusal quotes: enough to be
+# recognised as the writer's own note, short enough for a one-line reason.
+QUOTE_CHARS = 40
 
 
 def acceptance_items(description):
@@ -100,29 +103,56 @@ def task_clauses(task):
 
 
 # --- the writer's answer ----------------------------------------------------------
+def _prose_quote(prose):
+    """The start of `prose`, on one line and clipped, quoted for a reason line."""
+    flat = " ".join(prose.split())
+    clipped = flat if len(flat) <= QUOTE_CHARS else flat[:QUOTE_CHARS].rstrip() + "..."
+    return json.dumps(clipped, ensure_ascii=False)
+
+
 def parse_answer(message):
     """`(object, None)` - the JSON object the message ends with - or `(None,
     why)`. The object must be the LAST thing in the message, a closing code
     fence aside: one in the middle of prose is a quotation, and reading it as
     the answer would grade a sentence the writer did not mean as its answer. The
-    outermost object that reaches the end is the one read."""
+    outermost object that reaches the end is the one read.
+
+    A refusal says which of its causes it is, because the writer is told it:
+    a complete object with text after it is not the same mistake as no object
+    at all, and `does not end with a JSON object` sent a writer that had one
+    to look for a fault in its JSON. The text after the last object that
+    parses is counted and its start quoted."""
     body = message.rstrip() if isinstance(message, str) else ""
     if body.endswith("```"):
         body = body[:-3].rstrip()
     if not body:
         return None, "the message is empty"
-    if not body.endswith("}"):
-        return None, "the message does not end with a JSON object"
     decoder = json.JSONDecoder()
+    trailing = None
     start = body.find("{")
     while start >= 0:
         try:
             found, end = decoder.raw_decode(body, start)
         except ValueError:
             found, end = None, 0
-        if isinstance(found, dict) and not body[end:].strip():
+        if not isinstance(found, dict):
+            start = body.find("{", start + 1)
+            continue
+        prose = body[end:].strip()
+        if not prose:
             return found, None
-        start = body.find("{", start + 1)
+        # The closing fence of a fenced object is not prose the writer added.
+        if prose.startswith("```"):
+            prose = prose[3:].strip()
+        if prose:
+            trailing = prose
+        start = body.find("{", end)
+    if trailing is not None:
+        return None, ("a JSON object parses but %d characters of prose follow "
+                      "it (%s); put any note before the JSON"
+                      % (len(trailing), _prose_quote(trailing)))
+    if not body.endswith("}"):
+        return None, "the message does not end with a JSON object"
     return None, "no JSON object that ends the message parses"
 
 
@@ -218,10 +248,26 @@ def check(clauses, message, changed, root=None):
                               key=lambda k: (len(k), k))}
 
 
+def no_json_reason(result):
+    """The parser's reason when EVERY gap is `no-json`, else None. Those gaps
+    share one cause - the message, not any clause - so each carries the same
+    `detail`, and the first is the one to say. A result with no gap, or with
+    one answered clause among the gaps, has no such reason."""
+    gaps = result["gaps"]
+    if gaps and all(g["reason"] == "no-json" for g in gaps):
+        return gaps[0]["detail"]
+    return None
+
+
 def gap_summary(result):
     """One clause per gap, for a decision's one-line reason: the clause number,
     the gap's reason word and the cited path where there is one, in clause
-    order. Short on purpose - the full words go to the writer in `resume_text`."""
+    order. When every gap is `no-json` the cause is the message's, so it is said
+    once with the parser's reason instead of once per clause without it. Short
+    on purpose - the full words go to the writer in `resume_text`."""
+    why = no_json_reason(result)
+    if why is not None:
+        return "no-json (every clause): %s" % (why,)
     return "; ".join("clause %d: %s%s" % (g["n"], g["reason"], (" " + g["path"])
                                             if "path" in g else "")
                      for g in result["gaps"])
@@ -229,12 +275,21 @@ def gap_summary(result):
 
 def resume_text(result, clauses):
     """What to tell the writer: each uncovered clause with its number, its words
-    and what was wrong with its answer. `""` when nothing is uncovered, so a
+    and what was wrong with its answer. A message no answer could be read from
+    leads with the parser's reason, ahead of the clause list, since it is the
+    one thing the writer has to change. `""` when nothing is uncovered, so a
     caller testing the text cannot resume a session with nothing to say."""
     if not result["gaps"]:
         return ""
-    lines = ["These acceptance clauses have no usable answer in your last message:"]
+    lines = []
+    why = no_json_reason(result)
+    if why is not None:
+        lines.append("Your last message holds no answer the drive can read: %s." % (why,))
+    lines.append("These acceptance clauses have no usable answer in your last message:")
     for gap in result["gaps"]:
-        lines.append("clause %d: %s - %s" % (
-            gap["n"], " ".join(gap["text"].split()), gap["detail"]))
+        # The shared cause is on the first line; repeating it under every clause
+        # would bury the clause list under the same sentence.
+        lines.append("clause %d: %s" % (gap["n"], " ".join(gap["text"].split()))
+                     if why is not None else "clause %d: %s - %s" % (
+                         gap["n"], " ".join(gap["text"].split()), gap["detail"]))
     return "\n".join(lines)
