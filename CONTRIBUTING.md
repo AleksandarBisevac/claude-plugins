@@ -266,6 +266,15 @@ python3 tools/sweep-selftests.py tests/test__refs.py tools/where.py
 python3 tools/sweep-selftests.py --jobs 1      # the old serial shape, for a bisect
 ```
 
+A sweep that picks its own width shares it with every other sweep on the machine: off CI,
+each block or file it runs holds one of a machine-wide pool of slot files, locked with
+`flock` and released by the kernel when the holder dies, so two drives' gates started
+together split the cores instead of each taking all of them. The line above its budget line
+says which directory it shares through - or why it could not share, which is the case on Windows - and
+a sweep left waiting says once how many slots it holds and how many the others hold. `--jobs
+N` and `CI=true` opt out and keep their meaning. The `one budget for the machine` comment
+above `slots_dir()` in `tools/sweep-selftests.py` is the statement of it.
+
 ### The sweep slices
 
 Every selftest suite - stdlib only, no deps. Swept, never enumerated: a list drifted three

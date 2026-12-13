@@ -6123,9 +6123,14 @@ hand run that names neither, a `--base-of` measurement and a phase gate the driv
 step. Nor does a run also passed `--share-cores` (`SHARE_CORES_FLAG`, `marks_unattended`): the
 drive passes it to a task gate it launches with a red-first proof beside it, so a runner keeps its
 default width and the cores that leaves idle are the proof's (`drive-phase.py`'s `launch_gate`, below).
-This repository's sweep reads it for its job count alone (`default_jobs`) and drops it from
+This repository's sweep reads it for its job count alone (`default_jobs`) - a count drawn, off CI
+and without `--jobs`, from one pool of slots every sweep on the machine shares (`machine_pool`),
+so several marked gates on one machine together still take every core once - and drops it from
 the children it starts, with the session's other variables. The `um` cases hold the setting in
-both directions.
+both directions. A gate whose red-first stage runs beside its step starts two such sweeps in one
+run; both are top-level, so both draw from that pool (`join_machine`) rather than each taking
+every core, and the `bsb` cases hold it with the stage and the step run together - over the
+pool, and with it switched off, where the same pair goes past the budget.
 
 ### `plugins/audit/scripts/governance/full-gate.py`
 `full-gate.py <manifest> [--project-dir DIR]`, or

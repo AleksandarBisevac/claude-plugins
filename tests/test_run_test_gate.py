@@ -19334,6 +19334,129 @@ def _unattended_mark_cases(check):
         _harness.remove_tree(seen)
 
 
+def _beside_budget_cases(check):
+    """`bsb`: a gate whose red-first stage runs BESIDE its step starts two
+    sweeps at once in one process, and each used to take every core - a
+    stage over a suite green alone in under three minutes ran out its bound
+    round after round. Both are top-level sweeps, so both draw from the
+    machine's one pool (`sweep-selftests.join_machine`, the path the sweep's
+    `main` takes) and between them never run more than its budget. Each step
+    here is a sweep of six one-second files on a budget of four; every file
+    writes the set of files live as it started."""
+    sweep_mod = _loader.load(os.path.join(_output.REPO_ROOT, "tools",
+                                          "sweep-selftests.py"))
+    prefix = getattr(M, "RED_FIRST_PREFIX", "red-first/")
+    if sweep_mod.fcntl is None:
+        _pool, said = sweep_mod.join_machine(
+            False, 4, {sweep_mod.SLOTS_DIR_VAR: tempfile.gettempdir()})
+        check("bsb0 without fcntl the gate's sweeps cannot share a pool, and "
+              "each says it takes its own workers rather than sharing nothing "
+              "silently: %r" % (said,),
+              _pool is None and said.count("not shared") == 1
+              and "fcntl" in said)
+        return
+    box = _harness.fixture_root("rtg-beside-budget-")
+    project = _mini_repo("rtg-beside-budget-repo-")
+
+    def gate_pair(name, slots):
+        """The gate run with the stage beside its step, each a sweep whose
+        pool comes from `join_machine` under `SLOTS_DIR_VAR=slots`. Returns
+        the run's status, every live set a file saw, and what each sweep
+        printed."""
+        root = os.path.join(box, name)
+        live, seen = os.path.join(root, "live"), os.path.join(root, "seen")
+        for sub in ("tests", "live", "seen"):
+            os.makedirs(os.path.join(root, sub))
+        commands = {}
+        for tag in ("A", "B"):
+            paths = []
+            for n in range(6):
+                rel = "tests/%s%d" % (tag.lower(), n)
+                with open(os.path.join(root, rel), "w") as fh:
+                    fh.write("import os, time\n"
+                             "me = '%s-%%d' %% os.getpid()\n"
+                             "open(os.path.join(%r, me), 'w').close()\n"
+                             "here = ' '.join(sorted(os.listdir(%r)))\n"
+                             "open(os.path.join(%r, me), 'w').write(here)\n"
+                             "time.sleep(1.0)\n"
+                             "os.remove(os.path.join(%r, me))\n"
+                             "print('1/1 cases passed')\n"
+                             % (tag, live, live, seen, live))
+                paths.append(rel)
+            driver = os.path.join(root, "drive" + tag)
+            out = os.path.join(root, "said" + tag)
+            # CI IS DROPPED: on a runner the sweep takes no pool at all, and
+            # this is the developer machine several drives share.
+            with open(driver, "w") as fh:
+                fh.write("import importlib.util, json, os, sys\n"
+                         "spec = importlib.util.spec_from_file_location("
+                         "'sweep_under_test', %r)\n"
+                         "m = importlib.util.module_from_spec(spec)\n"
+                         "spec.loader.exec_module(m)\n"
+                         "env = dict(os.environ)\n"
+                         "env.pop('CI', None)\n"
+                         "env[m.SLOTS_DIR_VAR] = %r\n"
+                         "pool, said = m.join_machine(False, 4, env)\n"
+                         "rows = m.sweep(%r, jobs=4, repo=%r, timeout=60, "
+                         "pool=pool)\n"
+                         "with open(%r, 'w') as fh:\n"
+                         "    fh.write(said + json.dumps([r['ok'] for r in "
+                         "rows]))\n"
+                         "sys.exit(0 if all(r['ok'] for r in rows) else 1)\n"
+                         % (sweep_mod.__file__, slots, paths, root, out))
+            commands[tag] = "%s %s" % (shlex.quote(sys.executable),
+                                       shlex.quote(driver))
+        answer = M.run_gate(project, [("unit", commands["B"])],
+                            red_first=[(prefix + "unit", commands["A"])],
+                            red_first_alongside=True,
+                            say=lambda *a, **k: None)
+        views = []
+        for entry in sorted(os.listdir(seen)):
+            with open(os.path.join(seen, entry)) as fh:
+                views.append(fh.read().split())
+        said = []
+        for tag in ("A", "B"):
+            path = os.path.join(root, "said" + tag)
+            if os.path.exists(path):
+                with open(path) as fh:
+                    said.append(fh.read())
+        return answer.get("status"), views, said
+
+    def peak(views):
+        return max([len(v) for v in views] or [0])
+
+    def mixed(views):
+        return len([v for v in views if set(x[0] for x in v) == set("AB")])
+    try:
+        # THE SECOND DIRECTION FIRST: with the pool off the same pair goes
+        # past the budget, or bsb2 could pass on a fixture that never
+        # oversubscribes.
+        status, alone, alone_said = gate_pair("alone", sweep_mod.SLOTS_OFF)
+        check("bsb1 with no machine pool the stage and the step each take a "
+              "budget of four, and together run more than four files at "
+              "once - what the gate's beside stage did to every core: status "
+              "%r, peak %d over %d starts, %r"
+              % (status, peak(alone), len(alone), alone_said),
+              status == "passed" and peak(alone) > 4 and len(alone) == 12
+              and len(alone_said) == 2)
+        slots = os.path.join(box, "slots")
+        status, both, both_said = gate_pair("shared", slots)
+        shared_line = ("machine budget: 4 slots shared with every other sweep "
+                       "on this machine through %s" % (slots,))
+        check("bsb2 the red-first stage and the gate's step, run together, "
+              "each draw from the machine's one pool: each got part of it - "
+              "some file of each ran beside a file of the other - and "
+              "between them never more than four at once: status %r, peak "
+              "%d, %d starts beside the other's, of %d; %r"
+              % (status, peak(both), mixed(both), len(both), both_said),
+              status == "passed" and peak(both) <= 4 and mixed(both) >= 1
+              and len(both) == 12 and len(both_said) == 2
+              and all(s.count(shared_line) == 1 for s in both_said))
+    finally:
+        _harness.remove_tree(project)
+        _harness.remove_tree(box)
+
+
 def _landed_cases(check):
     """`--landed TASK`: the suites the task's COMMIT reaches, run in a clean
     tree with nothing deferred, recorded as a base run.
@@ -19588,6 +19711,7 @@ STAGES = (("swc-block", "_sweep_cases_cases"),
           ("sm-block", "_selection_miss_cases"),
           ("sc-block", "_selection_code_cases"),
           ("um-block", "_unattended_mark_cases"),
+          ("bsb-block", "_beside_budget_cases"),
           ("ldd-block", "_landed_cases"))
 
 

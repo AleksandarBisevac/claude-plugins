@@ -236,7 +236,13 @@ written out twice — here and inlined in `ci.yml` — and the two copies checke
 things: the local one asserted the exit code alone, so a file that exited 0 having asserted
 nothing was green locally and red in CI. `tools/sweep-selftests.py` is the single copy, it
 holds the union of both rules, and it runs the tree across all cores but two — every core
-when `CI=true`, since nobody is typing on a runner. **CI does not run a leg as one job:** each
+when `CI=true`, since nobody is typing on a runner. **Off CI that width is the machine's, not
+the process's:** a sweep that chose its own width takes every slot from a pool all sweeps on
+the machine share — `flock`ed slot files in one per-user directory, freed by the kernel when a
+holder dies — so the gates of several drives on one machine together run no more jobs than one
+sweep would, and a sweep left waiting says so once, with who holds what. `--jobs N` and
+`CI=true` keep their own width. The `one budget for the machine` comment above `slots_dir()` in
+`tools/sweep-selftests.py` is the statement of it. **CI does not run a leg as one job:** each
 leg is a matrix cell split by `--shard I/N`, whose parts deal an ordinary file whole and a
 staged suite block by block, balanced by the per-file and per-block costs in
 `.github/sweep-costs.json` (re-record them with `--record-costs`; a block the table has no
