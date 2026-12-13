@@ -9165,7 +9165,7 @@
     {
       "id": "P210.21-meb",
       "title": "A task gate runs the directory-wide lint suites whose subject the task's files are in",
-      "status": "pending",
+      "status": "in_progress",
       "description": "A task gate runs the suites derived from the task's files (its own suites plus affected/related and affected/walk), but not the directory-wide lints whose subject is every file of a kind - tests/test__deps.py (import layers, git path base, register citations, doc prose numbers), tests/test__output_lints.py (house style, path preamble, prose numbers) and similar - unless the task happens to name them. So a task adds a function that breaks such a lint, its gate is green, the task lands, and the red surfaces later as 'red at base' in an unrelated task's gate, stopping that task (seen four times in three phases: the git path base lint twice, a scratch-removal rule, a bare rmtree). Make every task gate that changes a file under the lints' subject run those lint suites (they are fast relative to a sweep): derive the set from what each lint walks (the same derivation prove-gates.py uses to find lints), not from a hand list, and add it to the task gate's derivation in run-test-gate.py / the affected tool. Prove: a fixture task that edits a scripts/ .py file gets the lint suites in its derived gate (red before: absent).",
       "files": [
         "tools/affected.py",
@@ -9190,14 +9190,14 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-13T02:13:28Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -9217,7 +9217,18 @@
           "text": "it quotes the gate's 'the work under test declares no files' sentence, which choosing which lints a task gate runs does not reword",
           "waives": "tools/check-example-ledgers.py"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-13T02:13:28Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-13T02:13:28Z",
+        "dirtyPaths": 0,
+        "record": "fbe622e46d68b0e9dba3300b3da1512f"
+      }
     },
     {
       "id": "P210.22-meb",
