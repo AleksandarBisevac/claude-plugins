@@ -2249,6 +2249,16 @@
         {
           "at": "2026-12-11T14:50:58Z",
           "text": "drive mark: spent for the start of 2026-12-11T10:39:17Z: \"2026-12-11T14:49:35Z.aa01ba\""
+        },
+        {
+          "at": "2026-12-13T02:14:02Z",
+          "text": "it reads gate-parity.py's case ids; the task adds or edits cases, renames none",
+          "waives": "tools/affected.py"
+        },
+        {
+          "at": "2026-12-13T02:14:06Z",
+          "text": "it reads gate-parity.py's case ids; the task adds or edits cases, renames none",
+          "waives": "tools/measure-affected-miss.py"
         }
       ],
       "timing": {
@@ -9216,6 +9226,10 @@
           "at": "2026-12-13T02:13:20Z",
           "text": "it quotes the gate's 'the work under test declares no files' sentence, which choosing which lints a task gate runs does not reword",
           "waives": "tools/check-example-ledgers.py"
+        },
+        {
+          "at": "2026-12-13T02:13:42Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-13T02:13:28Z over scope a31544ef4b36"
         }
       ],
       "timing": {
@@ -9717,7 +9731,8 @@
       "width": 3,
       "widthBasis": "executor.waveWidth 3",
       "held": [
-        "P210.20-meb"
+        "P210.20-meb",
+        "P210.21-meb"
       ],
       "records": [
         "docs/audit/audit-plan.json",
