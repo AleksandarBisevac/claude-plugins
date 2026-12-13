@@ -88,6 +88,11 @@ DECISIONS = {
     # started again, `block` stops the task with the reason. No attempt is
     # spent either way: a cancel is not the work's fault.
     "gate-cancelled": (("rerun", "block"), ("block",)),
+    # A suite a closed task's gate deferred to the phase gate, red at the phase
+    # head before the next task starts: charged to the task(s) that deferred
+    # it. `fix` adds a fix task for each finding the drive filed for it;
+    # `block` blocks the ready tasks with the reason.
+    "deferred-red": (("fix", "block"), ("block",)),
     # The same count reached by the phase's gate: `rerun` launches it once
     # more, `decline` is the human's no to signing the phase off over a gate
     # that never reached a verdict, as for sign-off's other decisions.
@@ -227,6 +232,8 @@ SIGNAL_VERBS = {
     "wait-writer": "wait", "decide-writer-committed": "ask",
     "dispatch-gate": "dispatch", "wait-gate": "wait",
     "dispatch-base": "dispatch", "wait-base": "wait",
+    "dispatch-deferred": "dispatch", "wait-deferred": "wait",
+    "decide-deferred-red": "ask",
     "dispatch-reviewer-session": "dispatch", "wait-reviewer-session": "wait",
     "dispatch-validation": "dispatch", "wait-validation": "wait",
     "decide-head-moved": "judge", "decide-head-unknown": "judge",

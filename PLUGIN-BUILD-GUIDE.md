@@ -6827,6 +6827,28 @@ back unchanged, after an edit, and red - `bq1`-`bq5` the
 base's, the `bi` cases the base run and `next` interleaved in a chosen order (`bi13` the
 claim), and the `lc` cases the claim's holder killed, live, unreadable or empty.
 
+**What a task gate deferred runs before the next task starts.** A task gate is narrowed to the
+suites its change reaches and records the rest on its record as deferred to the phase gate
+(`_evidence_io.DEFERRED_KEY`). Left to sign-off, a task that turns one of them red closes green
+and the next task's gate is the first to see it, as `gate-red-base` with nobody to blame. So
+before the drive starts another task - one at a time or a wave, and only while one is ready -
+`deferred_step` takes the suites the phase's done tasks deferred whose record's run is not yet
+checked, and runs them at the phase head in the background: `dispatch-deferred`, whose `run:`
+line is this script's own `deferred-run` verb, then `wait-deferred` until it has left its
+result beside the launch on the phase's `drive` record. The command is the plan's path-scoped
+spelling pointed at those suites (`_gate_derive.resolve_shape` and `point_shape`, the derived
+task gate's own reading); a plan with none says so on the did-line and leaves them to the phase
+gate. The run takes every suite at once, and only on a red runs each again alone, so a failure is
+charged to the suite that failed. `next` folds the result, all of it under `deferredRun` on that
+record: green, each record that ran goes into `checked` (task id to the record's run id),
+so no suite is run again until some task's record defers it anew; red, the failing suites are
+recorded with the tasks whose lists held them, a high finding is filed on the phase review for
+each (`file_deferred_findings`, once), and the drive asks `deferred-red` of the first task
+charged: `fix` adds a fix task for each finding, which the drive starts alone and ahead of every
+other ready task (`deferred_fix_ready`), at a wave width above one too; `block` blocks every
+ready task with the reason. `dfr1` in `tests/test_drive_phase.py` holds the red arm, and `dfr2` the green
+one with its allow case - a suite no task deferred since the green run is not run again.
+
 **Deciding on facts: named planners, and no single `decide()`.** The drive's planners sit
 under `# --- deciding a step on facts ---`: `_advance_plan`
 (the points of one task's `advance` - writer, scope, reviewer, gate, risk, close),

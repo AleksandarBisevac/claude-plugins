@@ -652,6 +652,23 @@ STEPS = {
         "rule": ("Started: wait for it to exit, then next. Killed or not "
                  "started: run the run: line --explain prints, in the "
                  "background.",)},
+    "dispatch-deferred": {
+        "line": "dispatch drive-phase.py deferred-run %(phase)s: %(count)s "
+                "suite(s) the gates of %(tasks)s deferred, run at the phase "
+                "head in the background",
+        "rule": (WRITER_RULE,)},
+    "wait-deferred": {
+        "line": "wait %(phase)s: the deferred suites' run was handed out at "
+                "%(since)s; no result left since",
+        "rule": ("Started: wait for it to exit, then next. Not started: run "
+                 "the run: line --explain prints, in the background.",)},
+    "decide-deferred-red": {
+        "line": "decide deferred-red %(task)s: %(why)s",
+        "rule": ("A suite a task gate deferred to the phase gate is red at the "
+                 "phase head, charged to the task(s) whose deferred list held "
+                 "it, and a finding names each. fix adds a fix task for each "
+                 "finding, started before any other task; block blocks the "
+                 "ready tasks with the reason.",)},
     "dispatch-base": {
         "line": "dispatch drive-phase.py base-run %(task)s: the base of red run "
                 "%(run)s, measured in the background",
@@ -17093,9 +17110,9 @@ def answer_refusal(ctx, pending, answer, reason, fixes=()):
     # `leave` at the triage names its findings with --fix, as `fix` does; at
     # the not-fast-forward decision it leaves the branch unmerged and takes none.
     triage_leave = pending["decision"] == "triage" and answer == "leave"
-    if answer == "fix" and pending["decision"] == "review-high":
-        return ("--answer fix on review-high carries every finding it holds; "
-                "--fix belongs to a triage") if fixes else None
+    if answer == "fix" and pending["decision"] in ("review-high", DEFERRED_RED):
+        return ("--answer fix on %s carries every finding it holds; --fix "
+                "belongs to a triage" % (pending["decision"],)) if fixes else None
     if answer == "fix":
         return fix_refusal(pending, fixes)
     elif fixes and not triage_leave:
@@ -17267,6 +17284,9 @@ def apply_answer(ctx, manifest, phase, pending, answer, reason,
     if pending["decision"] in PHASE_DECISIONS:
         return apply_phase_answer(ctx, manifest, phase, pending, answer,
                                   reason, fixes)
+    if pending["decision"] == DEFERRED_RED:
+        return deferred_red_answer(ctx, manifest, phase, pending, answer,
+                                   reason)
     if pending["decision"] == "commit-refused" and answer in ("rerun", "override"):
         # The commit is asked again, by the close the step reaches next: with
         # the human's reason as the verb's `--override-verdict` for an
@@ -20801,7 +20821,17 @@ def drive_phase(ctx, phase):
         owed = review_answers_owed(ctx, phase)
         if owed is not None:
             return _as_result(owed)
-        if width > 1 or drive_wave(phase):
+        idle = not any(t.get("status") == "in_progress" for t in _tasks(phase))
+        fix = None
+        if idle and not drive_wave(phase):
+            # Before any task is started - one at a time or a wave - the suites
+            # the closed tasks deferred run at the head (`deferred_step`), and
+            # a fix task for a red among them is started alone, first.
+            said = deferred_step(ctx, manifest, phase)
+            if said is not None:
+                return _as_result(said)
+            fix = deferred_fix_ready(ctx, manifest, phase)
+        if fix is None and (width > 1 or drive_wave(phase)):
             said = wave_step(ctx, manifest, phase, width, basis)
             if said is None:
                 continue
@@ -20810,6 +20840,8 @@ def drive_phase(ctx, phase):
         idle = not any(t.get("status") == "in_progress" for t in _tasks(phase))
         task, how = next_task(manifest, phase, ready_red_at_base(
             ctx, manifest, phase) if idle else None)
+        if how == "ready" and fix is not None:
+            task = fix
         if task is None:
             if all(t.get("status") in _mio.TERMINAL for t in _tasks(phase)):
                 said = sign_off(ctx, manifest, phase)
@@ -20831,6 +20863,381 @@ def drive_phase(ctx, phase):
     return E_STOPPED, ("%s %s: stopped - the drive made no progress over every "
                        "step the plan allows; run with --verbose to see each "
                        "verb's answer" % (PREFIX, ctx["phase"]))
+
+
+# --- the suites a task gate deferred, run before the next task starts --------
+# A task gate is narrowed to the suites its change can reach, and the rest -
+# the scanners that walk the whole tree - are recorded on the task's record as
+# deferred to the phase gate (`_evidence_io.DEFERRED_KEY`). Left to sign-off, a
+# task that turns one of them red closes green, and the NEXT task's gate is the
+# first to see the red: it stops as `gate-red-base`, with no writer sent and
+# nobody to blame. So before the drive starts another task it runs the suites
+# the phase's closed tasks deferred since the last green run of them, at the
+# phase head, in the background like every other long gate step
+# (`dispatch-deferred`, then `wait-deferred`). Green, each record whose list
+# ran is noted on the phase's `drive` record (`checked`, task id to the run id
+# of the record), so a suite no task deferred since is never run again. Red,
+# each failing suite is charged to the task(s) whose list held it: a finding is
+# filed on the phase review naming the suite and those tasks, and the drive
+# asks `deferred-red` - `fix` adds a fix task for each finding, run ahead of
+# every other ready task; `block` blocks the ready tasks with the reason.
+DEFERRED_RUN_KEY = "deferredRun"
+DEFERRED_RUN_VERB = "deferred-run"
+DEFERRED_RED = "deferred-red"
+# A failing suite's output kept on the red record, its tail, for the decision's
+# reader; the run's own output is what a hand rerun of the suite prints.
+DEFERRED_TAIL_BYTES = 600
+
+
+def deferred_held(ctx):
+    """The phase's deferred-run record (`DEFERRED_RUN_KEY` on its `drive`
+    record, `drive_held`): `{"checked": {task: run id}, "launch": {...},
+    "red": {...}}`, each key absent until written; `{}` when none is."""
+    held = drive_held(ctx).get(DEFERRED_RUN_KEY)
+    return held if isinstance(held, dict) else {}
+
+
+def deferred_owed(phase, checked):
+    """`{task id: (run id, [suite])}` - every done task of `phase` whose
+    record lists suites deferred to the phase gate, and whose record's run is
+    not the one `checked` says ran green. A task re-gated since carries a new
+    run id, so what its new record deferred is owed again."""
+    done = set(t["id"] for t in _tasks(phase) if t.get("status") == "done")
+    out = {}
+    for tid, record in _evio.deferred_records([phase]):
+        if tid not in done or not isinstance(record, dict):
+            continue
+        suites = [str(s) for s in record.get(_evio.DEFERRED_KEY) or [] if s]
+        run = str(record.get("runId") or "")
+        if suites and (checked or {}).get(tid) != run:
+            out[tid] = (run, suites)
+    return out
+
+
+def suite_owners(owed):
+    """`{suite: [task id]}` - which tasks' deferred lists in `owed` hold each
+    suite, both sorted."""
+    owners = {}
+    for tid in sorted(owed):
+        for suite in owed[tid][1]:
+            owners.setdefault(suite, [])
+            if tid not in owners[suite]:
+                owners[suite].append(tid)
+    return dict((s, owners[s]) for s in sorted(owners))
+
+
+def deferred_commands(manifest, phase, suites):
+    """`(commands, None)` - the plan's path-scoped spelling of a gate pointed
+    at `suites` (`_gate_derive.resolve_shape`, then `point_shape`: the same
+    reading the derived task gate takes) - or `(None, why)` when the plan
+    records no shape a suite can be named to, or the shape takes none of
+    them."""
+    meta = manifest.get("meta") or {}
+    build = meta.get("buildCommands")
+    build = build if isinstance(build, dict) else {}
+    derived = (meta.get("phaseGate") or {}).get("derived")
+    shape, source, lines = _gate_derive.resolve_shape(phase, build, derived)
+    if shape is None:
+        return None, "; ".join(lines + [
+            "the plan records no path-scoped spelling "
+            "(meta.phaseGate.derived.spelling) and no task gate of the phase "
+            "names its suites, so no runner can be handed a deferred suite"])
+    commands = [str(build.get(c, c)) for c in _gate_derive.point_shape(
+        shape, source, build, list(suites))]
+    if not commands:
+        return None, ("the path-scoped spelling takes none of %s"
+                      % (", ".join(suites),))
+    return commands, None
+
+
+def deferred_argv(ctx):
+    """The background run's command, every path absolute."""
+    return ["python3", _loader.script_path("drive-phase.py"), DEFERRED_RUN_VERB,
+            str(ctx["phase"]), os.path.abspath(ctx["manifest"]),
+            "--project-dir", os.path.abspath(ctx["project"])]
+
+
+def put_deferred(ctx, change, what):
+    """Write what `change(held)` makes of the phase's deferred-run record."""
+    def outer(record):
+        held = record.get(DEFERRED_RUN_KEY)
+        held = dict(held) if isinstance(held, dict) else {}
+        record[DEFERRED_RUN_KEY] = change(held)
+        return record
+    write_drive_record(ctx, outer, what)
+
+
+def deferred_fix_ready(ctx, manifest, phase):
+    """The first ready task of the phase fixing a finding the recorded
+    deferred red filed - started alone and ahead of every other ready task,
+    in a wave-width drive too, since every other task's gate would meet the
+    same red - or None."""
+    red = deferred_held(ctx).get("red")
+    if not isinstance(red, dict):
+        return None
+    findings = set(red.get("findings") or [])
+    ready = set(_status_facts.ready_tasks(manifest))
+    return next((t for t in _tasks(phase) if t["id"] in ready
+                 and findings.intersection(t.get("fixes") or [])), None)
+
+
+def deferred_fix_open(phase, red):
+    """Whether a task of the phase still to run - pending or in progress -
+    fixes a finding the red record `red` filed."""
+    findings = set(red.get("findings") or [])
+    return any(t.get("status") in ("pending", "in_progress")
+               and findings.intersection(t.get("fixes") or [])
+               for t in _tasks(phase))
+
+
+def deferred_step(ctx, manifest, phase):
+    """Before another task is started: the step the deferred suites owe, or
+    None when nothing is owed, or what was owed ran green.
+
+    Owed only while a task is ready to start: with every task terminal the
+    phase gate runs every suite at sign-off anyway. A red already recorded at
+    this head over the same records asks again, unless a fix task for its
+    findings is still to run - that task is started first, and the run is
+    taken again at the head it lands."""
+    ready = set(_status_facts.ready_tasks(manifest))
+    if not any(t["id"] in ready for t in _tasks(phase)):
+        return None
+    held = deferred_held(ctx)
+    owed = deferred_owed(phase, held.get("checked") or {})
+    if not owed:
+        return None
+    head = git_head(ctx)
+    records = dict((tid, owed[tid][0]) for tid in owed)
+    red = held.get("red")
+    if isinstance(red, dict) and red.get("head") == head \
+            and red.get("records") == records:
+        if deferred_fix_open(phase, red):
+            return None
+        return deferred_red_decision(ctx, manifest, phase, red)
+    launch = held.get("launch")
+    if isinstance(launch, dict) and launch.get("head") == head \
+            and launch.get("records") == records:
+        result = held.get("result")
+        if isinstance(result, dict) \
+                and result.get("launch") == launch.get("token"):
+            return fold_deferred(ctx, manifest, phase, launch, result)
+        return deferred_wait_said(ctx, launch)
+    return launch_deferred(ctx, manifest, phase, owed, head, records)
+
+
+def launch_deferred(ctx, manifest, phase, owed, head, records):
+    """Mark the launch of the deferred suites' run at `head` on the phase and
+    print its dispatch - or, when the plan names no way to run a suite by
+    name, say so on the did-line and leave the suites to the phase gate."""
+    owners = suite_owners(owed)
+    commands, why = deferred_commands(manifest, phase, sorted(owners))
+    if commands is None:
+        ctx["did"].append("deferred suite(s) %s left to the phase gate: %s"
+                          % (", ".join(sorted(owners)), why))
+        return None
+    token = launch_token()
+
+    def change(held):
+        held.pop("red", None)
+        held.pop("result", None)
+        held["launch"] = {"token": token, "head": head, "records": records,
+                          "owners": owners, "at": _utc_stamp()}
+        return held
+    put_deferred(ctx, change, "the deferred suites' launch")
+    return deferred_dispatch_said(ctx, sorted(owed), len(owners))
+
+
+def deferred_dispatch_said(ctx, task_ids, count):
+    """The dispatch of the run of `count` suites the tasks `task_ids`
+    deferred."""
+    return background_dispatch(
+        "dispatch-deferred", ctx["phase"], deferred_argv(ctx),
+        step_text("dispatch-deferred", phase=ctx["phase"], count=count,
+                  tasks=join_ids(task_ids)),
+        "the suites %s deferred, run at the phase head" % (join_ids(task_ids),),
+        "the task gates left them to the phase gate, and a red in them is "
+        "charged to the task that deferred it before another task starts")
+
+
+def deferred_wait_said(ctx, launch):
+    """The wait on a launched deferred run that has left no result yet."""
+    since = launch.get("at") or "?"
+    return background_wait(
+        "wait-deferred", ctx["phase"],
+        step_text("wait-deferred", phase=ctx["phase"], since=since),
+        "no deferred-suite result for %s since %s" % (ctx["phase"], since),
+        "wait for the deferred run to exit, then next %s --signal"
+        % (drive_target(ctx),), deferred_argv(ctx))
+
+
+def fold_deferred(ctx, manifest, phase, launch, result):
+    """Fold the result `deferred-run` left beside the launch: green,
+    every record that ran is checked and the drive goes on (None); red, the
+    failing suites are recorded with their owners, a finding is filed for
+    each, and `deferred-red` is asked."""
+    owners = launch.get("owners") or {}
+    ran = result.get("suites") if isinstance(result.get("suites"), dict) else {}
+    # A suite the result carries no exit for did not run: never read as green.
+    failing = dict((s, owners[s]) for s in sorted(owners)
+                   if not isinstance(ran.get(s), dict)
+                   or ran[s].get("code") != 0)
+    if not failing:
+        def green(held):
+            checked = dict(held.get("checked") or {})
+            checked.update(launch.get("records") or {})
+            held["checked"] = checked
+            held.pop("launch", None)
+            held.pop("result", None)
+            held.pop("red", None)
+            return held
+        put_deferred(ctx, green, "the deferred suites' green run")
+        ctx["did"].append("deferred suite(s) %s green at %s" % (
+            ", ".join(sorted(owners)), str(launch.get("head") or "?")[:7]))
+        return None
+    tails = dict((s, _clip(str((ran.get(s) or {}).get("tail")
+                               or "no exit recorded: the run did not reach it"),
+                           DEFERRED_TAIL_BYTES)) for s in failing)
+    red = {"head": launch.get("head"), "records": launch.get("records") or {},
+           "failing": failing, "tails": tails, "at": _utc_stamp()}
+    red["findings"] = file_deferred_findings(ctx, phase, red)
+
+    def change(held):
+        held.pop("launch", None)
+        held.pop("result", None)
+        held["red"] = red
+        return held
+    put_deferred(ctx, change, "the deferred suites' red run")
+    return deferred_red_decision(ctx, manifest, load_phase(ctx)[1], red)
+
+
+def deferred_findings(red):
+    """The findings the red record `red` files: one per failing suite, the
+    suite as its file and the tasks that deferred it in its words."""
+    head = str(red.get("head") or "?")[:7]
+    return [{"severity": "high", "file": suite,
+             "issue": "%s is red at %s; the task gate of %s deferred it to the "
+                      "phase gate, so the task closed green without running it"
+                      % (suite, head, ", ".join(tids)),
+             "resolution": "make %s pass at the phase head; the cause is in "
+                           "what %s changed" % (suite, ", ".join(tids))}
+            for suite, tids in sorted((red.get("failing") or {}).items())]
+
+
+def file_deferred_findings(ctx, phase, red):
+    """File `deferred_findings(red)` on the phase review - once: a review that
+    already holds them is not written again - and answer the ids the open
+    findings carry for them."""
+    found = deferred_findings(red)
+    if not findings_held(load_phase(ctx)[1], found):
+        _out, stop = _verb_or_stop(ctx, "audit-task.py", [
+            "finding", phase["id"], ctx["manifest"], "--project-dir",
+            ctx["project"], "--findings-file", "-"], stdin=json.dumps(found))
+        if stop is not None:
+            raise ValueError("the finding for a red deferred suite was not "
+                             "filed: %s" % (_flat(stop[1]),))
+        ctx["did"].append("%d finding(s) filed for red deferred suite(s)"
+                          % (len(found),))
+    wanted = [_finding_key(f) for f in found]
+    ids = []
+    for each in open_findings(load_phase(ctx)[1]):
+        key = _finding_key(each)
+        if key in wanted:
+            wanted.remove(key)
+            ids.append(each["id"])
+    return ids
+
+
+def deferred_red_decision(ctx, manifest, phase, red):
+    """`deferred-red`, asked of the first task charged with a failing suite,
+    naming every failing suite and the tasks whose deferred lists held it."""
+    failing = red.get("failing") or {}
+    first = failing[sorted(failing)[0]][0]
+    task = _mio.tasks_by_id(manifest).get(first) or {"id": first}
+    why = "%s red at %s; the next task is not started over it" % (
+        "; ".join("%s deferred by %s" % (s, ", ".join(failing[s]))
+                  for s in sorted(failing)),
+        str(red.get("head") or "?")[:7])
+    return decision(ctx, DEFERRED_RED, task, _clip(why, 240), extra={
+        "suites": sorted(failing),
+        "owners": sorted(set(t for ts in failing.values() for t in ts)),
+        "findings": list(red.get("findings") or [])})
+
+
+def deferred_red_answer(ctx, manifest, phase, pending, answer, reason):
+    """`fix`: a fix task for each finding the red filed that has none yet
+    (`add_fix_tasks`); `block`: every ready task of the phase blocked with
+    the reason, so nothing starts over the red. None, or the stop."""
+    if answer == "fix":
+        open_ids = set(f["id"] for f in open_findings(phase)
+                       if live_fix_task(phase, f) is None)
+        ids = [i for i in pending.get("findings") or [] if i in open_ids]
+        if not ids:
+            return _stopped(ctx, "deferred-red was answered fix, and the phase "
+                            "review holds none of its findings (%s) open with "
+                            "no fix task, so no fix task was added"
+                            % (finding_list(pending.get("findings") or []),))
+        return add_fix_tasks(ctx, phase, ids)
+    ready = set(_status_facts.ready_tasks(manifest))
+    held = [t["id"] for t in _tasks(phase) if t["id"] in ready]
+    words = "red deferred suite(s) %s, charged to %s: %s" % (
+        ", ".join(pending.get("suites") or []),
+        ", ".join(pending.get("owners") or []), (reason or "").strip())
+    for tid in held:
+        _out, stop = _verb_with_text(ctx, "audit-task.py",
+                                     _task_args(ctx, "block", tid),
+                                     "--reason", words)
+        if stop is not None:
+            return stop
+        ctx["did"].append("blocked %s" % (tid,))
+    return keep_record(ctx, phase)
+
+
+def deferred_run(ctx):
+    """`deferred-run <phase>`: run the suites the phase's launch mark names,
+    at the phase head, and leave the result beside the launch on the phase's
+    record (`result`) for the next `next` to fold. All of them
+    at once first; red, each again alone, so a failure is charged to the
+    suite that failed rather than to every suite of the run."""
+    manifest, phase = load_phase(ctx)
+    launch = deferred_held(ctx).get("launch")
+    if not isinstance(launch, dict) or not launch.get("owners"):
+        return _stopped(ctx, "no deferred-suite run is launched on the phase; "
+                        "next launches one when it is owed")
+    suites = sorted(launch["owners"])
+
+    def run(names):
+        commands, why = deferred_commands(manifest, phase, names)
+        if commands is None:
+            return 127, why
+        texts, code = [], 0
+        for command in commands:
+            got, text, cut = run_lint_probe(ctx["project"], command,
+                                            SIGNOFF_STEP_SECONDS)
+            texts.append(text + ("\n" + cut if cut else ""))
+            code = code or got
+        return code, "\n".join(texts)
+    code, text = run(suites)
+    ran = {}
+    if code == 0:
+        ran = dict((s, {"code": 0}) for s in suites)
+    elif len(suites) == 1:
+        ran = {suites[0]: {"code": code, "tail": text[-DEFERRED_TAIL_BYTES:]}}
+    else:
+        for suite in suites:
+            got, alone = run([suite])
+            ran[suite] = {"code": got} if got == 0 else {
+                "code": got, "tail": alone[-DEFERRED_TAIL_BYTES:]}
+    result = {"launch": launch.get("token"), "head": git_head(ctx),
+              "suites": ran}
+
+    def change(held):
+        held["result"] = result
+        return held
+    put_deferred(ctx, change, "the deferred suites' result")
+    red = sorted(s for s in ran if ran[s].get("code") != 0)
+    return (E_STOPPED if red else E_OK), "%s %s: deferred suite(s) %s" % (
+        PREFIX, ctx["phase"], ("red: " + ", ".join(red)) if red
+        else "green: " + ", ".join(suites))
 
 
 def _as_result(said):
@@ -22432,6 +22839,15 @@ def build_parser():
     bsr.add_argument("--project-dir", dest="project_dir", default=None)
     bsr.add_argument("--verbose", action="store_true",
                      help="print each verb's run above the result")
+    dfr = sub.add_parser(DEFERRED_RUN_VERB, help="run the suites the "
+                         "phase's closed task gates deferred, at the phase "
+                         "head: the run: line of its dispatch-deferred step")
+    dfr.add_argument("id", help="the phase id the dispatch named")
+    dfr.add_argument("manifest", nargs="?", default=None,
+                     help="the manifest (default: the project's configured one)")
+    dfr.add_argument("--project-dir", dest="project_dir", default=None)
+    dfr.add_argument("--verbose", action="store_true",
+                     help="print each verb's run above the result")
     prb = sub.add_parser(PROOF_VERB, help="make the red-first proof auto "
                          "launched beside a task's gate: the second run: line "
                          "of that dispatch-gate step")
@@ -22646,6 +23062,27 @@ def run_base_run(args, out):
     return code
 
 
+def run_deferred_run(args, out):
+    """`deferred-run <phase>`: `deferred_run` for the phase the command
+    names."""
+    args.phase, args.task_only = args.id, False
+    try:
+        ctx = context(args)
+    except Exception as exc:                                   # noqa: BLE001
+        sys.stderr.write("drive-phase.py: %s\n" % (exc,))
+        return E_USAGE
+    if ctx["only"]:
+        out("drive-phase.py: %s takes a phase id; %s is a task"
+            % (DEFERRED_RUN_VERB, args.id))
+        return E_USAGE
+    try:
+        code, text = deferred_run(ctx)
+    except ValueError as exc:
+        code, text = E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], exc)
+    out(text)
+    return code
+
+
 def run_review_beside(args, out):
     """`review-beside <task>`: `review_beside` for the one task id the command
     names."""
@@ -22707,6 +23144,8 @@ def main(argv, out=print, stdin=None):
         return run_restore(args, out)
     if args.action == BASE_RUN_VERB:
         return run_base_run(args, out)
+    if args.action == DEFERRED_RUN_VERB:
+        return run_deferred_run(args, out)
     if args.action == PROOF_VERB:
         return run_prove_beside(args, out)
     if args.action == FIX_VERB:

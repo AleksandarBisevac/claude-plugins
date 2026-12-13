@@ -17248,6 +17248,10 @@ def _signal_corpus(M, mpath):
         "no recorded run has measured every step of it"), {}))
     out.append(("wait-base", M.base_wait_said(
         ctx, "P125.55-0h5", "2026-10-14T18:24:20Z", base_argv), {}))
+    out.append(("dispatch-deferred", M.deferred_dispatch_said(
+        ctx, ["P125.%d-0h5" % (n,) for n in range(40, 56)], 31), {}))
+    out.append(("wait-deferred", M.deferred_wait_said(
+        ctx, {"at": "2026-10-14T18:24:20Z.4aac44"}), {}))
     out.append(("dispatch-reviewer-session", M.writer_said(
         ctx, "P125.55-0h5", _session_setting("claude-sonnet-4-5-20250929"), brief,
         session_argv[:2] + ["--role", "reviewer", "--task", "P125.55-0h5"],
@@ -21627,6 +21631,7 @@ def _steps_unit_cases(check):
     _review_beside_units(check)
     _brief_scope_units(check)
     _banner_units(check)
+    _deferred_run_units(check)
     _preflight_units(check)
     _scope_language_units(check)
     _unclassified_units(check)
@@ -26304,6 +26309,166 @@ def _brief_scope_units(check):
           "an unfiled executor is still the no-executor-return decision: %r"
           % (stepped[1],),
           third.startswith("decide no-executor-return P1.1") and ran_t == [])
+
+
+_DEFERRED_HEAD = "d" * 40
+_DEFERRED_META = {"phaseGate": {"derived": {
+    "spelling": "python3 run-suites.py {paths}"}}}
+
+
+def _deferring_task(tid, run_id, suites):
+    """A closed task whose recorded gate run deferred `suites` to the phase
+    gate, under the run id `run_id`."""
+    return _step_task(tid, status="done", commit="c" * 40, lastRun={
+        "runId": run_id, "at": "2026-12-01T00:00:00Z", "status": "passed",
+        "steps": [], "gateSource": "task", "deferred": list(suites)})
+
+
+def _deferred_rig(M, phase, state, probe):
+    """`M` stepping `phase` with its git head pinned, its sign-off readers
+    quiet, a start that only says which task it would start, and every suite
+    command answered by `probe(command)` - each command kept on the list this
+    answers."""
+    calls = _step_rig(M, phase, meta=_DEFERRED_META)
+    M.git_head = lambda ctx: _DEFERRED_HEAD
+    M.review_answers_owed = lambda ctx, phase_: None
+    M.scope_gap = lambda ctx, task_u: None
+    M.start_task = lambda ctx, task_u: (M.E_OK, "start %s" % (task_u["id"],))
+    ran = []
+
+    def run_probe(project, command, timeout):
+        ran.append(command)
+        return probe(command) + (None,)
+    M.run_lint_probe = run_probe
+    return calls, ran
+
+
+def _drive_text(said):
+    """The text of what `drive_phase` returned: `(code, instruction)` read as
+    the instruction's lines, anything else as `_text_of` reads it."""
+    if isinstance(said, tuple) and len(said) == 2 and isinstance(said[1], dict):
+        return _text_of(said[1])
+    return _text_of(said)
+
+
+def _deferred_run_units(check):
+    """A suite a closed task's gate deferred to the phase gate runs at the
+    phase head before the next task is started: red, the decision names the
+    task and the suite and the next task is not started; green, the next task
+    starts, and a suite no task deferred since that green run is not run
+    again."""
+    suite, other = "tests/test_scan.py", "tests/test_other.py"
+    state = tempfile.mkdtemp(prefix="dfr-")
+    try:
+        # RED: P1.1 deferred `suite`, which fails at the head. Before the fix
+        # the drive started P1.2 here, whose gate then stopped red at base.
+        M, _w = _unit_driver("drive_phase_deferred_red")
+        phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
+                             _step_task("P1.2", status="pending")])
+        calls, ran = _deferred_rig(M, phase, state, lambda c: (
+            (1, "FAIL  %s: a lint" % (suite,)) if suite in c else (0, "")))
+        ctx = _step_ctx(stateDir=state)
+        first = _drive_text(_caught(M.drive_phase, ctx, phase))
+        bg = _text_of(_caught(M.deferred_run, _step_ctx(stateDir=state)))
+        ctx2 = _step_ctx(stateDir=state)
+        asked = _drive_text(_caught(M.drive_phase, ctx2, phase))
+        computed = _computed(M)
+        check("dfr1 a suite task P1.1's gate deferred, red at the head after "
+              "P1.1 closed: the next step dispatches the deferred run (not "
+              "P1.2's start), the run runs that suite, and the step after it "
+              "asks deferred-red naming P1.1 and the suite - never "
+              "gate-red-base, P1.2 never started and no gate of it taken: "
+              "%r" % ((first, bg, asked, _scripts(calls)),),
+              first.startswith("dispatch drive-phase.py deferred-run %s: 1 "
+                               "suite(s) the gates of P1.1 deferred" % (PHASE,))
+              and ran == ["python3 run-suites.py %s" % (suite,)]
+              and "red: %s" % (suite,) in bg
+              and asked.startswith("decide deferred-red P1.1: %s deferred by "
+                                   "P1.1" % (suite,))
+              and "gate-red-base" not in asked
+              and computed.get("decision") == "deferred-red"
+              and computed.get("suites") == [suite]
+              and computed.get("owners") == ["P1.1"]
+              and ("audit-task.py", "finding") in _scripts(calls)
+              and not any(s == "run-test-gate.py" for s, _a in _scripts(calls))
+              and "start P1.2" not in first + asked)
+
+        # FIX: the finding the red filed gets a fix task, and that task is the
+        # one started next - ahead of P1.2, whose id comes first.
+        M, _w = _unit_driver("drive_phase_deferred_fix")
+        phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
+                             _step_task("P1.2", status="pending")])
+        calls, ran = _deferred_rig(M, phase, state, lambda c: (1, "FAIL"))
+        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+        _caught(M.deferred_run, _step_ctx(stateDir=state))
+        filed = M.deferred_findings({"head": _DEFERRED_HEAD,
+                                     "failing": {suite: ["P1.1"]}})
+        phase["review"]["findings"] = [dict(filed[0], id="P1-R1")]
+        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+        pending = _computed(M)
+        refiled = ("audit-task.py", "finding") in _scripts(calls)
+        del calls[:]
+        refused = _caught(M.answer_refusal, _step_ctx(stateDir=state),
+                          pending, "fix", "", ())
+        fixed = _caught(M.deferred_red_answer, _step_ctx(stateDir=state),
+                        _step_plan(phase, _DEFERRED_META), phase, pending,
+                        "fix", "")
+        added = [json.loads(i) for sc, a, i in calls
+                 if sc == "audit-task.py" and a[:1] == ["add"]]
+        phase["tasks"].append(_step_task("P1.3", status="pending",
+                                         fixes=["P1-R1"]))
+        first_fix = _drive_text(_caught(M.drive_phase,
+                                        _step_ctx(stateDir=state), phase))
+        check("dfr3 deferred-red answered fix: a fix task is added for the "
+              "finding the red filed, with no second filing, and that task is "
+              "started next, ahead of P1.2, and `--answer fix` needs no "
+              "--fix: %r" % ((refused, fixed, added, first_fix),),
+              refused is None and fixed is None
+              and pending.get("findings") == ["P1-R1"]
+              and not refiled
+              and len(added) == 1
+              and [t.get("fixes") for t in added[0]["tasks"]] == [["P1-R1"]]
+              and first_fix == "start P1.3")
+
+        # GREEN, and the allow case: what ran green is not run again, and only
+        # a suite a task deferred since is.
+        M, _w = _unit_driver("drive_phase_deferred_green")
+        phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
+                             _step_task("P1.2", status="pending"),
+                             _step_task("P1.3", status="pending")])
+        calls, ran = _deferred_rig(M, phase, state, lambda c: (0, ""))
+        launched = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
+                                    phase))
+        _caught(M.deferred_run, _step_ctx(stateDir=state))
+        gctx = _step_ctx(stateDir=state)
+        went = _drive_text(_caught(M.drive_phase, gctx, phase))
+        again = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
+                                 phase))
+        first_ran = list(ran)
+        # P1.2 closes deferring `other` as well as `suite`: only its record is
+        # owed now, and `suite` is run again only because it deferred it too.
+        phase["tasks"][1] = _deferring_task("P1.2", "R-B", [other])
+        later = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
+                                 phase))
+        _caught(M.deferred_run, _step_ctx(stateDir=state))
+        check("dfr2 THE ALLOW CASE: the deferred suites green at the head - "
+              "the next task is started with no extra decision, a second step "
+              "runs nothing again, and once another task closes deferring a "
+              "new suite only that suite runs: %r"
+              % ((launched, went, again, later, ran, gctx["did"]),),
+              launched.startswith("dispatch drive-phase.py deferred-run")
+              and went == "start P1.2" and again == "start P1.2"
+              and first_ran == ["python3 run-suites.py %s" % (suite,)]
+              and gctx["did"] == ["deferred suite(s) %s green at %s"
+                                  % (suite, _DEFERRED_HEAD[:7])]
+              and later.startswith("dispatch drive-phase.py deferred-run %s: "
+                                   "1 suite(s) the gates of P1.2 deferred"
+                                   % (PHASE,))
+              and ran == first_ran + ["python3 run-suites.py %s" % (other,)]
+              and not any(_computed(M).get("decision") == d
+                          for d in ("deferred-red", "gate-red-base")))
+    finally:
+        shutil.rmtree(state, ignore_errors=True)
 
 
 _NO_OVERLAP = ("[run-test-gate] GATE GREEN: echo\n"
