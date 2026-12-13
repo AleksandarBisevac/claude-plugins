@@ -3727,6 +3727,7 @@ def _selftest():
         _harness.stage(check, "tn-block", _task_named_cases)
         _harness.stage(check, "bgb-block", _beside_gate_cases)
         _harness.stage(check, "fc-block", _function_context_cases)
+        _harness.stage(check, "gf-block", _generated_files_cases)
     return _harness.run(body)
 
 
@@ -3767,7 +3768,8 @@ _TN_BEFORE = ("def _at_head():\n    return 1\n\n\n"
 
 def _tn_brief(root, name, description, new_files=(), before=_TN_BEFORE,
               edit=("def _one_declared():", "def _one_declared(strict=False):"),
-              session=True, extra=(), evidence=None, argv_of=None):
+              session=True, extra=(), evidence=None, argv_of=None,
+              tracked=(), owner=None, attrs=None):
     """The task-mode reviewer brief of a project whose one source file holds
     `before` (by default `_at_head` and `_one_declared`), with `edit` - an
     `(old, new)` replacement - made in the working tree, for a task saying
@@ -3777,13 +3779,17 @@ def _tn_brief(root, name, description, new_files=(), before=_TN_BEFORE,
     reviewer is handed the path of. `extra` are more `brief` arguments, and
     `evidence` the task's `testEvidence` when given. `argv_of`, given, builds
     the whole command line from the plan's path and the project's in place of
-    the three above."""
+    the three above. Each `(path, before, after)` of `tracked` is a further
+    declared file, relative to the project, committed holding `before` and
+    changed to `after` (bytes) in the working tree; `owner` is the text of a
+    follower owner script the project holds, and `attrs` its `.gitattributes`."""
     manifest = _bf_manifest()
     task = manifest["phases"][0]["tasks"][0]
     if evidence is not None:
         task["testEvidence"] = dict(evidence)
     task.update({"description": description,
-                 "files": ["src/refund.py"] + ["src/" + n for n, _ in new_files],
+                 "files": ["src/refund.py"] + ["src/" + n for n, _ in new_files]
+                 + [rel for rel, _b, _a in tracked],
                  "writerClaim": {"start": _BF_START, "return": {"claims": "c"}}})
     proj = os.path.join(root, name)
     for rel in (".claude", "src", os.path.join("docs", "audit")):
@@ -3797,11 +3803,25 @@ def _tn_brief(root, name, description, new_files=(), before=_TN_BEFORE,
     source = os.path.join(proj, "src", "refund.py")
     with open(source, "w", encoding="utf-8") as fh:
         fh.write(before)
+    for rel, was, _now in tracked:
+        os.makedirs(os.path.dirname(os.path.join(proj, rel)), exist_ok=True)
+        with open(os.path.join(proj, rel), "wb") as fh:
+            fh.write(was)
     _harness.git(None, "init", "-q", proj)
-    _harness.git(None, "-C", proj, "add", "src/refund.py")
+    _harness.git(None, "-C", proj, "add", "src/refund.py",
+                 *[rel for rel, _b, _a in tracked])
     _harness.git(proj, "commit", "-q", "-m", "base", prefix=_NESTED_GIT)
     with open(source, "w", encoding="utf-8") as fh:
         fh.write(before.replace(*edit))
+    for rel, _was, now in tracked:
+        with open(os.path.join(proj, rel), "wb") as fh:
+            fh.write(now)
+    for rel, text in (("tools/lints/_deps.py", owner), (".gitattributes", attrs)):
+        if text is not None:
+            os.makedirs(os.path.dirname(os.path.join(proj, rel)), exist_ok=True)
+            with open(os.path.join(proj, rel), "w", encoding="utf-8",
+                      newline="\n") as fh:
+                fh.write(text)
     for new_name, data in new_files:
         with open(os.path.join(proj, "src", new_name), "wb") as fh:
             fh.write(data)
@@ -4076,6 +4096,142 @@ def _function_context_cases(check):
               and str(M.FUNCTION_CONTEXT_BYTES) in diff2
               and "\n def _huge():\n" not in diff2
               and len(diff2) < M.FUNCTION_CONTEXT_BYTES)
+    finally:
+        _harness.remove_tree(root)
+
+
+_GF_OWNER = ("import json\n"
+             "print('FOLLOWER-OWED ' + json.dumps({'path': 'site/report.html',\n"
+             "      'recipe': 'python3 tools/render.py', 'owner': 'render'}))\n")
+
+
+def _gf_section(text, title):
+    """The lines of the brief's `## title` section, or None when it has none."""
+    lines = text.split("\n")
+    if "## %s" % (title,) not in lines:
+        return None
+    body = []
+    for ln in lines[lines.index("## %s" % (title,)) + 1:]:
+        if ln.startswith("## "):
+            break
+        body.append(ln)
+    return body
+
+
+def _generated_files_cases(check):
+    """(gf) A task reviewer's brief carries the source diff and a summary of
+    the generated files, never their bytes: a follower-claimed file and an
+    attribute-marked one leave the diff, a file whose own diff passes the
+    bound is summarised the same way, and a task with only small source
+    changes is told nothing new."""
+    root = _harness.fixture_root("audit-lookup-gf-")
+    try:
+        html_was = b"<html>\n" + b"<p>old row</p>\n" * 20 + b"</html>\n"
+        html_now = (b"<html>\n<p>NEWROW-007</p>\n" + b"<p>old row</p>\n" * 20
+                    + b"</html>\n")
+        text = _tn_brief(root, "owned", "Make the split strict.",
+                         tracked=[("site/report.html", html_was, html_now)],
+                         owner=_GF_OWNER)
+        diff = text[text.find("## The diff"):].split("\n## ", 1)[0]
+        gen = _gf_section(text, M.GENERATED_TITLE) or []
+        row = [ln for ln in gen if ln.startswith("- ")]
+        check("gf1 a follower-claimed declared file is out of the diff, which "
+              "keeps the source hunks, and is one line under Generated files "
+              "naming its path, its bytes before and after, its lines "
+              "changed and the owner's recipe: %r" % ((diff[:300], gen),),
+              "+def _one_declared(strict=False):" in diff
+              and "NEWROW-007" not in text
+              and "diff --git a/site/report.html" not in diff
+              and len(row) == 1 and row[0].startswith("- `site/report.html`:")
+              and "%d bytes before" % (len(html_was),) in row[0]
+              and "%d bytes after" % (len(html_now),) in row[0]
+              and "1 lines changed" in row[0]
+              and "regenerated by `python3 tools/render.py`" in row[0])
+        marked = _tn_brief(root, "marked", "Make the split strict.",
+                           tracked=[("site/page.html", html_was, html_now)],
+                           attrs="site/page.html linguist-generated\n")
+        mrow = [ln for ln in (_gf_section(marked, M.GENERATED_TITLE) or [])
+                if ln.startswith("- ")]
+        check("gf2 a file only .gitattributes marks generated is summarised "
+              "and says that no recipe is on record, never a recipe it does "
+              "not have: %r" % (mrow,),
+              len(mrow) == 1 and "no recipe on record" in mrow[0]
+              and "regenerated by" not in mrow[0]
+              and "NEWROW-007" not in marked)
+        unset = _tn_brief(root, "nodiff", "Make the split strict.",
+                          tracked=[("site/page.html", html_was, html_now)],
+                          attrs="site/page.html -diff\n")
+        check("gf3 a file marked -diff is summarised the same way: %r"
+              % (_gf_section(unset, M.GENERATED_TITLE),),
+              "NEWROW-007" not in unset and any(
+                  "no recipe on record" in ln for ln in
+                  _gf_section(unset, M.GENERATED_TITLE) or []))
+        big_now = b"".join(b"line %d changed\n" % (i,) for i in
+                           range(M.GENERATED_DIFF_BYTES // 8))
+        big = _tn_brief(root, "bound", "Make the split strict.",
+                        tracked=[("src/data.txt", b"", big_now)])
+        brow = [ln for ln in (_gf_section(big, M.GENERATED_TITLE) or [])
+                if ln.startswith("- ")]
+        check("gf4 a declared file whose plain diff alone passes the bound is "
+              "summarised with the bound as its reason and none of its bytes "
+              "are in the brief: %r" % (brow,),
+              len(brow) == 1 and "- `src/data.txt`:" in brow[0]
+              and "past the bound" in brow[0]
+              and "line 100 changed" not in big
+              and "+def _one_declared(strict=False):" in big)
+        plain = _tn_brief(root, "plain", "Make the split strict.",
+                          tracked=[("src/small.txt", b"a\n", b"b\n")])
+        check("gf5 ALLOW: a task with only small source changes has no "
+              "Generated files section and its diff holds every hunk: %r"
+              % (plain[plain.find("## The diff"):][:200],),
+              _gf_section(plain, M.GENERATED_TITLE) is None
+              and "+b" in plain and "+def _one_declared(strict=False):" in plain)
+        named = _tn_brief(root, "named", "Add `NEWROW` to the page.",
+                          tracked=[("site/report.html", html_was, html_now)],
+                          owner=_GF_OWNER)
+        split = _tn_first_section(named)[1]
+        check("gf6 the names split reads the source diff alone, so a name "
+              "only the generated file spells stays unchanged: %r" % (split,),
+              _tn_listed(split, "unchanged") == ["`NEWROW`"]
+              and _tn_listed(split, "changed") == [])
+        repo = os.path.join(root, "commit")
+        os.makedirs(os.path.join(repo, "src"))
+
+        def put(rel, data):
+            with open(os.path.join(repo, rel), "wb") as fh:
+                fh.write(data)
+
+        def git(*argv):
+            return _harness.git(repo, *argv, prefix=_NESTED_GIT,
+                                timeout=30).strip()
+        git("init", "-q")
+        put("src/a.py", b"a = 1\n")
+        put("src/page.html", html_was)
+        git("add", "-A")
+        git("commit", "-qm", "base")
+        put("src/a.py", b"a = 2\n")
+        put("src/page.html", html_now)
+        os.makedirs(os.path.join(repo, "tools", "lints"))
+        put("tools/lints/_deps.py", _GF_OWNER.replace(
+            "site/report.html", "src/page.html").encode("utf-8"))
+        git("add", "-A")
+        git("commit", "-qm", "work")
+        head = git("rev-parse", "HEAD")
+        ctx = {"project": repo, "gitRoot": repo}
+        said = M._task_commit_diff_lines(ctx, head, ["src/a.py", "src/page.html"])
+        body = "\n".join(said)
+        check("gf7 the phase brief's per-task diff splits the same way: the "
+              "source hunk stays, the claimed file is a line under Generated "
+              "files with its sizes and no hunk: %r" % (said,),
+              "+a = 2" in body and "NEWROW-007" not in body
+              and "Generated files:" in said
+              and "- `src/page.html`: %d bytes before, %d bytes after" % (
+                  len(html_was), len(html_now)) in body)
+        quiet = M._task_commit_diff_lines(ctx, head, ["src/a.py"])
+        check("gf8 ALLOW: a task declaring only the source file gets the diff "
+              "and no Generated files line: %r" % (quiet,),
+              "+a = 2" in "\n".join(quiet)
+              and "Generated files:" not in quiet)
     finally:
         _harness.remove_tree(root)
 

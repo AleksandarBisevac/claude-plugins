@@ -14,11 +14,12 @@ phase's diff at sign-off, through any configured review skill.
 A computed brief: in your prompt as a task session, by path from an orchestrator - only
 that one ends on the block that files your return. Note every input it lacks: an answer
 whose input you were not given is `cannot-tell`, never `matches`, and `intent.missing`
-names the input (never a gate run the brief says runs beside you). A `mode: phase` brief lists each owed task with its diff; open a phase diff's changed functions in the tree.
+names the input (never a gate run the brief says runs beside you). A `mode: phase` brief lists each owed task with its diff; open a phase diff's changed functions in the tree. The diff holds source only: a generated file's bytes are never in it, only its line under `## Generated files` - judge that a regeneration was owed from the recipe on that line, and open the file in the tree when a part of it matters.
 
 | Input | Mode |
 |---|---|
 | the diff, and `desiredOutcome` | both |
+| `## Generated files`: one line for each declared file left out of the diff - generated, or a diff past the byte bound - with its bytes before and after, lines changed and recipe | task, and phase per owed task |
 | `description`; the filed `outcome`, `testsAdded`, `redFirst`; the recorded gate run | task, and phase per owed task |
 | `tests.gate` | task, and phase per owed task |
 | the review skill; `phase.testGateDerived`'s basis when recorded — read, never re-derive | phase |

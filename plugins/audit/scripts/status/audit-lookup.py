@@ -1353,7 +1353,8 @@ def _diff_lines(ctx, files, tree=None, base=None):
 FUNCTION_CONTEXT_BYTES = 120000
 
 
-def _diff_read(ctx, files, tree=None, base=None, function_context=False):
+def _diff_read(ctx, files, tree=None, base=None, function_context=False,
+               exclude=()):
     """`(lines, new)`. `lines` is the change to `files`, read from git, or why
     it is not: the phase tree's against HEAD, or - for a wave member, whose
     bytes are in its own tree until the driver integrates them - `tree`'s
@@ -1366,15 +1367,19 @@ def _diff_read(ctx, files, tree=None, base=None, function_context=False):
     (`git diff --function-context`), up to `FUNCTION_CONTEXT_BYTES`; a longer
     one is read again as the plain diff, with a sentence after it saying why.
     Whatever reads the diff for what it CHANGED reads the plain one: whole
-    functions put unchanged lines in the hunks."""
+    functions put unchanged lines in the hunks.
+
+    `exclude` is git paths, as `_generated_split` names them, left out of the
+    diff and of the untracked list: their bytes are summarised, never shown."""
     hc = hooks_config()
     top = _top(ctx)
-    paths = _git_specs(ctx, files, top)
+    declared = _git_specs(ctx, files, top)
+    paths = declared + (_exclude_specs(exclude) if declared else [])
     where, against = (tree, base) if tree else (top, "HEAD")
     flag = "--function-context " if function_context else ""
     command = "git %sdiff %s%s -- %s" % ("-C %s " % (tree,) if tree else "",
                                          flag, against, " ".join(paths))
-    if not paths:
+    if not declared:
         return (["`%s`: no declared file lies inside the checkout, so there "
                  "is no change git could list." % (command,)], [])
     try:
@@ -1422,6 +1427,220 @@ def _diff_read(ctx, files, tree=None, base=None, function_context=False):
     return lines, new
 
 
+# --- generated files: summarised, never shown as a diff ---
+
+# The most bytes one declared file's plain diff may hold before the brief
+# summarises the file instead of printing its hunks. A re-rendered page is one
+# changed line of a megabyte, and the whole of it in a first message is a review
+# that spends its budget reading it. The follower owners and `.gitattributes`
+# name a file generated before its size is asked; this is the backstop for one
+# neither names.
+GENERATED_DIFF_BYTES = 60000
+
+GENERATED_TITLE = "Generated files"
+
+
+def _exclude_specs(paths):
+    """`paths` (as git spells them from the checkout's top) as pathspecs that
+    leave each out, literally: a name holding `*` is a name, not a pattern."""
+    return [":(exclude,literal)%s" % (p,) for p in paths]
+
+
+def _git_stdout(where, argv):
+    """The stdout of `git -C where <argv>`, or None when git could not run or
+    exited non-zero. None is not an empty answer: the callers below read it as
+    "not asked", and the diff that follows them reports git's own failure."""
+    try:
+        done = subprocess.run(["git", "-C", where] + argv,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def _numstat(where, before, after, specs):
+    """`{path: (added, deleted)}` of `git diff --numstat` between `before` and
+    `after` (the working tree when None) over `specs`; a binary file's counts
+    are `(None, None)`. None when git could not be asked."""
+    out = _git_stdout(where, ["diff", "--numstat", "-z", "--no-renames",
+                              before] + ([after] if after else [])
+                      + ["--"] + specs)
+    if out is None:
+        return None
+    rows = {}
+    for record in out.decode("utf-8", "replace").split("\0"):
+        parts = record.split("\t", 2)
+        if len(parts) == 3:
+            added, deleted, path = parts
+            rows[path] = ((int(added), int(deleted))
+                          if added.isdigit() and deleted.isdigit()
+                          else (None, None))
+    return rows
+
+
+def _attribute_marked(where, paths):
+    """The `paths` `.gitattributes` marks generated (`generated` or
+    `linguist-generated` set) or `-diff`, as `git check-attr` answers for them
+    in `where`."""
+    out = _git_stdout(where, ["check-attr", "-z", "diff", "generated",
+                              "linguist-generated", "--"] + list(paths))
+    if out is None:
+        return set()
+    cells = out.decode("utf-8", "replace").split("\0")
+    marked = set()
+    for path, attr, value in zip(cells[0::3], cells[1::3], cells[2::3]):
+        if ((attr == "diff" and value == "unset")
+                or (attr != "diff" and value in ("set", "true"))):
+            marked.add(path)
+    return marked
+
+
+def _diff_sizes(where, before, after, paths):
+    """`{path: bytes}` of each file's own plain diff between `before` and
+    `after`, read as one diff and cut at its file headers. A file whose header
+    git quotes is left out: it is measured by nothing, so no bound applies."""
+    if not paths:
+        return {}
+    out = _git_stdout(where, ["-c", "core.quotepath=false", "diff",
+                              "--no-renames", before]
+                      + ([after] if after else [])
+                      + ["--"] + [":(literal)%s" % (p,) for p in paths])
+    sizes, path = {}, None
+    for line in (out or b"").splitlines(True):
+        if line.startswith(b"diff --git "):
+            # `a/X b/X`, no renames: X twice. A quoted header is no such pair.
+            rest = line[len(b"diff --git a/"):].rstrip(b"\r\n")
+            half = (len(rest) - 3) // 2
+            pair = (line.startswith(b"diff --git a/") and half > 0
+                    and rest == rest[:half] + b" b/" + rest[:half])
+            path = rest[:half].decode("utf-8", "replace") if pair else None
+        if path is not None:
+            sizes[path] = sizes.get(path, 0) + len(line)
+    return sizes
+
+
+def _blob_bytes(where, ref, path):
+    """The bytes of `path` as `ref` holds it, or None when it holds none."""
+    out = _git_stdout(where, ["cat-file", "-s", "%s:%s" % (ref, path)])
+    text = (out or b"").strip()
+    return int(text) if text.isdigit() else None
+
+
+def _disk_bytes(where, path):
+    """The bytes of `path` in the working tree, or None when it is no file."""
+    try:
+        return os.path.getsize(os.path.join(where, path))
+    except OSError:
+        return None
+
+
+def _generated_in(ctx, where, before, after, specs):
+    """The declared files under `specs` whose bytes a brief summarises, each
+    `{path, plan, reason, owner, recipe, diffBytes, before, after, lines}` in path
+    order. `reason` is `owner` (a follower owner claims it,
+    `_evidence_io.claimed_followers`, the integration's own reading), `attribute`
+    (`.gitattributes`) or `bound` (its plain diff passes `GENERATED_DIFF_BYTES`);
+    the first that holds. `after` None reads the working tree, where an
+    untracked file is a candidate too. Empty when git could not be asked: the
+    diff read beside this reports that failure itself."""
+    stat = _numstat(where, before, after, specs)
+    if stat is None:
+        return []
+    new = []
+    if after is None:
+        listed = _git_stdout(where, ["ls-files", "-z", "--others",
+                                     "--full-name", "--exclude-standard",
+                                     "--"] + specs)
+        new = [p for p in (listed or b"").decode("utf-8", "replace").split("\0")
+               if p]
+    candidates = sorted(set(stat) | set(new))
+    if not candidates:
+        return []
+    claims = dict((r["path"], r)
+                  for r in _evio.claimed_followers(where, candidates))
+    marked = _attribute_marked(where, candidates)
+    sizes = _diff_sizes(where, before, after,
+                        [p for p in candidates if p in stat
+                         and p not in claims and p not in marked])
+    found, top, hc = [], _top(ctx), hooks_config()
+    for path in candidates:
+        if path in claims:
+            reason = "owner"
+        elif path in marked:
+            reason = "attribute"
+        elif sizes.get(path, 0) > GENERATED_DIFF_BYTES:
+            reason = "bound"
+        else:
+            continue
+        found.append({
+            "path": path, "reason": reason,
+            "plan": hc.git_to_plan(path, top, ctx["project"]) or path,
+            "owner": (claims.get(path) or {}).get("owner"),
+            "recipe": (claims.get(path) or {}).get("recipe"),
+            "diffBytes": sizes.get(path),
+            "before": _blob_bytes(where, before, path),
+            "after": (_blob_bytes(where, after, path) if after
+                      else _disk_bytes(where, path)),
+            "lines": stat.get(path)})
+    return found
+
+
+def _generated_split(ctx, files, tree=None, base=None):
+    """`_generated_in` over the change `_diff_read` reads for the same
+    arguments: the phase tree's against HEAD, or `tree`'s against `base`."""
+    top = _top(ctx)
+    specs = _git_specs(ctx, files, top)
+    if not specs:
+        return []
+    where, before = (tree, base) if tree else (top, "HEAD")
+    return _generated_in(ctx, where, before, None, specs)
+
+
+def _bytes_said(count):
+    return "absent" if count is None else "%d bytes" % (count,)
+
+
+def _generated_how(entry):
+    """How a generated file is regenerated - or why it is summarised when no
+    one regenerates it. The absence of a recipe is stated, never filled."""
+    if entry["reason"] == "bound":
+        return "its diff is %d bytes, past the bound" % (entry["diffBytes"],)
+    if entry["reason"] == "attribute":
+        return ("no recipe on record (.gitattributes marks it generated or "
+                "-diff)")
+    if entry["recipe"]:
+        return "regenerated by `%s` (owner `%s`)" % (entry["recipe"],
+                                                     entry["owner"])
+    return "no recipe on record (claimed by owner `%s`)" % (entry["owner"],)
+
+
+def _generated_lines(found):
+    """The body of the `Generated files` section, or [] when none is
+    summarised: a sentence saying what these lines stand in for, then one line
+    per file - its path, bytes before and after, lines changed, and how it is
+    regenerated."""
+    if not found:
+        return []
+    lines = ["These declared files are summarised, not shown: their bytes are "
+             "not in the diff above (a file is summarised when a follower "
+             "owner or .gitattributes names it generated, or when its diff "
+             "alone passes %d bytes). Open one in the tree when you need a "
+             "part of it." % (GENERATED_DIFF_BYTES,)]
+    for entry in found:
+        counts = entry["lines"]
+        if counts is None:
+            changed = "untracked, lines not counted"
+        elif counts[0] is None:
+            changed = "binary, lines not counted"
+        else:
+            changed = "%d lines changed" % (counts[0] + counts[1],)
+        lines.append("- `%s`: %s before, %s after, %s; %s" % (
+            entry["plan"], _bytes_said(entry["before"]), _bytes_said(entry["after"]), changed,
+            _generated_how(entry)))
+    return lines
+
+
 # Process bookkeeping, never code the reviewer judges: every diff this module
 # computes for a phase brief leaves the project's docs/audit out, which
 # `_diff_lines` itself does not need because a task-mode brief never spans more
@@ -1464,10 +1683,13 @@ def _task_commit_diff_lines(ctx, commit, files):
          parent], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         timeout=60).returncode == 0
     against = parent if has_parent else _EMPTY_TREE_SHA
+    docs_out = _docs_audit_exclude(ctx, top)
+    generated = _generated_in(ctx, top, against, commit, paths + docs_out)
     try:
         done = subprocess.run(
             ["git", "-C", top, "diff", against, commit, "--"]
-            + paths + _docs_audit_exclude(ctx, top),
+            + paths + docs_out
+            + _exclude_specs([g["path"] for g in generated]),
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
     except (OSError, subprocess.SubprocessError) as exc:
         return ["`%s` could not be run here (%s); run it yourself." % (command, exc)]
@@ -1476,8 +1698,11 @@ def _task_commit_diff_lines(ctx, commit, files):
                 % (command, done.returncode,
                    _excerpt.excerpt(done.stderr.decode("utf-8", "replace")))]
     out = done.stdout.decode("utf-8", "replace").rstrip("\n")
-    return ["diff (%s, docs/audit excluded) - computed once, not re-derived:"
-            % (command,), "```diff", out or "(empty)", "```"]
+    shown = ["diff (%s, docs/audit excluded) - computed once, not re-derived:"
+             % (command,), "```diff", out or "(empty)", "```"]
+    if generated:
+        shown += ["%s:" % (GENERATED_TITLE,)] + _generated_lines(generated)
+    return shown
 
 
 def _phase_diff_paths(ctx, base, head):
@@ -1781,9 +2006,14 @@ def compose_reviewer_brief(manifest, phase, task, ctx, filed, for_session,
     # The names split reads what a hunk ADDS or REMOVES, so it reads the plain
     # diff; the section the session judges from is the one with each changed
     # function whole.
-    plain, new = _diff_read(ctx, task.get("files"), tree, base)
+    # Generated files leave both reads: their bytes are a summary of their
+    # own below the diff, and the names split reads source only.
+    generated = _generated_split(ctx, task.get("files"), tree, base)
+    left_out = [g["path"] for g in generated]
+    plain, new = _diff_read(ctx, task.get("files"), tree, base,
+                            exclude=left_out)
     diff, _new = _diff_read(ctx, task.get("files"), tree, base,
-                            function_context=True)
+                            function_context=True, exclude=left_out)
     lines += _section(TASK_NAMES_TITLE, _task_names_lines(task, plain, new))
     lines += _section("The intent question", CLAUSE_QUOTING_LINES)
     lines += _section("tests.add", _tests_add_review_lines(task, filed_obj))
@@ -1807,6 +2037,8 @@ def compose_reviewer_brief(manifest, phase, task, ctx, filed, for_session,
     lines += _section(DEPENDANTS_TITLE,
                       dependant_lines(ctx, task, DEPENDANTS_CHECK))
     lines += _section("The diff", diff)
+    if generated:
+        lines += _section(GENERATED_TITLE, _generated_lines(generated))
     lines += [""] + _fr.claim_section(task, filed[1]).split("\n")
     if not for_session:
         lines += _section("Your return", [

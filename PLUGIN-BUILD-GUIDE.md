@@ -6419,7 +6419,16 @@ task-mode brief `dispatch` wrote (`reviewer_dispatch` reads that file back), who
 get one. That brief's diff is git's with each changed function whole
 (`git diff --function-context`, `audit-lookup.py`'s `_diff_read`), and past `FUNCTION_CONTEXT_BYTES`
 the hunks fall back to the plain diff with a sentence saying so; the names split
-reads the plain diff either way. The drive writes that brief with `audit-lookup.py brief --role
+reads the plain diff either way. The diff is the SOURCE diff: a declared file a follower owner
+claims (`_evidence_io.claimed_followers`, the reading integration already uses) or that
+`.gitattributes` marks `generated`, `linguist-generated` or `-diff` is split out before the diff
+is read (`_generated_split`), and so is any file whose own plain diff passes
+`GENERATED_DIFF_BYTES`. Each goes under `## Generated files`, one line: its path, bytes before and
+after, lines changed (`git diff --numstat`) and how it is regenerated - the owner's recipe, `no
+recipe on record` when only an attribute marks it, or `its diff is N bytes, past the bound`. The
+names split and the function-context read both see the source files alone, and the phase brief's
+per-task diffs (`_task_commit_diff_lines`) are split the same way. `tests/test_audit_lookup.py`'s
+`gf` block holds it. The drive writes that brief with `audit-lookup.py brief --role
 reviewer --session`, and only that spelling drops the `## Your return` section: the brief an
 orchestrator hands a reviewer Agent by path (`reference/execute-task.md`, no `--session`) keeps it
 with its submit command, because that reader files its own return. The rule states the changed

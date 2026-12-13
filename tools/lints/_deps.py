@@ -1974,6 +1974,17 @@ _SAME_CHECKOUT = ("paths a tree lists are read back as bytes from that same "
 _DOCTOR = ("a doctor check names repository files in its finding; nothing it "
            "lists is compared with a plan entry")
 GIT_PATH_BASE_EXEMPT = (
+    ("audit-lookup.py", "_numstat",
+     "the generated-file split's own listings: git spells the paths from the "
+     "checkout's top and so did the pathspecs `_git_specs` built them from; "
+     "they are compared only with each other, and `_generated_in` is what "
+     "spells each one for the plan"),
+    ("audit-lookup.py", "_attribute_marked",
+     "asks git which of the split's own checkout-spelled paths carry a "
+     "generated or -diff attribute; the answer is a subset of the question"),
+    ("audit-lookup.py", "_diff_sizes",
+     "measures the plain diff of the split's own checkout-spelled paths, read "
+     "back by the same spelling from the diff's file headers"),
     ("_output_lints.py", "tracked_files",
      "this repository's own lint over its own tree: a repository-relative "
      "listing compared with repository-relative paths, no plan entry"),
