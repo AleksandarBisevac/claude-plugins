@@ -6872,6 +6872,28 @@ def _reader_remedy_lines(tid, unanswered, unread):
     return lines
 
 
+def _moved_declared(node, project):
+    """`[(entry, target)]` - each of `node`'s `files` that names a path which
+    moved, with the move target `_output.moved_file_target` gives for it: the
+    one reader `_files_refusal` asks of a `--files` entry, so the list `start`
+    refuses is the list `scope` would have refused to write. A line range on an
+    entry is read as its file."""
+    index = None
+    found = []
+    for entry in node.get("files") or []:
+        if not isinstance(entry, str):
+            continue
+        path = _vocab._strip_line_suffix(entry)
+        if not _output.is_plugin_py_path(path) \
+                or os.path.isfile(os.path.join(project, path)):
+            continue
+        index = index if index is not None else _output.moved_index(project)
+        target = _output.moved_file_target(path, project, index)
+        if target is not None:
+            found.append((entry, target))
+    return found
+
+
 def _locked_start(args, project, config, mpath, tid, out):
     """Promote one task to `in_progress`, under the lock, with a row and a
     revalidation -- the path every mutating verb in this file takes.
@@ -6981,6 +7003,21 @@ def _locked_start(args, project, config, mpath, tid, out):
             "nothing written. Declare them: /audit:task scope %s --files "
             "<paths>. A task expected to close --no-change is not "
             "`tdd` or `regression`, or names its deliverables in `outputs`." % (tid, tid))
+        return E_USAGE
+
+    # A DECLARED PATH THAT MOVED, refused before any work is done: a writer
+    # handed it edits a file the plan gate reads as undeclared, and the mend -
+    # `scope` onto the target - is the one `scope` itself names, asked through
+    # the same reader (`_moved_declared`). A retry of a running task is exempt
+    # for readiness's reason; its list is mended by `scope`, which the drive's
+    # claim re-filing reads as a repoint.
+    moved = [] if status == "in_progress" else _moved_declared(node, project)
+    if moved:
+        out("[audit-task] %s declares %s -- not started, nothing written. Scope "
+            "the new path first: /audit:task scope %s --files <the list with "
+            "each moved path replaced by its target>"
+            % (tid, "; ".join("%r, which moved to %s" % (old, new)
+                              for old, new in moved), tid))
         return E_USAGE
 
     # THE READERS AN EDIT CAN REACH, asked before anything is claimed or locked.

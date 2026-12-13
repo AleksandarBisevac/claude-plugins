@@ -7431,6 +7431,19 @@ its twin `rfw8`). For a widen, only the files the claim was filed over are asked
 files the widen added are not part of any claim the writer made, and what binds them is the gate
 run that graded the tree as it stands, alone.
 
+**A repoint is a widening too, because `scope` demands it.** `audit-task.py scope` refuses to add
+a plugin `.py` path that moved (`moved to <target> -- scope the new path instead`), so a list
+naming a moved file is mended only by dropping the old path and declaring its target - and a
+drop used to leave the re-filing to the commit, which refused the claim with no answer but an
+owner's override. `claim_moved_by` therefore reads a dropped path as a repoint
+(`repointed_drops`) when it names no file in the project and the target
+`_output.moved_file_target` gives for it - the reader `scope`'s refusal asks - is declared now;
+the act is `repoint: <old> -> <target>`, the journal row's mode `repoint`, and the target is
+asked like a widen's added file (`rrp1`). Any other drop is still the commit's question
+(`rrp2`). `start` asks the same reader before any work is done: a task whose `files` name a
+moved path is refused naming each target, nothing written, and a retry of a running task is
+exempt for readiness's reason (`smv1`, its allow case `smv2`).
+
 **An override answers the one commit ask it was given for.** A human's `override` reason is
 spent on the start before the close asks anything else - before the re-filing above, whose
 `claim-unbound-writer` resume has the writer answer again over code the human never saw - so the

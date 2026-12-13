@@ -6884,6 +6884,66 @@ def _start_cases(check):
         _harness.remove_tree(tmp)
 
 
+def _start_moved_cases(check):
+    """`start` over a task whose `files` name a plugin `.py` path that moved -
+    no file there, a file of the same basename elsewhere in the plugin - is
+    refused by name, naming the move target, with nothing written; the same
+    task declaring the target starts. The move is read by the reader `scope`
+    refuses a moved `--files` entry through, so the two verbs agree."""
+    tmp = tempfile.mkdtemp(prefix="audit-task-selftest-")
+    (run, _run_on_stdin, base_manifest, mk, _mk_empty, task_in, _pin, _unpin,
+     _PD_SHA, _pd_fixture, _pd_repo, _git) = _at_kit(tmp)
+    old = "plugins/audit/scripts/manifest/_mvd_probe.py"
+    new = "plugins/audit/scripts/governance/_mvd_probe.py"
+    try:
+        def fixture(path):
+            fx = base_manifest()
+            fx["phases"][1]["tasks"].append(
+                {"id": "P2.4", "title": "moved", "status": "pending",
+                 "description": "", "files": ["src/fresh.ts", path],
+                 "tests": {"mode": "gate-only", "add": [],
+                           "expectRedFirst": False, "gate": ["test"]},
+                 "model": "sonnet", "skills": [], "risk": "low",
+                 "blockedBy": [], "dependsOn": [], "attempts": 0,
+                 "maxAttempts": 3, "commit": None,
+                 "outcome": {"technical": None, "descriptive": None},
+                 "startedAt": None, "completedAt": None, "verifiedBy": []})
+            fx["fileIndex"]["src/fresh.ts"] = ["P2.4"]
+            fx["fileIndex"][path] = ["P2.4"]
+            return fx
+
+        def planted(name, path):
+            proj, mpath = mk(name, fixture(path))
+            target = os.path.join(proj, *new.split("/"))
+            os.makedirs(os.path.dirname(target))
+            with open(target, "w", encoding="utf-8") as fh:
+                fh.write("VALUE = 1\n")
+            return proj, mpath
+
+        proj, mpath = planted("st-moved", old)
+        code, txt = run(["start", "P2.4", "--project-dir", proj])
+        task = task_in(mpath, "P2.4")
+        check("smv1 start over a task whose files name a path that moved is "
+              "refused naming the path and its move target, and nothing is "
+              "written - status pending, no attempt, no startedAt: %r"
+              % ((code, task.get("status"), task.get("attempts"),
+                  task.get("startedAt"), txt[-500:]),),
+              code != 0 and task.get("status") == "pending"
+              and task.get("attempts") == 0 and task.get("startedAt") is None
+              and txt.count("%r, which moved to %s" % (old, new)) == 1
+              and "Scope the new path first" in txt)
+        proj, mpath = planted("st-moved-allow", new)
+        code, txt = run(["start", "P2.4", "--project-dir", proj])
+        task = task_in(mpath, "P2.4")
+        check("smv2 ALLOW: the same task declaring the move target instead "
+              "starts - in_progress, one attempt - and no line says moved: %r"
+              % ((code, task.get("status"), task.get("attempts"), txt[-500:]),),
+              code == 0 and task.get("status") == "in_progress"
+              and task.get("attempts") == 1 and "moved to" not in txt)
+    finally:
+        _harness.remove_tree(tmp)
+
+
 def _close_cases(check):
     """done, the gate add derives, the tree a write lands in, sign-off."""
     tmp = tempfile.mkdtemp(prefix="audit-task-selftest-")
@@ -25876,6 +25936,7 @@ def _red_run_surface_cases(check):
 
 STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("at2-block", "_reshape_cases"),
           ("at3-block", "_flag_cases"), ("at4-block", "_start_cases"),
+          ("smv-block", "_start_moved_cases"),
           ("at5-block", "_close_cases"), ("at6-block", "_group_cases"),
           ("at7-block", "_record_cases"), ("sl-block", "_success_line_cases"),
           ("fr-block", "_return_cases"), ("fb-block", "_batch_cases"),

@@ -16326,7 +16326,8 @@ def rebind_claim(ctx, task, tree, head, act):
 
 # --- a writer's claim filed again over a tree the drive moved ----------------------
 # A widen - the drive's answer, or a scope change the drive applies on a `close`
-# - declares files beside the ones the writer's claim was filed over, and an
+# - declares files beside the ones the writer's claim was filed over, a repoint
+# swaps a moved path for its move target (the mend `scope` itself demands), and an
 # integration that merged a sibling's bytes into a file the member declares
 # leaves the phase tree holding bytes the member's tree does not. Either moves
 # the declared-work digest of the tree the commit stands on off the record's,
@@ -16351,22 +16352,58 @@ def claim_moved_by(ctx, fresh, record):
     the record's own (`added`, a widening), and whether its tree was carried
     into the phase tree this start (`integrated`); `act` the words naming
     them, None when neither did - a scope that dropped one of the record's
-    files is no widening, and its question is the commit's own."""
+    files is no widening, and its question is the commit's own.
+
+    A REPOINT IS THE ONE DROP THAT IS THE PLUGIN'S OWN: `audit-task.py scope`
+    refuses to widen over a path that moved and says to scope the new path
+    instead, so a list that names a moved file can only be mended by dropping
+    it. A dropped file is a repoint (`repointed_drops`) when it names no file
+    in the project and its move target - `_output.moved_file_target`, the
+    reader that refusal asks - is declared now; its target is then read as
+    added, and any other drop still leaves the question to the commit."""
     scope = record.get("scope")
     was = _tree_stamp.declared_scope(scope) if isinstance(scope, list) else None
     files = _tree_stamp.declared_scope(fresh.get("files") or [])
-    if was is not None and set(was) - set(files):
+    dropped = sorted(set(was) - set(files)) if was is not None else []
+    repoints = repointed_drops(ctx, dropped, files)
+    if dropped and repoints is None:
         return None, [], False
     added = sorted(set(files) - set(was)) if was is not None else []
     integrated = isinstance(task_mark(ctx, fresh, INTEGRATED), dict)
     if not added and not integrated:
         return None, added, integrated
-    words = (["widen: the declared files grew by %s after the writer's claim "
-              "was filed" % (", ".join(added),)] * bool(added)
+    targets = set(t for _old, new in repoints or [] for t in new)
+    widened = [f for f in added if f not in targets]
+    words = (["repoint: %s after the writer's claim was filed, each old path "
+              "naming no file and its move target declared"
+              % (", ".join("%s -> %s" % (old, ", ".join(new))
+                           for old, new in repoints),)] * bool(repoints)
+             + ["widen: the declared files grew by %s after the writer's claim "
+                "was filed" % (", ".join(widened),)] * bool(widened)
              + ["%s: the member's tree was carried into the phase tree"
                 % ("integration" if not added else "and its integration",)]
              * integrated)
     return "; ".join(words), added, integrated
+
+
+def repointed_drops(ctx, dropped, files):
+    """`[(old, [target, ...])]` - each of `dropped` (declared paths the scope
+    no longer holds) read as a repoint: it names no file in the project, and
+    the move target `_output.moved_file_target` gives for it is among `files`,
+    the targets kept to the declared ones; `[]` for nothing dropped, None when
+    one dropped path is not a repoint - it still names a file, the reader
+    names no move for it, or no target of its move is declared."""
+    found = []
+    index = _output.moved_index(ctx["project"]) if dropped else None
+    for old in dropped:
+        if os.path.lexists(os.path.join(ctx["project"], *old.split("/"))):
+            return None
+        target = _output.moved_file_target(old, ctx["project"], index)
+        declared = [t for t in (target or "").split(", ") if t and t in files]
+        if not declared:
+            return None
+        found.append((old, declared))
+    return found
 
 
 def _bytes_at(ctx, rev, rel):
@@ -16589,8 +16626,9 @@ def refile_moved_claim(ctx, task):
     LEFT AS IT IS, besides: a plan that cannot be read, no record, or one
     naming no digest; a digest that holds, or that cannot be taken now (the
     commit says so in its own words); and no act of the drive's - a scope that
-    dropped one of the record's files, or bytes that moved under an unchanged
-    scope of a task never integrated, are the commit's own question.
+    dropped one of the record's files other than by a repoint onto its move
+    target (`claim_moved_by`), or bytes that moved under an unchanged scope of
+    a task never integrated, are the commit's own question.
 
     FILED AGAIN - from the same session return, nothing of it rewritten but the
     drive's `_fr.REBOUND_FIELD` block naming the act, who made it, when and why

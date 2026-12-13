@@ -13234,6 +13234,88 @@ def _foreign_commit_cases(check, M):
           % (none,), none == ([], ""))
 
 
+def _refile_repoint_cases(check):
+    """A started task whose declared plugin path moved - no file there, the
+    move target elsewhere in the plugin - has its list repointed with `scope`
+    after the writer's claim was filed: the mend `scope` itself demands, since
+    it refuses to widen over a moved path. The drive asks scope-changed, the
+    gate goes green under the new list, and the claim is re-filed over it as a
+    repoint, so the task commits with no override and no commit-refused
+    decision. The twin drops a path whose basename names no move: that drop
+    stays the commit's own question, and the commit refuses."""
+    M, why = _load("drive_phase_refile_repoint")
+    if M is None:
+        check("rrp1 the driver loads", False, why)
+        return
+    import _journal_io
+    old = "plugins/audit/scripts/manifest/_rrp_probe.py"
+    new = "plugins/audit/scripts/governance/_rrp_probe.py"
+
+    def repointed(prefix, target):
+        root, mpath = _repo(prefix, task_ids=TASKS[:1], per_task="always")
+        # Neither path exists when the task starts, so `start` reads the old
+        # one as a file the task is about to create, not as a move.
+        with _Env(root):
+            code, said = _verb(root, "audit-task.py", [
+                "scope", "P1.1", mpath, "--project-dir", root,
+                "--files", "src/f1.txt,%s" % (old,)])
+        _next(M, root, mpath)
+        _file_executor(root, mpath, "P1.1")
+        _next(M, root, mpath)
+        planted = os.path.join(root, *target.split("/"))
+        os.makedirs(os.path.dirname(planted))
+        with open(planted, "w", encoding="utf-8") as fh:
+            fh.write("VALUE = 1\n")
+        with _Env(root):
+            scode, sout = _verb(root, "audit-task.py", [
+                "scope", "P1.1", mpath, "--project-dir", root,
+                "--files", "src/f1.txt,%s" % (target,)])
+        _file_reviewer(root, mpath, "P1.1")
+        _code, asked = _next(M, root, mpath)
+        _next(M, root, mpath, "--answer", "close", "--reason",
+              "the declared path moved; the list names its new home")
+        _file_reviewer(root, mpath, "P1.1")
+        _code, closed = _next(M, root, mpath)
+        rows = [r.get("details") or {} for r in _journal_io.read_all(root)
+                if isinstance(r, dict) and r.get("action") == M.TASK_CLAIM_REFILED]
+        return ((code, said[-300:]), (scode, sout[-300:]), asked, closed,
+                tasks_of(mpath).get("P1.1", {}), rows, root)
+
+    first, scoped, asked, closed, task, rows, root = repointed("refile-repoint", new)
+    record = task.get(_fr.WRITER_CLAIM_FIELD) or {}
+    rebound = (record.get("return") or {}).get(_fr.REBOUND_FIELD) or {}
+    head = _harness.git(root, "log", "-1", "--format=%B",
+                        task.get("commit") or "HEAD")
+    check("rrp1 a moved declared path repointed by scope onto its move target "
+          "after the writer's claim, the gate green under the new list, has the "
+          "claim re-filed by the drive as a repoint - one row, mode repoint, "
+          "naming both paths - and the task commits with no override and no "
+          "commit-refused: %r"
+          % ((first, scoped, instruction(asked)[1], task.get("status"),
+              task.get("commit"), rows, rebound.get("act"), closed[-900:]),),
+          first[0] == 0 and scoped[0] == 0
+          and instruction(asked)[1] == "scope-changed"
+          and task.get("status") == "done" and bool(task.get("commit"))
+          and "commit-refused" not in closed and "override" not in head.lower()
+          and len(rows) == 1 and rows[0].get("mode") == "repoint"
+          and rows[0].get("to") == record.get("scopeDigest")
+          and "%s -> %s" % (old, new) in str(rebound.get("act")))
+    # THE TWIN: a dropped path whose basename the plugin holds nowhere else is
+    # no move, so nothing names a target for it - the same flow, the planted
+    # file under another name, is not re-filed and the commit refuses.
+    other = "plugins/audit/scripts/governance/_rrp_other.py"
+    first, scoped, asked, closed, task, rows, root = repointed(
+        "refile-repoint-twin", other)
+    check("rrp2 THE TWIN: the same flow with the old path dropped for a file "
+          "that is not its move target is NOT re-filed - no row - and the "
+          "commit refuses, nothing of P1.1's committed: %r"
+          % ((scoped, task.get("status"), task.get("commit"), rows,
+              closed[-900:]),),
+          scoped[0] == 0 and task.get("status") == "in_progress"
+          and not task.get("commit") and rows == []
+          and "decide commit-refused P1.1:" in closed)
+
+
 def _refile_sibling_cases(check, M):
     """`integration_explains` over a file whose phase-tree bytes the merge from
     HEAD does not give: a sibling's integration still uncommitted there is
@@ -33002,6 +33084,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("wg-block", "_wave_regate_cases"),
           ("psr-block", "_phase_setup_regate_cases"),
           ("rfw-block", "_refile_widen_cases"),
+          ("rrp-block", "_refile_repoint_cases"),
           ("mrg-block", "_moved_regate_cases"),
           ("ab-block", "_wave_advance_cases"),
           ("mp-block", "_member_plan_cases"),
