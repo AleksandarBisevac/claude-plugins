@@ -11045,7 +11045,7 @@
     {
       "id": "P210.24-meb",
       "title": "The merge suite's co-write scan answers the reader question's hypothetical task copy",
-      "status": "pending",
+      "status": "in_progress",
       "description": "tests/test__manifest_merge.py wv23 is red at the phase head since P210.18-meb (769698f97): its co-write scan finds `files` and `notes` set together at plugins/audit/scripts/manifest/audit-task.py `_with_answers` (reported as bug/decision/task files+notes at audit-task.py:6662) and nothing answers it. `_with_answers` builds a hypothetical copy of a task that `start` asks its reader question about; the copy is never written to the plan, so the merge never meets it. Answer the finding the way the case allows: either make the scan not report a co-write on a dict copy that is never stored (preferred if the scan can tell, with a wv25/wv26-style fixture proving the copy is quiet and a stored co-write still loud), or add the three rows to `_CO_WRITES_APART` with that reason. Every gate whose related suites include test__manifest_merge is red at base until this lands.",
       "files": [
         "tests/test__manifest_merge.py",
@@ -11065,14 +11065,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-13T04:54:26Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -11081,8 +11081,377 @@
           "reader": "plugins/audit/scripts/manifest/_manifest_merge.py",
           "reads": "tests/test__manifest_merge.py",
           "text": "declared to answer a reading: plugins/audit/scripts/manifest/_manifest_merge.py reads tests/test__manifest_merge.py - quotes its text beside its path: 'the newest one'"
+        },
+        {
+          "at": "2026-12-13T04:54:47Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-13T04:54:26Z over scope 94d0f69abba3"
+        },
+        {
+          "at": "2026-12-13T04:57:48Z",
+          "text": "writer session beb3f1e4-16fc-4b83-bd32-8a5626c38a47 round 0: total_cost_usd=0.3192481 (from its own result; stream P210.24-meb.writer.20261213T045450Z.8012.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-13T05:07:08Z",
+          "text": "drive mark: measured for the start of 2026-12-13T04:54:26Z: \"2026-12-13T05:07:00Z.298619:sha256-3bef2dd65055cc84e798913f2f56134a\""
+        },
+        {
+          "at": "2026-12-13T05:07:14Z",
+          "text": "drive mark: measured for the start of 2026-12-13T04:54:26Z: \"2026-12-13T05:07:10Z.39c05a:sha256-d4e6ccf820edba69179112e8ddae1a11\""
+        },
+        {
+          "at": "2026-12-13T05:07:32Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-13T04:54:26Z over round {\"at\":\"2026-12-13T05:07:25Z\",\"round\":1}"
+        },
+        {
+          "at": "2026-12-13T05:08:14Z",
+          "text": "reviewer session fca9a165-ed13-4275-b6ab-c4354329cbfe round 0: total_cost_usd=0.1994387 (from its own result; stream P210.24-meb.reviewer.20261213T050734Z.99014.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P210.24-meb.20261213T045426Z.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-13T04:54:49Z"
+          },
+          {
+            "basis": "durationMs in session record P210.24-meb.20261213T045426Z.0.jsonl",
+            "kind": "writer",
+            "ms": 167187,
+            "round": 1,
+            "startedAt": "2026-12-13T04:54:50Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-13T04:57:52Z",
+            "ms": 19597,
+            "basis": "selectionMs in run 2026-12-13T05:07:00Z.298619's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-13T05:07:00Z.298619"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-13T04:58:12Z",
+            "ms": 527362,
+            "basis": "durationMs in run 2026-12-13T05:07:00Z.298619's record (run-test-gate --record)",
+            "runId": "2026-12-13T05:07:00Z.298619"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-13T05:07:00Z.298619",
+            "kind": "wait",
+            "ms": 0,
+            "startedAt": "2026-12-13T04:57:52Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P210.24-meb.20261213T045426Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-13T05:07:33Z"
+          },
+          {
+            "basis": "durationMs in session record P210.24-meb.20261213T045426Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 20942,
+            "round": 1,
+            "startedAt": "2026-12-13T05:07:34Z"
+          }
+        ],
+        "firstStartedAt": "2026-12-13T04:54:26Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-13T04:54:26Z",
+        "dirtyPaths": 0,
+        "record": "1776c0de9ed8da253fbbaa7ac7d2ff47"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261213T045426Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "beb3f1e4-16fc-4b83-bd32-8a5626c38a47",
+          "record": ".claude/state/sessions/drive/P210.24-meb.20261213T045426Z.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.3192481,
+          "stream": ".claude/state/sessions/P210.24-meb.writer.20261213T045450Z.8012.jsonl",
+          "head": "98da8650d912875976f3761f48ce9c976155b430",
+          "startedAt": "2026-12-13T04:54:50Z",
+          "ms": 167187
+        },
+        {
+          "role": "reviewer",
+          "start": "20261213T045426Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "fca9a165-ed13-4275-b6ab-c4354329cbfe",
+          "record": ".claude/state/sessions/drive/P210.24-meb.20261213T045426Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "cost": 0.1994387,
+          "stream": ".claude/state/sessions/P210.24-meb.reviewer.20261213T050734Z.99014.jsonl",
+          "head": "98da8650d912875976f3761f48ce9c976155b430",
+          "startedAt": "2026-12-13T05:07:34Z",
+          "ms": 20942
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-13T05:07:10Z.39c05a",
+        "status": "passed",
+        "durationMs": 865,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:6df5d23271b214cd58ea104b5c6c13eda0a74b69a61c433e975fef1cf415eac0",
+        "reuseKey": "1:sha256:1d8ac7de94accce6fa8f22a27086a21b7f8f95912b37e9deec4d948a1c08c13d",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-13T05:07:00Z.298619",
+          "ts": "2026-12-13T05:07:00Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "selectionMs": 150,
+        "at": "2026-12-13T05:07:10Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-13T05:07:00Z.298619",
+          "startedAt": "2026-12-13T04:58:12Z",
+          "durationMs": 527362,
+          "selectionMs": 19597,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:1d8ac7de94accce6fa8f22a27086a21b7f8f95912b37e9deec4d948a1c08c13d",
+          "gateDigest": "sha256:6df5d23271b214cd58ea104b5c6c13eda0a74b69a61c433e975fef1cf415eac0",
+          "gateSource": "task",
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-13T04:57:52Z-c9a4c91d",
+          "gateReach": {
+            "gaps": []
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 1 more), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__manifest_merge.py"
+            ],
+            "coverageBasis": "the runner named 27 path(s); the work under test declares 2 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, 16/16 and 22 more; declared but not named by the run: plugins/audit/scripts/manifest/_manifest_merge.py; breadth: the run named 18 suite path(s) and this task declares 2 file(s), and 17 of them are suites the task neither declares nor is named after (test__deps.py, test__output.py, test_drive_phase.py, test_run_test_gate.py, test_stamp_verification.py, tests/_harness.py, tests/test__affected_tests.py and 10 more) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+          "at": "2026-12-13T05:07:00Z",
+          "testedState": {
+            "head": "98da8650d",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:419e992ea500b1b277c9fce5c1ac9a2ac8a7fe854da687a2920b06801cbf51fb",
+            "scopeBasis": "2 declared file(s); 2 read, 0 missing",
+            "scopeListDigest": "sha256:d1f8389b769bc48565a3f4f0e677d16be85bdccab08b8f2c0df1ed7456ea0b81",
+            "dirtyDigest": "sha256:b06cc2d9fa71ff724e7b91777c0eeb6adfbbbcb6d50b45699a291243f1cfd677",
+            "dirtyBasis": "git described the tree before the run; 3 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 19649,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test__manifest_merge.py + affected/related: tests/test__refs.py + affected/walk: tests/test__affected_tests.py, tests/test__deps.py, tests/test__help_lints.py, tests/test__output.py, tests/test__output_lints.py, tests/test__panel_settings.py, tests/test_derive_phase_gate.py, tests/test_drive_phase.py, tests/test_run_test_gate.py, tests/test_stamp_verification.py, tools/_suite.py, tools/affected.py, tools/count-ui-pins.py, tools/sweep-selftests.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 507628,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 4270,
+                "files": [
+                  {
+                    "path": "tests/test__affected_tests.py",
+                    "cases": 92,
+                    "seconds": 131.2
+                  },
+                  {
+                    "path": "tests/test__deps.py",
+                    "cases": 324,
+                    "seconds": 194.5
+                  },
+                  {
+                    "path": "tests/test__help_lints.py",
+                    "cases": 22,
+                    "seconds": 3.0
+                  },
+                  {
+                    "path": "tests/test__manifest_merge.py",
+                    "cases": 81,
+                    "seconds": 4.1
+                  },
+                  {
+                    "path": "tests/test__output.py",
+                    "cases": 94,
+                    "seconds": 24.7
+                  },
+                  {
+                    "path": "tests/test__output_lints.py",
+                    "cases": 189,
+                    "seconds": 127.3
+                  },
+                  {
+                    "path": "tests/test__panel_settings.py",
+                    "cases": 84,
+                    "seconds": 0.5
+                  },
+                  {
+                    "path": "tests/test__refs.py",
+                    "cases": 293,
+                    "seconds": 30.3
+                  },
+                  {
+                    "path": "tests/test_derive_phase_gate.py",
+                    "cases": 40,
+                    "seconds": 25.0
+                  },
+                  {
+                    "path": "tests/test_drive_phase.py",
+                    "cases": 1431,
+                    "seconds": 2939.7
+                  },
+                  {
+                    "path": "tests/test_run_test_gate.py",
+                    "cases": 890,
+                    "seconds": 184.2
+                  },
+                  {
+                    "path": "tests/test_stamp_verification.py",
+                    "cases": 442,
+                    "seconds": 309.2
+                  },
+                  {
+                    "path": "tools/_suite.py",
+                    "cases": 35,
+                    "seconds": 75.8
+                  },
+                  {
+                    "path": "tools/affected.py",
+                    "cases": 68,
+                    "seconds": 55.3
+                  },
+                  {
+                    "path": "tools/count-ui-pins.py",
+                    "cases": 9,
+                    "seconds": 5.5
+                  },
+                  {
+                    "path": "tools/sweep-selftests.py",
+                    "cases": 176,
+                    "seconds": 63.8
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (16 timed); tests/test_drive_phase.py 2939.7s; tests/test_stamp_verification.py 309.2s; tests/test__deps.py 194.5s",
+              "commandBytes": 439,
+              "commandSha256": "73030ef416a643625bb5ada7c1e15d0d2c994b5086da7e126397274b3d2e9e74",
+              "program": "python3"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-13T05:07:00Z.298619",
+            "launch": "2026-12-13T04:57:52Z-c9a4c91d",
+            "status": "passed",
+            "at": "2026-12-13T05:07:00Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-13T05:07:10Z.39c05a",
+        "status": "passed",
+        "at": "2026-12-13T05:07:10Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-13T04:54:26Z",
+        "round": 1,
+        "at": "2026-12-13T05:07:25Z",
+        "scopeDigest": "sha256:419e992ea500b1b277c9fce5c1ac9a2ac8a7fe854da687a2920b06801cbf51fb",
+        "scope": [
+          "tests/test__manifest_merge.py",
+          "plugins/audit/scripts/manifest/_manifest_merge.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches tests/test__manifest_merge.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P210.24-meb written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [],
+          "redFirst": {
+            "at": "2026-12-13T04:57:50Z",
+            "basis": "tests.mode gate-only: only a tdd task owes a red-first proof",
+            "head": "98da8650d912875976f3761f48ce9c976155b430",
+            "status": "not-attempted"
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:c508bf01cf673855c5bbd69d0105028d7f05e905a190580983aa438f7e1b1d41\",\"dirtyDigest\":\"sha256:285912a6356bd6a7075cc6fb16b85123c53287960d8056afb95a9a16e37fdaf7\",\"dirtyPaths\":{\"tests/test__manifest_merge.py\":\"e4227d32fbdd38ba\"},\"head\":\"98da8650d\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"plugins/audit/scripts/manifest/_manifest_merge.py\",\"tests/test__manifest_merge.py\"],\"scopeDigest\":\"sha256:419e992ea500b1b277c9fce5c1ac9a2ac8a7fe854da687a2920b06801cbf51fb\",\"v\":2}",
+          "writerClaim": "Both pre-gate lints pass. `tests/test__manifest_merge.py` passes 81/81 on its own; the drive reruns it. I also ran 7 of the sweeps you listed: `tests/test_merge_manifest.py`, `tests/test__help_lints.py`, `tests/test__proposals.py`, `tests/test__panel_settings.py`, `tests/test__output_lints.py`, `tests/test__deps.py` and `tools/count-ui-pins.py`. Every suite in them passed, but the sweep as a whole reported FAIL. The one finding is on the checkout's `.claude/`. It says `state/sessions/P210.24-meb.writer.20261213T045450Z.8012.jsonl` was rewritten while the sweep ran. That file is this drive's own writer-session log, so I take it for a false alarm, but I did not run the two suites it names with `--jobs 1` to prove that. I did not run the rest of the listed sweep files.\n\nI took the second route you allowed: three rows in `_CO_WRITES_APART` (`bug`, `decision` and `task`, each `files`+`notes`), all pointing at one shared reason. I did not teach the scan to skip an unstored dict copy. Telling whether a copy is stored is a question across functions, since a caller could store what `_with_answers` returns. A scan that went quiet on every returned copy would also go quiet on a real co-write that a caller stores. The stale-row check in wv24 still holds the rows to a finding, so they go red if `_with_answers` ever stops co-writing.\n\n**Dependants of `tests/test__manifest_merge.py`**\n- `.github/sweep-costs.json`: still correct. It holds recorded costs per file and block. I added no case or block, so nothing it keys on changed.\n- `plugins/audit/scripts/manifest/_manifest_merge.py`: still correct. I did not touch it, and the suite reads it the same way.\n- `PLUGIN-BUILD-GUIDE.md`: still correct. It describes the suite and the module. Both keep the same shape, and I added only table rows and a comment.\n- `tests/test_merge_manifest.py`: still correct. It passes (86 cases), and `_blocks`, `_cases` and `_selftest` are unchanged.\n\n**Dependants of `plugins/audit/scripts/manifest/_manifest_merge.py`**\n- `merge-manifest.py`: still correct. The module is unchanged.\n- `tests/test__help_lints.py`: still correct. It passes.\n- `tests/test__proposals.py`: still correct. It passes.\n- `PLUGIN-BUILD-GUIDE.md`: still correct, as above.\n- `CHANGELOG.md`: still correct. This is a test-only data change, so there is no fragment.\n\n{}",
+          "diffPaths": [
+            "tests/test__manifest_merge.py"
+          ],
+          "reproofs": [],
+          "testsAddGaps": [],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-13T04:54:26Z",
+        "at": "2026-12-13T05:08:16Z",
+        "return": {
+          "findings": [],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Task clause: 'either make the scan not report a co-write on a dict copy that is never stored (preferred ...), or add the three rows to `_CO_WRITES_APART` with that reason'. The diff adds one shared `_READ_ONLY_COPY` reason and three rows, `(bug|decision|task, (\"files\",\"notes\"))`, to `_CO_WRITES_APART`. That is the permitted second route. The scan fix was marked 'preferred if the scan can tell', and the executor says it cannot. I read `_with_answers` (audit-task.py:6657-6666): it returns `hypothetical = dict(node)` with `files` and `notes` set. Its only caller is audit-task.py:6708, which passes the copy straight to `_owed_now`, and `_owed_now` only reads `node`. So the copy is never stored. Whether a returned copy is stored does depend on the caller, so a scan that skipped every returned copy could hide a real co-write that a caller stores. The row comment states this. The wv24 stale check (test__manifest_merge.py ~1598) reports any `_CO_WRITES_APART` row the scan no longer finds, so the rows go red if `_with_answers` stops co-writing. `_CO_WRITES_APART` is not spelled by name in an added line, but the change reaches it through the added rows inside its body. It keeps the existing rows and the stale-row guard. The executor's claim (a table-only change, no scan change, `_manifest_merge.py` untouched, no changelog fragment) matches the diff, which touches only tests/test__manifest_merge.py. The generic `outcome` text is the drive's own filing. The writerClaim's 81/81 pass and its note that the sweep reported FAIL on the writer's own session log are not independently verified here. The recorded gate run is `passed`. Dependants: `_manifest_merge.py` and merge-manifest.py are unchanged. `.github/sweep-costs.json` is unaffected because no case or block was added. test_merge_manifest.py is unaffected because only table data changed in a test-only file. No `_units` or `natural_key` behaviour changed. No register ids are cited and no numbers are written into prose.",
+            "missing": [],
+            "redFirst": "not-attempted",
+            "redFirstBasis": "tests.mode is gate-only (filed basis: 'tests.mode gate-only: only a tdd task owes a red-first proof'), so no red-first proof is owed. The wv23 red at base was reported in the task text.",
+            "inheritedTests": "none-found",
+            "inheritedTestsBasis": "The only gate command is `python3 tools/sweep-selftests.py tests/test__manifest_merge.py`, so it selects only tests/test__manifest_merge.py. I read its wv23 case and wv24 case (test__manifest_merge.py ~1585-1615). wv23 asserts that unanswered co-writes are empty and that `len(found) > 10`. wv24 asserts that no `_CO_WRITES_APART` row names a co-write the scan no longer finds. Both would fail if the behaviour they pin were removed, so I found no vacuous test."
+          },
+          "verdict": "clean",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-13T04:54:26Z",
+            "round": 1,
+            "tag": "2026-12-13T04:54:26Z round 1 sha256:bb1b223bcd383739a5bbdbf30e1a46d1551d18380b8bd786a6a4bcc06d0ac3f6",
+            "returnDigest": "sha256:fd3ed35369113c6bd7c94cbd426a4b702f673afe3ecdfebb126dd36d193013ab"
+          }
+        }
+      }
     }
   ],
   "request": "Release blockers for 4.0.0, the part that runs beside P208 and the low-batch phase (owner 2026-12-11: everything that can run in parallel runs in parallel). close the release-blocking faults before 4.0.0 (owner: no release over an open med or high fault); group A of the blocker triage: a task gate that defers the suites reading the files it changed lets the next task find their red, and a red at base reaches no writer",

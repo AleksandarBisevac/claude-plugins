@@ -1287,7 +1287,17 @@ def _schema_kinds(schema):
 _PHASE_STATUS = ("a phase's stored status merges alone beside the claim (whole on its "
                  "own) and the summary (prose); the comment above says what the "
                  "derivation covers and what it costs")
+# `start` asks its reader question about a hypothetical copy of a task with the answers
+# declared and recorded (`_with_answers` in audit-task.py): a dict copy returned to the
+# caller to be read, never stored in the plan, so the merge never meets it. The scan
+# cannot tell a copy that is never stored from one a caller stores - that is a flow
+# question across functions - so each kind the finding names is answered here.
+_READ_ONLY_COPY = ("a hypothetical copy of a task `start` asks its reader question about "
+                   "(`_with_answers`), returned to be read and never stored in the plan")
 _CO_WRITES_APART = {
+    ("bug", ("files", "notes")): _READ_ONLY_COPY,
+    ("decision", ("files", "notes")): _READ_ONLY_COPY,
+    ("task", ("files", "notes")): _READ_ONLY_COPY,
     ("bug", ("fixedIn", "status")):
         "a lookup's report row (audit-lookup.py), built to print, never written",
     ("bug", ("fixedIn", "notes", "status")):
