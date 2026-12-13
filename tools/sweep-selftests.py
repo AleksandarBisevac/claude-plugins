@@ -4536,15 +4536,18 @@ def _machine_pool_cases(check):
           % ((pr_first, pr_next, pr_calls),),
           pr_first == "slot directory gone" and pr_next.get("got") == 1
           and pr_calls == [1, 2])
-    if fcntl is None:
-        pool, problem = machine_pool(tempfile.mkdtemp(prefix="pm-"), 4)
-        check("pm7 without fcntl there is no machine pool, and the reason "
-              "says so rather than the sweep sharing nothing silently: %r"
-              % (problem,), pool is None and "fcntl" in (problem or ""))
-        return
     box = tempfile.mkdtemp(prefix="pm-")
     tool = os.path.abspath(__file__)
     try:
+        if fcntl is None:
+            # Removed in the `finally`: the sweep runs this suite with TMPDIR
+            # at its watched working directory, so a directory left here is
+            # reported as the suite's own stray.
+            pool, problem = machine_pool(box, 4)
+            check("pm7 without fcntl there is no machine pool, and the reason "
+                  "says so rather than the sweep sharing nothing silently: %r"
+                  % (problem,), pool is None and "fcntl" in (problem or ""))
+            return
         # -- a child is told not to join the pool --------------------------
         os.makedirs(os.path.join(box, "env", "tests"))
         write_file(os.path.join(box, "env", "tests", "says"),
@@ -4696,7 +4699,7 @@ def _machine_pool_cases(check):
               and "this sweep holds 1, other sweeps hold 3 of the 4; 2 sweeps "
               "share them, so this one may hold 2" in heard.getvalue())
     finally:
-        shutil.rmtree(box, ignore_errors=True)
+        remove_tree(box)
 
 
 def _cases(check):
