@@ -10450,7 +10450,8 @@ def ci_red_stop(ctx, phase, what):
     the did-line alone, and nothing is asked of git or the plan. The stop names the record and the step that closes it: a head
     CI has not graded since is dispatched here (`ci_dispatch`) when no run is
     left out, a run left out is read at the next `next`, and a head CI already
-    graded red needs a task that fixes it first."""
+    graded red needs a task that fixes it first - or, when that run ended
+    `timed_out` or `startup_failure`, a commit that gives CI a new head."""
     cadence, _problem = _config_rules.ci_cadence_setting(ctx.get("config"))
     if cadence is None:
         red = ci_open_red(phase)
@@ -10478,6 +10479,21 @@ def ci_red_stop(ctx, phase, what):
             then = ("no run at the head %s went out (the did-line above says "
                     "why); the next `next` dispatches again, and a green run "
                     "closes the record" % (head[:7],))
+    elif red.get("conclusion") in _status_facts.CI_RED \
+            and red.get("conclusion") != "failure":
+        # A run that timed out or never started says nothing about the code,
+        # so a fix task has nothing to fix. A green run at this very head
+        # would not close the record (`full-gate._red_after` closes only at a
+        # different head), so re-dispatching here would loop: the way on is
+        # a head CI has not graded, which a commit with no change gives.
+        then = ("the head is the one CI graded red, but it ended %s - the "
+                "run's own, not the code's - so give CI a head it has not "
+                "graded: `git commit --allow-empty -m \"re-run CI\"`, and the "
+                "next `next` dispatches it, and a green run there closes the "
+                "record. A run at this same head does not close it, so none "
+                "is dispatched. If the code is at fault after all, add a "
+                "task that fixes it (`/audit:task add`)"
+                % (red.get("conclusion"),))
     else:
         then = ("the head is the one CI graded red, so add a task that fixes "
                 "it (`/audit:task add`) - a task gate does not count this "

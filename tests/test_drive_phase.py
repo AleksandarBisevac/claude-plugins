@@ -26205,6 +26205,26 @@ def _ci_red_hold_units(check):
           and "sign-off is held" in text(said) and "run 778" in text(said)
           and "windows (step sweep)" in text(said)
           and "red since run 777" in text(said) and "add a task" in text(said))
+    # A red the run ended on its own (timed out, never started) says nothing
+    # about the code: a fix task is no way on, and a green re-run at this same
+    # head would not close the record, so no dispatch is made there either -
+    # the stop names a commit that gives CI a new head. The failure twin is
+    # crh1, which still says "add a task".
+    for conclusion in ("timed_out", "startup_failure"):
+        said, sent, _did, _M, _p = held(
+            "drive_phase_crh_infra_" + conclusion, _HEAD_A, None,
+            record=dict(red, conclusion=conclusion))
+        check("crh1b RED-FIRST: an open CI-red record whose run ended %s, at "
+              "the head CI graded, names a commit with no change as the way "
+              "on - not a fix task - and dispatches nothing at the same "
+              "head: %r" % (conclusion, (said, sent)),
+              isinstance(said, tuple) and said[0] == _M.E_STOPPED
+              and sent == [] and "sign-off is held" in text(said)
+              and "ended %s" % (conclusion,) in text(said)
+              and "--allow-empty" in text(said)
+              and "add a task that fixes it (`/audit:task add`) - a task "
+                  "gate" not in text(said)
+              and "ci.cadence" in text(said))
     said, sent, _did, _M, _p = held("drive_phase_crh_later", _HEAD_B, None)
     check("crh2 ...at a later head with no run out, the drive dispatches the run "
           "that can close it, once, and still holds: %r" % ((said, sent),),
