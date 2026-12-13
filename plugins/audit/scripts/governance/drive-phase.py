@@ -10476,9 +10476,9 @@ def ci_red_stop(ctx, phase, what):
                     "reads it, and a green one closes the record"
                     % (head[:7],))
         else:
-            then = ("no run at the head %s went out (the did-line above says "
-                    "why); the next `next` dispatches again, and a green run "
-                    "closes the record" % (head[:7],))
+            then = ("no run at the head %s is left out to read (the did-line "
+                    "above says why); the next `next` dispatches again, and a "
+                    "green run closes the record" % (head[:7],))
     elif red.get("conclusion") in _status_facts.CI_RED \
             and red.get("conclusion") != "failure":
         # A run that timed out or never started says nothing about the code,

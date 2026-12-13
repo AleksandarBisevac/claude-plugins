@@ -26175,8 +26175,10 @@ def _ci_red_hold_units(check):
     cadence = {"ci": {"cadence": {"closes": 3}}}
 
     def held(name, head, left_out, config=cadence, record=red, what="sign-off",
-             runner=None):
+             runner=None, mark=None):
         M, _w = _unit_driver(name)
+        if mark is not None:
+            M.ci_mark = mark
         phase = dict(_CI_PHASE, ci={"runId": "778", "sha": _HEAD_A,
                                     "conclusion": "failure",
                                     "at": "2026-12-01T00:00:00Z",
@@ -26244,11 +26246,35 @@ def _ci_red_hold_units(check):
           "claiming a dispatch - it says no run went out and that the next "
           "`next` dispatches again - and the did-line names the refusal; no "
           "workflow was asked for: %r" % ((said, did, pushes),),
-          "is dispatched" not in text(said) and "went out" in text(said)
+          "is dispatched" not in text(said) and "is left out to read" in text(said)
+          and "no run at the head" in text(said)
           and "dispatches again" in text(said) and "is held" in text(said)
           and any("CI not dispatched" in d and "permission denied" in d
                   for d in did)
           and len(pushes) == 1 and pushes[0][3] == "push")
+    # The other way a call returns False: the push and the workflow both went
+    # out and only the ref would not write. The stop may not say no run went
+    # out - the did-line says one did - and may not say a run is dispatched
+    # either, since nothing is left out to read.
+    calls = []
+
+    def sending(ctx, argv):
+        calls.append(argv[0])
+        return 0, "", ""
+    said, _sent, did, _M, _p = held(
+        "drive_phase_crh_refwrite", _HEAD_B, None, runner=sending,
+        mark=lambda ctx, phase_id, mark_: (False, "cannot lock ref"))
+    check("crh2c RED-FIRST: a run that went out with its ref not written leaves "
+          "the stop claiming neither a dispatch nor that none went out - it says "
+          "no run is left out to read and that the next `next` dispatches "
+          "again - while the did-line says the run was dispatched and the ref "
+          "not written: %r" % ((said, did, calls),),
+          "is dispatched" not in text(said) and "went out" not in text(said)
+          and "is left out to read" in text(said)
+          and "dispatches again" in text(said) and "is held" in text(said)
+          and any("CI dispatched on" in d and "not written" in d
+                  and "cannot lock ref" in d for d in did)
+          and calls == ["git", "gh"])
     said, sent, _did, _M, _p = held("drive_phase_crh_out", _HEAD_B,
                                     {"sha": _HEAD_B, "branch": "ci/p1"})
     check("crh3 ...and with a run already out it dispatches nothing more and "
