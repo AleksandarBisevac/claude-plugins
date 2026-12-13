@@ -6326,6 +6326,23 @@ on CI - it says the open record in a did-line - so `CI_WAY_ON` stays a way on; t
 still holds a release on the record until a green run closes it or the owner types the bypass
 keyword.
 
+**A recorded task gate without `--tree` is refused while the task's wave tree holds work the
+project does not** (`wave_tree_refusal`). A task registered by `manage-worktrees.py task-add`
+works in its tree, and the project's checkout holds that work only once `integrate-task.py` has
+carried it in, so such a run would measure the project's bytes and file them as the task's
+evidence. The refusal names the tree to pass. It is lifted when the integration record - the
+`audit-wave-integration.json` state file in the phase checkout's git directory - holds the task
+`done` for a base the tree has stood on (`wave_integrated`, `bases_stood_on`): the marker's
+current base, or any base its `baseMoves` took it from. The integration record is the authority
+on whether the work is in the phase checkout. The marker's current base alone is not enough,
+because the drive moves a member's tree to the phase head (`advance_member`), and that rewrites
+the base after the integration has recorded the one the tree was cut at. Reading the current base
+alone refused the drive's own re-gate on every pass. The fix is pinned by `wt9` and `mrg1`, and
+`wt6` and `wt10` keep the refusal: an entry `reopened` by a new start, one left `writing` by a
+cut-short placement, or one for a base the tree never stood on is still refused. `--refusal-only`
+asks the door alone: it exits `E_ASK` with the refusal's sentence, or 0, and measures, records
+and marks nothing (`wt11`). It is the drive's question before it prints a gate line.
+
 ### `plugins/audit/scripts/governance/drive-phase.py`
 `drive-phase.py next <phaseId|taskId> [manifest] [--project-dir DIR] [--task] [--answer OPTION]
 [--reason TEXT] [--fix FINDING[,FINDING]] [--verbose] [--outcome-exit]`, and `drive-phase.py auto <phaseId|taskId>
@@ -7395,6 +7412,26 @@ run that graded the tree as it stands, alone.
 spent on the start before the close asks anything else - before the re-filing above, whose
 `claim-unbound-writer` resume has the writer answer again over code the human never saw - so the
 commit a later close asks carries no `--override-verdict` from an earlier answer (`cf5u`).
+
+**A gate line the runner would refuse is never handed out.** Before `launch_gate` writes a launch
+mark, and before a wait prints the handed-out line again, the drive asks `run-test-gate.py` the
+same line with `--refusal-only` (`handout_refusal`). An entry point may not import another, so
+the predicate is shared through that flag, not copied into the drive. A refusal becomes a stop
+naming the runner's sentence. Without it, the line is printed, the runner refuses it and records
+no row, and the next step reads no row and prints the same line again (`mrg2`). A member's re-gate
+on the phase tree after its integration names no `--tree` on purpose. The integration record says
+the work is there, and the runner reads that record for every base the member's tree has stood
+on, so a move of the tree to the phase head after the integration leaves the line runnable
+(`mrg1`).
+
+**Integration does not retire the member's registration; the close does.** `retire_member`
+takes the tree down once the member's task is terminal, and keeps a blocked member's tree for
+whoever unblocks it. Retiring it when the integration lands would be earlier, but the drive still
+reads the tree between the integration and the close. The walk moves it to the phase head and
+measures the member's own gate there (`mrg1` passes through that step). Re-filing a writer's
+claim reads the member's tree beside the phase tree (`integration_explains`). So the
+registration stands until the close, and the runner's door reads the integration record instead
+of waiting for the registration to go.
 
 **One remover, and it keeps a tree on any doubt.** `remove_task_tree` is the only place the drive
 force-removes a task tree; the recut's kept tree, the recut tree a refused redo undoes, and

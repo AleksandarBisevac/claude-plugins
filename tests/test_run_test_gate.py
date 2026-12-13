@@ -15093,6 +15093,60 @@ def _wave_tree_cases(check):
           "writes - two copies of a name, pinned by comparison: %r"
           % ((M.INTEGRATION_STATE_NAME, writer.STATE_NAME),),
           M.INTEGRATION_STATE_NAME == writer.STATE_NAME)
+
+    # THE TREE MOVED AFTER ITS INTEGRATION: the drive brings a member's tree to
+    # the phase head (`advance_task_tree`), which rewrites the marker's base
+    # and appends the move to `baseMoves`; the integration entry still names
+    # the base the tree was cut at.
+    moved_to = "1" * 40
+    with open(os.path.join(admin, "audit-worktree.json"), "w") as fh:
+        json.dump({"createdBy": "audit", "taskId": "P1.1",
+                   "phaseTree": project, "base": moved_to,
+                   "baseMoves": [{"from": head, "to": moved_to,
+                                  "at": "2026-12-13T00:00:00Z", "moved": []}]}, fh)
+    moved = []
+    mcode = M.main(base + ["--task", "P1.1"], out=moved.append)
+    check("wt9 an integration recorded for the base a tree was MOVED FROM is the "
+          "integration of that tree: the re-gate on the phase tree is measured "
+          "there, not refused (the project's copy fails, so it is red): %r"
+          % ((mcode, moved[-2:]),), mcode == M.E_FAIL)
+    refused_after = []
+    for status in ("reopened", "writing"):
+        with open(sfile, "w") as fh:
+            json.dump({"version": 1, "tasks": {"P1.1": {
+                "status": status, "base": head}}}, fh)
+        said = []
+        refused_after.append((status, M.main(base + ["--task", "P1.1"],
+                                             out=said.append), said[-1:]))
+    with open(sfile, "w") as fh:
+        json.dump({"version": 1, "tasks": {"P1.1": {
+            "status": "done", "base": "2" * 40}}}, fh)
+    said = []
+    refused_after.append(("done, a base never stood on",
+                          M.main(base + ["--task", "P1.1"], out=said.append),
+                          said[-1:]))
+    check("wt10 ALLOW (the guard is not loosened): with the tree registered and "
+          "its integration not done - reopened by a new start, a placement cut "
+          "short - or done for a base the tree never stood on, a recorded gate "
+          "without --tree is still refused, naming --tree: %r" % (refused_after,),
+          [c for _s, c, _l in refused_after] == [M.E_ASK] * 3
+          and all("pass `--tree" in "".join(l) for _s, _c, l in refused_after))
+    rows_before = len(_ev_io.read_rows(project, manifest_path=mp)["rows"])
+    asked = []
+    acode = M.main(base + ["--task", "P1.1", "--refusal-only"], out=asked.append)
+    with open(sfile, "w") as fh:
+        json.dump({"version": 1, "tasks": {"P1.1": {
+            "status": "done", "base": head}}}, fh)
+    taken = []
+    tcode = M.main(base + ["--task", "P1.1", "--refusal-only"], out=taken.append)
+    rows_after = len(_ev_io.read_rows(project, manifest_path=mp)["rows"])
+    check("wt11 --refusal-only answers the door alone: the line the run would "
+          "refuse is E_ASK with that refusal's sentence, the line it would take "
+          "is E_OK, and neither measures or records anything: %r"
+          % ((acode, asked[-1:], tcode, taken[-1:], rows_before, rows_after),),
+          acode == M.E_ASK and len(asked) == 1 and "pass `--tree" in asked[0]
+          and tcode == M.E_OK and len(taken) == 1
+          and "not refused" in taken[0] and rows_after == rows_before)
     git("worktree", "remove", "--force", tree)
 
 

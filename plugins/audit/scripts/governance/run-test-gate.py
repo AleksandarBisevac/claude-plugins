@@ -8360,9 +8360,10 @@ def tree_of(args, project):
 INTEGRATION_STATE_NAME = "audit-wave-integration.json"
 
 
-def wave_tree_of(project, task_id):
-    """`(path, base)` of the worktree whose marker names `task_id` under
-    `project`, or `(None, None)` when the task has none (or git cannot say)."""
+def wave_marker_of(project, task_id):
+    """`(path, record)` of the worktree whose marker names `task_id` under
+    `project` - the marker's whole record, `baseMoves` included - or
+    `(None, None)` when the task has none (or git cannot say)."""
     listing = _worktrees.list_worktrees(project)
     if listing["error"]:
         return None, None
@@ -8371,14 +8372,36 @@ def wave_tree_of(project, task_id):
             continue
         prov = _worktrees.read_provenance(rec["path"], expect_task=str(task_id))
         if prov["ours"] is True:
-            return rec["path"], (prov["record"] or {}).get("base")
+            return rec["path"], prov["record"] or {}
     return None, None
 
 
-def wave_integrated(project, task_id, base):
+def bases_stood_on(record):
+    """The bases a task tree's marker says the tree has stood on: the one it
+    stands on now, then each base a move took it from (`baseMoves`), newest
+    first. A move (`_worktrees.advance_task_tree`) carries the uncommitted
+    work to the phase head byte for byte and rewrites the marker's `base`, so
+    an integration recorded before the move names a base the marker no longer
+    holds - and still describes the work this tree holds."""
+    record = record if isinstance(record, dict) else {}
+    moves = [m for m in record.get("baseMoves") or [] if isinstance(m, dict)]
+    bases = [record.get("base")] + [m.get("from") for m in reversed(moves)]
+    return [b for b in bases if isinstance(b, str) and b]
+
+
+def wave_integrated(project, task_id, record):
     """True when `integrate-task.py` recorded `task_id` as carried into the
-    project for this tree's `base`: the project now holds the task's work, and a
-    gate taken on it measures that work."""
+    project for a base the tree whose marker `record` is has stood on
+    (`bases_stood_on`): the project now holds the task's work, and a gate taken
+    on it measures that work.
+
+    THE INTEGRATION RECORD IS THE AUTHORITY, read for this tree. An entry whose
+    status is not `done` - `reopened` by a new start, `writing` by a placement
+    cut short - is not integrated, and neither is one for a base this tree
+    never stood on: that is an earlier attempt's tree. Reading the marker's
+    current base alone refused the drive's own re-gate on every pass once the
+    drive had moved the tree to the phase head after integrating it, the
+    entry naming the base the tree was cut at."""
     where = _git_text(project, ["rev-parse", "--git-path", INTEGRATION_STATE_NAME])
     if not where or not where.strip():
         return False
@@ -8389,7 +8412,8 @@ def wave_integrated(project, task_id, base):
             entry = (json.load(fh).get("tasks") or {}).get(str(task_id)) or {}
     except (OSError, ValueError, AttributeError):
         return False
-    return entry.get("status") == "done" and entry.get("base") == base
+    return entry.get("status") == "done" and entry.get("base") in bases_stood_on(
+        record)
 
 
 def wave_tree_refusal(project, args):
@@ -8405,12 +8429,16 @@ def wave_tree_refusal(project, args):
     refused, naming the tree to pass. Three runs are not asked: `--own`, which
     writes no row; a task with no registration; and the re-gate on the phase tree
     after integration, which is how the drive checks the carried-in work.
+
+    ONE PREDICATE, TWO ASKERS: the drive asks this same function of every gate
+    line before it prints one (`drive-phase.handout_refusal`), so a line this
+    run would refuse is never handed out.
     """
     if args.tree is not None or args.task is None or args.own \
             or not args.record or args.full or args.reconcile:
         return None
-    tree, base = wave_tree_of(project, args.task)
-    if tree is None or wave_integrated(project, args.task, base):
+    tree, record = wave_marker_of(project, args.task)
+    if tree is None or wave_integrated(project, args.task, record):
         return None
     return ("%s has a wave tree registered under this project (%s) whose work "
             "is not integrated, and a recorded gate without --tree would "
@@ -8455,6 +8483,9 @@ def build_parser():
     p.add_argument("phase", nargs="?", default=None)
     p.add_argument("--project-dir", dest="project_dir", default=None)
     p.add_argument("--json", action="store_true", dest="as_json")
+    # ASKS ONLY WHETHER THE LINE WOULD BE REFUSED at its door (`refusal_only`),
+    # measuring nothing: the drive's question before it hands a gate line out.
+    p.add_argument("--refusal-only", dest="refusal_only", action="store_true")
     # THE THIRD PLACE. `meta.fullGate`, measured against the whole product and
     # recorded with `scope=full` - never one phase's or one task's claim, so it
     # takes no `phase` and refuses `--task` outright rather than silently
@@ -8601,8 +8632,32 @@ def main(argv, out=print):
         args = build_parser().parse_intermixed_args(argv)
     except SystemExit as exc:
         return E_ASK if exc.code else E_OK
+    if args.refusal_only:
+        return refusal_only(args, out)
     with unattended_mark(marks_unattended(args)):
         return _answer(args, out)
+
+
+def refusal_only(args, out):
+    """`--refusal-only`: whether a run of this same command line would be
+    refused at its door for the tree it names or the wave tree its task has
+    registered (`tree_of`, `wave_tree_refusal`) - `E_ASK` with the refusal's
+    sentence, or `E_OK` with a line saying it would not be. Nothing is
+    measured, recorded or marked.
+
+    The drive asks this of every task gate line before printing it
+    (`drive-phase.handout_refusal`): an entry point may not import another,
+    so the predicate is shared through this flag rather than copied into the
+    drive, where a copy would agree with this one only until one changed."""
+    project = args.project_dir or _panel_write.project_of_manifest(args.manifest)
+    _tree, refusal = tree_of(args, project)
+    refusal = refusal or wave_tree_refusal(project, args)
+    if refusal:
+        out("[run-test-gate] %s" % (refusal,))
+        return E_ASK
+    out("[run-test-gate] this command line is not refused at the door: "
+        "nothing was measured")
+    return E_OK
 
 
 def _answer(args, out):

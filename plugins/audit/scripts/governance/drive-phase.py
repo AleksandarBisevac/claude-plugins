@@ -13554,6 +13554,43 @@ def read_back(ctx, run_id, status, repeat, label):
     return code, out, err
 
 
+# `run-test-gate.py`'s flag that asks whether a command line would be refused at
+# its door, and the exit it refuses with (its `E_ASK`) - an entry point may not
+# import another, so both are named here and pinned to the runner by a case.
+REFUSAL_ONLY_FLAG = "--refusal-only"
+GATE_REFUSES = 2
+
+
+def handout_refusal(ctx, task, argv):
+    """None when `run-test-gate.py` would take the task gate line `argv`, else
+    the stop naming why it would not - asked before the line is printed, of
+    the runner itself (`REFUSAL_ONLY_FLAG`), so the drive and the runner read
+    one predicate (`wave_tree_refusal`, `tree_of`) and never two.
+
+    A LINE THE RUNNER REFUSES IS NEVER HANDED OUT. Printed anyway, the main
+    loop runs it, the runner refuses it and records no row, and the next step
+    reads no row and prints the same line again: a re-gate on the phase tree
+    once spun a driving loop forty times that way. A stop names the reason
+    and ends the loop; an answer the drive cannot read is relayed as a stop
+    too, never taken for a line that would run. A launch mark holding no
+    command has no line to ask about, and is printed as it always was."""
+    if len(argv) < 3:
+        return None
+    code, out, err = run_verb(ctx, "run-test-gate.py",
+                              list(argv[2:]) + [REFUSAL_ONLY_FLAG])
+    if code == 0:
+        return None
+    if code != GATE_REFUSES:
+        return relay_refusal(ctx, "run-test-gate.py", code, out + err)
+    said = [ln.strip() for ln in (out + err).splitlines() if ln.strip()]
+    reason = said[-1] if said else "no reason given"
+    if reason.startswith("[run-test-gate] "):
+        reason = reason[len("[run-test-gate] "):]
+    return _stopped(ctx, "the gate line of %s is not handed out: "
+                         "run-test-gate.py refuses it - %s"
+                    % (task["id"], _clip(reason, 600)))
+
+
 def launch_gate(ctx, phase, task, tree, argv=None, why=None,
                 cancelled=0, replaced=0, token=None, beside=None, review=None,
                 fix=None):
@@ -13582,6 +13619,11 @@ def launch_gate(ctx, phase, task, tree, argv=None, why=None,
     token = token or launch_token()
     argv = with_shared_cores(with_launch(argv, token, receipt_path(ctx, token)),
                              beside is not None or fix is not None)
+    # Asked before the mark is written: a line not handed out leaves no launch
+    # for the next step to wait on.
+    refused = handout_refusal(ctx, task, argv)
+    if refused is not None:
+        return refused
     mark = {"at": _utc_stamp(), "argv": list(argv), "launch": token,
             CANCELLED_BEFORE: int(cancelled), REPLACED_BEFORE: int(replaced)}
     if review is not None:
@@ -13646,6 +13688,12 @@ def background_gate(ctx, phase, task, tree):
     if why is not None:
         return _stopped(ctx, why), None
     if found is None:
+        # The wait prints the handed-out line again: a line the runner now
+        # refuses - the tree it names moved, its integration was reopened -
+        # is a stop, never the same refused line once more.
+        refused = handout_refusal(ctx, task, launched.get("argv") or [])
+        if refused is not None:
+            return refused, None
         return gate_wait_said(ctx, task["id"], launched.get("at"),
                               launched.get("argv") or []), None
     run_id, status = found
@@ -14466,7 +14514,13 @@ def integrate_member(ctx, phase, task):
     the undeclared-change decision. None when the close may run, else the
     decision or the stop. Nothing is integrated from a tree a move's copy
     stands beside (`unsettled_stop`): what it holds is not yet known to be the
-    work."""
+    work.
+
+    THE RE-GATE NAMES NO `--tree`: the integration record is what says the
+    work is in the phase checkout, and the runner reads it for every base the
+    member's tree has stood on (`run-test-gate.bases_stood_on`), so a tree the
+    walk moves to the phase head after this integration (`advance_member`)
+    does not turn the handed-out re-gate into a line the runner refuses."""
     held = task_mark(ctx, task, INTEGRATED)
     if held is None:
         stop = unsettled_stop(ctx, task, member_tree(ctx, task["id"]))

@@ -8035,13 +8035,17 @@ def _reopened_finish_cases(check, M):
 
 def _gate_calls(module):
     """Wrap `module.run_verb` so each `run-test-gate.py` call is kept as
-    `(args, output)` - which flags it was given, and what it printed."""
+    `(args, output)` - which flags it was given, and what it printed. The
+    drive's question before a hand-out (`handout_refusal`, the runner's
+    `REFUSAL_ONLY_FLAG`) measures nothing, so it is not kept: a case counting
+    gate runs counts runs."""
     calls = []
     real = module.run_verb
+    asking = getattr(module, "REFUSAL_ONLY_FLAG", None)
 
     def kept(ctx, script, args, stdin=None):
         code, out, err = real(ctx, script, args, stdin=stdin)
-        if script == "run-test-gate.py":
+        if script == "run-test-gate.py" and asking not in args:
             calls.append((list(args), out + err))
         return code, out, err
     module.run_verb = kept
@@ -12778,6 +12782,156 @@ def _refile_wave_drive(M, root, mpath, moved):
         elif instruction(text)[0] == "decide":
             break
     return root, mpath, prints, answered
+
+
+# --- a member moved after its integration, its re-gate handed out --------------
+def _handed_lines(M, root, mpath, text):
+    """The gate lines one print hands out, as the main loop finds them: a wave's
+    off each member's `--explain`, any other off the launch mark the drive
+    wrote for the task the print names. `[argv]`."""
+    wave = re.search(r"^dispatch wave of \d+: (.*)$", text, re.M)
+    ids = ([w.split(" ")[0] for w in wave.group(1).split(", ")] if wave else
+           re.findall(r"--task (P1\.\d)", text)
+           + re.findall(r"^wait (P1\.\d):", text, re.M))
+    found = []
+    for tid in dict.fromkeys(ids):
+        said = _explain_of(M, root, mpath, tid)[1]
+        runs = [shlex.split(ln[len("run: "):]) for ln in said.splitlines()
+                if ln.startswith("run: ")]
+        gates = [a for a in runs if len(a) > 1
+                 and os.path.basename(a[1]) == "run-test-gate.py"]
+        if not gates:
+            for mark in glob.glob(os.path.join(root, ".claude", "state", "sessions",
+                                               "drive", "%s.*.gate.json" % (tid,))):
+                with open(mark, encoding="utf-8") as fh:
+                    gates.append(json.load(fh)["argv"])
+        found += gates
+    return found
+
+
+def _moved_member_run(M, prefix, before_play=None):
+    """A two-member wave whose P1.2 also writes an undeclared `notes.txt`, every
+    undeclared-change answered `widen`, every gate sent to the background and
+    each handed-out line played as the main loop plays it - except P1.2's
+    re-gate on the phase tree, left unplayed for one step, so the walk moves
+    P1.2's tree to the head P1.1's close moved before that line runs.
+    `before_play(root)`, when given, runs at that step. `{"prints", "plays",
+    "moved", "held"}`: `plays` is `(argv, code, output)` per line run, `held`
+    the re-gate line left unplayed."""
+    M.gate_in_background = lambda ctx, names, joins=None: (True, "a case's world")
+    root, mpath = _wave_repo(prefix, 2)
+
+    def edit(plan):
+        for task in plan["phases"][0]["tasks"]:
+            task["tests"]["gate"] = ["true"]
+    _commit_plan(root, mpath, edit, "gates that pass over any tree")
+    _code, first = _next_wave(M, root, mpath)
+    _file_wave_executors(root, mpath, _dispatched(first), thens={
+        "P1.2": lambda tree: _write_lf(os.path.join(tree, "notes.txt"), "notes\n")})
+    run = {"prints": [], "plays": [], "moved": False, "held": None,
+           "root": root, "mpath": mpath}
+    extra = ()
+    for _ in range(16):
+        _code, text = _next(M, root, mpath, *extra)
+        extra = ()
+        run["prints"].append(text)
+        run["moved"] = run["moved"] or "tree of P1.2 moved from" in text
+        if tasks_of(mpath).get("P1.2", {}).get("status") != "in_progress":
+            break
+        if re.search(r"^decide undeclared-change", text, re.M):
+            extra = ("--answer", "widen")
+            continue
+        lines = _handed_lines(M, root, mpath, text)
+        if run["held"] is None and "integrated P1.2" in text:
+            run["held"] = next((a for a in lines if "--tree" not in a), None)
+            if before_play is not None:
+                before_play(root)
+            continue
+        for argv in lines:
+            code, said = _play_gate(root, argv)
+            run["plays"].append((argv, code, said))
+        if not lines and instruction(text)[0] in ("decide", "done"):
+            break
+        if "stopped - " in text and before_play is not None:
+            break
+    return run
+
+
+def _moved_regate_cases(check):
+    """A wave member whose undeclared-change was answered `widen` is integrated,
+    and its re-gate on the phase checkout - no `--tree` - is handed out; the
+    walk then moves its tree to the phase head before that line runs. The
+    runner takes the line, because the integration record names a base the
+    tree stood on, and the gate is recorded green over the phase checkout.
+    A hand-out the runner would refuse is a stop naming why, never the same
+    line printed again."""
+    M, why = _load("drive_phase_moved_regate", real_gate_choice=True)
+    if M is None:
+        check("mrg1 the driver loads", False, why)
+        return
+    run = _moved_member_run(M, "moved-regate")
+    root, mpath = run["root"], run["mpath"]
+    regates = [(code, said) for argv, code, said in run["plays"]
+               if argv == run["held"]]
+    refusals = [p for p in run["plays"] if "pass `--tree" in p[2]]
+    gate_mod = _loader.load_script("run-test-gate.py", "drive_phase_rtg_pin")
+    # The re-gate line's own run: exit 0, a row recorded and the task's pointer
+    # moved to it - a run over the phase checkout, since the line names no tree.
+    recorded = [said for code, said in regates if code == 0
+                and re.search(r"evidence: recorded \S+", said)
+                and "P1.2 now names it" in said]
+    check("mrg1 a member integrated after a widen answer, its tree moved to the "
+          "phase head while its re-gate line was handed out, has that line - "
+          "no --tree - taken by the runner and recorded green over the phase "
+          "checkout, refused on no pass, and closes: %r"
+          % ((run["moved"], len(regates), [c for c, _s in regates],
+              len(refusals), len(recorded),
+              tasks_of(mpath).get("P1.2", {}).get("status"),
+              run["prints"][-1][-600:]),),
+          run["moved"] and run["held"] is not None
+          and "--tree" not in run["held"]
+          and len(regates) == 1 and len(recorded) == 1 and refusals == []
+          and tasks_of(mpath).get("P1.2", {}).get("status") == "done")
+
+    M, why = _load("drive_phase_refused_handout", real_gate_choice=True)
+
+    def reopen(root_):
+        # The integration record reads not done for P1.2 from here on: the
+        # runner's door refuses a recorded gate without --tree for it.
+        sfile = os.path.join(root_, ".git", "audit-wave-integration.json")
+        with open(sfile, encoding="utf-8") as fh:
+            body = json.load(fh)
+        body["tasks"]["P1.2"]["status"] = "reopened"
+        with open(sfile, "w", encoding="utf-8") as fh:
+            json.dump(body, fh)
+    run = _moved_member_run(M, "refused-handout", before_play=reopen)
+    root, mpath = run["root"], run["mpath"]
+    held = run["held"] or []
+    line = "run: %s" % (" ".join(shlex.quote(a) for a in held),)
+    after = run["prints"][run["prints"].index(next(
+        t for t in run["prints"] if "integrated P1.2" in t)) + 1:]
+    _code, again = _next(M, root, mpath)
+    explained = _explain_of(M, root, mpath, "P1.2")[1]
+    stops = [t for t in after + [again]
+             if "stopped - the gate line of P1.2 is not handed out: "
+                "run-test-gate.py refuses it - P1.2 has a wave tree registered"
+             in t and "whose work is not integrated" in t]
+    printed = [t for t in after + [again] if line in t or "wait P1.2:" in t] \
+        + [explained for _x in [0] if line in explained]
+    check("mrg2 a handed-out gate line the runner's wave-tree door now refuses "
+          "is a stop naming that refusal, on this step and the next, and the "
+          "line is printed again by no step, no explain and no wait: %r"
+          % ((len(after), len(stops), [t[-700:] for t in printed]),),
+          bool(held) and after and len(stops) == len(after) + 1
+          and printed == []
+          and [p for p in run["plays"] if p[0] == held] == [])
+    check("mrg3 the flag and the refusing exit the drive asks the runner with "
+          "are the runner's own: %r"
+          % ((M.REFUSAL_ONLY_FLAG, M.GATE_REFUSES, gate_mod.E_ASK),),
+          M.GATE_REFUSES == gate_mod.E_ASK
+          and M.REFUSAL_ONLY_FLAG in [
+              o for a in gate_mod.build_parser()._actions
+              for o in a.option_strings])
 
 
 def _refile_widen_cases(check):
@@ -23036,16 +23190,19 @@ def _review_beside_launch(check, ctx):
     sig = (said.get("signal") or {}) if isinstance(said, dict) else {}
     runs, halts = list(sig.get("runs") or []), list(sig.get("halts") or [])
     mark = M.read_launch(ctx, task_u) or {}
+    # The drive's question before the hand-out measures nothing; every other
+    # call is held to the list.
+    measured = [c for c in calls if M.REFUSAL_ONLY_FLAG not in c[1]]
     check("rbs1 a reviewer due by a red-first that could not prove goes out "
           "BESIDE the running task gate: one dispatch-gate step whose second "
           "run: line is the reviewer's, halting the gate; the reviewer's brief "
           "and hand-out note written, no gate run inline, and the launch mark "
           "naming the reviewer beside it: %r"
-          % ((_scripts(calls), runs, halts, sorted(mark)),),
+          % ((_scripts(measured), runs, halts, sorted(mark)),),
           sig.get("step") == "dispatch-gate" and len(runs) == 2
           and "run-test-gate.py" in runs[0] and M.REVIEW_VERB in runs[1]
           and halts == [runs[1]]
-          and _scripts(calls) == [("audit-lookup.py", "audit-plan.json"),
+          and _scripts(measured) == [("audit-lookup.py", "audit-plan.json"),
                                   ("audit-task.py", "note")]
           and mark.get(M.REVIEW_BESIDE_FIELD)
           and mark.get("launch") in runs[1])
@@ -32744,6 +32901,7 @@ STAGES = (("e2e-steps", "_e2e_steps_cases"),
           ("ir-block", "_refusal_once_cases"),
           ("wg-block", "_wave_regate_cases"),
           ("rfw-block", "_refile_widen_cases"),
+          ("mrg-block", "_moved_regate_cases"),
           ("ab-block", "_wave_advance_cases"),
           ("mp-block", "_member_plan_cases"),
           ("ar-block", "_recut_refused_move_cases"),
