@@ -19736,6 +19736,22 @@
       "taskId": null,
       "fixedIn": null,
       "notes": "an older head's CI red, filed by the per-run bug path P210.19-meb replaced with the phase's ci.red record; the red left at the newest head is tracked by P210.25-meb"
+    },
+    {
+      "id": "BUG-130-meb",
+      "title": "Low findings of the P210 phase review",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-13T08:02:11Z",
+      "reportedBy": null,
+      "description": "The low findings the P210 sign-off review carried: stale agent-facing docs on the index part a task commit carries (execute-task.md, orchestrator.md), commit-task-work's bug-link wording after a newer bug row is kept, test__claude_home ch1 passing without its install-path filter, tests that still pass where the cut-short reason is not named, the P210.7 outcome missing its attribution, the dead bug-add --ci-run path, the ci schema not declaring red/history/failing, the release guard's path load refusing every publish when it cannot load, the guide passage on where an answer is applied, and drive cases for a wave member moved by advance_member.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {

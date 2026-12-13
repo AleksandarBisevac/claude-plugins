@@ -12643,7 +12643,7 @@
     {
       "id": "P210.25-meb",
       "title": "The machine-pool cases leave no directory behind on a platform without fcntl",
-      "status": "in_progress",
+      "status": "done",
       "description": "CI is red on both windows selftest legs at the P210 head (run 49078796065, jobs \"selftests (windows, cp1252 3)\" and \"selftests (windows, plain 5)\"): \"FAIL tools/sweep-selftests.py: wrote outside the fixtures it makes for itself: working directory: left behind: pm-ot_2z37i\". The machine-pool cases P210.13-meb added to tools/sweep-selftests.py take the `fcntl is None` branch on windows (case pm7): `machine_pool(tempfile.mkdtemp(prefix=\"pm-\"), 4)` creates a directory and returns without removing it, and the sweep runs each suite with TMPDIR at its watched working directory, so the stray is reported. Remove that directory in a finally (through the helper the file already uses for fixtures), and look for any other path in the pool cases that leaves a mkdtemp behind on the no-fcntl branch. The phase's sign-off is held by this red CI record.",
       "files": [
         "tools/sweep-selftests.py"
@@ -12664,13 +12664,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "55529488eb5f",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches tools/sweep-selftests.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P210.25-meb written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-13T07:23:37Z",
-      "completedAt": null,
+      "completedAt": "2026-12-13T07:46:54Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -12788,17 +12788,24 @@
             "ms": 15572,
             "round": 1,
             "startedAt": "2026-12-13T07:46:20Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 55529488eb5f",
+            "kind": "commit",
+            "ms": 2534,
+            "startedAt": "2026-12-13T07:46:48Z"
+          },
+          {
+            "basis": "durationMs in run 2026-12-13T07:35:06Z.f9808f",
+            "kind": "base",
+            "ms": 2903,
+            "runId": "2026-12-13T07:35:06Z.f9808f",
+            "startedAt": "2026-12-13T07:35:03Z"
           }
         ],
         "firstStartedAt": "2026-12-13T07:23:37Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-13T07:23:37Z",
-        "dirtyPaths": 0,
-        "record": "9b328e7c120b8f258a3c9418a66a6009"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -13211,6 +13218,18 @@
             "returnDigest": "sha256:fd6b3b6abd89a1aa0c862a8b38c7175135d087b69f1c7aefedbebce2aa35c4ab"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "55529488eb5f",
+        "at": "2026-12-13T07:46:54Z",
+        "return": "P210.25-meb `reviewerRecord` (start 2026-12-13T07:23:37Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-13T07:46:04Z",
+        "basis": "tests.mode gate-only: only a tdd task owes a red-first proof",
+        "head": "c2a3725bca8df7673b2ac505ebf79ab53dc60135",
+        "status": "not-attempted"
       }
     }
   ],
@@ -13235,16 +13254,24 @@
   "drive": {
     "waves": 12,
     "stop": {
-      "at": "2026-12-13T07:35:09Z",
-      "decision": "gate-red-writer",
-      "subject": "P210.25-meb",
-      "basis": "GATE RED: gate; session 5a561834, round 1/2",
+      "at": "2026-12-13T08:01:23Z",
+      "decision": "triage",
+      "subject": "P210",
+      "basis": "no phase review is due; 18 finding(s) open",
       "options": [
-        "resume",
-        "retry",
-        "rerun",
-        "block"
-      ]
+        "sign-off",
+        "fix",
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
+      ],
+      "parked": {
+        "decision": "triage",
+        "task": null,
+        "start": null
+      }
     },
     "answer": {
       "word": "widen",
@@ -13258,25 +13285,11 @@
     }
   },
   "ci": {
-    "runId": "49078796065",
-    "sha": "ad813b068bf3fb7d79d57f25d59feadb541d3518",
-    "at": "2026-12-13T07:21:38Z",
-    "conclusion": "failure",
-    "failing": [
-      {
-        "job": "selftests (windows, cp1252 3)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, plain 5)",
-        "steps": [
-          "verify slice"
-        ]
-      }
-    ],
-    "supersedes": "49073827379",
+    "runId": "49083592390",
+    "sha": "55529488eb5f35451f07921a51dcc4c44e4faad9",
+    "at": "2026-12-13T08:01:19Z",
+    "conclusion": "success",
+    "supersedes": "49081390987",
     "history": [
       {
         "runId": "49033356162",
@@ -13463,14 +13476,52 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "49081390987",
+        "sha": "0bd900ffbf0aeff0b85226f1d22a0f9183180fa8",
+        "conclusion": "failure",
+        "at": "2026-12-13T07:46:56Z",
+        "failing": [
+          {
+            "job": "selftests (windows, plain 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, cp1252 3)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 5)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
+      },
+      {
+        "runId": "49083592390",
+        "sha": "55529488eb5f35451f07921a51dcc4c44e4faad9",
+        "conclusion": "success",
+        "at": "2026-12-13T08:01:19Z"
       }
     ],
     "red": {
-      "runId": "49078796065",
-      "sha": "ad813b068bf3fb7d79d57f25d59feadb541d3518",
+      "runId": "49081390987",
+      "sha": "0bd900ffbf0aeff0b85226f1d22a0f9183180fa8",
       "conclusion": "failure",
-      "at": "2026-12-13T07:21:38Z",
+      "at": "2026-12-13T07:46:56Z",
       "failing": [
+        {
+          "job": "selftests (windows, plain 2)",
+          "steps": [
+            "verify slice"
+          ]
+        },
         {
           "job": "selftests (windows, cp1252 3)",
           "steps": [
@@ -13484,7 +13535,10 @@
           ]
         }
       ],
-      "openedBy": "49054841490"
+      "openedBy": "49054841490",
+      "closedBy": "49083592390",
+      "closedSha": "55529488eb5f35451f07921a51dcc4c44e4faad9",
+      "closedAt": "2026-12-13T08:01:19Z"
     }
   }
 }
