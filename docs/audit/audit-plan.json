@@ -19714,6 +19714,22 @@
       "taskId": null,
       "fixedIn": null,
       "notes": null
+    },
+    {
+      "id": "BUG-129-meb",
+      "title": "CI red on ci/p210 at 769698f (run 49033356162)",
+      "status": "open",
+      "severity": "high",
+      "reportedAt": "2026-12-13T02:09:14Z",
+      "reportedBy": "full-gate.py --ci-run",
+      "description": "CI run 49033356162 of phase P210 on ci/p210 at 769698f97a3f1cb2891e92ab395e96deab82573e ended failure. Failed jobs: lint + manifests + e2e (linux), selftests (windows, plain 2), selftests (linux, plain 1), selftests (linux, stress 1), selftests (linux, floor 1), selftests (windows, plain 4). https://github.com/AleksandarBisevac/claude-plugins/actions/runs/49033356162 Filed by full-gate.py --ci-run.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {

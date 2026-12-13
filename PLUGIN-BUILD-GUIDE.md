@@ -1184,7 +1184,21 @@ phase's journal rows ride under its own stamp commit, whoever wrote them
 printed over it; re-running the command repairs what the cause allows, which includes a re-run of a
 contained branch from a checkout standing on it with the parent moved on and uncommitted work
 (exit 1: the switch would carry that work onto a commit it never saw). `ho1`-`ho8` hold it, `ho3`,
-`ho7` and `ho8` being the cases that must not over-fire. Under `review.perTask: phase` the merge is refused while a task recording a commit
+`ho7` and `ho8` being the cases that must not over-fire. **The trail a landing's hook leaves
+behind does not refuse the next landing.** The session's hook in the checkout holding the parent
+appends the sign-off rows a landing caused after `close-phase.py` has exited, so no commit of that
+landing can carry them, and the next landing found the checkout dirty and refused. A merge
+refused only for that checkout's dirt is planned again when every change there is audit state
+(`trail_leftovers`): a journal file holding only rows appended to what HEAD holds, the plan file,
+or a `.json` in the shard directory, none of them deleted and none written by the merge of the
+branch as well. Those paths are committed as a record commit of their own (`commit_leftovers`,
+through `_scoped_commit.stage_and_commit`, the subject `record left uncommitted on <parent>,
+committed as <phase> lands`) once containment is verified and before the stamp - after the merge,
+so a fast-forward stays one, and before the stamp, whose own commit refuses a row about another
+phase. Any other change keeps the refusal, commits nothing, and is named under it
+(`recordForeign`); a preview says what it would commit (`recordPlanned`); a record commit that
+refuses exits 1 (`recordWhy`). `tr1` lands two phases in a row into one main worktree, and
+`tr2-*` are the cases that must not over-fire. Under `review.perTask: phase` the merge is refused while a task recording a commit
 lacks its answers, asked of the handed plan, of the worktree's copy on disk (`worktree_phase`) AND
 of the branch tip's copy (`landed_answers_refusal`): from the parent's checkout the handed copy is
 the plan as it stood at the fork, where no task records a commit yet, so it alone asks nothing.
