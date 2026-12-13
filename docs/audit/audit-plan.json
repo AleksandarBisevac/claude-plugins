@@ -19548,7 +19548,7 @@
     {
       "id": "BUG-118-meb",
       "title": "CI red on ci/p210 at 7475bbc (run 48765533187)",
-      "status": "open",
+      "status": "wontfix",
       "severity": "high",
       "reportedAt": "2026-12-11T12:34:50Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19559,7 +19559,7 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "an older head's CI red, filed by the per-run bug path P210.19-meb replaced with the phase's ci.red record; the red left at the newest head is tracked by P210.25-meb"
     },
     {
       "id": "BUG-119-meb",
@@ -19580,7 +19580,7 @@
     {
       "id": "BUG-120-meb",
       "title": "CI red on ci/p210 at bbbc4d5 (run 48783698980)",
-      "status": "open",
+      "status": "wontfix",
       "severity": "high",
       "reportedAt": "2026-12-12T02:41:51Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19591,12 +19591,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "an older head's CI red, filed by the per-run bug path P210.19-meb replaced with the phase's ci.red record; the red left at the newest head is tracked by P210.25-meb"
     },
     {
       "id": "BUG-121-meb",
       "title": "CI red on ci/p210 at 52a8f5e (run 48920746889)",
-      "status": "open",
+      "status": "wontfix",
       "severity": "high",
       "reportedAt": "2026-12-12T04:42:48Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19607,12 +19607,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "an older head's CI red, filed by the per-run bug path P210.19-meb replaced with the phase's ci.red record; the red left at the newest head is tracked by P210.25-meb"
     },
     {
       "id": "BUG-122-meb",
       "title": "CI red on ci/p210 at 3792a0e (run 48932251389)",
-      "status": "open",
+      "status": "wontfix",
       "severity": "high",
       "reportedAt": "2026-12-12T05:41:34Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19623,12 +19623,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "an older head's CI red, filed by the per-run bug path P210.19-meb replaced with the phase's ci.red record; the red left at the newest head is tracked by P210.25-meb"
     },
     {
       "id": "BUG-123-meb",
       "title": "CI red on ci/p210 at 5652a0e (run 48937575156)",
-      "status": "open",
+      "status": "wontfix",
       "severity": "high",
       "reportedAt": "2026-12-12T10:39:59Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19639,12 +19639,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "an older head's CI red, filed by the per-run bug path P210.19-meb replaced with the phase's ci.red record; the red left at the newest head is tracked by P210.25-meb"
     },
     {
       "id": "BUG-124-meb",
       "title": "CI red on ci/p210 at 26f4980 (run 48964372200)",
-      "status": "open",
+      "status": "wontfix",
       "severity": "high",
       "reportedAt": "2026-12-12T11:42:59Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19655,12 +19655,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "an older head's CI red, filed by the per-run bug path P210.19-meb replaced with the phase's ci.red record; the red left at the newest head is tracked by P210.25-meb"
     },
     {
       "id": "BUG-125-meb",
       "title": "CI red on ci/p210 at 9bf0d36 (run 48970101982)",
-      "status": "open",
+      "status": "wontfix",
       "severity": "high",
       "reportedAt": "2026-12-12T12:34:12Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19671,12 +19671,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "an older head's CI red, filed by the per-run bug path P210.19-meb replaced with the phase's ci.red record; the red left at the newest head is tracked by P210.25-meb"
     },
     {
       "id": "BUG-126-meb",
       "title": "CI red on ci/p210 at b0a3678 (run 48974781872)",
-      "status": "open",
+      "status": "wontfix",
       "severity": "high",
       "reportedAt": "2026-12-12T14:06:26Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19687,12 +19687,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "an older head's CI red, filed by the per-run bug path P210.19-meb replaced with the phase's ci.red record; the red left at the newest head is tracked by P210.25-meb"
     },
     {
       "id": "BUG-127-meb",
       "title": "CI red on ci/p210 at d63db53 (run 48983455726)",
-      "status": "open",
+      "status": "wontfix",
       "severity": "high",
       "reportedAt": "2026-12-12T21:47:11Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19703,12 +19703,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "an older head's CI red, filed by the per-run bug path P210.19-meb replaced with the phase's ci.red record; the red left at the newest head is tracked by P210.25-meb"
     },
     {
       "id": "BUG-128-meb",
       "title": "CI red on ci/p210 at cb35054 (run 49030391248)",
-      "status": "open",
+      "status": "wontfix",
       "severity": "high",
       "reportedAt": "2026-12-12T22:16:58Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19719,12 +19719,12 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "an older head's CI red, filed by the per-run bug path P210.19-meb replaced with the phase's ci.red record; the red left at the newest head is tracked by P210.25-meb"
     },
     {
       "id": "BUG-129-meb",
       "title": "CI red on ci/p210 at 769698f (run 49033356162)",
-      "status": "open",
+      "status": "wontfix",
       "severity": "high",
       "reportedAt": "2026-12-13T02:09:14Z",
       "reportedBy": "full-gate.py --ci-run",
@@ -19735,7 +19735,7 @@
       "files": [],
       "taskId": null,
       "fixedIn": null,
-      "notes": null
+      "notes": "an older head's CI red, filed by the per-run bug path P210.19-meb replaced with the phase's ci.red record; the red left at the newest head is tracked by P210.25-meb"
     }
   ],
   "deferred": {
