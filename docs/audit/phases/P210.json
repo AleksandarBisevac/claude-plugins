@@ -2083,7 +2083,7 @@
     {
       "id": "P210.5-meb",
       "title": "A guard that runs past its hook timeout refuses the call instead of letting it through, and the fail-mode table says so",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Claude Code's hook documentation (section Timeouts, read 2026-11-20 on code.claude.com/docs/en/hooks) says a PreToolUse command hook that times out does not block the tool call unless the handler sets \"onFailure\": \"block\"; the call then continues through the normal permission flow. Every handler whose job is to refuse therefore fails open on a timeout today: the plugin's PreToolUse guards and the plan gate's deny tier registered in plugins/audit/hooks/hooks.json (each with \"timeout\": 10), and this repository's own release guard (.claude/hooks/guard-release.py, registered in .claude/settings.json). No document says so. Owner decision 2026-12-11: (1) every refusing handler carries \"onFailure\": \"block\" - decide per handler from what it does (a handler that only reminds or records stays fail-open; the one handler SECURITY.md already explains carries no onFailure on purpose - read that paragraph near the drive-without-model row and keep that exception with its reason); (2) SECURITY.md's fail-mode table gains a timeout column (the handler's timeout and what a timeout does: blocks / lets the call through), derived from hooks.json, not typed; (3) tools/gate-parity.py, which already holds SECURITY.md's fail-mode table to hooks.json, also holds the new column and the onFailure value per handler, so a refusing handler added without \"onFailure\": \"block\" fails the build by name. First verify what the Claude Code version installed here does with the key (claude --version; a scratch project with a PreToolUse hook that sleeps past a 1 s timeout, with and without \"onFailure\": \"block\") and record the observed behaviour and version in SECURITY.md beside the column; if the key is refused or ignored by this version, stop and report instead of shipping it. Also COMPATIBILITY.md if it promises anything about hooks.json keys.",
       "files": [
         "plugins/audit/hooks/hooks.json",
@@ -2116,14 +2116,14 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 2,
+      "attempts": 3,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": "2026-12-13T02:14:15Z",
+      "startedAt": "2026-12-13T05:54:13Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -10179,6 +10179,10 @@
         {
           "at": "2026-12-13T03:11:32Z",
           "text": "drive mark: measured for the start of 2026-12-13T02:13:28Z: \"2026-12-13T03:02:48Z.462b73:sha256-eaa8bf182ff6be5ca0ec6a379b28834d\""
+        },
+        {
+          "at": "2026-12-13T05:54:09Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-13T05:53:57Z over scope a31544ef4b36"
         }
       ],
       "timing": {
@@ -11762,7 +11766,8 @@
       "width": 3,
       "widthBasis": "executor.waveWidth 3",
       "held": [
-        "P210.11-meb"
+        "P210.11-meb",
+        "P210.21-meb"
       ],
       "records": [
         "docs/audit/audit-plan.json",
