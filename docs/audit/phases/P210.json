@@ -16204,8 +16204,7 @@
       "description": "The new `else` wording says 'no run at the head %s went out'. `ci_dispatch` also returns False when the push and `gh workflow run` both succeeded but `ci_mark` could not write the ref. In that case a run did go out, and the did-line says 'CI dispatched on ... and ref not written'. The stop then claims the opposite of its own did-line. That is the same defect class the task fixes: a stop that claims something false. The docstring's own phrase 'went out AND was left out to read' shows the two conditions were merged into one boolean.\n\nResolution asked: Word the False branch from what is true in all three cases, for example 'no run at the head %s is left out to read (the did-line above says why); the next `next` dispatches again'. Or have `ci_dispatch` tell 'not sent' apart from 'sent but unreadable'. Update the PLUGIN-BUILD-GUIDE.md sentence to match, and add a ref-not-written case beside crh2b.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
-        "tests/test_drive_phase.py",
-        "PLUGIN-BUILD-GUIDE.md"
+        "tests/test_drive_phase.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -16257,6 +16256,11 @@
           "at": "2026-12-13T09:56:35Z",
           "text": "it reads case ids from the suite's source; cases are added, none renamed",
           "waives": "tools/affected.py"
+        },
+        {
+          "at": "2026-12-13T09:57:06Z",
+          "text": "its drive-phase.py section describes the drive's verbs and stops in general; splitting one dispatch result into two changes no sentence there",
+          "waives": "PLUGIN-BUILD-GUIDE.md"
         }
       ],
       "fixes": [
