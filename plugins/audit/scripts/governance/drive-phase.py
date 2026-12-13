@@ -2515,9 +2515,11 @@ def decision(ctx, name, task, why, extra=None):
 # the identity of the decision it printed - `_decide.IDENTITY`, the decision,
 # its task and its start - which is what an answer is given to: the answer is
 # applied when the drive computes that same decision again, and said not to be
-# when it computes another or none (`answer_meets`). An answer, or a `next` that
-# computed no such decision, drops the field: an open stop is one that still
-# holds it, and nothing reads it as a decision to print. The record is written
+# when it computes another or none (`answer_meets`). A `block` given to a red
+# gate's decision is the one answer met earlier, at that task's gate step
+# (`block_given_here`), since what runs there may measure the gate again. An
+# answer, or a `next` that computed no such decision, drops the field: an open
+# stop is one that still holds it, and nothing reads it as a decision to print. The record is written
 # scrubbed of machine paths (`_manifest_io.scrubbed_plan`), which costs nothing
 # here, since nothing the drive sends on is ever taken off it.
 DRIVE_KEY = _decide.DRIVE_KEY
@@ -2897,6 +2899,15 @@ def answer_not_applied(given, pending=None):
                else "; %s comes out now" % (computed,))
     return "--answer %s not applied: the %s it was given to no longer comes " \
         "out%s" % (given["word"], named, now)
+
+
+def unmet_answer_clause(clause):
+    """Whether a did-clause says an answer this `next` was handed was not
+    applied (`answer_not_applied`, `ADVANCE_NOT_APPLIED`) - the clause
+    `signal_line` never drops."""
+    text = _flat(clause)
+    return (text.startswith("--answer ") and " not applied: " in text) \
+        or text.startswith(ADVANCE_NOT_APPLIED.split("%s")[0])
 
 
 def park(ctx, pending):
@@ -11829,9 +11840,42 @@ def advance(ctx, manifest, phase, task, tree=None):
     return close_task(ctx, phase, task, intent_basis=basis)
 
 
+def block_given_here(ctx, task):
+    """The decision this `next`'s answer was given to when that answer is
+    `block`, not yet met, and the decision is a red gate's
+    (`GATE_VERDICT_DECISIONS`) on `task`'s current start - else None.
+
+    WHY A BLOCK IS MET BEFORE THE GATE IS READ AGAIN. Every other answer is
+    met only where the drive computes its decision again (`answer_meets`).
+    But a red's decision is computed only after the steps that may measure
+    the gate again: the member tree brought to the phase head
+    (`advance_member`), and a stored red set aside as outdated
+    (`stored_red`). A gate past the foreground bound is then a dispatch with
+    no decision in it, so the answer finds nothing to meet and the human's
+    block becomes a gate dispatch, with the task left in_progress. A block
+    asks for nothing to be measured: it stops the task. So it is met at the
+    step its decision belongs to, before anything there runs. A block given
+    to a decision of another start, or another task, is not met here."""
+    given = ctx.get(ANSWER_GIVEN)
+    if not given or given.get("spent") or given.get("word") != "block":
+        return None
+    asked = given.get("asked") or {}
+    if asked.get("decision") not in GATE_VERDICT_DECISIONS \
+            or asked.get("task") != task["id"] \
+            or asked.get("start") != start_key(task):
+        return None
+    return dict(asked)
+
+
 def gate_step(ctx, manifest, phase, task, tree=None):
     """The task's recorded gate, once per start: None when it is green (and
-    marked so), else the decision or stop a red or unrun gate asks."""
+    marked so), else the decision or stop a red or unrun gate asks. A `block`
+    given to this task's red gate decision is met before anything here runs
+    (`block_given_here`), raising `AnswerMet` as `park` does."""
+    asked = block_given_here(ctx, task)
+    if asked is not None:
+        ctx[ANSWER_GIVEN]["spent"] = True
+        raise AnswerMet(asked)
     if tree:
         stop = advance_member(ctx, task, tree)
         if stop is None:
@@ -19560,8 +19604,11 @@ def drive_locked(ctx, answer, reason, fixes):
     git and the records as they are, and prints the decision it comes to - no
     stored one. An answer is carried to the decision it was given to, the
     phase's open stop (`open_stop`), and applied only where the drive computes
-    that same decision again (`answer_meets`, which raises `AnswerMet`); one
-    the drive does not compute again is not applied, and a did-line says so.
+    that same decision again (`answer_meets`, which raises `AnswerMet`) - or,
+    for a `block` given to a red gate's decision, at the gate step of that
+    task's start, before anything there can measure the gate again
+    (`block_given_here`). One the drive does not meet is not applied, and a
+    did-line the signal never drops says so (`unmet_answer_clause`).
     An open stop the drive did not come to again is set aside, so the record
     never holds one open past the facts that gave it."""
     _manifest, phase = load_phase(ctx)
@@ -20595,7 +20642,8 @@ def fit_rest(rest, width):
 
 
 def signal_line(ctx, verb, subject, clauses, basis, nxt):
-    """The one line: the head, then every did-clause `did_events` reads, never
+    """The one line: the head, then every did-clause `did_events` reads and
+    every one saying an answer was not applied (`unmet_answer_clause`), never
     dropped; then the next command whole or, when it cannot fit beside them
     with room for the start of the basis, the `--explain` that prints it; then
     the other did-clauses while they fit, and the basis in what is left.
@@ -20613,6 +20661,10 @@ def signal_line(ctx, verb, subject, clauses, basis, nxt):
     head = "audit %s %s %s" % (ctx["phase"], verb, subject)
     forms = ctx.get(SIGNAL_FORMS_KEY) or {}
     read, rest = read_clauses([forms.get(c, c) for c in clauses])
+    # An answer the step did not apply is carried like a read clause, never
+    # cut to `+N`: the step printed is then not the answer the caller gave.
+    read += [c for c in rest if unmet_answer_clause(c)]
+    rest = [c for c in rest if not unmet_answer_clause(c)]
     did = "; ".join(read)
     fixed = _width(head) + (_width(did) + 1 if did else 0) + _width(" |  | next: ")
     nxt = _flat(nxt) or "wait"

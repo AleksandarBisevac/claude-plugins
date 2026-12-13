@@ -128,9 +128,23 @@
         "file": ".claude/hooks/guard-release.py (diff not in the brief's diff command)",
         "issue": "The release hold is implemented in guard-release.py, which the brief's diff command and the task's declared files do not name. The task does ask for release to be blocked, so the work is in scope, but it is unreviewed by the brief's diff. I read it in the tree. `_ci_red_reader` loads full-gate.py by path with `exec_module`. When it cannot load, `read_held_phases` returns a problem for every publishing command, even a plan with no CI at all.",
         "resolution": "Declare the file in the task's scope. State that fail-closed behaviour in the guard's docstring."
+      },
+      {
+        "id": "P210-R16",
+        "severity": "low",
+        "file": "PLUGIN-BUILD-GUIDE.md:6349",
+        "issue": "The guide says an answer is applied only where the drive computes that same decision again. The diff makes `block` given to a red gate's decision the exception: it is met at the top of `gate_step` (drive-phase.py `block_given_here`, `gate_step`). The code docstrings were updated; this guide passage was not, and the executor named it as outside the task's scope. The guide now states a rule the code no longer follows.",
+        "resolution": "Add the `block` exception to that passage, or file a follow-up task that does."
+      },
+      {
+        "id": "P210-R17",
+        "severity": "low",
+        "file": "tests/test_drive_phase.py:35310-35345",
+        "issue": "`bzb1` and `bzb2` only cover a stale stored red on a gate past the foreground bound. The other route the executor names, a wave member moved to the phase head by `advance_member`, has no case. `retry` and `resume` answered at the same point are not covered either.",
+        "resolution": "Add a wave-member case that answers `block`. Optionally add one asserting that `retry` and `resume` are reported as not applied."
       }
     ],
-    "outcome": "[findings: 15 - 0 high, 2 med, 13 low; 0 with a recorded fix commit]"
+    "outcome": "[findings: 17 - 0 high, 2 med, 15 low; 0 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -9977,6 +9991,10 @@
         {
           "at": "2026-12-13T04:03:45Z",
           "text": "reviewer session 8881ad44-9930-43a4-b315-c7e3abb1f2cd round 0: total_cost_usd=0.3347313 (from its own result; stream P210.22-meb.reviewer.20261213T040250Z.22095.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass"
+        },
+        {
+          "at": "2026-12-13T04:04:22Z",
+          "text": "drive mark: confirmed for the start of 2026-12-13T03:35:56Z"
         }
       ],
       "timing": {
@@ -10750,17 +10768,12 @@
       "options": [
         "confirm",
         "block"
-      ],
-      "parked": {
-        "decision": "high-risk",
-        "task": "P210.22-meb",
-        "start": "20261213T033556Z"
-      }
+      ]
     },
     "answer": {
-      "word": "rerun",
-      "reason": "red from three concurrent gates (suites did not report); rerun alone",
-      "at": "2026-12-13T03:26:03Z"
+      "word": "confirm",
+      "reason": "standing high-risk approval (owner, 2026-10-14); gate green, intent matches, two lows only",
+      "at": "2026-12-13T04:04:18Z"
     },
     "signOff": {
       "continued": [

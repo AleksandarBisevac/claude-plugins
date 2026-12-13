@@ -35134,6 +35134,7 @@ def _base_exit_cases(check):
     else:
         _bz_wait_cases(check, M, k02, slow_ms)
     _bz_stopped_cases(check, k02)
+    _bz_block_cases(check, k02, slow_ms)
     _bz_follower_cases(check, k02, slow_ms)
     _bz_cost_cases(check)
     _bz_unread_gate_cases(check, k02, slow_ms)
@@ -35293,6 +35294,95 @@ def _bz_stopped_cases(check, k02):
           and "never measured" in block and "2 measurement" in block
           and _attempts(mpath, "P1.1") == att0 and _writer_resumes(root) == 0
           and len(_stub_runs(log)) == 1)
+
+
+def _bz_unknown_then_stale(M, prefix, k02, slow_ms):
+    """A fixture stopped on gate-red-base-unknown - its base run answered
+    nothing - whose stored red then goes stale before the answer: the work is
+    edited after the run, and the gate's recorded mean is put past the
+    foreground bound, so a gate measured again is a dispatch with no decision
+    in it. `(root, mpath, log, unknown)`, `unknown` the line that asked."""
+    real_bg, real_bounded = M.gate_in_background, M.run_verb_bounded
+
+    def _refused(ctx, script, args, *rest, **kw):
+        if "--base-of" in list(args):
+            return 2, "", "the base run answered nothing", None
+        return real_bounded(ctx, script, args, *rest, **kw)
+
+    # Inline until the decision is asked, so the fixture reaches it in one call.
+    M.gate_in_background = lambda ctx, names, joins=None: (False, None)
+    M.run_verb_bounded = _refused
+    try:
+        root, mpath, log, unknown, _b = _base_measure_repo(M, prefix, k02, k02)
+    finally:
+        M.gate_in_background = real_bg
+    gate = '"%s" gate_k02.py' % (sys.executable.replace("\\", "/"),)
+    _seed_gate_ms(root, mpath, [gate], slow_ms)
+    _write_lf(os.path.join(root, "src", "f1.txt"), "edited after the red\n")
+    return root, mpath, log, unknown
+
+
+def _bz_block_cases(check, k02, slow_ms):
+    """bzb: an answer of `block` to gate-red-base-unknown is applied as given
+    even when the red it was asked over no longer stands - the task blocked,
+    no gate dispatched - while an answer that needs the decision computed
+    again is said not to be applied, on the line the step prints."""
+    M, why = _load("drive_phase_bz_block", real_gate_choice=True)
+    if M is None:
+        check("bzb1 the driver loads", False, why)
+        return
+    root, mpath, log, unknown = _bz_unknown_then_stale(M, "bzb-block", k02,
+                                                       slow_ms)
+    att0 = _attempts(mpath, "P1.1")
+    code, line = _signal_raw(M, root, mpath, "--answer", "block", "--reason",
+                             "the owner stops it here")
+    status = tasks_of(mpath).get("P1.1", {}).get("status")
+    # Red before the fix: `dispatch P1.1 ... run-test-gate.py --task P1.1
+    # --record`, the task in_progress, the block printed as not applied.
+    check("bzb1 THE ANSWER IS THE HUMAN'S: block answered to gate-red-base-"
+          "unknown, after the red it was asked over went stale (the work edited "
+          "since, the gate past the foreground bound), blocks the task and "
+          "dispatches no gate - nothing says it was not applied, no attempt "
+          "spent, no writer round sent: %r"
+          % ((unknown, code, line, status, _attempts(mpath, "P1.1"), att0),),
+          "gate-red-base-unknown" in (unknown or "") and code == 0
+          and status == "blocked" and "blocked P1.1" in line
+          and "run-test-gate.py" not in line and " dispatch " not in line
+          and "not applied" not in line
+          and _attempts(mpath, "P1.1") == att0 and _writer_resumes(root) == 0
+          and len(_stub_runs(log)) == 1)
+
+    # SECOND DIRECTION: the early meeting is block's alone. A rerun at the same
+    # point is not applied - the gate goes to the background as the stale red
+    # asks - and the printed line says so, naming the answer.
+    root2, mpath2, _log2, _u2 = _bz_unknown_then_stale(M, "bzb-rerun", k02,
+                                                       slow_ms)
+    code2, line2 = _signal_raw(M, root2, mpath2, "--answer", "rerun")
+    status2 = tasks_of(mpath2).get("P1.1", {}).get("status")
+    check("bzb2 THE TWIN: rerun answered at the same stale red is not met "
+          "early - the task stays in_progress, its gate dispatched - and the "
+          "line the step prints names the answer as not applied: %r"
+          % ((code2, line2, status2),),
+          code2 == 0 and status2 == "in_progress"
+          and " dispatch P1.1" in line2 and line2.count("run-test-gate.py") == 1
+          and line2.count("--answer rerun not applied") == 1)
+
+    # The line itself: a not-applied clause is carried whole however much
+    # else the did-line holds, never folded into `+N` with the rest.
+    unmet = ("--answer block not applied: the gate-red-base-unknown on P1.1 "
+             "it was given to no longer comes out")
+    filler = ["note %d %s" % (n, "x" * 60) for n in range(6)]
+    ctx = dict(_corpus_ctx(os.path.join("proj", "plan.json")), did=[])
+    wide = M.signal_line(ctx, "dispatch", "P1.1", filler + [unmet],
+                         "b" * 200, "next P1 --explain P1.1")
+    # The twin is the same length, so only the kind of clause tells them apart.
+    plain = "note " + "y" * (len(unmet) - len("note "))
+    kept = M.signal_line(ctx, "dispatch", "P1.1", filler + [plain],
+                         "b" * 200, "next P1 --explain P1.1")
+    check("bzb3 a not-applied clause behind clauses that overflow the line is "
+          "still on it, once, while an ordinary clause of its length in its "
+          "place is folded into +N: %r" % ((wide, kept),),
+          wide.count(unmet) == 1 and plain not in kept and "; +" in kept)
 
 
 # The recipe of the follower a red's second run owes: it writes a file of its
