@@ -11,8 +11,10 @@
 # charge, so images stay untouched. `measure-context.py`'s selftest asks git which
 # tracked text file does not resolve to eol=lf and fails naming it.
 * text=auto eol=lf
-# The rules below came first and are narrower; each keeps the reason it was added,
-# and each sets `text` outright rather than leaving the file to git's detection.
+# The eol rules below came first and are narrower; each keeps the reason it was added,
+# and each sets `text` outright rather than leaving the file to git's detection. The
+# last block is not an eol rule: it is the merge-driver routing `merge-manifest.py
+# install` writes, and it sets no text attribute.
 #
 # plugins/audit/scripts/ui/* are byte-precise build inputs: _panel_ui.py and
 # _report_ui.py load them with io.open(..., encoding="utf-8", newline="") —
@@ -31,3 +33,7 @@ plugins/audit/scripts/ui/** text eol=lf
 # last word of every line.
 *.sh text eol=lf
 *.yml text eol=lf
+
+# audit plugin: merge the manifest by record (/audit:layout merge-driver)
+docs/audit/audit-plan.json merge=audit-manifest
+docs/audit/phases/*.json merge=audit-manifest

@@ -14,6 +14,21 @@ npm ci                               # vitest, playwright and the other JS gate 
 npx playwright install chromium      # the browser the report and panel gates drive
 ```
 
+**Then, once per clone, install the manifest's merge driver** — `.gitattributes`
+routes `docs/audit/audit-plan.json` and its shards to a driver that merges them by
+record, but the driver itself (a shim under `.git/` and one `merge.audit-manifest.driver`
+config value) is per clone and is not in the repository, so a clone that skips this
+still hits a textual conflict where two branches each touched a different task:
+
+```bash
+python3 plugins/audit/scripts/manifest/merge-manifest.py install docs/audit/audit-plan.json
+python3 plugins/audit/scripts/manifest/merge-manifest.py status docs/audit/audit-plan.json   # read it back
+```
+
+Run it from the checkout you develop in; it commits nothing, because the
+`.gitattributes` lines it would write are already committed. `/audit:doctor` reports a
+clone that has the attributes but no driver.
+
 ```
 /plugin marketplace add /abs/path/to/claude-plugins
 /plugin install audit@quality-gates
