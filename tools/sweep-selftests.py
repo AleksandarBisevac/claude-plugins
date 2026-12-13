@@ -1767,7 +1767,7 @@ def file_timeout(path, costs, floor=DEFAULT_TIMEOUT, slots=1, staged=False,
     return seconds if cap is None else min(cap, seconds)
 
 
-def slot_gate(slots, pool=None):
+def slot_gate(slots, pool=None, patience=None, out=None):
     """`(wait, done)` over a budget of `slots`. `wait(ticket, weight)` returns
     once every lower ticket has been admitted and at least one slot is free,
     takes up to `weight` of the free slots and returns how many it took;
@@ -1793,9 +1793,24 @@ def slot_gate(slots, pool=None):
     also one of the machine's: the head, still holding its turn, takes up to
     what it was given locally from the pool - waiting there for at least one -
     and hands back the local slots the machine could not match, so the order
-    stays this sweep's and the count never passes what other sweeps leave."""
+    stays this sweep's and the count never passes what other sweeps leave.
+
+    THAT WAIT HAS AN END, `patience` seconds (`SLOT_PATIENCE_SECONDS` when not
+    given, `0` or less meaning no end). A kernel frees the slots of a holder
+    that died, but not those of one that is alive and stuck - a paused or hung
+    sweep on another drive - and off CI nothing else bounds the wait. Once the
+    pool has given nothing in that time the sweep says so on `out` and takes
+    its own budget for the rest of the run, as it does when the pool cannot be
+    shared: the sweep then runs wider than the machine's budget, which is the
+    cost of not stalling behind a holder nobody is going to release. The
+    machine slots it does hold stay held until `done` has been told of as many
+    jobs as the unmatched local slots, so a fallback never frees a slot whose
+    job is still running - at worst it keeps one longer."""
+    patience = SLOT_PATIENCE_SECONDS if patience is None else patience
+    patience = patience if patience > 0 else None
+    out = sys.stdout if out is None else out
     cond = threading.Condition()
-    state = {"free": slots, "turn": 0}
+    state = {"free": slots, "turn": 0, "loose": 0, "alone": False}
 
     def wait(ticket, weight):
         weight = max(1, min(weight, slots))
@@ -1804,25 +1819,44 @@ def slot_gate(slots, pool=None):
                 cond.wait()
             taken = min(weight, state["free"])
             state["free"] -= taken
-            if pool is None:
+            if pool is None or state["alone"]:
+                if pool is not None:
+                    state["loose"] += taken
                 state["turn"] += 1
                 cond.notify_all()
                 return taken
         # THE TURN PASSES EVEN WHEN THE POOL RAISES, so the failure reaches
         # the caller instead of every later ticket waiting on this one.
-        got = 0
+        got = None
+        keep = 0
         try:
-            got = pool["take"](taken)
+            got = pool["take"](taken, patience)
         finally:
             with cond:
-                state["free"] += taken - got
+                # 0 is the pool's answer to its patience running out; an
+                # exception leaves `got` unset and every local slot back.
+                keep = taken if got == 0 else (got or 0)
+                if got == 0:
+                    state["alone"] = True
+                    state["loose"] += taken
+                state["free"] += taken - keep
                 state["turn"] += 1
                 cond.notify_all()
-        return got
+        if got == 0:
+            out.write("machine budget: no slot in %s seconds - another sweep "
+                      "on this machine holds them and has not let go, and "
+                      "that holder is alive, so nothing frees them; this "
+                      "sweep takes its own %d workers from here\n"
+                      % (patience, slots))
+            out.flush()
+        return keep
 
     def done(taken):
+        with cond:
+            unmatched = min(state["loose"], taken)
+            state["loose"] -= unmatched
         if pool is not None:
-            pool["give"](taken)
+            pool["give"](taken - unmatched)
         with cond:
             state["free"] += max(1, min(taken, slots))
             cond.notify_all()
@@ -1859,9 +1893,20 @@ def slot_gate(slots, pool=None):
 # would wait on slots the parent holds. Where `fcntl` does not exist (Windows)
 # or the directory cannot be used, the sweep takes its own budget as before
 # and the line `main` prints above its budget line says why.
+#
+# A HOLDER THAT IS ALIVE AND STUCK IS THE ONE CASE THE KERNEL CANNOT FREE: its
+# lock stays for as long as it exists, and a sweep off CI has no deadline of its
+# own to end the wait. So the head's wait has an end (`SLOT_PATIENCE_SECONDS`);
+# after it the sweep says so and takes its own budget, as it does where no pool
+# can be had.
 SLOTS_DIR_VAR = "SWEEP_SLOTS_DIR"
 SLOTS_OFF = "off"
 SLOT_POLL_SECONDS = 0.1
+# HOW LONG A SWEEP WAITS FOR THE MACHINE'S SLOTS before it takes its own
+# (`slot_gate`). Chosen to be far longer than one sweep takes, so a queue of
+# live sweeps never reaches it; it is a bound on a stuck holder, not a
+# measurement of anything.
+SLOT_PATIENCE_SECONDS = 1800
 
 
 def slots_dir(environ=None):
@@ -4514,7 +4559,7 @@ def _machine_pool_cases(check):
     # raises, and the next ticket is still admitted.
     pr_calls = []
 
-    def pr_take(want):
+    def pr_take(want, patience=None):
         pr_calls.append(want)
         if len(pr_calls) == 1:
             raise OSError("slot directory gone")
@@ -4536,6 +4581,42 @@ def _machine_pool_cases(check):
           % ((pr_first, pr_next, pr_calls),),
           pr_first == "slot directory gone" and pr_next.get("got") == 1
           and pr_calls == [1, 2])
+    # A POOL THAT GIVES NOTHING WITHIN ITS PATIENCE is a live holder nobody will
+    # release: the ticket is admitted on its local slots, the line is said
+    # once, later tickets do not ask the pool again, and a machine slot a
+    # running job still stands on is not given back by another job's `done`.
+    pa_calls, pa_gives, pa_said = [], [], io.StringIO()
+
+    def pa_take(want, patience=None):
+        pa_calls.append((want, patience))
+        return 1 if len(pa_calls) == 1 else 0
+    pa_wait, pa_done = slot_gate(
+        3, {"take": pa_take, "give": pa_gives.append}, patience=7, out=pa_said)
+    pa_first = pa_wait(0, 1)
+    pa_second = pa_wait(1, 2)
+    pa_third_started = threading.Event()
+    pa_third = {}
+
+    def pa_late():
+        pa_third_started.set()
+        pa_third.update(got=pa_wait(2, 1))
+    pa_thread = threading.Thread(target=pa_late, daemon=True)
+    pa_thread.start()
+    pa_third_started.wait(5)
+    pa_done(pa_second)
+    pa_thread.join(5)
+    pa_done(pa_first)
+    pa_done(pa_third.get("got", 0))
+    check("pm1a a pool that gives nothing within its patience admits the "
+          "ticket on its local slots, says so once, is not asked again, and "
+          "the machine slot a running job holds is given back only when "
+          "that job is done: %r"
+          % ((pa_first, pa_second, pa_third, pa_calls, pa_gives,
+              pa_said.getvalue()),),
+          (pa_first, pa_second, pa_third.get("got")) == (1, 2, 1)
+          and pa_calls == [(1, 7), (2, 7)]
+          and pa_gives == [0, 0, 1]
+          and pa_said.getvalue().count("machine budget: no slot in 7") == 1)
     box = tempfile.mkdtemp(prefix="pm-")
     tool = os.path.abspath(__file__)
     try:
@@ -4698,6 +4779,28 @@ def _machine_pool_cases(check):
               heard.getvalue().count("machine budget: waiting") == 1
               and "this sweep holds 1, other sweeps hold 3 of the 4; 2 sweeps "
               "share them, so this one may hold 2" in heard.getvalue())
+        # -- a holder that is alive and does not let go -------------------
+        stuck_dir = os.path.join(box, "stuck")
+        stuck_pool = machine_pool(stuck_dir, 2)[0]
+        stuck_held = stuck_pool["take"](2, 5)
+        mine_pool = machine_pool(stuck_dir, 2, out=io.StringIO(), poll=0.02)[0]
+        mine_said = io.StringIO()
+        mine_wait, mine_done = slot_gate(2, mine_pool, patience=0.3,
+                                         out=mine_said)
+        mine_began = time.time()
+        mine_got = mine_wait(0, 1)
+        mine_took = time.time() - mine_began
+        mine_done(mine_got)
+        stuck_pool["give"](stuck_held)
+        stuck_pool["leave"]()
+        mine_pool["leave"]()
+        check("pm8 a sweep whose pool is held by a holder that stays alive is "
+              "admitted on its own slots once its patience is over - not "
+              "before it, and not never: %r"
+              % ((stuck_held, mine_got, round(mine_took, 1),
+                  mine_said.getvalue()),),
+              stuck_held == 2 and mine_got == 1 and 0.25 <= mine_took < 20
+              and mine_said.getvalue().count("no slot in 0.3 seconds") == 1)
     finally:
         remove_tree(box)
 
