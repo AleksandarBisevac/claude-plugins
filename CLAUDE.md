@@ -82,6 +82,15 @@ two copies of a procedure is one copy and one lie.
   numbers of the private register - but states the constraint itself. The scan that refuses one is
   `python3 tools/lints/_deps.py --register-citations [PATH ...]`, and it is this plan's pre-gate
   (`meta.buildCommands.preGate`), so a writer hears of one before the full sweep does.
+- **A defect that stalls the development process outranks every other open item.** A stall is the
+  run stopping, or a person having to route around the tooling, while the code under test was
+  fine: a drive refusing to step, a gate red for a missing tool, a landing that needs hand work,
+  CI red on its own bookkeeping. The order at a stall: unblock the current run with the smallest
+  step, record the cause in the manifest at once (`/audit:bug`, or a task in the earliest live
+  phase), and drive that fix next — an in-flight task may finish, a new task, bug or phase may
+  not start. A stall is never a low and never waits in a followups list. Nothing enforces the
+  ordering mechanically; the manifest entry is what makes it visible, and
+  `.claude/skills/fixing-process-stalls/SKILL.md` is the procedure.
 - Every command that mutates the manifest revalidates via `scripts/manifest/validate-manifest.py`.
 - **`COMPATIBILITY.md` is a contract, not a description.** It promises that a `meta.version`
   the plugin accepts keeps being accepted and that a config key it reads keeps being read. So
@@ -136,6 +145,7 @@ taken before any code is written and is wrong most often when it is taken from a
 | a check that passes locally and fails in CI | `reproducing-ci-locally` |
 | making anything faster, or deferring a slow thing | `choosing-what-to-optimize` |
 | any comment, docstring, document, check, guard, brief, or fix for a recorded fault | `before-you-claim` |
+| a run that stopped, or that you had to route around, for a reason that is not the code | `fixing-process-stalls` |
 
 `grill-me` is deliberately not a row. The column is *what you are working on*, and that is
 not what selects it: the user asks to be interviewed about a plan before it is written, and
