@@ -3279,7 +3279,9 @@
       "P199.32-qq3",
       "P199.34-qq3",
       "P200.3",
-      "P201.10-zs2"
+      "P201.10-zs2",
+      "P210.28-meb",
+      "P210.29-meb"
     ],
     "plugins/audit/SECURITY.md": [
       "P72.1"
@@ -3701,7 +3703,9 @@
       "P195.11-fj9",
       "P195.16-fj9",
       "P195.19-fj9",
-      "P199.11"
+      "P199.11",
+      "P210.28-meb",
+      "P210.29-meb"
     ],
     "plugins/audit/commands/sync.md": [
       "P3.1",
@@ -6707,7 +6711,8 @@
       "P210.3",
       "P210.4",
       "P210.8-meb",
-      "P210.18-meb"
+      "P210.18-meb",
+      "P210.28-meb"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -7439,7 +7444,8 @@
       "P175.2",
       "P195.11-fj9",
       "P195.16-fj9",
-      "P199.11"
+      "P199.11",
+      "P210.28-meb"
     ],
     "plugins/audit/scripts/status/audit-doctor.py": [
       "P10.3",
@@ -10510,7 +10516,8 @@
       "P199.12",
       "P207.5",
       "P210.13-meb",
-      "P210.25-meb"
+      "P210.25-meb",
+      "P210.31-meb"
     ],
     "tools/ui-tests/evidence-badge.test.mjs": [
       "P32.7",
@@ -10727,7 +10734,8 @@
       "P195.11-fj9",
       "P195.16-fj9",
       "P199.7",
-      "P210.19-meb"
+      "P210.19-meb",
+      "P210.30-meb"
     ],
     "plugins/audit/tests/test_full_gate.py": [
       "P80.10",
@@ -12821,7 +12829,9 @@
       "P210.16-meb",
       "P210.19-meb",
       "P210.20-meb",
-      "P210.22-meb"
+      "P210.22-meb",
+      "P210.26-meb",
+      "P210.27-meb"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -13658,7 +13668,9 @@
       "P169.6",
       "P195.16-fj9",
       "P195.19-fj9",
-      "P199.20-qq3"
+      "P199.20-qq3",
+      "P210.28-meb",
+      "P210.29-meb"
     ],
     "plugins/audit/tests/test__usage_routing.py": [
       "P125.2",
@@ -15034,7 +15046,8 @@
       "P169.34-6l3",
       "P175.2",
       "P195.11-fj9",
-      "P195.16-fj9"
+      "P195.16-fj9",
+      "P210.28-meb"
     ],
     "tests/test__surface_digest.py": [
       "P131.1",
@@ -15375,7 +15388,8 @@
       "P210.3",
       "P210.4",
       "P210.8-meb",
-      "P210.18-meb"
+      "P210.18-meb",
+      "P210.28-meb"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -15789,7 +15803,9 @@
       "P210.16-meb",
       "P210.19-meb",
       "P210.20-meb",
-      "P210.22-meb"
+      "P210.22-meb",
+      "P210.26-meb",
+      "P210.27-meb"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -15806,7 +15822,8 @@
       "P195.11-fj9",
       "P195.16-fj9",
       "P199.7",
-      "P210.19-meb"
+      "P210.19-meb",
+      "P210.30-meb"
     ],
     "tests/test_gen_demo_manifest.py": [
       "P131.1",

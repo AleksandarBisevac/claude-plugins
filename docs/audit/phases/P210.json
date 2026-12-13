@@ -71,21 +71,24 @@
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:10395-10401 (ci_red_stop, dispatch branch)",
         "issue": "`ci_dispatch`'s result is ignored. When the push or `gh workflow run` fails, it appends 'CI not dispatched: …' to `did`, and the stop still says 'a run at the head %s is dispatched'. The stop text then claims something false. No case covers the failure.",
-        "resolution": "Have `ci_dispatch` return whether it dispatched, and word the stop from that. Add a case with a failing push."
+        "resolution": "Have `ci_dispatch` return whether it dispatched, and word the stop from that. Add a case with a failing push.",
+        "fixTask": "P210.26-meb"
       },
       {
         "id": "P210-R8",
         "severity": "low",
         "file": "plugins/audit/scripts/governance/drive-phase.py:10402-10407",
         "issue": "When the head equals the sha CI graded red, the only way on is 'add a task that fixes it'. An infrastructure or flaky red, such as a timed-out job, has no drive path that re-runs CI at the same head. It needs a new commit or a hand edit, which recreates a small version of the deadlock this task removes.",
-        "resolution": "Offer a same-head re-dispatch as the way on for non-failure conclusions such as `timed_out`. Alternatively, name the person's way to close the record."
+        "resolution": "Offer a same-head re-dispatch as the way on for non-failure conclusions such as `timed_out`. Alternatively, name the person's way to close the record.",
+        "fixTask": "P210.27-meb"
       },
       {
         "id": "P210-R9",
         "severity": "low",
         "file": "plugins/audit/reference/config.md:65, plugins/audit/commands/status.md:217, plugins/audit/README.md:735, plugins/audit/scripts/manifest/audit-task.py:15811,17721, plugins/audit/scripts/status/_status_facts.py:149-160",
         "issue": "The diff changes what a red CI run does, but these surfaces still say a red run files a high bug. The writer lists them and left them because they were outside the declared files. The changed behaviour is now documented two ways, and `status.md` and `config.md` are product text. The `changelog.d/P210.19.*.md` fragment that CLAUDE.md requires is also missing.",
-        "resolution": "Add a follow-up task covering these surfaces and the changelog fragment before the release. Do not leave them to chance."
+        "resolution": "Add a follow-up task covering these surfaces and the changelog fragment before the release. Do not leave them to chance.",
+        "fixTask": "P210.28-meb"
       },
       {
         "id": "P210-R10",
@@ -106,7 +109,8 @@
         "severity": "med",
         "file": "plugins/audit/scripts/governance/full-gate.py:_red_after (the `conclusion in CI_GREEN` branch)",
         "issue": "contradicts task clause: 'closed by the drive when a ci/<phase> run at a later head is green'. `_red_after` closes the open record on any green run, with no comparison of the run's `sha` to the red record's `sha`. A green run of the very head CI graded red closes it. So does a late read of a green run for an older head. The executor disclosed this and chose it on purpose. The drive only reads the run for its newest dispatch, so the stale-run path is narrow, but the code does not enforce the clause. The test `wv9c` covers only a green run at a genuinely later head, so nothing pins either behaviour.",
-        "resolution": "Close only when the green run's `sha` differs from the red record's `sha`, and say so in the docstring. If same-head closing is wanted for flaky reds, keep it and add a case that fixes that behaviour, then record the departure from the task clause."
+        "resolution": "Close only when the green run's `sha` differs from the red record's `sha`, and say so in the docstring. If same-head closing is wanted for flaky reds, keep it and add a case that fixes that behaviour, then record the departure from the task clause.",
+        "fixTask": "P210.30-meb"
       },
       {
         "id": "P210-R13",
@@ -148,7 +152,8 @@
         "severity": "low",
         "file": "tools/sweep-selftests.py:1995-2030",
         "issue": "`take()` is called with no `patience` from `slot_gate`, so a sweep whose pool is held by a hung or paused sweep waits forever. Nothing but the caller's outer timeout ends it. Off CI `sweep_deadline()` is None, so the per-job timeouts never start. The wait is announced once, but it has no bound or retry message, so a stuck holder on one drive can stall the gates of other drives indefinitely.",
-        "resolution": "Pass a generous `patience` from `slot_gate` and fall back to the local slots with a said line. Or print the wait line again at a long interval. Alternatively, accept the wait and document that a live-but-hung holder is the one case the kernel cannot free."
+        "resolution": "Pass a generous `patience` from `slot_gate` and fall back to the local slots with a said line. Or print the wait line again at a long interval. Alternatively, accept the wait and document that a live-but-hung holder is the one case the kernel cannot free.",
+        "fixTask": "P210.31-meb"
       }
     ],
     "outcome": "[findings: 18 - 0 high, 2 med, 16 low; 0 with a recorded fix commit]"
@@ -13231,6 +13236,353 @@
         "head": "c2a3725bca8df7673b2ac505ebf79ab53dc60135",
         "status": "not-attempted"
       }
+    },
+    {
+      "id": "P210.26-meb",
+      "title": "fix P210-R7: `ci_dispatch`'s result is ignored. When the push or `gh workflow...",
+      "status": "pending",
+      "description": "`ci_dispatch`'s result is ignored. When the push or `gh workflow run` fails, it appends 'CI not dispatched: …' to `did`, and the stop still says 'a run at the head %s is dispatched'. The stop text then claims something false. No case covers the failure.\n\nResolution asked: Have `ci_dispatch` return whether it dispatched, and word the stop from that. Add a case with a failing push.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: Have `ci_dispatch` return whether it dispatched, and word the stop from that"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-13T08:02:40Z",
+          "text": "scope: plugins/audit/scripts/governance/drive-phase.py, every path the finding(s) P210-R7 name"
+        },
+        {
+          "at": "2026-12-13T08:02:40Z",
+          "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)"
+        }
+      ],
+      "fixes": [
+        "P210-R7"
+      ]
+    },
+    {
+      "id": "P210.27-meb",
+      "title": "fix P210-R8: When the head equals the sha CI graded red, the only way on is '...",
+      "status": "pending",
+      "description": "When the head equals the sha CI graded red, the only way on is 'add a task that fixes it'. An infrastructure or flaky red, such as a timed-out job, has no drive path that re-runs CI at the same head. It needs a new commit or a hand edit, which recreates a small version of the deadlock this task removes.\n\nResolution asked: Offer a same-head re-dispatch as the way on for non-failure conclusions such as `timed_out`. Alternatively, name the person's way to close the record.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: Offer a same-head re-dispatch as the way on for non-failure conclusions such as `timed_out`"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-13T08:02:45Z",
+          "text": "scope: plugins/audit/scripts/governance/drive-phase.py, every path the finding(s) P210-R8 name"
+        },
+        {
+          "at": "2026-12-13T08:02:45Z",
+          "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)"
+        }
+      ],
+      "fixes": [
+        "P210-R8"
+      ]
+    },
+    {
+      "id": "P210.28-meb",
+      "title": "fix P210-R9: The diff changes what a red CI run does, but these surfaces stil...",
+      "status": "pending",
+      "description": "The diff changes what a red CI run does, but these surfaces still say a red run files a high bug. The writer lists them and left them because they were outside the declared files. The changed behaviour is now documented two ways, and `status.md` and `config.md` are product text. The `changelog.d/P210.19.*.md` fragment that CLAUDE.md requires is also missing.\n\nResolution asked: Add a follow-up task covering these surfaces and the changelog fragment before the release. Do not leave them to chance.",
+      "files": [
+        "plugins/audit/reference/config.md",
+        "plugins/audit/commands/status.md",
+        "plugins/audit/README.md",
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "plugins/audit/scripts/status/_status_facts.py",
+        "tests/test_audit_task.py",
+        "tests/test__status_facts.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_task.py: Add a follow-up task covering these surfaces and the changelog fragment before the release"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_task.py tests/test__status_facts.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-13T08:02:55Z",
+          "text": "scope: plugins/audit/reference/config.md, plugins/audit/commands/status.md, plugins/audit/README.md, plugins/audit/scripts/manifest/audit-task.py, plugins/audit/scripts/status/_status_facts.py, every path the finding(s) P210-R9 name"
+        },
+        {
+          "at": "2026-12-13T08:02:55Z",
+          "text": "scope: tests/test_audit_task.py, the suite that tests plugins/audit/scripts/manifest/audit-task.py (python: its import closure reaches plugins/audit/scripts/manifest/audit-task.py)"
+        },
+        {
+          "at": "2026-12-13T08:02:55Z",
+          "text": "scope: tests/test__status_facts.py, the suite that tests plugins/audit/scripts/status/_status_facts.py (python: its import closure reaches plugins/audit/scripts/status/_status_facts.py)"
+        },
+        {
+          "at": "2026-12-13T08:02:55Z",
+          "text": "no suite: plugins/audit/reference/config.md - a document, so no test of it is inferred; nothing names it as a file name in any test, tool or script"
+        },
+        {
+          "at": "2026-12-13T08:02:55Z",
+          "text": "no suite: plugins/audit/commands/status.md - a document, so no test of it is inferred; the files that name it, the checks that read it, are tests/test__help_lints.py, tests/test__refs.py, tests/test_audit_status.py, tools/gate-parity.py, tools/measure-context.py, tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-13T08:02:55Z",
+          "text": "no suite: plugins/audit/README.md - a document, so no test of it is inferred; the files that name it, the checks that read it, are .claude/hooks/require-claim-block.py, tests/test__affected_tests.py, tests/test__config.py, tests/test__deps.py, tests/test__doctor_report.py and 27 more"
+        },
+        {
+          "at": "2026-12-13T08:03:30Z",
+          "text": "Also answers P210-R11 (med): config.md:36-44, README.md:735 and commands/status.md:213-240 still say a red CI run files one high bug that holds the phase and that every non-CI gate counts it; both claims are false now - a red run is the phase's ci.red record, which holds sign-off, landing and release. P210.29-meb was folded into this task."
+        }
+      ],
+      "fixes": [
+        "P210-R9"
+      ]
+    },
+    {
+      "id": "P210.29-meb",
+      "title": "fix P210-R11: The diff stops full-gate.py filing a bug for a red run, but the...",
+      "status": "cancelled",
+      "description": "The diff stops full-gate.py filing a bug for a red run, but these user-facing documents still say a red run 'files one `high` bug' that holds the phase. Their other claim is that every non-CI gate counts the bug, so 'a red CI run holds the phase until the bug is closed'. Both are now false. This diff makes `ci.red` the record, and no status gate reads it. The edit changed PLUGIN-BUILD-GUIDE.md alone. These three files are not in the diff, and a user configuring `ci.cadence` is told the old behaviour.\n\nResolution asked: Rewrite those passages to say a red run updates the phase's one `ci.red` record. The record holds sign-off, landing and release, and no task gate. Say a green run closes it. Keep the `--ci-job` paragraph only as the account of bugs an earlier release filed.",
+      "files": [
+        "plugins/audit/reference/config.md",
+        "plugins/audit/README.md",
+        "plugins/audit/commands/status.md"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "selftests",
+          "validate",
+          "plugin-validate",
+          "gate",
+          "report",
+          "lint",
+          "shots",
+          "interactive",
+          "vitest"
+        ],
+        "gateBasis": "phase-no-paths"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": "Cancelled: folded into P210.28-meb, which declares the same three documents"
+      },
+      "startedAt": null,
+      "completedAt": "2026-12-13T08:03:32Z",
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-13T08:02:55Z",
+          "text": "scope: plugins/audit/reference/config.md, plugins/audit/README.md, plugins/audit/commands/status.md, every path the finding(s) P210-R11 name"
+        },
+        {
+          "at": "2026-12-13T08:02:55Z",
+          "text": "no suite: plugins/audit/reference/config.md - a document, so no test of it is inferred; nothing names it as a file name in any test, tool or script"
+        },
+        {
+          "at": "2026-12-13T08:02:55Z",
+          "text": "no suite: plugins/audit/README.md - a document, so no test of it is inferred; the files that name it, the checks that read it, are .claude/hooks/require-claim-block.py, tests/test__affected_tests.py, tests/test__config.py, tests/test__deps.py, tests/test__doctor_report.py and 27 more"
+        },
+        {
+          "at": "2026-12-13T08:02:55Z",
+          "text": "no suite: plugins/audit/commands/status.md - a document, so no test of it is inferred; the files that name it, the checks that read it, are tests/test__help_lints.py, tests/test__refs.py, tests/test_audit_status.py, tools/gate-parity.py, tools/measure-context.py, tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-13T08:02:55Z",
+          "text": "gate-only, not tdd: every file P210-R11 names is a document (plugins/audit/reference/config.md, plugins/audit/README.md, plugins/audit/commands/status.md) with no test of its own, so there is no case to write first and no red to show; the gate the task carries is its check"
+        }
+      ],
+      "fixes": [
+        "P210-R11"
+      ]
+    },
+    {
+      "id": "P210.30-meb",
+      "title": "fix P210-R12: contradicts task clause: 'closed by the drive when a ci/<phase>...",
+      "status": "pending",
+      "description": "contradicts task clause: 'closed by the drive when a ci/<phase> run at a later head is green'. `_red_after` closes the open record on any green run, with no comparison of the run's `sha` to the red record's `sha`. A green run of the very head CI graded red closes it. So does a late read of a green run for an older head. The executor disclosed this and chose it on purpose. The drive only reads the run for its newest dispatch, so the stale-run path is narrow, but the code does not enforce the clause. The test `wv9c` covers only a green run at a genuinely later head, so nothing pins either behaviour.\n\nResolution asked: Close only when the green run's `sha` differs from the red record's `sha`, and say so in the docstring. If same-head closing is wanted for flaky reds, keep it and add a case that fixes that behaviour, then record the departure from the task clause.",
+      "files": [
+        "plugins/audit/scripts/governance/full-gate.py",
+        "tests/test_full_gate.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_full_gate.py: Close only when the green run's `sha` differs from the red record's `sha`, and say so in the docstring"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_full_gate.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-13T08:03:00Z",
+          "text": "scope: plugins/audit/scripts/governance/full-gate.py, every path the finding(s) P210-R12 name"
+        },
+        {
+          "at": "2026-12-13T08:03:00Z",
+          "text": "scope: tests/test_full_gate.py, the suite that tests plugins/audit/scripts/governance/full-gate.py (python: its import closure reaches plugins/audit/scripts/governance/full-gate.py)"
+        }
+      ],
+      "fixes": [
+        "P210-R12"
+      ]
+    },
+    {
+      "id": "P210.31-meb",
+      "title": "fix P210-R18: `take()` is called with no `patience` from `slot_gate`, so a sw...",
+      "status": "pending",
+      "description": "`take()` is called with no `patience` from `slot_gate`, so a sweep whose pool is held by a hung or paused sweep waits forever. Nothing but the caller's outer timeout ends it. Off CI `sweep_deadline()` is None, so the per-job timeouts never start. The wait is announced once, but it has no bound or retry message, so a stuck holder on one drive can stall the gates of other drives indefinitely.\n\nResolution asked: Pass a generous `patience` from `slot_gate` and fall back to the local slots with a said line. Or print the wait line again at a long interval. Alternatively, accept the wait and document that a live-but-hung holder is the one case the kernel cannot free.",
+      "files": [
+        "tools/sweep-selftests.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "selftests",
+          "validate",
+          "plugin-validate",
+          "gate",
+          "report",
+          "lint",
+          "shots",
+          "interactive",
+          "vitest"
+        ],
+        "gateBasis": "files-no-suite"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-13T08:03:06Z",
+          "text": "scope: tools/sweep-selftests.py, every path the finding(s) P210-R18 name"
+        },
+        {
+          "at": "2026-12-13T08:03:06Z",
+          "text": "no suite: tools/sweep-selftests.py - no test file imports or loads it; name the one that tests it with `scope --files`, none was guessed"
+        },
+        {
+          "at": "2026-12-13T08:03:06Z",
+          "text": "no tests.add clause for P210-R18: no test file is named, placed or mapped for it; name the case with `scope --tests-add \"<path>: <what it asserts>\"`"
+        }
+      ],
+      "fixes": [
+        "P210-R18"
+      ]
     }
   ],
   "request": "Release blockers for 4.0.0, the part that runs beside P208 and the low-batch phase (owner 2026-12-11: everything that can run in parallel runs in parallel). close the release-blocking faults before 4.0.0 (owner: no release over an open med or high fault); group A of the blocker triage: a task gate that defers the suites reading the files it changed lets the next task find their red, and a red at base reaches no writer",
@@ -13252,7 +13604,7 @@
   },
   "startedAt": "2026-12-11T10:04:44Z",
   "drive": {
-    "waves": 12,
+    "waves": 13,
     "stop": {
       "at": "2026-12-13T08:01:23Z",
       "decision": "triage",
@@ -13266,22 +13618,29 @@
         "accept",
         "decline",
         "re-review"
-      ],
-      "parked": {
-        "decision": "triage",
-        "task": null,
-        "start": null
-      }
+      ]
     },
     "answer": {
-      "word": "widen",
-      "reason": "",
-      "at": "2026-12-13T07:01:07Z"
+      "word": "fix",
+      "reason": "the two meds (docs still promise a CI bug; a green run at the same head closes the red record), a stop that claims a dispatch that failed, and two stalls (no rerun path for a flaky red at the same head; an unbounded wait on a hung slot holder)",
+      "at": "2026-12-13T08:02:33Z"
     },
     "signOff": {
       "continued": [
         "P210.19-meb intent diverges: the divergence is the two med findings (stale docs, same-head green closes the red record); both are fixed at phase triage before sign-off"
       ]
+    },
+    "wave": {
+      "id": "P210-w13",
+      "base": "84604ca42ff2077ea2f09f15b18a180794770170",
+      "tasks": [
+        "P210.26-meb",
+        "P210.28-meb",
+        "P210.30-meb"
+      ],
+      "width": 3,
+      "widthBasis": "executor.waveWidth 3",
+      "held": []
     }
   },
   "ci": {
