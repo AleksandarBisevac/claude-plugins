@@ -444,7 +444,7 @@
     {
       "id": "P212.2",
       "title": "A no-json grade carries the parser's reason into the decision line and the resume prompt, and the writer brief states the end-with-JSON rule plainly",
-      "status": "in_progress",
+      "status": "done",
       "description": "parse_answer (plugins/audit/scripts/governance/_clause_coverage.py ~103) correctly refuses a message whose JSON object is followed by prose ('the message does not end with a JSON object'), and that rule stays. The reason is lost on its way to the writer. gap_summary (~221) prints only 'clause N: no-json' for every clause, and clauses_uncovered (plugins/audit/scripts/governance/drive-phase.py ~8027) uses that as the decision's why. A writer with a complete fenced JSON followed by a note was graded no-json in three consecutive sessions and never told to move the note. Fix it in three places. (a) parse_answer tells this case apart: when a JSON object that parses is followed by non-JSON text, the reason says so and quotes the start of the trailing text, e.g. 'a JSON object parses but N characters of prose follow it (\"...\"); put any note before the JSON'. (b) When every gap is no-json, gap_summary says it once with the parser's reason, not once per clause without it, and clauses_uncovered's why and NO_JSON_REASON carry it. (c) resume_text puts the reason in its first line, ahead of the clause list. writer_closing_line (plugins/audit/scripts/status/audit-lookup.py ~850) says plainly that the JSON object must be the last thing in the message and that a note goes before it. Edits clauses_uncovered alone in drive-phase.py and may run beside the other drive-phase.py tasks. Update PLUGIN-BUILD-GUIDE.md's _clause_coverage section where it states what no-json reports.",
       "files": [
         "plugins/audit/scripts/governance/_clause_coverage.py",
@@ -482,14 +482,19 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "50140b923b09",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/governance/_clause_coverage.py, plugins/audit/scripts/governance/drive-phase.py, plugins/audit/scripts/status/audit-lookup.py, tests/test__clause_coverage.py, tests/test_audit_lookup.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P212.2 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-13T13:11:18Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-13T13:59:44Z",
+      "verifiedBy": [
+        "tests/test__clause_coverage.py: parse_answer over a fenced complete JSON object followed by a prose line returns None with a reason naming prose after the JSON and quoting its start (red before: the generic 'does not end with a JSON object')",
+        "tests/test_drive_phase.py: a writer whose last message ends with prose after its JSON gets a clauses-uncovered decision whose why carries the parser's reason once, and a resume prompt whose first line states it (red before: the why is 'clause 1: no-json; clause 2: no-json')",
+        "tests/test_audit_lookup.py: the writer closing line says the JSON object must be the last thing in the message and a note goes before it (red before: the line asks only to finish with one JSON object)",
+        "tests/test__clause_coverage.py: a message ending with the JSON inside a closing code fence parses (allow case: the fence rule is unchanged)"
+      ],
       "notes": [
         {
           "at": "2026-12-13T11:34:31Z",
@@ -680,17 +685,17 @@
             "ms": 30417,
             "round": 2,
             "startedAt": "2026-12-13T13:58:53Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 50140b923b09",
+            "kind": "commit",
+            "ms": 2815,
+            "startedAt": "2026-12-13T13:59:38Z"
           }
         ],
         "firstStartedAt": "2026-12-13T13:11:18Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-13T13:11:18Z",
-        "dirtyPaths": 1,
-        "record": "4022d3b5ccb468e4ee24f65ded0aabc2"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -1083,6 +1088,65 @@
             "returnDigest": "sha256:e87d8708de65287dbe4d382b56c55c45293b3ad8f0002ac6194108a9ae133aad"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "50140b923b09",
+        "at": "2026-12-13T13:59:44Z",
+        "return": "P212.2 `reviewerRecord` (start 2026-12-13T13:11:18Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-13T13:53:21Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test__clause_coverage.py tests/test_drive_phase.py tests/test_audit_lookup.py` in a throwaway tree at HEAD: the run timed out after 467 s and its process group was torn down; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__clause_coverage.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:4abad3b5fa10e832ec7f19da20838454fab53f8c7cbfafc23e4f559d42b8a3b0; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "432d9212447d862d26afecc8d0a849e924a77c47",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "sha256": "sha256:059c60b58d0b7ed919edd3cc82ef9a3e763900b1119509fbf45d841650ab79c3"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/_clause_coverage.py",
+              "sha256": "sha256:05fa1c087bcc54ad0975211d37f0623942de35f28e453cbd5cc6fc0851c9fc21"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:76c0d8999c2bb7e02887b87bc01fe9f4f97b6e7682c75989395fca8ec6261450"
+            },
+            {
+              "path": "plugins/audit/scripts/status/audit-lookup.py",
+              "sha256": "sha256:5377b3f45796e85df0568e0a0e82be8208eb4df349e1c0646023204a9297b997"
+            },
+            {
+              "path": "tools/affected.py",
+              "sha256": "sha256:e7f6a6db05e55267349635d7cb25495204e4937770c4a44fc61695d176e936f5"
+            }
+          ],
+          "sha256": "sha256:cf25c3c2d143beedeb7f6027fa82f2ecf63fb543a81d38280a3266324bff6f68"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__clause_coverage.py",
+              "sha256": "sha256:4a7af50a27541859ee5fb4ce77695773339f24d8141fb0f18fc8fa5c7126aa1d"
+            },
+            {
+              "path": "tests/test__evidence_io.py",
+              "sha256": "sha256:fd71b72596fd445074b289f0683c3ce4e8cfa30fdd9a768c10cea5aa0c515d83"
+            },
+            {
+              "path": "tests/test_audit_lookup.py",
+              "sha256": "sha256:4b6fcacdbddb01c48679f581326733d25c8231d1cd5c96912abeb4f142aa59bd"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:da5ac4b1b3e52946683633ea0900c144dba9d7c1744e49b659c9688b80c40e10"
+            }
+          ],
+          "sha256": "sha256:5bd9d138925f55a3e8f51d23dfd7b62bb5f70acb0de7246892998b79d53a4bf5"
+        }
       }
     },
     {
@@ -1096,7 +1160,9 @@
         "tests/test_drive_phase.py",
         "tests/test__decide.py",
         "plugins/audit/reference/execute-task.md",
-        "PLUGIN-BUILD-GUIDE.md"
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -1108,7 +1174,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__decide.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__decide.py tests/test__evidence_io.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -1150,6 +1216,18 @@
           "at": "2026-12-13T11:34:53Z",
           "text": "it quotes one guide sentence this task does not reword - the task adds or edits its own feature's lines; if it did reword it, that reader's suite is named by the gate's related listing",
           "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-13T14:00:19Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-13T14:00:19Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
         }
       ]
     },
@@ -1165,7 +1243,9 @@
         "tests/test_drive_phase.py",
         "tests/test_run_test_gate.py",
         "tests/test_integrate_task.py",
-        "PLUGIN-BUILD-GUIDE.md"
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -1176,7 +1256,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_run_test_gate.py tests/test_integrate_task.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_run_test_gate.py tests/test_integrate_task.py tests/test__evidence_io.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -1220,6 +1300,18 @@
           "at": "2026-12-13T11:36:48Z",
           "text": "it quotes the gate's 'the work under test declares no files' sentence, which re-gating an integrated member does not reword",
           "waives": "tools/check-example-ledgers.py"
+        },
+        {
+          "at": "2026-12-13T14:00:25Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-13T14:00:25Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
         }
       ]
     },
@@ -1234,7 +1326,9 @@
         "tests/test_manage_worktrees.py",
         "tests/test_drive_phase.py",
         "plugins/audit/commands/worktree.md",
-        "PLUGIN-BUILD-GUIDE.md"
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -1246,7 +1340,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_manage_worktrees.py tests/test_drive_phase.py"
+          "python3 tools/sweep-selftests.py tests/test_manage_worktrees.py tests/test_drive_phase.py tests/test__evidence_io.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -1286,6 +1380,18 @@
           "at": "2026-12-13T11:35:22Z",
           "text": "it quotes one guide sentence this task does not reword - the task adds or edits its own feature's lines; if it did reword it, that reader's suite is named by the gate's related listing",
           "waives": "tools/prove-gates.py"
+        },
+        {
+          "at": "2026-12-13T14:00:32Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-13T14:00:32Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
         }
       ]
     },
@@ -1366,7 +1472,9 @@
         "plugins/audit/scripts/manifest/audit-task.py",
         "tests/test_drive_phase.py",
         "tests/test_commit_task_work.py",
-        "tests/test_audit_task.py"
+        "tests/test_audit_task.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -1376,7 +1484,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_task.py tests/test_commit_task_work.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_task.py tests/test_commit_task_work.py tests/test__evidence_io.py"
         ],
         "gateBasis": "tests.add"
       },
@@ -1403,6 +1511,18 @@
         {
           "at": "2026-12-13T11:33:17Z",
           "text": "fixes BUG-127-z1w"
+        },
+        {
+          "at": "2026-12-13T14:00:38Z",
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`"
+        },
+        {
+          "at": "2026-12-13T14:00:38Z",
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`"
         }
       ]
     },
@@ -2326,5 +2446,19 @@
     "branch": "audit/p212-the-phase-drive-stops-failing",
     "at": "2026-12-13T11:36:12Z"
   },
-  "startedAt": "2026-12-13T11:36:12Z"
+  "startedAt": "2026-12-13T11:36:12Z",
+  "ci": {
+    "runId": "49112398124",
+    "sha": "ea81c8e3133208acd99f2e3a81f6ae54874d0cca",
+    "at": "2026-12-13T13:59:46Z",
+    "conclusion": "success",
+    "history": [
+      {
+        "runId": "49112398124",
+        "sha": "ea81c8e3133208acd99f2e3a81f6ae54874d0cca",
+        "conclusion": "success",
+        "at": "2026-12-13T13:59:46Z"
+      }
+    ]
+  }
 }
