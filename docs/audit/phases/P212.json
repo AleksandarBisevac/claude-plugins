@@ -4892,7 +4892,7 @@
     {
       "id": "P212.11-wn7",
       "title": "The setup record is written through a text handle that names its newline, so the text-handle lint is green at the phase head",
-      "status": "pending",
+      "status": "in_progress",
       "description": "write_setup_record in plugins/audit/scripts/git/manage-worktrees.py opens its record with io.open(path, \"w\", encoding=\"utf-8\") and no newline argument; tests/test__output_lints.py nw4 refuses every text-mode open for writing that names no newline. Pass newline=\"\\n\" as the rest of scripts/ does. Fixes BUG-145-wn7.",
       "files": [
         "plugins/audit/scripts/git/manage-worktrees.py",
@@ -4914,14 +4914,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-13T20:24:08Z",
       "completedAt": null,
       "verifiedBy": [],
       "bugId": "BUG-145-wn7",
@@ -4937,7 +4937,18 @@
           "text": "the guide's manage-worktrees section describes what the script does; naming the newline of one open changes nothing it says",
           "waives": "PLUGIN-BUILD-GUIDE.md"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-13T20:24:08Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-13T20:24:08Z",
+        "dirtyPaths": 1,
+        "record": "efd962455e3afa1d570f4a8758b002c5"
+      }
     },
     {
       "id": "P212.12-wn7",
