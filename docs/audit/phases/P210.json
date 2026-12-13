@@ -13240,7 +13240,7 @@
     {
       "id": "P210.26-meb",
       "title": "fix P210-R7: `ci_dispatch`'s result is ignored. When the push or `gh workflow...",
-      "status": "pending",
+      "status": "in_progress",
       "description": "`ci_dispatch`'s result is ignored. When the push or `gh workflow run` fails, it appends 'CI not dispatched: …' to `did`, and the stop still says 'a run at the head %s is dispatched'. The stop text then claims something false. No case covers the failure.\n\nResolution asked: Have `ci_dispatch` return whether it dispatched, and word the stop from that. Add a case with a failing push.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -13263,14 +13263,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-13T08:05:02Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -13301,7 +13301,18 @@
       ],
       "fixes": [
         "P210-R7"
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-13T08:05:02Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-13T08:05:02Z",
+        "dirtyPaths": 0,
+        "record": "8a7a0550d869171321588519febdf8f6"
+      }
     },
     {
       "id": "P210.27-meb",
