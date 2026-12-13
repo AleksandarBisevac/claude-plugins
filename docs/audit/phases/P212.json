@@ -501,7 +501,7 @@
     {
       "id": "P212.8",
       "title": "A task gate charges to the task only suites the sweep reports failing, never a stage member by elimination",
-      "status": "pending",
+      "status": "in_progress",
       "description": "P210.5-meb's gate: the red-first stage ran tests/test__affected_tests.py, tests/test__refs.py and tests/test_drive_phase.py as one command; the sweep named 2 failing checks, both in the two suites red at base; the verdict nevertheless read 'red the task introduced: tests/test__affected_tests.py', which printed no failing line (run alone over the task's tree it exits 0). The grader in plugins/audit/scripts/governance/run-test-gate.py (BASE_RED_INTRODUCED and the at-base/introduced classifier around it) subtracts base-red suites from the stage's suite list instead of reading which suites failed, so a green suite is charged to the writer and every rerun repeats it. Fix: 'introduced' names only suites the sweep reports failing (its FAIL lines or per-file exit); a stage whose only failures are base-red is graded red-at-base; a stage whose failing suites cannot be read says so rather than charging every member.",
       "files": [
         "plugins/audit/scripts/governance/run-test-gate.py",
@@ -527,14 +527,14 @@
       "risk": "med",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-13T11:36:57Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -552,7 +552,18 @@
           "text": "its run-test-gate.py section describes the gate's stages; naming only suites that failed as introduced changes no sentence there",
           "waives": "PLUGIN-BUILD-GUIDE.md"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-13T11:36:57Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-13T11:36:57Z",
+        "dirtyPaths": 0,
+        "record": "0d9e528c6d4b54c4414c9db7986e5e70"
+      }
     },
     {
       "id": "P212.9",
