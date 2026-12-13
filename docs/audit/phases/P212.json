@@ -1404,7 +1404,9 @@
         "plugins/audit/scripts/status/audit-lookup.py",
         "tests/test_audit_lookup.py",
         "plugins/audit/agents/audit-reviewer.md",
-        "PLUGIN-BUILD-GUIDE.md"
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -1415,7 +1417,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_audit_lookup.py"
+          "python3 tools/sweep-selftests.py tests/test_audit_lookup.py tests/test__evidence_io.py"
         ],
         "gateBasis": "tests.add"
       },
