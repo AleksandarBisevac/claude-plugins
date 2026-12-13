@@ -2083,7 +2083,7 @@
     {
       "id": "P210.5-meb",
       "title": "A guard that runs past its hook timeout refuses the call instead of letting it through, and the fail-mode table says so",
-      "status": "blocked",
+      "status": "pending",
       "description": "Claude Code's hook documentation (section Timeouts, read 2026-11-20 on code.claude.com/docs/en/hooks) says a PreToolUse command hook that times out does not block the tool call unless the handler sets \"onFailure\": \"block\"; the call then continues through the normal permission flow. Every handler whose job is to refuse therefore fails open on a timeout today: the plugin's PreToolUse guards and the plan gate's deny tier registered in plugins/audit/hooks/hooks.json (each with \"timeout\": 10), and this repository's own release guard (.claude/hooks/guard-release.py, registered in .claude/settings.json). No document says so. Owner decision 2026-12-11: (1) every refusing handler carries \"onFailure\": \"block\" - decide per handler from what it does (a handler that only reminds or records stays fail-open; the one handler SECURITY.md already explains carries no onFailure on purpose - read that paragraph near the drive-without-model row and keep that exception with its reason); (2) SECURITY.md's fail-mode table gains a timeout column (the handler's timeout and what a timeout does: blocks / lets the call through), derived from hooks.json, not typed; (3) tools/gate-parity.py, which already holds SECURITY.md's fail-mode table to hooks.json, also holds the new column and the onFailure value per handler, so a refusing handler added without \"onFailure\": \"block\" fails the build by name. First verify what the Claude Code version installed here does with the key (claude --version; a scratch project with a PreToolUse hook that sleeps past a 1 s timeout, with and without \"onFailure\": \"block\") and record the observed behaviour and version in SECURITY.md beside the column; if the key is refused or ignored by this version, stop and report instead of shipping it. Also COMPATIBILITY.md if it promises anything about hooks.json keys.",
       "files": [
         "plugins/audit/hooks/hooks.json",
@@ -2695,8 +2695,7 @@
         "runId": "2026-12-13T03:10:14Z.84b0e0",
         "status": "failed",
         "at": "2026-12-13T03:10:14Z"
-      },
-      "blockedReason": "gate red only from a wave of three gates each taking every core (suites ran out their bound, none failed a case); held until P210.13-meb gives gates one budget"
+      }
     },
     {
       "id": "P210.6-meb",
@@ -5271,7 +5270,7 @@
     {
       "id": "P210.11-meb",
       "title": "A process stall outranks every other open item: the rule in CLAUDE.md and a skill that applies it",
-      "status": "blocked",
+      "status": "pending",
       "description": "The owner made a standing rule: a defect that stalls the development process itself has the highest priority and is fixed immediately after the process run it stalled, before any new task, bug or phase is taken up. A stall is never a low and never waits in a followups list for a later phase. State this rule in CLAUDE.md and give it a project skill that applies it.\n\nWhat counts as a process stall: the drive refusing to start or step for a reason that is not the task's code (reader refusals, a tree reading stale plan state, two tasks each red at base on the other's suite), a gate red for a reason that is not the code under test (a missing tool or node_modules in a tree, a lint no task gate runs, a timeout from load), landing or merging needing hand work (no worktree for main, no verb to take main into a phase branch, a merge driver not installed), CI red on bookkeeping (a bug CI filed itself blocking the next run). The test: did the run stop, or did a person have to route around the tooling, while the code was fine?\n\n1. CLAUDE.md, Hard rules (or a short section right after them): one rule, stated as a constraint, saying what a process stall is (one sentence), that it outranks every other open item, and the order at a stall: unblock the current run with the smallest step, record the cause in the manifest at once (/audit:bug, or a task in the earliest live phase), and drive that fix next. Point to the skill. Add a row to the \"Which skill covers what\" table: \"a run that stopped, or that you had to route around, for a reason that is not the code\" -> fixing-process-stalls.\n\n2. .claude/skills/fixing-process-stalls/SKILL.md, in the house shape of the neighbouring skills (frontmatter name and a description saying when to use it: whenever a drive, gate, landing, merge or CI run stops or needs a hand workaround for a reason other than the code under test; and before choosing what to work on next). Body, short:\n   - how to tell a stall from a code failure (the test above, with the examples);\n   - the order: smallest unblock, then file the cause in the manifest now, then fix it next, ahead of the queue; an in-flight task may finish first, a new one may not start;\n   - the second-occurrence rule: when the same kind of stall shows up again, a hand workaround is no longer acceptable for it;\n   - what not to do: keep a private followups list, batch stalls with lows, or route around one silently - each workaround is named in the run's report with the filed id.\n   Follow before-you-claim: no number in prose without its command, no register ids.\n\nIf a lint or index enumerates .claude/skills (VENDORED.md, a skills table lint, measure-context ceilings), update it in the same change.",
       "files": [
         "CLAUDE.md",
@@ -5718,8 +5717,7 @@
         "runId": "2026-12-12T21:33:53Z.f80356",
         "status": "failed",
         "at": "2026-12-12T21:33:53Z"
-      },
-      "blockedReason": "red-first reruns last round's red suite beside a gate that takes every core (CLAUDE.md relates to nearly every suite), so the suite runs out its bound every round; green alone. Unblocked after P210.13-meb gives concurrent sweeps one budget"
+      }
     },
     {
       "id": "P210.12-meb",
@@ -6038,7 +6036,7 @@
     {
       "id": "P210.13-meb",
       "title": "Concurrent gate sweeps on one machine share one worker budget instead of each taking every core",
-      "status": "in_progress",
+      "status": "done",
       "description": "Every gate the drive launches runs unattended, and tools/sweep-selftests.py default_jobs() gives an unattended run every core (run-test-gate.py marks_unattended sets the mark unless --share-cores). That is right for one gate on a machine and wrong for several: when two or three phases are driven on one machine (separate checkouts, separate drives), each sweep takes all cores, the machine is oversubscribed several times over, and suites time out or miss timing bounds. Measured today: phase and task gates went red on test_drive_phase blocks that did not report, test__affected_tests.py, test__output_lints.py and a commit-timeout case, all green when rerun alone; every such red stalled a phase (a gate-red-base or gate-red-writer decision, a rerun of a 20-minute gate). Make the sweep's worker count a machine-wide budget, not a per-process one: concurrent sweeps on one machine together never run more workers than the budget default_jobs() gives one sweep, whichever checkout or drive started them. Use a stdlib mechanism that survives a killed process (for example slot files under a per-user directory outside every checkout, each held by an fcntl/msvcrt lock, so a dead holder frees its slot), and keep the scheduling unit the sweep already has (a block or a file takes a slot). A sweep that waits for slots says so once in its output with how many it holds and how many others hold, so a slow gate is attributable. CI (CI=true, one job per runner) and --jobs N given by hand keep their current meaning. Windows must not break: if the lock primitive is unavailable, fall back to today's behaviour and say so. Prove with the sweep's own cases: two sweeps started together in a fixture each get part of the budget and their sum never exceeds it (red before: each takes all), and a holder killed mid-run releases its slots.",
       "files": [
         "tools/sweep-selftests.py",
@@ -6067,14 +6065,17 @@
       "dependsOn": [],
       "attempts": 3,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "af8b5b6076de",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches CLAUDE.md, CONTRIBUTING.md, PLUGIN-BUILD-GUIDE.md, tests/test_run_test_gate.py, tools/sweep-selftests.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P210.13-meb written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-13T05:09:00Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-13T05:52:51Z",
+      "verifiedBy": [
+        "tools/sweep-selftests.py: two sweeps started together share the machine budget",
+        "tools/sweep-selftests.py: a killed holder frees its slots"
+      ],
       "notes": [
         {
           "at": "2026-12-12T09:43:34Z",
@@ -6387,17 +6388,17 @@
             "ms": 81295,
             "round": 1,
             "startedAt": "2026-12-13T05:50:18Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit af8b5b6076de",
+            "kind": "commit",
+            "ms": 3569,
+            "startedAt": "2026-12-13T05:52:44Z"
           }
         ],
         "firstStartedAt": "2026-12-12T12:47:02Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-12T12:47:02Z",
-        "dirtyPaths": 3,
-        "record": "135ebde0f8af6c0eec47617670c633f9"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -6913,6 +6914,53 @@
             "tag": "2026-12-13T05:09:00Z round 1 sha256:1650469a317b7b9729067719386beacbaf26cb8ef7795d88a3f115ca28e3aca6",
             "returnDigest": "sha256:11ed5b7126cfdb56d96184b5d23106278a0a55923052aa4a557fcee2409294a7"
           }
+        }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "af8b5b6076de",
+        "at": "2026-12-13T05:52:51Z",
+        "return": "P210.13-meb `reviewerRecord` (start 2026-12-13T05:09:00Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-13T05:49:55Z",
+        "basis": "`python3 tools/sweep-selftests.py tools/sweep-selftests.py` in a throwaway tree at HEAD exited 1, but no test was collected or none reached an assertion: SELFTEST FAILED: 37/38 cases passed; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names 'SLOTS_DIR_VAR': TypeError: slot_gate() takes 1 positional argument but 2 were given; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names 'SLOTS_OFF': TypeError: slot_gate() takes 1 positional argument but 2 were given; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names 'SLOT_POLL_SECONDS': TypeError: slot_gate() takes 1 positional argument but 2 were given; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names '_flocked': TypeError: slot_gate() takes 1 positional argument but 2 were given; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names '_machine_pool_cases': TypeError: slot_gate() takes 1 positional argument but 2 were given; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names '_slot_path': TypeError: slot_gate() takes 1 positional argument but 2 were given; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names 'join_machine': TypeError: slot_gate() takes 1 positional argument but 2 were given; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names 'live_members': TypeError: slot_gate() takes 1 positional argument but 2 were given; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names 'machine_budget': TypeError: slot_gate() takes 1 positional argument but 2 were given; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names 'machine_pool': TypeError: slot_gate() takes 1 positional argument but 2 were given; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names 'slot_census': TypeError: slot_gate() takes 1 positional argument but 2 were given; no error the run printed - its final ImportError/ModuleNotFoundError/AttributeError/NameError, a house abort, a missing module - names 'slots_dir': TypeError: slot_gate() takes 1 positional argument but 2 were given; run without CLAUDE_PROJECT_DIR; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tools/sweep-selftests.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:3521ea5e71a9b8a395be7d7382eb81542ba4d800fb3d5fca75e7406a1b4b31af; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "bbd1fd907d64a9a1dc710c7bfd8025599c69ca94",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "CLAUDE.md",
+              "sha256": "sha256:ceec3d1a7f3b4e8b8bc7fa0dea920485471c2d9a5d4fae3633a42b7cb49c87e3"
+            },
+            {
+              "path": "CONTRIBUTING.md",
+              "sha256": "sha256:3c17bf2c219a1ae731ef942f49ab9213e9fada5b6e28d110a617e1d9a9748573"
+            },
+            {
+              "path": "PLUGIN-BUILD-GUIDE.md",
+              "sha256": "sha256:a27840a96b4b0f5b4c428abf8efebfd0c826d5cbef035d05c97afbbdd065d9cf"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/run-test-gate.py",
+              "sha256": "sha256:b81d80d2132c5dd198c42ab083b8378bb39527c9e31208662efaf2ebd7211acd"
+            }
+          ],
+          "sha256": "sha256:faa7ab085e2d8f2dd9e72f63265cc2b2dc07ffa3cb0b43040c22c4a4a83777f5"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test_run_test_gate.py",
+              "sha256": "sha256:0613d1e9b13f5274378c139e587713324edbcf54e7c2f68a71e0b1d3a39284e6"
+            },
+            {
+              "path": "tools/sweep-selftests.py",
+              "sha256": "sha256:0d6466c4e392a06b611eb4f7aa144a5b6a3c3a7dd47bb878b18e749b11fbf8e9"
+            }
+          ],
+          "sha256": "sha256:e903d9e199139be4f0b7837cb8b24f95da39094b6a543f456befce6cb71a2d88"
         }
       }
     },
@@ -10064,7 +10112,7 @@
     {
       "id": "P210.21-meb",
       "title": "A task gate runs the directory-wide lint suites whose subject the task's files are in",
-      "status": "blocked",
+      "status": "pending",
       "description": "A task gate runs the suites derived from the task's files (its own suites plus affected/related and affected/walk), but not the directory-wide lints whose subject is every file of a kind - tests/test__deps.py (import layers, git path base, register citations, doc prose numbers), tests/test__output_lints.py (house style, path preamble, prose numbers) and similar - unless the task happens to name them. So a task adds a function that breaks such a lint, its gate is green, the task lands, and the red surfaces later as 'red at base' in an unrelated task's gate, stopping that task (seen four times in three phases: the git path base lint twice, a scratch-removal rule, a bare rmtree). Make every task gate that changes a file under the lints' subject run those lint suites (they are fast relative to a sweep): derive the set from what each lint walks (the same derivation prove-gates.py uses to find lints), not from a hand list, and add it to the task gate's derivation in run-test-gate.py / the affected tool. Prove: a fixture task that edits a scripts/ .py file gets the lint suites in its derived gate (red before: absent).",
       "files": [
         "tools/affected.py",
@@ -10378,8 +10426,7 @@
         "runId": "2026-12-13T03:02:48Z.462b73",
         "status": "failed",
         "at": "2026-12-13T03:02:48Z"
-      },
-      "blockedReason": "gate red only from a wave of three gates each taking every core (suites ran out their bound, none failed a case); held until P210.13-meb gives gates one budget"
+      }
     },
     {
       "id": "P210.22-meb",
@@ -11699,240 +11746,12 @@
       "continued": [
         "P210.19-meb intent diverges: the divergence is the two med findings (stale docs, same-head green closes the red record); both are fixed at phase triage before sign-off"
       ]
-    },
-    "wave": {
-      "id": "P210-w11",
-      "base": "c65f730694ced2145ff6a47b248f96ebe4182798",
-      "tasks": [
-        "P210.13-meb"
-      ],
-      "width": 3,
-      "widthBasis": "executor.waveWidth 3",
-      "held": [
-        "P210.13-meb"
-      ],
-      "records": [
-        "docs/audit/audit-plan.json",
-        "docs/audit/phases/P210.json",
-        "docs/audit/phases/P1.json",
-        "docs/audit/phases/P2.json",
-        "docs/audit/phases/P3.json",
-        "docs/audit/phases/P4.json",
-        "docs/audit/phases/P5.json",
-        "docs/audit/phases/P6.json",
-        "docs/audit/phases/P7.json",
-        "docs/audit/phases/P8.json",
-        "docs/audit/phases/P9.json",
-        "docs/audit/phases/P10.json",
-        "docs/audit/phases/P11.json",
-        "docs/audit/phases/P12.json",
-        "docs/audit/phases/P13.json",
-        "docs/audit/phases/P14.json",
-        "docs/audit/phases/BF1.json",
-        "docs/audit/phases/BF2.json",
-        "docs/audit/phases/P15.json",
-        "docs/audit/phases/P16.json",
-        "docs/audit/phases/P17.json",
-        "docs/audit/phases/P18.json",
-        "docs/audit/phases/P19.json",
-        "docs/audit/phases/P20.json",
-        "docs/audit/phases/P21.json",
-        "docs/audit/phases/P22.json",
-        "docs/audit/phases/P23.json",
-        "docs/audit/phases/P24.json",
-        "docs/audit/phases/P25.json",
-        "docs/audit/phases/P26.json",
-        "docs/audit/phases/P27.json",
-        "docs/audit/phases/P28.json",
-        "docs/audit/phases/P29.json",
-        "docs/audit/phases/P31.json",
-        "docs/audit/phases/P32.json",
-        "docs/audit/phases/P33.json",
-        "docs/audit/phases/P34.json",
-        "docs/audit/phases/P35.json",
-        "docs/audit/phases/P36.json",
-        "docs/audit/phases/P37.json",
-        "docs/audit/phases/P38.json",
-        "docs/audit/phases/P39.json",
-        "docs/audit/phases/P40.json",
-        "docs/audit/phases/P41.json",
-        "docs/audit/phases/P42.json",
-        "docs/audit/phases/P43.json",
-        "docs/audit/phases/P44.json",
-        "docs/audit/phases/P45.json",
-        "docs/audit/phases/P46.json",
-        "docs/audit/phases/P47.json",
-        "docs/audit/phases/P48.json",
-        "docs/audit/phases/P49.json",
-        "docs/audit/phases/P50.json",
-        "docs/audit/phases/P51.json",
-        "docs/audit/phases/P52.json",
-        "docs/audit/phases/P53.json",
-        "docs/audit/phases/P54.json",
-        "docs/audit/phases/P55.json",
-        "docs/audit/phases/P56.json",
-        "docs/audit/phases/P57.json",
-        "docs/audit/phases/P58.json",
-        "docs/audit/phases/P59.json",
-        "docs/audit/phases/P60.json",
-        "docs/audit/phases/P61.json",
-        "docs/audit/phases/P62.json",
-        "docs/audit/phases/P63.json",
-        "docs/audit/phases/P64.json",
-        "docs/audit/phases/P65.json",
-        "docs/audit/phases/P66.json",
-        "docs/audit/phases/P67.json",
-        "docs/audit/phases/P68.json",
-        "docs/audit/phases/P69.json",
-        "docs/audit/phases/P70.json",
-        "docs/audit/phases/P71.json",
-        "docs/audit/phases/P72.json",
-        "docs/audit/phases/P73.json",
-        "docs/audit/phases/P74.json",
-        "docs/audit/phases/P75.json",
-        "docs/audit/phases/P76.json",
-        "docs/audit/phases/P77.json",
-        "docs/audit/phases/P78.json",
-        "docs/audit/phases/P79.json",
-        "docs/audit/phases/P80.json",
-        "docs/audit/phases/P81.json",
-        "docs/audit/phases/P82.json",
-        "docs/audit/phases/P83.json",
-        "docs/audit/phases/P85.json",
-        "docs/audit/phases/P86.json",
-        "docs/audit/phases/P84.json",
-        "docs/audit/phases/P87.json",
-        "docs/audit/phases/P88.json",
-        "docs/audit/phases/P89.json",
-        "docs/audit/phases/P90.json",
-        "docs/audit/phases/P91.json",
-        "docs/audit/phases/P92.json",
-        "docs/audit/phases/P93.json",
-        "docs/audit/phases/P94.json",
-        "docs/audit/phases/P95.json",
-        "docs/audit/phases/P96.json",
-        "docs/audit/phases/P97.json",
-        "docs/audit/phases/P98.json",
-        "docs/audit/phases/P99.json",
-        "docs/audit/phases/P100.json",
-        "docs/audit/phases/P101.json",
-        "docs/audit/phases/P102.json",
-        "docs/audit/phases/P103.json",
-        "docs/audit/phases/P104.json",
-        "docs/audit/phases/P105.json",
-        "docs/audit/phases/P106.json",
-        "docs/audit/phases/P107.json",
-        "docs/audit/phases/P108.json",
-        "docs/audit/phases/P109.json",
-        "docs/audit/phases/P110.json",
-        "docs/audit/phases/P111.json",
-        "docs/audit/phases/P112.json",
-        "docs/audit/phases/P113.json",
-        "docs/audit/phases/P114.json",
-        "docs/audit/phases/P115.json",
-        "docs/audit/phases/P116.json",
-        "docs/audit/phases/P117.json",
-        "docs/audit/phases/P118.json",
-        "docs/audit/phases/P119.json",
-        "docs/audit/phases/P120.json",
-        "docs/audit/phases/P121.json",
-        "docs/audit/phases/P122.json",
-        "docs/audit/phases/P123.json",
-        "docs/audit/phases/P124.json",
-        "docs/audit/phases/P126.json",
-        "docs/audit/phases/P127.json",
-        "docs/audit/phases/P125.json",
-        "docs/audit/phases/P128.json",
-        "docs/audit/phases/P129.json",
-        "docs/audit/phases/P130.json",
-        "docs/audit/phases/BF3.json",
-        "docs/audit/phases/BF4.json",
-        "docs/audit/phases/P131.json",
-        "docs/audit/phases/P132.json",
-        "docs/audit/phases/P133.json",
-        "docs/audit/phases/P134.json",
-        "docs/audit/phases/P135.json",
-        "docs/audit/phases/P136.json",
-        "docs/audit/phases/P137.json",
-        "docs/audit/phases/P138.json",
-        "docs/audit/phases/P139.json",
-        "docs/audit/phases/P140.json",
-        "docs/audit/phases/P141.json",
-        "docs/audit/phases/P142.json",
-        "docs/audit/phases/P143.json",
-        "docs/audit/phases/P144.json",
-        "docs/audit/phases/P145.json",
-        "docs/audit/phases/P146.json",
-        "docs/audit/phases/P147.json",
-        "docs/audit/phases/P148.json",
-        "docs/audit/phases/P149.json",
-        "docs/audit/phases/P150.json",
-        "docs/audit/phases/P151.json",
-        "docs/audit/phases/P152.json",
-        "docs/audit/phases/P153.json",
-        "docs/audit/phases/P154.json",
-        "docs/audit/phases/P155.json",
-        "docs/audit/phases/P156.json",
-        "docs/audit/phases/P157.json",
-        "docs/audit/phases/P158.json",
-        "docs/audit/phases/P159.json",
-        "docs/audit/phases/P160.json",
-        "docs/audit/phases/P161.json",
-        "docs/audit/phases/P162.json",
-        "docs/audit/phases/P163.json",
-        "docs/audit/phases/P164.json",
-        "docs/audit/phases/P165.json",
-        "docs/audit/phases/P166.json",
-        "docs/audit/phases/P167.json",
-        "docs/audit/phases/P168.json",
-        "docs/audit/phases/P169.json",
-        "docs/audit/phases/P170.json",
-        "docs/audit/phases/P171.json",
-        "docs/audit/phases/P172.json",
-        "docs/audit/phases/P173.json",
-        "docs/audit/phases/P174.json",
-        "docs/audit/phases/P175.json",
-        "docs/audit/phases/P176.json",
-        "docs/audit/phases/P177.json",
-        "docs/audit/phases/P178.json",
-        "docs/audit/phases/P179.json",
-        "docs/audit/phases/P180.json",
-        "docs/audit/phases/P181.json",
-        "docs/audit/phases/P182.json",
-        "docs/audit/phases/P183.json",
-        "docs/audit/phases/P184.json",
-        "docs/audit/phases/P185.json",
-        "docs/audit/phases/P186.json",
-        "docs/audit/phases/P187.json",
-        "docs/audit/phases/P188.json",
-        "docs/audit/phases/P189.json",
-        "docs/audit/phases/P190.json",
-        "docs/audit/phases/P191.json",
-        "docs/audit/phases/P192.json",
-        "docs/audit/phases/P193.json",
-        "docs/audit/phases/P194.json",
-        "docs/audit/phases/P195.json",
-        "docs/audit/phases/P196.json",
-        "docs/audit/phases/P197.json",
-        "docs/audit/phases/P198.json",
-        "docs/audit/phases/P199.json",
-        "docs/audit/phases/P200.json",
-        "docs/audit/phases/P201.json",
-        "docs/audit/phases/P202.json",
-        "docs/audit/phases/P203.json",
-        "docs/audit/phases/P204.json",
-        "docs/audit/phases/P205.json",
-        "docs/audit/phases/P206.json",
-        "docs/audit/phases/P207.json",
-        "docs/audit/journal",
-        "docs/audit/evidence/returns"
-      ]
     }
   },
   "ci": {
-    "runId": "49064769522",
-    "sha": "cc03dbc594fac74637b9a810bddd6758fdadf80a",
-    "at": "2026-12-13T05:08:30Z",
+    "runId": "49070125193",
+    "sha": "09689a770f8865d1b76d1251091c04d42ef55f2a",
+    "at": "2026-12-13T05:52:54Z",
     "conclusion": "failure",
     "failing": [
       {
@@ -11940,33 +11759,9 @@
         "steps": [
           "verify slices"
         ]
-      },
-      {
-        "job": "selftests (linux, floor 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, plain 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, stress 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, plain 1)",
-        "steps": [
-          "verify slice"
-        ]
       }
     ],
-    "supersedes": "49062312865",
+    "supersedes": "49064769522",
     "history": [
       {
         "runId": "49033356162",
@@ -12093,42 +11888,32 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "49070125193",
+        "sha": "09689a770f8865d1b76d1251091c04d42ef55f2a",
+        "conclusion": "failure",
+        "at": "2026-12-13T05:52:54Z",
+        "failing": [
+          {
+            "job": "lint + manifests + e2e (linux)",
+            "steps": [
+              "verify slices"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "49064769522",
-      "sha": "cc03dbc594fac74637b9a810bddd6758fdadf80a",
+      "runId": "49070125193",
+      "sha": "09689a770f8865d1b76d1251091c04d42ef55f2a",
       "conclusion": "failure",
-      "at": "2026-12-13T05:08:30Z",
+      "at": "2026-12-13T05:52:54Z",
       "failing": [
         {
           "job": "lint + manifests + e2e (linux)",
           "steps": [
             "verify slices"
-          ]
-        },
-        {
-          "job": "selftests (linux, floor 2)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, plain 2)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, stress 2)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (windows, plain 1)",
-          "steps": [
-            "verify slice"
           ]
         }
       ],
