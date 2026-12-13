@@ -20991,6 +20991,22 @@
       "taskId": null,
       "fixedIn": null,
       "notes": null
+    },
+    {
+      "id": "BUG-141-wn7",
+      "title": "The drive refuses unanswered readers one task at a time, so a phase whose pending tasks share a declared file stops once per task",
+      "status": "open",
+      "severity": "med",
+      "reportedAt": "2026-12-13T14:01:31Z",
+      "reportedBy": null,
+      "description": "In P212 the drive stopped on P212.2 and again on P212.3 for the same two readers of drive-phase.py (tests/test__evidence_io.py, tools/affected.py), though four pending tasks declare that file. Each stop costs an operator answer and a commit. Expected: at phase start (or at the first such stop) the refusal names every pending task whose declared files have unanswered readers, so one round of declare/waive answers the whole phase.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {
