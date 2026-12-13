@@ -23072,6 +23072,128 @@ def _gate_entry_cases(check):
         _harness.remove_tree(tmp)
 
 
+GATE_RUNS_CLAUSE = (
+    "every gate entry add and scope write runs what it names: a tests.add "
+    "path goes only to the command that runs it - a sweep suite to the "
+    "sweep, a .test.mjs to meta.buildCommands.vitest, a stylesheet to none, "
+    "said in the basis - and a sweep entry naming a path the sweep does not "
+    "run, or a bare suite with no --selftest, is refused with nothing written")
+
+
+def _gate_runs_cases(check):
+    """A gate entry `add` or `scope` writes, derived or declared, runs what
+    it names. The fixture project carries a sweep (`tools/sweep-selftests.py`
+    with its `SWEEP_DIRS`), because the sweep's roots are read from there."""
+    tmp = tempfile.mkdtemp(prefix="audit-task-selftest-")
+    (run, _run_on_stdin, base_manifest, mk, _mk_empty, task_in, _pin, _unpin,
+     _PD_SHA, _pd_fixture, _pd_repo, _git) = _at_kit(tmp)
+
+    def plan():
+        m = base_manifest()
+        m["meta"]["buildCommands"]["vitest"] = "npx vitest run"
+        m["meta"]["phaseGate"] = {"derived": {"spelling": _GX_SPELLING}}
+        m["phases"][1]["tasks"][1]["tests"] = {
+            "mode": "gate-only", "expectRedFirst": False, "add": [],
+            "gate": ["test"]}
+        return m
+
+    def with_sweep(name):
+        proj, mp = mk(name, plan())
+        os.makedirs(os.path.join(proj, "tools"))
+        with open(os.path.join(proj, "tools", "sweep-selftests.py"), "w") as fh:
+            fh.write('import os\nSWEEP_DIRS = (\n    "tests",\n    "tools",\n'
+                     '    os.path.join(".claude", "hooks"),\n)\n')
+        return proj, mp
+
+    def bytes_of(mp):
+        with open(mp, "rb") as fh:
+            return fh.read()
+
+    def gate(mp, tid):
+        return ((task_in(mp, tid) or {}).get("tests") or {}).get("gate")
+
+    mjs = "tools/ui-tests/x.test.mjs"
+    try:
+        # THREE PATHS, THREE ANSWERS: handed whole, the sweep spelling named
+        # all three in one entry, which the sweep refuses with exit 2.
+        proj, mp = with_sweep("gr-route")
+        code, txt = run(["add", "Routed", "--phase", "P2", "--tests-mode",
+                         "tdd", "--tests-add", "tests/test_x.py: the case",
+                         "--tests-add", mjs + ": the browser case",
+                         "--tests-add", "docs/style.css: the stylesheet",
+                         "--project-dir", proj])
+        got = gate(mp, "P2.4")
+        want = ["python3 tools/sweep-selftests.py tests/test_x.py",
+                "npx vitest run " + mjs]
+        check("gr1 %s (add routes tests.add by runner: %r)"
+              % (GATE_RUNS_CLAUSE, (code, got, txt[-400:])),
+              code == 0 and got == want)
+        check("gr1b ...and the basis names the stylesheet as left out, with "
+              "why, while the routed suites are not (%r)" % (txt[-400:],),
+              "left out" in txt and txt.count("docs/style.css is a") == 1)
+
+        # A BARE SUITE: `python3 tests/test_x.py` prints its usage line and
+        # exits 2. Refused naming the flag; the allow case carries it.
+        proj, mp = with_sweep("gr-bare")
+        before = bytes_of(mp)
+        code_b, txt_b = run(["add", "Bare", "--phase", "P2", "--tests-mode",
+                             "gate-only", "--gate", "python3 tests/test_x.py",
+                             "--project-dir", proj])
+        same = bytes_of(mp) == before
+        code_ok, _txt_ok = run(["add", "Flagged", "--phase", "P2",
+                                "--tests-mode", "gate-only", "--gate",
+                                "python3 tests/test_x.py --selftest",
+                                "--project-dir", proj])
+        check("gr2 add --gate 'python3 tests/test_x.py' is refused with the "
+              "usage code naming --selftest, the plan byte-identical; the "
+              "same entry with --selftest is written (%r)"
+              % ((code_b, same, code_ok, txt_b[-300:]),),
+              code_b == 2 and "--selftest" in txt_b and same
+              and code_ok == 0 and gate(mp, "P2.4")
+              == ["python3 tests/test_x.py --selftest"])
+
+        # SCOPE --gate-set: a sweep entry naming a .mjs is refused naming it,
+        # and the vitest spelling that would run it; a --selftest tool file
+        # beside a suite is accepted.
+        proj, mp = with_sweep("gr-scope")
+        before = bytes_of(mp)
+        bad = "python3 tools/sweep-selftests.py tests/test_x.py " + mjs
+        code_s, txt_s = run(["scope", "P2.3", "--gate-set", bad,
+                             "--project-dir", proj])
+        same_s = bytes_of(mp) == before
+        good = ("python3 tools/sweep-selftests.py tests/test_x.py "
+                "tools/gate-parity.py")
+        code_g, txt_g = run(["scope", "P2.3", "--gate-set", good,
+                             "--project-dir", proj])
+        check("gr3 scope --gate-set with a sweep entry naming a .mjs path is "
+              "refused naming that path and the command that runs it; a "
+              "--selftest tool file beside a suite is accepted (%r)"
+              % ((code_s, same_s, txt_s[-400:], code_g, gate(mp, "P2.3"),
+                  txt_g[-200:]),),
+              code_s == 2 and same_s and txt_s.count(repr(mjs)) == 1
+              and ("npx vitest run " + mjs) in txt_s
+              and code_g == 0 and gate(mp, "P2.3") == [good])
+
+        # THE `files` ARM ROUTES THE SAME WAY: a task naming no case, whose
+        # files declare a Python suite and a .test.mjs suite, gets the sweep
+        # for the one and vitest for the other, in both the regression and the
+        # gate-only arm - never one sweep entry naming both.
+        routed_files = []
+        for mode in ("regression", "gate-only"):
+            proj, mp = with_sweep("gr-files-%s" % mode)
+            code_f, txt_f = run(["add", "Files", "--phase", "P2",
+                                 "--tests-mode", mode, "--files",
+                                 "tests/test_x.py," + mjs,
+                                 "--project-dir", proj])
+            routed_files.append((mode, code_f, gate(mp, "P2.4"), txt_f[-300:]))
+        check("gr4 a files-derived gate routes the same way as tests.add: the "
+              "sweep gets the Python suite, vitest the .test.mjs (%r)"
+              % (routed_files,),
+              all(c == 0 and g == want for _m, c, g, _t in routed_files))
+    finally:
+        _harness.remove_tree(tmp)
+
+
 def _tdd_gate_clear_cases(check):
     """A task whose discipline owes a case it adds cannot be given an empty
     gate. `tdd` and `regression` each promise a test the task writes, and the
@@ -25779,6 +25901,7 @@ STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("
           ("xf-block", "_crossfile_cases"),
           ("rf-block", "_retired_flag_cases"),
           ("gx-block", "_gate_entry_cases"),
+          ("gr-block", "_gate_runs_cases"),
           ("sh-block", "_start_head_cases"),
           ("sym-block", "_symlinked_project_cases"),
           ("ocg-block", "_tdd_gate_clear_cases"),

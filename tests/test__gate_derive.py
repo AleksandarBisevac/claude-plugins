@@ -1234,9 +1234,69 @@ def _once_cases(check):
         _harness.remove_tree(root)
 
 
+def _route_cases(check):
+    """`route_task_paths`: each `tests.add` path to the command that runs it,
+    against a project whose sweep's `SWEEP_DIRS` are read from its source -
+    and `sweep_roots` read off this repository's own sweep is exactly the
+    tuple the sweep holds, so a reader and the sweep cannot drift apart."""
+    import importlib.util
+    from _output import REPO_ROOT
+    spec = importlib.util.spec_from_file_location(
+        "_sweep_for_pin", os.path.join(REPO_ROOT, "tools", "sweep-selftests.py"))
+    sweep = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sweep)
+    real = [d.replace(os.sep, "/") for d in sweep.SWEEP_DIRS]
+    check("rt1 sweep_roots read off this repository's sweep equals its "
+          "SWEEP_DIRS (%r vs %r)" % (M.sweep_roots(REPO_ROOT), real),
+          M.sweep_roots(REPO_ROOT) == real and real)
+
+    root = tempfile.mkdtemp(prefix="gate-derive-route-")
+    try:
+        os.makedirs(os.path.join(root, "tools"))
+        with open(os.path.join(root, "tools", "sweep-selftests.py"), "w") as fh:
+            fh.write('SWEEP_DIRS = ("tests", "tools")\n')
+        spelling = ["python3 tools/sweep-selftests.py {paths}"]
+        build = {"vitest": "npx vitest run"}
+        paths = ["tests/test_x.py", "tools/ui-tests/x.test.mjs",
+                 "docs/style.css", "tools/gate-parity.py", "tests/test_x.py"]
+        slot, extra, left = M.route_task_paths(
+            spelling, M.SPELLING_SOURCE, build, paths, root)
+        check("rt2 a sweep spelling takes the sweep's suites and a --selftest "
+              "tool file, the .test.mjs goes to meta.buildCommands.vitest, and "
+              "the stylesheet to none, with why: %r" % ((slot, extra, left),),
+              slot == ["tests/test_x.py", "tools/gate-parity.py"]
+              and extra == ["npx vitest run tools/ui-tests/x.test.mjs"]
+              and [p for p, _w in left] == ["docs/style.css"]
+              and "no runner of this plan runs" in left[0][1])
+        slot_n, extra_n, left_n = M.route_task_paths(
+            spelling, M.SPELLING_SOURCE, {}, paths, root)
+        check("rt3 ...with no vitest key the .test.mjs is left out, said, "
+              "and never handed to the sweep: %r" % ((slot_n, extra_n, left_n),),
+              slot_n == ["tests/test_x.py", "tools/gate-parity.py"]
+              and extra_n == []
+              and [p for p, _w in left_n] == ["tools/ui-tests/x.test.mjs",
+                                               "docs/style.css"]
+              and "no vitest key" in left_n[0][1])
+        bare = tempfile.mkdtemp(prefix="gate-derive-route-nosweep-")
+        try:
+            slot_b, extra_b, left_b = M.route_task_paths(
+                spelling, M.SPELLING_SOURCE, build, paths, bare)
+        finally:
+            _harness.remove_tree(bare)
+        check("rt4 a project with no sweep to read keeps every suite and "
+              "source in the slot, as before, and still leaves the "
+              "stylesheet out: %r" % ((slot_b, extra_b, left_b),),
+              slot_b == ["tests/test_x.py", "tools/ui-tests/x.test.mjs",
+                         "tools/gate-parity.py"]
+              and extra_b == [] and [p for p, _w in left_b] == ["docs/style.css"])
+    finally:
+        _harness.remove_tree(root)
+
+
 def _selftest():
     def body(check):
         _cases(check)
+        _route_cases(check)
         _once_cases(check)
         _one_resolver_cases(check)
         _version_trust_cases(check)

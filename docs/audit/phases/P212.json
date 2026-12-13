@@ -106,6 +106,14 @@
         {
           "at": "2026-12-13T12:55:15Z",
           "text": "drive mark: measured for the start of 2026-12-13T11:36:12Z: \"2026-12-13T12:55:12Z.64c03f:sha256-2da70dd8695cdc3b363fdf725e991bb9\""
+        },
+        {
+          "at": "2026-12-13T13:10:08Z",
+          "text": "drive mark: confirmed for the start of 2026-12-13T11:36:12Z"
+        },
+        {
+          "at": "2026-12-13T13:10:17Z",
+          "text": "drive mark: integrated for the start of 2026-12-13T11:36:12Z: {\"followers\":[],\"head\":\"0c9a41217fa4d5ddc8651d818d09d1a5616ea47f\",\"over\":\"2026-12-13T12:55:12Z.64c03f\",\"paths\":[\"PLUGIN-BUILD-GUIDE.md\",\"plugins/audit/scripts/governance/_gate_derive.py\",\"plugins/audit/scripts/manifest/_manifest_phases.py\",\"plugins/audit/scripts/manifest/audit-task.py\",\"tests/test__gate_derive.py\",\"tests/test__manifest_phases.py\",\"tests/test_audit_task.py\"],\"regate\":false}"
         }
       ],
       "timing": {
@@ -1101,7 +1109,7 @@
     {
       "id": "P212.9",
       "title": "This repository's manifest takes the record merge driver, so a landing never resolves the manifest by hand",
-      "status": "in_progress",
+      "status": "done",
       "description": "Every landing on 2026-12-12 and 2026-12-13 (P208, P211, P210) hit a textual conflict in docs/audit/audit-plan.json, resolved by running merge-manifest.py's driver by hand over the three stages, because this repository never ran `merge-manifest.py install`. Run the install for docs/audit/audit-plan.json and commit the .gitattributes line it writes (the shim and git config stay per clone, as the install says). Check first that the committed .gitattributes' own comment block and any suite pinning its bytes (grep tests/ and tools/ for .gitattributes) accept the added line, and update them in this task if they do not. State in CONTRIBUTING.md's setup steps that a clone runs the install once. Verify with a scratch merge of two branches that each changed a different task in the manifest: git resolves it with no conflict.",
       "files": [
         ".gitattributes",
@@ -1125,13 +1133,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "0c9a41217fa4",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches .gitattributes, CONTRIBUTING.md; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P212.9 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-13T11:37:32Z",
-      "completedAt": null,
+      "completedAt": "2026-12-13T13:09:03Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -1220,17 +1228,17 @@
             "ms": 23174,
             "round": 1,
             "startedAt": "2026-12-13T13:08:10Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 0c9a41217fa4",
+            "kind": "commit",
+            "ms": 2722,
+            "startedAt": "2026-12-13T13:08:57Z"
           }
         ],
         "firstStartedAt": "2026-12-13T11:37:32Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-13T11:37:32Z",
-        "dirtyPaths": 0,
-        "record": "16f9f01e5b0e6ecba3109e438b04618d"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -1641,6 +1649,18 @@
             "returnDigest": "sha256:14bddb98bea5a2e5e17e9a01b4df625566ac2eab52b902a8abdc346f7278e51e"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "0c9a41217fa4",
+        "at": "2026-12-13T13:09:03Z",
+        "return": "P212.9 `reviewerRecord` (start 2026-12-13T11:37:32Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-13T13:07:51Z",
+        "basis": "tests.mode gate-only: only a tdd task owes a red-first proof",
+        "head": "ea81c8e3133208acd99f2e3a81f6ae54874d0cca",
+        "status": "not-attempted"
       }
     }
   ],
@@ -1889,8 +1909,24 @@
         "docs/audit/evidence/returns"
       ],
       "retired": [
-        "P212.8"
+        "P212.8",
+        "P212.9"
       ]
+    },
+    "stop": {
+      "at": "2026-12-13T13:09:09Z",
+      "decision": "high-risk",
+      "subject": "P212.1",
+      "basis": "decide high-risk P212.1: risk is high, so a human confirms before its commit",
+      "options": [
+        "confirm",
+        "block"
+      ]
+    },
+    "answer": {
+      "word": "confirm",
+      "reason": "standing high-risk approval (owner, 2026-10-14); gate passed, no high finding",
+      "at": "2026-12-13T13:10:05Z"
     }
   },
   "reviewPerTask": "signals",

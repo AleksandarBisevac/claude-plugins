@@ -1703,6 +1703,33 @@ def _gate_write_refusal(entries, assembled, project, where, shape=True):
     return None
 
 
+def _gate_runs_refusal(entries, assembled, project, where):
+    """The refusal line for the first gate entry about to be written that does
+    not run what it names, or None - declared or derived alike.
+
+    Two shapes, each red before any work (`_manifest_phases.
+    gate_entry_shape_problem` handed the sweep's roots): a sweep entry handed a
+    path the sweep does not run (a `.mjs` suite, a stylesheet), which it
+    refuses with exit 2; and a suite file of the sweep run as a program
+    without `--selftest`, which exits 2 on its usage line. The roots are the
+    project's own sweep's (`_gate_derive.sweep_roots`), so a project with no
+    sweep is asked neither. Kept apart from `_gate_write_refusal`, which every
+    gate writer shares, and called by `add`, the bulk add and `scope` -
+    the verbs that write a task's gate."""
+    roots = _gate_derive.sweep_roots(project or ".")
+    if not roots:
+        return None
+    build = ((assembled or {}).get("meta") or {}).get("buildCommands") \
+        if isinstance(assembled, dict) else None
+    build = build if isinstance(build, dict) else {}
+    for entry in entries or ():
+        problem = _phases.gate_entry_shape_problem(entry, build, roots)
+        if problem:
+            return ("[audit-task] %s entry %r %s -- refused, nothing written."
+                    % (where, entry, problem))
+    return None
+
+
 def _files_gate_refusal(task, phase, assembled):
     """The refusal line for a task whose `files`-derived gate hands its slot a
     declared file the slot does not take, or None.
@@ -1717,9 +1744,12 @@ def _files_gate_refusal(task, phase, assembled):
     wrote, so a derivation that stops filtering is refused by the path's name
     instead of landing as a gate red on every run.
 
-    WHY NOTHING CAUGHT IT BEFORE: `gate_entry_shape_problem` only reads the
-    shapes that run a suite twice, and the `files` arm handed every path to the
-    sibling's spelling unread - the gate was well-formed and wrong. A gate a
+    WHY NOTHING CAUGHT IT BEFORE: `gate_entry_shape_problem` read only the
+    shapes that run a suite twice (handed the sweep's roots it now reads a
+    sweep given a path it does not run as well - `_gate_runs_refusal` - but a
+    runner other than the sweep it cannot judge), and the `files` arm handed
+    every path to the sibling's spelling unread - the gate was well-formed and
+    wrong. A gate a
     task declares is its own (`--gate` writes basis `declared`), so only a
     derived one is asked.
 
@@ -3029,7 +3059,8 @@ def _point(shape, build, paths, project, runner_aware, owner=None, meta=None,
     every other task keeps the plain re-point, so a plan with one runner reads
     as it always did. `by_kind` hands each command of the shape only the
     paths its own slot takes (`_gate_derive.repointed`); without it every
-    slot is handed every path, as a task's `tests.add` paths are."""
+    slot is handed every path, as a task's `tests.add` paths are once
+    `_gate_derive.route_task_paths` has kept only those a command runs."""
     if owner == _gate_derive.SPELLING_SOURCE:
         always = _phases.phase_gate_default(
             meta if isinstance(meta, dict) else {})["always"]
@@ -3084,6 +3115,38 @@ def _declared_clause(declared):
     return " and the suite(s) its files declare (%s)" % (", ".join(declared),)
 
 
+def _point_routed(shape, owner, build, paths, project, runner_aware, meta,
+                  by_kind=False):
+    """`(entries, suffix, any_run)` - `_point` over the paths a command of the
+    shape runs (`_gate_derive.route_task_paths`), the entries built for paths
+    only another runner runs appended, and the basis words naming what went
+    elsewhere or nowhere. `any_run` is False when no command was left with a
+    path, which the caller answers with its own fallback - a template filled
+    with nothing would run the whole tree."""
+    slot, extra, left = _gate_derive.route_task_paths(
+        shape, owner, build, paths, project or ".", _always_entries(meta))
+    entries, more = _point(shape, build, slot, project, runner_aware, owner,
+                           meta, by_kind) if slot \
+        else (list(_always_entries(meta)), "")
+    entries = entries + [e for e in extra if e not in entries]
+    return entries, more + _routed_clause(extra, left), bool(slot or extra)
+
+
+def _routed_clause(extra, left):
+    """The words a gate's basis adds for the `tests.add` paths routed away
+    from the spelling (`_gate_derive.route_task_paths`): the entries built
+    for paths another runner runs, and each path left out with why. Nothing
+    when every path went to the spelling, so such a basis reads as before."""
+    words = ""
+    if extra:
+        words += "; run by meta.buildCommands.%s: %s" % (
+            _gate_derive.VITEST_KEY, ", ".join(extra))
+    if left:
+        words += "; left out, run by no command: %s" % (
+            "; ".join(why for _path, why in left),)
+    return words
+
+
 def _ordinary_task_gate(shape, owner, wide, build, add_paths, files, mode,
                         meta, phase, project=None, runner_aware=False):
     """The three ordinary defaults (`tests.add`, `files`, the phase's wide
@@ -3100,9 +3163,17 @@ def _ordinary_task_gate(shape, owner, wide, build, add_paths, files, mode,
                       % (phase.get("id"),)), \
             "phase-no-spelling"
     if add_paths:
+        # EACH PATH TO THE COMMAND THAT RUNS IT (`_gate_derive.
+        # route_task_paths`): handed whole, a sweep spelling was filled with a
+        # `.test.mjs` suite and a stylesheet too, and the sweep refused the
+        # entry with exit 2 before any test ran.
         paths, declared = _task_suite_paths(add_paths, files)
-        entries, more = _point(shape, build, paths, project, runner_aware,
-                               owner, meta)
+        entries, more, any_run = _point_routed(shape, owner, build, paths,
+                                               project, runner_aware, meta)
+        if not any_run:
+            return wide, ("the phase's testGate, wide -- no runner of this plan "
+                          "runs any of this task's tests.add paths%s"
+                          % (more,)), "phase-no-paths"
         return (entries,
                 "narrowed to this task's tests.add paths%s, in %s%s"
                 % (_declared_clause(declared), _spelled_in(owner), more),
@@ -3113,9 +3184,10 @@ def _ordinary_task_gate(shape, owner, wide, build, add_paths, files, mode,
             # sources to tests is handed suites alone: a source among its
             # files is no evidence the task has anything there to run.
             suite_files = [p for p in files if _phases.slot_takes(p, False)]
-            if suite_files:
-                entries, more = _point(shape, build, suite_files, project,
-                                       runner_aware, owner, meta, True)
+            entries, more, any_run = _point_routed(
+                shape, owner, build, suite_files, project, runner_aware, meta,
+                True) if suite_files else ([], "", False)
+            if any_run:
                 return (entries,
                         "narrowed to this task's files, in %s%s"
                         % (_spelled_in(owner), more), "files")
@@ -3161,9 +3233,9 @@ def _ordinary_task_gate(shape, owner, wide, build, add_paths, files, mode,
                              "relates them to their tests" if takes_sources
                              else "suites alone")), \
                 "files-no-suite"
-        entries, more = _point(shape, build, pointed, project, runner_aware,
-                               owner, meta, True)
-        if not entries:
+        entries, more, any_run = _point_routed(shape, owner, build, pointed,
+                                               project, runner_aware, meta, True)
+        if not any_run or not entries:
             # The runner routing of a fix task can hand a path to a runner
             # whose command does not take it; an empty gate would pass on
             # nothing, so the wide gate is the answer, with what was dropped.
@@ -4555,8 +4627,10 @@ def _locked_add(args, project, config, mpath, title, out):
                                                 runner_aware=bool(fixes))
     # THE GATE AS WRITTEN, whichever arm produced it: a `--gate` typed by hand
     # and an entry re-pointed off a sibling are the same list on disk.
-    gate_refusal = _gate_write_refusal(task["tests"]["gate"], assembled, project,
-                                       "tests.gate")
+    gate_refusal = (_gate_write_refusal(task["tests"]["gate"], assembled,
+                                        project, "tests.gate")
+                    or _gate_runs_refusal(task["tests"]["gate"], assembled,
+                                          project, "tests.gate"))
     if gate_refusal:
         out(gate_refusal)
         return E_USAGE
@@ -11017,6 +11091,8 @@ def _batch_build_tasks(doc, ids, keys, phase, first, assembled, project, mpath):
             project, companions, runner_aware=bool(fixes))
         gate_refusal = (_gate_write_refusal(task["tests"]["gate"], assembled,
                                             project, "tests.gate")
+                        or _gate_runs_refusal(task["tests"]["gate"], assembled,
+                                              project, "tests.gate")
                         or _files_gate_refusal(task, phase, assembled)
                         or _owed_case_gate_refusal(tid, phase, task,
                                                    _OWED_CASE_WRITE_REMEDY))
@@ -11860,6 +11936,11 @@ def _locked_scope(args, project, config, mpath, tid, out):
         changes.extend(_rederive_gate(tid, node, tests, phase, assembled,
                                       project))
         tests_writes = True
+        gate_refusal = _gate_runs_refusal(tests.get("gate"), assembled,
+                                          project, "tests.gate")
+        if gate_refusal:
+            out(gate_refusal)
+            return E_USAGE
     companions, companion_notes = [], []
     if args.introduces:
         # AFTER `files` and `tests.add` have both landed on the node, so the
@@ -11887,9 +11968,11 @@ def _locked_scope(args, project, config, mpath, tid, out):
         # ONLY WHAT THIS CALL WRITES: the entries a `--gate-drop` or a
         # `--gate-add` leaves standing were accepted by an earlier call, or by
         # none.
-        gate_refusal = _gate_write_refusal(
-            list(args.gate or []) + list(args.gate_set or []) + added,
-            assembled, project, "tests.gate")
+        written = list(args.gate or []) + list(args.gate_set or []) + added
+        gate_refusal = (_gate_write_refusal(written, assembled, project,
+                                            "tests.gate")
+                        or _gate_runs_refusal(written, assembled, project,
+                                              "tests.gate"))
         if gate_refusal:
             out(gate_refusal)
             return E_USAGE

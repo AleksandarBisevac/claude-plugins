@@ -5090,8 +5090,26 @@ and `point_shape` with `by_kind` (each command handed only what its own slot
 takes, a command left with none dropped with its separator, an option's
 argument left where it stands), and by `untaken_slot_paths` (the refusal,
 each command judged by its own mode). A task's `tests.add` paths are handed
-to every slot without `by_kind`: the gate must run every case the task
-promises to author.
+to the slots without `by_kind`, so the gate runs every case the task
+promises to author - but only the paths a command of the plan runs.
+
+**Each `tests.add` path goes to the command that runs it, or to none.**
+`route_task_paths` splits a task's `tests.add` paths three ways before the
+re-point sees them: the paths the shape's commands take, an entry built for
+the paths only another runner runs, and each path no runner of the plan runs,
+with why. A document, workflow, config, fixture or stylesheet (`path_kind`
+neither suite nor source) goes to no command. A command running the
+project's sweep (`entry_collector`) takes only what the sweep runs
+(`_manifest_phases.sweep_runs`): a `.py` under the roots `sweep_roots` reads
+off the sweep's own `SWEEP_DIRS` - as code, through `_runner_collects`, since
+`scripts/` may not import `tools/`; `rt1` in `test__gate_derive.py` holds that
+reading equal to the tuple the sweep holds. A file whose cases are its own
+`--selftest` mode is such a `.py`, which a suite-only `slot_takes` would have
+dropped. A JS/TS suite no command takes (`x.test.mjs`) goes to one entry
+built from `meta.buildCommands.vitest` with the files (`npx vitest run
+<file>`), or is left out, said, when the plan has no vitest key. Any other
+command keeps every suite and source it was always handed, and a project
+with no sweep to read keeps them in the sweep's slot too.
 
 **`derived-empty` has TWO triggers, and `derive()` is the only place either is
 computed.** The first: `meta.phaseGate.derived.listing.all` ran, exited 0 and
@@ -9102,6 +9120,23 @@ section says how). The short output a verb prints without `--verbose` keeps a wa
 the id it wrote, and every line opening with a lead in `TASK_WARNING_LEADS` - the
 gate-directory warning - since it is about that task's gate and names an entry rather than the
 id (`_decided_lines`).
+
+**A task's gate entry runs what it names, derived or declared.** The `tests.add` arm of
+`_ordinary_task_gate` hands its paths through `_gate_derive.route_task_paths`: the sweep is
+pointed at the suites it sweeps, a `.test.mjs` goes to an entry built from
+`meta.buildCommands.vitest`, and a path no runner runs goes to no command - the printed basis
+names each one left out and why (`_routed_clause`). When no runner runs any of them the gate is
+the phase's wide one, with that said. The `files` arms route the suites they keep through the
+same function (`_point_routed`), so a task naming no case gets the same per-runner gate. Before anything is written, `add`, the bulk `add
+--from-file` and `scope` - a declared `--gate`/`--gate-set`/`--gate-add` and a re-derived gate
+alike - ask `_gate_runs_refusal` of the entries they are about to write. It hands
+`_manifest_phases.gate_entry_shape_problem` the project's sweep roots, which turns on two more
+readings: a sweep entry handed a path the sweep does not run (it refuses one with exit 2), and a
+suite file of the sweep run as a program without `--selftest` (it exits 2 on its usage line).
+Each refusal names the entry, the path or the word, and the spelling that would run it, and
+nothing is written. A project with no sweep is asked neither, and the validator - which passes
+no roots - reads plans exactly as before. The check is a function of its own beside
+`_files_gate_refusal`, so another write-time refusal joins those verbs as one more call.
 
 **`retarget <phaseId>` is the same verb one noun up** — a phase's gate, area, desired outcome,
 description or title, corrected after `/audit:init` or an ADO pull chose them. The title is

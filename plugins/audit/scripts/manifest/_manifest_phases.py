@@ -1672,7 +1672,75 @@ def _command_shape_problem(words):
     return None
 
 
-def gate_entry_shape_problem(entry, build=None):
+# --- what the sweep runs, and how a suite of it is run ---------------------------
+# The project's sweep (`tools/sweep-selftests.py`) refuses, exit 2, any path it
+# does not sweep, and a suite file of this tree run as a program answers only
+# `--selftest` - without the flag it prints its usage line and exits 2. Both are
+# a gate that is red before any work, so a verb writing one refuses it instead.
+SWEEP_BASENAME = "sweep-selftests.py"
+SELFTEST_FLAG = "--selftest"
+
+
+def sweep_runs(path, roots):
+    """Whether the sweep whose `SWEEP_DIRS` are `roots` runs `path`: a `.py`
+    under one of them - a suite of the tree, or a file whose cases are its own
+    `--selftest` mode (`tools/gate-parity.py`), which the sweep runs the same
+    way. The sweep also leaves out the development modules whose cases live in
+    `tests/` (`_output_lints.suite_elsewhere_paths`); that list is tools/'s and
+    is not read here, so such a path still passes this reading and the sweep
+    names it when it runs."""
+    norm = str(path or "").replace("\\", "/")
+    return norm.endswith(".py") and any(
+        norm.startswith(str(r).replace("\\", "/").rstrip("/") + "/")
+        for r in roots or ())
+
+
+def _vitest_spelling(path, build):
+    """The command that would run a JS/TS suite: the plan's `vitest` build
+    command with the file, or the key named when only the plan's keys are at
+    hand - and None for a file that is no such suite."""
+    ext = ("." + path.rsplit(".", 1)[-1].lower()) if "." in path else ""
+    if path_kind(path) != "suite" or ext not in SCRIPT_MODULE_EXTENSIONS:
+        return None
+    command = build.get("vitest") if isinstance(build, dict) else None
+    if isinstance(command, str) and command.strip():
+        return "`%s %s`" % (command.strip(), shlex.quote(path))
+    return "meta.buildCommands.vitest with the file"
+
+
+def _command_run_problem(words, build, roots):
+    """The run problem of ONE simple command, read against the sweep's
+    `roots`, or None: a sweep handed a path it does not sweep, or a suite file
+    of the sweep run as a program without `--selftest`."""
+    found = [(i, shell_word_path(value)) for i, value in enumerate(words)]
+    found = [(i, path) for i, path in found if path]
+    if not found:
+        return None
+    first_i, first = found[0]
+    if first.replace("\\", "/").rsplit("/", 1)[-1] == SWEEP_BASENAME:
+        bad = [path for _i, path in found[1:] if not sweep_runs(path, roots)]
+        if not bad:
+            return None
+        path = bad[0]
+        spelling = _vitest_spelling(path, build)
+        return ("hands the sweep %r, which is not a suite it runs (it runs the "
+                ".py files under %s, a file whose cases are its own %s mode "
+                "among them), so the sweep exits 2 before any test; %s"
+                % (path, ", ".join(roots), SELFTEST_FLAG,
+                   ("run it with %s instead" % spelling) if spelling
+                   else "no runner of this plan runs it - leave it out of "
+                        "the gate"))
+    if is_suite_path(first) and first.endswith(".py") \
+            and sweep_runs(first, roots) \
+            and _runs_first_path_as_program(words[:first_i]) \
+            and SELFTEST_FLAG not in words:
+        return ("runs the suite %r as a program without %s, so it prints its "
+                "usage line and exits 2 before any case; write `%s %s`"
+                % (first, SELFTEST_FLAG, " ".join(words), SELFTEST_FLAG))
+    return None
+
+
+def gate_entry_shape_problem(entry, build=None, sweep_roots=None):
     """Why `entry` is not a gate entry that runs what it names, or None.
 
     Each SIMPLE COMMAND of the entry is read on its own (`gate_entry_commands`),
@@ -1697,13 +1765,25 @@ def gate_entry_shape_problem(entry, build=None):
     a/test_y.py`) is quiet because its first path word is the sweep, which is
     not a suite file.
 
+    `sweep_roots` is the project's sweep's `SWEEP_DIRS` (`_gate_derive.
+    sweep_roots`), given only by a verb about to WRITE an entry. With it two
+    more shapes are read, each a gate red before any work (`_command_run_
+    problem`): a sweep handed a path it does not sweep - a `.mjs` suite, a
+    stylesheet - which it refuses with exit 2, the refusal naming the
+    command that would run it; and a suite file of the sweep run as a program
+    without `--selftest`, which exits 2 on its usage line. Without it (the
+    validator, which reads plans written before these rules and has no
+    project) neither is read, so validation stays what it was.
+
     The reason is a clause that names the paths, so a refusal and a warning can
     each put it after the entry they quote.
     """
     if not isinstance(entry, str) or (build and entry in build):
         return None
     for words in gate_entry_commands(entry):
-        problem = _command_shape_problem(words)
+        problem = _command_shape_problem(words) or (
+            _command_run_problem(words, build, sweep_roots)
+            if sweep_roots else None)
         if problem:
             return problem
     return None

@@ -811,6 +811,109 @@ def untaken_slot_paths(gate, files, shape, source, build, keep=()):
     return out
 
 
+# --- which command a task's tests.add path goes to ----------------------------------
+# A task's `tests.add` paths were handed whole to every slot of the spelling, so
+# a sweep spelling was filled with a `.test.mjs` suite and a stylesheet beside
+# the Python suite, and the sweep refused the entry (exit 2) before any test
+# ran. Each path now goes to the command that runs it, or to none.
+VITEST_KEY = "vitest"
+
+
+def sweep_roots(project):
+    """The project's sweep's `SWEEP_DIRS` - read as code from its own source
+    (`_runner_collects.SWEEP_SCRIPT`), the one place both the sweep and this
+    reading can reach, since `scripts/` may not import `tools/` - or None when
+    the project has no sweep, or one whose roots cannot be read; a caller then
+    has no sweep to hold an entry to."""
+    if not project:
+        return None
+    _name, text = _runner_collects._read_text(
+        project, (_runner_collects.SWEEP_SCRIPT,))
+    if not text:
+        return None
+    roots, _problem = _runner_collects._sweep_roots(text)
+    return roots
+
+
+def _slot_holders(shape, source, build, keep):
+    """The shape's entries that point at paths: a recorded template, or a
+    sibling's entries that hand their runner one."""
+    return [e for e in shape or ()
+            if not _carried(e, build, keep)
+            and (source == SPELLING_SOURCE or _has_slot(e))]
+
+
+def _left_out_reason(path, kind, roots, build):
+    """The sentence saying why `path` goes to no command."""
+    if kind not in ("suite", "source"):
+        return ("%s is a %s file, which no runner of this plan runs"
+                % (path, kind if kind != "other" else "non-test, non-source"))
+    if roots is not None and not _phases.sweep_runs(path, roots):
+        return ("%s is not a suite the sweep runs (the .py files under %s) and "
+                "%s" % (path, ", ".join(roots),
+                        "meta.buildCommands has no vitest key to run it"
+                        if not _vitest_command(build) else
+                        "is no vitest suite"))
+    return "%s is taken by no command of this spelling" % (path,)
+
+
+def _vitest_command(build):
+    command = build.get(VITEST_KEY) if isinstance(build, dict) else None
+    return command.strip() if isinstance(command, str) and command.strip() \
+        else None
+
+
+def _is_vitest_suite(path):
+    ext = ("." + path.rsplit(".", 1)[-1].lower()) if "." in path else ""
+    return _phases.path_kind(path) == "suite" \
+        and ext in _phases.SCRIPT_MODULE_EXTENSIONS
+
+
+def route_task_paths(shape, source, build, paths, project, keep=()):
+    """`(slot, extra, left)` - of a task's `tests.add` paths, those the
+    shape's commands take (`slot`, handed on to `point_shape` / `repointed`),
+    the entries built for paths only another command runs (`extra`), and
+    `[(path, why)]` for each path no runner of the plan runs (`left`).
+
+    THE SAME PER-RUNNER ROUTING THE `files` ARM USES, asked of `tests.add`:
+    a document, workflow, config, fixture or stylesheet (`path_kind` neither
+    suite nor source) goes to no command; a command running the project's
+    sweep (`entry_collector`) takes only what the sweep runs (`_manifest_
+    phases.sweep_runs` against `sweep_roots`) - a `.py` under its roots, a
+    file whose cases are its own `--selftest` mode included, which a
+    suite-only `slot_takes` would drop. A JS/TS suite no command takes goes
+    to `meta.buildCommands.vitest` with the file (`npx vitest run <file>`),
+    all such files in one entry; with no vitest key it is left out, said.
+    Any other command keeps every suite and source it was always handed, so
+    a plan without a sweep reads as it did. Order is kept, each path once."""
+    paths = _once(paths)
+    holders = _slot_holders(shape, source, build, keep)
+    if not holders:
+        # A shape with no command pointing at paths is copied through whole
+        # by the re-point, as it always was; there is nothing to route.
+        return paths, [], []
+    sweeps = [e for e in holders
+              if entry_collector(e) == _runner_collects.SWEEP]
+    others = [e for e in holders if e not in sweeps]
+    roots = sweep_roots(project) if sweeps else None
+    vitest = _vitest_command(build)
+    slot, run_by_vitest, left = [], [], []
+    for path in paths:
+        kind = _phases.path_kind(path)
+        runnable = kind in ("suite", "source")
+        taken = runnable and (bool(others) or (bool(sweeps) and (
+            roots is None or _phases.sweep_runs(path, roots))))
+        if taken:
+            slot.append(path)
+        elif runnable and vitest and _is_vitest_suite(path):
+            run_by_vitest.append(path)
+        else:
+            left.append((path, _left_out_reason(path, kind, roots, build)))
+    extra = ["%s %s" % (vitest, " ".join(shlex.quote(p) for p in run_by_vitest))] \
+        if run_by_vitest else []
+    return slot, extra, left
+
+
 # --- the newest red phase-scope row --------------------------------------------
 def newest_red_phase_row(rows, phase_id):
     """The newest `scope: "phase"`, `status: "failed"` row for `phase_id`, or None.

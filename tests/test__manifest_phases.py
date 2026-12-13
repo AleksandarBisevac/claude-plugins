@@ -1612,6 +1612,41 @@ def _cases(check):
           and "test__config.py" in _gx_bad[1]
           and "a/test_x.py" in _gx_bad[2])
 
+    # HANDED THE SWEEP'S ROOTS (a verb about to write), the predicate also reads
+    # whether each command runs what it names. The allow pair is what stops it
+    # firing on every sweep entry or every suite: a `--selftest` tool file the
+    # sweep runs beside a suite, and a bare suite carrying its flag.
+    _gr_roots = ("tests", "tools", ".claude/hooks")
+    _gr_build = {"vitest": "npx vitest run"}
+    _gr_allow = [(e, _gx_ask(e, _gr_build, _gr_roots)) for e in (
+        "python3 tests/test_x.py --selftest",
+        "python3 tools/sweep-selftests.py tests/test_a.py tools/gate-parity.py",
+        "python3 tools/gate-parity.py", "lint")]
+    check("gxr1 gate_entry_shape_problem, given the sweep's roots, accepts a "
+          "bare suite carrying --selftest and a sweep entry naming a suite "
+          "and a --selftest tool file: %r" % (_gr_allow,),
+          all(r is None for _e, r in _gr_allow))
+    _gr_mjs = "tools/ui-tests/x.test.mjs"
+    _gr_bad = [_gx_ask(e, _gr_build, _gr_roots) for e in (
+        "python3 tests/test_x.py",
+        "python3 tools/sweep-selftests.py tests/test_a.py " + _gr_mjs,
+        "python3 tools/sweep-selftests.py docs/style.css")]
+    _gr_unread = [_gx_ask(e, _gr_build) for e in (
+        "python3 tests/test_x.py",
+        "python3 tools/sweep-selftests.py tests/test_a.py " + _gr_mjs)]
+    check("gxr2 ...and refuses a bare suite naming --selftest and the spelling "
+          "that runs it, a sweep handed a .mjs naming it and its vitest "
+          "command, and a sweep handed a stylesheet saying no runner runs it; "
+          "without the roots (the validator) neither is read: %r"
+          % ((_gr_bad, _gr_unread),),
+          all(isinstance(r, str) for r in _gr_bad)
+          and "`python3 tests/test_x.py --selftest`" in (_gr_bad[0] or "")
+          and (_gr_bad[1] or "").count(repr(_gr_mjs)) == 1
+          and ("`npx vitest run %s`" % _gr_mjs) in (_gr_bad[1] or "")
+          and "tests/test_a.py" not in (_gr_bad[1] or "")
+          and "no runner of this plan runs it" in (_gr_bad[2] or "")
+          and _gr_unread == [None, None])
+
     # What the predicate must leave alone, each one an entry an author can write
     # correctly and was refused with a sentence that was not true of it, and the
     # one shape an interpreter option must not hide. The last group is the
