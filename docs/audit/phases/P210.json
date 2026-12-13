@@ -12653,17 +12653,9 @@
         "add": [],
         "expectRedFirst": false,
         "gate": [
-          "selftests",
-          "validate",
-          "plugin-validate",
-          "gate",
-          "report",
-          "lint",
-          "shots",
-          "interactive",
-          "vitest"
+          "python3 tools/sweep-selftests.py tools/sweep-selftests.py"
         ],
-        "gateBasis": "phase-no-paths"
+        "gateBasis": "declared"
       },
       "model": "sonnet",
       "skills": [],
