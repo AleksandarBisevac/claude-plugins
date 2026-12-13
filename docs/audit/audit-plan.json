@@ -17487,6 +17487,9 @@
     ],
     ".claude/skills/fixing-process-stalls/SKILL.md": [
       "P210.11-meb"
+    ],
+    "changelog.d/P210.5-meb.fixed.md": [
+      "P210.5-meb"
     ]
   },
   "bugs": [

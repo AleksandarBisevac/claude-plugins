@@ -53,6 +53,11 @@ here was a second reader of the same files:
     and every wired hook-and-event pair must have a row. `failmode_table_drift()`
     says why that document's drift is a security claim rather than a stale
     paragraph, and why the second direction is what makes the first worth having.
+    The same rule holds the table's timeout column to each registration's
+    `timeout` and `onFailure` (`timeout_findings()`), every refusing handler to
+    `"onFailure": "block"` and every other to none (`onfailure_findings()`), and
+    this repository's own `.claude/settings.json` guards to the same key
+    (`settings_guard_findings()`).
   * every CI job carries a time bound, two to three times the longest run its
     `longest` line records (`untimed_jobs()`, `job_bound_evidence()`) - or, for
     a job that runs the sweep and declares it, up to the whole minute past the
@@ -289,6 +294,31 @@ FAILMODE_COLUMN = "No interpreter"
 # of the very fact this rule exists to compare.
 QUIET_CELL = "silent"
 
+# WHAT A TIMEOUT DOES, which is not the launcher's to decide. Claude Code ends a
+# command hook that runs past its `timeout` and, unless the registration carries
+# `"onFailure": "block"`, lets the call it was asked about go on through the
+# ordinary permission flow - so a guard that is slow enough refuses nothing. The
+# table's timeout column states, per hook and event, the registration's `timeout`
+# and which of the two a timeout does; both are read off `hooks.json` here, never
+# off a list of names. The words are the column's vocabulary and nothing else.
+TIMEOUT_COLUMN = "On timeout"
+BLOCKS_CELL = "blocks"
+PASSES_CELL = "lets the call through"
+ON_FAILURE_KEY = "onFailure"
+ON_FAILURE_BLOCK = "block"
+_TIMEOUT_CELL = re.compile(r"^(\d+)\s*s\b[^A-Za-z]*(%s|%s)$"
+                           % (re.escape(BLOCKS_CELL), re.escape(PASSES_CELL)))
+
+# This repository's own hooks. They do not go through the launcher and the table
+# above does not describe them, but the same host rule decides what a timeout does
+# to them, and every handler this file registers ahead of a tool call exists to
+# refuse one: the release guard, the claims a commit owes, the work a tree-wide
+# destructive git command would take. So each one carries the key; a handler that
+# only records has no business on that event in this file, and adding one is the
+# moment to change this rule rather than to exempt it.
+SETTINGS_REL = os.path.join(".claude", "settings.json")
+REFUSING_EVENT = "PreToolUse"
+
 # What the launcher says about itself. `mode="${2:-open}"` is the default a
 # registration gets by writing no token at all; the `[ "$mode" = ... ]` test is the
 # token that produces a prompt; and the `hookEventName` in the payload it prints is
@@ -362,7 +392,7 @@ def hook_registrations(text, default_mode):
     Its no-interpreter behaviour is whatever its own command does, which is not
     what this table describes - so it is reported rather than skipped.
     """
-    blank = {"wired": [], "unlaunched": [], "events": ()}
+    blank = {"wired": [], "unlaunched": [], "events": (), "handlers": []}
     try:
         data = json.loads(text)
     except ValueError as exc:
@@ -375,6 +405,7 @@ def hook_registrations(text, default_mode):
     blocks = data["hooks"]
     wired = []
     unlaunched = []
+    handlers = []
     try:
         for event in blocks:
             for block in blocks[event]:
@@ -384,12 +415,16 @@ def hook_registrations(text, default_mode):
                         unlaunched.append((event, entry.get("command", "")))
                         continue
                     wired.append((got[0], event, got[1]))
+                    handlers.append((got[0], event, got[1],
+                                     entry.get("timeout"),
+                                     entry.get(ON_FAILURE_KEY)))
     except (AttributeError, KeyError, TypeError) as exc:
         blank["problem"] = ("is not shaped like a registration file, so the wiring "
                             "cannot be read: %s" % (exc,))
         return blank
     return {"wired": sorted(set(wired)), "unlaunched": sorted(unlaunched),
-            "events": tuple(sorted(blocks)), "problem": None}
+            "events": tuple(sorted(blocks)), "problem": None,
+            "handlers": sorted(set(handlers), key=repr)}
 
 
 def _plain(cell):
@@ -408,8 +443,8 @@ def _row_cells(line):
 _RULE_CELL = re.compile(r"^:?-{2,}:?$")
 
 
-def failmode_rows(text, events):
-    """([(lineno, hook, events, cell)], problem) for the fail-mode table.
+def _table_rows(text, events, value_head):
+    """([(lineno, hook, events, cell)], problem) for one column of the fail-mode table.
 
     THE PARSING TRAPS ARE THE POINT OF THIS FUNCTION, and both are shapes the real
     document already wears:
@@ -424,11 +459,13 @@ def failmode_rows(text, events):
         one of the pair against the other's cell.
 
     So a row is a hook plus EVERY event its cell names, and the parenthetical is
-    dropped from the hook rather than read as part of its name.
+    dropped from the hook rather than read as part of its name. The cell comes
+    back with its markdown taken off and nothing else, because each column has its
+    own vocabulary and the caller reading it is the one that knows it.
     """
     lines = text.splitlines()
     wanted = ((HOOK_COLUMN, "hook"), (EVENT_COLUMN, "event"),
-              (FAILMODE_COLUMN, "mode"))
+              (value_head, "value"))
     start = None
     columns = None
     for lineno, line in enumerate(lines, 1):
@@ -460,11 +497,21 @@ def failmode_rows(text, events):
         named = tuple(event for event in events
                       if re.search(r"\b%s\b" % (re.escape(event),),
                                    cells[columns["event"]]))
-        cell = _plain(cells[columns["mode"]]).split("(")[0].strip()
-        rows.append((lineno, hook, named, cell))
+        rows.append((lineno, hook, named, _plain(cells[columns["value"]])))
     if not rows:
         return [], "holds the fail-mode headings with no rows under them"
     return rows, None
+
+
+def failmode_rows(text, events):
+    """([(lineno, hook, events, cell)], problem) for the No-interpreter column.
+
+    The cell is its first word group, before any parenthetical gloss: `**ask**
+    (manual approval prompt, loud)` is the token `ask`.
+    """
+    rows, problem = _table_rows(text, events, FAILMODE_COLUMN)
+    return ([(lineno, hook, named, cell.split("(")[0].strip())
+             for lineno, hook, named, cell in rows], problem)
 
 
 def failmode_findings(rows, wired, contract):
@@ -544,6 +591,130 @@ def failmode_findings(rows, wired, contract):
     return sorted(out)
 
 
+def _timeout_word(on_failure):
+    """The column's word for what a timeout does under one `onFailure` value."""
+    return BLOCKS_CELL if on_failure == ON_FAILURE_BLOCK else PASSES_CELL
+
+
+def onfailure_findings(handlers, contract):
+    """[(subject, note)] for every registration whose `onFailure` its role contradicts.
+
+    WHICH HANDLER REFUSES IS DERIVED, not listed: one registered with the
+    launcher's loud token on the event the launcher's payload decides for is a
+    guard - that pairing is what makes its no-interpreter path a prompt - and
+    every other registration only records or reminds. A guard without
+    `"onFailure": "block"` is let through by a timeout; a recorder WITH it would
+    stop the call it only watches, which is why the rule runs both ways. Any
+    other value is named rather than read as either, because the host's
+    vocabulary is not this file's to guess at.
+    """
+    loud = contract["loud"]
+    decision = contract["decision_event"]
+    out = []
+    for hook, event, mode, timeout, on_failure in handlers:
+        subject = "%s / %s" % (hook, event)
+        refusing = mode == loud and event == decision
+        if not isinstance(timeout, int) or isinstance(timeout, bool) \
+                or timeout <= 0:
+            out.append((subject, "is registered with `timeout` %r, so how long "
+                                 "it may run before the host gives up on it is "
+                                 "not a number the table can state" % (timeout,)))
+        if on_failure not in (None, ON_FAILURE_BLOCK):
+            out.append((subject, "carries `%s` %r, which is neither absent nor "
+                                 "%r - what the host does with it is not read "
+                                 "here" % (ON_FAILURE_KEY, on_failure,
+                                           ON_FAILURE_BLOCK)))
+        elif refusing and on_failure != ON_FAILURE_BLOCK:
+            out.append((subject, "is a refusing handler (registered `%s` on %s) "
+                                 "with no `\"%s\": \"%s\"`, so a timeout lets "
+                                 "the call it was asked about through"
+                                 % (mode, event, ON_FAILURE_KEY,
+                                    ON_FAILURE_BLOCK)))
+        elif not refusing and on_failure == ON_FAILURE_BLOCK:
+            out.append((subject, "only records or reminds (registered `%s` on %s) "
+                                 "and carries `\"%s\": \"%s\"`, so a timeout "
+                                 "would stop the call it only watches"
+                                 % (mode, event, ON_FAILURE_KEY,
+                                    ON_FAILURE_BLOCK)))
+    return sorted(out)
+
+
+def timeout_rows(text, events):
+    """([(lineno, hook, events, cell)], problem) for the timeout column."""
+    return _table_rows(text, events, TIMEOUT_COLUMN)
+
+
+def timeout_findings(rows, handlers):
+    """[(subject, note)] where the timeout column disagrees with the registrations.
+
+    Only pairs both sides know are compared: a pair one side lacks is already the
+    No-interpreter rule's finding, read off the same rows, and saying it twice
+    would make one missing row look like two defects.
+    """
+    by_pair = {}
+    for hook, event, _mode, timeout, on_failure in handlers:
+        by_pair.setdefault((hook, event), set()).add(
+            (timeout, _timeout_word(on_failure)))
+    out = []
+    described = {}
+    for lineno, hook, named, cell in rows:
+        got = _TIMEOUT_CELL.match(cell)
+        if got is None:
+            out.append(("SECURITY.md line %d" % (lineno,),
+                        "states the timeout as %r, which is not `<seconds> s` "
+                        "followed by `%s` or `%s`"
+                        % (cell, BLOCKS_CELL, PASSES_CELL)))
+            continue
+        for event in named:
+            described.setdefault((hook, event), set()).add(
+                (int(got.group(1)), got.group(2)))
+    for pair in sorted(by_pair):
+        wired = by_pair[pair]
+        subject = "%s / %s" % pair
+        if len(wired) > 1:
+            out.append((subject, "is registered with different timeouts or "
+                                 "`%s` values on one event (%s), which the "
+                                 "table's grain cannot express"
+                                 % (ON_FAILURE_KEY, sorted(wired, key=repr))))
+            continue
+        if pair not in described or len(described[pair]) > 1:
+            continue
+        documented = sorted(described[pair])[0]
+        actual = sorted(wired, key=repr)[0]
+        if documented != actual:
+            out.append((subject, "is documented as `%s s, %s` on timeout and "
+                                 "registered as `%s s, %s`"
+                                 % (documented + actual)))
+    return sorted(out)
+
+
+def settings_guard_findings(text):
+    """[(subject, note)] for a handler this repository registers to refuse a tool
+    call and lets through on a timeout - `SETTINGS_REL`'s own hooks, which no
+    launcher token marks, so every one on `REFUSING_EVENT` is read as a guard."""
+    try:
+        data = json.loads(text)
+        blocks = data["hooks"].get(REFUSING_EVENT) or []
+        entries = [entry for block in blocks for entry in block["hooks"]]
+    except (ValueError, AttributeError, KeyError, TypeError) as exc:
+        return [(SETTINGS_REL, "cannot be read as a hook registration file, so "
+                               "whether its guards block on a timeout is "
+                               "unanswered: %s" % (exc,))]
+    if not entries:
+        return [(SETTINGS_REL, "registers nothing on %s, so this rule compared "
+                               "nothing" % (REFUSING_EVENT,))]
+    out = []
+    for entry in entries:
+        if entry.get(ON_FAILURE_KEY) != ON_FAILURE_BLOCK:
+            names = [os.path.basename(w) for w in entry.get("command", "").split()
+                     if w.strip('"').endswith(".py")]
+            out.append(("%s %s" % (SETTINGS_REL, (names or ["?"])[-1].strip('"')),
+                        "is a %s guard with no `\"%s\": \"%s\"`, so a timeout "
+                        "lets the call it was asked about through"
+                        % (REFUSING_EVENT, ON_FAILURE_KEY, ON_FAILURE_BLOCK)))
+    return sorted(out)
+
+
 def _failmode_answer(problem, findings=(), rows=(), wired=(), contract=None):
     """One shape for every way this rule can answer, so no arm can omit a key.
 
@@ -559,10 +730,14 @@ def _failmode_answer(problem, findings=(), rows=(), wired=(), contract=None):
 
 
 def failmode_table_drift(repo=None):
-    """{"problem", "findings", "rows", "described", "wired", "contract"}."""
+    """{"problem", "findings", "rows", "described", "wired", "contract"}.
+
+    The findings hold the No-interpreter column, the timeout column, each
+    registration's `onFailure` against its role, and `SETTINGS_REL`'s guards.
+    """
     root = repo or REPO
     texts = {}
-    for rel in (LAUNCHER_REL, HOOKS_JSON_REL, SECURITY_REL):
+    for rel in (LAUNCHER_REL, HOOKS_JSON_REL, SECURITY_REL, SETTINGS_REL):
         try:
             with io.open(os.path.join(root, rel), encoding="utf-8") as fh:
                 texts[rel] = fh.read()
@@ -579,7 +754,14 @@ def failmode_table_drift(repo=None):
     if problem is not None:
         return _failmode_answer("%s %s" % (SECURITY_REL, problem),
                                 wired=reg["wired"], contract=contract)
+    trows, problem = timeout_rows(texts[SECURITY_REL], reg["events"])
+    if problem is not None:
+        return _failmode_answer("%s %s" % (SECURITY_REL, problem),
+                                wired=reg["wired"], contract=contract)
     findings = failmode_findings(rows, reg["wired"], contract)
+    findings += onfailure_findings(reg["handlers"], contract)
+    findings += timeout_findings(trows, reg["handlers"])
+    findings += settings_guard_findings(texts[SETTINGS_REL])
     findings += [("%s / %s" % (HOOKS_JSON_REL, event),
                   "does not go through `%s`, so its no-interpreter behaviour is "
                   "not the one the fail-mode table describes: %s"
@@ -2599,8 +2781,8 @@ def render(result, stream=None):
                   "per-run slice has a job, every sharded slice runs all its "
                   "parts, the windows code-page leg sweeps its selection per "
                   "run and the whole tree on the release tier, a per-run cell sweeps the tree on the "
-                  "floor interpreter vermin's `-t=` claims, SECURITY.md's fail modes are the ones hooks.json "
-                  "registers, every CI job carries a time bound two to three "
+                  "floor interpreter vermin's `-t=` claims, SECURITY.md's fail modes and timeouts are the ones hooks.json "
+                  "registers, every refusing handler blocks on a timeout and no other does, every CI job carries a time bound two to three "
                   "times its longest recorded run (or the floor for a "
                   "sub-minute job, or the sweep's deadline for a sweep job "
                   "declaring it), every CI job pins its runner image "
@@ -4894,6 +5076,165 @@ def _cases(check):
           and _fm_tableless is not None
           and len(_fm_absent_verdict) == 1
           and _fm_absent_verdict[0][1] == _fm_absent["problem"])
+
+    # WHAT A TIMEOUT DOES. Claude Code lets a PreToolUse call through when its hook
+    # times out unless the registration says `"onFailure": "block"`, so a guard
+    # without the key refuses nothing once it is slow enough. Which registration
+    # refuses is DERIVED - the launcher's loud token on its decision event - so
+    # these fixtures use the invented tokens fm2-fm7 use, and a rule with the real
+    # names written into it would fail them.
+    _of_wiring = [("probe-one", "ProbeDecide", "PROBE_LOUD", 7, "block"),
+                  ("probe-two", "ProbeDecide", "PROBE_QUIET", 7, None),
+                  ("probe-two", "ProbeAfter", "PROBE_QUIET", 7, None)]
+    _of_agree = onfailure_findings(_of_wiring, _fmc)
+    _of_bare = onfailure_findings(
+        [("probe-one", "ProbeDecide", "PROBE_LOUD", 7, None)] + _of_wiring[1:], _fmc)
+    _of_over = onfailure_findings(
+        _of_wiring[:2] + [("probe-two", "ProbeAfter", "PROBE_QUIET", 7, "block")],
+        _fmc)
+    _of_odd = onfailure_findings(
+        [("probe-one", "ProbeDecide", "PROBE_LOUD", None, "warn")], _fmc)
+    check("fm9 a refusing handler (the launcher's loud token on its decision "
+          "event) with no `onFailure: block` is reported BY NAME, and a handler "
+          "that only records carrying the key is reported too, because it would "
+          "stop the call it only watches - the agreeing wiring reports nothing, "
+          "which is the direction that fails if the rule fires unconditionally; "
+          "an unknown value and a missing timeout are named rather than read as "
+          "either: %r / %r / %r / %r" % (_of_agree, _of_bare, _of_over, _of_odd),
+          _of_agree == []
+          and [x for x, _n in _of_bare] == ["probe-one / ProbeDecide"]
+          and "refusing handler" in _of_bare[0][1]
+          and "onFailure" in _of_bare[0][1]
+          and [x for x, _n in _of_over] == ["probe-two / ProbeAfter"]
+          and "only records" in _of_over[0][1]
+          and len(_of_odd) == 2
+          and any("'warn'" in n for _x, n in _of_odd)
+          and any("`timeout` None" in n for _x, n in _of_odd))
+
+    _to_table = (
+        "| Hook | Event | No interpreter | On timeout |\n"
+        "|---|---|---|---|\n"
+        "| `probe-one` | ProbeDecide reads | **PROBE_LOUD** | 7 s, **blocks** |\n"
+        "| `probe-two` | ProbeDecide, ProbeAfter | silent "
+        "| `7` s, lets the call through |\n")
+    _to_rows, _to_why = timeout_rows(_to_table, _fm_events)
+    _to_agree = timeout_findings(_to_rows, _of_wiring)
+    _to_secs = timeout_findings(
+        timeout_rows(_to_table.replace("7 s, **blocks**", "9 s, **blocks**"),
+                     _fm_events)[0], _of_wiring)
+    _to_verdict = timeout_findings(
+        timeout_rows(_to_table.replace("7 s, **blocks**",
+                                       "7 s, lets the call through"),
+                     _fm_events)[0], _of_wiring)
+    _to_garbled = timeout_findings(
+        timeout_rows(_to_table.replace("7 s, **blocks**", "seven"),
+                     _fm_events)[0], _of_wiring)
+    _to_mixed = timeout_findings(
+        _to_rows, _of_wiring + [("probe-two", "ProbeAfter", "PROBE_QUIET", 30, None)])
+    check("fm10 SECURITY.md's timeout column is compared with each registration's "
+          "`timeout` and `onFailure`: a cell naming other seconds, or the other "
+          "verdict, is reported by pair with both sides in the note; a cell that "
+          "is not `<seconds> s` and a verdict word is named; a pair registered "
+          "two ways is named; the agreeing table reports nothing: %r / %r / %r / "
+          "%r / %r / %r" % (_to_why, _to_agree, _to_secs, _to_verdict,
+                            _to_garbled, _to_mixed),
+          _to_why is None and _to_agree == []
+          and [x for x, _n in _to_secs] == ["probe-one / ProbeDecide"]
+          and "9 s" in _to_secs[0][1] and "7 s" in _to_secs[0][1]
+          and [x for x, _n in _to_verdict] == ["probe-one / ProbeDecide"]
+          and "lets the call through" in _to_verdict[0][1]
+          and "blocks" in _to_verdict[0][1]
+          and len(_to_garbled) == 1 and "'seven'" in _to_garbled[0][1]
+          and [x for x, _n in _to_mixed] == ["probe-two / ProbeAfter"]
+          and "grain" in _to_mixed[0][1])
+
+    _of_json = ('{"hooks": {"ProbeDecide": [{"matcher": "X", "hooks": ['
+                '{"type": "command", "command":'
+                ' "sh \\"${R}/hooks/py-launch.sh\\" probe-one.mjs PROBE_LOUD",'
+                ' "timeout": 7, "onFailure": "block"}]}]}}')
+    _of_reg = hook_registrations(_of_json, "PROBE_QUIET")
+    check("fm11 the registration reader carries each handler's `timeout` and "
+          "`onFailure` beside its mode, so the two rules above are scored against "
+          "the file rather than against a default: %r" % (_of_reg,),
+          _of_reg["handlers"] == [("probe-one", "ProbeDecide", "PROBE_LOUD", 7,
+                                   "block")])
+
+    # END TO END, over a scratch copy of the four real files with one thing
+    # broken in each, so the cases above are known to be wired into the verdict
+    # `parity()` renders and not only true of the helpers.
+    _e2e = tempfile.mkdtemp(prefix="gate-parity-onfailure-")
+    try:
+        for _rel in (LAUNCHER_REL, HOOKS_JSON_REL, SECURITY_REL, SETTINGS_REL):
+            os.makedirs(os.path.join(_e2e, os.path.dirname(_rel) or "."),
+                        exist_ok=True)
+            shutil.copy(os.path.join(REPO, _rel), os.path.join(_e2e, _rel))
+        _e2e_clean = failmode_table_drift(_e2e)
+
+        def _e2e_mutate(rel, old, new):
+            path = os.path.join(_e2e, rel)
+            with io.open(path, encoding="utf-8") as fh:
+                text = fh.read()
+            with io.open(path, "w", encoding="utf-8") as fh:
+                fh.write(text.replace(old, new, 1))
+            got = failmode_table_drift(_e2e)
+            with io.open(path, "w", encoding="utf-8") as fh:
+                fh.write(text)
+            # Only what the break ADDED: the copy's own drift is fm0's to report,
+            # and a case that re-reported it would go red on every live finding.
+            got["findings"] = [f for f in got["findings"]
+                               if f not in _e2e_clean["findings"]]
+            return text.count(old), got
+
+        _e2e_hj_n, _e2e_hj = _e2e_mutate(
+            HOOKS_JSON_REL,
+            'guard-capabilities.py ask",\n            "timeout": 10,\n'
+            '            "onFailure": "block"',
+            'guard-capabilities.py ask",\n            "timeout": 10')
+        _e2e_sec_n, _e2e_sec = _e2e_mutate(
+            SECURITY_REL,
+            "| `guard-edits` | PreToolUse edits | **ask** | allow if caught, "
+            "**blocks** if not | 10 s, **blocks** |",
+            "| `guard-edits` | PreToolUse edits | **ask** | allow if caught, "
+            "**blocks** if not | 10 s, lets the call through |")
+        _e2e_set_n, _e2e_set = _e2e_mutate(
+            SETTINGS_REL,
+            'guard-release.py\\"",\n            "timeout": 10,\n'
+            '            "onFailure": "block"',
+            'guard-release.py\\"",\n            "timeout": 10')
+    finally:
+        shutil.rmtree(_e2e, ignore_errors=True)
+    check("fm12 a refusing PreToolUse handler in the real hooks.json, with its "
+          "`onFailure: block` taken away, is reported BY NAME by the rule "
+          "`parity()` runs - once as a guard a timeout lets through, once as "
+          "the timeout column now promising what the wiring does not - counting "
+          "only what the break added to the copy's own findings: %r / %r"
+          % (_e2e_clean["problem"], _e2e_hj["findings"]),
+          _e2e_clean["problem"] is None
+          and _e2e_hj_n == 1 and _e2e_hj["problem"] is None
+          and sorted(set(x for x, _n in _e2e_hj["findings"]))
+          == ["guard-capabilities / PreToolUse"]
+          and sum("refusing handler" in n for _x, n in _e2e_hj["findings"]) == 1
+          and sum("documented as `10 s, blocks`" in n
+                  for _x, n in _e2e_hj["findings"]) == 1)
+    check("fm13 SECURITY.md's timeout column, moved off what hooks.json "
+          "registers for one row, is reported by the rule `parity()` runs, "
+          "naming the pair: %r" % (_e2e_sec["findings"],),
+          _e2e_sec_n == 1 and _e2e_sec["problem"] is None
+          and [x for x, _n in _e2e_sec["findings"]]
+          == ["guard-edits / PreToolUse"]
+          and "lets the call through" in _e2e_sec["findings"][0][1])
+    _sg_none = settings_guard_findings('{"hooks": {"PreToolUse": []}}')
+    _sg_bad = settings_guard_findings("{not json")
+    check("fm14 this repository's own PreToolUse guard in .claude/settings.json, "
+          "with its `onFailure: block` taken away, is reported by script name; a "
+          "file registering no guard says it compared nothing, and one that does "
+          "not parse says it could not ask: %r / %r / %r"
+          % (_e2e_set["findings"], _sg_none, _sg_bad),
+          _e2e_set_n == 1 and _e2e_set["problem"] is None
+          and [x for x, _n in _e2e_set["findings"]]
+          == [SETTINGS_REL + " guard-release.py"]
+          and len(_sg_none) == 1 and "compared nothing" in _sg_none[0][1]
+          and len(_sg_bad) == 1 and "cannot be read" in _sg_bad[0][1])
 
     with io.open(os.path.join(REPO, CI_REL), encoding="utf-8") as fh:
         _jt_live = untimed_jobs(fh.read())
