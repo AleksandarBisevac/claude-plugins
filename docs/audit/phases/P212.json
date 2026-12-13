@@ -123,7 +123,10 @@
         "severity": "high",
         "file": "tests/test__refs.py",
         "issue": "tests/test__refs.py is red at efd1350; the task gate of P212.2, P212.4, P212.5, P212.8 deferred it to the phase gate, so the task closed green without running it",
-        "resolution": "make tests/test__refs.py pass at the phase head; the cause is in what P212.2, P212.4, P212.5, P212.8 changed"
+        "resolution": "fixed in P212.17-wn7 (144c271ecea8): make tests/test__refs.py pass at the phase head; the cause is in what P212.2, P212.4, P212.5, P212.8 changed",
+        "fixTask": "P212.17-wn7",
+        "commit": "144c271ecea8",
+        "status": "fixed"
       },
       {
         "id": "P212-R15",
@@ -137,8 +140,10 @@
         "severity": "high",
         "file": "tests/test__refs.py",
         "issue": "tests/test__refs.py is red at 87aaa8c; the task gate of P212.15-wn7, P212.2, P212.4, P212.5, P212.8 deferred it to the phase gate, so the task closed green without running it",
-        "resolution": "make tests/test__refs.py pass at the phase head; the cause is in what P212.15-wn7, P212.2, P212.4, P212.5, P212.8 changed",
-        "fixTask": "P212.17-wn7"
+        "resolution": "fixed in P212.17-wn7 (144c271ecea8): make tests/test__refs.py pass at the phase head; the cause is in what P212.15-wn7, P212.2, P212.4, P212.5, P212.8 changed",
+        "fixTask": "P212.17-wn7",
+        "commit": "144c271ecea8",
+        "status": "fixed"
       },
       {
         "id": "P212-R17",
@@ -148,7 +153,7 @@
         "resolution": "Acceptable as it stands. Optionally derive the expected count from the probe path lines in the two source files, or keep the literal and say in the comment that a new probe line owes a bump. Bind the printed label `c5b` to the `tests.add` entry when re-filing."
       }
     ],
-    "outcome": "[findings: 17 - 3 high, 1 med, 13 low; 1 with a recorded fix commit]"
+    "outcome": "[findings: 17 - 3 high, 1 med, 13 low; 3 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -6588,7 +6593,7 @@
     {
       "id": "P212.17-wn7",
       "title": "fix P212-R16: tests/test__refs.py is red at 87aaa8c; the task gate of P212.15...",
-      "status": "in_progress",
+      "status": "done",
       "description": "tests/test__refs.py is red at 87aaa8c; the task gate of P212.15-wn7, P212.2, P212.4, P212.5, P212.8 deferred it to the phase gate, so the task closed green without running it\n\nResolution asked: make tests/test__refs.py pass at the phase head; the cause is in what P212.15-wn7, P212.2, P212.4, P212.5, P212.8 changed",
       "files": [
         "tests/test__refs.py",
@@ -6614,14 +6619,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "144c271ecea8",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches tests/test__refs.py, tests/test_audit_task.py, tests/test_drive_phase.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P212.17-wn7 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-13T23:19:50Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-13T23:38:19Z",
+      "verifiedBy": [
+        "tests/test__refs.py: the case P212-R16 asks for, locking the behaviour at HEAD"
+      ],
       "notes": [
         {
           "at": "2026-12-13T23:19:45Z",
@@ -6700,17 +6707,17 @@
             "ms": 43118,
             "round": 1,
             "startedAt": "2026-12-13T23:37:13Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 144c271ecea8",
+            "kind": "commit",
+            "ms": 3165,
+            "startedAt": "2026-12-13T23:38:13Z"
           }
         ],
         "firstStartedAt": "2026-12-13T23:19:50Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-13T23:19:50Z",
-        "dirtyPaths": 3,
-        "record": "cc7b89c3937709e031f875ec6ea00600"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -6910,6 +6917,18 @@
             "returnDigest": "sha256:58b92d204bb22d2c9048c68ff1e319d569b935d0390a2eb35717bd5ccf8d6346"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "144c271ecea8",
+        "at": "2026-12-13T23:38:19Z",
+        "return": "P212.17-wn7 `reviewerRecord` (start 2026-12-13T23:19:50Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-13T23:35:35Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "87aaa8cc0b4ede0ba3214cbedeaeb4419aa830c2",
+        "status": "not-attempted"
       }
     }
   ],
@@ -6923,14 +6942,24 @@
   "drive": {
     "waves": 2,
     "stop": {
-      "at": "2026-12-13T23:19:23Z",
-      "decision": "deferred-red",
-      "subject": "P212.15-wn7",
-      "basis": "tests/test__refs.py deferred by P212.15-wn7, P212.2, P212.4, P212.5, P212.8 red at 87aaa8c; the next task is not started over it",
+      "at": "2026-12-13T23:53:42Z",
+      "decision": "triage",
+      "subject": "P212",
+      "basis": "no phase review is due; 15 finding(s) open",
       "options": [
+        "sign-off",
         "fix",
-        "block"
-      ]
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
+      ],
+      "parked": {
+        "decision": "triage",
+        "task": null,
+        "start": null
+      }
     },
     "answer": {
       "word": "fix",
@@ -6979,55 +7008,11 @@
   },
   "startedAt": "2026-12-13T11:36:12Z",
   "ci": {
-    "runId": "49168614204",
-    "sha": "214ac0c5fe30f526f20004efa4b993c966b710c9",
-    "at": "2026-12-13T22:54:14Z",
-    "conclusion": "failure",
-    "failing": [
-      {
-        "job": "selftests (linux, stress 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, floor 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, plain 4)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, cp1252 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, plain 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, plain 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "lint + manifests + e2e (linux)",
-        "steps": [
-          "verify slices"
-        ]
-      }
-    ],
-    "supersedes": "49138311772",
+    "runId": "49179943544",
+    "sha": "144c271ecea8706f6938eba468a8bf83175951d4",
+    "at": "2026-12-13T23:53:38Z",
+    "conclusion": "success",
+    "supersedes": "49175337466",
     "history": [
       {
         "runId": "49112398124",
@@ -7296,13 +7281,51 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "49175337466",
+        "sha": "87aaa8cc0b4ede0ba3214cbedeaeb4419aa830c2",
+        "conclusion": "failure",
+        "at": "2026-12-13T23:38:22Z",
+        "failing": [
+          {
+            "job": "selftests (linux, stress 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, floor 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, plain 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 2)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
+      },
+      {
+        "runId": "49179943544",
+        "sha": "144c271ecea8706f6938eba468a8bf83175951d4",
+        "conclusion": "success",
+        "at": "2026-12-13T23:53:38Z"
       }
     ],
     "red": {
-      "runId": "49168614204",
-      "sha": "214ac0c5fe30f526f20004efa4b993c966b710c9",
+      "runId": "49175337466",
+      "sha": "87aaa8cc0b4ede0ba3214cbedeaeb4419aa830c2",
       "conclusion": "failure",
-      "at": "2026-12-13T22:54:14Z",
+      "at": "2026-12-13T23:38:22Z",
       "failing": [
         {
           "job": "selftests (linux, stress 1)",
@@ -7317,13 +7340,7 @@
           ]
         },
         {
-          "job": "selftests (windows, plain 4)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (windows, cp1252 1)",
+          "job": "selftests (linux, plain 1)",
           "steps": [
             "verify slice"
           ]
@@ -7333,21 +7350,12 @@
           "steps": [
             "verify slice"
           ]
-        },
-        {
-          "job": "selftests (linux, plain 1)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "lint + manifests + e2e (linux)",
-          "steps": [
-            "verify slices"
-          ]
         }
       ],
-      "openedBy": "49125736667"
+      "openedBy": "49125736667",
+      "closedBy": "49179943544",
+      "closedSha": "144c271ecea8706f6938eba468a8bf83175951d4",
+      "closedAt": "2026-12-13T23:53:38Z"
     }
   }
 }

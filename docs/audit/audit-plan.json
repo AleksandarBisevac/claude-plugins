@@ -21137,6 +21137,22 @@
       "taskId": null,
       "fixedIn": null,
       "notes": null
+    },
+    {
+      "id": "BUG-148-wn7",
+      "title": "P212 low review findings, batched for the next low round",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-13T23:54:31Z",
+      "reportedBy": null,
+      "description": "Carried from P212 sign-off triage: R1 (clauses_uncovered clips the why at 160 chars), R2 (shape pre-check runs before machine_path_refusal), R5 (render never prints the added error key), R7 (deferred-red block answer has no case through apply_answer), R8 (deferred red filed on the phase review, not attached to a task), R15 (nw7 pins the exact list of opens), R17 (c5b pins a literal probe count). Texts are in docs/audit/phases/P212.json review.findings.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {
