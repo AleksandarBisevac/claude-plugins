@@ -16781,17 +16781,15 @@
       "options": [
         "no-ff",
         "leave"
-      ],
-      "parked": {
-        "decision": "not-fast-forward",
-        "task": null,
-        "start": null
-      }
+      ]
     },
     "answer": {
-      "word": "sign-off",
-      "reason": "P210: the development process stops stalling on itself - concurrent sweeps share one machine-wide core budget with a bounded wait, a red CI run is one phase-level ci.red record that holds sign-off, landing and release instead of a high bug that reddens every task gate, reader refusals arrive complete and early, a writer can ask for a file outside its scope, the drive applies a block answer and says when it does otherwise, task gates run the directory-wide lints, member trees see committed plan state, landing leaves the main worktree clean, the rule and the fixing-process-stalls skill are in CLAUDE.md; lows carried to BUG-130-meb",
-      "at": "2026-12-13T10:18:20Z"
+      "word": "no-ff",
+      "reason": "main gained P211 after P210 branched; a merge commit keeps both",
+      "at": "2026-12-13T10:57:27Z"
+    },
+    "signOff": {
+      "noFf": true
     }
   },
   "ci": {
