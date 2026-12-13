@@ -2729,7 +2729,9 @@
       "P212.4",
       "P212.5",
       "P212.6",
-      "P212.7"
+      "P212.7",
+      "P212.12-wn7",
+      "P212.13-wn7"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -5351,7 +5353,8 @@
       "P193.1",
       "P194.3-4hm",
       "P195.5-fj9",
-      "P212.5"
+      "P212.5",
+      "P212.11-wn7"
     ],
     "plugins/audit/scripts/governance/_evidence_io.py": [
       "P29.4",
@@ -6832,7 +6835,8 @@
       "P210.18-meb",
       "P210.28-meb",
       "P212.1",
-      "P212.7"
+      "P212.7",
+      "P212.13-wn7"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -12125,7 +12129,9 @@
       "P212.4",
       "P212.5",
       "P212.7",
-      "P212.6"
+      "P212.6",
+      "P212.12-wn7",
+      "P212.13-wn7"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -13066,7 +13072,9 @@
       "P212.3",
       "P212.4",
       "P212.5",
-      "P212.7"
+      "P212.7",
+      "P212.12-wn7",
+      "P212.13-wn7"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -14821,7 +14829,9 @@
       "P212.4",
       "P212.5",
       "P212.7",
-      "P212.6"
+      "P212.6",
+      "P212.12-wn7",
+      "P212.13-wn7"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -15704,7 +15714,8 @@
       "P210.18-meb",
       "P210.28-meb",
       "P212.1",
-      "P212.7"
+      "P212.7",
+      "P212.13-wn7"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -16139,7 +16150,9 @@
       "P212.3",
       "P212.4",
       "P212.5",
-      "P212.7"
+      "P212.7",
+      "P212.12-wn7",
+      "P212.13-wn7"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -21000,7 +21013,7 @@
     {
       "id": "BUG-141-wn7",
       "title": "The drive refuses unanswered readers one task at a time, so a phase whose pending tasks share a declared file stops once per task",
-      "status": "open",
+      "status": "in_progress",
       "severity": "med",
       "reportedAt": "2026-12-13T14:01:31Z",
       "reportedBy": null,
@@ -21009,7 +21022,7 @@
       "expected": null,
       "actual": null,
       "files": [],
-      "taskId": null,
+      "taskId": "P212.13-wn7",
       "fixedIn": null,
       "notes": null
     },
@@ -21032,7 +21045,7 @@
     {
       "id": "BUG-143-wn7",
       "title": "A task gate that edits an agent or command page never runs the context-ceiling gate, so a ceiling breach lands green and turns the next task red at base",
-      "status": "open",
+      "status": "in_progress",
       "severity": "med",
       "reportedAt": "2026-12-13T16:46:20Z",
       "reportedBy": null,
@@ -21041,7 +21054,7 @@
       "expected": null,
       "actual": null,
       "files": [],
-      "taskId": null,
+      "taskId": "P212.12-wn7",
       "fixedIn": null,
       "notes": null
     },
@@ -21058,6 +21071,22 @@
       "actual": null,
       "files": [],
       "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-145-wn7",
+      "title": "The text-handle lint is red at the phase head: write_setup_record opens its record for writing with no newline",
+      "status": "in_progress",
+      "severity": "med",
+      "reportedAt": "2026-12-13T17:17:39Z",
+      "reportedBy": null,
+      "description": "P212.5 added write_setup_record in scripts/git/manage-worktrees.py with io.open(path, \"w\", encoding=\"utf-8\") and no newline argument; tests/test__output_lints.py nw4 fails in CI run 49132905092. Its task gate did not run test__output_lints.py (same class as BUG-143-wn7).",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": "P212.11-wn7",
       "fixedIn": null,
       "notes": null
     }

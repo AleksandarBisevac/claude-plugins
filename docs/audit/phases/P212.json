@@ -3301,7 +3301,7 @@
     {
       "id": "P212.7",
       "title": "Repointing a started task's moved file keeps its writer claim committable, and start refuses a task whose files name a moved path",
-      "status": "in_progress",
+      "status": "done",
       "description": "P210.3's file list named plugins/audit/scripts/manifest/_invariants.py, which an earlier change moved to governance/. Widening was refused ('moved - scope the new path instead'), so the list was repointed with audit-task.py scope; the drive asked scope-changed, the gate went green, and commit-task-work refused because the writer's claim was stamped over a declared-work digest computed from the old list. The drive offered only rerun (same refusal), override (owner-only) or block, and a resume to re-stamp the claim was refused. Fix: after a scope change the drive re-stamps the writer claim over the new declared work (or the digest treats a declared path that names no file and whose move target is now declared as that target), so a repoint the plugin itself demands never needs an override. Also: `start` refuses a task whose files name a path git records as moved, naming the move target, before any work is done. Prove both with fixtures: repoint after a green gate commits with no override; start over a moved path is refused by name and the allow case (no moved path) starts.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -3337,14 +3337,17 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "04be3d4e0ee8",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches PLUGIN-BUILD-GUIDE.md, plugins/audit/scripts/governance/drive-phase.py, plugins/audit/scripts/manifest/audit-task.py, tests/test_audit_task.py, tests/test_drive_phase.py; red-first proved. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P212.7 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-13T16:16:40Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-13T17:06:30Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: a started task whose moved path is repointed by scope after a green gate commits with no override (red before: commit-task-work refuses the stale claim digest)",
+        "tests/test_audit_task.py: start over a task whose files name a moved path is refused naming the move target; the same task with the target declared starts"
+      ],
       "notes": [
         {
           "at": "2026-12-13T11:33:17Z",
@@ -3439,17 +3442,42 @@
             "ms": 292677,
             "basis": "durationMs in run 2026-12-13T17:04:42Z.6c680f's record (run-test-gate --record)",
             "runId": "2026-12-13T17:04:42Z.6c680f"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 1.17 s, task 8.13 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 26342,
+            "startedAt": "2026-12-13T16:33:09Z"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 1.19 s, task 8.21 s, fix not run (not run: the fix leg is the task gate's (--fix-by-gate), the green gate run the block is filed over) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 25942,
+            "startedAt": "2026-12-13T17:05:00Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 04be3d4e0ee8",
+            "kind": "commit",
+            "ms": 2821,
+            "startedAt": "2026-12-13T17:06:24Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-13T16:44:20Z.b2c512",
+            "kind": "wait",
+            "ms": 5000,
+            "startedAt": "2026-12-13T16:39:17Z"
+          },
+          {
+            "basis": "durationMs in run 2026-12-13T16:44:20Z.b2c512",
+            "kind": "base",
+            "ms": 298592,
+            "runId": "2026-12-13T16:44:20Z.b2c512",
+            "startedAt": "2026-12-13T16:39:22Z"
           }
         ],
         "firstStartedAt": "2026-12-13T16:16:40Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-13T16:16:40Z",
-        "dirtyPaths": 1,
-        "record": "cebe014c909b17dc1bb9ed28a66b1a90"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -3738,6 +3766,42 @@
           "testsAddUnchecked": [],
           "casesAddedBasis": "absent: a writer session names no case per tests.add entry, and the drive binds no printed label to an entry by itself; every entry is listed among the gaps"
         }
+      },
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "04be3d4e0ee8",
+        "at": "2026-12-13T17:06:30Z",
+        "basis": "review.perTask signals: no signal fired - red-first proved and the return's gates agree with the recorded green"
+      },
+      "redFirst": {
+        "at": "2026-12-13T17:05:24Z",
+        "basis": "`python3 tests/test_drive_phase.py --selftest --stage rrp-block python3 tests/test_audit_task.py --selftest --stage smv-block` in a throwaway tree at HEAD exited 1 with 2 of 4 collected tests failing an assertion, the task's own among them (HEAD's own tests on HEAD's code failing only the unknown-stage check for `rrp-block`, `smv-block`, which the task's test files add - the stage is new at HEAD: its cases did not exist at HEAD, which is red for them) - rrp1 (house FAIL), smv1 (house FAIL): SELFTEST FAILED: 2/4 cases passed; no fix run was made here: the fix leg is the task gate's, whose green run of these tests on the working tree the block is filed over; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran blocks rrp-block of tests/test_drive_phase.py, the blocks holding the task's new cases rrp1, rrp2; ran blocks smv-block of tests/test_audit_task.py, the blocks holding the task's new cases smv1, smv2; deadline: 480s, the default - the command is not a sweep naming suites, so there is no recorded cost to size it from; task leg keyed on the declared tests' code without comments (sha256:7604d2c7cf92d16bb099ec14d4241974a46c416bb343ade19c973c39ea8f450b; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers; fix leg: the task gate's green run 2026-12-13T17:04:42Z.6c680f, held for this start as run 2026-12-13T17:04:53Z.a0cb87, which repeated its verdict, ran the proof's command `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_task.py tests/test_commit_task_work.py tests/test__evidence_io.py` whole as step `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_task.py tests/test_commit_task_work.py tests/test__evidence_io.py`, a gate entry the proof ran cut to the task's own suites, printing tests/test__evidence_io.py: 645 case(s), tests/test_audit_task.py: 1380 case(s), tests/test_commit_task_work.py: 305 case(s), tests/test_drive_phase.py: 1495 case(s), exit 0 over 3825 check(s) - no fewer than the task leg's 4 collected - and named tests/test__evidence_io.py, tests/test_audit_task.py, tests/test_commit_task_work.py, tests/test_drive_phase.py, its recorded digest of the declared files matching them as filed",
+        "fixLeg": "task-gate",
+        "head": "4124c72e43706c7d971ed80198eaa4dd1f25ed19",
+        "source": "red-first-helper",
+        "status": "proved",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__evidence_io.py",
+              "sha256": "sha256:fd71b72596fd445074b289f0683c3ce4e8cfa30fdd9a768c10cea5aa0c515d83"
+            },
+            {
+              "path": "tests/test_audit_task.py",
+              "sha256": "sha256:b4505957a9d18988830a739756a0038a4593794a53b641fad938f09ebbcbcc46"
+            },
+            {
+              "path": "tests/test_commit_task_work.py",
+              "sha256": "sha256:0813bb1f02508dbb7cc5228a6816a8b9990c24e60395a4d5d008d74b6886747e"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:7b7a737354a6798db56a41081de6a3fe1ee9feb50c0161c46132d38745439f1d"
+            }
+          ],
+          "sha256": "sha256:85a760ee0dc991fe028c6c96ac2d9f8b60e989e4292920ff41432693230f299f"
+        },
+        "fixLegRunId": "2026-12-13T17:04:42Z.6c680f"
       }
     },
     {
@@ -4824,6 +4888,134 @@
         "status": "passed",
         "at": "2026-12-13T16:58:42Z"
       }
+    },
+    {
+      "id": "P212.11-wn7",
+      "title": "The setup record is written through a text handle that names its newline, so the text-handle lint is green at the phase head",
+      "status": "pending",
+      "description": "write_setup_record in plugins/audit/scripts/git/manage-worktrees.py opens its record with io.open(path, \"w\", encoding=\"utf-8\") and no newline argument; tests/test__output_lints.py nw4 refuses every text-mode open for writing that names no newline. Pass newline=\"\\n\" as the rest of scripts/ does. Fixes BUG-145-wn7.",
+      "files": [
+        "plugins/audit/scripts/git/manage-worktrees.py"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__output_lints.py tests/test_manage_worktrees.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [
+        "writing-python"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "bugId": "BUG-145-wn7"
+    },
+    {
+      "id": "P212.12-wn7",
+      "title": "A suite a task gate defers to the phase gate runs before the next task is measured, and a red there is charged to the task that deferred it",
+      "status": "pending",
+      "description": "A task gate records the suites it defers to the phase gate (lastRun.deferred) - in P212 that held tests/test__deps.py, tests/test__output_lints.py, tests/test_audit_task.py and tools/measure-context.py. The drive never runs them until sign-off, so a task that breaks a tree-wide lint (P212.5: an unclassified writer and a text handle with no newline; P212.6: the reviewer page over its context ceiling) closes green, and the NEXT task stops on gate-red-base with no writer sent and no task to blame; the operator then hunts the cause by hand. Fix: after a task closes (or before the next task's gate is taken) the drive runs the deferred suites the phase has accumulated since the last such run, at the phase head, in the background where the drive already runs gates; a red there is attributed to the task(s) whose deferred set held the failing suite, filed as a finding on that task (or a bug naming it) and asked as a decision (fix: a fix task in the phase; block), rather than surfacing as gate-red-base on an unrelated task. A suite not deferred by any task since the last green run is not re-run. Keep the task gate itself narrow. Fixes BUG-143-wn7.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "PLUGIN-BUILD-GUIDE.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a phase where task A's gate deferred suite S and S is red at the head after A closes - the drive's next step runs S before taking task B's gate and asks a decision naming A and S, never gate-red-base on B (red before: B stops on gate-red-base)",
+          "tests/test_drive_phase.py: deferred suites green at the head - the next task's gate is taken with no extra decision, and a suite no task deferred since the last green run is not run again (allow case)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "bugId": "BUG-143-wn7"
+    },
+    {
+      "id": "P212.13-wn7",
+      "title": "A phase's unanswered readers are named for every pending task at once, so one round of declare or waive answers the whole phase",
+      "status": "pending",
+      "description": "start refuses a task whose declared files have tracked readers it neither declares nor waives, and the drive stops on that refusal one task at a time: in P212 it stopped on P212.2, then on P212.3 for the same two readers of drive-phase.py, then on P212.7 for a guide section, though all were knowable at phase start. Fix: when the drive stops on a reader refusal, its stop names every pending task of the phase with unanswered readers (task, reader, why), computed by the same reader check start uses, and audit-task.py gains a read-only way to print that phase-wide list (e.g. a readers verb or a flag on an existing read-only verb) so an operator can answer all before the next start. The refusal of start itself is unchanged. Fixes BUG-141-wn7.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "tests/test_drive_phase.py",
+        "tests/test_audit_task.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "PLUGIN-BUILD-GUIDE.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a phase with two pending tasks each having an unanswered reader - the drive's stop on the first refusal names both tasks and both readers (red before: only the first)",
+          "tests/test_audit_task.py: the phase-wide readers listing prints every pending task's unanswered readers and writes nothing; a phase with none says so (allow case)"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_task.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [
+        "writing-python",
+        "no-silent-pass",
+        "before-you-claim"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "bugId": "BUG-141-wn7"
     }
   ],
   "request": "Fix the phase-drive defects observed live on 2026-12-11 while driving two phases at once: derived and declared gate entries that cannot run, a no-json grade whose reason never reaches the writer, a refused reviewer return that stops the drive forever, an integrated wave tree whose re-gate is refused in a loop, concurrent drives each taking every core, a phase-checkout gate with no worktree setup, and a reviewer brief that carries generated bytes whole",
@@ -4859,19 +5051,25 @@
   },
   "startedAt": "2026-12-13T11:36:12Z",
   "ci": {
-    "runId": "49129105126",
-    "sha": "ba281f56e5c3c87979212ba0672a2d26082f7bd7",
-    "at": "2026-12-13T16:15:45Z",
+    "runId": "49132905092",
+    "sha": "03c9ec7ad29dca1739e2ae2fc02f470ca86df15b",
+    "at": "2026-12-13T17:06:32Z",
     "conclusion": "failure",
     "failing": [
       {
-        "job": "selftests (linux, stress 2)",
+        "job": "lint + manifests + e2e (linux)",
+        "steps": [
+          "verify slices"
+        ]
+      },
+      {
+        "job": "selftests (linux, floor 2)",
         "steps": [
           "verify slice"
         ]
       },
       {
-        "job": "selftests (linux, floor 2)",
+        "job": "selftests (linux, stress 2)",
         "steps": [
           "verify slice"
         ]
@@ -4889,7 +5087,7 @@
         ]
       },
       {
-        "job": "selftests (linux, stress 1)",
+        "job": "selftests (windows, plain 2)",
         "steps": [
           "verify slice"
         ]
@@ -4901,13 +5099,25 @@
         ]
       },
       {
+        "job": "selftests (linux, plain 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
         "job": "selftests (windows, plain 3)",
         "steps": [
           "verify slice"
         ]
       },
       {
-        "job": "selftests (linux, plain 1)",
+        "job": "selftests (linux, stress 1)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (windows, plain 1)",
         "steps": [
           "verify slice"
         ]
@@ -4919,7 +5129,7 @@
         ]
       }
     ],
-    "supersedes": "49125736667",
+    "supersedes": "49129105126",
     "history": [
       {
         "runId": "49112398124",
@@ -5014,22 +5224,108 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "49132905092",
+        "sha": "03c9ec7ad29dca1739e2ae2fc02f470ca86df15b",
+        "conclusion": "failure",
+        "at": "2026-12-13T17:06:32Z",
+        "failing": [
+          {
+            "job": "lint + manifests + e2e (linux)",
+            "steps": [
+              "verify slices"
+            ]
+          },
+          {
+            "job": "selftests (linux, floor 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, stress 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, plain 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, floor 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 5)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, plain 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 3)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, stress 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, cp1252 3)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "49129105126",
-      "sha": "ba281f56e5c3c87979212ba0672a2d26082f7bd7",
+      "runId": "49132905092",
+      "sha": "03c9ec7ad29dca1739e2ae2fc02f470ca86df15b",
       "conclusion": "failure",
-      "at": "2026-12-13T16:15:45Z",
+      "at": "2026-12-13T17:06:32Z",
       "failing": [
         {
-          "job": "selftests (linux, stress 2)",
+          "job": "lint + manifests + e2e (linux)",
+          "steps": [
+            "verify slices"
+          ]
+        },
+        {
+          "job": "selftests (linux, floor 2)",
           "steps": [
             "verify slice"
           ]
         },
         {
-          "job": "selftests (linux, floor 2)",
+          "job": "selftests (linux, stress 2)",
           "steps": [
             "verify slice"
           ]
@@ -5047,7 +5343,7 @@
           ]
         },
         {
-          "job": "selftests (linux, stress 1)",
+          "job": "selftests (windows, plain 2)",
           "steps": [
             "verify slice"
           ]
@@ -5059,13 +5355,25 @@
           ]
         },
         {
+          "job": "selftests (linux, plain 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
           "job": "selftests (windows, plain 3)",
           "steps": [
             "verify slice"
           ]
         },
         {
-          "job": "selftests (linux, plain 1)",
+          "job": "selftests (linux, stress 1)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (windows, plain 1)",
           "steps": [
             "verify slice"
           ]
