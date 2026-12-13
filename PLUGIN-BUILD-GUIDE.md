@@ -6263,7 +6263,7 @@ is recorded, so the read stops only on a refused record, a usage error or the lo
 followed by `CI_WAY_ON` - and nothing in the drive files a bug. **An open `ci.red` holds sign-off
 and landing** (`drive-phase.ci_red_stop`, asked before the triage and again before the sign-off
 commit), and the stop names the record and what closes it: with no run out and a head CI has not
-graded since, the drive dispatches one there (`ci_dispatch`); with a run out, the next `next` reads
+graded since, the drive dispatches one there (`ci_dispatch`, which returns whether a run went out and was left out to read, and the stop says a run is dispatched only when it did - after a refused push it says none went out and that the next `next` dispatches again); with a run out, the next `next` reads
 it; at the very head CI graded red, a task that fixes it comes first, and its gate does not count
 the record. Under no `ci.cadence` the drive makes no CI call and holds neither sign-off nor landing
 on CI - it says the open record in a did-line - so `CI_WAY_ON` stays a way on; the release guard

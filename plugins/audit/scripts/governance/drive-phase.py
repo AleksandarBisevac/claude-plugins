@@ -10327,12 +10327,14 @@ def ci_dispatch(ctx, phase, cadence):
     the run is left out for the next close by pointing `ci_ref` at the commit
     pushed. A failed push or dispatch is said and tried again at the next
     close, since nothing was left out to read; a ref git would not write is
-    said too, and the next close then dispatches again."""
+    said too, and the next close then dispatches again. Returns whether a run
+    went out AND was left out to read: False for each of those three, so a
+    caller wording what happens next says only what the call did."""
     sha = git_head(ctx)
     branch = ci_branch(phase)
     if not sha:
         ctx["did"].append("CI not dispatched: HEAD unreadable")
-        return
+        return False
     code, out, err = ci_run(ctx, ["git", "-C", ctx["gitRoot"], "push", "origin",
                                   "+%s:refs/heads/%s" % (sha, branch)])
     if code == 0:
@@ -10341,15 +10343,16 @@ def ci_dispatch(ctx, phase, cadence):
     if code != 0:
         ctx["did"].append("CI not dispatched: %s" % (_clip(
             (err or out or "exit %d" % (code,)).strip(), 80),))
-        return
+        return False
     marked, why = ci_mark(ctx, phase["id"], {"sha": sha, "at": ci_now(),
                                              "done": ci_done(load_phase(ctx)[1])})
     if not marked:
         ctx["did"].append("CI dispatched on %s at %s, and %s not written (%s): "
                           "the next close does not read it" % (
                               branch, sha[:7], ci_ref(phase["id"]), why))
-        return
+        return False
     ctx["did"].append("CI dispatched on %s at %s" % (branch, sha[:7]))
+    return True
 
 
 def ci_after_close(ctx, phase, task=None):
@@ -10467,9 +10470,14 @@ def ci_red_stop(ctx, phase, what):
                 "one closes the record" % (ci_dispatched(ctx, phase["id"])
                                            or "")[:7])
     elif head and graded and not head.startswith(graded):
-        ci_dispatch(ctx, phase, cadence)
-        then = ("a run at the head %s is dispatched; the next `next` reads "
-                "it, and a green one closes the record" % (head[:7],))
+        if ci_dispatch(ctx, phase, cadence):
+            then = ("a run at the head %s is dispatched; the next `next` "
+                    "reads it, and a green one closes the record"
+                    % (head[:7],))
+        else:
+            then = ("no run at the head %s went out (the did-line above says "
+                    "why); the next `next` dispatches again, and a green run "
+                    "closes the record" % (head[:7],))
     else:
         then = ("the head is the one CI graded red, so add a task that fixes "
                 "it (`/audit:task add`) - a task gate does not count this "

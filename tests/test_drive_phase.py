@@ -26174,7 +26174,8 @@ def _ci_red_hold_units(check):
            "failing": [{"job": "windows", "steps": ["sweep"]}]}
     cadence = {"ci": {"cadence": {"closes": 3}}}
 
-    def held(name, head, left_out, config=cadence, record=red, what="sign-off"):
+    def held(name, head, left_out, config=cadence, record=red, what="sign-off",
+             runner=None):
         M, _w = _unit_driver(name)
         phase = dict(_CI_PHASE, ci={"runId": "778", "sha": _HEAD_A,
                                     "conclusion": "failure",
@@ -26185,7 +26186,11 @@ def _ci_red_hold_units(check):
         M.ci_left_out = lambda ctx, phase_: left_out
         M.ci_dispatched = lambda ctx, phase_id: _HEAD_B
         sent = []
-        M.ci_dispatch = lambda ctx, phase_, cadence_: sent.append(phase_["id"])
+        if runner is None:
+            M.ci_dispatch = lambda ctx, phase_, cadence_: (
+                sent.append(phase_["id"]) or True)
+        else:
+            M.ci_run = runner
         ctx = _unit_ctx(config=config)
         return _caught(M.ci_red_stop, ctx, phase, what), sent, ctx["did"], M, phase
 
@@ -26205,6 +26210,25 @@ def _ci_red_hold_units(check):
           "that can close it, once, and still holds: %r" % ((said, sent),),
           sent == [PHASE] and "dispatched" in text(said)
           and "is held" in text(said))
+    # The real `ci_dispatch`, its push refused: the stop may not say a run is
+    # dispatched, and the did-line says why it was not. The second direction,
+    # the dispatch that did go out, is crh2 (its stub returns True).
+    pushes = []
+
+    def refusing(ctx, argv):
+        pushes.append(argv[:4])
+        return 1, "", "remote: permission denied"
+    said, _sent, did, M, phase = held("drive_phase_crh_pushfail", _HEAD_B, None,
+                                      runner=refusing)
+    check("crh2b RED-FIRST: a push the remote refuses leaves the stop not "
+          "claiming a dispatch - it says no run went out and that the next "
+          "`next` dispatches again - and the did-line names the refusal; no "
+          "workflow was asked for: %r" % ((said, did, pushes),),
+          "is dispatched" not in text(said) and "went out" in text(said)
+          and "dispatches again" in text(said) and "is held" in text(said)
+          and any("CI not dispatched" in d and "permission denied" in d
+                  for d in did)
+          and len(pushes) == 1 and pushes[0][3] == "push")
     said, sent, _did, _M, _p = held("drive_phase_crh_out", _HEAD_B,
                                     {"sha": _HEAD_B, "branch": "ci/p1"})
     check("crh3 ...and with a run already out it dispatches nothing more and "
