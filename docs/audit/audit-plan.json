@@ -15715,7 +15715,8 @@
       "P210.28-meb",
       "P212.1",
       "P212.7",
-      "P212.13-wn7"
+      "P212.13-wn7",
+      "P212.14-wn7"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -16152,7 +16153,8 @@
       "P212.5",
       "P212.7",
       "P212.12-wn7",
-      "P212.13-wn7"
+      "P212.13-wn7",
+      "P212.14-wn7"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -16296,7 +16298,8 @@
       "P155.28-gfj",
       "P156.3",
       "P194.3-4hm",
-      "P212.5"
+      "P212.5",
+      "P212.11-wn7"
     ],
     "tests/test_materialize_proposal.py": [
       "P131.1"
@@ -21087,6 +21090,22 @@
       "actual": null,
       "files": [],
       "taskId": "P212.11-wn7",
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-146-wn7",
+      "title": "The script-reference lint is red at the phase head: new drive and audit-task cases spell fixture script paths that do not exist",
+      "status": "in_progress",
+      "severity": "med",
+      "reportedAt": "2026-12-13T20:23:50Z",
+      "reportedBy": null,
+      "description": "P212.7 added cases in tests/test_audit_task.py (_mvd_probe.py) and tests/test_drive_phase.py (_rrp_probe.py, _rrp_other.py) that write those paths as literals; tests/test__refs.py c5 refuses a reference to a script that is not in the tree (CI run 49138311772). The task gate deferred test__refs.py.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": "P212.14-wn7",
       "fixedIn": null,
       "notes": null
     }
