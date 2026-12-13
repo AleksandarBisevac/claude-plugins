@@ -16774,14 +16774,19 @@
   "drive": {
     "waves": 14,
     "stop": {
-      "at": "2026-12-13T10:56:58Z",
+      "at": "2026-12-13T10:57:45Z",
       "decision": "not-fast-forward",
       "subject": "P210",
       "basis": "exit 3",
       "options": [
         "no-ff",
         "leave"
-      ]
+      ],
+      "parked": {
+        "decision": "not-fast-forward",
+        "task": null,
+        "start": null
+      }
     },
     "answer": {
       "word": "no-ff",
