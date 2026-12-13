@@ -5177,6 +5177,14 @@ runs (`gate_runs()`) is the paths its entries hand their program, never the
 program a path-scoped call names: `tools/sweep-selftests.py` handed `tests/x.py`
 does not run the sweep's own cases, so a sweep that walks `tests/` still joins.
 
+The walk arm reads a changed suite only; a changed module is reached through the related
+listing and the import graph. This repository's own listing, `tools/affected.py --list-related`, names for every
+changed `.py` its reach graph reads (`in_lint_subject()`: the graph's directories, a superset of
+the roots those lints default to) the runners of the lints whose subject is a whole directory (`directory_lint_runners()`): `tools/prove-gates.py` decides which functions are
+such lints (`_derived_gates()` with `walks_the_tree()`) and which suite or tool proves each (its
+`TABLE` rows). Without them, a module edit that broke one of those lints passed its own task gate
+and stopped the next task's gate as red at base.
+
 The selection is PURE: every observation arrives in `facts`. The gathering that fills
 `facts` is this module's own section, `gather_facts()`, the one `run-test-gate.py` asks for
 both of its questions on a task's run - its affected steps, and which declared files that run
