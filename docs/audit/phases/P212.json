@@ -4627,7 +4627,22 @@
         }
       ],
       "timing": {
-        "stages": [],
+        "stages": [
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-13T16:57:22Z",
+            "ms": 13438,
+            "basis": "selectionMs in run 2026-12-13T16:58:42Z.95ecce's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-13T16:58:42Z.95ecce"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-13T16:57:36Z",
+            "ms": 66186,
+            "basis": "durationMs in run 2026-12-13T16:58:42Z.95ecce's record (run-test-gate --record)",
+            "runId": "2026-12-13T16:58:42Z.95ecce"
+          }
+        ],
         "firstStartedAt": "2026-12-13T16:56:19Z"
       },
       "reviewPerTask": "signals",
@@ -4636,6 +4651,111 @@
         "commit": "b56522a80",
         "at": "2026-12-13T16:57:13Z",
         "basis": "a stall unblock done outside the drive: a page trim and one lint-table row, both checked by the lints they satisfy; the phase sign-off review covers the diff"
+      },
+      "lastRun": {
+        "runId": "2026-12-13T16:58:42Z.95ecce",
+        "status": "passed",
+        "durationMs": 66186,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate, python3 tools/measure-context.py --gate, python3 tools/sweep-selftests.py tests/test_audit_task.py and 1 more), so the size of this gate is not knowable from its output",
+          "treeMutated": [],
+          "treeBasis": "git described the tree before and after",
+          "coverage": [
+            "tests/test__deps.py"
+          ],
+          "coverageBasis": "the runner named 13 path(s); the work under test declares 3 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py, <outside-repo> and 8 more; declared but not named by the run: plugins/audit/agents/audit-reviewer.md, tools/lints/_deps.py; breadth: the run named 5 suite path(s) and this task declares 3 file(s), and 3 of them are suites the task neither declares nor is named after (test_audit_task.py, tests/_harness.py, tests/test_audit_task.py) - this gate asks more than the task changed; that is reported, not refused"
+        },
+        "banners": [],
+        "recorderHeld": true,
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:6206c450569b93f2fcd509bb1c46bd536408c282f9868e6344697653fd010f28",
+        "reuseKey": "1:sha256:48577da5d2d60e3f9a6c307db28c6e317bf8d43e0fefacfbe0fe5bde0e78efd7",
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "f852f1a5-7d16-4e4e-9093-a160a2383b4f",
+        "startedAt": "2026-12-13T16:57:36Z",
+        "selectionMs": 13438,
+        "at": "2026-12-13T16:58:42Z",
+        "testedState": {
+          "head": "5c6b57910",
+          "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+          "scopeDigest": "sha256:b224f7635998c3287568a1ee0f475f016555fdcaf0f205bef967c19368a84994",
+          "scopeBasis": "3 declared file(s); 3 read, 0 missing",
+          "scopeListDigest": "sha256:46ad7f4e2fb9a2e559bfa79afa77ac20fa2ba739158de82100ccf3a84cc6d4d5",
+          "dirtyDigest": "sha256:22ca1a1b7362da99cb7f6d7933f11716dea54698cae069c9c79736e92334ef23",
+          "dirtyBasis": "git described the tree before the run; 6 dirty path(s)"
+        },
+        "steps": [
+          {
+            "name": "pre-gate/preGate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 18543,
+            "suiteReader": "none",
+            "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+          },
+          {
+            "name": "python3 tools/measure-context.py --gate",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 67,
+            "suiteReader": "none",
+            "command": "python3 tools/measure-context.py --gate"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test_audit_task.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 24998,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 1380,
+              "files": [
+                {
+                  "path": "tests/test_audit_task.py",
+                  "cases": 1380,
+                  "seconds": 171.9
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test_audit_task.py 171.9s",
+            "command": "python3 tools/sweep-selftests.py tests/test_audit_task.py"
+          },
+          {
+            "name": "python3 tools/sweep-selftests.py tests/test__deps.py",
+            "exit": 0,
+            "ran": null,
+            "measured": "not-knowable",
+            "durationMs": 22534,
+            "suiteReader": "none",
+            "sweepCases": {
+              "total": 324,
+              "files": [
+                {
+                  "path": "tests/test__deps.py",
+                  "cases": 324,
+                  "seconds": 127.7
+                }
+              ]
+            },
+            "sweepBasis": "longest files by the seconds the sweep printed (1 timed); tests/test__deps.py 127.7s",
+            "command": "python3 tools/sweep-selftests.py tests/test__deps.py"
+          }
+        ],
+        "machine": "this run had the machine to itself"
+      },
+      "testEvidence": {
+        "runId": "2026-12-13T16:58:42Z.95ecce",
+        "status": "passed",
+        "at": "2026-12-13T16:58:42Z"
       }
     }
   ],
