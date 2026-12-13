@@ -13387,7 +13387,7 @@
     {
       "id": "P210.28-meb",
       "title": "fix P210-R9: The diff changes what a red CI run does, but these surfaces stil...",
-      "status": "pending",
+      "status": "in_progress",
       "description": "The diff changes what a red CI run does, but these surfaces still say a red run files a high bug. The writer lists them and left them because they were outside the declared files. The changed behaviour is now documented two ways, and `status.md` and `config.md` are product text. The `changelog.d/P210.19.*.md` fragment that CLAUDE.md requires is also missing.\n\nResolution asked: Add a follow-up task covering these surfaces and the changelog fragment before the release. Do not leave them to chance.",
       "files": [
         "plugins/audit/reference/config.md",
@@ -13415,14 +13415,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-13T08:05:48Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -13468,7 +13468,18 @@
       ],
       "fixes": [
         "P210-R9"
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-13T08:05:48Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-13T08:05:48Z",
+        "dirtyPaths": 0,
+        "record": "09ace4b38df3693c3ab1e3f0b849e947"
+      }
     },
     {
       "id": "P210.29-meb",
