@@ -4564,7 +4564,7 @@
     {
       "id": "P212.10-wn7",
       "title": "The reviewer agent's start fits its context ceiling again, with the generated-files rule kept",
-      "status": "in_progress",
+      "status": "done",
       "description": "measure-context.py --gate reports BREACH reviewer: the start is 7448 bytes, over 7000, since P212.6 added the Generated files paragraph and table row to plugins/audit/agents/audit-reviewer.md. Tighten the page (the new paragraph and row first, then any redundant wording) until the gate holds, keeping what a reviewer must know: the diff holds source only, a generated file appears as one line under ## Generated files with bytes before/after, lines and recipe, and is opened in the tree when a part matters. Do not raise the ceiling.",
       "files": [
         "plugins/audit/agents/audit-reviewer.md",
@@ -4591,14 +4591,17 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "b56522a80",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "audit-reviewer.md trimmed to fit measure-context's reviewer ceiling; OTHER_WRITERS row for ensure_tree_setup",
+        "descriptive": "The reviewer page fits its ceiling again and the setup-record writer is classified, so test_audit_task fb15 and test__deps pw1 are green at the phase head"
       },
       "startedAt": "2026-12-13T16:56:19Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-13T16:57:13Z",
+      "verifiedBy": [
+        "python3 tools/measure-context.py --gate",
+        "python3 tools/sweep-selftests.py tests/test__deps.py tests/test_audit_task.py tests/test_manage_worktrees.py"
+      ],
       "bugId": "BUG-142-wn7",
       "notes": [
         {
@@ -4628,11 +4631,11 @@
         "firstStartedAt": "2026-12-13T16:56:19Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-13T16:56:19Z",
-        "dirtyPaths": 8,
-        "record": "919012d357340e48ea0edf10d1d1e0d5"
+      "intentCheck": {
+        "answer": "not-asked",
+        "commit": "b56522a80",
+        "at": "2026-12-13T16:57:13Z",
+        "basis": "a stall unblock done outside the drive: a page trim and one lint-table row, both checked by the lints they satisfy; the phase sign-off review covers the diff"
       }
     }
   ],

@@ -21016,7 +21016,7 @@
     {
       "id": "BUG-142-wn7",
       "title": "The reviewer agent's start is over its context ceiling at the phase head, so every later task whose gate runs tests/test_audit_task.py is red at base",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "med",
       "reportedAt": "2026-12-13T16:46:18Z",
       "reportedBy": null,
@@ -21026,7 +21026,7 @@
       "actual": null,
       "files": [],
       "taskId": "P212.10-wn7",
-      "fixedIn": null,
+      "fixedIn": "b56522a80",
       "notes": null
     },
     {
