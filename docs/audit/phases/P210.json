@@ -6031,7 +6031,7 @@
     {
       "id": "P210.13-meb",
       "title": "Concurrent gate sweeps on one machine share one worker budget instead of each taking every core",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Every gate the drive launches runs unattended, and tools/sweep-selftests.py default_jobs() gives an unattended run every core (run-test-gate.py marks_unattended sets the mark unless --share-cores). That is right for one gate on a machine and wrong for several: when two or three phases are driven on one machine (separate checkouts, separate drives), each sweep takes all cores, the machine is oversubscribed several times over, and suites time out or miss timing bounds. Measured today: phase and task gates went red on test_drive_phase blocks that did not report, test__affected_tests.py, test__output_lints.py and a commit-timeout case, all green when rerun alone; every such red stalled a phase (a gate-red-base or gate-red-writer decision, a rerun of a 20-minute gate). Make the sweep's worker count a machine-wide budget, not a per-process one: concurrent sweeps on one machine together never run more workers than the budget default_jobs() gives one sweep, whichever checkout or drive started them. Use a stdlib mechanism that survives a killed process (for example slot files under a per-user directory outside every checkout, each held by an fcntl/msvcrt lock, so a dead holder frees its slot), and keep the scheduling unit the sweep already has (a block or a file takes a slot). A sweep that waits for slots says so once in its output with how many it holds and how many others hold, so a slow gate is attributable. CI (CI=true, one job per runner) and --jobs N given by hand keep their current meaning. Windows must not break: if the lock primitive is unavailable, fall back to today's behaviour and say so. Prove with the sweep's own cases: two sweeps started together in a fixture each get part of the budget and their sum never exceeds it (red before: each takes all), and a holder killed mid-run releases its slots.",
       "files": [
         "tools/sweep-selftests.py",
@@ -6058,14 +6058,14 @@
       "risk": "high",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 1,
+      "attempts": 2,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": "2026-12-12T12:47:02Z",
+      "startedAt": "2026-12-13T04:04:56Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -9920,7 +9920,7 @@
     {
       "id": "P210.22-meb",
       "title": "An answer of block to a gate-red-base-unknown decision blocks the task instead of re-dispatching its gate",
-      "status": "in_progress",
+      "status": "done",
       "description": "Twice today an answer of block --reason to a gate-red-base-unknown decision (offered: rerun|measure-base|block) was not applied: the step that received it printed a new dispatch of the task's gate (run-test-gate.py --task <id> --record) instead of blocking the task, and the task stayed in_progress; the next red asked again. The human's answer was silently replaced by a different action. Find from the code why the block is not applied on this decision (a recomputed decision, a mark the answer is matched against, or a step that runs before the answer is read), make every answer the decision offers be applied as given or refused by name, and when the drive does something other than the answer it was handed it must say so on the line it prints. Prove: a fixture at gate-red-base-unknown answered block --reason ends with the task blocked and no gate dispatched (red before: a gate dispatch, the task in_progress).",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -9944,14 +9944,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "cc03dbc594fa",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches plugins/audit/scripts/governance/drive-phase.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P210.22-meb written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-13T03:35:56Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-13T04:04:38Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: block answered at gate-red-base-unknown blocks the task and dispatches nothing"
+      ],
       "notes": [
         {
           "at": "2026-12-12T14:21:14Z",
@@ -10050,17 +10052,17 @@
             "ms": 47225,
             "round": 1,
             "startedAt": "2026-12-13T04:02:50Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit cc03dbc594fa",
+            "kind": "commit",
+            "ms": 3748,
+            "startedAt": "2026-12-13T04:04:31Z"
           }
         ],
         "firstStartedAt": "2026-12-13T03:35:56Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-13T03:35:56Z",
-        "dirtyPaths": 2,
-        "record": "5488c3e27f616800cc438be17ece9098"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -10354,6 +10356,37 @@
             "tag": "2026-12-13T03:35:56Z round 1 sha256:53743af79d2fe8805976ffbd4577ea6965c75c877d70d8a893648148b5f229f4",
             "returnDigest": "sha256:5cb9508103574e5ecac6416afe1873f32fdbe4d479fd862d1627cd32b3daede7"
           }
+        }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "cc03dbc594fa",
+        "at": "2026-12-13T04:04:38Z",
+        "return": "P210.22-meb `reviewerRecord` (start 2026-12-13T03:35:56Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-13T03:55:40Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD: the run timed out after 466 s and its process group was torn down; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case bzb1 sits in _bz_block_cases, which no STAGES row names, so it could not be placed in one block (in tests/test_drive_phase.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:d89c0e9616d7d289f83e6d6f69054fde046e1ef2690fa36d23cff3e97f24a745; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "84b659e6cdbbfeb8ac33b53462dd8e470f2ff630",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:52818724fae534683534a9bf5e7221d6e9dd1ebd02f109fef594a24453752c35"
+            }
+          ],
+          "sha256": "sha256:627695bb61d4bf0e1a7c542f51f21367964700105cb8d55ec88e59483a725423"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:784e50533d5b1f9cd35cddb7477a05aed608c37c419af41e6f66c16a3a0ed43d"
+            }
+          ],
+          "sha256": "sha256:b937f3554fc2fa9c2561de07573bcd8fa9810afd05e2536d6d4ee8f811f3af54"
         }
       }
     },
@@ -10759,7 +10792,7 @@
   },
   "startedAt": "2026-12-11T10:04:44Z",
   "drive": {
-    "waves": 9,
+    "waves": 10,
     "stop": {
       "at": "2026-12-13T04:03:52Z",
       "decision": "high-risk",
@@ -10779,12 +10812,22 @@
       "continued": [
         "P210.19-meb intent diverges: the divergence is the two med findings (stale docs, same-head green closes the red record); both are fixed at phase triage before sign-off"
       ]
+    },
+    "wave": {
+      "id": "P210-w10",
+      "base": "cc03dbc594fac74637b9a810bddd6758fdadf80a",
+      "tasks": [
+        "P210.13-meb"
+      ],
+      "width": 3,
+      "widthBasis": "executor.waveWidth 3",
+      "held": []
     }
   },
   "ci": {
-    "runId": "49054841490",
-    "sha": "6a53dece74722c69b3a5ef3fcd0130c20eec59f1",
-    "at": "2026-12-13T03:35:33Z",
+    "runId": "49062312865",
+    "sha": "84b659e6cdbbfeb8ac33b53462dd8e470f2ff630",
+    "at": "2026-12-13T04:04:40Z",
     "conclusion": "failure",
     "failing": [
       {
@@ -10794,37 +10837,31 @@
         ]
       },
       {
-        "job": "selftests (linux, stress 1)",
+        "job": "selftests (linux, stress 2)",
         "steps": [
           "verify slice"
         ]
       },
       {
-        "job": "selftests (linux, floor 1)",
+        "job": "selftests (linux, plain 2)",
         "steps": [
           "verify slice"
         ]
       },
       {
-        "job": "selftests (linux, plain 1)",
+        "job": "selftests (windows, plain 1)",
         "steps": [
           "verify slice"
         ]
       },
       {
-        "job": "selftests (windows, plain 4)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, plain 2)",
+        "job": "selftests (linux, floor 2)",
         "steps": [
           "verify slice"
         ]
       }
     ],
-    "supersedes": "49033356162",
+    "supersedes": "49054841490",
     "history": [
       {
         "runId": "49033356162",
@@ -10875,13 +10912,51 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "49062312865",
+        "sha": "84b659e6cdbbfeb8ac33b53462dd8e470f2ff630",
+        "conclusion": "failure",
+        "at": "2026-12-13T04:04:40Z",
+        "failing": [
+          {
+            "job": "lint + manifests + e2e (linux)",
+            "steps": [
+              "verify slices"
+            ]
+          },
+          {
+            "job": "selftests (linux, stress 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, plain 2)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (linux, floor 2)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "49054841490",
-      "sha": "6a53dece74722c69b3a5ef3fcd0130c20eec59f1",
+      "runId": "49062312865",
+      "sha": "84b659e6cdbbfeb8ac33b53462dd8e470f2ff630",
       "conclusion": "failure",
-      "at": "2026-12-13T03:35:33Z",
+      "at": "2026-12-13T04:04:40Z",
       "failing": [
         {
           "job": "lint + manifests + e2e (linux)",
@@ -10890,31 +10965,25 @@
           ]
         },
         {
-          "job": "selftests (linux, stress 1)",
+          "job": "selftests (linux, stress 2)",
           "steps": [
             "verify slice"
           ]
         },
         {
-          "job": "selftests (linux, floor 1)",
+          "job": "selftests (linux, plain 2)",
           "steps": [
             "verify slice"
           ]
         },
         {
-          "job": "selftests (linux, plain 1)",
+          "job": "selftests (windows, plain 1)",
           "steps": [
             "verify slice"
           ]
         },
         {
-          "job": "selftests (windows, plain 4)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (windows, plain 2)",
+          "job": "selftests (linux, floor 2)",
           "steps": [
             "verify slice"
           ]
